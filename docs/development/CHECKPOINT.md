@@ -176,11 +176,13 @@ Provisioning update 2026-11-29 00:07 Asia/Shanghai:
 - Maven wrapper3.10.1 installed; `./mvnw -v` passes with JDK17. Scoped baseline
   `-pl platform/common-security -am test` is active session48124, log
   .cache/maven-baseline.log, dependencies in .cache/m2. No Java test result yet.
-- Lima ce-test creation/start is active session53071: VZ/aarch64,4CPU/6GiB/30GiB,
+- Lima ce-test creation/start was session53071 (intentionally superseded before boot): VZ/aarch64,4CPU/6GiB/30GiB,
   no host mounts. Official Ubuntu26.04 image is still downloading in Lima cache;
   VM status Stopped during preboot download is expected, not terminal evidence.
-  Check the SAME session before any restart. HEAD image-size comparison session
-  85154 may guide minimal-image choice; do not restart merely on slow observation.
+  Official HEAD check proved standard image940,373,504 bytes versus minimal402,980,864.
+  Stopped only the preboot downloader and used limactl edit to select official
+  minimal images with their pinned digest; current startup handle23197. No VM data
+  existed to migrate. Observe that handle before restarting.
 - Intended rootless guest socket from Lima config /run/user/501/docker.sock;
   verify live daemon before CE_GUEST_DOCKER_SOCKET. Container readiness is NOT proven.
 - P0-01 implementation isolated in ../ce-p0-01, branch codex/p0-01; agent
@@ -193,3 +195,12 @@ Provisioning update 2026-11-29 00:07 Asia/Shanghai:
 Next: observe VM and Maven handles; validate live Docker, disposable MySQL8 and
 RabbitMQ3.12 plus Java Testcontainers connectivity; only then claim container
 verification. Continue P0-01 real migration tests and P0-02 build/CI repairs.
+
+
+### Current worker checkpoint
+
+P0-01 isolated agent drafted opt-in canonical/history preflight and Store fixtures,
+with full24-owner scope still outstanding; do not declare task done. Maven wrapper
+is ready; agent may compile with shared harness/.cache/m2. Container tests remain
+blocked on VM startup, not on JDK. Root scoped Java baseline session48124 remains
+active; last output reached common-core. No tests have completed yet.
