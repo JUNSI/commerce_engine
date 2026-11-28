@@ -80,6 +80,9 @@ def validate(data, root=None):
                 fail(f'{key} requires full SHA')
             elif root and run(['git', 'cat-file', '-e', sha + '^{commit}'], root)[0]:
                 fail(f'{key} commit not found')
+        if root and all(re.fullmatch(r'[0-9a-f]{40}', ev.get(k, '')) for k in ('implementation_commit', 'verified_commit')):
+            if run(['git', 'merge-base', '--is-ancestor', ev['implementation_commit'], ev['verified_commit']], root)[0]:
+                fail('verified revision must contain implementation commit')
         checks = ev.get('checks', [])
         check_ids = [c.get('id') for c in checks]
         if not checks or len(check_ids) != len(set(check_ids)) or any(not x for x in check_ids):
@@ -108,6 +111,9 @@ def validate(data, root=None):
             if not re.fullmatch(r'[0-9a-f]{40}', sha):
                 fail('integration requires full SHA')
             elif root:
+                verified = ev.get('verified_commit', '')
+                if not re.fullmatch(r'[0-9a-f]{40}', verified) or run(['git', 'merge-base', '--is-ancestor', verified, sha], root)[0]:
+                    fail('integration revision must contain verified commit')
                 refs = (f'refs/heads/{branch}', f'refs/remotes/origin/{branch}')
                 if not any(run(['git', 'merge-base', '--is-ancestor', sha, ref], root)[0] == 0 for ref in refs):
                     fail('integration commit not reachable from integration branch')

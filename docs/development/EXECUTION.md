@@ -98,6 +98,10 @@ There is no automatic status mutation or scheduler.
 7. Only integrate into the goal-authorized integration branch. Compare baseline,
    handle conflicts, run affected integration tests and wave gate when due. Record
    integration SHA and verification on the resulting code; retain task review.
+   Use fast-forward or a normal merge preserving implementation -> verified ->
+   integration ancestry. Do not squash, rebase or cherry-pick reviewed commits and
+   keep their old evidence: rewritten candidates require new commit references,
+   relevant checks and review. Keep evidence commits reachable for fresh clones.
 8. Update the single ledger and rolling CHECKPOINT; continue eligible work without
    routine approval. Task completion is all listed acceptance met, not merely code.
 

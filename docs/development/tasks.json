@@ -148,7 +148,9 @@
       "wave": 1,
       "workstream": "A",
       "risk": "high",
-      "depends_on": [],
+      "depends_on": [
+        "P0-01"
+      ],
       "files": [
         "platform/common-persistence/src/main/java/com/deepcommerce/platform/entity/AuditEntity.java",
         "services/order-service/src/main/java/com/deepcommerce/order/domain/entity/Order.java",

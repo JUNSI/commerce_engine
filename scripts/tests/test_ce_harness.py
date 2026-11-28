@@ -89,6 +89,37 @@ class LedgerTests(unittest.TestCase):
         self.candidate()
         self.assertTrue(any('commit not found' in e for e in harness.validate(self.data, harness.ROOT)))
 
+    def test_verified_revision_must_include_implementation(self):
+        task = self.candidate()
+        _, head = harness.run(['git', 'rev-parse', 'HEAD'])
+        baseline = self.data['baseline']
+        task['evidence'].update(implementation_commit=head, verified_commit=baseline)
+        task['evidence']['review']['revision'] = baseline
+        errors = harness.validate(self.data, harness.ROOT)
+        self.assertTrue(any('verified revision must contain implementation' in e for e in errors))
+
+    def test_older_integration_cannot_close_new_implementation(self):
+        task = self.candidate()
+        _, head = harness.run(['git', 'rev-parse', 'HEAD'])
+        baseline = self.data['baseline']
+        task['status'] = 'integrated'
+        self.data['integration_branch'] = 'codex/ce-autonomy-harness'
+        task['evidence'].update(implementation_commit=head, verified_commit=head, integration_commit=baseline)
+        task['evidence']['review']['revision'] = head
+        task['evidence']['integration_checks'] = [{
+            'result': 'pass', 'exit_code': 0, 'revision': baseline,
+            'command': 'fixture integration check', 'summary': 'fixture',
+        }]
+        errors = harness.validate(self.data, harness.ROOT)
+        self.assertTrue(any('integration revision must contain verified' in e for e in errors))
+
+    def test_ancestry_accepts_same_candidate_revision(self):
+        task = self.candidate()
+        _, head = harness.run(['git', 'rev-parse', 'HEAD'])
+        task['evidence'].update(implementation_commit=head, verified_commit=head)
+        task['evidence']['review']['revision'] = head
+        self.assertEqual([], harness.validate(self.data, harness.ROOT))
+
     def test_blocker_requires_actionable_details(self):
         self.data['tasks'][0]['status'] = 'blocked'
         self.assertTrue(any('next_action' in e for e in harness.validate(self.data)))
