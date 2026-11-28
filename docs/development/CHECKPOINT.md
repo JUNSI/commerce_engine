@@ -114,3 +114,36 @@ implementation or rebuilding unchanged context. This exercised the recovery path
 Java/DB/MQ/product E2E remain unrun for the recorded reasons; harness success is
 not product acceptance. The Git working tree should be clean after this final
 documentation checkpoint; verify it on resume.
+
+
+## Active execution checkpoint 2026-11-29
+
+User selected this Mac and authorized development-branch backups. Native Goal is
+active; current branch codex/ce-integration, authorization commit fbfe2fd. Do not
+repeat preparation or create another Goal. P0-01 inventory is in progress; P0-02
+frontend baseline repair is partial groundwork, not integrated task completion.
+
+- GitHub push returned 403: authenticated xdj1202-sudo lacks write permission to
+  JUNSI/commerce_engine. User was asked asynchronously to grant access or switch
+  local GitHub identity. Do not change remote to another owner or force push.
+- JDK17: official Temurin metadata saved under ignored .cache/downloads/jdk.json;
+  checksum verification required before extraction/use. Large transfer resumed as
+  eight bounded HTTP ranges; exec session 33201 assembles/checks/extracts when done.
+- Lima v2.3.0 Darwin arm64: release metadata/SHA256SUMS saved, resumable download
+  session 44696 verifies checksum and extracts under .cache/tools. Original
+  session 4282 may report deliberately interrupted JDK/TLS failure; do not restart
+  its full transfers. Initial sessions 61541/62310 were superseded.
+- Docker standalone CLI 29.10.1: official download/checksum/extraction session
+  46696. Network is slow; preserve partial archives, do not retry from byte zero.
+- No JDK/container runtime verification yet. Source scripts/local-env.sh after
+  verified installation; it selects ignored tools/caches. Lima home uses short
+  ~/.ce-lima to fit macOS socket limits. Start ce-test with official Docker template,
+  VZ/native arm64, modest CPUs/memory/disk and no broad writable host mounts.
+  Verify actual guest Docker socket before setting CE_GUEST_DOCKER_SOCKET.
+- P0-01 read-only inventory in P0-01-migration-inventory.md records semantic
+  conflicts beyond filename duplication. Legacy SQL remains untouched.
+- P0-02 frontend agent repaired missing catalog through deterministic contract
+  generation; production build, 8 generator tests and drift check passed. Two
+  syntax-only OpenAPI repairs preserve cart GET/POST and remove extra saga brace.
+  Independent reviewer harness_review is checking uncommitted candidate; do not
+  close P0-02 (broader CI/migration work still outstanding).
