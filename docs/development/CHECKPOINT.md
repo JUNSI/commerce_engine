@@ -164,11 +164,32 @@ migration prerequisite and larger CI acceptance pass. Nonblocking followup: sche
 panels sometimes show raw $ref excerpts without definitions; label/provenance can
 clarify, do not claim self-contained schemas. No browser/backend acceptance claimed.
 
-Provisioning transfer updates: original resumable JDK session4282 was superseded;
-range download session33201 is completing ranges0,2..7 after range1 TLS failure.
-Range1 is being retried alone in session42155. Base jdk.tar.gz is 63,303,680 bytes;
-step15,364,575; total186,220,273. Once all eight parts have expected lengths and
-session33201 has exited, assemble base+parts in index order, verify official SHA256
-from jdk.json, extract. Do not append twice. Docker CLI first transfer timed out;
-resumable session60349 now completes/checks/extracts it. Lima session44696 still
-resumes/checks/extracts. No environment readiness claim before real tool/VM tests.
+Provisioning update 2026-11-29 00:07 Asia/Shanghai:
+
+- Temurin17.0.21.1+2 archive assembled once and verified against official SHA256.
+  Installed .jdks/jdk-17.0.21.1+2/Contents/Home; java/javac versions correct;
+  `javac --release17` record-based smoke program compiled and ran successfully.
+- Docker CLI29.10.1 and Lima2.3.0 archives verified against official checksums and
+  extracted in .cache/tools/bin. Earlier extraction errors came from Python3.9's
+  missing filter argument; rerun extraction via bundled Python3.12 succeeded,
+  without downloading again. All earlier download sessions are terminal.
+- Maven wrapper3.10.1 installed; `./mvnw -v` passes with JDK17. Scoped baseline
+  `-pl platform/common-security -am test` is active session48124, log
+  .cache/maven-baseline.log, dependencies in .cache/m2. No Java test result yet.
+- Lima ce-test creation/start is active session53071: VZ/aarch64,4CPU/6GiB/30GiB,
+  no host mounts. Official Ubuntu26.04 image is still downloading in Lima cache;
+  VM status Stopped during preboot download is expected, not terminal evidence.
+  Check the SAME session before any restart. HEAD image-size comparison session
+  85154 may guide minimal-image choice; do not restart merely on slow observation.
+- Intended rootless guest socket from Lima config /run/user/501/docker.sock;
+  verify live daemon before CE_GUEST_DOCKER_SOCKET. Container readiness is NOT proven.
+- P0-01 implementation isolated in ../ce-p0-01, branch codex/p0-01; agent
+  migration_inventory building opt-in canonical history preflight and initial
+  Store fixtures while preserving full24-owner scope. No defaults switched to
+  unsupported migrations, no task closure. Root owns ledger/root POM.
+- Independent review confirmed committed frontend candidate0db3f21 matches checked
+  diff and has no blocking finding; raw schema-reference usability followup remains.
+
+Next: observe VM and Maven handles; validate live Docker, disposable MySQL8 and
+RabbitMQ3.12 plus Java Testcontainers connectivity; only then claim container
+verification. Continue P0-01 real migration tests and P0-02 build/CI repairs.

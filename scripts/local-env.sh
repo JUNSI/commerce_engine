@@ -14,7 +14,7 @@ if [ -z "$ce_jdk_home" ]; then
   return 2 2>/dev/null || exit 2
 fi
 export JAVA_HOME="$ce_jdk_home"
-export PATH="$JAVA_HOME/bin:$ce_repo_dir/.cache/tools/bin:$ce_repo_dir/.cache/tools/docker:$PATH"
+export PATH="$JAVA_HOME/bin:$ce_repo_dir/.cache/tools/bin:$PATH"
 export MAVEN_USER_HOME="$ce_repo_dir/.cache/maven"
 # A short home is necessary for macOS Unix-domain socket path limits.
 export LIMA_HOME="${CE_LIMA_HOME:-$HOME/.ce-lima}"
