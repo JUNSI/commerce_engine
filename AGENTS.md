@@ -13,8 +13,9 @@ referenced code. This catalog transcribes the agreed P0 plan; do not re-plan it.
   until approved. Never invent prices, stock, credentials or business consent.
 - Stay on development branches. Local task commits are authorized. Integrate
   only into the branch explicitly authorized by the active goal. Never merge
-  main/master, push, deploy, use real customer data, or upload source to external
-  services without the applicable explicit authorization.
+  main/master, deploy, use real customer data, or upload source to unapproved
+  external services. The user authorized pushing development branches to the
+  existing origin for backup on 2026-11-28; never push main/master.
 - No new major dependencies, architecture changes, requirements or public
   contract changes outside the agreed plan. Record a decision blocker instead.
 - `tasks.json` is the only P0 status ledger. One coordinator writes it. Reviewers

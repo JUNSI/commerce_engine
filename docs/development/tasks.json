@@ -2,7 +2,7 @@
   "schema_version": 1,
   "source": "Agreed 32-task P0 plan in this chat, 2026-11-28; execution overlay only",
   "baseline": "a1f5e4bce77eb133b00e1ebcfa56b31bdffca4cd",
-  "integration_branch": null,
+  "integration_branch": "codex/ce-integration",
   "tasks": [
     {
       "id": "P0-01",
@@ -39,9 +39,9 @@
           "criterion": "未知历史报告冲突；部署实例 history 未取得时不能宣称已验证该实例升级"
         }
       ],
-      "status": "pending",
-      "owner": null,
-      "worktree": null,
+      "status": "in_progress",
+      "owner": "/root",
+      "worktree": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/commerce_engine-harness",
       "blocker": null,
       "evidence": null
     },

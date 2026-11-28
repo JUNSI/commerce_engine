@@ -1,11 +1,11 @@
 # Current execution checkpoint
 
-Date: 2026-11-28 Asia/Shanghai. Mode: harness preparation, not business execution.
+Date: 2026-11-28 Asia/Shanghai. Mode: local environment provisioning and active autonomous Goal.
 Baseline: `a1f5e4bce77eb133b00e1ebcfa56b31bdffca4cd`, remote HEAD independently matched.
-Branch: `codex/ce-autonomy-harness`. No active development Goal created. No P0 task
-has been implemented, verified or integrated by this preparation. All 32 stay pending.
-Local integration branch is not yet authorized/created; the proposed Goal explicitly
-authorizes `codex/ce-integration` when sent by the user.
+Branch: `codex/ce-integration`, created from reviewed harness 986b5f3.
+Native Goal active. User authorized local JDK17/container provisioning, continuous
+P0 development and development-branch pushes to existing origin. No main merge or
+production deployment. P0-01 is in_progress (inventory groundwork); no P0 completed.
 
 ## Resume location
 
@@ -79,8 +79,8 @@ dependent enablement. Do not equate these environmental blockers with completed 
 
 ## Next action
 
-Preparation is complete with the environment and baseline limitations above.
-Do not start business implementation until the user sends the execution Goal.
+Preparation is complete. The user has now explicitly started execution; environment
+provisioning is in progress before runtime validation and business implementation.
 On user launch: reconcile Git; select/provision approved execution environment;
 run doctor; create/resume the explicitly authorized local integration branch from
 the committed harness HEAD. Start P0-01 (migration inventory/history) and P0-04

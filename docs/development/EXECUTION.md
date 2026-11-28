@@ -209,3 +209,13 @@ stock buffer/TTL/quotas and exclusive quota source, conflict treatment/customer
 promise, price authority, IAM/merchant/deployment details. They block real policy
 enablement or corresponding live acceptance. Record questions with impact and
 recommended option. Production, main merge and remote upload are never inferred.
+
+## Active authorization 2026-11-28
+
+The user selected this Mac, authorized provisioning JDK17 and a local container
+test environment, starting autonomous P0 execution, and pushing development
+branches to the existing GitHub origin for backup. The active native Goal
+authorizes local codex/ce-integration. This overrides preparation-only/no-push
+wording above and in the illustrative prompt. No main/master merge or production
+deployment is authorized. Container runtime is Lima VZ with Docker, installed
+locally from official releases; it does not require a Docker Desktop license.
