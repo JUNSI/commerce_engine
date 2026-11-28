@@ -147,3 +147,28 @@ frontend baseline repair is partial groundwork, not integrated task completion.
   syntax-only OpenAPI repairs preserve cart GET/POST and remove extra saga brace.
   Independent reviewer harness_review is checking uncommitted candidate; do not
   close P0-02 (broader CI/migration work still outstanding).
+
+
+## Checkpoint update 2026-11-29 00:03 Asia/Shanghai
+
+User replied: continue local development, will request GitHub access tomorrow.
+Do not retry pushes until access changes. Local-only backup limitation is accepted.
+SSH identity is a deploy key for xdj1202-sudo/wine_inventory, so it is not an
+alternative credential for JUNSI/commerce_engine; no SSH push attempted.
+
+Partial P0-02 candidate committed as 0db3f2177528eeb11557b741e27ee2639684f4e1.
+Implementer frontend_baseline: build:prod passes, 8 generator tests pass, drift
+check passes. Independent harness_review confirms no blocking finding; scope is
+only frontend baseline plus syntax corrections. P0-02 remains pending until its
+migration prerequisite and larger CI acceptance pass. Nonblocking followup: schema
+panels sometimes show raw $ref excerpts without definitions; label/provenance can
+clarify, do not claim self-contained schemas. No browser/backend acceptance claimed.
+
+Provisioning transfer updates: original resumable JDK session4282 was superseded;
+range download session33201 is completing ranges0,2..7 after range1 TLS failure.
+Range1 is being retried alone in session42155. Base jdk.tar.gz is 63,303,680 bytes;
+step15,364,575; total186,220,273. Once all eight parts have expected lengths and
+session33201 has exited, assemble base+parts in index order, verify official SHA256
+from jdk.json, extract. Do not append twice. Docker CLI first transfer timed out;
+resumable session60349 now completes/checks/extracts it. Lima session44696 still
+resumes/checks/extracts. No environment readiness claim before real tool/VM tests.
