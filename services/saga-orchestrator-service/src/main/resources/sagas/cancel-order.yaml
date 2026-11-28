@@ -1,0 +1,15 @@
+type: cancel-order
+steps:
+  - name: payment-cancel
+    service: payment-service
+    action: cancelPayment
+    description: 支付取消/退款
+    async: true
+  - name: inventory-release
+    service: inventory-service
+    action: releaseStock
+    description: 库存释放
+  - name: order-cancel
+    service: order-service
+    action: cancelOrder
+    description: 订单取消

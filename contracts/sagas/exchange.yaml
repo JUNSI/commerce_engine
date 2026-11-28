@@ -1,0 +1,35 @@
+name: exchange
+trigger: [order.exchange.initiated]
+key: orderId
+steps:
+  - name: EligibilityCheck
+    type: sync
+    action: care.CheckExchangeEligibility
+    wait: rpc-response
+    timeout: 3s
+    compensation: none
+  - name: CreateExchangeCart
+    type: sync
+    action: cart.Create(type=OnlineExchanges, prev=previousOrderNumber, ret=returnNumber)
+    wait: rpc-response
+    timeout: 5s
+    compensation: cart.Close
+  - name: ExchangePayment
+    type: sync
+    action: payment.Exchange(even|upgrade|downgrade; offline for in-store delta)
+    wait: payment.exchange.paid
+    timeout: 6h
+    compensation: payment.Refund(rollback)
+  - name: HandoffToOms
+    type: async
+    action: publish(order.handoff.request, kind=exchange)
+    wait: oms.handoff.accepted
+    timeout: 60s
+    retry: 3
+    compensation: publish(order.handoff.cancel, kind=exchange)
+  - name: AwaitFulfillment
+    type: async
+    action: wait
+    wait: logistics.delivered
+    timeout: none
+    compensation: none

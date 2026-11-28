@@ -1,0 +1,35 @@
+apiVersion: security.istio.io/v1beta1
+kind: AuthorizationPolicy
+metadata:
+  name: retail-document-authz
+  namespace: default
+  labels:
+    app.kubernetes.io/managed-by: ci-dependencies-generator
+    app.kubernetes.io/part-of: commerce-engine
+    deepcommerce/callee: retail-document
+  annotations:
+    deepcommerce/dependencies-version: v1.0
+    deepcommerce/allowed-callers: admin-bff
+    deepcommerce/allowed-types: sync-query
+spec:
+  selector:
+    matchLabels:
+      app: retail-document
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/admin-bff
+    to:
+    - operation:
+        methods:
+        - GET
+        - POST
+        - PUT
+        - DELETE
+        - PATCH
+        - HEAD
+        - OPTIONS
+        paths:
+        - /*

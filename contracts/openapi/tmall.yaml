@@ -1,0 +1,52 @@
+openapi: 3.0.3
+info:
+  title: Tmall Adapter API
+  version: 0.1.0
+  description: 天猫适配器北向契约（商品上架、订单拉取、退款处理、物流回传）
+paths:
+  /api/v1/tmall-adapter/products/publish:
+    post:
+      summary: 发布商品到天猫
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [skuId], properties: {skuId: {type: string}, title: {type: string}, price: {type: number}, images: {type: array, items: {type: string}}, detail: {type: string}}}
+      responses: {'200': {description: OK}}
+  /api/v1/tmall-adapter/products/{skuId}/update:
+    put:
+      summary: 更新天猫商品
+      parameters: [{name: skuId, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, properties: {price: {type: number}, stock: {type: integer}, status: {type: string, enum: [on_sale, off_sale]}}}
+      responses: {'200': {description: OK}}
+  /api/v1/tmall-adapter/orders/pull:
+    post:
+      summary: 拉取天猫订单
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, properties: {startTime: {type: string}, endTime: {type: string}, status: {type: string}}}
+      responses: {'200': {description: OK}}
+  /api/v1/tmall-adapter/refunds/{refundId}/process:
+    post:
+      summary: 处理天猫退款
+      parameters: [{name: refundId, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, required: [action], properties: {action: {type: string, enum: [agree, reject]}, reason: {type: string}}}
+      responses: {'200': {description: OK}}
+  /api/v1/tmall-adapter/logistics/ship:
+    post:
+      summary: 物流发货回传
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [tmallOrderId, trackingNumber], properties: {tmallOrderId: {type: string}, trackingNumber: {type: string}, carrierCode: {type: string}}}
+      responses: {'200': {description: OK}}
+components:
+  schemas: {}

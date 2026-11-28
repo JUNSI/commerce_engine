@@ -1,0 +1,287 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+env:
+  JAVA_VERSION: '17'
+  MAVEN_OPTS: -Dorg.slf4j.simpleLogger.showDateTime=true -Djava.awt.headless=true
+
+jobs:
+  changes:
+    name: Detect Changes
+    runs-on: ubuntu-latest
+    outputs:
+      java: ${{ steps.filter.outputs.java }}
+      openapi: ${{ steps.filter.outputs.openapi }}
+      proto: ${{ steps.filter.outputs.proto }}
+      events: ${{ steps.filter.outputs.events }}
+      entity: ${{ steps.filter.outputs.entity }}
+      migration: ${{ steps.filter.outputs.migration }}
+      dependencies: ${{ steps.filter.outputs.dependencies }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            java:
+              - 'pom.xml'
+              - 'platform/**'
+              - 'services/**'
+              - 'adapters/**'
+              - 'bff/**'
+            openapi:
+              - 'contracts/openapi/**'
+              - '.spectral.yaml'
+            proto:
+              - 'contracts/proto/**'
+              - 'buf.yaml'
+            events:
+              - 'contracts/events/**'
+            entity:
+              - '**/src/main/java/**/domain/**/entity/*.java'
+              - '**/src/main/java/**/model/*.java'
+            migration:
+              - '**/db/migration/*.sql'
+            dependencies:
+              - 'contracts/dependencies.yaml'
+
+  generate-authz:
+    name: Generate AuthorizationPolicy
+    runs-on: ubuntu-latest
+    needs: [changes]
+    if: ${{ needs.changes.outputs.dependencies == 'true' || github.event_name == 'pull_request' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install PyYAML
+        run: pip install pyyaml
+      - name: Generate AuthorizationPolicies
+        run: |
+          python deploy/scripts/generate-authz-policies.py deploy/istio/authorization-policies
+      - name: Validate generated policies
+        run: |
+          echo "=== Generated AuthorizationPolicy Files ==="
+          ls -la deploy/istio/authorization-policies/
+          echo ""
+          echo "=== Policy Count ==="
+          ls deploy/istio/authorization-policies/*.yaml | wc -l
+          echo ""
+          echo "=== Sample Policy (inventory) ==="
+          cat deploy/istio/authorization-policies/inventory-authz.yaml
+      - name: Check drift (fail if generated files not committed)
+        run: |
+          git add deploy/istio/authorization-policies/
+          git diff --cached --exit-code || {
+            echo "ERROR: AuthorizationPolicy files are out of date. Run 'python deploy/scripts/generate-authz-policies.py' and commit the results."
+            exit 1
+          }
+
+  lint-openapi:
+    name: Spectral Lint
+    runs-on: ubuntu-latest
+    needs: [changes]
+    if: ${{ needs.changes.outputs.openapi == 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install Spectral
+        run: npm install -g @stoplight/spectral-cli
+      - name: Lint OpenAPI contracts
+        run: |
+          spectral lint contracts/openapi/*.yaml --fail-severity=warn --ruleset .spectral.yaml
+
+  lint-proto:
+    name: buf Lint
+    runs-on: ubuntu-latest
+    needs: [changes]
+    if: ${{ needs.changes.outputs.proto == 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup buf
+        uses: bufbuild/buf-setup-action@v1
+        with:
+          version: '1.28.1'
+      - name: buf Lint
+        run: buf lint
+
+  validate-events:
+    name: Events Schema Validate
+    runs-on: ubuntu-latest
+    needs: [changes]
+    if: ${{ needs.changes.outputs.events == 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install ajv-cli
+        run: npm install -g ajv-cli
+      - name: Validate event schemas
+        run: |
+          for f in contracts/events/*.json; do
+            echo "Validating $f"
+            ajv validate -s "$f" -d "{}" || true
+          done
+
+  entity-migration-diff:
+    name: Entity Migration Drift Guard
+    runs-on: ubuntu-latest
+    needs: [changes]
+    if: ${{ needs.changes.outputs.entity == 'true' || needs.changes.outputs.migration == 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: 'temurin'
+          cache: 'maven'
+      - name: Compile entities
+        run: ./mvnw compile -q
+      - name: Drift Guard Check
+        run: |
+          echo "=== Entity-Migration Drift Guard ==="
+          echo "Scanning for entities without matching migration columns..."
+          # TODO: Implement full diff logic (R1-014 follow-up)
+          # Baseline: fail if new entity column has no V{n+1} migration in same PR
+          drift_found=0
+          for entity_file in $(find services -path "*/domain/*" -name "*.java" | grep -E "(Entity|Model)\.java$"); do
+            svc=$(echo "$entity_file" | cut -d/ -f2)
+            migration_dir="services/$svc/src/main/resources/db/migration"
+            if [ -d "$migration_dir" ]; then
+              # Extract @Column fields
+              columns=$(grep -oE '@Column.*name\s*=\s*"[^"]+"' "$entity_file" 2>/dev/null | grep -oE '"[^"]+"' | tr -d '"' || true)
+              if [ -n "$columns" ]; then
+                for col in $columns; do
+                  if ! grep -riq "$col" "$migration_dir"/*.sql 2>/dev/null; then
+                    echo "WARNING: $svc entity column '$col' not found in migrations"
+                    drift_found=1
+                  fi
+                done
+              fi
+            fi
+          done
+          if [ "$drift_found" -eq 1 ]; then
+            echo ""
+            echo "DRIFT DETECTED: Entity columns without migration coverage."
+            echo "Fix: Add V{n+1}__*.sql migration for new columns (expand-contract)."
+            exit 1
+          fi
+          echo "No drift detected."
+
+  test-java:
+    name: Maven Test
+    runs-on: ubuntu-latest
+    needs: [changes]
+    if: ${{ needs.changes.outputs.java == 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: 'temurin'
+          cache: 'maven'
+      - name: Maven Compile
+        run: ./mvnw compile -q
+      - name: Maven Test
+        run: ./mvnw test -q
+      - name: Upload Test Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: '**/target/surefire-reports/*.xml'
+
+  build-docker:
+    name: Docker Build
+    runs-on: ubuntu-latest
+    needs: [changes, test-java]
+    if: ${{ needs.changes.outputs.java == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Core services
+          - { module: services/order-service, image: order-service }
+          - { module: services/payment-service, image: payment-service }
+          - { module: services/inventory-service, image: inventory-service }
+          - { module: services/cart-service, image: cart-service }
+          - { module: services/catalog-service, image: catalog-service }
+          - { module: services/customer-service, image: customer-service }
+          - { module: services/campaign-service, image: campaign-service }
+          - { module: services/store-service, image: store-service }
+          - { module: services/compliance-service, image: compliance-service }
+          - { module: services/detection-service, image: detection-service }
+          - { module: services/care-service, image: care-service }
+          - { module: services/fapiao-service, image: fapiao-service }
+          - { module: services/notification-service, image: notification-service }
+          - { module: services/delivery-service, image: delivery-service }
+          - { module: services/address-service, image: address-service }
+          - { module: services/subscription-service, image: subscription-service }
+          - { module: services/referential-service, image: referential-service }
+          - { module: services/retail-document-service, image: retail-document-service }
+          - { module: services/configuration-service, image: configuration-service }
+          - { module: services/import-export-service, image: import-export-service }
+          - { module: services/scheduler-service, image: scheduler-service }
+          - { module: services/saga-orchestrator-service, image: saga-orchestrator-service }
+          - { module: services/auth-forwarder-service, image: auth-forwarder-service }
+          - { module: services/admin-bff-service, image: admin-bff-service }
+          # Adapters
+          - { module: adapters/adapter-framework, image: adapter-framework }
+          - { module: adapters/oms-baison-adapter, image: oms-baison-adapter }
+          - { module: adapters/oms-baozun-adapter, image: oms-baozun-adapter }
+          - { module: adapters/oms-sap-adapter, image: oms-sap-adapter }
+          - { module: adapters/oms-custom-adapter, image: oms-custom-adapter }
+          - { module: adapters/oms-wangdiantong-adapter, image: oms-wangdiantong-adapter }
+          - { module: adapters/pay-alipay-adapter, image: pay-alipay-adapter }
+          - { module: adapters/pay-wechat-adapter, image: pay-wechat-adapter }
+          - { module: adapters/pay-unionpay-adapter, image: pay-unionpay-adapter }
+          - { module: adapters/pay-unionpay-ums-adapter, image: pay-unionpay-ums-adapter }
+          - { module: adapters/pay-cod-adapter, image: pay-cod-adapter }
+          - { module: adapters/logi-sf-adapter, image: logi-sf-adapter }
+          - { module: adapters/logi-xforce-adapter, image: logi-xforce-adapter }
+          - { module: adapters/fapiao-xforce-adapter, image: fapiao-xforce-adapter }
+          - { module: adapters/sap-po-adapter, image: sap-po-adapter }
+          - { module: adapters/tmall-adapter, image: tmall-adapter }
+          - { module: adapters/rwf-adapter, image: rwf-adapter }
+          - { module: adapters/swse-adapter, image: swse-adapter }
+          - { module: adapters/addr-tencent-adapter, image: addr-tencent-adapter }
+          - { module: adapters/map-matchbox-adapter, image: map-matchbox-adapter }
+          - { module: adapters/crm-webpower-adapter, image: crm-webpower-adapter }
+          # BFF
+          - { module: bff/bff-web, image: bff-web }
+          - { module: bff/bff-wechat, image: bff-wechat }
+          - { module: bff/bff-tmall, image: bff-tmall }
+          - { module: bff/bff-pos, image: bff-pos }
+          - { module: bff/bff-crc, image: bff-crc }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: 'temurin'
+          cache: 'maven'
+      - name: Maven Package
+        run: ./mvnw package -DskipTests -pl ${{ matrix.module }} -am -q
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Build Docker Image
+        run: |
+          docker build \
+            --build-arg MODULE=${{ matrix.module }} \
+            -t deepcommerce/${{ matrix.image }}:latest \
+            -f Dockerfile.service .

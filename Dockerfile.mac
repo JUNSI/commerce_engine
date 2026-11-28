@@ -1,0 +1,16 @@
+ARG MODULE
+
+# Build stage
+FROM eclipse-temurin:17-jdk AS builder
+ARG MODULE
+WORKDIR /app
+COPY . .
+RUN ./mvnw clean package -DskipTests -pl ${MODULE} -am
+
+# Runtime stage
+FROM eclipse-temurin:17-jre
+ARG MODULE
+WORKDIR /app
+COPY --from=builder /app/${MODULE}/target/*.jar app.jar
+EXPOSE 8080
+ENTRYPOINT ["java", "-jar", "app.jar"]

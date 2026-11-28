@@ -1,0 +1,50 @@
+name: replace-lost-stolen
+type: replace-lost-stolen
+trigger: [order.replace.requested]
+key: orderId
+description: Lost or stolen order replacement saga
+steps:
+  - name: CheckEligibility
+    type: sync
+    service: order-service
+    action: replacement.CheckEligible
+    wait: rpc-response
+    timeout: 5s
+    retry: 0
+    on_result:
+      ELIGIBLE: next
+      INELIGIBLE: compensate-all
+    notes: Check if order qualifies for replacement based on status and policy
+  - name: ReserveReplacementStock
+    type: sync
+    service: inventory-service
+    action: stockhold.Create
+    wait: rpc-response
+    timeout: 5s
+    retry: 1
+    compensation: stockhold.Delete
+    notes: Reserve inventory for replacement items
+  - name: CreateReplacementOrder
+    type: sync
+    service: order-service
+    action: order.CreateReplacement
+    wait: rpc-response
+    timeout: 5s
+    retry: 1
+    compensation: order.Cancel
+    notes: Create replacement order linked to original with reason
+  - name: MarkOriginalReplaced
+    type: sync
+    service: order-service
+    action: order.MarkReplaced
+    wait: rpc-response
+    timeout: 3s
+    retry: 0
+    notes: Update original order with replacement order number
+  - name: HandoffToOms
+    type: async
+    action: publish(order.handoff.request)
+    wait: oms.handoff.accepted
+    timeout: 60s
+    retry: 3
+    notes: Publish replacement order to OMS for fulfillment

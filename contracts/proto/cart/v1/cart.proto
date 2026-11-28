@@ -1,0 +1,79 @@
+syntax = "proto3";
+package com.deepcommerce.proto.cart;
+
+option java_multiple_files = true;
+option java_package = "com.deepcommerce.proto.cart";
+
+service CartService {
+  rpc CreateCart(CreateCartRequest) returns (CartResponse);
+  rpc GetCart(GetCartRequest) returns (CartResponse);
+  rpc AddItem(AddItemRequest) returns (CartResponse);
+  rpc RemoveItem(RemoveItemRequest) returns (CartResponse);
+  rpc UpdateItemQty(UpdateItemQtyRequest) returns (CartResponse);
+  rpc CreateExchange(CreateExchangeRequest) returns (CartResponse);
+  rpc Checkout(CheckoutRequest) returns (CartResponse);
+  rpc Close(CloseRequest) returns (CartResponse);
+}
+
+message CreateCartRequest {
+  string channel = 1;
+  string customer_id = 2;
+  string store_code = 3;
+}
+
+message GetCartRequest {
+  string cart_id = 1;
+}
+
+message AddItemRequest {
+  string cart_id = 1;
+  string sku_id = 2;
+  int32 qty = 3;
+  string line_services = 4;
+}
+
+message RemoveItemRequest {
+  string cart_id = 1;
+  string line_id = 2;
+}
+
+message UpdateItemQtyRequest {
+  string cart_id = 1;
+  string line_id = 2;
+  int32 qty = 3;
+}
+
+message CreateExchangeRequest {
+  string previous_order_number = 1;
+}
+
+message CheckoutRequest {
+  string cart_id = 1;
+  string shipping_address = 2;
+  string billing_address = 3;
+  string invoice_type = 4;
+}
+
+message CloseRequest {
+  string cart_id = 1;
+}
+
+message CartItem {
+  string line_id = 1;
+  string sku_id = 2;
+  string sku_name = 3;
+  string price_amount = 4;
+  string currency = 5;
+  int32 qty = 6;
+  string line_total = 7;
+}
+
+message CartResponse {
+  string cart_id = 1;
+  string status = 2;
+  string channel = 3;
+  string customer_id = 4;
+  repeated CartItem items = 5;
+  string total_amount = 6;
+  string currency = 7;
+}

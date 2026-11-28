@@ -1,0 +1,12 @@
+vendor: crm-webpower
+direction: TODO
+channel: TODO          # API | MQ | file | webhook
+protocol: TODO
+idempotency_key: TODO
+timeout: 3s
+retry: {policy: retryable-only, backoff: exp+jitter, budget: 10%}
+sla_assumptions: []    # TODO: 实测后回填 I-01
+failure_assumptions: [timeout, duplicate-callback, out-of-order]
+reconciliation: TODO   # T+1 file | hourly | daily
+adapter: TODO
+status: skeleton

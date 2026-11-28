@@ -1,0 +1,117 @@
+openapi: 3.0.3
+info:
+  title: Admin BFF API
+  version: 0.1.0
+  description: Admin 管理后台 BFF 聚合层北向契约（OC/IC/SC/DC 管理操作 + 审计）
+paths:
+  /api/v1/admin/orders:
+    get:
+      summary: OC 订单列表查询
+      parameters:
+        - {name: status, in: query, schema: {type: string}}
+        - {name: orderNumber, in: query, schema: {type: string}}
+        - {name: customerId, in: query, schema: {type: string}}
+        - {name: startDate, in: query, schema: {type: string, format: date}}
+        - {name: endDate, in: query, schema: {type: string, format: date}}
+        - {name: page, in: query, schema: {type: integer, default: 0}}
+        - {name: size, in: query, schema: {type: integer, default: 20}}
+      responses: {'200': {description: OK}}
+  /api/v1/admin/orders/{id}:
+    get:
+      summary: OC 订单详情
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/admin/orders/{id}/actions:
+    post:
+      summary: OC 订单操作（拦截/释放/取消/改约/审批）
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [action], properties: {action: {type: string, enum: [hold, release, cancel, reschedule, approve, reject]}, reason: {type: string}, payload: {type: object}}}
+      responses: {'200': {description: OK}}
+  /api/v1/admin/orders/{id}/timeline:
+    get:
+      summary: 订单生命周期时间线
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/admin/inventory:
+    get:
+      summary: IC 库存列表查询
+      parameters:
+        - {name: skuId, in: query, schema: {type: string}}
+        - {name: boutiqueCode, in: query, schema: {type: string}}
+        - {name: stockType, in: query, schema: {type: string, enum: [BoutiqueStock, DCSafetyStock, CustomerStock]}}
+      responses: {'200': {description: OK}}
+  /api/v1/admin/inventory/adjust:
+    post:
+      summary: IC 库存调整
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [skuId, boutiqueCode, qtyDelta, reason], properties: {skuId: {type: string}, boutiqueCode: {type: string}, stockType: {type: string}, qtyDelta: {type: integer}, reason: {type: string}}}
+      responses: {'200': {description: OK}}
+  /api/v1/admin/skus:
+    get:
+      summary: SC 商品列表查询
+      parameters:
+        - {name: q, in: query, schema: {type: string}}
+        - {name: brand, in: query, schema: {type: string}}
+        - {name: category, in: query, schema: {type: string}}
+        - {name: page, in: query, schema: {type: integer, default: 0}}
+        - {name: size, in: query, schema: {type: integer, default: 20}}
+      responses: {'200': {description: OK}}
+  /api/v1/admin/skus/{id}:
+    get:
+      summary: SC 商品详情
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/admin/skus/{id}/toggle:
+    post:
+      summary: SC 商品上下架
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, required: [active], properties: {active: {type: boolean}}}
+      responses: {'200': {description: OK}}
+  /api/v1/admin/customers:
+    get:
+      summary: DC 客户列表查询
+      parameters:
+        - {name: q, in: query, schema: {type: string}}
+        - {name: tier, in: query, schema: {type: string}}
+        - {name: page, in: query, schema: {type: integer, default: 0}}
+        - {name: size, in: query, schema: {type: integer, default: 20}}
+      responses: {'200': {description: OK}}
+  /api/v1/admin/customers/{id}:
+    get:
+      summary: DC 客户详情（PII 脱敏）
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/admin/audit-logs:
+    get:
+      summary: 审计日志查询
+      parameters:
+        - {name: entityType, in: query, schema: {type: string}}
+        - {name: entityId, in: query, schema: {type: string}}
+        - {name: operator, in: query, schema: {type: string}}
+        - {name: startDate, in: query, schema: {type: string, format: date-time}}
+        - {name: endDate, in: query, schema: {type: string, format: date-time}}
+      responses: {'200': {description: OK}}
+components:
+  schemas:
+    AuditLog:
+      type: object
+      properties:
+        logId: {type: string}
+        entityType: {type: string}
+        entityId: {type: string}
+        action: {type: string}
+        operator: {type: string}
+        beforeSnapshot: {type: object}
+        afterSnapshot: {type: object}
+        ipAddress: {type: string}
+        createdAt: {type: string, format: date-time}

@@ -1,0 +1,3 @@
+ALTER TABLE products ADD COLUMN IF NOT EXISTS spu_id VARCHAR(64);
+ALTER TABLE products ADD COLUMN IF NOT EXISTS attributes TEXT;
+CREATE INDEX IF NOT EXISTS idx_prod_spu ON products(spu_id);

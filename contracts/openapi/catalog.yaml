@@ -1,0 +1,103 @@
+openapi: 3.0.3
+info:
+  title: Catalog Service API
+  version: 0.1.0-frozen
+  description: P1 冻结版（S-05）；转写自 D-03 Product 模块 + Model Extension 商品字段
+paths:
+  /api/v1/products:
+    get:
+      operationId: listProducts
+      summary: 批量查询商品（结构化 where + 增量游标）
+      parameters:
+        - {name: skus, in: query, schema: {type: string}, description: 逗号分隔}
+        - {name: category, in: query, schema: {type: string}}
+        - {name: status, in: query, schema: {type: string, enum: [ACTIVE, INACTIVE]}}
+        - {name: lastModifiedAt, in: query, schema: {type: string, format: date-time}, description: 增量游标（同步场景强制）}
+        - {name: withTotal, in: query, schema: {type: boolean, default: false}}
+        - {name: page, in: query, schema: {type: integer, default: 1}}
+        - {name: size, in: query, schema: {type: integer, default: 20, maximum: 200}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductListEnvelope'
+  /api/v1/products/{id}:
+    get:
+      operationId: getProductById
+      summary: 商品详情（带价格上下文）
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: priceChannel, in: query, schema: {type: string}}
+        - {name: priceCountry, in: query, schema: {type: string}}
+        - {name: priceCurrency, in: query, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductEnvelope'
+        '404':
+          $ref: '_common.yaml#/components/responses/NotFound'
+  /api/v1/standalone-prices:
+    get:
+      operationId: getStandalonePrice
+      summary: SKU 独立价格
+      parameters:
+        - {name: sku, in: query, required: true, schema: {type: string}}
+        - {name: priceCountry, in: query, schema: {type: string}}
+        - {name: priceCurrency, in: query, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Price'
+  /api/v1/product-projections/search:
+    get:
+      operationId: searchProducts
+      summary: 全文搜索（filter/facet/sort/cursor）
+      parameters:
+        - {name: q, in: query, schema: {type: string}}
+        - {name: filter, in: query, schema: {type: array, items: {type: string}}}
+        - {name: facet, in: query, schema: {type: array, items: {type: string}}}
+        - {name: sort, in: query, schema: {type: string}}
+        - {name: cursor, in: query, schema: {type: string}}
+        - {name: size, in: query, schema: {type: integer, default: 20}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '200':
+          description: SearchResponse（hits/facets/cursor）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductListEnvelope'
+components:
+  schemas:
+    I18n: {type: object, properties: {zh: {type: string, example: "示例商品"}, en: {type: string, example: "Example Product"}}}
+    Price: {type: object, properties: {currency: {type: string, example: CNY}, amount: {type: string, example: "19999.00"}, validFrom: {type: string, format: date-time}, validTo: {type: string, format: date-time}}}
+    ChannelView: {type: object, properties: {status: {type: string, enum: [ACTIVE, HIDDEN, SCHEDULED]}, media: {type: array, items: {type: string}}, attributes: {type: object}}}
+    Variant: {type: object, properties: {sku: {type: string, example: "SKU-12345-RED"}, attrs: {type: object}, media: {type: array, items: {type: string}}}}
+    Product:
+      type: object
+      properties:
+        skuId: {type: string, example: "SKU-12345"}
+        spuId: {type: string, example: "SPU-67890"}
+        name: {$ref: '#/components/schemas/I18n'}
+        brand: {type: string, example: "Cartier"}
+        categoryPath: {type: array, items: {type: string}}
+        variants: {type: array, items: {$ref: '#/components/schemas/Variant'}}
+        prices: {type: array, items: {$ref: '#/components/schemas/Price'}}
+        channelViews: {type: object, additionalProperties: {$ref: '#/components/schemas/ChannelView'}}
+        attributes: {type: object}
+        media: {type: array, items: {type: string}}
+        lastModifiedAt: {type: string, format: date-time}
+        version: {type: integer}
+    ProductEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/Product'}, traceId: {type: string}}}
+    ProductListEnvelope: {type: object, properties: {data: {type: object, properties: {items: {type: array, items: {$ref: '#/components/schemas/Product'}}, cursor: {type: string}}}, traceId: {type: string}}}

@@ -1,0 +1,82 @@
+openapi: 3.0.3
+info:
+  title: Address Service API
+  version: 0.1.0
+  description: 地址域北向契约（地址验证、配送范围、腾讯适配器地址翻译）
+paths:
+  /api/v1/addresses:
+    post:
+      summary: 创建地址
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, phone, city, detail]
+              properties:
+                name: {type: string}
+                phone: {type: string}
+                city: {type: string}
+                district: {type: string}
+                detail: {type: string}
+                regionCode: {type: string}
+                latitude: {type: number}
+                longitude: {type: number}
+                boutiqueCode: {type: string}
+                isDefault: {type: boolean, default: false}
+      responses:
+        '201': {description: 创建成功, content: {application/json: {schema: {$ref: '#/components/schemas/AddressEnvelope'}}}}
+        '422': {description: 地址验证失败}
+    get:
+      summary: 查询地址列表
+      parameters: [{name: customerId, in: query, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Address'}}}}}}
+  /api/v1/addresses/{id}:
+    get:
+      summary: 获取地址详情
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/AddressEnvelope'}}}}}
+    put:
+      summary: 更新地址
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Address'}
+      responses: {'200': {description: OK}}
+    delete:
+      summary: 删除地址
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'204': {description: No Content}}
+  /api/v1/addresses/{id}/validate:
+    post:
+      summary: 地址校验（调用腾讯适配器）
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK, content: {application/json: {schema: {type: object, properties: {valid: {type: boolean}, suggestions: {type: array, items: {type: string}}}}}}}}
+  /api/v1/addresses/delivery-scope:
+    get:
+      summary: 查询配送范围
+      parameters:
+        - {name: boutiqueCode, in: query, required: true, schema: {type: string}}
+        - {name: regionCode, in: query, schema: {type: string}}
+      responses: {'200': {description: OK}}
+components:
+  schemas:
+    Address:
+      type: object
+      properties:
+        addressId: {type: string}
+        customerId: {type: string}
+        name: {type: string}
+        phone: {type: string}
+        city: {type: string}
+        district: {type: string}
+        detail: {type: string}
+        regionCode: {type: string}
+        latitude: {type: number}
+        longitude: {type: number}
+        boutiqueCode: {type: string}
+        isDefault: {type: boolean}
+    AddressEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/Address'}, traceId: {type: string}}}

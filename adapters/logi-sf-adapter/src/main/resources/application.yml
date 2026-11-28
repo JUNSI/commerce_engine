@@ -1,0 +1,51 @@
+server:
+  port: 8303
+
+spring:
+  application:
+    name: logi-sf-adapter
+  datasource:
+    url: jdbc:mysql://${DB_HOST:localhost}:3306/commerce_engine?useSSL=false&serverTimezone=Asia/Shanghai
+    username: ${DB_USER:commerce}
+    password: ${DB_PASS:commerce_pass}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+adapter:
+  sf:
+    base-url: ${SF_BASE_URL:http://localhost:9998}
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      sf_createWaybill:
+        failureRateThreshold: 50
+        waitDurationInOpenState: 30s
+      sf_queryTracking:
+        failureRateThreshold: 60
+        waitDurationInOpenState: 20s
+  retry:
+    instances:
+      sf_createWaybill:
+        maxAttempts: 3
+        waitDuration: 500ms
+      sf_queryTracking:
+        maxAttempts: 2
+        waitDuration: 300ms
+  timelimiter:
+    instances:
+      sf_createWaybill:
+        timeoutDuration: 8s
+      sf_queryTracking:
+        timeoutDuration: 3s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus

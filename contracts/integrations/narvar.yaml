@@ -1,0 +1,12 @@
+vendor: narvar
+direction: out
+channel: API+Webhook
+protocol: REST
+idempotency_key: returnNumber
+timeout: 3s
+retry: {policy: retryable-only, backoff: exp+jitter, budget: 10%}
+sla_assumptions: []
+failure_assumptions: [timeout, duplicate-webhook]
+reconciliation: none (tracking 类，care 工单兜底)
+adapter: care-narvar
+status: skeleton (规划期)

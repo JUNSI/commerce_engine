@@ -1,0 +1,69 @@
+version: "3.9"
+
+# Vault Docker Compose (R1-1501)
+# - dev profile:  single-node dev server (in-memory, unsealed, DO NOT USE IN PRODUCTION)
+# - sit profile:  single-node file-backend server with TLS (raft integrated storage)
+#
+# Usage:
+#   docker compose -f docker-compose.vault.yml --profile dev up
+#   docker compose -f docker-compose.vault.yml --profile sit up
+
+services:
+  # ---------------------------------------------------------------------------
+  # DEV profile – only for local development
+  # ---------------------------------------------------------------------------
+  vault-dev:
+    image: hashicorp/vault:1.18
+    container_name: vault-dev
+    profiles: ["dev"]
+    ports:
+      - "8200:8200"
+    environment:
+      VAULT_DEV_ROOT_TOKEN_ID: "dev-root-token"
+      VAULT_DEV_LISTEN_ADDRESS: "0.0.0.0:8200"
+    cap_add:
+      - IPC_LOCK
+    command: ["vault", "server", "-dev", "-dev-root-token-id=dev-root-token"]
+    healthcheck:
+      test: ["CMD", "vault", "status"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks:
+      - vault-net
+
+  # ---------------------------------------------------------------------------
+  # SIT profile – file backend + TLS, closer to production layout
+  # ---------------------------------------------------------------------------
+  vault-sit:
+    image: hashicorp/vault:1.18
+    container_name: vault-sit
+    profiles: ["sit"]
+    ports:
+      - "8200:8200"
+    environment:
+      VAULT_ADDR: "https://0.0.0.0:8200"
+    cap_add:
+      - IPC_LOCK
+    volumes:
+      - vault-sit-data:/vault/file
+      - ./vault-config:/vault/config:ro
+      - ./vault-certs:/vault/certs:ro
+    command: ["vault", "server", "-config=/vault/config/vault-sit.hcl"]
+    healthcheck:
+      test: ["CMD", "vault", "status", "-ca-cert=/vault/certs/ca.crt"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - vault-net
+
+volumes:
+  vault-sit-data:
+    driver: local
+
+networks:
+  vault-net:
+    driver: bridge

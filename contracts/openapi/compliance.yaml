@@ -1,0 +1,102 @@
+openapi: 3.0.3
+info:
+  title: Compliance Service API
+  version: 0.1.0
+  description: 合规域北向契约（跨区域销售合规、限购、黑名单、出口管制）
+paths:
+  /api/v1/compliance/check:
+    post:
+      summary: 订单合规预检（Saga Step 2）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orderId, customerId, items, shippingAddress]
+              properties:
+                orderId: {type: string}
+                customerId: {type: string}
+                items: {type: array, items: {type: object, properties: {skuId: {type: string}, qty: {type: integer}, price: {type: number}}}}
+                shippingAddress: {type: object, properties: {regionCode: {type: string}, city: {type: string}}}
+                paymentType: {type: string}
+                channel: {type: string}
+      responses:
+        '200':
+          description: 合规检查结果
+          content:
+            application/json:
+              schema: {type: object, properties: {passed: {type: boolean}, violations: {type: array, items: {type: object, properties: {ruleCode: {type: string}, severity: {type: string, enum: [block, warning]}, message: {type: string}}}}}}
+        '422': {description: 存在阻断性违规}
+  /api/v1/compliance/rules:
+    post:
+      summary: 创建合规规则
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ruleCode, ruleType, expression]
+              properties:
+                ruleCode: {type: string}
+                ruleType: {type: string, enum: [cross_region, purchase_limit, blacklist, export_control, age_restriction]}
+                expression: {type: string}
+                severity: {type: string, enum: [block, warning], default: block}
+                active: {type: boolean, default: true}
+      responses: {'201': {description: Created}}
+    get:
+      summary: 查询合规规则列表
+      parameters:
+        - {name: ruleType, in: query, schema: {type: string}}
+        - {name: active, in: query, schema: {type: boolean}}
+      responses: {'200': {description: OK}}
+  /api/v1/compliance/rules/{id}:
+    put:
+      summary: 更新规则
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+    delete:
+      summary: 删除规则
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'204': {description: No Content}}
+  /api/v1/compliance/blacklist:
+    post:
+      summary: 添加黑名单条目
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, value]
+              properties:
+                type: {type: string, enum: [customer, phone, email, ip, device]}
+                value: {type: string}
+                reason: {type: string}
+                expiryAt: {type: string, format: date-time}
+      responses: {'201': {description: Created}}
+    get:
+      summary: 查询黑名单
+      parameters: [{name: type, in: query, schema: {type: string}}, {name: value, in: query, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+components:
+  schemas:
+    ComplianceRule:
+      type: object
+      properties:
+        ruleId: {type: string}
+        ruleCode: {type: string}
+        ruleType: {type: string}
+        expression: {type: string}
+        severity: {type: string}
+        active: {type: boolean}
+        createdAt: {type: string, format: date-time}
+    BlacklistEntry:
+      type: object
+      properties:
+        entryId: {type: string}
+        type: {type: string}
+        value: {type: string}
+        reason: {type: string}
+        expiryAt: {type: string, format: date-time}

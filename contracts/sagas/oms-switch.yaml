@@ -1,0 +1,18 @@
+name: oms-switch
+trigger: [scheduler: handoff-failed-threshold(via DLQ monitor)]
+key: orderId
+steps:
+  - name: ReadWeights
+    type: sync
+    action: local-cache(config weights)   # cached in orchestrator, refreshed by config events
+    wait: none
+    timeout: 1s
+    compensation: none
+  - name: RerouteHandoff
+    type: async
+    action: publish(order.handoff.request, vendor=next-by-weight)
+    wait: oms.handoff.accepted
+    timeout: 60s
+    retry: 3
+    compensation: escalate-to-manual(IC-ADP-03)
+notes: manual one-click switch available at IC-ADP-03; auto mode gated by configuration flag

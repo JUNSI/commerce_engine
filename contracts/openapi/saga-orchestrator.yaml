@@ -1,0 +1,68 @@
+openapi: 3.0.3
+info:
+  title: Saga Orchestrator API
+  version: 0.1.0
+  description: Saga 编排器北向契约（下单编排、状态查询、补偿触发、DryRun）
+paths:
+  /api/v1/sagas:
+    post:
+      summary: 启动 Saga（下单 6 步编排）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, payload]
+              properties:
+                type: {type: string, enum: [place_order, cancel_order, return_order, exchange_order]}
+                payload: {type: object}
+                dryRun: {type: boolean, default: false}
+      responses: {'202': {description: Accepted, content: {application/json: {schema: {$ref: '#/components/schemas/SagaInstanceEnvelope'}}}}}
+  /api/v1/sagas/{id}:
+    get:
+      summary: 查询 Saga 状态
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/SagaInstanceEnvelope'}}}}}
+  /api/v1/sagas/{id}/compensate:
+    post:
+      summary: 手动触发补偿
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, properties: {reason: {type: string}, stepIndex: {type: integer}}}
+      responses: {'202': {description: Accepted}}
+  /api/v1/sagas/{id}/pause:
+    post:
+      summary: 暂停 Saga
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/sagas/{id}/resume:
+    post:
+      summary: 恢复 Saga
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/sagas/dry-run:
+    post:
+      summary: DryRun 预演（不执行实际副作用）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [type, payload], properties: {type: {type: string}, payload: {type: object}}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {type: object, properties: {canProceed: {type: boolean}, predictedSteps: {type: array, items: {type: object}}, risks: {type: array, items: {type: object}}}}}}}}
+components:
+  schemas:
+    SagaInstance:
+      type: object
+      properties:
+        sagaId: {type: string}
+        type: {type: string}
+        status: {type: string, enum: [pending, running, paused, compensating, completed, failed]}
+        currentStep: {type: integer}
+        totalSteps: {type: integer}
+        steps: {type: array, items: {type: object, properties: {stepIndex: {type: integer}, service: {type: string}, action: {type: string}, status: {type: string}, startedAt: {type: string}, endedAt: {type: string}, error: {type: string}}}}}
+        createdAt: {type: string, format: date-time}
+        completedAt: {type: string, format: date-time}
+    SagaInstanceEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/SagaInstance'}, traceId: {type: string}}}

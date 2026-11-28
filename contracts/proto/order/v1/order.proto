@@ -1,0 +1,91 @@
+syntax = "proto3";
+package com.deepcommerce.proto.order;
+
+option java_multiple_files = true;
+option java_package = "com.deepcommerce.proto.order";
+
+service OrderService {
+  rpc CreateDraft(CreateDraftRequest) returns (OrderResponse);
+  rpc GetOrder(GetOrderRequest) returns (OrderResponse);
+  rpc Confirm(ConfirmRequest) returns (OrderResponse);
+  rpc CancelDraft(CancelDraftRequest) returns (OrderResponse);
+  rpc SetRiskState(SetRiskStateRequest) returns (OrderResponse);
+  rpc UpdateOrder(UpdateOrderRequest) returns (OrderResponse);
+  rpc ListOrders(ListOrdersRequest) returns (ListOrdersResponse);
+  rpc SetEcomDecision(SetEcomDecisionRequest) returns (OrderResponse);
+}
+
+message CreateDraftRequest {
+  string cart_id = 1;
+  string channel = 2;
+  string customer_id = 3;
+  string shipping_address = 4;
+  bool draft = 5;
+}
+
+message GetOrderRequest {
+  string order_id = 1;
+}
+
+message ConfirmRequest {
+  string order_id = 1;
+}
+
+message CancelDraftRequest {
+  string order_id = 1;
+}
+
+message SetRiskStateRequest {
+  string order_id = 1;
+  string decision = 2;
+  string reason = 3;
+}
+
+message UpdateOrderRequest {
+  string order_id = 1;
+  string shipping_address = 2;
+  string billing_address = 3;
+  string requested_delivery_date = 4;
+}
+
+message ListOrdersRequest {
+  string customer_id = 1;
+  string status = 2;
+  int32 page = 3;
+  int32 size = 4;
+}
+
+message SetEcomDecisionRequest {
+  string order_id = 1;
+  string decision = 2;
+  string comment = 3;
+}
+
+message OrderItem {
+  int32 line_id = 1;
+  string sku_id = 2;
+  string sku_name_snapshot = 3;
+  string price_amount = 4;
+  string currency = 5;
+  int32 qty = 6;
+  string transaction_type = 7;
+}
+
+message OrderResponse {
+  string order_id = 1;
+  string order_number = 2;
+  string status = 3;
+  string channel = 4;
+  string customer_id = 5;
+  repeated OrderItem items = 6;
+  string total_amount = 7;
+  string currency = 8;
+  string created_at = 9;
+}
+
+message ListOrdersResponse {
+  repeated OrderResponse orders = 1;
+  int32 total = 2;
+  int32 page = 3;
+  int32 size = 4;
+}

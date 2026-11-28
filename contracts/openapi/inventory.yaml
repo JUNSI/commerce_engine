@@ -1,0 +1,291 @@
+openapi: 3.0.3
+info:
+  title: Inventory Service API
+  version: 0.1.0
+  description: 库存域北向契约（stock-hold/reservation/ConvertHold/backinstock）
+paths:
+  /api/v1/inventory/availability:
+    get:
+      operationId: getAvailability
+      summary: 可售库存查询（Redis 源，不缓存）
+      parameters:
+        - {name: skuIds, in: query, required: true, schema: {type: string}}
+        - {name: channel, in: query, required: true, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AvailabilityResponse'
+  /api/v1/inventory/reserve:
+    post:
+      operationId: reserveInventory
+      summary: 预占（Lua 原子；source=ORDER_RESERVE/PHONE_DRAFT/RETAIL_RESERVATION/DEPOSIT）
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [skuId, quantity, source]
+              properties:
+                orderId: {type: string, example: "ORD-20241120-001"}
+                skuId: {type: string, example: "SKU-12345"}
+                quantity: {type: integer, example: 1}
+                source: {type: string, enum: [ORDER_RESERVE, PHONE_DRAFT, RETAIL_RESERVATION, DEPOSIT]}
+                expireMinutes: {type: integer, example: 30}
+      responses:
+        '200':
+          description: reservationId+expireAt+state(FULL/PARTIAL/NONE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/inventory/holds/{holdId}/convert:
+    post:
+      operationId: convertHold
+      summary: ConvertHold 原子承接（hold→reservation，ADR-011）
+      parameters:
+        - {name: holdId, in: path, required: true, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '200':
+          description: reservationId
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/inventory/reservations/{id}/extend:
+    post:
+      operationId: extendReservation
+      summary: TTL 延展（Saga REVIEW 暂停 26h）
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [extendTo]
+              properties:
+                extendTo: {type: string, format: date-time}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/inventory/release:
+    post:
+      operationId: releaseInventory
+      summary: 释放（幂等；取消/超时/退货回补）
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reservationId, reason]
+              properties:
+                reservationId: {type: string, example: "RES-20241120-001"}
+                reason: {type: string, example: "ORDER_CANCELLED"}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/inventory/adjust:
+    post:
+      operationId: adjustInventory
+      summary: 库存调整（管理端审批后）
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Adjustment'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdjustmentEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/backinstock/registrations:
+    post:
+      operationId: createBackInStockRegistration
+      summary: 补货登记创建
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BackInStockRegistration'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BackInStockRegistrationEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+    get:
+      operationId: listBackInStockRegistrations
+      summary: 补货登记搜索（sku/customerExternalId/status）
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BackInStockRegistrationListEnvelope'
+  /api/v1/backinstock/registrations/{id}:
+    delete:
+      operationId: cancelBackInStockRegistration
+      summary: 补货登记取消
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '204':
+          description: No Content
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+components:
+  schemas:
+    AvailabilityItem:
+      type: object
+      properties:
+        skuId: {type: string, example: "SKU-12345"}
+        availableQty: {type: integer, example: 10}
+        reservedQty: {type: integer, example: 2}
+        channel: {type: string, example: "WEB"}
+        warehouseId: {type: string, example: "WH-001"}
+    AvailabilityResponse:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            items: {type: array, items: {$ref: '#/components/schemas/AvailabilityItem'}}
+        traceId: {type: string}
+    Reservation:
+      type: object
+      properties:
+        reservationId: {type: string, example: "RES-20241120-001"}
+        orderId: {type: string, example: "ORD-20241120-001"}
+        skuId: {type: string, example: "SKU-12345"}
+        quantity: {type: integer, example: 1}
+        state: {type: string, enum: [FULL, PARTIAL, NONE]}
+        source: {type: string, example: "ORDER_RESERVE"}
+        expireAt: {type: string, format: date-time}
+    ReservationEnvelope:
+      type: object
+      properties:
+        data: {$ref: '#/components/schemas/Reservation'}
+        traceId: {type: string}
+    Adjustment:
+      type: object
+      properties:
+        skuId: {type: string, example: "SKU-12345"}
+        warehouseId: {type: string, example: "WH-001"}
+        delta: {type: integer, example: 5}
+        reason: {type: string, example: "STOCK_COUNT"}
+        referenceId: {type: string, example: "ADJ-20241120-001"}
+    AdjustmentEnvelope:
+      type: object
+      properties:
+        data: {$ref: '#/components/schemas/Adjustment'}
+        traceId: {type: string}
+    BackInStockRegistration:
+      type: object
+      properties:
+        id: {type: string, example: "BIS-20241120-001"}
+        skuId: {type: string, example: "SKU-12345"}
+        customerExternalId: {type: string, example: "CUST-001"}
+        channel: {type: string, example: "WEB"}
+        status: {type: string, enum: [ACTIVE, NOTIFIED, EXPIRED, CANCELLED]}
+        createdAt: {type: string, format: date-time}
+    BackInStockRegistrationEnvelope:
+      type: object
+      properties:
+        data: {$ref: '#/components/schemas/BackInStockRegistration'}
+        traceId: {type: string}
+    BackInStockRegistrationListEnvelope:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            items: {type: array, items: {$ref: '#/components/schemas/BackInStockRegistration'}}
+        traceId: {type: string}

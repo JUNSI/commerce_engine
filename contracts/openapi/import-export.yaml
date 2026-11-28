@@ -1,0 +1,78 @@
+openapi: 3.0.3
+info:
+  title: Import-Export Service API
+  version: 0.1.0
+  description: 导入导出域北向契约（批量导入、导出任务、模板下载、Excel/CSV处理）
+paths:
+  /api/v1/imports:
+    post:
+      summary: 提交导入任务
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [type, file]
+              properties:
+                type: {type: string, enum: [sku, customer, inventory, price, store]}
+                file: {type: string, format: binary}
+                strategy: {type: string, enum: [upsert, replace], default: upsert}
+      responses: {'202': {description: Accepted, content: {application/json: {schema: {$ref: '#/components/schemas/JobEnvelope'}}}}}
+    get:
+      summary: 查询导入任务列表
+      parameters: [{name: type, in: query, schema: {type: string}}, {name: status, in: query, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/imports/{id}:
+    get:
+      summary: 获取导入任务详情
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/imports/{id}/errors:
+    get:
+      summary: 下载错误报告
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK, content: {application/octet-stream: {schema: {type: string, format: binary}}}}}
+  /api/v1/exports:
+    post:
+      summary: 提交导出任务
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type]
+              properties:
+                type: {type: string, enum: [orders, customers, inventory, sales_report]}
+                filters: {type: object}
+                format: {type: string, enum: [csv, xlsx], default: xlsx}
+      responses: {'202': {description: Accepted, content: {application/json: {schema: {$ref: '#/components/schemas/JobEnvelope'}}}}}
+    get:
+      summary: 查询导出任务列表
+      responses: {'200': {description: OK}}
+  /api/v1/exports/{id}/download:
+    get:
+      summary: 下载导出文件
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK, content: {application/octet-stream: {schema: {type: string, format: binary}}}}}
+  /api/v1/import-templates/{type}:
+    get:
+      summary: 下载导入模板
+      parameters: [{name: type, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK, content: {application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: {schema: {type: string, format: binary}}}}}
+components:
+  schemas:
+    ImportExportJob:
+      type: object
+      properties:
+        jobId: {type: string}
+        type: {type: string}
+        status: {type: string, enum: [pending, processing, completed, failed]}
+        totalRecords: {type: integer}
+        successCount: {type: integer}
+        errorCount: {type: integer}
+        fileUrl: {type: string}
+        createdAt: {type: string, format: date-time}
+        completedAt: {type: string, format: date-time}
+    JobEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/ImportExportJob'}, traceId: {type: string}}}

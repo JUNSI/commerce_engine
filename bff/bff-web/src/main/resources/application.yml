@@ -1,0 +1,20 @@
+server:
+  port: 8301
+
+spring:
+  application:
+    name: bff-web
+  rabbitmq:
+    host: localhost
+    port: 5672
+    username: commerce
+    password: commerce_pass
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always

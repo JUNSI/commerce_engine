@@ -1,0 +1,56 @@
+server:
+  port: 8301
+
+spring:
+  application:
+    name: pay-wechat-adapter
+  datasource:
+    url: jdbc:mysql://${DB_HOST:localhost}:3306/commerce_engine?useSSL=false&serverTimezone=Asia/Shanghai
+    username: ${DB_USER:commerce}
+    password: ${DB_PASS:commerce_pass}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+adapter:
+  wechat:
+    base-url: https://api.mch.weixin.qq.com
+    # Sandbox: https://api.mch.weixin.qq.com/sandboxnew
+    mchid: ${WECHAT_MCHID:}
+    appid: ${WECHAT_APPID:}
+    api-v3-key: ${WECHAT_API_V3_KEY:}
+    sandbox: ${WECHAT_SANDBOX:false}
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      wechat_createPayment:
+        failureRateThreshold: 40
+        waitDurationInOpenState: 60s
+      wechat_refund:
+        failureRateThreshold: 40
+        waitDurationInOpenState: 60s
+  retry:
+    instances:
+      wechat_createPayment:
+        maxAttempts: 3
+        waitDuration: 1s
+      wechat_refund:
+        maxAttempts: 3
+        waitDuration: 1s
+  timelimiter:
+    instances:
+      wechat_createPayment:
+        timeoutDuration: 10s
+      wechat_refund:
+        timeoutDuration: 10s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus

@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "config.updated",
+  "ce_type": "com.deepcommerce.config.updated",
+  "status": "skeleton",
+  "type": "object",
+  "properties": {
+    "specversion": {
+      "const": "1.0",
+      "description": "CloudEvents 规范版本",
+      "example": "1.0"
+    },
+    "type": {
+      "const": "com.deepcommerce.config.updated",
+      "description": "CloudEvents 事件类型"
+    },
+    "source": {
+      "type": "string",
+      "description": "事件来源服务标识",
+      "example": "order-service"
+    },
+    "id": {
+      "type": "string",
+      "description": "UUIDv7",
+      "example": "018f3b2e-7c8d-7e8f-9a0b-1c2d3e4f5a6b"
+    },
+    "time": {
+      "type": "string",
+      "format": "date-time",
+      "description": "事件产生时间（ISO-8601）",
+      "example": "2026-11-22T10:30:00.000Z"
+    },
+    "subject": {
+      "type": "string",
+      "description": "聚合根 ID（如 orderId）",
+      "example": "ORD-20261122-001"
+    },
+    "channel": {
+      "type": "string",
+      "description": "渠道标识（WEB/WECHAT/PHONE/RETAIL/TMALL/CCP/CRC）",
+      "example": "WEB"
+    },
+    "storecode": {
+      "type": "string",
+      "description": "门店/柜台代码",
+      "example": "SH001"
+    },
+    "traceid": {
+      "type": "string",
+      "description": "链路追踪 ID",
+      "example": "abc123def456"
+    },
+    "bizkey": {
+      "type": "string",
+      "description": "业务键（用于幂等去重）",
+      "example": "ORD-20261122-001"
+    },
+    "data": {
+      "required": [
+        "key",
+        "value",
+        "scope"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "description": "配置键",
+          "example": "checkout.timeout.minutes"
+        },
+        "value": {
+          "type": "string",
+          "description": "配置值",
+          "example": "30"
+        },
+        "scope": {
+          "type": "string",
+          "description": "作用域",
+          "example": "global"
+        },
+        "previousValue": {
+          "type": "string",
+          "description": "原值",
+          "example": "20"
+        }
+      },
+      "type": "object",
+      "description": "业务数据载荷"
+    }
+  },
+  "required": [
+    "specversion",
+    "type",
+    "source",
+    "id",
+    "time",
+    "channel",
+    "traceid",
+    "bizkey",
+    "data"
+  ]
+}

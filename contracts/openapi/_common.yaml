@@ -1,0 +1,200 @@
+openapi: 3.0.3
+info:
+  title: Common Schemas
+  version: 1.0.0
+paths: {}
+components:
+  schemas:
+    Money:
+      type: object
+      description: 货币金额结构（DEC-11）
+      required: [currency, amount]
+      properties:
+        currency:
+          type: string
+          description: ISO-4217 货币代码，如 CNY/EUR/USD
+          example: CNY
+        amount:
+          type: string
+          description: 金额字符串，避免浮点精度问题
+          pattern: '^-?\d+(\.\d{1,2})?$'
+          example: "19999.00"
+    PageResult:
+      type: object
+      description: 统一分页信封
+      required: [data, page, size, totalElements, totalPages]
+      properties:
+        data:
+          type: array
+          description: 当前页数据列表
+          items:
+            type: object
+        page:
+          type: integer
+          description: 当前页码（0-based）
+          example: 0
+        size:
+          type: integer
+          description: 每页大小
+          example: 20
+        totalElements:
+          type: integer
+          description: 总记录数
+          example: 156
+        totalPages:
+          type: integer
+          description: 总页数
+          example: 8
+    Result:
+      type: object
+      description: 统一响应信封
+      required: [code, message, timestamp]
+      properties:
+        code:
+          type: string
+          description: 业务状态码
+          example: "200"
+        message:
+          type: string
+          description: 业务消息
+          example: success
+        data:
+          type: object
+          description: 响应数据体
+        traceId:
+          type: string
+          description: 链路追踪 ID
+          example: abc123-def456
+        timestamp:
+          type: integer
+          format: int64
+          description: 响应时间戳（毫秒）
+          example: 1700000000000
+    Error:
+      type: object
+      description: 统一错误信封
+      required: [code, message, timestamp]
+      properties:
+        code:
+          type: string
+          description: 业务错误码
+          example: "400"
+        message:
+          type: string
+          description: 错误描述
+          example: Invalid request parameter
+        traceId:
+          type: string
+          description: 链路追踪 ID
+          example: abc123-def456
+        timestamp:
+          type: integer
+          format: int64
+          description: 响应时间戳（毫秒）
+          example: 1700000000000
+        errors:
+          type: array
+          description: 详细字段级错误（可选）
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+                description: 出错字段路径
+              message:
+                type: string
+                description: 字段错误描述
+    PagingParams:
+      type: object
+      description: 分页查询参数
+      properties:
+        page:
+          type: integer
+          default: 0
+          description: 页码（0-based）
+        size:
+          type: integer
+          default: 20
+          maximum: 200
+          description: 每页大小（最大200）
+        sort:
+          type: string
+          description: 排序字段，如 createdAt,desc
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: 幂等键（UUIDv7），写操作必填
+      schema:
+        type: string
+        format: uuid
+    XChannel:
+      name: X-Channel
+      in: header
+      required: true
+      description: 请求来源渠道
+      schema:
+        type: string
+        enum: [WEB, WECHAT, PHONE, RETAIL, TMALL, CCP, CRC]
+    TraceId:
+      name: X-Trace-Id
+      in: header
+      required: false
+      description: 链路追踪 ID（服务端未收到时自动生成）
+      schema:
+        type: string
+  responses:
+    BadRequest:
+      description: 请求参数非法（400）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: "400"
+            message: "Invalid request parameter"
+            traceId: "abc123"
+            timestamp: 1700000000000
+    Unauthorized:
+      description: 未认证（401）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: 无权限（403）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: 资源不存在（404）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: 并发冲突或幂等重放参数不一致（409）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unprocessable:
+      description: 业务规则校验失败（422）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    TooManyRequests:
+      description: 限流触发（429）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ServiceUnavailable:
+      description: 服务暂不可用（503）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

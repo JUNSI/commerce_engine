@@ -1,0 +1,78 @@
+syntax = "proto3";
+package com.deepcommerce.proto.payment;
+
+option java_multiple_files = true;
+option java_package = "com.deepcommerce.proto.payment";
+
+service PaymentService {
+  rpc Create(CreateRequest) returns (PaymentResponse);
+  rpc Preauthorize(PreauthorizeRequest) returns (PaymentResponse);
+  rpc CancelPreauth(CancelPreauthRequest) returns (PaymentResponse);
+  rpc Confirm(ConfirmRequest) returns (PaymentResponse);
+  rpc Close(CloseRequest) returns (PaymentResponse);
+  rpc Refund(RefundRequest) returns (PaymentResponse);
+  rpc GetDetails(GetDetailsRequest) returns (PaymentResponse);
+  rpc ListByOrder(ListByOrderRequest) returns (ListPaymentsResponse);
+}
+
+message CreateRequest {
+  string order_id = 1;
+  string amount = 2;
+  string currency = 3;
+  string method = 4;
+  repeated PaymentSplit splits = 5;
+}
+
+message PaymentSplit {
+  string method = 1;
+  string amount = 2;
+}
+
+message PreauthorizeRequest {
+  string order_id = 1;
+  string amount = 2;
+  string currency = 3;
+  string method = 4;
+}
+
+message CancelPreauthRequest {
+  string payment_id = 1;
+}
+
+message ConfirmRequest {
+  string payment_id = 1;
+}
+
+message CloseRequest {
+  string payment_id = 1;
+}
+
+message RefundRequest {
+  string payment_id = 1;
+  string amount = 2;
+  string reason = 3;
+}
+
+message GetDetailsRequest {
+  string payment_id = 1;
+}
+
+message ListByOrderRequest {
+  string order_id = 1;
+}
+
+message PaymentResponse {
+  string payment_id = 1;
+  string order_id = 2;
+  string status = 3;
+  string amount = 4;
+  string currency = 5;
+  string method = 6;
+  string provider = 7;
+  string created_at = 8;
+  string paid_at = 9;
+}
+
+message ListPaymentsResponse {
+  repeated PaymentResponse payments = 1;
+}

@@ -1,0 +1,12 @@
+vendor: custom
+version: v1.0.0
+protocol: REST JSON/gRPC
+complexity: low
+mappings:
+  - {standard_field: orderId, vendor_field: orderId, transform: pass-through}
+  - {standard_field: totalAmount, vendor_field: totalAmount, transform: pass-through}
+  - {standard_field: items.skuId, vendor_field: skuId, transform: pass-through}
+  - {standard_field: items.quantity, vendor_field: quantity, transform: pass-through}
+  - {standard_field: shippingAddress.receiverName, vendor_field: receiverName, transform: pass-through}
+  - {standard_field: shippingAddress.phone, vendor_field: phone, transform: pass-through}
+  - {standard_field: invoice.type, vendor_field: invoiceType, transform: pass-through}

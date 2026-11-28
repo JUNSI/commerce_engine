@@ -1,0 +1,49 @@
+name: efapiao
+type: efapiao
+trigger: [invoice.requested]
+key: orderId
+description: Electronic VAT invoice (e-Fapiao) processing via XFORCE
+steps:
+  - name: ValidateDuplicate
+    type: sync
+    service: invoice-service
+    action: efapiao.ValidateDuplicate
+    wait: rpc-response
+    timeout: 3s
+    retry: 0
+    on_result:
+      VALID: next
+      DUPLICATE: compensate-all
+    notes: Check if invoice already exists for this order
+  - name: ApplyForInvoice
+    type: sync
+    service: invoice-service
+    action: efapiao.Apply
+    wait: rpc-response
+    timeout: 10s
+    retry: 2
+    compensation: efapiao.Cancel
+    notes: Submit e-Fapiao application to XFORCE
+  - name: AwaitStatusSync
+    type: async
+    action: wait
+    wait: efapiao.callback
+    timeout: 24h
+    timeout_action: dlx-compensate
+    notes: Wait for XFORCE status sync callback
+  - name: UpdateInvoiceStatus
+    type: sync
+    service: invoice-service
+    action: efapiao.UpdateStatus
+    wait: rpc-response
+    timeout: 3s
+    retry: 1
+    notes: Update invoice status in order
+  - name: NotifyCustomer
+    type: sync
+    service: notification-service
+    action: notification.Send
+    wait: rpc-response
+    timeout: 5s
+    retry: 1
+    notes: Send invoice ready notification with download link

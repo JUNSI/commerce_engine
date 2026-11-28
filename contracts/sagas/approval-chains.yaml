@@ -1,0 +1,129 @@
+# R3-1104: 14 Approval Chain Definitions (13 + role_change)
+# Escalate defaults to sys_admin per R1-119; compliance_rule_change & role_change escalate to security.
+chains:
+  - code: feature_flag_full
+    name: Feature Flag Full Rollout
+    steps:
+      - role: ops_manager
+        timeoutHours: 24
+        escalate: sys_admin
+      - role: product_owner
+        timeoutHours: 24
+        escalate: sys_admin
+
+  - code: adapter_mapping_publish
+    name: Adapter Mapping Publish
+    steps:
+      - role: integrator
+        timeoutHours: 24
+        escalate: sys_admin
+      - role: ops_manager
+        timeoutHours: 24
+        escalate: sys_admin
+
+  - code: cert_update
+    name: Certificate Update
+    steps:
+      - role: security
+        timeoutHours: 12
+        escalate: sys_admin
+
+  - code: compliance_rule_change
+    name: Compliance Rule Change
+    steps:
+      - role: ops_manager
+        timeoutHours: 24
+        escalate: security
+      - role: security
+        timeoutHours: 24
+        escalate: security
+
+  - code: l3_bulk_export
+    name: L3 Bulk Export
+    steps:
+      - role: ops_manager
+        timeoutHours: 24
+        escalate: sys_admin
+      - role: security
+        timeoutHours: 24
+        escalate: sys_admin
+
+  - code: dlq_discard
+    name: DLQ Message Discard
+    steps:
+      - role: ops_manager
+        timeoutHours: 12
+        escalate: sys_admin
+
+  - code: inventory_adjust
+    name: Inventory Adjustment
+    steps:
+      - role: ops_manager
+        timeoutHours: 24
+        escalate: sys_admin
+      - role: finance
+        timeoutHours: 24
+        escalate: sys_admin
+
+  - code: reservation_release_manual
+    name: Reservation Manual Release
+    steps:
+      - role: ops_manager
+        timeoutHours: 12
+        escalate: sys_admin
+
+  - code: store_leadtime_change
+    name: Store Lead Time Change
+    steps:
+      - role: ops_manager
+        timeoutHours: 24
+        escalate: sys_admin
+
+  - code: payment_channel_switch
+    name: Payment Channel Switch
+    steps:
+      - role: ops_manager
+        timeoutHours: 24
+        escalate: sys_admin
+      - role: finance
+        timeoutHours: 24
+        escalate: sys_admin
+
+  - code: customer_merge
+    name: Customer Profile Merge
+    steps:
+      - role: ops_manager
+        timeoutHours: 24
+        escalate: sys_admin
+      - role: security
+        timeoutHours: 24
+        escalate: sys_admin
+
+  - code: promotion_override
+    name: Promotion Manual Override
+    steps:
+      - role: ops_manager
+        timeoutHours: 24
+        escalate: sys_admin
+      - role: finance
+        timeoutHours: 24
+        escalate: sys_admin
+
+  - code: config_rollback
+    name: Configuration Rollback (L1)
+    steps:
+      - role: ops_manager
+        timeoutHours: 12
+        escalate: sys_admin
+
+  - code: role_change
+    name: Role / Permission Change
+    steps:
+      - role: sys_admin
+        timeoutHours: 24
+        escalate: security
+      - role: security
+        timeoutHours: 24
+        escalate: security
+    requireMfa: true
+    maxDurationHours: 24

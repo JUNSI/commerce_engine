@@ -1,0 +1,93 @@
+openapi: 3.0.3
+info:
+  title: Notification Service API
+  version: 0.1.0
+  description: 通知域北向契约（邮件、短信、微信模板消息、推送）
+paths:
+  /api/v1/notifications:
+    post:
+      summary: 发送通知
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [channel, templateCode, recipient]
+              properties:
+                channel: {type: string, enum: [email, sms, wechat, push]}
+                templateCode: {type: string}
+                recipient: {type: string}
+                params: {type: object}
+                attachments: {type: array, items: {type: object, properties: {filename: {type: string}, url: {type: string}}}}
+                scheduledAt: {type: string, format: date-time}
+      responses: {'202': {description: Accepted}}
+    get:
+      summary: 查询通知记录
+      parameters:
+        - {name: recipient, in: query, schema: {type: string}}
+        - {name: channel, in: query, schema: {type: string}}
+        - {name: status, in: query, schema: {type: string, enum: [pending, sent, failed, bounced]}}
+      responses: {'200': {description: OK}}
+  /api/v1/notifications/{id}:
+    get:
+      summary: 获取通知详情
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/notifications/{id}/retry:
+    post:
+      summary: 重发失败通知
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'202': {description: Accepted}}
+  /api/v1/templates:
+    post:
+      summary: 创建消息模板
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, channel, content]
+              properties:
+                code: {type: string}
+                channel: {type: string, enum: [email, sms, wechat, push]}
+                subject: {type: string}
+                content: {type: string}
+                variables: {type: array, items: {type: string}}
+      responses: {'201': {description: Created}}
+    get:
+      summary: 查询模板列表
+      parameters: [{name: channel, in: query, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/templates/{id}:
+    put:
+      summary: 更新模板
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+    delete:
+      summary: 删除模板
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'204': {description: No Content}}
+components:
+  schemas:
+    Notification:
+      type: object
+      properties:
+        notificationId: {type: string}
+        channel: {type: string}
+        templateCode: {type: string}
+        recipient: {type: string}
+        status: {type: string}
+        sentAt: {type: string, format: date-time}
+        error: {type: string}
+    MessageTemplate:
+      type: object
+      properties:
+        templateId: {type: string}
+        code: {type: string}
+        channel: {type: string}
+        subject: {type: string}
+        content: {type: string}
+        variables: {type: array, items: {type: string}}
+        active: {type: boolean}

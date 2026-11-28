@@ -1,0 +1,19 @@
+syntax = "proto3";
+package care.v1;
+option java_package = "com.deepcommerce.care.v1";
+option java_multiple_files = true;
+
+message EligibilityRequest { string order_id = 1; repeated string line_ids = 2; string reason = 3; }
+message EligibilityResponse { bool eligible = 1; string exchange_type_allowed = 2; repeated string blocked_reasons = 3; }
+
+message RollbackExchangeRequest { string order_id = 1; repeated string line_ids = 2; string reason = 3; }
+message RollbackExchangeResponse { bool success = 1; string message = 2; }
+
+message RollbackReturnRequest { string order_id = 1; repeated string line_ids = 2; string reason = 3; }
+message RollbackReturnResponse { bool success = 1; string message = 2; }
+
+service CareService {
+  rpc CheckExchangeEligibility(EligibilityRequest) returns (EligibilityResponse);
+  rpc RollbackExchange(RollbackExchangeRequest) returns (RollbackExchangeResponse);
+  rpc RollbackReturn(RollbackReturnRequest) returns (RollbackReturnResponse);
+}

@@ -1,0 +1,43 @@
+openapi: 3.0.3
+info:
+  title: Tmall BFF API
+  version: 0.1.0
+  description: 天猫渠道 BFF 北向契约（商品同步、订单拉取、库存同步、物流回传）
+paths:
+  /api/v1/tmall/products/sync:
+    post:
+      summary: 同步商品到天猫
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [skuIds], properties: {skuIds: {type: array, items: {type: string}}, fullSync: {type: boolean, default: false}}}
+      responses: {'202': {description: Accepted}}
+  /api/v1/tmall/orders/pull:
+    post:
+      summary: 拉取天猫订单
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, properties: {startTime: {type: string, format: date-time}, endTime: {type: string, format: date-time}, status: {type: string}}}
+      responses: {'200': {description: OK}}
+  /api/v1/tmall/inventory/sync:
+    post:
+      summary: 同步库存到天猫
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [skuId, qty], properties: {skuId: {type: string}, qty: {type: integer}, boutiqueCode: {type: string}}}
+      responses: {'200': {description: OK}}
+  /api/v1/tmall/logistics/ship:
+    post:
+      summary: 物流发货回传
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [tmallOrderId, trackingNumber, carrier], properties: {tmallOrderId: {type: string}, trackingNumber: {type: string}, carrier: {type: string}}}
+      responses: {'200': {description: OK}}
+components:
+  schemas: {}

@@ -1,0 +1,110 @@
+# 依赖注册表（生产级 v1.0）—— 完整基线源自 D-00 §2/§3 + S-01~S-25 + F-04
+# type: sync-query | saga-step | event-subscription
+# 门禁：dev/sit 告警；uat 阻断合并；pre/prod mesh 严格模式（N-07）
+dependencies:
+  # ============================================
+  # Saga 编排调用（中心协调器 → 域服务）
+  # ============================================
+  - {caller: saga-orchestrator, callee: inventory, interface: "Reserve/Release/ConvertHold/ExtendReservation", timeout: 5s, type: saga-step, compensation: Release}
+  - {caller: saga-orchestrator, callee: payment, interface: "Create/Close/Refund/Exchange/Preauthorize/CancelPreauth", timeout: 5s, type: saga-step, compensation: Close}
+  - {caller: saga-orchestrator, callee: detection, interface: RiskCheck, timeout: 3s, type: saga-step, compensation: none}
+  - {caller: saga-orchestrator, callee: compliance, interface: ComplianceCheck, timeout: 3s, type: saga-step, compensation: none}
+  - {caller: saga-orchestrator, callee: order, interface: "Confirm/CancelDraft/CreateDraft/SetRiskState", timeout: 5s, type: saga-step, compensation: CancelDraft}
+  - {caller: saga-orchestrator, callee: care, interface: "CheckExchangeEligibility/RollbackExchange/RollbackReturn", timeout: 3s, type: saga-step, compensation: RollbackExchange}
+  - {caller: saga-orchestrator, callee: cart, interface: "Create/Close", timeout: 5s, type: saga-step, compensation: Close}
+
+  # ============================================
+  # BFF 聚合查询（只读同步调用）
+  # ============================================
+  # -- bff-web --
+  - {caller: bff-web, callee: catalog, interface: "GET /products, /product-projections/search", timeout: 200ms, type: sync-query, fallback: cache-5min}
+  - {caller: bff-web, callee: inventory, interface: GET /inventory/availability, timeout: 100ms, type: sync-query, fallback: none}
+  - {caller: bff-web, callee: campaign, interface: "POST /trials, GET /points/{customerId}", timeout: 200ms, type: sync-query, fallback: base-price}
+  - {caller: bff-web, callee: customer, interface: "GET /customers/{id}/profile, /addresses", timeout: 200ms, type: sync-query}
+  - {caller: bff-web, callee: delivery, interface: "GET /shipping-methods", timeout: 200ms, type: sync-query, fallback: default-method}
+  - {caller: bff-web, callee: store, interface: "GET /channels, /channels/{id}/edd", timeout: 150ms, type: sync-query, fallback: cache-1h}
+  - {caller: bff-web, callee: compliance, interface: "POST /compliance/validate, /carts/{id}/identity-check", timeout: 300ms, type: sync-query, fallback: fail-closed}
+  - {caller: bff-web, callee: cart, interface: "GET/POST /carts/*", timeout: 300ms, type: sync-query}
+  - {caller: bff-web, callee: order, interface: "GET /orders/{id}, /orders", timeout: 300ms, type: sync-query}
+  - {caller: bff-web, callee: payment, interface: "GET /payments/{id}", timeout: 200ms, type: sync-query}
+  - {caller: bff-web, callee: address, interface: "GET /addresses/*", timeout: 200ms, type: sync-query}
+  - {caller: bff-web, callee: subscription, interface: "GET /subscriptions/*", timeout: 200ms, type: sync-query}
+  - {caller: bff-web, callee: fapiao, interface: "GET /fapiao/*", timeout: 200ms, type: sync-query}
+
+  # -- bff-pos --
+  - {caller: bff-pos, callee: cart, interface: "GET/POST /in-store/*", timeout: 300ms, type: sync-query}
+  - {caller: bff-pos, callee: order, interface: "GET ES views (TH)", timeout: 300ms, type: sync-query}
+  - {caller: bff-pos, callee: campaign, interface: "GET /points/{customerId}", timeout: 200ms, type: sync-query}
+  - {caller: bff-pos, callee: inventory, interface: "GET /inventory/availability", timeout: 100ms, type: sync-query}
+  - {caller: bff-pos, callee: customer, interface: "GET /customers/{id}/profile", timeout: 200ms, type: sync-query}
+  - {caller: bff-pos, callee: payment, interface: "POST /payments/in-store", timeout: 300ms, type: sync-query}
+
+  # -- bff-crc --
+  - {caller: bff-crc, callee: customer, interface: "GET /view360", timeout: 500ms, type: sync-query}
+  - {caller: bff-crc, callee: order, interface: "GET /orders/{customerId}", timeout: 300ms, type: sync-query}
+  - {caller: bff-crc, callee: care, interface: "GET /tickets/{customerId}", timeout: 300ms, type: sync-query}
+  - {caller: bff-crc, callee: campaign, interface: "GET /points/{customerId}", timeout: 200ms, type: sync-query}
+
+  # -- bff-tmall --
+  - {caller: bff-tmall, callee: order, interface: "POST /tmall/orders", timeout: 500ms, type: sync-query}
+  - {caller: bff-tmall, callee: inventory, interface: "GET /inventory/availability", timeout: 100ms, type: sync-query}
+  - {caller: bff-tmall, callee: catalog, interface: "GET /products", timeout: 200ms, type: sync-query, fallback: cache-5min}
+  - {caller: bff-tmall, callee: customer, interface: "GET /customers/tmall-binding", timeout: 200ms, type: sync-query}
+
+  # -- bff-wechat --
+  - {caller: bff-wechat, callee: order, interface: "POST /wechat/orders", timeout: 500ms, type: sync-query}
+  - {caller: bff-wechat, callee: inventory, interface: "GET /inventory/availability", timeout: 100ms, type: sync-query}
+  - {caller: bff-wechat, callee: catalog, interface: "GET /products", timeout: 200ms, type: sync-query, fallback: cache-5min}
+  - {caller: bff-wechat, callee: customer, interface: "GET /customers/wechat-binding", timeout: 200ms, type: sync-query}
+  - {caller: bff-wechat, callee: payment, interface: "POST /payments/wechat-prepay", timeout: 300ms, type: sync-query}
+
+  # -- admin-bff --
+  - {caller: admin-bff, callee: order, interface: "GET/POST /admin/api/v1/orders/*", timeout: 800ms, type: sync-query}
+  - {caller: admin-bff, callee: payment, interface: "GET /admin/api/v1/payments/*", timeout: 500ms, type: sync-query}
+  - {caller: admin-bff, callee: inventory, interface: "GET/POST /admin/api/v1/inventory/*", timeout: 500ms, type: sync-query}
+  - {caller: admin-bff, callee: catalog, interface: "GET/PUT /admin/api/v1/products*", timeout: 500ms, type: sync-query}
+  - {caller: admin-bff, callee: customer, interface: "GET /admin/api/v1/customers/*", timeout: 500ms, type: sync-query}
+  - {caller: admin-bff, callee: care, interface: "GET/POST /admin/api/v1/tickets, /returns, /refunds", timeout: 500ms, type: sync-query}
+  - {caller: admin-bff, callee: campaign, interface: "GET/POST /admin/api/v1/campaigns*", timeout: 500ms, type: sync-query}
+  - {caller: admin-bff, callee: notification, interface: "GET/POST /admin/api/v1/notifications*", timeout: 500ms, type: sync-query}
+  - {caller: admin-bff, callee: fapiao, interface: "GET/POST /admin/api/v1/fapiao*", timeout: 500ms, type: sync-query}
+  - {caller: admin-bff, callee: subscription, interface: "GET/POST /admin/api/v1/subscriptions*", timeout: 500ms, type: sync-query}
+  - {caller: admin-bff, callee: store, interface: "GET/POST /admin/api/v1/stores*", timeout: 500ms, type: sync-query}
+  - {caller: admin-bff, callee: configuration, interface: "GET/POST /admin/api/v1/config/*", timeout: 500ms, type: sync-query}
+  - {caller: admin-bff, callee: referential, interface: "GET/POST /admin/api/v1/referentials*", timeout: 500ms, type: sync-query}
+  - {caller: admin-bff, callee: scheduler, interface: "GET/POST /admin/api/v1/scheduler*", timeout: 500ms, type: sync-query}
+  - {caller: admin-bff, callee: detection, interface: "GET/POST /admin/api/v1/risks*", timeout: 500ms, type: sync-query}
+  - {caller: admin-bff, callee: import-export, interface: "POST /admin/api/v1/imports, /exports", timeout: 800ms, type: sync-query}
+  - {caller: admin-bff, callee: retail-document, interface: "GET/POST /admin/api/v1/retail-documents*", timeout: 500ms, type: sync-query}
+  - {caller: admin-bff, callee: address, interface: "GET/POST /admin/api/v1/addresses*", timeout: 500ms, type: sync-query}
+  - {caller: admin-bff, callee: saga-orchestrator, interface: "GET/POST /admin/api/v1/sagas*", timeout: 500ms, type: sync-query}
+  - {caller: admin-bff, callee: adapter-framework, interface: "GET/POST /admin/api/v1/adapters*", timeout: 800ms, type: sync-query}
+  - {caller: admin-bff, callee: delivery, interface: "GET /admin/api/v1/shipping-methods*", timeout: 500ms, type: sync-query}
+
+  # ============================================
+  # 域服务间同步调用（非 Saga，需严格审批）
+  # ============================================
+  - {caller: order, callee: customer, interface: "GET /customers/{id}/profile", timeout: 200ms, type: sync-query, notes: "订单详情页客户信息"}
+  - {caller: order, callee: inventory, interface: "GET /inventory/availability", timeout: 100ms, type: sync-query, notes: "下单前库存校验"}
+  - {caller: payment, callee: order, interface: "GET /orders/{id}", timeout: 200ms, type: sync-query, notes: "支付单关联订单"}
+  - {caller: cart, callee: inventory, interface: "GET /inventory/availability", timeout: 100ms, type: sync-query, notes: "加购库存校验"}
+  - {caller: cart, callee: compliance, interface: "POST /compliance/validate", timeout: 300ms, type: sync-query, fallback: fail-closed, notes: "身份校验"}
+  - {caller: campaign, callee: inventory, interface: "GET /inventory/availability", timeout: 100ms, type: sync-query, notes: "GWP 可用性"}
+  - {caller: notification, callee: customer, interface: "GET /customers/{id}/profile", timeout: 200ms, type: sync-query, notes: "通知收件人信息"}
+
+  # ============================================
+  # 事件订阅（隐式依赖）
+  # ============================================
+  - {subscriber: saga-orchestrator, event: "order.created|order.confirmed|payment.completed|order.risk.released|oms.handoff.accepted|care.return.approved|payment.exchange.paid", type: event-subscription}
+  - {subscriber: oms-adapter-*, event: order.paid, type: event-subscription}
+  - {subscriber: inventory, event: "order.cancelled|oms.allocated|cart.reservation.expired", type: event-subscription}
+  - {subscriber: notification, event: "order.*|payment.*|care.*|cart.master.*", type: event-subscription}
+  - {subscriber: campaign, event: "order.fulfilled|customer.registered|cart.abandoned", type: event-subscription}
+  - {subscriber: fapiao, event: "order.paid|order.fulfilled", type: event-subscription}
+  - {subscriber: cdc-relay, event: "cdc.*", type: event-subscription}
+  - {subscriber: order, event: "payment.completed|payment.exchange.paid|oms.*|logistics.delivered|care.return.approved", type: event-subscription}
+  - {subscriber: care, event: "order.return.created|order.shipped", type: event-subscription}
+  - {subscriber: store-consumer, event: "esi.store.updated(YEXT)", type: event-subscription}
+  - {subscriber: catalog-consumer, event: "esi.product.updated(OCP/DMS)", type: event-subscription}
+  - {subscriber: scheduler, event: "scheduler.job.timeout|scheduler.job.failed", type: event-subscription}
+  - {subscriber: configuration, event: "config.updated|feature-flag.changed", type: event-subscription}

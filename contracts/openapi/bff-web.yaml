@@ -1,0 +1,90 @@
+openapi: 3.0.3
+info:
+  title: Web BFF API
+  version: 0.1.0
+  description: Web 渠道 BFF 北向契约（商品浏览、购物车、下单、支付、个人中心聚合）
+paths:
+  /api/v1/web/products:
+    get:
+      summary: 商品列表（聚合 catalog + campaign 优惠）
+      parameters:
+        - {name: category, in: query, schema: {type: string}}
+        - {name: brand, in: query, schema: {type: string}}
+        - {name: page, in: query, schema: {type: integer, default: 0}}
+        - {name: size, in: query, schema: {type: integer, default: 20}}
+      responses: {'200': {description: OK}}
+  /api/v1/web/products/{id}:
+    get:
+      summary: 商品详情
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/web/cart:
+    get:
+      summary: 获取购物车
+      responses: {'200': {description: OK}}
+    post:
+      summary: 添加商品到购物车
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [skuId, qty], properties: {skuId: {type: string}, qty: {type: integer}, services: {type: array, items: {type: object}}}}
+      responses: {'200': {description: OK}}
+  /api/v1/web/cart/{lineId}:
+    put:
+      summary: 更新购物车行
+      parameters: [{name: lineId, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, properties: {qty: {type: integer}}}
+      responses: {'200': {description: OK}}
+    delete:
+      summary: 删除购物车行
+      parameters: [{name: lineId, in: path, required: true, schema: {type: string}}]
+      responses: {'204': {description: No Content}}
+  /api/v1/web/checkout:
+    post:
+      summary: 提交结算（创建订单）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [shippingAddressId, paymentType], properties: {shippingAddressId: {type: string}, paymentType: {type: string}, invoice: {type: object}, couponCode: {type: string}}}
+      responses: {'201': {description: Created}}
+  /api/v1/web/orders:
+    get:
+      summary: 我的订单列表
+      parameters:
+        - {name: status, in: query, schema: {type: string}}
+        - {name: page, in: query, schema: {type: integer, default: 0}}
+        - {name: size, in: query, schema: {type: integer, default: 10}}
+      responses: {'200': {description: OK}}
+  /api/v1/web/orders/{id}:
+    get:
+      summary: 订单详情
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/web/orders/{id}/cancel:
+    post:
+      summary: 取消订单
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/web/me:
+    get:
+      summary: 个人中心
+      responses: {'200': {description: OK}}
+  /api/v1/web/me/addresses:
+    get:
+      summary: 地址簿
+      responses: {'200': {description: OK}}
+    post:
+      summary: 添加地址
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [name, phone, city, detail], properties: {name: {type: string}, phone: {type: string}, city: {type: string}, district: {type: string}, detail: {type: string}, isDefault: {type: boolean}}}
+      responses: {'201': {description: Created}}
+components:
+  schemas: {}

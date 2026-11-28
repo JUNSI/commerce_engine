@@ -1,0 +1,73 @@
+version: "3.9"
+
+networks:
+  commerce-engine:
+    external: true
+
+services:
+  order-service:
+    build:
+      context: ..
+      dockerfile: Dockerfile.service
+      args:
+        MODULE: services/order-service
+    ports:
+      - "8081:8080"
+    environment:
+      - SPRING_PROFILES_ACTIVE=dev
+      - MYSQL_HOST=ce-mysql
+      - RABBITMQ_HOST=ce-rabbitmq
+      - REDIS_HOST=ce-redis
+    networks:
+      - commerce-engine
+    depends_on:
+      - ce-mysql
+      - ce-rabbitmq
+
+  payment-service:
+    build:
+      context: ..
+      dockerfile: Dockerfile.service
+      args:
+        MODULE: services/payment-service
+    ports:
+      - "8082:8080"
+    environment:
+      - SPRING_PROFILES_ACTIVE=dev
+      - MYSQL_HOST=ce-mysql
+      - RABBITMQ_HOST=ce-rabbitmq
+      - REDIS_HOST=ce-redis
+    networks:
+      - commerce-engine
+
+  inventory-service:
+    build:
+      context: ..
+      dockerfile: Dockerfile.service
+      args:
+        MODULE: services/inventory-service
+    ports:
+      - "8083:8080"
+    environment:
+      - SPRING_PROFILES_ACTIVE=dev
+      - MYSQL_HOST=ce-mysql
+      - RABBITMQ_HOST=ce-rabbitmq
+      - REDIS_HOST=ce-redis
+    networks:
+      - commerce-engine
+
+  saga-orchestrator-service:
+    build:
+      context: ..
+      dockerfile: Dockerfile.service
+      args:
+        MODULE: services/saga-orchestrator-service
+    ports:
+      - "8102:8080"
+    environment:
+      - SPRING_PROFILES_ACTIVE=dev
+      - MYSQL_HOST=ce-mysql
+      - RABBITMQ_HOST=ce-rabbitmq
+      - REDIS_HOST=ce-redis
+    networks:
+      - commerce-engine

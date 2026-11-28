@@ -1,0 +1,91 @@
+openapi: 3.0.3
+info:
+  title: Care Service API
+  version: 0.1.0
+  description: 售后服务域北向契约（退货、换货、维修、工单、客服）
+paths:
+  /api/v1/care/tickets:
+    post:
+      summary: 创建售后工单
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orderId, type, reason]
+              properties:
+                orderId: {type: string}
+                type: {type: string, enum: [return, exchange, repair, complaint, inquiry]}
+                reason: {type: string}
+                lineItems: {type: array, items: {type: object, properties: {lineId: {type: integer}, qty: {type: integer}, reason: {type: string}}}}
+                description: {type: string}
+                attachments: {type: array, items: {type: string}}
+      responses: {'201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/TicketEnvelope'}}}}}
+    get:
+      summary: 查询工单列表
+      parameters:
+        - {name: orderId, in: query, schema: {type: string}}
+        - {name: customerId, in: query, schema: {type: string}}
+        - {name: status, in: query, schema: {type: string, enum: [open, processing, pending_customer, resolved, closed, escalated]}}
+      responses: {'200': {description: OK}}
+  /api/v1/care/tickets/{id}:
+    get:
+      summary: 获取工单详情
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/TicketEnvelope'}}}}}
+  /api/v1/care/tickets/{id}/status:
+    put:
+      summary: 更新工单状态
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [status], properties: {status: {type: string}, comment: {type: string}}}
+      responses: {'200': {description: OK}}
+  /api/v1/care/tickets/{id}/resolve:
+    post:
+      summary: 结案工单
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, properties: {resolution: {type: string}, refundAmount: {type: number}}}
+      responses: {'200': {description: OK}}
+  /api/v1/care/returns:
+    post:
+      summary: 创建退货单（关联售后工单）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [orderId, ticketId, lineItems], properties: {orderId: {type: string}, ticketId: {type: string}, lineItems: {type: array, items: {type: object}}}}
+      responses: {'201': {description: Created}}
+  /api/v1/care/exchanges:
+    post:
+      summary: 创建换货单
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [orderId, ticketId, lineItems, newSkuId], properties: {orderId: {type: string}, ticketId: {type: string}, lineItems: {type: array, items: {type: object}}, newSkuId: {type: string}}}
+      responses: {'201': {description: Created}}
+components:
+  schemas:
+    Ticket:
+      type: object
+      properties:
+        ticketId: {type: string}
+        orderId: {type: string}
+        customerId: {type: string}
+        type: {type: string}
+        reason: {type: string}
+        status: {type: string}
+        lineItems: {type: array, items: {type: object}}
+        description: {type: string}
+        attachments: {type: array, items: {type: string}}
+        resolution: {type: string}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+    TicketEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/Ticket'}, traceId: {type: string}}}

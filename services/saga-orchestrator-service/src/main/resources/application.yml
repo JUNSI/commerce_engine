@@ -1,0 +1,61 @@
+server:
+  port: 8102
+
+spring:
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    locations: classpath:db/migration
+  application:
+    name: saga-orchestrator-service
+  datasource:
+    url: jdbc:mysql://localhost:3307/saga_db?useSSL=false&serverTimezone=UTC&characterEncoding=UTF-8
+    username: commerce
+    password: commerce_pass
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+  rabbitmq:
+    host: localhost
+    port: 5672
+    username: commerce
+    password: commerce_pass
+  data:
+    redis:
+      host: localhost
+      port: 6382
+
+grpc:
+  client:
+    order-service:
+      address: static://localhost:19081
+      negotiation-type: plaintext
+    payment-service:
+      address: static://localhost:19082
+      negotiation-type: plaintext
+    inventory-service:
+      address: static://localhost:19083
+      negotiation-type: plaintext
+    cart-service:
+      address: static://localhost:19084
+      negotiation-type: plaintext
+    compliance-service:
+      address: static://localhost:19089
+      negotiation-type: plaintext
+    detection-service:
+      address: static://localhost:19090
+      negotiation-type: plaintext
+    care-service:
+      address: static://localhost:19091
+      negotiation-type: plaintext
+
+adapter:
+  admin-bff:
+    base-url: http://localhost:8104
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,metrics,prometheus

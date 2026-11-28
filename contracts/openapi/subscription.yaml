@@ -1,0 +1,87 @@
+openapi: 3.0.3
+info:
+  title: Subscription Service API
+  version: 0.1.0
+  description: 订阅域北向契约（订阅计划、周期配送、自动扣款、暂停/恢复/取消）
+paths:
+  /api/v1/subscriptions:
+    post:
+      summary: 创建订阅
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [customerId, planId, shippingAddress, paymentMethod]
+              properties:
+                customerId: {type: string}
+                planId: {type: string}
+                skuId: {type: string}
+                qty: {type: integer, default: 1}
+                shippingAddress: {type: object}
+                paymentMethod: {type: object, properties: {type: {type: string}, token: {type: string}}}
+                startDate: {type: string, format: date}
+                frequency: {type: string, enum: [weekly, biweekly, monthly, quarterly]}
+      responses: {'201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/SubscriptionEnvelope'}}}}}
+    get:
+      summary: 查询订阅列表
+      parameters:
+        - {name: customerId, in: query, schema: {type: string}}
+        - {name: status, in: query, schema: {type: string, enum: [active, paused, cancelled, expired]}}
+      responses: {'200': {description: OK}}
+  /api/v1/subscriptions/{id}:
+    get:
+      summary: 获取订阅详情
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/SubscriptionEnvelope'}}}}}
+  /api/v1/subscriptions/{id}/pause:
+    post:
+      summary: 暂停订阅
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, properties: {resumeDate: {type: string, format: date}, reason: {type: string}}}
+      responses: {'200': {description: OK}}
+  /api/v1/subscriptions/{id}/resume:
+    post:
+      summary: 恢复订阅
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/subscriptions/{id}/cancel:
+    post:
+      summary: 取消订阅
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, properties: {reason: {type: string}}}
+      responses: {'200': {description: OK}}
+  /api/v1/subscriptions/{id}/orders:
+    get:
+      summary: 查询订阅历史订单
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/plans:
+    get:
+      summary: 查询订阅计划
+      responses: {'200': {description: OK}}
+components:
+  schemas:
+    Subscription:
+      type: object
+      properties:
+        subscriptionId: {type: string}
+        customerId: {type: string}
+        planId: {type: string}
+        skuId: {type: string}
+        qty: {type: integer}
+        status: {type: string}
+        frequency: {type: string}
+        nextDeliveryDate: {type: string, format: date}
+        shippingAddress: {type: object}
+        paymentMethod: {type: object}
+        createdAt: {type: string, format: date-time}
+        cancelledAt: {type: string, format: date-time}
+    SubscriptionEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/Subscription'}, traceId: {type: string}}}

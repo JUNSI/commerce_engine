@@ -1,0 +1,508 @@
+{
+  "id": "cn-commerce",
+  "realm": "cn-commerce",
+  "displayName": "CN Commerce Engine",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "registrationEmailAsUsername": false,
+  "rememberMe": true,
+  "verifyEmail": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": true,
+  "editUsernameAllowed": false,
+  "bruteForceProtected": true,
+  "permanentLockout": false,
+  "maxFailureWaitSeconds": 900,
+  "minimumQuickLoginWaitSeconds": 60,
+  "waitIncrementSeconds": 60,
+  "maxDeltaTimeSeconds": 300,
+  "failureFactor": 5,
+  "otpPolicyType": "totp",
+  "otpPolicyAlgorithm": "HmacSHA1",
+  "otpPolicyInitialCounter": 0,
+  "otpPolicyDigits": 6,
+  "otpPolicyLookAheadWindow": 1,
+  "otpPolicyPeriod": 30,
+  "browserFlow": "browser",
+  "registrationFlow": "registration",
+  "directGrantFlow": "direct grant",
+  "resetCredentialsFlow": "reset credentials",
+  "clientAuthenticationFlow": "clients",
+  "dockerAuthenticationFlow": "docker auth",
+  "roles": {
+    "realm": [
+      {
+        "id": "role-ops",
+        "name": "ops",
+        "description": "OC Operator",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "cn-commerce",
+        "attributes": { "cs_type": ["int"] }
+      },
+      {
+        "id": "role-ops_lead",
+        "name": "ops_lead",
+        "description": "OC Team Lead",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "cn-commerce",
+        "attributes": { "cs_type": ["int"] }
+      },
+      {
+        "id": "role-cs",
+        "name": "cs",
+        "description": "Customer Service",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "cn-commerce",
+        "attributes": { "cs_type": ["int"] }
+      },
+      {
+        "id": "role-cs_ext",
+        "name": "cs_ext",
+        "description": "External Customer Service (restricted)",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "cn-commerce",
+        "attributes": { "cs_type": ["ext"] }
+      },
+      {
+        "id": "role-fin",
+        "name": "fin",
+        "description": "Finance",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "cn-commerce"
+      },
+      {
+        "id": "role-ecom_mgr",
+        "name": "ecom_mgr",
+        "description": "E-commerce Manager",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "cn-commerce"
+      },
+      {
+        "id": "role-risk_rev",
+        "name": "risk_rev",
+        "description": "Risk Reviewer",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "cn-commerce"
+      },
+      {
+        "id": "role-integrator",
+        "name": "integrator",
+        "description": "System Integrator",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "cn-commerce"
+      },
+      {
+        "id": "role-sys_admin",
+        "name": "sys_admin",
+        "description": "System Administrator with full access",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "cn-commerce"
+      },
+      {
+        "id": "role-security",
+        "name": "security",
+        "description": "Security Officer",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "cn-commerce"
+      },
+      {
+        "id": "role-auditor",
+        "name": "auditor",
+        "description": "Auditor (read-only)",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "cn-commerce"
+      }
+    ],
+    "client": {
+      "admin-console": [
+        {
+          "id": "acr-order-read",
+          "name": "order:read",
+          "description": "Read orders",
+          "composite": false,
+          "clientRole": true,
+          "containerId": "admin-console"
+        },
+        {
+          "id": "acr-order-write",
+          "name": "order:write",
+          "description": "Write orders",
+          "composite": false,
+          "clientRole": true,
+          "containerId": "admin-console"
+        },
+        {
+          "id": "acr-product-read",
+          "name": "product:read",
+          "description": "Read products",
+          "composite": false,
+          "clientRole": true,
+          "containerId": "admin-console"
+        },
+        {
+          "id": "acr-product-write",
+          "name": "product:write",
+          "description": "Write products",
+          "composite": false,
+          "clientRole": true,
+          "containerId": "admin-console"
+        },
+        {
+          "id": "acr-customer-read",
+          "name": "customer:read",
+          "description": "Read customers",
+          "composite": false,
+          "clientRole": true,
+          "containerId": "admin-console"
+        },
+        {
+          "id": "acr-customer-write",
+          "name": "customer:write",
+          "description": "Write customers",
+          "composite": false,
+          "clientRole": true,
+          "containerId": "admin-console"
+        },
+        {
+          "id": "acr-inventory-read",
+          "name": "inventory:read",
+          "description": "Read inventory",
+          "composite": false,
+          "clientRole": true,
+          "containerId": "admin-console"
+        },
+        {
+          "id": "acr-inventory-write",
+          "name": "inventory:write",
+          "description": "Write inventory",
+          "composite": false,
+          "clientRole": true,
+          "containerId": "admin-console"
+        },
+        {
+          "id": "acr-campaign-manage",
+          "name": "campaign:manage",
+          "description": "Manage campaigns",
+          "composite": false,
+          "clientRole": true,
+          "containerId": "admin-console"
+        },
+        {
+          "id": "acr-care-manage",
+          "name": "care:manage",
+          "description": "Manage customer care",
+          "composite": false,
+          "clientRole": true,
+          "containerId": "admin-console"
+        },
+        {
+          "id": "acr-report-view",
+          "name": "report:view",
+          "description": "View reports",
+          "composite": false,
+          "clientRole": true,
+          "containerId": "admin-console"
+        },
+        {
+          "id": "acr-config-manage",
+          "name": "config:manage",
+          "description": "Manage configurations",
+          "composite": false,
+          "clientRole": true,
+          "containerId": "admin-console"
+        },
+        {
+          "id": "acr-user-manage",
+          "name": "user:manage",
+          "description": "Manage users",
+          "composite": false,
+          "clientRole": true,
+          "containerId": "admin-console"
+        },
+        {
+          "id": "acr-role-manage",
+          "name": "role:manage",
+          "description": "Manage roles",
+          "composite": false,
+          "clientRole": true,
+          "containerId": "admin-console"
+        },
+        {
+          "id": "acr-audit-view",
+          "name": "audit:view",
+          "description": "View audit logs",
+          "composite": false,
+          "clientRole": true,
+          "containerId": "admin-console"
+        }
+      ]
+    }
+  },
+  "clients": [
+    {
+      "clientId": "admin-console",
+      "name": "Admin Console",
+      "description": "Admin Console SPA",
+      "enabled": true,
+      "clientAuthenticatorType": "client-secret",
+      "publicClient": true,
+      "redirectUris": [
+        "http://localhost:3000/*",
+        "https://admin.deepcommerce.local/*"
+      ],
+      "webOrigins": [
+        "http://localhost:3000",
+        "https://admin.deepcommerce.local"
+      ],
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "authorizationServicesEnabled": false,
+      "fullScopeAllowed": true
+    },
+    {
+      "clientId": "bff-web",
+      "name": "BFF Web",
+      "description": "Backend for Frontend - Web",
+      "enabled": true,
+      "clientAuthenticatorType": "client-secret",
+      "publicClient": true,
+      "redirectUris": [
+        "*"
+      ],
+      "webOrigins": [
+        "*"
+      ],
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "authorizationServicesEnabled": false,
+      "fullScopeAllowed": true
+    },
+    {
+      "clientId": "bff-wechat",
+      "name": "BFF WeChat",
+      "description": "Backend for Frontend - WeChat Mini Program",
+      "enabled": true,
+      "clientAuthenticatorType": "client-secret",
+      "publicClient": true,
+      "redirectUris": [
+        "*"
+      ],
+      "webOrigins": [
+        "*"
+      ],
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "authorizationServicesEnabled": false,
+      "fullScopeAllowed": true
+    },
+    {
+      "clientId": "bff-pos",
+      "name": "BFF POS",
+      "description": "Backend for Frontend - POS",
+      "enabled": true,
+      "clientAuthenticatorType": "client-secret",
+      "publicClient": true,
+      "redirectUris": [
+        "*"
+      ],
+      "webOrigins": [
+        "*"
+      ],
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "authorizationServicesEnabled": false,
+      "fullScopeAllowed": true
+    },
+    {
+      "clientId": "bff-crc",
+      "name": "BFF CRC",
+      "description": "Backend for Frontend - CRC",
+      "enabled": true,
+      "clientAuthenticatorType": "client-secret",
+      "publicClient": true,
+      "redirectUris": [
+        "*"
+      ],
+      "webOrigins": [
+        "*"
+      ],
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "authorizationServicesEnabled": false,
+      "fullScopeAllowed": true
+    },
+    {
+      "clientId": "bff-tmall",
+      "name": "BFF Tmall",
+      "description": "Backend for Frontend - Tmall",
+      "enabled": true,
+      "clientAuthenticatorType": "client-secret",
+      "publicClient": true,
+      "redirectUris": [
+        "*"
+      ],
+      "webOrigins": [
+        "*"
+      ],
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "authorizationServicesEnabled": false,
+      "fullScopeAllowed": true
+    },
+    {
+      "clientId": "auth-forwarder-service",
+      "name": "Auth Forwarder Service",
+      "description": "Service-to-service token validation",
+      "enabled": true,
+      "clientAuthenticatorType": "client-secret",
+      "publicClient": false,
+      "bearerOnly": true,
+      "redirectUris": [],
+      "webOrigins": [],
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "authorizationServicesEnabled": false,
+      "fullScopeAllowed": true
+    }
+  ],
+  "authenticationFlows": [
+    {
+      "id": "browser",
+      "alias": "browser",
+      "description": "browser based authentication",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": true,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-cookie",
+          "requirement": "ALTERNATIVE",
+          "priority": 10,
+          "autheticatorFlow": false,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticator": "auth-spnego",
+          "requirement": "DISABLED",
+          "priority": 20,
+          "autheticatorFlow": false,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticatorConfig": "create unique user config",
+          "authenticator": "identity-provider-redirector",
+          "requirement": "ALTERNATIVE",
+          "priority": 25,
+          "autheticatorFlow": false,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticatorFlow": true,
+          "requirement": "ALTERNATIVE",
+          "priority": 30,
+          "flowAlias": "forms",
+          "userSetupAllowed": false
+        }
+      ]
+    },
+    {
+      "id": "forms",
+      "alias": "forms",
+      "description": "Username, password, otp and other auth forms.",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": true,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-username-password-form",
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "autheticatorFlow": false,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticatorFlow": true,
+          "requirement": "REQUIRED",
+          "priority": 20,
+          "flowAlias": "browser Browser - Conditional OTP",
+          "userSetupAllowed": false
+        }
+      ]
+    },
+    {
+      "id": "browser-conditional-otp",
+      "alias": "browser Browser - Conditional OTP",
+      "description": "Flow to determine if the OTP is required for the authentication",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": true,
+      "authenticationExecutions": [
+        {
+          "authenticator": "conditional-user-configured",
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "autheticatorFlow": false,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticator": "auth-otp-form",
+          "requirement": "REQUIRED",
+          "priority": 20,
+          "autheticatorFlow": false,
+          "userSetupAllowed": false
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "id": "user-admin",
+      "username": "admin",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "System",
+      "lastName": "Administrator",
+      "email": "admin@deepcommerce.local",
+      "realmRoles": [
+        "sys_admin"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "change-me-on-first-login",
+          "temporary": true
+        }
+      ],
+      "requiredActions": [
+        "UPDATE_PASSWORD"
+      ]
+    }
+  ]
+}

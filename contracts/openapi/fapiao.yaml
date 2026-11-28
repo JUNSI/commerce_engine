@@ -1,0 +1,77 @@
+openapi: 3.0.3
+info:
+  title: Fapiao Service API
+  version: 0.1.0
+  description: 发票域北向契约（电子发票开具、红冲、查询、适配 X-Force）
+paths:
+  /api/v1/fapiao:
+    post:
+      summary: 申请开具发票
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orderId, type, title]
+              properties:
+                orderId: {type: string}
+                type: {type: string, enum: [personal, company]}
+                title: {type: string}
+                taxNumber: {type: string}
+                email: {type: string}
+                amount: {type: number}
+                items: {type: array, items: {type: object, properties: {name: {type: string}, amount: {type: number}, taxRate: {type: number}}}}
+      responses: {'201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/FapiaoEnvelope'}}}}}
+    get:
+      summary: 查询发票列表
+      parameters:
+        - {name: orderId, in: query, schema: {type: string}}
+        - {name: status, in: query, schema: {type: string, enum: [pending, issued, failed, cancelled]}}
+      responses: {'200': {description: OK}}
+  /api/v1/fapiao/{id}:
+    get:
+      summary: 获取发票详情
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FapiaoEnvelope'}}}}}
+  /api/v1/fapiao/{id}/cancel:
+    post:
+      summary: 红冲发票
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, properties: {reason: {type: string}}}
+      responses: {'200': {description: OK}}
+  /api/v1/fapiao/{id}/download:
+    get:
+      summary: 下载发票 PDF
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK, content: {application/pdf: {schema: {type: string, format: binary}}}}}
+  /api/v1/fapiao/{id}/resend:
+    post:
+      summary: 重发发票到邮箱
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, properties: {email: {type: string}}}
+      responses: {'200': {description: OK}}
+components:
+  schemas:
+    Fapiao:
+      type: object
+      properties:
+        fapiaoId: {type: string}
+        orderId: {type: string}
+        type: {type: string}
+        title: {type: string}
+        taxNumber: {type: string}
+        email: {type: string}
+        amount: {type: number}
+        taxAmount: {type: number}
+        status: {type: string, enum: [pending, issuing, issued, failed, cancelled]}
+        pdfUrl: {type: string}
+        issuedAt: {type: string, format: date-time}
+        createdAt: {type: string, format: date-time}
+    FapiaoEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/Fapiao'}, traceId: {type: string}}}

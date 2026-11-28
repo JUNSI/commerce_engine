@@ -1,0 +1,32 @@
+openapi: 3.0.3
+info:
+  title: ShunFeng (SF) Logistics Adapter API
+  version: 0.1.0
+  description: 顺丰物流适配器北向契约（下单、查轨迹、电子面单、取消）
+paths:
+  /api/v1/sf/waybills:
+    post:
+      summary: 创建顺丰运单
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [orderId, sender, receiver, items], properties: {orderId: {type: string}, sender: {type: object}, receiver: {type: object}, items: {type: array, items: {type: object}}, serviceType: {type: string, default: standard}}}
+      responses: {'201': {description: Created}}
+  /api/v1/sf/waybills/{waybillNo}/track:
+    get:
+      summary: 查询顺丰轨迹
+      parameters: [{name: waybillNo, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/sf/waybills/{waybillNo}/cancel:
+    post:
+      summary: 取消运单
+      parameters: [{name: waybillNo, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/sf/labels/{waybillNo}:
+    get:
+      summary: 获取电子面单
+      parameters: [{name: waybillNo, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK, content: {application/pdf: {schema: {type: string, format: binary}}}}}
+components:
+  schemas: {}

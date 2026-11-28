@@ -1,0 +1,240 @@
+openapi: 3.0.3
+info:
+  title: Customer Service API
+  version: 0.1.0-frozen
+  description: P1 冻结版（S-06）；转写自 D-03 Checkout/Customer + Model Extension 客户字段；PII 脱敏按 SE-01
+paths:
+  /api/v1/customers:
+    post:
+      operationId: createCustomer
+      summary: 从匿名订单创建完整客户
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, mobile]
+              properties:
+                email: {type: string, example: "user@example.com"}
+                mobile: {type: string, example: "13800138000"}
+                password: {type: string, format: password}
+                name: {type: string, example: "张三"}
+                addresses: {type: array, items: {$ref: '#/components/schemas/Address'}}
+                consents: {type: array, items: {$ref: '#/components/schemas/Consent'}}
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/customers/light:
+    post:
+      operationId: createLightCustomer
+      summary: 创建轻账户（访客+consents）
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, mobile, consents]
+              properties:
+                email: {type: string, example: "user@example.com"}
+                mobile: {type: string, example: "13800138000"}
+                consents: {type: array, items: {$ref: '#/components/schemas/Consent'}}
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/customers/{id}:
+    post:
+      operationId: updateCustomer
+      summary: 更新客户（consents/档案字段）
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: version, in: query, required: true, schema: {type: integer}}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Customer'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/customers/{id}/profile:
+    get:
+      operationId: getCustomerProfile
+      summary: 客户档案（脱敏 DTO）
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileEnvelope'
+        '404':
+          $ref: '_common.yaml#/components/responses/NotFound'
+  /api/v1/customers/{id}/addresses:
+    get:
+      operationId: getCustomerAddresses
+      summary: 地址簿
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AddressListEnvelope'
+        '404':
+          $ref: '_common.yaml#/components/responses/NotFound'
+  /api/v1/customers/search:
+    get:
+      operationId: searchCustomers
+      summary: 拼音/手机号模糊搜索（VIP 优先）
+      parameters:
+        - {name: q, in: query, required: true, schema: {type: string}}
+        - {name: limit, in: query, schema: {type: integer, default: 10}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerListEnvelope'
+  /api/v1/bindings:
+    post:
+      operationId: createBinding
+      summary: 渠道身份绑定（openid/unionid/tmall_oid）
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [customerId, channel, externalId]
+              properties:
+                customerId: {type: string, example: "CUST-001"}
+                channel: {type: string, example: "WECHAT"}
+                externalId: {type: string, example: "openid_123"}
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/bindings/{id}:
+    delete:
+      operationId: deleteBinding
+      summary: 解绑
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '204':
+          description: No Content
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+components:
+  schemas:
+    Consent: {type: object, required: [type, granted], properties: {type: {type: string, enum: [newsletter, postalMarketing, smsMarketing, socialMarketing, voiceMarketing, contactByBrand], example: "newsletter"}, granted: {type: boolean, example: true}, channel: {type: string, example: "WEB"}}}
+    Address:
+      type: object
+      properties: {label: {type: string, example: "家"}, name: {type: string, example: "张三"}, phone: {type: string, example: "138****8000"}, localFirstName: {type: string}, localLastName: {type: string}, district: {type: string, example: "朝阳区"}, regionCode: {type: string, example: "110105"}, city: {type: string, example: "北京市"}, detail: {type: string, example: "某某街道1号"}, latitude: {type: number}, longitude: {type: number}, boutiqueCode: {type: string}, pickupLocationRef: {type: string}, isDefault: {type: boolean, example: true}}
+    Profile:
+      type: object
+      properties: {customerId: {type: string, example: "CUST-001"}, name: {type: string, description: 脱敏}, phone: {type: string, description: 脱敏}, tier: {type: string, example: "GOLD"}, tags: {type: array, items: {type: string}}, gender: {type: string, example: "F"}, preferredLanguage: {type: string, example: "zh"}, consents: {type: array, items: {$ref: '#/components/schemas/Consent'}}, addresses: {type: array, items: {$ref: '#/components/schemas/Address'}}, socialBindings: {type: array, items: {type: object, properties: {channel: {type: string, example: "WECHAT"}, boundAt: {type: string, example: "2024-11-20T10:00:00Z"}}}}}
+    ProfileEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/Profile'}, traceId: {type: string}}}
+    Customer:
+      type: object
+      properties:
+        customerId: {type: string, example: "CUST-001"}
+        email: {type: string, example: "user@example.com"}
+        mobile: {type: string, example: "13800138000"}
+        name: {type: string, example: "张三"}
+        tier: {type: string, example: "GOLD"}
+        consents: {type: array, items: {$ref: '#/components/schemas/Consent'}}
+        addresses: {type: array, items: {$ref: '#/components/schemas/Address'}}
+    CustomerEnvelope:
+      type: object
+      properties:
+        data: {$ref: '#/components/schemas/Customer'}
+        traceId: {type: string}
+    CustomerListEnvelope:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            items: {type: array, items: {$ref: '#/components/schemas/Customer'}}
+        traceId: {type: string}
+    AddressListEnvelope:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            items: {type: array, items: {$ref: '#/components/schemas/Address'}}
+        traceId: {type: string}

@@ -1,0 +1,22 @@
+type: return-order
+steps:
+  - name: validate-return
+    service: care-service
+    action: validateReturn
+    compensateAction: rollbackReturn
+    description: 退货申请校验
+  - name: inventory-reversal
+    service: inventory-service
+    action: reverseStock
+    compensateAction: rollbackReversal
+    description: 库存回退
+  - name: payment-refund
+    service: payment-service
+    action: refund
+    compensateAction: rollbackRefund
+    description: 退款处理
+    async: true
+  - name: order-close
+    service: order-service
+    action: closeOrder
+    description: 订单关闭/标记退货

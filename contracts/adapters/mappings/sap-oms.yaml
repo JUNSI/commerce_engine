@@ -1,0 +1,12 @@
+vendor: sap-oms
+version: v3.0.2
+protocol: SOAP/OData
+complexity: high
+mappings:
+  - {standard_field: orderId, vendor_field: SalesOrderID, transform: internal-code-mapping}
+  - {standard_field: totalAmount, vendor_field: NetAmount, transform: extract-amount+currency-check}
+  - {standard_field: items.skuId, vendor_field: ProductID, transform: sap-material-mapping}
+  - {standard_field: items.quantity, vendor_field: Quantity, transform: unit-conversion}
+  - {standard_field: shippingAddress.receiverName, vendor_field: ShipToParty/Name, transform: truncate-40}
+  - {standard_field: shippingAddress.phone, vendor_field: ShipToParty/Phone, transform: pass-through}
+  - {standard_field: invoice.type, vendor_field: InvoiceParty/Type, transform: "enum: personal->01, company->02"}

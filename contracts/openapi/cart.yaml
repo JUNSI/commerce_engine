@@ -1,0 +1,301 @@
+openapi: 3.0.3
+info:
+  title: Cart Service API（含 Retail Basket）
+  version: 0.1.0
+  description: 购物车域北向契约（Web/Phone 单篮 + Retail 双层篮/预留/定金/店内退货）
+paths:
+  /api/v1/carts:
+    post:
+      operationId: createCart
+      summary: 创建购物车（type=OnlineSales/Checkout/OnlineExchanges/Reservation）
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                type: {type: string}
+                channel: {type: string}
+                currency: {type: string}
+                store: {type: string}
+                customerId: {type: string}
+                masterCartId: {type: string}
+                createdBySalesRepId: {type: string}
+                boutiqueCode: {type: string}
+                reservationExpiryDate: {type: string, format: date-time}
+                orderReason: {type: string}
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CartEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/in-store/key/{storeKey}/carts:
+    post:
+      operationId: createRetailCart
+      summary: 零售创建主篮/结账篮/预留篮/定金篮
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CartEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/carts/{id}:
+    get:
+      operationId: getCartById
+      summary: 购物车详情
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CartEnvelope'
+        '404':
+          $ref: '_common.yaml#/components/responses/NotFound'
+    post:
+      operationId: updateCart
+      summary: 更新购物车（actions[]：addLineItem/removeLineItem/setShippingAddress/setBillingAddress/addDiscountCode/setShippingMethod/addCustomLineItem/setLineItemCustomField/setTransactionType/客户选择/评论/配送偏好）
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: version, in: query, required: true, schema: {type: integer}}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CartEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/in-store/key/{storeKey}/carts/{cartId}:
+    post:
+      operationId: updateRetailCart
+      summary: '零售篮更新（含主-结关联回写/店内退货行/定金/礼品券/Send Sale 地址）'
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CartEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+    get:
+      operationId: getRetailCart
+      summary: 零售篮获取（确认页）
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CartEnvelope'
+        '404':
+          $ref: '_common.yaml#/components/responses/NotFound'
+  /api/v1/carts/{id}/split-checkout:
+    post:
+      operationId: splitCheckoutCart
+      summary: 主篮分拆结账篮（行状态 Open→CheckedOut 同事务）
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lineIds]
+              properties:
+                lineIds: {type: array, items: {type: string}}
+      responses:
+        '201':
+          description: checkoutCartId
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CartEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/carts/{id}/promotions/apply:
+    post:
+      operationId: applyCartPromotion
+      summary: 应用促销码
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CartEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/carts/{id}/promotions/remove:
+    post:
+      operationId: removeCartPromotion
+      summary: 移除促销
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CartEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/carts/{id}/identity-check:
+    post:
+      operationId: checkCartIdentity
+      summary: 合规身份预检（fail-closed）
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '200':
+          description: pass
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CartEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/carts:
+    get:
+      operationId: searchCarts
+      summary: 购物车搜索（where 结构化参数/paymentId/paymentState）
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CartListEnvelope'
+components:
+  schemas:
+    CartItemService:
+      type: object
+      properties: {serviceId: {type: integer, example: 1}, parentLineId: {type: integer, example: 1}, serviceType: {type: string, enum: [SFY, ENGRAVING, STRAP, GIFT_WRAP, CASE, REFILL]}, attrs: {type: object}, free: {type: boolean}, taxDetails: {type: string}}
+    CartItem:
+      type: object
+      properties: {lineId: {type: integer, example: 1}, skuId: {type: string, example: "SKU-12345"}, qty: {type: integer, example: 1}, transactionType: {type: string, enum: [Standard, WalkoutSales, Reservations, InStoreReturn]}, lineStatus: {type: string, enum: [Open, CheckedOut, Cancelled]}, masterCartLineId: {type: string}, checkoutCartLineId: {type: string}, reservationExpiryDate: {type: string, format: date-time}, stockHoldId: {type: string}, ndsk: {type: boolean}, nstk: {type: boolean}, parentLineId: {type: integer}, services: {type: array, items: {$ref: '#/components/schemas/CartItemService'}}}
+    Cart:
+      type: object
+      properties:
+        cartId: {type: string, example: "CART-20241120-001"}
+        type: {type: string, enum: [OnlineSales, Checkout, OnlineExchanges, OnlineReturns, Reservation, GlobalESales]}
+        channel: {type: string, enum: [Phone, Web, Retail, Wholesale, Wechat]}
+        subChannel: {type: string}
+        store: {type: string, example: "STORE-001"}
+        boutiqueCode: {type: string, example: "BTQ-001"}
+        createdBySalesRepId: {type: string, example: "REP-001"}
+        salesRepLegacyId: {type: string}
+        masterCartId: {type: string}
+        cartStatus: {type: string, enum: [InPreparation, CompletionInProgress, Closed]}
+        customerId: {type: string, example: "CUST-001"}
+        customerExternalId: {type: string, example: "EXT-001"}
+        guest: {type: boolean}
+        corporateOrder: {type: boolean}
+        externalOrderNumber: {type: string}
+        currency: {type: string, example: "CNY"}
+        paymentId: {type: string, example: "PAY-20241120-001"}
+        paymentState: {type: string, enum: [Pending, Paid, Failed]}
+        estimatedDeliveryDate: {type: string, format: date}
+        requestedDeliveryDate: {type: string, format: date}
+        requestedDeliveryTimeSlot: {type: string}
+        shippingEtaAgreed: {type: integer}
+        shippingLocationAgreed: {type: string}
+        reservationExpiryDate: {type: string, format: date-time}
+        orderReason: {type: string, enum: [standardOrder, firmOrder, clientPresentation, awaitingPayment, reservedWithDeposit]}
+        draftOrder: {type: boolean}
+        draftStep: {type: string}
+        posId: {type: string, example: "POS-001"}
+        previousOrderNumber: {type: string, example: "ORD-20241119-001"}
+        returnNumber: {type: string}
+        consents: {type: array, items: {type: object, properties: {type: {type: string}, granted: {type: boolean}}}}
+        items: {type: array, items: {$ref: '#/components/schemas/CartItem'}}
+        customLineItems: {type: array, items: {type: object, properties: {name: {type: string}, money: {$ref: '_common.yaml#/components/schemas/Money'}, slug: {type: string}, transactionType: {type: string}, linkedOrderNumber: {type: string}}}}
+        comments: {type: array, items: {type: object, properties: {type: {type: string}, comment: {type: string}, authorLegacyId: {type: string}}}}
+        total: {$ref: '_common.yaml#/components/schemas/Money'}
+        version: {type: integer, example: 1}
+    CartEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/Cart'}, traceId: {type: string}}}
+    CartListEnvelope:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            items: {type: array, items: {$ref: '#/components/schemas/Cart'}}
+        traceId: {type: string}

@@ -1,0 +1,19 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:3306/payment_db?useSSL=false&serverTimezone=UTC
+    username: ${MYSQL_USER:commerce}
+    password: ${MYSQL_PASS:commerce_pass}
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6382}
+
+logging:
+  level:
+    com.deepcommerce: DEBUG

@@ -1,0 +1,41 @@
+openapi: 3.0.3
+info:
+  title: CRC BFF API
+  version: 0.1.0
+  description: CRC 客服渠道 BFF 北向契约（客户 360° 视图、订单查询、售后处理、工单创建）
+paths:
+  /api/v1/crc/customers/{id}/360:
+    get:
+      summary: 客户 360° 视图
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/crc/orders:
+    get:
+      summary: 订单查询
+      parameters: [{name: customerId, in: query, schema: {type: string}}, {name: orderNumber, in: query, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/crc/orders/{id}/actions:
+    post:
+      summary: 客服订单操作
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, required: [action], properties: {action: {type: string, enum: [cancel, hold, refund, exchange, comment]}, reason: {type: string}, amount: {type: number}}}
+      responses: {'200': {description: OK}}
+  /api/v1/crc/tickets:
+    post:
+      summary: 创建客服工单
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [customerId, type, reason], properties: {customerId: {type: string}, orderId: {type: string}, type: {type: string}, reason: {type: string}, priority: {type: string, enum: [low, normal, high, urgent], default: normal}}}
+      responses: {'201': {description: Created}}
+  /api/v1/crc/tickets/{id}:
+    get:
+      summary: 工单详情
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+components:
+  schemas: {}

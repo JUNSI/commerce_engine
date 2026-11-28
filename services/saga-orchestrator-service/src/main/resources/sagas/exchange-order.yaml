@@ -1,0 +1,22 @@
+type: exchange-order
+steps:
+  - name: validate-exchange
+    service: care-service
+    action: validateExchange
+    compensateAction: rollbackExchange
+    description: 换货申请校验
+  - name: inventory-reversal
+    service: inventory-service
+    action: reverseStock
+    compensateAction: rollbackReversal
+    description: 原商品库存回退
+  - name: inventory-reserve-new
+    service: inventory-service
+    action: reserveStock
+    compensateAction: releaseStock
+    description: 新商品库存预留
+  - name: create-replacement-order
+    service: order-service
+    action: createReplacementOrder
+    compensateAction: cancelReplacementOrder
+    description: 创建换货订单

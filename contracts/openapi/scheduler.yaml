@@ -1,0 +1,86 @@
+openapi: 3.0.3
+info:
+  title: Scheduler Service API
+  version: 0.1.0
+  description: 调度域北向契约（定时任务、批量作业、工作流触发、Cron管理）
+paths:
+  /api/v1/jobs:
+    post:
+      summary: 创建定时任务
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, type]
+              properties:
+                name: {type: string}
+                type: {type: string, enum: [cron, one_time, interval]}
+                cronExpression: {type: string}
+                executeAt: {type: string, format: date-time}
+                intervalSeconds: {type: integer}
+                targetService: {type: string}
+                targetEndpoint: {type: string}
+                payload: {type: object}
+                active: {type: boolean, default: true}
+      responses: {'201': {description: Created}}
+    get:
+      summary: 查询任务列表
+      parameters: [{name: active, in: query, schema: {type: boolean}}]
+      responses: {'200': {description: OK}}
+  /api/v1/jobs/{id}:
+    get:
+      summary: 获取任务详情
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+    put:
+      summary: 更新任务
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+    delete:
+      summary: 删除任务
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'204': {description: No Content}}
+  /api/v1/jobs/{id}/toggle:
+    post:
+      summary: 启用/停用任务
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, required: [active], properties: {active: {type: boolean}}}
+      responses: {'200': {description: OK}}
+  /api/v1/jobs/{id}/trigger:
+    post:
+      summary: 手动触发任务
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'202': {description: Accepted}}
+  /api/v1/jobs/{id}/executions:
+    get:
+      summary: 查询执行历史
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+components:
+  schemas:
+    ScheduledJob:
+      type: object
+      properties:
+        jobId: {type: string}
+        name: {type: string}
+        type: {type: string}
+        cronExpression: {type: string}
+        targetService: {type: string}
+        targetEndpoint: {type: string}
+        active: {type: boolean}
+        lastExecutedAt: {type: string, format: date-time}
+        nextExecuteAt: {type: string, format: date-time}
+    JobExecution:
+      type: object
+      properties:
+        executionId: {type: string}
+        jobId: {type: string}
+        status: {type: string, enum: [running, success, failed, timeout]}
+        startedAt: {type: string, format: date-time}
+        endedAt: {type: string, format: date-time}
+        error: {type: string}

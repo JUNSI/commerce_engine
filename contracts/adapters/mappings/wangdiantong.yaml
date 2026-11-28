@@ -1,0 +1,12 @@
+vendor: wangdiantong
+version: v1.8.0
+protocol: REST JSON
+complexity: low
+mappings:
+  - {standard_field: orderId, vendor_field: trade_no, transform: pass-through}
+  - {standard_field: totalAmount, vendor_field: paid_amount, transform: extract-amount}
+  - {standard_field: items.skuId, vendor_field: spec_no, transform: pass-through}
+  - {standard_field: items.quantity, vendor_field: num, transform: pass-through}
+  - {standard_field: shippingAddress.receiverName, vendor_field: receiver_name, transform: pass-through}
+  - {standard_field: shippingAddress.phone, vendor_field: receiver_tel, transform: pass-through}
+  - {standard_field: invoice.type, vendor_field: invoice_type, transform: "enum: company->enterprise"}

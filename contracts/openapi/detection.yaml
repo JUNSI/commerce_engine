@@ -1,0 +1,100 @@
+openapi: 3.0.3
+info:
+  title: Detection Service API
+  version: 0.1.0
+  description: 风控检测域北向契约（规则引擎、风险评分、设备指纹、行为分析）
+paths:
+  /api/v1/detection/evaluate:
+    post:
+      summary: 风险评分评估（Saga Step 2 调用）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orderId, customerId, amount, channel]
+              properties:
+                orderId: {type: string}
+                customerId: {type: string}
+                amount: {type: number}
+                currency: {type: string, default: CNY}
+                channel: {type: string}
+                paymentType: {type: string}
+                deviceFingerprint: {type: string}
+                ipAddress: {type: string}
+                items: {type: array, items: {type: object, properties: {skuId: {type: string}, qty: {type: integer}, unitPrice: {type: number}}}}
+      responses:
+        '200':
+          description: 风险评估结果
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  riskScore: {type: integer, minimum: 0, maximum: 100}
+                  decision: {type: string, enum: [PASS, REVIEW, REJECT]}
+                  rulesTriggered: {type: array, items: {type: object, properties: {ruleId: {type: string}, ruleName: {type: string}, score: {type: integer}}}}
+                  deviceTrustLevel: {type: string, enum: [trusted, neutral, suspicious, blocked]}
+        '400': {description: 参数错误}
+  /api/v1/detection/rules:
+    post:
+      summary: 创建风控规则
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, condition, action]
+              properties:
+                name: {type: string}
+                condition: {type: string}
+                action: {type: string, enum: [PASS, REVIEW, REJECT]}
+                score: {type: integer}
+                priority: {type: integer, default: 100}
+                active: {type: boolean, default: true}
+      responses: {'201': {description: Created}}
+    get:
+      summary: 查询风控规则
+      parameters: [{name: active, in: query, schema: {type: boolean}}]
+      responses: {'200': {description: OK}}
+  /api/v1/detection/rules/{id}:
+    put:
+      summary: 更新规则
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+    delete:
+      summary: 删除规则
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'204': {description: No Content}}
+  /api/v1/detection/device-fingerprint:
+    post:
+      summary: 上报设备指纹
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, required: [fingerprint], properties: {fingerprint: {type: string}, userAgent: {type: string}, screenResolution: {type: string}}}
+      responses: {'200': {description: OK}}
+  /api/v1/detection/whitelists:
+    post:
+      summary: 添加白名单
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [type, value], properties: {type: {type: string, enum: [customer, device, ip]}, value: {type: string}, reason: {type: string}}}
+      responses: {'201': {description: Created}}
+components:
+  schemas:
+    DetectionRule:
+      type: object
+      properties:
+        ruleId: {type: string}
+        name: {type: string}
+        condition: {type: string}
+        action: {type: string}
+        score: {type: integer}
+        priority: {type: integer}
+        active: {type: boolean}
+        createdAt: {type: string, format: date-time}

@@ -1,0 +1,50 @@
+name: order-placement
+trigger: [order.created, order.confirmed]
+key: orderId
+steps:
+  - name: InventoryReserve
+    type: sync
+    action: inventory.Reserve(source=ORDER_RESERVE)
+    wait: rpc-response
+    timeout: 5s
+    retry: 0
+    compensation: inventory.Release
+  - name: RiskComplianceGate
+    type: sync
+    action: parallel(detection.RiskCheck, compliance.ComplianceCheck)
+    wait: rpc-response
+    timeout: 3s
+    retry: 0
+    on_result:
+      PASS: next
+      REVIEW: pause(WAIT_MANUAL_REVIEW, extendReservation=26h, resume_on=order.risk.released)
+      REJECT: compensate-all
+    compensation: inventory.Release + order.Cancel
+    notes: compliance fail-closed; detection unavailable -> REVIEW (fail-safe)
+  - name: PaymentCreate
+    type: sync
+    action: payment.Create
+    wait: rpc-response
+    timeout: 5s
+    retry: 0
+    compensation: payment.Close
+  - name: AwaitPayment
+    type: async
+    action: wait
+    wait: payment.completed
+    timeout: 6h
+    timeout_action: dlx-compensate
+    compensation: payment.Close + inventory.Release
+  - name: OrderConfirm
+    type: sync
+    action: order.Confirm
+    wait: rpc-response
+    timeout: 5s
+    compensation: manual
+  - name: HandoffToOms
+    type: async
+    action: publish(order.handoff.request)
+    wait: oms.handoff.accepted
+    timeout: 60s
+    retry: 3
+    compensation: publish(order.handoff.cancel)

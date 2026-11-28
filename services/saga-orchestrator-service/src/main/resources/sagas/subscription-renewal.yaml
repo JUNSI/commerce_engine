@@ -1,0 +1,23 @@
+type: subscription-renewal
+steps:
+  - name: eligibility-check
+    service: subscription-service
+    action: checkEligibility
+    compensateAction: rollbackEligibility
+    description: 续订资格检查
+  - name: inventory-reserve
+    service: inventory-service
+    action: reserveStock
+    compensateAction: releaseStock
+    description: 续订商品库存预留
+  - name: payment-charge
+    service: payment-service
+    action: charge
+    compensateAction: refund
+    description: 续订扣款
+    async: true
+  - name: subscription-renew
+    service: subscription-service
+    action: renew
+    compensateAction: rollbackRenew
+    description: 订阅周期续期

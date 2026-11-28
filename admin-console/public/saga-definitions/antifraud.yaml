@@ -1,0 +1,45 @@
+name: antifraud
+type: antifraud
+trigger: [order.risk.check]
+key: orderId
+description: Real-time antifraud and risk assessment saga
+steps:
+  - name: PreAuthCheck
+    type: sync
+    service: detection-service
+    action: antifraud.PreAuthCheck
+    wait: rpc-response
+    timeout: 3s
+    retry: 0
+    on_result:
+      PASS: next
+      REVIEW: pause(WAIT_MANUAL_REVIEW, resume_on=antifraud.result)
+      REJECT: compensate-all
+    notes: Pre-authorization antifraud check with device fingerprint
+  - name: RealTimeCheck
+    type: sync
+    service: detection-service
+    action: antifraud.RealTimeCheck
+    wait: rpc-response
+    timeout: 3s
+    retry: 0
+    on_result:
+      LOW: next
+      MEDIUM: pause(WAIT_MANUAL_REVIEW, resume_on=antifraud.result)
+      HIGH: compensate-all
+    notes: Real-time risk scoring based on velocity, geo, IP, amount
+  - name: AwaitResultCallback
+    type: async
+    action: wait
+    wait: antifraud.callback
+    timeout: 1h
+    timeout_action: auto-approve
+    notes: Wait for antifraud provider async result callback
+  - name: UpdateRiskDecision
+    type: sync
+    service: order-service
+    action: order.UpdateRiskDecision
+    wait: rpc-response
+    timeout: 3s
+    retry: 1
+    notes: Persist risk decision and score to order

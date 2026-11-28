@@ -1,0 +1,523 @@
+openapi: 3.0.3
+info:
+  title: Payment Service API
+  version: 0.1.0
+  description: 支付域北向契约（种子版；provider 变量：alipay/wechat-pay/unionpay/unionpay-ums/cod/offline-pos）
+paths:
+  /api/v1/payments:
+    post:
+      operationId: createPayment
+      summary: 创建支付单（Saga 步 3 / checkout 调起）
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orderId, method, amount]
+              properties:
+                orderId: {type: string, example: "ORD-20241120-001"}
+                method: {type: string, example: "alipay"}
+                amount: {$ref: '_common.yaml#/components/schemas/Money'}
+                splits: {type: array, items: {type: object, properties: {method: {type: string}, amount: {$ref: '_common.yaml#/components/schemas/Money'}}}}
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/payments/{provider}/initiate:
+    post:
+      operationId: initiatePayment
+      summary: 调起支付（适配器路由）
+      parameters:
+        - {name: provider, in: path, required: true, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Payment'
+      responses:
+        '200':
+          description: payParams/qrCode/payLink
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/payments/{provider}/confirm:
+    post:
+      operationId: confirmPayment
+      summary: 确认/继续支付
+      parameters:
+        - {name: provider, in: path, required: true, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/payments/{provider}/details:
+    get:
+      operationId: getPaymentDetails
+      summary: 支付详情
+      parameters:
+        - {name: provider, in: path, required: true, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentEnvelope'
+        '404':
+          $ref: '_common.yaml#/components/responses/NotFound'
+  /api/v1/payments/{provider}/eligibility:
+    get:
+      operationId: checkPaymentEligibility
+      summary: 资格检查（cartId/country）
+      parameters:
+        - {name: provider, in: path, required: true, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentMethodListEnvelope'
+  /api/v1/payments/{provider}/callback:
+    post:
+      operationId: handlePaymentCallback
+      summary: 异步回调（验签+幂等+受理入队）
+      parameters:
+        - {name: provider, in: path, required: true, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '200':
+          description: accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/payments/{provider}/refund:
+    post:
+      operationId: refundPayment
+      summary: 退款（原路）
+      parameters:
+        - {name: provider, in: path, required: true, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Refund'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefundEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/payments/qrcode/generate:
+    post:
+      operationId: generatePaymentQrCode
+      summary: 生成扫码支付二维码
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QrCode'
+      responses:
+        '200':
+          description: qrCode
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QrCodeEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/payments/{id}/extend:
+    post:
+      operationId: extendPayment
+      summary: 支付有效期延长（PBL/草稿）
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/payments/{provider}/installments:
+    get:
+      operationId: getInstallmentPlan
+      summary: 分期计划查询/校验
+      parameters:
+        - {name: provider, in: path, required: true, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstallmentPlanEnvelope'
+  /api/v1/payments/split/create:
+    post:
+      operationId: createSplitPayment
+      summary: 分笔支付创建
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentSplit'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/payments/split/{id}:
+    get:
+      operationId: getSplitPayment
+      summary: 分笔支付查询
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentEnvelope'
+        '404':
+          $ref: '_common.yaml#/components/responses/NotFound'
+  /api/v1/payments/exchange/initiate:
+    post:
+      operationId: initiateExchangePayment
+      summary: 换货支付发起（even/upgrade/downgrade）
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Payment'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/payments/exchange/confirm:
+    post:
+      operationId: confirmExchangePayment
+      summary: 换货支付确认
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/payments/pay-by-link/generate:
+    post:
+      operationId: generatePayByLink
+      summary: PBL 生成（JWT 签名+过期）
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PayByLink'
+      responses:
+        '200':
+          description: payLink+qrCode
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayByLinkEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/payments/pay-by-link/cancel:
+    post:
+      operationId: cancelPayByLink
+      summary: PBL 取消
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayByLinkEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/payment-rules:
+    get:
+      operationId: getPaymentRules
+      summary: 支付规则（store/country/channel → methods + 不适用原因码）
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentRuleListEnvelope'
+  /api/v1/payment-rules/{type}:
+    get:
+      operationId: getPaymentRule
+      summary: 规则实例与不适用原因
+      parameters:
+        - {name: type, in: path, required: true, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentRuleEnvelope'
+        '404':
+          $ref: '_common.yaml#/components/responses/NotFound'
+components:
+  schemas:
+    Payment:
+      type: object
+      properties:
+        paymentId: {type: string, example: "PAY-20241120-001"}
+        orderId: {type: string, example: "ORD-20241120-001"}
+        method: {type: string, example: "alipay"}
+        amount: {$ref: '_common.yaml#/components/schemas/Money'}
+        status: {type: string, enum: [PENDING, PROCESSING, SUCCESS, FAILED, CANCELLED], example: "PENDING"}
+        provider: {type: string, example: "alipay"}
+        transactionId: {type: string, example: "TXN-20241120-001"}
+        createdAt: {type: string, format: date-time}
+        paidAt: {type: string, format: date-time}
+    PaymentEnvelope:
+      type: object
+      properties:
+        data: {$ref: '#/components/schemas/Payment'}
+        traceId: {type: string}
+    PaymentListEnvelope:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            items: {type: array, items: {$ref: '#/components/schemas/Payment'}}
+        traceId: {type: string}
+    Refund:
+      type: object
+      properties:
+        refundId: {type: string, example: "REF-20241120-001"}
+        paymentId: {type: string, example: "PAY-20241120-001"}
+        amount: {$ref: '_common.yaml#/components/schemas/Money'}
+        reason: {type: string, example: "CUSTOMER_REQUEST"}
+        status: {type: string, enum: [PENDING, PROCESSING, SUCCESS, FAILED], example: "PENDING"}
+        createdAt: {type: string, format: date-time}
+    RefundEnvelope:
+      type: object
+      properties:
+        data: {$ref: '#/components/schemas/Refund'}
+        traceId: {type: string}
+    PaymentMethod:
+      type: object
+      properties:
+        code: {type: string, example: "alipay"}
+        name: {type: string, example: "支付宝"}
+        eligible: {type: boolean, example: true}
+        ineligibleReason: {type: string, example: "AMOUNT_EXCEEDS_LIMIT"}
+    PaymentMethodListEnvelope:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            items: {type: array, items: {$ref: '#/components/schemas/PaymentMethod'}}
+        traceId: {type: string}
+    PaymentSplit:
+      type: object
+      properties:
+        splitId: {type: string, example: "SPLIT-20241120-001"}
+        orderId: {type: string, example: "ORD-20241120-001"}
+        parts: {type: array, items: {type: object, properties: {method: {type: string}, amount: {$ref: '_common.yaml#/components/schemas/Money'}}}}
+        status: {type: string, example: "PENDING"}
+    PaymentRule:
+      type: object
+      properties:
+        ruleType: {type: string, example: "METHOD_AVAILABILITY"}
+        store: {type: string, example: "STORE-001"}
+        country: {type: string, example: "CN"}
+        channel: {type: string, example: "WEB"}
+        methods: {type: array, items: {type: string}}
+        ineligibleReasons: {type: array, items: {type: string}}
+    PaymentRuleEnvelope:
+      type: object
+      properties:
+        data: {$ref: '#/components/schemas/PaymentRule'}
+        traceId: {type: string}
+    PaymentRuleListEnvelope:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            items: {type: array, items: {$ref: '#/components/schemas/PaymentRule'}}
+        traceId: {type: string}
+    InstallmentPlan:
+      type: object
+      properties:
+        planId: {type: string, example: "INST-20241120-001"}
+        provider: {type: string, example: "alipay"}
+        periods: {type: integer, example: 12}
+        periodAmount: {$ref: '_common.yaml#/components/schemas/Money'}
+        fee: {$ref: '_common.yaml#/components/schemas/Money'}
+    InstallmentPlanEnvelope:
+      type: object
+      properties:
+        data: {$ref: '#/components/schemas/InstallmentPlan'}
+        traceId: {type: string}
+    PayByLink:
+      type: object
+      properties:
+        linkId: {type: string, example: "PBL-20241120-001"}
+        orderId: {type: string, example: "ORD-20241120-001"}
+        payUrl: {type: string, example: "https://pay.example.com/l/abc123"}
+        qrCode: {type: string, example: "data:image/png;base64,..."}
+        expiresAt: {type: string, format: date-time}
+        status: {type: string, enum: [ACTIVE, USED, EXPIRED, CANCELLED], example: "ACTIVE"}
+    PayByLinkEnvelope:
+      type: object
+      properties:
+        data: {$ref: '#/components/schemas/PayByLink'}
+        traceId: {type: string}
+    QrCode:
+      type: object
+      properties:
+        qrCodeId: {type: string, example: "QR-20241120-001"}
+        qrCodeData: {type: string, example: "weixin://wxpay/bizpayurl?pr=xxx"}
+        expiresAt: {type: string, format: date-time}
+    QrCodeEnvelope:
+      type: object
+      properties:
+        data: {$ref: '#/components/schemas/QrCode'}
+        traceId: {type: string}

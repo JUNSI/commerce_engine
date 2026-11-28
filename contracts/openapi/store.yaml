@@ -1,0 +1,90 @@
+openapi: 3.0.3
+info:
+  title: Store Service API
+  version: 0.1.0
+  description: 门店域北向契约（门店管理、营业时间、库存视图、人员）
+paths:
+  /api/v1/stores:
+    post:
+      summary: 创建门店
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [storeCode, name, city]
+              properties:
+                storeCode: {type: string}
+                name: {type: string}
+                city: {type: string}
+                district: {type: string}
+                address: {type: string}
+                latitude: {type: number}
+                longitude: {type: number}
+                phone: {type: string}
+                boutiqueCode: {type: string}
+                channel: {type: string, enum: [RETAIL, CCP, CRC]}
+                openingHours: {type: object, properties: {monday: {type: string}, tuesday: {type: string}, wednesday: {type: string}, thursday: {type: string}, friday: {type: string}, saturday: {type: string}, sunday: {type: string}}}
+                active: {type: boolean, default: true}
+      responses: {'201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/StoreEnvelope'}}}}}
+    get:
+      summary: 查询门店列表
+      parameters:
+        - {name: city, in: query, schema: {type: string}}
+        - {name: channel, in: query, schema: {type: string}}
+        - {name: active, in: query, schema: {type: boolean}}
+      responses: {'200': {description: OK}}
+  /api/v1/stores/{id}:
+    get:
+      summary: 获取门店详情
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/StoreEnvelope'}}}}}
+    put:
+      summary: 更新门店
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Store'}
+      responses: {'200': {description: OK}}
+  /api/v1/stores/{id}/toggle:
+    post:
+      summary: 启用/停用门店
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, required: [active], properties: {active: {type: boolean}}}
+      responses: {'200': {description: OK}}
+  /api/v1/stores/{id}/inventory:
+    get:
+      summary: 查询门店库存视图
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/stores/{id}/staff:
+    get:
+      summary: 查询门店人员
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+components:
+  schemas:
+    Store:
+      type: object
+      properties:
+        storeId: {type: string}
+        storeCode: {type: string}
+        name: {type: string}
+        city: {type: string}
+        district: {type: string}
+        address: {type: string}
+        latitude: {type: number}
+        longitude: {type: number}
+        phone: {type: string}
+        boutiqueCode: {type: string}
+        channel: {type: string}
+        openingHours: {type: object}
+        active: {type: boolean}
+        createdAt: {type: string, format: date-time}
+    StoreEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/Store'}, traceId: {type: string}}}

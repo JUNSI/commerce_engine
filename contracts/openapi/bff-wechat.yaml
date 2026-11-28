@@ -1,0 +1,57 @@
+openapi: 3.0.3
+info:
+  title: WeChat BFF API
+  version: 0.1.0
+  description: 微信渠道 BFF 北向契约（小程序/公众号 专用接口，聚合支付、消息模板、社交绑定）
+paths:
+  /api/v1/wechat/login:
+    post:
+      summary: 微信登录（code2session）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [code], properties: {code: {type: string}, appId: {type: string}}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {type: object, properties: {token: {type: string}, customerId: {type: string}, isNewUser: {type: boolean}}}}}}}
+  /api/v1/wechat/products:
+    get:
+      summary: 小程序商品列表
+      parameters: [{name: category, in: query, schema: {type: string}}, {name: page, in: query, schema: {type: integer, default: 0}}]
+      responses: {'200': {description: OK}}
+  /api/v1/wechat/checkout:
+    post:
+      summary: 小程序下单
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [shippingAddress, paymentType], properties: {shippingAddress: {type: object}, paymentType: {type: string}, openid: {type: string}}}
+      responses: {'201': {description: Created}}
+  /api/v1/wechat/pay/unifiedorder:
+    post:
+      summary: 微信支付统一下单
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [orderId, openid], properties: {orderId: {type: string}, openid: {type: string}, tradeType: {type: string, enum: [JSAPI, NATIVE, APP, H5], default: JSAPI}}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {type: object, properties: {prepayId: {type: string}, paySign: {type: string}, nonceStr: {type: string}, timeStamp: {type: string}, package: {type: string}, signType: {type: string}}}}}}}
+  /api/v1/wechat/pay/notify:
+    post:
+      summary: 微信支付回调通知
+      requestBody:
+        content:
+          application/xml:
+            schema: {type: string}
+      responses: {'200': {description: OK}}
+  /api/v1/wechat/template-message:
+    post:
+      summary: 发送模板消息
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [templateId, openid], properties: {templateId: {type: string}, openid: {type: string}, url: {type: string}, data: {type: object}}}
+      responses: {'200': {description: OK}}
+components:
+  schemas: {}

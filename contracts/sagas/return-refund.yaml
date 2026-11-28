@@ -1,0 +1,28 @@
+name: return-refund
+trigger: [care.return.approved]
+key: returnId
+steps:
+  - name: InTransitIntercept
+    type: sync
+    action: care.JudgeInTransit(shipped? -> reject-flow)
+    wait: rpc-response
+    timeout: 3s
+    compensation: none
+  - name: InventoryRelease
+    type: sync
+    action: inventory.Release(source=RETURN, await QC restock)
+    wait: rpc-response
+    timeout: 5s
+    compensation: inventory.ReReserve
+  - name: RefundExecute
+    type: sync
+    action: payment.Refund(original-route)
+    wait: payment.refunded
+    timeout: 24h
+    retry: 3
+    compensation: manual-ticket
+  - name: Notify
+    type: async
+    action: publish(notification.request)
+    wait: none
+    compensation: retry-queue

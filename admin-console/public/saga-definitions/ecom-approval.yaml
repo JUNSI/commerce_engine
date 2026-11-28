@@ -1,0 +1,40 @@
+name: ecom-approval
+type: ecom-approval
+trigger: [order.pending.approval]
+key: orderId
+description: ECOM Manager approval workflow for high-value or risky orders
+steps:
+  - name: SubmitForApproval
+    type: sync
+    service: order-service
+    action: order.SubmitApproval
+    wait: rpc-response
+    timeout: 3s
+    retry: 0
+    notes: Submit order for ECOM manager review
+  - name: AwaitManagerDecision
+    type: async
+    action: wait
+    wait: approval.decided
+    timeout: 72h
+    timeout_action: auto-reject
+    notes: Wait for ECOM manager to approve or reject
+  - name: ApplyManagerDecision
+    type: sync
+    service: order-service
+    action: order.ApplyEcomDecision
+    wait: rpc-response
+    timeout: 3s
+    retry: 0
+    on_result:
+      ACCEPTED: next
+      REJECTED: compensate-all
+    notes: Apply manager decision and update order status
+  - name: NotifyCustomer
+    type: sync
+    service: notification-service
+    action: notification.Send
+    wait: rpc-response
+    timeout: 5s
+    retry: 1
+    notes: Send approval result notification to customer

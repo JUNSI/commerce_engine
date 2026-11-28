@@ -1,0 +1,60 @@
+{
+  "rabbit_version": "3.12.0",
+  "users": [{"name": "commerce", "password": "commerce_pass", "tags": "administrator"}],
+  "vhosts": [{"name": "/"}, {"name": "saga.internal"}],
+  "permissions": [
+    {"user": "commerce", "vhost": "/", "configure": ".*", "write": ".*", "read": ".*"},
+    {"user": "commerce", "vhost": "saga.internal", "configure": ".*", "write": ".*", "read": ".*"}
+  ],
+  "topic_permissions": [],
+  "exchanges": [
+    {"name": "domain.events", "vhost": "/", "type": "topic", "durable": true, "auto_delete": false, "internal": false, "arguments": {}},
+    {"name": "domain.events.dlx", "vhost": "/", "type": "topic", "durable": true, "auto_delete": false, "internal": false, "arguments": {}},
+    {"name": "saga.async", "vhost": "saga.internal", "type": "topic", "durable": true, "auto_delete": false, "internal": false, "arguments": {}}
+  ],
+  "queues": [
+    {"name": "retry.order.1", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {"x-message-ttl":5000,"x-dead-letter-exchange":"domain.events","x-dead-letter-routing-key":"order.retry.1"}},
+    {"name": "retry.order.2", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {"x-message-ttl":30000,"x-dead-letter-exchange":"domain.events","x-dead-letter-routing-key":"order.retry.2"}},
+    {"name": "retry.order.3", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {"x-message-ttl":120000,"x-dead-letter-exchange":"domain.events","x-dead-letter-routing-key":"order.retry.3"}},
+    {"name": "dlx.order", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {}},
+    {"name": "retry.payment.1", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {"x-message-ttl":5000,"x-dead-letter-exchange":"domain.events","x-dead-letter-routing-key":"payment.retry.1"}},
+    {"name": "retry.payment.2", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {"x-message-ttl":30000,"x-dead-letter-exchange":"domain.events","x-dead-letter-routing-key":"payment.retry.2"}},
+    {"name": "retry.payment.3", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {"x-message-ttl":120000,"x-dead-letter-exchange":"domain.events","x-dead-letter-routing-key":"payment.retry.3"}},
+    {"name": "dlx.payment", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {}},
+    {"name": "retry.inventory.1", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {"x-message-ttl":5000,"x-dead-letter-exchange":"domain.events","x-dead-letter-routing-key":"inventory.retry.1"}},
+    {"name": "retry.inventory.2", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {"x-message-ttl":30000,"x-dead-letter-exchange":"domain.events","x-dead-letter-routing-key":"inventory.retry.2"}},
+    {"name": "retry.inventory.3", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {"x-message-ttl":120000,"x-dead-letter-exchange":"domain.events","x-dead-letter-routing-key":"inventory.retry.3"}},
+    {"name": "dlx.inventory", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {}},
+    {"name": "retry.cart.1", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {"x-message-ttl":5000,"x-dead-letter-exchange":"domain.events","x-dead-letter-routing-key":"cart.retry.1"}},
+    {"name": "retry.cart.2", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {"x-message-ttl":30000,"x-dead-letter-exchange":"domain.events","x-dead-letter-routing-key":"cart.retry.2"}},
+    {"name": "retry.cart.3", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {"x-message-ttl":120000,"x-dead-letter-exchange":"domain.events","x-dead-letter-routing-key":"cart.retry.3"}},
+    {"name": "dlx.cart", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {}},
+    {"name": "retry.catalog.1", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {"x-message-ttl":5000,"x-dead-letter-exchange":"domain.events","x-dead-letter-routing-key":"catalog.retry.1"}},
+    {"name": "retry.catalog.2", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {"x-message-ttl":30000,"x-dead-letter-exchange":"domain.events","x-dead-letter-routing-key":"catalog.retry.2"}},
+    {"name": "retry.catalog.3", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {"x-message-ttl":120000,"x-dead-letter-exchange":"domain.events","x-dead-letter-routing-key":"catalog.retry.3"}},
+    {"name": "dlx.catalog", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {}},
+    {"name": "retry.customer.1", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {"x-message-ttl":5000,"x-dead-letter-exchange":"domain.events","x-dead-letter-routing-key":"customer.retry.1"}},
+    {"name": "retry.customer.2", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {"x-message-ttl":30000,"x-dead-letter-exchange":"domain.events","x-dead-letter-routing-key":"customer.retry.2"}},
+    {"name": "retry.customer.3", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {"x-message-ttl":120000,"x-dead-letter-exchange":"domain.events","x-dead-letter-routing-key":"customer.retry.3"}},
+    {"name": "dlx.customer", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {}},
+    {"name": "retry.saga.1", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {"x-message-ttl":5000,"x-dead-letter-exchange":"domain.events","x-dead-letter-routing-key":"saga.retry.1"}},
+    {"name": "retry.saga.2", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {"x-message-ttl":30000,"x-dead-letter-exchange":"domain.events","x-dead-letter-routing-key":"saga.retry.2"}},
+    {"name": "retry.saga.3", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {"x-message-ttl":120000,"x-dead-letter-exchange":"domain.events","x-dead-letter-routing-key":"saga.retry.3"}},
+    {"name": "dlx.saga", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {}},
+    {"name": "saga.async.steps", "vhost": "saga.internal", "durable": true, "auto_delete": false, "arguments": {}},
+    {"name": "saga.resume.events", "vhost": "saga.internal", "durable": true, "auto_delete": false, "arguments": {}}
+  ],
+  "bindings": [
+    {"source":"domain.events.dlx","vhost":"/","destination":"dlx.order","destination_type":"queue","routing_key":"dlx.order","arguments":{}},
+    {"source":"domain.events.dlx","vhost":"/","destination":"dlx.payment","destination_type":"queue","routing_key":"dlx.payment","arguments":{}},
+    {"source":"domain.events.dlx","vhost":"/","destination":"dlx.inventory","destination_type":"queue","routing_key":"dlx.inventory","arguments":{}},
+    {"source":"domain.events.dlx","vhost":"/","destination":"dlx.cart","destination_type":"queue","routing_key":"dlx.cart","arguments":{}},
+    {"source":"domain.events.dlx","vhost":"/","destination":"dlx.catalog","destination_type":"queue","routing_key":"dlx.catalog","arguments":{}},
+    {"source":"domain.events.dlx","vhost":"/","destination":"dlx.customer","destination_type":"queue","routing_key":"dlx.customer","arguments":{}},
+    {"source":"domain.events.dlx","vhost":"/","destination":"dlx.saga","destination_type":"queue","routing_key":"dlx.saga","arguments":{}},
+    {"source":"saga.async","vhost":"saga.internal","destination":"saga.async.steps","destination_type":"queue","routing_key":"saga.async.steps","arguments":{}},
+    {"source":"domain.events","vhost":"/","destination":"retry.order.1","destination_type":"queue","routing_key":"order.retry.1","arguments":{}},
+    {"source":"domain.events","vhost":"/","destination":"retry.order.2","destination_type":"queue","routing_key":"order.retry.2","arguments":{}},
+    {"source":"domain.events","vhost":"/","destination":"retry.order.3","destination_type":"queue","routing_key":"order.retry.3","arguments":{}}
+  ]
+}

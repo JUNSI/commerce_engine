@@ -1,0 +1,259 @@
+networks:
+  deploy_commerce-engine:
+    external: true
+
+services:
+  order-service:
+    image: deepcommerce/order-service:0.1.0-SNAPSHOT
+    container_name: ce-order-service
+    ports:
+      - "18081:8081"
+    environment:
+      - SPRING_PROFILES_ACTIVE=dev
+      - SERVER_PORT=8081
+      - MYSQL_HOST=mysql
+      - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+      - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200
+      - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
+      - SPRING_DATA_MONGODB_HOST=mongodb
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_FLYWAY_ENABLED=false
+    networks:
+      - deploy_commerce-engine
+
+  admin-bff-service:
+    image: deepcommerce/admin-bff-service:0.1.0-SNAPSHOT
+    container_name: ce-admin-bff-service
+    ports:
+      - "8104:8104"
+    volumes:
+      - /Users/parker.chen/Documents/Deli/deep_commerce/commerce_engine/contracts/dependencies.yaml:/contracts/dependencies.yaml:ro
+    environment:
+      - SPRING_PROFILES_ACTIVE=dev
+      - SERVER_PORT=8104
+      - MYSQL_HOST=mysql
+      - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+      - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200
+      - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
+      - SPRING_DATA_MONGODB_HOST=mongodb
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_FLYWAY_ENABLED=false
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      - SERVICE_REGISTRY_PATH=/contracts/dependencies.yaml
+    networks:
+      - deploy_commerce-engine
+
+  saga-orchestrator-service:
+    image: deepcommerce/saga-orchestrator-service:0.1.0-SNAPSHOT
+    container_name: ce-saga-orchestrator-service
+    ports:
+      - "8102:8102"
+    environment:
+      - SPRING_PROFILES_ACTIVE=dev
+      - SERVER_PORT=8102
+      - MYSQL_HOST=mysql
+      - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+      - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200
+      - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
+      - SPRING_DATA_MONGODB_HOST=mongodb
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_FLYWAY_ENABLED=false
+      - GRPC_CLIENT_ORDER_SERVICE_ADDRESS=static://order-service:19081
+      - GRPC_CLIENT_PAYMENT_SERVICE_ADDRESS=static://payment-service:19082
+      - GRPC_CLIENT_INVENTORY_SERVICE_ADDRESS=static://inventory-service:19083
+      - GRPC_CLIENT_CART_SERVICE_ADDRESS=static://cart-service:19084
+      - GRPC_CLIENT_COMPLIANCE_SERVICE_ADDRESS=static://compliance-service:19089
+      - GRPC_CLIENT_DETECTION_SERVICE_ADDRESS=static://detection-service:19090
+    networks:
+      - deploy_commerce-engine
+
+  payment-service:
+    image: deepcommerce/payment-service:0.1.0-SNAPSHOT
+    container_name: ce-payment-service
+    ports:
+      - "8082:8082"
+    environment:
+      - SPRING_PROFILES_ACTIVE=dev
+      - SERVER_PORT=8082
+      - GRPC_SERVER_PORT=19082
+      - MYSQL_HOST=mysql
+      - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+      - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200
+      - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
+      - SPRING_DATA_MONGODB_HOST=mongodb
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_FLYWAY_ENABLED=false
+    networks:
+      - deploy_commerce-engine
+
+  inventory-service:
+    image: deepcommerce/inventory-service:0.1.0-SNAPSHOT
+    container_name: ce-inventory-service
+    ports:
+      - "8085:8085"
+    environment:
+      - SPRING_PROFILES_ACTIVE=dev
+      - SERVER_PORT=8085
+      - GRPC_SERVER_PORT=19083
+      - MYSQL_HOST=mysql
+      - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+      - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200
+      - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
+      - SPRING_DATA_MONGODB_HOST=mongodb
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_FLYWAY_ENABLED=false
+    networks:
+      - deploy_commerce-engine
+
+  compliance-service:
+    image: deepcommerce/compliance-service:0.1.0-SNAPSHOT
+    container_name: ce-compliance-service
+    ports:
+      - "8086:8086"
+    environment:
+      - SPRING_PROFILES_ACTIVE=dev
+      - SERVER_PORT=8086
+      - GRPC_SERVER_PORT=19089
+      - MYSQL_HOST=mysql
+      - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+      - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200
+      - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
+      - SPRING_DATA_MONGODB_HOST=mongodb
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_FLYWAY_ENABLED=false
+    networks:
+      - deploy_commerce-engine
+
+  detection-service:
+    image: deepcommerce/detection-service:0.1.0-SNAPSHOT
+    container_name: ce-detection-service
+    ports:
+      - "8087:8087"
+    environment:
+      - SPRING_PROFILES_ACTIVE=dev
+      - SERVER_PORT=8087
+      - GRPC_SERVER_PORT=19090
+      - MYSQL_HOST=mysql
+      - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+      - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200
+      - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
+      - SPRING_DATA_MONGODB_HOST=mongodb
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_FLYWAY_ENABLED=false
+    networks:
+      - deploy_commerce-engine
+
+  catalog-service:
+    image: deepcommerce/catalog-service:0.1.0-SNAPSHOT
+    container_name: ce-catalog-service
+    ports:
+      - "8083:8083"
+    environment:
+      - SPRING_PROFILES_ACTIVE=dev
+      - SERVER_PORT=8083
+      - MYSQL_HOST=mysql
+      - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+      - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200
+      - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
+      - SPRING_DATA_MONGODB_HOST=mongodb
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_FLYWAY_ENABLED=false
+    networks:
+      - deploy_commerce-engine
+
+  customer-service:
+    image: deepcommerce/customer-service:0.1.0-SNAPSHOT
+    container_name: ce-customer-service
+    ports:
+      - "8084:8084"
+    environment:
+      - SPRING_PROFILES_ACTIVE=dev
+      - SERVER_PORT=8084
+      - MYSQL_HOST=mysql
+      - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+      - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200
+      - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
+      - SPRING_DATA_MONGODB_HOST=mongodb
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_FLYWAY_ENABLED=false
+    networks:
+      - deploy_commerce-engine
+
+  cart-service:
+    image: deepcommerce/cart-service:0.1.0-SNAPSHOT
+    container_name: ce-cart-service
+    ports:
+      - "8089:8088"
+    environment:
+      - SPRING_PROFILES_ACTIVE=dev
+      - SERVER_PORT=8088
+      - GRPC_SERVER_PORT=19084
+      - MYSQL_HOST=mysql
+      - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+      - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200
+      - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
+      - SPRING_DATA_MONGODB_HOST=mongodb
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_FLYWAY_ENABLED=false
+    networks:
+      - deploy_commerce-engine

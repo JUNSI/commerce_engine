@@ -1,0 +1,26 @@
+{
+  "cookies": [],
+  "origins": [
+    {
+      "origin": "http://localhost:4173",
+      "localStorage": [
+        {
+          "name": "i18nextLng",
+          "value": "en-US"
+        },
+        {
+          "name": "access_token",
+          "value": "eyJzdWIiOiJhdWRpdG9yIiwicm9sZXMiOlsiYXVkaXRvciJdLCJpYXQiOjE3OTU0MzMyNTczNzZ9"
+        },
+        {
+          "name": "user_id",
+          "value": "auditor"
+        },
+        {
+          "name": "user_roles",
+          "value": "[\"auditor\"]"
+        }
+      ]
+    }
+  ]
+}

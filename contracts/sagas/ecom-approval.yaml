@@ -1,0 +1,23 @@
+name: ecom-approval
+trigger: [order.draft.created]
+key: orderId
+steps:
+  - name: NotifyEcomManager
+    type: async
+    action: notify(OC-ORD-05 todo + notification, remind@48h)
+    wait: ecomManagerDecision(via API)
+    timeout: 72h
+    timeout_action: auto-cancel
+  - name: OnAccepted
+    type: sync
+    when: decision=Accepted
+    action: inventory.ConvertHold(hold->reservation) + order.ConfirmDraft
+    wait: rpc-response
+    compensation: none
+    notes: ConvertHold atomic; forbidden release-then-reserve (ADR-011)
+  - name: OnRejected
+    type: sync
+    when: decision in [Rejected, Timeout]
+    action: inventory.Release + order.CancelDraft
+    wait: rpc-response
+    compensation: inventory.Release(idempotent)

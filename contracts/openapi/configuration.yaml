@@ -1,0 +1,109 @@
+openapi: 3.0.3
+info:
+  title: Configuration Service API
+  version: 0.1.0
+  description: 配置域北向契约（Feature Flag、全局参数、渠道配置、门店配置）
+paths:
+  /api/v1/configs:
+    post:
+      summary: 创建配置项
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [key, value, scope]
+              properties:
+                key: {type: string}
+                value: {type: string}
+                scope: {type: string, enum: [global, channel, store, boutique]}
+                scopeId: {type: string}
+                type: {type: string, enum: [string, number, boolean, json], default: string}
+                description: {type: string}
+      responses: {'201': {description: Created}}
+    get:
+      summary: 查询配置列表
+      parameters:
+        - {name: scope, in: query, schema: {type: string}}
+        - {name: scopeId, in: query, schema: {type: string}}
+        - {name: key, in: query, schema: {type: string}}
+      responses: {'200': {description: OK}}
+  /api/v1/configs/{id}:
+    get:
+      summary: 获取配置详情
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+    put:
+      summary: 更新配置
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, properties: {value: {type: string}, type: {type: string}}}
+      responses: {'200': {description: OK}}
+    delete:
+      summary: 删除配置
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'204': {description: No Content}}
+  /api/v1/configs/resolve:
+    get:
+      summary: 解析配置（按优先级 global → channel → store → boutique）
+      parameters:
+        - {name: key, in: query, required: true, schema: {type: string}}
+        - {name: channel, in: query, schema: {type: string}}
+        - {name: storeCode, in: query, schema: {type: string}}
+        - {name: boutiqueCode, in: query, schema: {type: string}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/ConfigItem'}}}}}
+  /api/v1/flags:
+    post:
+      summary: 创建 Feature Flag
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [key, enabled]
+              properties:
+                key: {type: string}
+                enabled: {type: boolean}
+                description: {type: string}
+                rules: {type: array, items: {type: object, properties: {channel: {type: string}, percentage: {type: integer}, enabled: {type: boolean}}}}
+      responses: {'201': {description: Created}}
+    get:
+      summary: 查询 Feature Flags
+      parameters: [{name: key, in: query, schema: {type: string}}, {name: enabled, in: query, schema: {type: boolean}}]
+      responses: {'200': {description: OK}}
+  /api/v1/flags/{id}/toggle:
+    post:
+      summary: 切换 Feature Flag
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, required: [enabled], properties: {enabled: {type: boolean}}}
+      responses: {'200': {description: OK}}
+components:
+  schemas:
+    ConfigItem:
+      type: object
+      properties:
+        configId: {type: string}
+        key: {type: string}
+        value: {type: string}
+        scope: {type: string}
+        scopeId: {type: string}
+        type: {type: string}
+        description: {type: string}
+        updatedAt: {type: string, format: date-time}
+    FeatureFlag:
+      type: object
+      properties:
+        flagId: {type: string}
+        key: {type: string}
+        enabled: {type: boolean}
+        description: {type: string}
+        rules: {type: array, items: {type: object}}
+        updatedAt: {type: string, format: date-time}

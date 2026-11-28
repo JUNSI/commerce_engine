@@ -1,0 +1,54 @@
+server:
+  port: 8302
+
+spring:
+  application:
+    name: oms-baison-adapter
+  datasource:
+    url: jdbc:mysql://${DB_HOST:localhost}:3306/commerce_engine?useSSL=false&serverTimezone=Asia/Shanghai
+    username: ${DB_USER:commerce}
+    password: ${DB_PASS:commerce_pass}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+adapter:
+  baison:
+    base-url: ${BAISON_BASE_URL:http://localhost:9999}
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      baison_handoff:
+        failureRateThreshold: 50
+        waitDurationInOpenState: 30s
+      baison_cancel:
+        failureRateThreshold: 50
+        waitDurationInOpenState: 30s
+      baison_queryStatus:
+        failureRateThreshold: 50
+        waitDurationInOpenState: 30s
+  retry:
+    instances:
+      baison_handoff:
+        maxAttempts: 3
+        waitDuration: 500ms
+      baison_cancel:
+        maxAttempts: 2
+        waitDuration: 500ms
+  timelimiter:
+    instances:
+      baison_handoff:
+        timeoutDuration: 5s
+      baison_cancel:
+        timeoutDuration: 5s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus

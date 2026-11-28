@@ -1,0 +1,19 @@
+syntax = "proto3";
+package compliance.v1;
+option java_package = "com.deepcommerce.compliance.v1";
+
+message ComplianceCheckRequest { string order_id = 1; string cart_id = 2; repeated string line_items = 3; string shipping_address_ref = 4; string country = 5; }
+message ComplianceCheckResponse {
+  bool passed = 1;
+  repeated string violations = 2;
+  string rule_id = 3;
+  string rule_version = 4;
+  string decision_source = 5; // e.g. "rule_engine", "fallback", "cache"
+}
+message IdentityCheckRequest { string cart_id = 1; string customer_id = 2; string country = 3; }
+message IdentityCheckResponse { bool required = 1; bool passed = 2; string rule_id = 3; }
+
+service ComplianceService {
+  rpc ComplianceCheck(ComplianceCheckRequest) returns (ComplianceCheckResponse);
+  rpc IdentityCheck(IdentityCheckRequest) returns (IdentityCheckResponse);
+}

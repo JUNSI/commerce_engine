@@ -1,0 +1,291 @@
+package com.deepcommerce.payment.application.service;
+
+import com.deepcommerce.payment.adapter.amqp.PaymentEventPublisher;
+import com.deepcommerce.payment.application.channel.PaymentChannel;
+import com.deepcommerce.payment.application.channel.PaymentChannelRegistry;
+import com.deepcommerce.payment.domain.entity.Payment;
+import com.deepcommerce.payment.domain.entity.PaymentStatus;
+import com.deepcommerce.payment.domain.entity.Refund;
+import com.deepcommerce.payment.domain.repository.PaymentRepository;
+import com.deepcommerce.payment.domain.repository.RefundRepository;
+import com.deepcommerce.platform.error.DcErrorCode;
+import com.deepcommerce.platform.error.DcException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class PaymentService {
+    private final PaymentRepository paymentRepository;
+    private final RefundRepository refundRepository;
+    private final PaymentChannelRegistry channelRegistry;
+    private final PaymentEventPublisher eventPublisher;
+    private final ObjectMapper objectMapper;
+
+    public Payment findById(Long id) {
+        return paymentRepository.findById(id)
+                .orElseThrow(() -> new DcException(DcErrorCode.PAYMENT_NOT_FOUND));
+    }
+
+    public Page<Payment> listPayments(Pageable pageable, String status) {
+        if (status != null && !status.isEmpty()) {
+            return paymentRepository.findByStatus(status, pageable);
+        }
+        return paymentRepository.findAll(pageable);
+    }
+
+    @Transactional
+    public Payment createPayment(String orderNo, BigDecimal amount, String currency, String paymentMethod) {
+        Payment payment = new Payment();
+        payment.setPaymentNo(UUID.randomUUID().toString().replace("-", "").substring(0, 20).toUpperCase());
+        payment.setOrderNo(orderNo);
+        payment.setAmount(amount);
+        payment.setCurrency(currency);
+        payment.setPaymentMethod(paymentMethod);
+        payment.setStatus(PaymentStatus.CREATED.name());
+        payment.setExpiredAt(LocalDateTime.now().plusHours(24));
+        Payment saved = paymentRepository.save(payment);
+        eventPublisher.publishPaymentCreated(saved.getPaymentNo(), orderNo, amount, currency);
+        return saved;
+    }
+
+    @Transactional
+    public Map<String, Object> initiatePayment(Long paymentId, String channel) {
+        Payment payment = findById(paymentId);
+        if (!PaymentStatus.CREATED.name().equals(payment.getStatus())) {
+            throw new DcException(DcErrorCode.PAYMENT_FAILED, "Payment is not in pending state");
+        }
+        PaymentChannel ch = channelRegistry.get(channel);
+        payment.setChannel(channel);
+        payment.setStatus(PaymentStatus.PAYING.name());
+        paymentRepository.save(payment);
+        eventPublisher.publishPaymentInitiated(payment.getPaymentNo(), channel);
+        return ch.initiate(payment);
+    }
+
+    @Transactional
+    public Payment callback(String channel, String payload, Map<String, String> headers) {
+        PaymentChannel ch = channelRegistry.get(channel);
+        Payment payment = ch.callback(payload, headers);
+        if (payment == null) {
+            log.warn("[{}] Callback processed but no payment returned (stub)", channel);
+            // Fallback: try to parse paymentNo from payload and lookup existing payment
+            payment = fallbackParse(payload);
+            if (payment == null) {
+                throw new DcException(DcErrorCode.PAYMENT_FAILED, "Callback processing not implemented for channel: " + channel);
+            }
+        }
+        Payment saved = paymentRepository.save(payment);
+        if (com.deepcommerce.payment.domain.entity.PaymentStatus.SUCCESS.name().equals(saved.getStatus())) {
+            eventPublisher.publishPaymentPaid(saved.getPaymentNo(), saved.getOrderNo(), saved.getThirdPartyTxId());
+        } else if (com.deepcommerce.payment.domain.entity.PaymentStatus.CLOSED.name().equals(saved.getStatus())) {
+            eventPublisher.publishPaymentClosed(saved.getPaymentNo());
+        }
+        return saved;
+    }
+
+    private Payment fallbackParse(String payload) {
+        try {
+            com.fasterxml.jackson.databind.JsonNode node = objectMapper.readTree(payload);
+            String paymentNo = node.has("paymentNo") ? node.get("paymentNo").asText() :
+                    (node.has("out_trade_no") ? node.get("out_trade_no").asText() : null);
+            if (paymentNo == null) return null;
+            Payment payment = paymentRepository.findByPaymentNo(paymentNo).orElse(null);
+            if (payment == null) return null;
+            String status = node.has("status") ? node.get("status").asText() :
+                    (node.has("trade_status") ? node.get("trade_status").asText() : null);
+            if ("SUCCESS".equalsIgnoreCase(status) || "TRADE_SUCCESS".equalsIgnoreCase(status)) {
+                payment.setStatus(PaymentStatus.SUCCESS.name());
+                payment.setPaidAt(LocalDateTime.now());
+                payment.setThirdPartyTxId(node.has("transactionId") ? node.get("transactionId").asText() : "mock-tx");
+            } else if ("CLOSED".equalsIgnoreCase(status) || "TRADE_CLOSED".equalsIgnoreCase(status)) {
+                payment.setStatus(PaymentStatus.CLOSED.name());
+            }
+            return payment;
+        } catch (Exception e) {
+            log.warn("Fallback parse failed: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    @Transactional
+    public Payment markPaid(Long id, String thirdPartyTxId) {
+        Payment payment = findById(id);
+        if (!PaymentStatus.CREATED.name().equals(payment.getStatus())
+                && !PaymentStatus.PAYING.name().equals(payment.getStatus())) {
+            throw new DcException(DcErrorCode.PAYMENT_FAILED, "Payment is not in pending state");
+        }
+        payment.setStatus(PaymentStatus.SUCCESS.name());
+        payment.setPaidAt(LocalDateTime.now());
+        payment.setThirdPartyTxId(thirdPartyTxId);
+        Payment saved = paymentRepository.save(payment);
+        eventPublisher.publishPaymentPaid(saved.getPaymentNo(), saved.getOrderNo(), thirdPartyTxId);
+        return saved;
+    }
+
+    @Transactional
+    public Payment closePayment(Long id) {
+        Payment payment = findById(id);
+        if (PaymentStatus.SUCCESS.name().equals(payment.getStatus())
+                || PaymentStatus.REFUNDED.name().equals(payment.getStatus())) {
+            throw new DcException(DcErrorCode.PAYMENT_FAILED, "Cannot close completed payment");
+        }
+        payment.setStatus(PaymentStatus.CLOSED.name());
+        Payment saved = paymentRepository.save(payment);
+        eventPublisher.publishPaymentClosed(saved.getPaymentNo());
+        return saved;
+    }
+
+    @Transactional
+    public Refund refund(Long paymentId, BigDecimal amount, String reason) {
+        Payment payment = findById(paymentId);
+        if (!PaymentStatus.SUCCESS.name().equals(payment.getStatus())
+                && !PaymentStatus.PARTIAL_REFUNDED.name().equals(payment.getStatus())) {
+            throw new DcException(DcErrorCode.PAYMENT_FAILED, "Payment is not successful");
+        }
+        BigDecimal totalRefunded = refundRepository.findByPaymentId(paymentId).stream()
+                .filter(r -> "SUCCESS".equals(r.getStatus()))
+                .map(Refund::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (totalRefunded.add(amount).compareTo(payment.getAmount()) > 0) {
+            throw new DcException(DcErrorCode.PAYMENT_FAILED, "Refund amount exceeds payment amount");
+        }
+
+        payment.setStatus(PaymentStatus.REFUNDING.name());
+        paymentRepository.save(payment);
+
+        Refund refund = new Refund();
+        refund.setPaymentId(paymentId);
+        refund.setRefundNo(UUID.randomUUID().toString().replace("-", "").substring(0, 20).toUpperCase());
+        refund.setAmount(amount);
+        refund.setCurrency(payment.getCurrency());
+        refund.setStatus("PENDING");
+        refund.setReason(reason);
+        refund.setChannel(payment.getChannel());
+        Refund saved = refundRepository.save(refund);
+
+        // TODO: 调用渠道退款API，异步更新状态
+        // 生产环境：此处应调用 channel.refund()，由渠道异步回调更新 refund 状态
+        // 当前阶段：refund 保持 PENDING，payment 保持 REFUNDING，等待渠道回调确认
+        eventPublisher.publishRefundRequested(payment.getPaymentNo(), saved.getRefundNo(), amount, payment.getChannel());
+        return saved;
+    }
+
+    @Transactional
+    public Map<String, Object> queryInstallmentPlans(Long paymentId, String channel) {
+        Payment payment = findById(paymentId);
+        PaymentChannel ch = channelRegistry.get(channel);
+        return ch.queryInstallmentPlans(payment);
+    }
+
+    @Transactional
+    public Payment createInstallmentPayment(String orderNo, BigDecimal amount, String currency,
+                                            String channel, Integer periods, String plan) {
+        Payment payment = createPayment(orderNo, amount, currency, channel + "_installment");
+        payment.setChannel(channel);
+        payment.setInstallmentPeriods(periods);
+        payment.setInstallmentPlan(plan);
+        return paymentRepository.save(payment);
+    }
+
+    @Transactional
+    public Map<String, Object> generatePbl(Long paymentId, String channel) {
+        Payment payment = findById(paymentId);
+        PaymentChannel ch = channelRegistry.get(channel);
+        String pblUrl = ch.generatePblLink(payment);
+        String pblToken = UUID.randomUUID().toString();
+        payment.setPblUrl(pblUrl);
+        payment.setPblToken(pblToken);
+        paymentRepository.save(payment);
+        return Map.of(
+            "payLink", pblUrl,
+            "qrCode", "https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=" + java.net.URLEncoder.encode(pblUrl, java.nio.charset.StandardCharsets.UTF_8),
+            "token", pblToken,
+            "expiresAt", payment.getExpiredAt().toString()
+        );
+    }
+
+    @Transactional
+    public Payment cancelPbl(Long paymentId) {
+        Payment payment = findById(paymentId);
+        if (payment.getPblToken() == null) {
+            throw new DcException(DcErrorCode.PAYMENT_FAILED, "Not a PBL payment");
+        }
+        payment.setPblToken(null);
+        payment.setPblUrl(null);
+        payment.setStatus(PaymentStatus.CLOSED.name());
+        return paymentRepository.save(payment);
+    }
+
+    @Transactional
+    public Payment extendExpiry(Long paymentId, Integer hours) {
+        Payment payment = findById(paymentId);
+        if (PaymentStatus.SUCCESS.name().equals(payment.getStatus())
+                || PaymentStatus.CLOSED.name().equals(payment.getStatus())) {
+            throw new DcException(DcErrorCode.PAYMENT_FAILED, "Cannot extend completed/closed payment");
+        }
+        payment.setExpiredAt(LocalDateTime.now().plusHours(hours));
+        return paymentRepository.save(payment);
+    }
+
+    @Transactional
+    public Payment preauthorize(String orderNo, BigDecimal amount, String currency, String method) {
+        Payment payment = new Payment();
+        payment.setPaymentNo(UUID.randomUUID().toString().replace("-", "").substring(0, 20).toUpperCase());
+        payment.setOrderNo(orderNo);
+        payment.setAmount(amount);
+        payment.setCurrency(currency);
+        payment.setPaymentMethod(method);
+        payment.setStatus(PaymentStatus.PREAUTHORIZED.name());
+        payment.setExpiredAt(LocalDateTime.now().plusHours(24));
+        Payment saved = paymentRepository.save(payment);
+        eventPublisher.publishPaymentPreauthorized(saved.getPaymentNo(), orderNo, amount);
+        log.info("Payment preauthorized: {} for order {}", saved.getPaymentNo(), orderNo);
+        return saved;
+    }
+
+    @Transactional
+    public Payment cancelPreauth(String paymentNo) {
+        Payment payment = paymentRepository.findByPaymentNo(paymentNo)
+                .orElseThrow(() -> new DcException(DcErrorCode.PAYMENT_NOT_FOUND));
+        if (!PaymentStatus.PREAUTHORIZED.name().equals(payment.getStatus())) {
+            throw new DcException(DcErrorCode.PAYMENT_FAILED, "Payment is not in preauthorized state");
+        }
+        payment.setStatus(PaymentStatus.CLOSED.name());
+        Payment saved = paymentRepository.save(payment);
+        eventPublisher.publishPaymentPreauthCancelled(saved.getPaymentNo());
+        log.info("Payment preauth cancelled: {}", saved.getPaymentNo());
+        return saved;
+    }
+
+    @Transactional
+    public Payment createSplitPayment(Long parentId, String orderNo, BigDecimal amount,
+                                      String currency, String paymentMethod, String channel) {
+        Payment payment = createPayment(orderNo, amount, currency, paymentMethod);
+        payment.setParentId(parentId);
+        payment.setIsSplit(true);
+        payment.setChannel(channel);
+        return paymentRepository.save(payment);
+    }
+
+    public List<Payment> findByOrderNo(String orderNo) {
+        return paymentRepository.findByOrderNo(orderNo);
+    }
+
+    public List<Payment> findSplitPayments(Long parentId) {
+        return paymentRepository.findByParentId(parentId);
+    }
+}

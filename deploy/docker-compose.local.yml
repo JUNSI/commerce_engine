@@ -1,0 +1,65 @@
+version: "3.9"
+
+networks:
+  ce-local:
+    driver: bridge
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: ce-redis-local
+    networks:
+      - ce-local
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:23.0
+    container_name: ce-keycloak-local
+    command: ["start-dev", "--import-realm"]
+    ports:
+      - "8090:8080"
+    environment:
+      - KEYCLOAK_ADMIN=admin
+      - KEYCLOAK_ADMIN_PASSWORD=admin
+      - KC_DB=dev-file
+    volumes:
+      - ../deploy/keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
+    networks:
+      - ce-local
+
+  admin-bff-service:
+    image: deepcommerce/admin-bff-service:local
+    build:
+      context: ..
+      dockerfile: Dockerfile.service
+      args:
+        MODULE: services/admin-bff-service
+    container_name: ce-admin-bff-service-local
+    ports:
+      - "8104:8104"
+    environment:
+      - SPRING_PROFILES_ACTIVE=local
+      - SERVER_PORT=8104
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+      - SPRING_AUTOCONFIGURE_EXCLUDE=com.deepcommerce.platform.config.CommonEventAutoConfiguration,org.springframework.boot.autoconfigure.data.mongo.MongoDataAutoConfiguration,org.springframework.boot.autoconfigure.mongo.MongoAutoConfiguration,org.springframework.boot.autoconfigure.amqp.RabbitAutoConfiguration,org.springframework.boot.autoconfigure.data.elasticsearch.ElasticsearchDataAutoConfiguration,org.springframework.boot.autoconfigure.elasticsearch.ElasticsearchRestClientAutoConfiguration
+      - JAVA_OPTS=-Xms512m -Xmx1024m
+      - KEYCLOAK_AUTH_SERVER_URL=http://keycloak:8080
+    networks:
+      - ce-local
+    depends_on:
+      - redis
+      - keycloak
+
+  admin-console:
+    image: deepcommerce/admin-console:local
+    build:
+      context: ../admin-console
+      dockerfile: Dockerfile
+    container_name: ce-admin-console-local
+    ports:
+      - "5173:80"
+    depends_on:
+      - admin-bff-service
+      - keycloak
+    networks:
+      - ce-local

@@ -1,0 +1,40 @@
+server:
+  port: 8095
+
+spring:
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    locations: classpath:db/migration
+  application:
+    name: address-service
+  datasource:
+    url: jdbc:mysql://localhost:3307/address_db?useSSL=false&serverTimezone=UTC&characterEncoding=UTF-8
+    username: address-service
+    password: commerce_pass
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQLDialect
+  rabbitmq:
+    host: localhost
+    port: 5672
+    username: address-service
+    password: commerce_pass
+  data:
+    redis:
+      host: localhost
+      port: 6382
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always

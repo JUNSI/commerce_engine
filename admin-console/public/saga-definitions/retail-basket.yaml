@@ -1,0 +1,66 @@
+name: retail-basket
+type: retail-basket
+trigger: [retail.basket.created]
+key: cartId
+description: In-store retail basket and reservation saga
+steps:
+  - name: CreateMasterBasket
+    type: sync
+    service: order-service
+    action: inStore.cart.CreateMaster
+    wait: rpc-response
+    timeout: 5s
+    retry: 1
+    compensation: inStore.cart.Delete
+    notes: Create master basket for in-store sales with boutique code
+  - name: LinkClient
+    type: sync
+    service: order-service
+    action: inStore.cart.LinkClient
+    wait: rpc-response
+    timeout: 3s
+    retry: 1
+    notes: Associate customer to basket with external ID
+  - name: AddLineItems
+    type: sync
+    service: order-service
+    action: inStore.cart.AddLineItems
+    wait: rpc-response
+    timeout: 5s
+    retry: 1
+    compensation: inStore.cart.RemoveLineItems
+    notes: Add products to master basket with transaction type
+  - name: CreateCheckoutBasket
+    type: sync
+    service: order-service
+    action: inStore.cart.CreateCheckout
+    wait: rpc-response
+    timeout: 5s
+    retry: 1
+    compensation: inStore.cart.DeleteCheckout
+    notes: Create checkout basket linked to master basket
+  - name: ConfirmPayment
+    type: sync
+    service: payment-service
+    action: payment.Confirm
+    wait: rpc-response
+    timeout: 10s
+    retry: 1
+    compensation: payment.Refund
+    notes: Process in-store payment
+  - name: CreateReservationOrder
+    type: sync
+    service: order-service
+    action: inStore.order.Create
+    wait: rpc-response
+    timeout: 5s
+    retry: 1
+    compensation: inStore.order.Cancel
+    notes: Finalize reservation or boutique order from checkout cart
+  - name: HandoffToOms
+    type: async
+    action: publish(order.handoff.request)
+    wait: oms.handoff.accepted
+    timeout: 60s
+    retry: 3
+    notes: Publish retail order to OMS

@@ -1,0 +1,92 @@
+name: place-order
+type: place-order
+trigger: [order.created]
+key: orderId
+description: Standard order placement saga for Richemont CN Commerce Engine
+steps:
+  - name: CreateCart
+    type: sync
+    service: order-service
+    action: cart.Create
+    wait: rpc-response
+    timeout: 5s
+    retry: 2
+    compensation: cart.Delete
+    notes: Create anonymous or authenticated shopping cart
+  - name: ReserveStock
+    type: sync
+    service: inventory-service
+    action: stockhold.Create
+    wait: rpc-response
+    timeout: 5s
+    retry: 1
+    compensation: stockhold.Delete
+    notes: Reserve inventory before payment to prevent overselling
+  - name: AddressReachability
+    type: sync
+    service: logistics-service
+    action: logistics.AddressCheck
+    wait: rpc-response
+    timeout: 3s
+    retry: 0
+    compensation: manual
+    notes: Validate address reachability for SF delivery
+  - name: ComplianceValidation
+    type: sync
+    service: compliance-service
+    action: compliance.Validate
+    wait: rpc-response
+    timeout: 3s
+    retry: 0
+    on_result:
+      PASS: next
+      REJECT: compensate-all
+    compensation: manual
+    notes: Check age restriction, restricted areas, product compliance
+  - name: AntifraudCheck
+    type: sync
+    service: detection-service
+    action: antifraud.Check
+    wait: rpc-response
+    timeout: 3s
+    retry: 0
+    on_result:
+      PASS: next
+      REVIEW: pause(WAIT_MANUAL_REVIEW, resume_on=antifraud.callback)
+      REJECT: compensate-all
+    compensation: manual
+    notes: Real-time risk assessment before payment
+  - name: InitiatePayment
+    type: sync
+    service: payment-service
+    action: payment.Initiate
+    wait: rpc-response
+    timeout: 10s
+    retry: 1
+    compensation: payment.Cancel
+    notes: Create payment object and initiate transaction (alipay/wechat/unionpay)
+  - name: AwaitPaymentCallback
+    type: async
+    action: wait
+    wait: payment.completed
+    timeout: 6h
+    timeout_action: dlx-compensate
+    compensation: payment.Close + stockhold.Delete
+    notes: Wait for async payment callback from PSP
+  - name: ConfirmOrder
+    type: sync
+    service: order-service
+    action: order.Confirm
+    wait: rpc-response
+    timeout: 5s
+    retry: 0
+    compensation: manual
+    notes: Transition draft order to confirmed status
+  - name: HandoffToOms
+    type: async
+    action: publish(order.handoff.request)
+    wait: oms.handoff.accepted
+    timeout: 60s
+    retry: 3
+    compensation: publish(order.handoff.cancel)
+    notes: Publish order to OMS for fulfillment

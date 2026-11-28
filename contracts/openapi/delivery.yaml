@@ -1,0 +1,86 @@
+openapi: 3.0.3
+info:
+  title: Delivery Service API
+  version: 0.1.0
+  description: 配送域北向契约（物流跟踪、配送单、自提点、预约配送）
+paths:
+  /api/v1/deliveries:
+    post:
+      summary: 创建配送单
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orderId, shippingAddress, items]
+              properties:
+                orderId: {type: string}
+                shippingAddress: {$ref: '#/components/schemas/Address'}
+                items: {type: array, items: {type: object, properties: {skuId: {type: string}, qty: {type: integer}}}}
+                deliveryType: {type: string, enum: [standard, express, same_day, scheduled, pickup]}
+                requestedDate: {type: string, format: date}
+                requestedTimeSlot: {type: string}
+      responses: {'201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/DeliveryEnvelope'}}}}}
+    get:
+      summary: 查询配送单列表
+      parameters:
+        - {name: orderId, in: query, schema: {type: string}}
+        - {name: status, in: query, schema: {type: string, enum: [pending, picked, packed, handed_over, in_transit, out_for_delivery, delivered, failed, returned]}}
+      responses: {'200': {description: OK}}
+  /api/v1/deliveries/{id}:
+    get:
+      summary: 获取配送单详情
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/DeliveryEnvelope'}}}}}
+  /api/v1/deliveries/{id}/track:
+    get:
+      summary: 物流跟踪
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses:
+        '200':
+          description: 物流轨迹
+          content:
+            application/json:
+              schema: {type: object, properties: {trackingNumber: {type: string}, carrier: {type: string}, events: {type: array, items: {type: object, properties: {timestamp: {type: string}, location: {type: string}, status: {type: string}, description: {type: string}}}}}}
+  /api/v1/deliveries/{id}/confirm:
+    post:
+      summary: 确认收货
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/deliveries/{id}/reschedule:
+    post:
+      summary: 改约配送
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, required: [requestedDate], properties: {requestedDate: {type: string, format: date}, requestedTimeSlot: {type: string}}}
+      responses: {'200': {description: OK}}
+  /api/v1/pickup-locations:
+    get:
+      summary: 查询自提点
+      parameters:
+        - {name: city, in: query, required: true, schema: {type: string}}
+        - {name: district, in: query, schema: {type: string}}
+        - {name: boutiqueCode, in: query, schema: {type: string}}
+      responses: {'200': {description: OK}}
+components:
+  schemas:
+    Address:
+      type: object
+      properties: {name: {type: string}, phone: {type: string}, city: {type: string}, district: {type: string}, detail: {type: string}, regionCode: {type: string}, latitude: {type: number}, longitude: {type: number}, boutiqueCode: {type: string}}
+    Delivery:
+      type: object
+      properties:
+        deliveryId: {type: string}
+        orderId: {type: string}
+        trackingNumber: {type: string}
+        carrier: {type: string}
+        status: {type: string}
+        deliveryType: {type: string}
+        shippingAddress: {$ref: '#/components/schemas/Address'}
+        requestedDate: {type: string, format: date}
+        deliveredAt: {type: string, format: date-time}
+        createdAt: {type: string, format: date-time}
+    DeliveryEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/Delivery'}, traceId: {type: string}}}

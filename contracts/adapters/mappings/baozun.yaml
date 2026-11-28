@@ -1,0 +1,6 @@
+vendor: baozun   # 宝尊
+version: TBD
+protocol: TBD    # 接入期按 I-02 SOP 联调定稿
+complexity: medium
+mappings: []     # TODO: P3 沙箱联调产出
+status: skeleton

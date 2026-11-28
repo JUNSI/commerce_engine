@@ -1,0 +1,360 @@
+global:
+  namespace: commerce-engine
+  imageRegistry: ""
+  imagePullSecrets: []
+  env:
+    SPRING_PROFILES_ACTIVE: prod
+    JAVA_OPTS: "-XX:+UseG1GC -XX:MaxRAMPercentage=75.0 -XX:InitialRAMPercentage=50.0"
+
+postgresql:
+  enabled: true
+  auth:
+    username: commerce
+    password: commerce_pass
+    database: commerce_engine
+
+rabbitmq:
+  enabled: true
+  auth:
+    username: commerce
+    password: commerce_pass
+
+redis:
+  enabled: true
+  auth:
+    enabled: false
+
+services:
+  order-service:
+    enabled: true
+    image: order-service
+    tag: latest
+    port: 8081
+    grpcPort: 9091
+    replicas: 2
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "250m"
+      limits:
+        memory: "1Gi"
+        cpu: "1000m"
+    env:
+      DB_HOST: ce-postgresql
+      RABBIT_HOST: ce-rabbitmq
+      REDIS_HOST: ce-redis-master
+
+  payment-service:
+    enabled: true
+    image: payment-service
+    tag: latest
+    port: 8082
+    grpcPort: 9092
+    replicas: 2
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "250m"
+      limits:
+        memory: "1Gi"
+        cpu: "1000m"
+    env:
+      DB_HOST: ce-postgresql
+      RABBIT_HOST: ce-rabbitmq
+      REDIS_HOST: ce-redis-master
+
+  inventory-service:
+    enabled: true
+    image: inventory-service
+    tag: latest
+    port: 8083
+    grpcPort: 9093
+    replicas: 2
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "250m"
+      limits:
+        memory: "1Gi"
+        cpu: "1000m"
+    env:
+      DB_HOST: ce-postgresql
+      RABBIT_HOST: ce-rabbitmq
+      REDIS_HOST: ce-redis-master
+
+  cart-service:
+    enabled: true
+    image: cart-service
+    tag: latest
+    port: 8084
+    grpcPort: 9094
+    replicas: 2
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "250m"
+      limits:
+        memory: "1Gi"
+        cpu: "1000m"
+    env:
+      DB_HOST: ce-postgresql
+      RABBIT_HOST: ce-rabbitmq
+      REDIS_HOST: ce-redis-master
+
+  customer-service:
+    enabled: true
+    image: customer-service
+    tag: latest
+    port: 8085
+    grpcPort: 9095
+    replicas: 2
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "250m"
+      limits:
+        memory: "1Gi"
+        cpu: "1000m"
+    env:
+      DB_HOST: ce-postgresql
+      RABBIT_HOST: ce-rabbitmq
+      REDIS_HOST: ce-redis-master
+
+  saga-orchestrator-service:
+    enabled: true
+    image: saga-orchestrator-service
+    tag: latest
+    port: 8086
+    replicas: 2
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "250m"
+      limits:
+        memory: "1Gi"
+        cpu: "1000m"
+    env:
+      DB_HOST: ce-postgresql
+      RABBIT_HOST: ce-rabbitmq
+
+  compliance-service:
+    enabled: true
+    image: compliance-service
+    tag: latest
+    port: 8087
+    grpcPort: 9097
+    replicas: 2
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "250m"
+      limits:
+        memory: "1Gi"
+        cpu: "1000m"
+    env:
+      DB_HOST: ce-postgresql
+      RABBIT_HOST: ce-rabbitmq
+
+  detection-service:
+    enabled: true
+    image: detection-service
+    tag: latest
+    port: 8088
+    grpcPort: 9098
+    replicas: 2
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "250m"
+      limits:
+        memory: "1Gi"
+        cpu: "1000m"
+    env:
+      DB_HOST: ce-postgresql
+      RABBIT_HOST: ce-rabbitmq
+
+  notification-service:
+    enabled: true
+    image: notification-service
+    tag: latest
+    port: 8089
+    replicas: 2
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "250m"
+      limits:
+        memory: "1Gi"
+        cpu: "1000m"
+    env:
+      DB_HOST: ce-postgresql
+      RABBIT_HOST: ce-rabbitmq
+
+  configuration-service:
+    enabled: true
+    image: configuration-service
+    tag: latest
+    port: 8090
+    replicas: 2
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "250m"
+      limits:
+        memory: "1Gi"
+        cpu: "1000m"
+    env:
+      DB_HOST: ce-postgresql
+      RABBIT_HOST: ce-rabbitmq
+
+  scheduler-service:
+    enabled: true
+    image: scheduler-service
+    tag: latest
+    port: 8091
+    replicas: 2
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "250m"
+      limits:
+        memory: "1Gi"
+        cpu: "1000m"
+    env:
+      DB_HOST: ce-postgresql
+      RABBIT_HOST: ce-rabbitmq
+
+  store-service:
+    enabled: true
+    image: store-service
+    tag: latest
+    port: 8092
+    replicas: 1
+    resources:
+      requests:
+        memory: "256Mi"
+        cpu: "100m"
+      limits:
+        memory: "512Mi"
+        cpu: "500m"
+    env:
+      DB_HOST: ce-postgresql
+      RABBIT_HOST: ce-rabbitmq
+
+  referential-service:
+    enabled: true
+    image: referential-service
+    tag: latest
+    port: 8093
+    replicas: 1
+    resources:
+      requests:
+        memory: "256Mi"
+        cpu: "100m"
+      limits:
+        memory: "512Mi"
+        cpu: "500m"
+    env:
+      DB_HOST: ce-postgresql
+      RABBIT_HOST: ce-rabbitmq
+
+  catalog-service:
+    enabled: true
+    image: catalog-service
+    tag: latest
+    port: 8094
+    replicas: 2
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "250m"
+      limits:
+        memory: "1Gi"
+        cpu: "1000m"
+    env:
+      DB_HOST: ce-postgresql
+      RABBIT_HOST: ce-rabbitmq
+
+  campaign-service:
+    enabled: true
+    image: campaign-service
+    tag: latest
+    port: 8095
+    replicas: 1
+    resources:
+      requests:
+        memory: "256Mi"
+        cpu: "100m"
+      limits:
+        memory: "512Mi"
+        cpu: "500m"
+    env:
+      DB_HOST: ce-postgresql
+      RABBIT_HOST: ce-rabbitmq
+
+  bff-web:
+    enabled: true
+    image: bff-web
+    tag: latest
+    port: 8100
+    replicas: 2
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "250m"
+      limits:
+        memory: "1Gi"
+        cpu: "1000m"
+    env:
+      RABBIT_HOST: ce-rabbitmq
+      REDIS_HOST: ce-redis-master
+
+  admin-bff-service:
+    enabled: true
+    image: admin-bff-service
+    tag: latest
+    port: 8101
+    replicas: 2
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "250m"
+      limits:
+        memory: "1Gi"
+        cpu: "1000m"
+    env:
+      RABBIT_HOST: ce-rabbitmq
+      REDIS_HOST: ce-redis-master
+
+  adapter-framework:
+    enabled: true
+    image: adapter-framework
+    tag: latest
+    port: 8200
+    replicas: 1
+    resources:
+      requests:
+        memory: "256Mi"
+        cpu: "100m"
+      limits:
+        memory: "512Mi"
+        cpu: "500m"
+    env:
+      DB_HOST: ce-postgresql
+      RABBIT_HOST: ce-rabbitmq
+
+istio:
+  enabled: true
+  gateway:
+    name: commerce-engine-gateway
+    hosts:
+      - "*.deepcommerce.local"
+  mtls:
+    mode: STRICT
+
+hpa:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 70
+  targetMemoryUtilizationPercentage: 80

@@ -1,0 +1,1028 @@
+openapi: 3.0.3
+info:
+  title: Admin BFF — Operations Center API
+  version: 1.0.0
+  description: 管理端运营中心聚合 API（按 F-04 映射 OC-*）
+
+paths:
+  /home/todo:
+    get:
+      operationId: getHomeTodo
+      summary: 聚合待办
+      description: 聚合订单待审计、 care 工单、 scheduler SLA 等待办事项（OC-HOME-01）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          description: 请求来源渠道
+          schema:
+            type: string
+            enum: [ADMIN]
+      responses:
+        '200':
+          description: 待办聚合成功
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/Result'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'
+
+  /orders:
+    get:
+      operationId: listOrders
+      summary: 订单列表
+      description: 查询订单 ES 视图列表（OC-ORD-01）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+            maximum: 200
+        - name: sort
+          in: query
+          schema:
+            type: string
+            example: createdAt,desc
+      responses:
+        '200':
+          description: 订单列表
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/PageResult'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'
+
+  /orders/exceptions:
+    get:
+      operationId: listOrderExceptions
+      summary: 异常订单列表
+      description: 查询异常订单/差异工单列表（OC-ORD-03）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+            maximum: 200
+        - name: sort
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 异常订单列表
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/PageResult'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'
+
+  /orders/{id}:
+    get:
+      operationId: getOrderById
+      summary: 订单详情
+      description: 查询订单详情，聚合 payment、物流轨迹、saga 链路、操作日志（OC-ORD-02）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 订单详情
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/Result'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: '../openapi/_common.yaml#/components/responses/NotFound'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'
+
+  /orders/{id}/intercept:
+    post:
+      operationId: interceptOrder
+      summary: 订单拦截
+      description: 对订单发起拦截请求，触发状态机与 OMS 拦截（OC-ORD-04）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+        - $ref: '../openapi/_common.yaml#/parameters/IdempotencyKey'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+      responses:
+        '200':
+          description: 拦截请求已受理
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/Result'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: '../openapi/_common.yaml#/components/responses/Conflict'
+        '422':
+          $ref: '../openapi/_common.yaml#/components/responses/Unprocessable'
+        '429':
+          $ref: '../openapi/_common.yaml#/components/responses/TooManyRequests'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'
+
+  /orders/drafts:
+    get:
+      operationId: listOrderDrafts
+      summary: 草稿队列
+      description: 查询 DRAFT 状态订单队列（OC-ORD-05）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+            maximum: 200
+        - name: sort
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 草稿队列列表
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/PageResult'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'
+
+  /orders/{id}/ecom-decision:
+    post:
+      operationId: makeEcomDecision
+      summary: ECOM 审批决策
+      description: 对 DRAFT 订单进行 ECOM 审批决策（OC-ORD-05）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+        - $ref: '../openapi/_common.yaml#/parameters/IdempotencyKey'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                decision:
+                  type: string
+                  enum: [APPROVE, REJECT]
+                comment:
+                  type: string
+      responses:
+        '200':
+          description: 审批决策已受理
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/Result'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: '../openapi/_common.yaml#/components/responses/Conflict'
+        '422':
+          $ref: '../openapi/_common.yaml#/components/responses/Unprocessable'
+        '429':
+          $ref: '../openapi/_common.yaml#/components/responses/TooManyRequests'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'
+
+  /orders/risks:
+    get:
+      operationId: listOrderRisks
+      summary: 风控队列
+      description: 查询风控待审订单队列（OC-ORD-06）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+            maximum: 200
+        - name: sort
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 风控队列列表
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/PageResult'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'
+
+  /orders/{id}/risk-decision:
+    post:
+      operationId: makeRiskDecision
+      summary: 风控决策
+      description: 对风控订单进行决策（OC-ORD-06）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+        - $ref: '../openapi/_common.yaml#/parameters/IdempotencyKey'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                decision:
+                  type: string
+                  enum: [PASS, BLOCK, MANUAL_REVIEW]
+                evidence:
+                  type: string
+      responses:
+        '200':
+          description: 风控决策已受理
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/Result'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: '../openapi/_common.yaml#/components/responses/Conflict'
+        '422':
+          $ref: '../openapi/_common.yaml#/components/responses/Unprocessable'
+        '429':
+          $ref: '../openapi/_common.yaml#/components/responses/TooManyRequests'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'
+
+  /batch/imports:
+    post:
+      operationId: createBatchImport
+      summary: 批量导入
+      description: 创建批量导入异步任务（OC-BAT-01）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+        - $ref: '../openapi/_common.yaml#/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                templateType:
+                  type: string
+      responses:
+        '200':
+          description: 批量导入任务已创建
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/Result'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: '../openapi/_common.yaml#/components/responses/Conflict'
+        '422':
+          $ref: '../openapi/_common.yaml#/components/responses/Unprocessable'
+        '429':
+          $ref: '../openapi/_common.yaml#/components/responses/TooManyRequests'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'
+
+  /batch/jobs/{id}:
+    get:
+      operationId: getBatchJobStatus
+      summary: 批量任务状态
+      description: 查询批量异步任务执行状态（OC-BAT-01）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 批量任务状态
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/Result'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: '../openapi/_common.yaml#/components/responses/NotFound'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'
+
+  /products:
+    get:
+      operationId: listProducts
+      summary: 商品列表
+      description: 查询商品 Mongo/ES 列表（OC-PRD-01）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+            maximum: 200
+        - name: sort
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 商品列表
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/PageResult'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'
+
+  /products/{id}:
+    get:
+      operationId: getProductById
+      summary: 商品详情
+      description: 查询商品详情（OC-PRD-02）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 商品详情
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/Result'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: '../openapi/_common.yaml#/components/responses/NotFound'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'
+    put:
+      operationId: updateProduct
+      summary: 商品更新
+      description: 更新商品信息（OC-PRD-02）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+        - $ref: '../openapi/_common.yaml#/parameters/IdempotencyKey'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: 商品更新成功
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/Result'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: '../openapi/_common.yaml#/components/responses/Conflict'
+        '422':
+          $ref: '../openapi/_common.yaml#/components/responses/Unprocessable'
+        '429':
+          $ref: '../openapi/_common.yaml#/components/responses/TooManyRequests'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'
+
+  /inventory/availability:
+    get:
+      operationId: getInventoryAvailability
+      summary: 库存可用性查询
+      description: 查询商品库存可用性（OC-INV-01）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+        - name: sku
+          in: query
+          schema:
+            type: string
+        - name: storeId
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 库存可用性
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/Result'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'
+
+  /inventory/stock:
+    get:
+      operationId: getInventoryStock
+      summary: 实时库存
+      description: 查询实时库存数据（OC-INV-02）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+        - name: sku
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+            maximum: 200
+        - name: sort
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 实时库存列表
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/PageResult'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'
+
+  /customers:
+    get:
+      operationId: listCustomers
+      summary: 客户列表
+      description: 查询客户列表（OC-CUS-01）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+            maximum: 200
+        - name: sort
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 客户列表
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/PageResult'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'
+
+  /customers/{id}/view360:
+    get:
+      operationId: getCustomerView360
+      summary: 客户 360 视图
+      description: 查询客户 360 聚合视图，包含订单摘要、工单、标签、积分（OC-CUS-03）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 客户 360 视图
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/Result'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: '../openapi/_common.yaml#/components/responses/NotFound'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'
+
+  /tickets:
+    get:
+      operationId: listTickets
+      summary: 工单列表
+      description: 查询 care 工单列表（OC-CARE-01）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+            maximum: 200
+        - name: sort
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 工单列表
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/PageResult'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'
+
+  /tickets/{id}/resolve:
+    post:
+      operationId: resolveTicket
+      summary: 工单解决
+      description: 解决 care 工单（OC-CARE-03）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+        - $ref: '../openapi/_common.yaml#/parameters/IdempotencyKey'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                resolution:
+                  type: string
+                notes:
+                  type: string
+      responses:
+        '200':
+          description: 工单已解决
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/Result'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: '../openapi/_common.yaml#/components/responses/Conflict'
+        '422':
+          $ref: '../openapi/_common.yaml#/components/responses/Unprocessable'
+        '429':
+          $ref: '../openapi/_common.yaml#/components/responses/TooManyRequests'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'
+
+  /stores:
+    get:
+      operationId: listStores
+      summary: 门店列表
+      description: 查询门店列表（OC-STR-01）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+            maximum: 200
+        - name: sort
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 门店列表
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/PageResult'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'
+    put:
+      operationId: updateStore
+      summary: 门店更新
+      description: 更新门店信息（OC-STR-01）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+        - $ref: '../openapi/_common.yaml#/parameters/IdempotencyKey'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: 门店更新成功
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/Result'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: '../openapi/_common.yaml#/components/responses/Conflict'
+        '422':
+          $ref: '../openapi/_common.yaml#/components/responses/Unprocessable'
+        '429':
+          $ref: '../openapi/_common.yaml#/components/responses/TooManyRequests'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'
+
+  /fapiao:
+    get:
+      operationId: listFapiao
+      summary: 发票列表
+      description: 查询发票列表（OC-FIN-01）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+            maximum: 200
+        - name: sort
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 发票列表
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/PageResult'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'
+
+  /notifications:
+    get:
+      operationId: listNotifications
+      summary: 通知记录
+      description: 查询通知模板/记录/黑名单（OC-NTF-01）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+            maximum: 200
+        - name: sort
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 通知记录列表
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/PageResult'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'

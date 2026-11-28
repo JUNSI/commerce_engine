@@ -1,0 +1,42 @@
+name: cancel-order
+type: cancel-order
+trigger: [order.cancel.requested]
+key: orderId
+description: Order cancellation saga with payment refund and inventory release
+steps:
+  - name: ValidateCancelEligibility
+    type: sync
+    service: order-service
+    action: order.ValidateCancel
+    wait: rpc-response
+    timeout: 3s
+    retry: 0
+    on_result:
+      ELIGIBLE: next
+      INELIGIBLE: compensate-all
+    notes: Check if order can be cancelled based on status and fulfillment state
+  - name: CancelPayment
+    type: sync
+    service: payment-service
+    action: payment.Refund
+    wait: rpc-response
+    timeout: 10s
+    retry: 2
+    compensation: manual
+    notes: Refund payment via original channel (alipay/wechat/unionpay)
+  - name: ReleaseInventory
+    type: sync
+    service: inventory-service
+    action: stockhold.Delete
+    wait: rpc-response
+    timeout: 5s
+    retry: 1
+    notes: Release reserved stock hold
+  - name: CancelOrder
+    type: sync
+    service: order-service
+    action: order.Cancel
+    wait: rpc-response
+    timeout: 5s
+    retry: 0
+    notes: Update order status to Cancelled with cancel reason

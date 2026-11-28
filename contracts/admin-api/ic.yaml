@@ -1,0 +1,653 @@
+openapi: 3.0.3
+info:
+  title: Admin BFF — Integration Center API
+  version: 1.0.0
+  description: 管理端集成中心聚合 API（按 F-04 映射 IC-*）
+
+paths:
+  /adapters:
+    get:
+      operationId: listAdapters
+      summary: 适配器列表
+      description: 查询适配器注册中心列表（IC-ADP-01）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+            maximum: 200
+        - name: sort
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 适配器列表
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/PageResult'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'
+
+  /adapters/{id}/health:
+    get:
+      operationId: getAdapterHealth
+      summary: 适配器健康检查
+      description: 查询指定适配器健康状态（IC-ADP-02）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 适配器健康状态
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/Result'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: '../openapi/_common.yaml#/components/responses/NotFound'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'
+
+  /adapters/{id}/switch:
+    post:
+      operationId: switchAdapter
+      summary: 适配器切换
+      description: 切换适配器路由或权重（IC-ADP-03）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+        - $ref: '../openapi/_common.yaml#/parameters/IdempotencyKey'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                target:
+                  type: string
+                  description: 目标适配器标识
+                weight:
+                  type: integer
+                  description: 流量权重
+      responses:
+        '200':
+          description: 适配器切换已受理
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/Result'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: '../openapi/_common.yaml#/components/responses/Conflict'
+        '422':
+          $ref: '../openapi/_common.yaml#/components/responses/Unprocessable'
+        '429':
+          $ref: '../openapi/_common.yaml#/components/responses/TooManyRequests'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'
+
+  /integrations/metrics:
+    get:
+      operationId: getIntegrationMetrics
+      summary: 集成指标
+      description: 查询适配器埋点集成指标（IC-MON-01）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+        - name: adapterType
+          in: query
+          schema:
+            type: string
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: 集成指标数据
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/Result'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'
+
+  /integrations/logs:
+    get:
+      operationId: listIntegrationLogs
+      summary: 报文日志
+      description: 查询报文留痕日志（IC-MON-02）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+            maximum: 200
+        - name: sort
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 报文日志列表
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/PageResult'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'
+
+  /resilience/switch:
+    post:
+      operationId: toggleResilienceSwitch
+      summary: 降级开关
+      description: 切换系统降级预案开关（IC-MON-03）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+        - $ref: '../openapi/_common.yaml#/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                feature:
+                  type: string
+                  description: 功能标识
+                enabled:
+                  type: boolean
+                  description: 是否启用降级
+      responses:
+        '200':
+          description: 降级开关已切换
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/Result'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: '../openapi/_common.yaml#/components/responses/Conflict'
+        '422':
+          $ref: '../openapi/_common.yaml#/components/responses/Unprocessable'
+        '429':
+          $ref: '../openapi/_common.yaml#/components/responses/TooManyRequests'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'
+
+  /mq/overview:
+    get:
+      operationId: getMqOverview
+      summary: MQ 概览
+      description: 查询 RabbitMQ 概览信息（IC-MQ-01）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+      responses:
+        '200':
+          description: MQ 概览
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/Result'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'
+
+  /mq/queues/{name}/messages:
+    get:
+      operationId: listMqQueueMessages
+      summary: 队列消息
+      description: 查询指定 MQ 队列消息（IC-MQ-02）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+            maximum: 200
+        - name: sort
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 队列消息列表
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/PageResult'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: '../openapi/_common.yaml#/components/responses/NotFound'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'
+
+  /mq/queues/{name}/replay:
+    post:
+      operationId: replayMqQueueMessages
+      summary: 消息重放
+      description: 重放指定 MQ 队列消息（IC-MQ-03）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+        - $ref: '../openapi/_common.yaml#/parameters/IdempotencyKey'
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                messageIds:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: 消息重放已受理
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/Result'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: '../openapi/_common.yaml#/components/responses/Conflict'
+        '422':
+          $ref: '../openapi/_common.yaml#/components/responses/Unprocessable'
+        '429':
+          $ref: '../openapi/_common.yaml#/components/responses/TooManyRequests'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'
+
+  /reconciliations:
+    get:
+      operationId: listReconciliations
+      summary: 对账列表
+      description: 查询对账作业列表（IC-REC-01）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+            maximum: 200
+        - name: sort
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 对账列表
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/PageResult'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'
+
+  /reconciliations/{id}/diffs:
+    get:
+      operationId: getReconciliationDiffs
+      summary: 差异明细
+      description: 查询对账差异明细（IC-REC-02）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+            maximum: 200
+        - name: sort
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 差异明细列表
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/PageResult'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: '../openapi/_common.yaml#/components/responses/NotFound'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'
+
+  /certs:
+    get:
+      operationId: listCerts
+      summary: 证书列表
+      description: 查询 Vault 托管证书列表（IC-CERT-01）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+            maximum: 200
+        - name: sort
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 证书列表
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/PageResult'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'
+
+  /sap/monitor:
+    get:
+      operationId: getSapMonitor
+      summary: SAP 监控
+      description: 查询 SAP-PO 适配器埋点监控（IC-SAP-01）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+      responses:
+        '200':
+          description: SAP 监控数据
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/Result'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'
+
+  /webhooks:
+    get:
+      operationId: listWebhooks
+      summary: Webhook 列表
+      description: 查询 Webhook 管理列表（IC-WHK-01）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+            maximum: 200
+        - name: sort
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Webhook 列表
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/PageResult'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'
+    post:
+      operationId: createWebhook
+      summary: 创建 Webhook
+      description: 创建 Webhook 订阅（IC-WHK-02）
+      parameters:
+        - name: X-Channel
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [ADMIN]
+        - $ref: '../openapi/_common.yaml#/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                url:
+                  type: string
+                  format: uri
+                events:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: Webhook 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '../openapi/_common.yaml#/components/schemas/Result'
+        '400':
+          $ref: '../openapi/_common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../openapi/_common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../openapi/_common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: '../openapi/_common.yaml#/components/responses/Conflict'
+        '422':
+          $ref: '../openapi/_common.yaml#/components/responses/Unprocessable'
+        '429':
+          $ref: '../openapi/_common.yaml#/components/responses/TooManyRequests'
+        '503':
+          $ref: '../openapi/_common.yaml#/components/responses/ServiceUnavailable'

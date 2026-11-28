@@ -1,0 +1,35 @@
+openapi: 3.0.3
+info:
+  title: SWSE (Swiss e-commerce) Adapter API
+  version: 0.1.0
+  description: 瑞士电商适配器北向契约（订单同步、库存查询、价格同步、客户同步）
+paths:
+  /api/v1/swse/orders/push:
+    post:
+      summary: 推送订单到瑞士
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [order], properties: {order: {type: object}}}
+      responses: {'200': {description: OK}}
+  /api/v1/swse/orders/{id}/status:
+    get:
+      summary: 查询瑞士订单状态
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/swse/inventory:
+    get:
+      summary: 查询瑞士库存
+      parameters: [{name: skuId, in: query, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/swse/prices:
+    post:
+      summary: 同步价格到瑞士
+      requestBody:
+        content:
+          application/json:
+            schema: {type: array, items: {type: object, properties: {skuId: {type: string}, currency: {type: string}, price: {type: number}}}}
+      responses: {'200': {description: OK}}
+components:
+  schemas: {}

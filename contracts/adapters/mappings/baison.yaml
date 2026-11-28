@@ -1,0 +1,12 @@
+vendor: baison   # 百胜；种子源自 demo protocolMappings 键 "baozun"（demo 键名误导，v2.6.1 审计纠正）
+version: v2.3.1
+protocol: REST+XML/JSON
+complexity: medium
+mappings:
+  - {standard_field: orderId, vendor_field: tid, transform: pass-through}
+  - {standard_field: totalAmount, vendor_field: payment, transform: extract-amount}
+  - {standard_field: items.skuId, vendor_field: outer_id, transform: pass-through}
+  - {standard_field: items.quantity, vendor_field: num, transform: pass-through}
+  - {standard_field: shippingAddress.receiverName, vendor_field: receiver_name, transform: pass-through}
+  - {standard_field: shippingAddress.phone, vendor_field: receiver_mobile, transform: mask-rule}
+  - {standard_field: invoice.type, vendor_field: invoice_type, transform: "enum: personal->1, company->2"}

@@ -1,0 +1,70 @@
+name: exchange
+type: exchange
+trigger: [exchange.created]
+key: exchangeId
+description: Product exchange saga with inventory swap and payment adjustment
+steps:
+  - name: ValidateExchangeEligibility
+    type: sync
+    service: order-service
+    action: exchange.Validate
+    wait: rpc-response
+    timeout: 5s
+    retry: 0
+    on_result:
+      ELIGIBLE: next
+      INELIGIBLE: compensate-all
+    notes: Validate exchange eligibility based on order policy
+  - name: CreateExchangeCart
+    type: sync
+    service: order-service
+    action: cart.CreateExchange
+    wait: rpc-response
+    timeout: 5s
+    retry: 1
+    compensation: cart.Delete
+    notes: Create exchange cart with previous order and return number
+  - name: ReleaseOldInventory
+    type: sync
+    service: inventory-service
+    action: stockhold.Release
+    wait: rpc-response
+    timeout: 5s
+    retry: 1
+    compensation: stockhold.ReReserve
+    notes: Release old item inventory
+  - name: ReserveNewInventory
+    type: sync
+    service: inventory-service
+    action: stockhold.Create
+    wait: rpc-response
+    timeout: 5s
+    retry: 1
+    compensation: stockhold.Delete
+    notes: Reserve new replacement item inventory
+  - name: ExchangePayment
+    type: sync
+    service: payment-service
+    action: payment.Exchange
+    wait: rpc-response
+    timeout: 10s
+    retry: 1
+    compensation: payment.ExchangeCancel
+    notes: Handle price difference for upgrade/downgrade/exchange
+  - name: CreateReplacementOrder
+    type: sync
+    service: order-service
+    action: order.CreateReplacement
+    wait: rpc-response
+    timeout: 5s
+    retry: 1
+    compensation: order.Cancel
+    notes: Create replacement order linked to original
+  - name: HandoffToOms
+    type: async
+    action: publish(order.handoff.request)
+    wait: oms.handoff.accepted
+    timeout: 60s
+    retry: 3
+    compensation: publish(order.handoff.cancel)
+    notes: Publish replacement order to OMS

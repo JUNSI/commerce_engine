@@ -1,0 +1,29 @@
+type: place-order
+steps:
+  - name: compliance-check
+    service: compliance-service
+    action: complianceCheck
+    compensateAction: rollbackCompliance
+    description: 合规预检（NDSK/禁售/限购/地区合规）
+  - name: risk-evaluation
+    service: detection-service
+    action: evaluateRisk
+    compensateAction: rollbackRisk
+    description: 风控评估（Velocity/Geo/IP/金额/设备指纹）
+    async: true
+  - name: inventory-reserve
+    service: inventory-service
+    action: reserveStock
+    compensateAction: releaseStock
+    description: 库存预留
+  - name: payment-preauth
+    service: payment-service
+    action: preauthorize
+    compensateAction: cancelPreauth
+    description: 支付预授权
+    async: true
+  - name: order-confirm
+    service: order-service
+    action: confirmOrder
+    compensateAction: cancelOrder
+    description: 订单确认（DRAFT→CONFIRMED）

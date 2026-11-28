@@ -1,0 +1,47 @@
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: order-service
+  namespace: commerce-engine
+spec:
+  host: order-service
+  subsets:
+    - name: stable
+      labels:
+        version: stable
+    - name: canary
+      labels:
+        version: canary
+---
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: order-service
+  namespace: commerce-engine
+spec:
+  hosts:
+    - order-service
+  http:
+    - match:
+        - headers:
+            x-canary:
+              exact: "true"
+      route:
+        - destination:
+            host: order-service
+            subset: canary
+          weight: 100
+    - route:
+        - destination:
+            host: order-service
+            subset: stable
+          weight: 95
+        - destination:
+            host: order-service
+            subset: canary
+          weight: 5
+      mirror:
+        host: order-service
+        subset: canary
+      mirrorPercentage:
+        value: 10.0

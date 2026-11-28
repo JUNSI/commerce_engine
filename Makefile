@@ -1,0 +1,31 @@
+export JAVA_HOME := $(CURDIR)/.jdks/jdk-17.0.14+7/Contents/Home
+export PATH := $(JAVA_HOME)/bin:$(PATH)
+
+.PHONY: build-all test-all start-infra stop-infra start-apps stop-apps start-console build-console clean
+
+build-all:
+	./mvnw clean package -DskipTests
+
+test-all:
+	./mvnw test
+
+start-infra:
+	docker-compose -f deploy/docker-compose.infra.yml up -d
+
+stop-infra:
+	docker-compose -f deploy/docker-compose.infra.yml down
+
+start-apps:
+	docker-compose -f deploy/docker-compose.apps.yml up -d
+
+stop-apps:
+	docker-compose -f deploy/docker-compose.apps.yml down
+
+build-console:
+	cd admin-console && docker build -t deepcommerce/admin-console:0.1.0-SNAPSHOT .
+
+start-console:
+	cd admin-console && npm run dev
+
+clean:
+	./mvnw clean

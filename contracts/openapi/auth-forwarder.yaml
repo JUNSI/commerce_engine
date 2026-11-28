@@ -1,0 +1,50 @@
+openapi: 3.0.3
+info:
+  title: Auth Forwarder Service API
+  version: 0.1.0
+  description: 认证转发服务北向契约（Token 校验、渠道身份映射、JWT 签发）
+paths:
+  /api/v1/auth/verify:
+    post:
+      summary: 校验 Token 有效性
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [token], properties: {token: {type: string}, channel: {type: string}}}
+      responses:
+        '200':
+          description: Token 有效
+          content:
+            application/json:
+              schema: {type: object, properties: {valid: {type: boolean}, customerId: {type: string}, channel: {type: string}, expiresAt: {type: string, format: date-time}}}
+        '401': {description: Token 无效或过期}
+  /api/v1/auth/refresh:
+    post:
+      summary: 刷新 Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [refreshToken], properties: {refreshToken: {type: string}}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {type: object, properties: {token: {type: string}, refreshToken: {type: string}, expiresAt: {type: string, format: date-time}}}}}}}
+  /api/v1/auth/channel-mapping:
+    post:
+      summary: 渠道身份映射（openid/unionid → customerId）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [channel, channelUserId], properties: {channel: {type: string}, channelUserId: {type: string}, unionId: {type: string}}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {type: object, properties: {customerId: {type: string}, bound: {type: boolean}}}}}}}
+  /api/v1/auth/admin/login:
+    post:
+      summary: Admin 登录
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [username, password], properties: {username: {type: string}, password: {type: string}}}
+      responses: {'200': {description: OK}, '401': {description: 认证失败}}
+components:
+  schemas: {}

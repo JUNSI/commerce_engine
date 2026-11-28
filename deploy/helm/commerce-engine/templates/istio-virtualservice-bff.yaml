@@ -1,0 +1,45 @@
+{{- if .Values.istio.enabled }}
+---
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: bff-web
+  namespace: {{ .Values.global.namespace }}
+spec:
+  hosts:
+    - "api.deepcommerce.local"
+  gateways:
+    - {{ .Values.istio.gateway.name }}
+  http:
+    - match:
+        - uri:
+            prefix: /api/web/
+      route:
+        - destination:
+            host: bff-web
+            port:
+              number: {{ .Values.services.bff-web.port }}
+      retries:
+        attempts: 3
+        perTryTimeout: 5s
+        retryOn: gateway-error,connect-failure,refused-stream
+      timeout: 15s
+    - match:
+        - uri:
+            prefix: /api/admin/
+      route:
+        - destination:
+            host: admin-bff-service
+            port:
+              number: {{ .Values.services.admin-bff-service.port }}
+      retries:
+        attempts: 3
+        perTryTimeout: 5s
+        retryOn: gateway-error,connect-failure,refused-stream
+      timeout: 15s
+    - match:
+        - uri:
+            prefix: /actuator/
+      directResponse:
+        status: 404
+{{- end }}

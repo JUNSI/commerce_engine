@@ -1,0 +1,8 @@
+syntax = "proto3";
+package detection.v1;
+option java_package = "com.deepcommerce.detection.v1";
+
+message RiskCheckRequest { string order_id = 1; string customer_id = 2; string device_fingerprint = 3; string channel = 4; }
+message RiskCheckResponse { string decision = 1; /* PASS|REVIEW|REJECT */ int32 risk_score = 2; repeated string reasons = 3; }
+
+service RiskService { rpc RiskCheck(RiskCheckRequest) returns (RiskCheckResponse); }

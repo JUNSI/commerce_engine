@@ -1,0 +1,3 @@
+# Commerce Engine - JDK 锁定
+# 使用: sdk env 激活
+java=17.0.14-tem

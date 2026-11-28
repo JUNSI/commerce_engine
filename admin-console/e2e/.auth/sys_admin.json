@@ -1,0 +1,26 @@
+{
+  "cookies": [],
+  "origins": [
+    {
+      "origin": "http://localhost:4173",
+      "localStorage": [
+        {
+          "name": "i18nextLng",
+          "value": "en-US"
+        },
+        {
+          "name": "access_token",
+          "value": "eyJzdWIiOiJzeXNfYWRtaW4iLCJyb2xlcyI6WyJzeXNfYWRtaW4iXSwiaWF0IjoxNzk1NDMzMjU3Nzc1fQ=="
+        },
+        {
+          "name": "user_id",
+          "value": "sys_admin"
+        },
+        {
+          "name": "user_roles",
+          "value": "[\"sys_admin\"]"
+        }
+      ]
+    }
+  ]
+}

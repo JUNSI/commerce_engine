@@ -1,0 +1,457 @@
+openapi: 3.0.3
+info:
+  title: Order Service API
+  version: 0.1.0
+  description: 订单域北向契约（种子版，P1 转写自 D-03 Checkout/Order Management 模块）
+paths:
+  /api/v1/orders:
+    post:
+      operationId: createOrder
+      summary: 创建订单（含 draft 标记）
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+        - {name: X-Channel, in: header, required: true, schema: {type: string, enum: [WEB, WECHAT, PHONE, RETAIL, TMALL, CCP, CRC]}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cartId, shippingAddress]
+              properties:
+                cartId: {type: string, example: "CART-001"}
+                draft: {type: boolean, default: false}
+                posId: {type: string}
+                shippingAddress: {$ref: '#/components/schemas/Address'}
+                invoice: {type: object, properties: {type: {type: string, enum: [personal, company]}, title: {type: string}}}
+                corporateFields: {type: object}
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/orders/{id}/confirm:
+    post:
+      operationId: confirmOrder
+      summary: ECOM 确认草稿（DRAFT→CONFIRMED）
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/orders/{id}/ecom-decision:
+    post:
+      operationId: ecomDecision
+      summary: ECOM 经理审批决策（admin-bff 调用）
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, comment]
+              properties:
+                decision: {type: string, enum: [Accepted, Rejected]}
+                comment: {type: string}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/orders/{id}/risk-decision:
+    post:
+      operationId: riskDecision
+      summary: 风控复核决策（manualAccept/manualReject）
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: {type: string, enum: [manualAccept, manualReject]}
+                reason: {type: string}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/orders/{id}/actions:
+    post:
+      operationId: applyOrderActions
+      summary: 非金额类直接动作（setComment/cancelVAS+重算/setLineItemCustomField/setCustomField）
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [actions]
+              properties:
+                actions: {type: array, items: {type: object, properties: {action: {type: string}, payload: {type: object}}}}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/orders/edits:
+    post:
+      operationId: createStagedEdit
+      summary: 创建 Staged Edit
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                orderId: {type: string, example: "ORD-20241120-001"}
+                actions: {type: array, items: {type: object}}
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StagedEditEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/orders/edits/{id}/apply:
+    put:
+      operationId: applyStagedEdit
+      summary: 应用 Staged Edit（重算金额+预留调整）
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/orders/edits/{id}:
+    delete:
+      operationId: deleteStagedEdit
+      summary: 删除 Staged Edit
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '204':
+          description: No Content
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/returns:
+    post:
+      operationId: createReturn
+      summary: 创建退货单
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orderId, items]
+              properties:
+                orderId: {type: string, example: "ORD-20241120-001"}
+                items: {type: array, items: {type: object, properties: {lineId: {type: integer}, qty: {type: integer}, reason: {type: string}}}}
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReturnEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/returns/{id}/audit:
+    post:
+      operationId: auditReturn
+      summary: 退货审核
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: {type: string, enum: [Approved, Rejected]}
+                comment: {type: string}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReturnEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/returns/{id}/reset:
+    post:
+      operationId: resetReturn
+      summary: 重置退货
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReturnEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/orders/{id}/replacement/eligible:
+    get:
+      operationId: checkReplacementEligible
+      summary: 补发资格
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EligibilityEnvelope'
+        '404':
+          $ref: '_common.yaml#/components/responses/NotFound'
+  /api/v1/orders/{id}/replacement:
+    post:
+      operationId: createReplacement
+      summary: 创建补发单
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason, items]
+              properties:
+                reason: {type: string, example: "DAMAGED_IN_TRANSIT"}
+                items: {type: array, items: {type: object, properties: {skuId: {type: string}, qty: {type: integer}}}}
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderEnvelope'
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+components:
+  schemas:
+    Address:
+      type: object
+      properties: {name: {type: string, example: "张三"}, phone: {type: string, example: "138****8000"}, city: {type: string, example: "北京市"}, detail: {type: string, example: "某某街道1号"}, boutiqueCode: {type: string, example: "BTQ-001"}, pickupLocationRef: {type: string}, latitude: {type: number}, longitude: {type: number}, district: {type: string, example: "朝阳区"}, regionCode: {type: string, example: "110105"}}
+    OrderItemService:
+      type: object
+      description: 行级个性化服务快照（刻字/换表带/SFY 等）
+      properties: {serviceId: {type: integer, example: 1}, parentLineId: {type: integer, example: 1}, serviceType: {type: string, enum: [SFY, ENGRAVING, STRAP, GIFT_WRAP, CASE, REFILL]}, attrs: {type: object, description: "FONT/MESSAGE/SIZE/LOCATION/CURRENT_STRAP_REFERENCE/NEW_STRAP_REFERENCE/FOIL..."}, taxDetails: {type: string}}
+    OrderItem:
+      type: object
+      properties: {lineId: {type: integer, example: 1}, skuId: {type: string, example: "SKU-12345"}, skuNameSnapshot: {type: string, example: "Cartier 手表"}, priceSnapshot: {$ref: '_common.yaml#/components/schemas/Money'}, qty: {type: integer, example: 1}, lineTotal: {$ref: '_common.yaml#/components/schemas/Money'}, transactionType: {type: string, enum: [WalkoutSales, Reservations, InStoreReturn, Standard]}, serialNumber: {type: string}, batchNumber: {type: string}, stockHoldId: {type: string}, ndsk: {type: boolean}, nstk: {type: boolean}, ndskLeadTime: {type: integer}, masterCartLineId: {type: string}, newOrderNumber: {type: string}, services: {type: array, items: {$ref: '#/components/schemas/OrderItemService'}}}
+    Order:
+      type: object
+      properties:
+        orderId: {type: string, example: "ORD-20241120-001"}
+        orderNumber: {type: string, example: "ORD20241120001"}
+        externalOrderNumber: {type: string, example: "EXT-20241120-001"}
+        status: {type: string, enum: [DRAFT, CONFIRMED, RISK_REVIEW, PENDING_PAYMENT, PAID, HANDOFF, ALLOCATED, SHIPPED, PARTIAL_SHIPPED, DELIVERED, FULFILLED, CANCELLED, RETURNING, RETURNED, EXCHANGE_PENDING, EXCHANGE_CONFIRMED, EXCHANGE_SHIPPED]}
+        channel: {type: string, example: "WEB"}
+        storeCode: {type: string, example: "STORE-001"}
+        boutiqueCode: {type: string, example: "BTQ-001"}
+        guest: {type: boolean}
+        corporateOrder: {type: boolean}
+        corporateFields: {type: object}
+        customerId: {type: string, example: "CUST-001"}
+        customerExternalId: {type: string, example: "EXT-001"}
+        salesRepLegacyId: {type: string, example: "REP-001"}
+        posId: {type: string, example: "POS-001"}
+        draftOrder: {type: boolean}
+        draftStep: {type: string}
+        ecomManagerDecision: {type: string, enum: [Accepted, Pending, Rejected, NA]}
+        ecomManagerComment: {type: string}
+        ecomManagerValidationDate: {type: string, format: date-time}
+        riskDecision: {type: string, enum: [PASS, REVIEW, REJECT, manualAccept, manualReject]}
+        items: {type: array, items: {$ref: '#/components/schemas/OrderItem'}}
+        total: {$ref: '_common.yaml#/components/schemas/Money'}
+        paymentTypes: {type: array, items: {type: string}}
+        shippingAddress: {$ref: '#/components/schemas/Address'}
+        billingAddress: {$ref: '#/components/schemas/Address'}
+        estimatedDeliveryDate: {type: string, format: date}
+        requestedDeliveryDate: {type: string, format: date}
+        requestedDeliveryTimeSlot: {type: string}
+        shippingEtaAgreed: {type: integer}
+        shippingLocationAgreed: {type: string}
+        invoices: {type: array, items: {type: object, properties: {type: {type: string, enum: [IVDB, IVCR, IVGR]}, invoiceId: {type: string}, url: {type: string}, exchangeNumber: {type: string}}}}
+        previousOrderNumber: {type: string, example: "ORD-20241119-001"}
+        returnNumber: {type: string, example: "RET-20241120-001"}
+        replacementOf: {type: string, example: "ORD-20241119-001"}
+        newOrderNumbers: {type: array, items: {type: string}}
+        omsId: {type: string, example: "OMS-001"}
+        legacyNumber: {type: string, example: "LEG-001"}
+        blockPicking: {type: boolean}
+        comments: {type: array, items: {type: object, properties: {type: {type: string, enum: [ECMV, LOGT, InternalRetail]}, comment: {type: string}, authorLegacyId: {type: string}, createdAt: {type: string}}}}
+        expireAt: {type: string, format: date-time}
+        version: {type: integer, example: 1}
+    OrderEnvelope:
+      type: object
+      properties: {data: {$ref: '#/components/schemas/Order'}, traceId: {type: string}}
+    StagedEdit:
+      type: object
+      properties:
+        editId: {type: string, example: "EDIT-20241120-001"}
+        orderId: {type: string, example: "ORD-20241120-001"}
+        status: {type: string, enum: [PENDING, APPLIED, CANCELLED], example: "PENDING"}
+        createdAt: {type: string, format: date-time}
+    StagedEditEnvelope:
+      type: object
+      properties:
+        data: {$ref: '#/components/schemas/StagedEdit'}
+        traceId: {type: string}
+    Return:
+      type: object
+      properties:
+        returnId: {type: string, example: "RET-20241120-001"}
+        orderId: {type: string, example: "ORD-20241120-001"}
+        status: {type: string, enum: [PENDING, APPROVED, REJECTED, COMPLETED], example: "PENDING"}
+        reason: {type: string, example: "CUSTOMER_REQUEST"}
+        items: {type: array, items: {$ref: '#/components/schemas/OrderItem'}}
+        refundAmount: {$ref: '_common.yaml#/components/schemas/Money'}
+        createdAt: {type: string, format: date-time}
+    ReturnEnvelope:
+      type: object
+      properties:
+        data: {$ref: '#/components/schemas/Return'}
+        traceId: {type: string}
+    Eligibility:
+      type: object
+      properties:
+        eligible: {type: boolean, example: true}
+        reason: {type: string, example: "WITHIN_POLICY_WINDOW"}
+    EligibilityEnvelope:
+      type: object
+      properties:
+        data: {$ref: '#/components/schemas/Eligibility'}
+        traceId: {type: string}
