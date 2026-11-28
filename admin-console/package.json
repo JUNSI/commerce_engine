@@ -9,7 +9,10 @@
     "build:prod": "tsc && VITE_USE_MOCKS=false vite build",
     "build:demo": "tsc && VITE_USE_MOCKS=true vite build",
     "preview": "vite preview",
-    "test": "vitest"
+    "test": "vitest",
+    "generate:api-data": "node scripts/generate-api-data.mjs",
+    "check:api-data": "node scripts/generate-api-data.mjs --check",
+    "test:api-data": "node --test scripts/generate-api-data.test.mjs"
   },
   "dependencies": {
     "@ant-design/icons": "^5.2.0",

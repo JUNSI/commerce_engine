@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Zap, Copy, Check } from 'lucide-react'
-import { eventSchemas } from '@/data/apiData'
+import { eventSchemas } from '@/generated/apiData'
 import Badge from '@/components/ui/Badge'
 import Card from '@/components/ui/Card'
 
@@ -18,7 +18,7 @@ export default function EventCatalog() {
   )
 
   const copyExample = () => {
-    navigator.clipboard.writeText(selectedEvent.example)
+    navigator.clipboard.writeText(selectedEvent.schema)
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
@@ -72,7 +72,7 @@ export default function EventCatalog() {
         </Card>
 
         <Card
-          title={t('devportal.exampleTitle')}
+          title={t('devportal.schema')}
           className="relative"
         >
           <button
@@ -83,7 +83,7 @@ export default function EventCatalog() {
             {copied ? t('common.copied') : t('common.copy')}
           </button>
           <pre className="text-xs font-mono bg-slate-900 text-slate-300 p-4 rounded-lg overflow-x-auto">
-            {selectedEvent.example}
+            {selectedEvent.schema}
           </pre>
         </Card>
       </div>

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import type { ApiGroup, ApiEndpoint } from '@/data/apiData'
+import type { ApiGroup, ApiEndpoint } from '@/generated/apiData'
 import ApiCatalog from './ApiCatalog'
 import ApiPlayground from './ApiPlayground'
 import EventCatalog from './EventCatalog'

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Server, ArrowRight } from 'lucide-react'
-import { grpcServices } from '@/data/apiData'
+import { grpcServices } from '@/generated/apiData'
 import Card from '@/components/ui/Card'
 
 export default function GrpcCatalog() {

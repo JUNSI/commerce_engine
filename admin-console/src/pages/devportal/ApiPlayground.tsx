@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Send } from 'lucide-react'
-import type { ApiGroup, ApiEndpoint } from '@/data/apiData'
+import type { ApiGroup, ApiEndpoint } from '@/generated/apiData'
 import Button from '@/components/ui/Button'
 import Card from '@/components/ui/Card'
 
@@ -27,11 +27,11 @@ export default function ApiPlayground({ group, endpoint }: PlaygroundProps) {
       setUrl(`${group.serviceUrl}${endpoint.path}`)
       setMethod(endpoint.method)
       if (endpoint.requestBody) {
-        setBody(endpoint.requestBody.example)
+        setBody(endpoint.requestBody.example ?? '')
       } else {
         setBody('')
       }
-      const defaultHeaders = ['Content-Type: application/json']
+      const defaultHeaders = [`Content-Type: ${endpoint.requestBody?.contentType ?? 'application/json'}`]
       if (endpoint.parameters) {
         endpoint.parameters.forEach((p) => {
           if (p.in === 'header' && p.required) {

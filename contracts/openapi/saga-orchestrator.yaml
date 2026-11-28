@@ -62,7 +62,7 @@ components:
         status: {type: string, enum: [pending, running, paused, compensating, completed, failed]}
         currentStep: {type: integer}
         totalSteps: {type: integer}
-        steps: {type: array, items: {type: object, properties: {stepIndex: {type: integer}, service: {type: string}, action: {type: string}, status: {type: string}, startedAt: {type: string}, endedAt: {type: string}, error: {type: string}}}}}
+        steps: {type: array, items: {type: object, properties: {stepIndex: {type: integer}, service: {type: string}, action: {type: string}, status: {type: string}, startedAt: {type: string}, endedAt: {type: string}, error: {type: string}}}}
         createdAt: {type: string, format: date-time}
         completedAt: {type: string, format: date-time}
     SagaInstanceEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/SagaInstance'}, traceId: {type: string}}}

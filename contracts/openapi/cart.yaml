@@ -42,6 +42,18 @@ paths:
         '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
         '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
         '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+    get:
+      operationId: searchCarts
+      summary: 购物车搜索（where 结构化参数/paymentId/paymentState）
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CartListEnvelope'
   /api/v1/in-store/key/{storeKey}/carts:
     post:
       operationId: createRetailCart
@@ -230,19 +242,6 @@ paths:
         '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
         '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
         '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
-  /api/v1/carts:
-    get:
-      operationId: searchCarts
-      summary: 购物车搜索（where 结构化参数/paymentId/paymentState）
-      parameters:
-        - {$ref: '_common.yaml#/components/parameters/XChannel'}
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CartListEnvelope'
 components:
   schemas:
     CartItemService:

@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, ChevronDown, Globe, Play } from 'lucide-react'
-import type { ApiGroup, ApiEndpoint } from '@/data/apiData'
-import { apiGroups } from '@/data/apiData'
+import type { ApiGroup, ApiEndpoint } from '@/generated/apiData'
+import { apiGroups } from '@/generated/apiData'
 import Badge from '@/components/ui/Badge'
 import Button from '@/components/ui/Button'
 import Card from '@/components/ui/Card'
@@ -195,9 +195,9 @@ export default function ApiCatalog({ onTryItOut }: { onTryItOut?: (group: ApiGro
 
             {selectedEndpoint.ep.requestBody && (
               <Card title={t('devportal.requestBody')}>
-                <p className="text-xs text-slate-500 mb-2">{selectedEndpoint.ep.requestBody.contentType}</p>
+                <p className="text-xs text-slate-500 mb-2">{selectedEndpoint.ep.requestBody.contentType} · {t(selectedEndpoint.ep.requestBody.example !== undefined ? 'devportal.exampleTitle' : 'devportal.schema')}</p>
                 <pre className="text-xs font-mono bg-slate-900 text-slate-300 p-4 rounded-lg overflow-x-auto">
-                  {selectedEndpoint.ep.requestBody.example}
+                  {selectedEndpoint.ep.requestBody.example ?? selectedEndpoint.ep.requestBody.schema}
                 </pre>
               </Card>
             )}
