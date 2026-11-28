@@ -70,3 +70,11 @@ data/
 
 # JDK
 .jdks/
+
+# Local development harness caches and diagnostic artifacts
+.cache/
+__pycache__/
+*.pyc
+admin-console/e2e-report/
+admin-console/test-results/
+admin-console/e2e/.auth/

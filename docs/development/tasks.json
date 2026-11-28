@@ -1,0 +1,1563 @@
+{
+  "schema_version": 1,
+  "source": "Agreed 32-task P0 plan in this chat, 2026-11-28; execution overlay only",
+  "baseline": "a1f5e4bce77eb133b00e1ebcfa56b31bdffca4cd",
+  "integration_branch": null,
+  "tasks": [
+    {
+      "id": "P0-01",
+      "title": "统一数据库迁移入口，解决版本冲突",
+      "priority": "P0",
+      "ce_modules": [
+        "CE-11"
+      ],
+      "requirements": [
+        "NFR-T-20",
+        "NFR-I-3",
+        "NFR-I-7"
+      ],
+      "wave": 1,
+      "workstream": "A",
+      "risk": "high",
+      "depends_on": [],
+      "files": [
+        "platform/common-persistence/src/main/java/com/deepcommerce/common/persistence/flyway/FlywayConfig.java",
+        "deploy/db-migrations"
+      ],
+      "scope": "先核对已有 Flyway history；统一两套迁移来源与唯一编号，明确应用/数据库/表所有者；不得改写已执行迁移或自动 repair。",
+      "acceptance": [
+        {
+          "id": "P0-01-AC1",
+          "criterion": "空库初始化、已有基线升级、重复执行均通过真实 MySQL 测试"
+        },
+        {
+          "id": "P0-01-AC2",
+          "criterion": "升级前后行数、金额和业务关联一致，应用 schema validation 启动"
+        },
+        {
+          "id": "P0-01-AC3",
+          "criterion": "未知历史报告冲突；部署实例 history 未取得时不能宣称已验证该实例升级"
+        }
+      ],
+      "status": "pending",
+      "owner": null,
+      "worktree": null,
+      "blocker": null,
+      "evidence": null
+    },
+    {
+      "id": "P0-02",
+      "title": "有效 CI 质量门禁",
+      "priority": "P0",
+      "ce_modules": [
+        "CE-11"
+      ],
+      "requirements": [
+        "NFR-T-20",
+        "NFR-S-3"
+      ],
+      "wave": 1,
+      "workstream": "A",
+      "risk": "high",
+      "depends_on": [
+        "P0-01"
+      ],
+      "files": [
+        ".github/workflows/ci.yml",
+        "pom.xml",
+        "e2e-tests/pom.xml",
+        "admin-console/package.json"
+      ],
+      "scope": "复用现有工具，去掉事件校验吞错；接入真实 DB/MQ 测试、前端检查、迁移验证、依赖/密钥扫描及测试环境 DAST；明确测试发现和阶段。可在01前搭建，完成依赖01。",
+      "acceptance": [
+        {
+          "id": "P0-02-AC1",
+          "criterion": "非法事件、重复迁移、类型错误、测试密钥样例会使对应 CI 失败"
+        },
+        {
+          "id": "P0-02-AC2",
+          "criterion": "指定单元/集成测试实际被发现且执行，不允许零测试假通过"
+        },
+        {
+          "id": "P0-02-AC3",
+          "criterion": "真实 MySQL/RabbitMQ 集成和前端检查有报告；H2不替代迁移/并发验证；保留覆盖率门禁"
+        }
+      ],
+      "status": "pending",
+      "owner": null,
+      "worktree": null,
+      "blocker": null,
+      "evidence": null
+    },
+    {
+      "id": "P0-03",
+      "title": "四应用五角色装配骨架",
+      "priority": "P0",
+      "ce_modules": [
+        "CE-01"
+      ],
+      "requirements": [
+        "NFR-T-19"
+      ],
+      "wave": 1,
+      "workstream": "A",
+      "risk": "high",
+      "depends_on": [
+        "P0-01",
+        "P0-02"
+      ],
+      "files": [
+        "pom.xml",
+        "services/order-service/pom.xml",
+        "contracts/dependencies.yaml"
+      ],
+      "scope": "现有领域模块作为库；新增 apps/commerce-runtime、payment-runtime、integration-runtime、management-runtime 各自POM/启动类/配置；Commerce分api/worker角色；显式扫描，禁止整体导入多个Boot入口。",
+      "acceptance": [
+        {
+          "id": "P0-03-AC1",
+          "criterion": "四应用启动且API不运行Worker任务、Worker不暴露前台写接口"
+        },
+        {
+          "id": "P0-03-AC2",
+          "criterion": "Payment不依赖Management，Commerce业务不依赖Admin BFF"
+        },
+        {
+          "id": "P0-03-AC3",
+          "criterion": "架构测试阻止跨应用Repository依赖；明确每个模块和表的归属"
+        }
+      ],
+      "status": "pending",
+      "owner": null,
+      "worktree": null,
+      "blocker": null,
+      "evidence": null
+    },
+    {
+      "id": "P0-04",
+      "title": "主体、授权关联与交易快照",
+      "priority": "P0",
+      "ce_modules": [
+        "CE-02"
+      ],
+      "requirements": [
+        "NFR-P-3[Platform Management]",
+        "NFR-P-5[Platform Management]",
+        "NFR-S-17",
+        "NFR-S-18"
+      ],
+      "wave": 1,
+      "workstream": "A",
+      "risk": "high",
+      "depends_on": [],
+      "files": [
+        "platform/common-persistence/src/main/java/com/deepcommerce/platform/entity/AuditEntity.java",
+        "services/order-service/src/main/java/com/deepcommerce/order/domain/entity/Order.java",
+        "services/payment-service/src/main/java/com/deepcommerce/payment/domain/entity/Payment.java"
+      ],
+      "scope": "独立tenant/Maison/market/selling entity/payment merchant/stock owner；修改Cart/OrderItem/Refund及迁移；共享库只放ID/上下文，事实由所属应用写入。迁移最终验证需要01工具。",
+      "acceptance": [
+        {
+          "id": "P0-04-AC1",
+          "criterion": "共享实体或商户不授予跨tenant访问；未授权关联被拒绝"
+        },
+        {
+          "id": "P0-04-AC2",
+          "criterion": "历史订单/支付/退款快照不随主数据修改而变化"
+        },
+        {
+          "id": "P0-04-AC3",
+          "criterion": "每笔订单一个selling entity；订单行固定外部货权/节点/预留引用；无法唯一归属的旧数据隔离待处理"
+        }
+      ],
+      "status": "pending",
+      "owner": null,
+      "worktree": null,
+      "blocker": null,
+      "evidence": null
+    },
+    {
+      "id": "P0-05",
+      "title": "可信身份与防伪造Header",
+      "priority": "P0",
+      "ce_modules": [
+        "CE-22"
+      ],
+      "requirements": [
+        "IR-018",
+        "NFR-T-8",
+        "NFR-T-17",
+        "NFR-P-2[Platform Management]",
+        "NFR-P-4[Platform Management]"
+      ],
+      "wave": 2,
+      "workstream": "A",
+      "risk": "high",
+      "depends_on": [
+        "P0-03",
+        "P0-04"
+      ],
+      "files": [
+        "platform/common-security/src/main/java/com/deepcommerce/platform/jwt/JwtUtils.java",
+        "services/admin-bff-service/src/main/java/com/deepcommerce/adminbff/infrastructure/security/AuthInterceptor.java",
+        "services/admin-bff-service/src/main/java/com/deepcommerce/adminbff/infrastructure/security/UserContext.java"
+      ],
+      "scope": "验证签名/issuer/audience/有效期及所需在线状态；授权上下文不可来自未验证Header；区分后台、顾客、guest和服务身份；秘密使用引用。客户IAM联调不属于机制完成。",
+      "acceptance": [
+        {
+          "id": "P0-05-AC1",
+          "criterion": "伪造Header/错误签名/过期/错误audience失败"
+        },
+        {
+          "id": "P0-05-AC2",
+          "criterion": "guest仅访问自己的购物车订单；身份故障不降级为管理员"
+        },
+        {
+          "id": "P0-05-AC3",
+          "criterion": "测试IdP与生产配置隔离；无明文token或商户密钥进入代码/日志"
+        }
+      ],
+      "status": "pending",
+      "owner": null,
+      "worktree": null,
+      "blocker": null,
+      "evidence": null
+    },
+    {
+      "id": "P0-06",
+      "title": "查询写入缓存异步隔离",
+      "priority": "P0",
+      "ce_modules": [
+        "CE-02",
+        "CE-22"
+      ],
+      "requirements": [
+        "NFR-P-3[Platform Management]",
+        "NFR-P-5[Platform Management]",
+        "NFR-S-17",
+        "NFR-S-18"
+      ],
+      "wave": 2,
+      "workstream": "A",
+      "risk": "high",
+      "depends_on": [
+        "P0-04",
+        "P0-05"
+      ],
+      "files": [
+        "services/admin-bff-service/src/main/java/com/deepcommerce/adminbff/application/DataPermissionService.java",
+        "services/admin-bff-service/src/main/java/com/deepcommerce/adminbff/infrastructure/security/PermissionInterceptor.java",
+        "services/order-service/src/main/java/com/deepcommerce/order/domain/repository/OrderRepository.java"
+      ],
+      "scope": "覆盖Cart/Order/Payment/Configuration/Saga列表、详情、写入、搜索、导出；缓存锁幂等事件job携带tenant；Group治理与业务数据权限分离。",
+      "acceptance": [
+        {
+          "id": "P0-06-AC1",
+          "criterion": "相同业务编号跨tenant查询/搜索/导出/写入/异步处理不串数据"
+        },
+        {
+          "id": "P0-06-AC2",
+          "criterion": "空scope及受保护接口遗漏权限声明时默认拒绝"
+        },
+        {
+          "id": "P0-06-AC3",
+          "criterion": "线程复用无上下文残留；Commerce/Payment/Management各有隔离测试"
+        }
+      ],
+      "status": "pending",
+      "owner": null,
+      "worktree": null,
+      "blocker": null,
+      "evidence": null
+    },
+    {
+      "id": "P0-07",
+      "title": "统一请求和命令幂等",
+      "priority": "P0",
+      "ce_modules": [
+        "CE-03"
+      ],
+      "requirements": [
+        "CK-1",
+        "CK-2",
+        "IR-001",
+        "NFR-T-18"
+      ],
+      "wave": 2,
+      "workstream": "A",
+      "risk": "high",
+      "depends_on": [
+        "P0-04",
+        "P0-05",
+        "P0-06"
+      ],
+      "files": [
+        "platform/common-web/src/main/java/com/deepcommerce/common/web/aspect/IdempotencyAspect.java",
+        "platform/common-web/src/main/java/com/deepcommerce/common/web/idempotency/IdempotentAspect.java",
+        "platform/common-persistence/src/main/java/com/deepcommerce/platform/idempotency/IdempotencyRecord.java",
+        "services/order-service/src/main/java/com/deepcommerce/order/adapter/web/OrderController.java"
+      ],
+      "scope": "收敛两套幂等；键含tenant/主体/操作/key和规范化请求摘要；修复Order入口丢key；持久化command/result覆盖提交后响应前崩溃。",
+      "acceptance": [
+        {
+          "id": "P0-07-AC1",
+          "criterion": "100个同键同内容并发仅一个业务效果；同键异内容冲突"
+        },
+        {
+          "id": "P0-07-AC2",
+          "criterion": "提交后响应前杀进程，重试返回原结果；不同tenant同key独立"
+        },
+        {
+          "id": "P0-07-AC3",
+          "criterion": "UNKNOWN不删除记录重做；验证事务和唯一约束实际生效"
+        }
+      ],
+      "status": "pending",
+      "owner": null,
+      "worktree": null,
+      "blocker": null,
+      "evidence": null
+    },
+    {
+      "id": "P0-08",
+      "title": "类型化连接器结果与故障分类",
+      "priority": "P0",
+      "ce_modules": [
+        "CE-23"
+      ],
+      "requirements": [
+        "IR-000",
+        "NFR-T-1",
+        "NFR-T-2",
+        "NFR-T-5",
+        "NFR-T-6",
+        "NFR-T-10",
+        "NFR-T-11",
+        "NFR-T-12",
+        "NFR-T-15"
+      ],
+      "wave": 2,
+      "workstream": "C",
+      "risk": "high",
+      "depends_on": [
+        "P0-03",
+        "P0-04"
+      ],
+      "files": [
+        "adapters/adapter-framework/src/main/java/com/deepcommerce/adapterframework/spi/OmsAdapter.java",
+        "adapters/adapter-framework/src/main/java/com/deepcommerce/adapterframework/http/BaseHttpAdapter.java",
+        "adapters/adapter-framework/src/main/java/com/deepcommerce/adapterframework/config/ResilienceConfig.java"
+      ],
+      "scope": "关键Map/String改为DTO；结果含外部操作ID/请求引用/状态/时间/来源；支持查询原结果；按connector/tenant隔离超时并发重试。不是所有厂商接入实现。",
+      "acceptance": [
+        {
+          "id": "P0-08-AC1",
+          "criterion": "SUCCEEDED/REJECTED/UNKNOWN/UNAVAILABLE/MISCONFIGURED可区分"
+        },
+        {
+          "id": "P0-08-AC2",
+          "criterion": "错误凭证不无限重试；慢connector不耗尽全局线程"
+        },
+        {
+          "id": "P0-08-AC3",
+          "criterion": "真实/cache/fixture/simulated来源明确，生产禁止误装模拟器"
+        }
+      ],
+      "status": "pending",
+      "owner": null,
+      "worktree": null,
+      "blocker": null,
+      "evidence": null
+    },
+    {
+      "id": "P0-09",
+      "title": "可靠Outbox发布",
+      "priority": "P0",
+      "ce_modules": [
+        "CE-05"
+      ],
+      "requirements": [
+        "NFR-T-14",
+        "NFR-T-7",
+        "NFR-T-16",
+        "NFR-T-18"
+      ],
+      "wave": 2,
+      "workstream": "A",
+      "risk": "high",
+      "depends_on": [
+        "P0-01",
+        "P0-04"
+      ],
+      "files": [
+        "platform/common-event/src/main/java/com/deepcommerce/platform/outbox/OutboxEvent.java",
+        "platform/common-event/src/main/java/com/deepcommerce/platform/outbox/OutboxRelayPoller.java",
+        "platform/common-event/src/main/java/com/deepcommerce/platform/cloudevents/CloudEventUtils.java",
+        "platform/common-event/src/main/java/com/deepcommerce/platform/config/RabbitEventConfig.java"
+      ],
+      "scope": "同事务写业务和事件；创建时固定ID/tenant/aggregate/version/trace/release；claim/lease可恢复；confirm且未退回后完成。",
+      "acceptance": [
+        {
+          "id": "P0-09-AC1",
+          "criterion": "NACK/不可路由/断网/发布后崩溃不丢事件"
+        },
+        {
+          "id": "P0-09-AC2",
+          "criterion": "重发保持同event ID；两Relay并发且过期lease可接管"
+        },
+        {
+          "id": "P0-09-AC3",
+          "criterion": "事件上下文来自持久化记录，不依赖轮询线程MDC；只承诺至少一次传递"
+        }
+      ],
+      "status": "pending",
+      "owner": null,
+      "worktree": null,
+      "blocker": null,
+      "evidence": null
+    },
+    {
+      "id": "P0-10",
+      "title": "Inbox幂等与乱序投影",
+      "priority": "P0",
+      "ce_modules": [
+        "CE-05"
+      ],
+      "requirements": [
+        "NFR-T-14",
+        "NFR-T-7",
+        "NFR-T-16",
+        "NFR-T-18",
+        "OD-9",
+        "OD-31",
+        "IR-016"
+      ],
+      "wave": 2,
+      "workstream": "A",
+      "risk": "high",
+      "depends_on": [
+        "P0-09"
+      ],
+      "files": [
+        "platform/common-event/src/main/java/com/deepcommerce/platform/consumer/IdempotentEventHandler.java",
+        "platform/common-event/src/main/java/com/deepcommerce/platform/consumer/ConsumedEvent.java",
+        "services/order-service/src/main/java/com/deepcommerce/order/infrastructure/event/OrderSearchEventListener.java"
+      ],
+      "scope": "唯一键tenant/consumer/event；业务与消费记录原子提交；版本/时序校验、非法隔离、原ID重放；搜索从订单事务移到投影。",
+      "acceptance": [
+        {
+          "id": "P0-10-AC1",
+          "criterion": "同事件并发一次副作用，不同consumer都能合法消费"
+        },
+        {
+          "id": "P0-10-AC2",
+          "criterion": "旧事件不覆盖新状态；消费失败重试可恢复"
+        },
+        {
+          "id": "P0-10-AC3",
+          "criterion": "搜索宕机不使已接受订单失败，恢复后可补齐投影"
+        }
+      ],
+      "status": "pending",
+      "owner": null,
+      "worktree": null,
+      "blocker": null,
+      "evidence": null
+    },
+    {
+      "id": "P0-11",
+      "title": "购物车拆分与完整数据",
+      "priority": "P0",
+      "ce_modules": [
+        "CE-08"
+      ],
+      "requirements": [
+        "CK-1",
+        "CK-2",
+        "RB-6",
+        "RB-10",
+        "RB-11"
+      ],
+      "wave": 3,
+      "workstream": "B",
+      "risk": "high",
+      "depends_on": [
+        "P0-04",
+        "P0-06",
+        "P0-07"
+      ],
+      "files": [
+        "services/cart-service/src/main/java/com/deepcommerce/cart/application/service/CartService.java",
+        "services/cart-service/src/main/java/com/deepcommerce/cart/domain/entity/CartItem.java",
+        "services/cart-service/src/main/java/com/deepcommerce/cart/application/action/AddLineItemAction.java"
+      ],
+      "scope": "保留SKU/数量/VAS/价格组成/门店/客户/主体；修复checkout line引用；可拆数量和行版本；未知action/未实现促销身份校验不假成功。",
+      "acceptance": [
+        {
+          "id": "P0-11-AC1",
+          "criterion": "master和checkout行双向可追溯；并发不重复结算数量"
+        },
+        {
+          "id": "P0-11-AC2",
+          "criterion": "拆分失败无半份购物车；缺价不按零价结算"
+        },
+        {
+          "id": "P0-11-AC3",
+          "criterion": "guest/注册用户输入完整保留；未知动作明确拒绝"
+        }
+      ],
+      "status": "pending",
+      "owner": null,
+      "worktree": null,
+      "blocker": null,
+      "evidence": null
+    },
+    {
+      "id": "P0-12",
+      "title": "可信报价与订单写入",
+      "priority": "P0",
+      "ce_modules": [
+        "CE-08",
+        "CE-01"
+      ],
+      "requirements": [
+        "CK-1",
+        "CK-2",
+        "RB-6",
+        "RB-10",
+        "RB-11",
+        "PM-4",
+        "OD-9",
+        "OD-37"
+      ],
+      "wave": 3,
+      "workstream": "B",
+      "risk": "high",
+      "depends_on": [
+        "P0-07",
+        "P0-09",
+        "P0-11"
+      ],
+      "files": [
+        "services/order-service/src/main/java/com/deepcommerce/order/adapter/web/OrderController.java",
+        "services/order-service/src/main/java/com/deepcommerce/order/application/service/OrderService.java",
+        "services/order-service/src/main/java/com/deepcommerce/order/domain/entity/OrderItem.java",
+        "contracts/openapi/order.yaml"
+      ],
+      "scope": "新增不可变QuoteSnapshot和类型化命令；保存价格来源/版本/有效期/组成/舍入；不信前端总价；修复拒绝后异常回滚状态。",
+      "acceptance": [
+        {
+          "id": "P0-12-AC1",
+          "criterion": "金额篡改无效；报价过期需重报价并保留购物车"
+        },
+        {
+          "id": "P0-12-AC2",
+          "criterion": "订单行/总金额/支付金额一致；风控REJECT持久化"
+        },
+        {
+          "id": "P0-12-AC3",
+          "criterion": "REVIEW/RPC失败不作PASS；价格权威未定仅用标记测试提供方"
+        }
+      ],
+      "status": "pending",
+      "owner": null,
+      "worktree": null,
+      "blocker": null,
+      "evidence": null
+    },
+    {
+      "id": "P0-13",
+      "title": "消除Admin BFF交易双写",
+      "priority": "P0",
+      "ce_modules": [
+        "CE-01"
+      ],
+      "requirements": [
+        "NFR-T-19",
+        "NFR-P-1[Platform Management]",
+        "OD-9",
+        "OD-37"
+      ],
+      "wave": 5,
+      "workstream": "B",
+      "risk": "high",
+      "depends_on": [
+        "P0-03",
+        "P0-06",
+        "P0-12",
+        "P0-21",
+        "P0-22",
+        "P0-23"
+      ],
+      "files": [
+        "services/admin-bff-service/src/main/java/com/deepcommerce/adminbff/adapter/web/AdminController.java",
+        "services/admin-bff-service/src/main/java/com/deepcommerce/adminbff/domain/entity/OrderEntity.java",
+        "services/admin-bff-service/src/main/java/com/deepcommerce/adminbff/domain/order/OrderStateMachine.java",
+        "admin-console/src/services/api.ts"
+      ],
+      "scope": "管理命令路由所属应用；管理库只保留明确投影/管理记录；OMS结果决定履约取消；旧表核对切换后再考虑删除。准备可早于依赖完成，最终集成必须等支付。",
+      "acceptance": [
+        {
+          "id": "P0-13-AC1",
+          "criterion": "前后台看到同一业务对象；Commerce停止时后台不能在自己的库成功改订单"
+        },
+        {
+          "id": "P0-13-AC2",
+          "criterion": "跨应用写表被数据库权限拒绝"
+        },
+        {
+          "id": "P0-13-AC3",
+          "criterion": "旧数据有差异核对与读取切换证据；取消拦截不伪造OMS成功"
+        }
+      ],
+      "status": "pending",
+      "owner": null,
+      "worktree": null,
+      "blocker": null,
+      "evidence": null
+    },
+    {
+      "id": "P0-14",
+      "title": "配置定义继承和Group硬约束",
+      "priority": "P0",
+      "ce_modules": [
+        "CE-10",
+        "CE-12"
+      ],
+      "requirements": [
+        "NFR-P-3[Platform Management]",
+        "NFR-P-5[Platform Management]",
+        "NFR-P-6[Platform Management]",
+        "NFR-M-1",
+        "CK-12",
+        "NFR-S-9"
+      ],
+      "wave": 3,
+      "workstream": "A",
+      "risk": "high",
+      "depends_on": [
+        "P0-04",
+        "P0-06"
+      ],
+      "files": [
+        "services/configuration-service/src/main/java/com/deepcommerce/configuration/application/service/ConfigurationService.java",
+        "services/configuration-service/src/main/java/com/deepcommerce/configuration/domain/entity/ConfigEntry.java"
+      ],
+      "scope": "新增ConfigDefinition/ConfigScope/EffectiveConfigResolver；类型owner层级覆盖范围风险和只读定义；区分缺失/继承/关闭；业务版本不覆盖JPA版本。",
+      "acceptance": [
+        {
+          "id": "P0-14-AC1",
+          "criterion": "Maison不能放宽Group硬约束，可改获准默认值"
+        },
+        {
+          "id": "P0-14-AC2",
+          "criterion": "外部主数据不能后台改写；同输入确定性解析"
+        },
+        {
+          "id": "P0-14-AC3",
+          "criterion": "所有限制后端强制；客户KMS备份联调仍待后续"
+        }
+      ],
+      "status": "pending",
+      "owner": null,
+      "worktree": null,
+      "blocker": null,
+      "evidence": null
+    },
+    {
+      "id": "P0-15",
+      "title": "可信审批与职责分离",
+      "priority": "P0",
+      "ce_modules": [
+        "CE-10",
+        "CE-12"
+      ],
+      "requirements": [
+        "NFR-P-6[Platform Management]",
+        "NFR-P-3[Platform Management]",
+        "NFR-S-9",
+        "CK-12"
+      ],
+      "wave": 3,
+      "workstream": "A",
+      "risk": "high",
+      "depends_on": [
+        "P0-05",
+        "P0-06",
+        "P0-14"
+      ],
+      "files": [
+        "services/configuration-service/src/main/java/com/deepcommerce/configuration/application/service/ApprovalService.java",
+        "services/configuration-service/src/main/java/com/deepcommerce/configuration/adapter/web/ApprovalController.java",
+        "services/configuration-service/src/main/java/com/deepcommerce/configuration/domain/entity/ApprovalInstance.java"
+      ],
+      "scope": "actor取可信身份，校验权限scope步骤和委派；绑定内容hash/基线/校验结果；修改重新审批。",
+      "acceptance": [
+        {
+          "id": "P0-15-AC1",
+          "criterion": "不能自批/越权委派/重复推进；请求actor篡改无效"
+        },
+        {
+          "id": "P0-15-AC2",
+          "criterion": "批准拒绝并发仅一个合法结果"
+        },
+        {
+          "id": "P0-15-AC3",
+          "criterion": "内容变化或基线失效不能直接发布"
+        }
+      ],
+      "status": "pending",
+      "owner": null,
+      "worktree": null,
+      "blocker": null,
+      "evidence": null
+    },
+    {
+      "id": "P0-16",
+      "title": "不可变发布与协调激活",
+      "priority": "P0",
+      "ce_modules": [
+        "CE-10"
+      ],
+      "requirements": [
+        "NFR-P-6[Platform Management]",
+        "NFR-S-9",
+        "CK-12"
+      ],
+      "wave": 3,
+      "workstream": "A",
+      "risk": "high",
+      "depends_on": [
+        "P0-09",
+        "P0-10",
+        "P0-14",
+        "P0-15"
+      ],
+      "files": [
+        "services/configuration-service/src/main/java/com/deepcommerce/configuration/application/service/ConfigurationService.java",
+        "services/configuration-service/src/main/java/com/deepcommerce/configuration/domain/entity/ConfigHistory.java",
+        "contracts/openapi/configuration.yaml"
+      ],
+      "scope": "新增ConfigRelease/ReleaseManifest/ReleaseActivationService；固定规则工作流connector兼容版本，prepare/readiness后CAS激活；回滚为新release。",
+      "acceptance": [
+        {
+          "id": "P0-16-AC1",
+          "criterion": "组件未就绪不激活；重复请求幂等；竞争发布仅一个成功"
+        },
+        {
+          "id": "P0-16-AC2",
+          "criterion": "分发失败不得混用新旧版本"
+        },
+        {
+          "id": "P0-16-AC3",
+          "criterion": "回滚须符合当前Group硬约束，不只是写历史记录"
+        }
+      ],
+      "status": "pending",
+      "owner": null,
+      "worktree": null,
+      "blocker": null,
+      "evidence": null
+    },
+    {
+      "id": "P0-17",
+      "title": "运行时固定版本与配置故障兜底",
+      "priority": "P0",
+      "ce_modules": [
+        "CE-10",
+        "CE-27"
+      ],
+      "requirements": [
+        "NFR-P-6[Platform Management]",
+        "NFR-S-9",
+        "NFR-T-18"
+      ],
+      "wave": 3,
+      "workstream": "A",
+      "risk": "high",
+      "depends_on": [
+        "P0-16"
+      ],
+      "files": [
+        "services/saga-orchestrator-service/src/main/java/com/deepcommerce/saga/domain/SagaInstance.java",
+        "services/order-service/src/main/java/com/deepcommerce/order/domain/entity/Order.java",
+        "services/payment-service/src/main/java/com/deepcommerce/payment/domain/entity/Payment.java"
+      ],
+      "scope": "平台只存release引用/快照契约，各应用存快照；新交易固定版本；已批准可信有效快照可离线运行；按类别定义过期和撤销。",
+      "acceptance": [
+        {
+          "id": "P0-17-AC1",
+          "criterion": "途中发布不改变原流程版本；重启恢复固定版本"
+        },
+        {
+          "id": "P0-17-AC2",
+          "criterion": "管理离线有效业务继续；无可信快照不以默认值绕过"
+        },
+        {
+          "id": "P0-17-AC3",
+          "criterion": "紧急禁用只阻止后续操作，不改写已发生事实"
+        }
+      ],
+      "status": "pending",
+      "owner": null,
+      "worktree": null,
+      "blocker": null,
+      "evidence": null
+    },
+    {
+      "id": "P0-18",
+      "title": "最小配置治理UI",
+      "priority": "P0",
+      "ce_modules": [
+        "CE-12"
+      ],
+      "requirements": [
+        "NFR-P-3[Platform Management]",
+        "NFR-P-5[Platform Management]",
+        "NFR-P-6[Platform Management]",
+        "NFR-M-1",
+        "CK-12"
+      ],
+      "wave": 4,
+      "workstream": "A",
+      "risk": "high",
+      "depends_on": [
+        "P0-14",
+        "P0-15",
+        "P0-16",
+        "P0-17"
+      ],
+      "files": [
+        "admin-console/src/pages/sc/index.tsx",
+        "admin-console/src/components/ApprovalChainViewer.tsx",
+        "admin-console/src/services/api.ts",
+        "services/admin-bff-service/src/main/java/com/deepcommerce/adminbff/adapter/web/AdminController.java"
+      ],
+      "scope": "scope/继承/锁定原因/diff/校验/审批/发布/回滚；移除后台保存自动批准。",
+      "acceptance": [
+        {
+          "id": "P0-18-AC1",
+          "criterion": "浏览器能完成真实草稿到生效流程"
+        },
+        {
+          "id": "P0-18-AC2",
+          "criterion": "自批UI不可操作且直接HTTP请求仍被后端拒绝"
+        },
+        {
+          "id": "P0-18-AC3",
+          "criterion": "明确显示批准/准备/生效状态；失败信息可操作"
+        }
+      ],
+      "status": "pending",
+      "owner": null,
+      "worktree": null,
+      "blocker": null,
+      "evidence": null
+    },
+    {
+      "id": "P0-19",
+      "title": "可恢复Worker状态机",
+      "priority": "P0",
+      "ce_modules": [
+        "CE-04"
+      ],
+      "requirements": [
+        "NFR-P-6[Platform Management]",
+        "NFR-T-18"
+      ],
+      "wave": 4,
+      "workstream": "B",
+      "risk": "high",
+      "depends_on": [
+        "P0-03",
+        "P0-07",
+        "P0-09",
+        "P0-10",
+        "P0-17"
+      ],
+      "files": [
+        "services/saga-orchestrator-service/src/main/java/com/deepcommerce/saga/application/SagaEngine.java",
+        "services/saga-orchestrator-service/src/main/java/com/deepcommerce/saga/domain/SagaStep.java",
+        "services/saga-orchestrator-service/src/main/java/com/deepcommerce/saga/adapter/messaging/SagaAsyncConsumer.java"
+      ],
+      "scope": "创建和外部执行分事务；步骤输入输出attempt/deadline/lease/fencing/version持久化；回调推进具体步骤而非循环重发。",
+      "acceptance": [
+        {
+          "id": "P0-19-AC1",
+          "criterion": "任意步骤前后退出可恢复；创建后异常不回滚全部记录"
+        },
+        {
+          "id": "P0-19-AC2",
+          "criterion": "双Worker不重复有效推进；旧Worker不能覆盖新结果"
+        },
+        {
+          "id": "P0-19-AC3",
+          "criterion": "重复回调不推进两次；异步步骤不会redispatch死循环"
+        }
+      ],
+      "status": "pending",
+      "owner": null,
+      "worktree": null,
+      "blocker": null,
+      "evidence": null
+    },
+    {
+      "id": "P0-20",
+      "title": "真实动作与补偿",
+      "priority": "P0",
+      "ce_modules": [
+        "CE-04"
+      ],
+      "requirements": [
+        "NFR-P-6[Platform Management]",
+        "NFR-T-18"
+      ],
+      "wave": 5,
+      "workstream": "B",
+      "risk": "high",
+      "depends_on": [
+        "P0-08",
+        "P0-19",
+        "P0-12",
+        "P0-21",
+        "P0-22",
+        "P0-23",
+        "P0-24"
+      ],
+      "files": [
+        "services/saga-orchestrator-service/src/main/java/com/deepcommerce/saga/application/SagaStepExecutor.java",
+        "services/saga-orchestrator-service/src/main/java/com/deepcommerce/saga/application/SagaCompensator.java",
+        "contracts/sagas/order-placement.yaml"
+      ],
+      "scope": "动作注册、未知动作发布失败；移除硬编码金额SKU/payment/reservation；补偿引用真实输出；OMS经Integration不经Admin；单一批准定义来源。",
+      "acceptance": [
+        {
+          "id": "P0-20-AC1",
+          "criterion": "未知handler不能成功"
+        },
+        {
+          "id": "P0-20-AC2",
+          "criterion": "UNKNOWN查原结果，不重扣款或重复预留"
+        },
+        {
+          "id": "P0-20-AC3",
+          "criterion": "补偿失败保持待恢复；只补偿实际已完成副作用；执行定义来自批准release"
+        }
+      ],
+      "status": "pending",
+      "owner": null,
+      "worktree": null,
+      "blocker": null,
+      "evidence": null
+    },
+    {
+      "id": "P0-21",
+      "title": "支付创建路由查询",
+      "priority": "P0",
+      "ce_modules": [
+        "CE-06"
+      ],
+      "requirements": [
+        "CK-14",
+        "FT-1",
+        "IR-005"
+      ],
+      "wave": 4,
+      "workstream": "C",
+      "risk": "high",
+      "depends_on": [
+        "P0-07",
+        "P0-08",
+        "P0-12",
+        "P0-17"
+      ],
+      "files": [
+        "services/payment-service/src/main/java/com/deepcommerce/payment/application/service/PaymentService.java",
+        "services/payment-service/src/main/java/com/deepcommerce/payment/application/channel/PaymentChannel.java",
+        "services/payment-service/src/main/java/com/deepcommerce/payment/application/channel/PaymentChannelRegistry.java"
+      ],
+      "scope": "引用可信订单报价，固定金额币种商户渠道版本；凭证隔离；外部操作查询；超时保留UNKNOWN及原请求ID。",
+      "acceptance": [
+        {
+          "id": "P0-21-AC1",
+          "criterion": "同命令只一个支付意图；配置切换不变原商户"
+        },
+        {
+          "id": "P0-21-AC2",
+          "criterion": "PSP不可用时订单购物车仍可查且保留"
+        },
+        {
+          "id": "P0-21-AC3",
+          "criterion": "未配置渠道明确不可用，不能stub签名或假支付链接"
+        }
+      ],
+      "status": "pending",
+      "owner": null,
+      "worktree": null,
+      "blocker": null,
+      "evidence": null
+    },
+    {
+      "id": "P0-22",
+      "title": "回调核验与支付收敛",
+      "priority": "P0",
+      "ce_modules": [
+        "CE-06"
+      ],
+      "requirements": [
+        "CK-14",
+        "FT-1",
+        "IR-005"
+      ],
+      "wave": 4,
+      "workstream": "C",
+      "risk": "high",
+      "depends_on": [
+        "P0-09",
+        "P0-10",
+        "P0-21"
+      ],
+      "files": [
+        "services/payment-service/src/main/java/com/deepcommerce/payment/adapter/web/PaymentController.java",
+        "services/payment-service/src/main/java/com/deepcommerce/payment/application/service/PaymentService.java",
+        "services/payment-service/src/main/java/com/deepcommerce/payment/application/channel/WechatPayChannel.java"
+      ],
+      "scope": "各启用渠道验签解密/商户订单金额币种防重放；删任意JSON fallback；保存通知标识；回调查询共用状态机。",
+      "acceptance": [
+        {
+          "id": "P0-22-AC1",
+          "criterion": "伪造/错误商户金额回调不变状态"
+        },
+        {
+          "id": "P0-22-AC2",
+          "criterion": "重复乱序及查询回调竞争只一次记账；成功不被迟到失败回退"
+        },
+        {
+          "id": "P0-22-AC3",
+          "criterion": "状态与事件同事务，安全验证覆盖所有启用渠道"
+        }
+      ],
+      "status": "pending",
+      "owner": null,
+      "worktree": null,
+      "blocker": null,
+      "evidence": null
+    },
+    {
+      "id": "P0-23",
+      "title": "退款额度与非实时支付闭环",
+      "priority": "P0",
+      "ce_modules": [
+        "CE-06"
+      ],
+      "requirements": [
+        "FT-1",
+        "FT-2",
+        "FT-6",
+        "IR-005"
+      ],
+      "wave": 4,
+      "workstream": "C",
+      "risk": "high",
+      "depends_on": [
+        "P0-15",
+        "P0-21",
+        "P0-22"
+      ],
+      "files": [
+        "services/payment-service/src/main/java/com/deepcommerce/payment/application/service/PaymentService.java",
+        "services/payment-service/src/main/java/com/deepcommerce/payment/domain/entity/Refund.java",
+        "services/payment-service/src/main/java/com/deepcommerce/payment/domain/repository/RefundRepository.java",
+        "services/payment-service/src/main/java/com/deepcommerce/payment/infrastructure/scheduler/PaymentTimeoutScanner.java"
+      ],
+      "scope": "固定原支付商户；可退额度扣成功及进行中/未知占用；转账COD待核实，人工确认需权限依据审计和退款跟进。完整分期/拆单/门店POS联调后续。",
+      "acceptance": [
+        {
+          "id": "P0-23-AC1",
+          "criterion": "并发退款不超实付；超时不释放额度供重复退款"
+        },
+        {
+          "id": "P0-23-AC2",
+          "criterion": "人工确认幂等；无PSP成功不标记线上退款成功"
+        },
+        {
+          "id": "P0-23-AC3",
+          "criterion": "原商户退款，非实时支付/退款状态可追踪"
+        }
+      ],
+      "status": "pending",
+      "owner": null,
+      "worktree": null,
+      "blocker": null,
+      "evidence": null
+    },
+    {
+      "id": "P0-24",
+      "title": "OMS库存接口和可售投影",
+      "priority": "P0",
+      "ce_modules": [
+        "CE-07"
+      ],
+      "requirements": [
+        "IV-1",
+        "IV-3",
+        "IV-9",
+        "IV-10",
+        "IR-015"
+      ],
+      "wave": 4,
+      "workstream": "C",
+      "risk": "high",
+      "depends_on": [
+        "P0-04",
+        "P0-06",
+        "P0-08",
+        "P0-10"
+      ],
+      "files": [
+        "services/inventory-service/src/main/java/com/deepcommerce/inventory/application/service/StockService.java",
+        "services/inventory-service/src/main/java/com/deepcommerce/inventory/adapter/grpc/InventoryGrpcService.java",
+        "services/inventory-service/src/main/java/com/deepcommerce/inventory/infrastructure/redis/StockRedisService.java",
+        "contracts/openapi/inventory.yaml"
+      ],
+      "scope": "仅CE消费接口；tenant/SKU/货权/节点/渠道投影；reserve/convert不再做本地OMS权威；实际预留经OMS。",
+      "acceptance": [
+        {
+          "id": "P0-24-AC1",
+          "criterion": "同SKU不同主体货权节点不覆盖；响应有来源/时间/版本/有效期"
+        },
+        {
+          "id": "P0-24-AC2",
+          "criterion": "OMS明确拒绝不可缓存为成功；不实现IV-3分配算法"
+        },
+        {
+          "id": "P0-24-AC3",
+          "criterion": "旧接口有兼容说明和消费者契约测试"
+        }
+      ],
+      "status": "pending",
+      "owner": null,
+      "worktree": null,
+      "blocker": null,
+      "evidence": null
+    },
+    {
+      "id": "P0-25",
+      "title": "按操作决策的连续性策略",
+      "priority": "P0",
+      "ce_modules": [
+        "CE-27"
+      ],
+      "requirements": [
+        "NFR-T-18",
+        "NFR-P-6[Platform Management]"
+      ],
+      "wave": 4,
+      "workstream": "B",
+      "risk": "high",
+      "depends_on": [
+        "P0-08",
+        "P0-14",
+        "P0-17",
+        "P0-12",
+        "P0-21",
+        "P0-24"
+      ],
+      "files": [
+        "services/order-service/src/main/java/com/deepcommerce/order/infrastructure/grpc/RiskCheckClient.java"
+      ],
+      "scope": "新增services/continuity-module作为Commerce内部库，ContinuityPolicy/DecisionService/Decision和记录；按操作、故障、时效、主体金额数量版本输出ALLOW/ALLOW_WITH_LIMIT/PENDING/DENY及下一步。",
+      "acceptance": [
+        {
+          "id": "P0-25-AC1",
+          "criterion": "同快照输入确定性结果；每次决策可追溯"
+        },
+        {
+          "id": "P0-25-AC2",
+          "criterion": "技术超时可获准缓存，明确拒绝/鉴权配置错误不能被故障兜底绕过"
+        },
+        {
+          "id": "P0-25-AC3",
+          "criterion": "支付UNKNOWN不已支付；风控失败不已通过；管理离线已发布策略可用"
+        }
+      ],
+      "status": "pending",
+      "owner": null,
+      "worktree": null,
+      "blocker": null,
+      "evidence": null
+    },
+    {
+      "id": "P0-26",
+      "title": "安全库存与兜底接单额度",
+      "priority": "P0",
+      "ce_modules": [
+        "CE-28"
+      ],
+      "requirements": [
+        "NFR-T-18",
+        "CK-1",
+        "IV-9",
+        "IV-10",
+        "IR-015"
+      ],
+      "wave": 5,
+      "workstream": "B",
+      "risk": "high",
+      "depends_on": [
+        "P0-07",
+        "P0-24",
+        "P0-25"
+      ],
+      "files": [
+        "services/inventory-service/src/main/java/com/deepcommerce/inventory/infrastructure/redis/StockRedisService.java"
+      ],
+      "scope": "continuity模块新增IntakeBudget/BudgetConsumption/BudgetService/StockFallbackPolicy及迁移；DB持久事实；待确认/缓存风险限额/外部分配专属额度模式；生产风险策略待确认禁用。",
+      "acceptance": [
+        {
+          "id": "P0-26-AC1",
+          "criterion": "额度10面对100并发最多10单位；重试不重扣，重启不重置"
+        },
+        {
+          "id": "P0-26-AC2",
+          "criterion": "快照更新不清零旧消费；取消只释放一次；过期拒绝"
+        },
+        {
+          "id": "P0-26-AC3",
+          "criterion": "关联来源/版本/期限/恢复记录；缓存限额不称保证库存，专属额度须排他依据"
+        }
+      ],
+      "status": "pending",
+      "owner": null,
+      "worktree": null,
+      "blocker": null,
+      "evidence": null
+    },
+    {
+      "id": "P0-27",
+      "title": "查询核对与恢复",
+      "priority": "P0",
+      "ce_modules": [
+        "CE-29"
+      ],
+      "requirements": [
+        "NFR-T-18",
+        "NFR-T-7",
+        "NFR-O-1",
+        "NFR-O-10",
+        "IR-016"
+      ],
+      "wave": 5,
+      "workstream": "B",
+      "risk": "high",
+      "depends_on": [
+        "P0-10",
+        "P0-19",
+        "P0-20",
+        "P0-22",
+        "P0-26"
+      ],
+      "files": [
+        "services/saga-orchestrator-service/src/main/java/com/deepcommerce/saga/application/SagaEngine.java",
+        "services/saga-orchestrator-service/src/main/java/com/deepcommerce/saga/application/SagaCompensator.java"
+      ],
+      "scope": "新增Worker RecoveryJob/Coordinator/Case；查原操作→核对事实→推进或补偿；关联额度订单支付OMS引用，退避限速及异常出口。",
+      "acceptance": [
+        {
+          "id": "P0-27-AC1",
+          "criterion": "OMS响应丢失不再次预留；PSP已扣只补齐原支付"
+        },
+        {
+          "id": "P0-27-AC2",
+          "criterion": "冲突进入异常，不覆盖财务事实；重复恢复一次效果"
+        },
+        {
+          "id": "P0-27-AC3",
+          "criterion": "恢复流量隔离，不拖慢正常前台"
+        }
+      ],
+      "status": "pending",
+      "owner": null,
+      "worktree": null,
+      "blocker": null,
+      "evidence": null
+    },
+    {
+      "id": "P0-28",
+      "title": "前端降级状态与继续操作",
+      "priority": "P0",
+      "ce_modules": [
+        "CE-27"
+      ],
+      "requirements": [
+        "NFR-T-18",
+        "CK-1",
+        "CK-2",
+        "IR-001"
+      ],
+      "wave": 5,
+      "workstream": "B",
+      "risk": "high",
+      "depends_on": [
+        "P0-12",
+        "P0-24",
+        "P0-25",
+        "P0-26"
+      ],
+      "files": [
+        "contracts/openapi/order.yaml",
+        "contracts/openapi/inventory.yaml",
+        "admin-console/src/components/DegradedBanner.tsx",
+        "admin-console/src/services/api.ts"
+      ],
+      "scope": "P0渠道BFF统一业务状态/来源时效/原因/允许动作/查询引用；保留输入和同一幂等键。额度响应完成依赖26。",
+      "acceptance": [
+        {
+          "id": "P0-28-AC1",
+          "criterion": "OMS中断时按已发布策略可浏览改车或提交待确认"
+        },
+        {
+          "id": "P0-28-AC2",
+          "criterion": "PENDING不渲染为失败诱导重复下单，也不显示虚假锁库/支付成功"
+        },
+        {
+          "id": "P0-28-AC3",
+          "criterion": "刷新后恢复进度和客户输入；HTTP与UI状态一致"
+        }
+      ],
+      "status": "pending",
+      "owner": null,
+      "worktree": null,
+      "blocker": null,
+      "evidence": null
+    },
+    {
+      "id": "P0-29",
+      "title": "最小异常处理入口",
+      "priority": "P0",
+      "ce_modules": [
+        "CE-29"
+      ],
+      "requirements": [
+        "NFR-T-18",
+        "NFR-T-7",
+        "NFR-O-1",
+        "NFR-O-10"
+      ],
+      "wave": 5,
+      "workstream": "B",
+      "risk": "high",
+      "depends_on": [
+        "P0-06",
+        "P0-15",
+        "P0-27"
+      ],
+      "files": [
+        "services/saga-orchestrator-service/src/main/java/com/deepcommerce/saga/adapter/web/SagaController.java",
+        "services/admin-bff-service/src/main/java/com/deepcommerce/adminbff/adapter/web/AdminController.java",
+        "admin-console/src/services/api.ts"
+      ],
+      "scope": "异常列表关联交易原因尝试和下一步，受控重查/重试/停止；不得通用手改已支付预留补偿。完整incident产品后续。",
+      "acceptance": [
+        {
+          "id": "P0-29-AC1",
+          "criterion": "跨tenant不可见，操作含actor/reason/evidence/前后状态"
+        },
+        {
+          "id": "P0-29-AC2",
+          "criterion": "并发人工动作版本保护；重试复用原外部业务键"
+        },
+        {
+          "id": "P0-29-AC3",
+          "criterion": "权限和审批约束后端生效，异常可闭环追溯"
+        }
+      ],
+      "status": "pending",
+      "owner": null,
+      "worktree": null,
+      "blocker": null,
+      "evidence": null
+    },
+    {
+      "id": "P0-30",
+      "title": "业务连续性指标追踪告警",
+      "priority": "P0",
+      "ce_modules": [
+        "CE-24"
+      ],
+      "requirements": [
+        "NFR-T-7",
+        "NFR-T-9",
+        "NFR-T-16",
+        "NFR-T-18",
+        "NFR-O-1"
+      ],
+      "wave": 5,
+      "workstream": "A",
+      "risk": "normal",
+      "depends_on": [
+        "P0-09",
+        "P0-19",
+        "P0-25",
+        "P0-27"
+      ],
+      "files": [
+        "platform/common-core/src/main/java/com/deepcommerce/platform/trace/TraceContext.java",
+        "platform/common-event/src/main/java/com/deepcommerce/platform/outbox/OutboxRelayPoller.java"
+      ],
+      "scope": "Saga/Payment/Continuity/Recovery传播W3C trace；提交率/限额率/等待年龄/UNKNOWN/额度/事件延迟/恢复冲突指标；不把订单ID作高基数label。",
+      "acceptance": [
+        {
+          "id": "P0-30-AC1",
+          "criterion": "前台请求可追到Worker外部操作；故障注入正确告警"
+        },
+        {
+          "id": "P0-30-AC2",
+          "criterion": "恢复后积压下降可见，指标区分真实/模拟/降级结果"
+        },
+        {
+          "id": "P0-30-AC3",
+          "criterion": "日志无token/密钥/完整敏感数据；不把此项当完整容量验收"
+        }
+      ],
+      "status": "pending",
+      "owner": null,
+      "worktree": null,
+      "blocker": null,
+      "evidence": null
+    },
+    {
+      "id": "P0-31",
+      "title": "目标部署和数据库权限",
+      "priority": "P0",
+      "ce_modules": [
+        "CE-01",
+        "CE-11"
+      ],
+      "requirements": [
+        "NFR-T-19",
+        "NFR-I-3",
+        "NFR-I-4",
+        "NFR-I-7"
+      ],
+      "wave": 6,
+      "workstream": "A",
+      "risk": "high",
+      "depends_on": [
+        "P0-03",
+        "P0-06",
+        "P0-13",
+        "P0-17",
+        "P0-19"
+      ],
+      "files": [
+        "deploy/docker-compose.apps.yml",
+        "deploy/docker-compose.e2e.yml",
+        "deploy/generate-docker-compose.sh",
+        "deploy/helm/commerce-engine/values.yaml",
+        "deploy/db-migrations/init/00-create-databases.sql"
+      ],
+      "scope": "五部署角色加静态Console；Commerce API/Worker共享所属库，其余独立库/账号；测试MySQL基线与服务一致，正式标准客户待确认。",
+      "acceptance": [
+        {
+          "id": "P0-31-AC1",
+          "criterion": "Worker扩容不重复业务；滚动重启恢复待处理任务"
+        },
+        {
+          "id": "P0-31-AC2",
+          "criterion": "Management关闭不影响有效配置交易；Payment/Integration故障隔离"
+        },
+        {
+          "id": "P0-31-AC3",
+          "criterion": "跨应用写库被拒绝；配置与镜像部署可复现；生产部署未授权"
+        }
+      ],
+      "status": "pending",
+      "owner": null,
+      "worktree": null,
+      "blocker": null,
+      "evidence": null
+    },
+    {
+      "id": "P0-32",
+      "title": "P0集成验收退出门禁",
+      "priority": "P0",
+      "ce_modules": [
+        "CE-ALL"
+      ],
+      "requirements": [
+        "P0-01..P0-31",
+        "mapped",
+        "requirements"
+      ],
+      "wave": 6,
+      "workstream": "A+B+C",
+      "risk": "high",
+      "depends_on": [
+        "P0-01",
+        "P0-02",
+        "P0-03",
+        "P0-04",
+        "P0-05",
+        "P0-06",
+        "P0-07",
+        "P0-08",
+        "P0-09",
+        "P0-10",
+        "P0-11",
+        "P0-12",
+        "P0-13",
+        "P0-14",
+        "P0-15",
+        "P0-16",
+        "P0-17",
+        "P0-18",
+        "P0-19",
+        "P0-20",
+        "P0-21",
+        "P0-22",
+        "P0-23",
+        "P0-24",
+        "P0-25",
+        "P0-26",
+        "P0-27",
+        "P0-28",
+        "P0-29",
+        "P0-30",
+        "P0-31"
+      ],
+      "files": [
+        "e2e-tests/src/test/java/com/deepcommerce/e2e/E2EOrderPlacementTest.java",
+        "e2e-tests/src/test/java/com/deepcommerce/e2e/E2EPaymentFlowTest.java",
+        "e2e-tests/src/test/java/com/deepcommerce/e2e/E2EInventoryFlowTest.java"
+      ],
+      "scope": "新增E2ETenantIsolationTest/E2EConfigReleaseTest/E2EContinuityRecoveryTest；真实DB/MQ及故障外部模拟，真实HTTP/Worker，不仅mock service。",
+      "acceptance": [
+        {
+          "id": "P0-32-AC1",
+          "criterion": "正常购物车订单支付外部接单状态同步；跨tenant读写缓存事件后台隔离"
+        },
+        {
+          "id": "P0-32-AC2",
+          "criterion": "审批发布/途中版本/回滚/管理离线；OMS超时/拒绝/响应丢失行为各异"
+        },
+        {
+          "id": "P0-32-AC3",
+          "criterion": "额度并发/过期/刷新/重启/核销；PSP伪造重复乱序/并发退款/UNKNOWN"
+        },
+        {
+          "id": "P0-32-AC4",
+          "criterion": "消息重复broker重启Worker退出无丢单重扣重有效预留；前端输入进度可恢复"
+        },
+        {
+          "id": "P0-32-AC5",
+          "criterion": "所有P0验收有提交/测试/独立review证据；不宣称完整客户容量灾备或真实厂商联调"
+        }
+      ],
+      "status": "pending",
+      "owner": null,
+      "worktree": null,
+      "blocker": null,
+      "evidence": null
+    }
+  ]
+}

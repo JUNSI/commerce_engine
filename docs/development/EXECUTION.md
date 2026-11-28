@@ -1,0 +1,207 @@
+# Commerce Engine autonomous execution
+
+Status: preparation only. No business development Goal has been started.
+Source: the agreed 32-task P0 plan and D-01, D-02, D-03, D-07 decisions in this
+chat, transcribed against `a1f5e4bce77eb133b00e1ebcfa56b31bdffca4cd` on 2026-11-28.
+Remote HEAD was checked and matched. This is an execution overlay, not a new
+requirements analysis or architecture review. Older README deployment descriptions
+describe the current implementation, not a reason to undo the approved target.
+
+## Stable design baseline
+
+- D-01: CE owns carts, quotes, orders, payment coordination, applications,
+  projections and continuity. OMS owns reservation, allocation, routing,
+  fulfilment and inspection. SAP owns enterprise records. Implement CE adapters
+  and externally sourced references, not an OMS or SAP replacement.
+- D-02: tenant, Maison, market, selling legal entity, payment merchant and stock
+  owner are distinct. Initial Maison China business can map to one tenant without
+  making the concepts identical. One selling entity per initial transaction.
+  Sharing merchants/entities never grants cross-tenant access. Payment/refund
+  retain original merchant; order lines retain external stock-owner/node/reserve
+  references. Group governance permissions are not business-data permissions.
+- D-03: four applications, five deployment roles: Commerce API and Commerce
+  Worker share Commerce domain code/data; Payment owns PSP adapters and secrets;
+  Integration handles other external transport/sync; Management & Configuration
+  owns governance and admin aggregation. Static admin-console is separate.
+  Domain modules remain code boundaries, not mandatory microservice deployments.
+  Owner-only table writes; separate application DBs/accounts, shared server allowed.
+- D-07: typed Group hard guards, authorized ranges/lists, overrideable defaults,
+  Maison content and read-only external master data. Draft -> validation/simulation
+  -> approval -> prepare -> activation. No self-approval; bind content hash and
+  base version. Immutable release manifest; transaction pins release and facts.
+  Rollback is a new validated release, never undoing money/orders. Keep trusted
+  last-known-valid runtime snapshots with bounded freshness/revocation handling.
+- Frontend continuity is a primary requirement. Differentiate technical failure,
+  UNKNOWN, business rejection and auth/config errors. Policies control permitted
+  actions, freshness, quantity/money/time caps, customer promise and recovery.
+  Cache-minus-buffer is risk-capped intake, not guaranteed inventory. Exclusive
+  delegated quotas require externally/business-authorized allocation. No quota
+  reset on snapshot refresh, duplicate consumption or unverified reserve success.
+- D-09/demo direction remains deferred. No production risky policy enablement,
+  live PSP/OMS access or credentials are implied by simulator-based verification.
+
+## Execution waves and ownership
+
+`tasks.json` holds original task/CE/requirement IDs, acceptance, file entrypoints,
+dependencies and state. NFR-P-1..4 must include the section because IDs repeat in
+the submitted workbook. Task prerequisites are completion dependencies; the
+listed files are entrypoints, not permission for unrelated edits.
+
+| Wave | Tasks | Integration checkpoint |
+|---|---|---|
+| W1 | 01,02,03,04 | Reproducible build and schema paths; four application skeletons; explicit data ownership; real DB migration and rollback/compatibility evidence |
+| W2 | 05,06,07,08,09,10 | Trusted identity, tenant isolation, atomic commands, fault-classified connectors and reliable events under duplicates/restarts |
+| W3 | 11,12,14,15,16,17 | Complete cart/quote/order data plus approved, immutable runtime configuration; management outage does not corrupt transactions |
+| W4 | 18,19,21,22,23,24,25 | Operable governance, durable workflow, payment correctness, external inventory projection, continuity decisions |
+| W5 | 13,20,26,27,28,29,30 | Single business writer; real compensation; bounded fallback and recovery; frontend preserves inputs; business-level visibility |
+| W6 | 31,32 | Five roles, least-privilege DBs, full applicable cross-module regression and P0 acceptance suite |
+
+Necessary sequencing clarification: P0-13 can prepare the order routing earlier,
+but cannot be integrated until payment commands P0-21..23 exist. Its completion
+is W5. P0-20 completes after its actual action handlers. P0-30 instrumentation
+contracts may be drafted early, but completion requires recovery metrics.
+No task was split, removed, promoted, or expanded. Within a wave use the DAG;
+independent later-wave groundwork is allowed, but failed earlier wave gates cannot
+be bypassed to declare an integrated milestone.
+
+Workstreams: A platform/governance; B Commerce/continuity; C Payment/Integration.
+Default one writer; at most two writers plus one independent reviewer when there
+is a real disjoint task. Root POM, shared platform code, contracts and migration
+number allocation have one owner at a time. Separate Git worktrees for writers;
+separate disposable DB/Compose project names/ports for concurrent test stacks.
+No parallel mutations of shared databases, or simultaneous edits to tasks.json.
+
+## Task lifecycle and evidence
+
+States: pending, in_progress, blocked, verified, integrated, awaiting_acceptance.
+Readiness is computed from integrated prerequisites, then checked against actual
+tools/data/decisions. `status` reports dependency eligibility only, not environment
+readiness. `blocked` requires a concrete reason, impact, next action and owner.
+There is no automatic status mutation or scheduler.
+
+1. Resume from CHECKPOINT and Git status/log/worktree list. Inspect only changed
+   context since the saved revision. Never reset dirty work or trust stale labels.
+2. Select an eligible task; record owner/worktree/state before editing. Read that
+   task's acceptance and applicable contracts. Record genuinely missing decisions.
+3. Implement within scope; keep checks targeted. Preserve existing safeguards.
+4. Record command, cwd, exit code, test count, relevant suite/report, acceptance
+   mapping and candidate commit. A nonzero failure is not a successful baseline.
+5. Risk tiers: low (docs/nonbehavioral tooling) self-review; normal (isolated
+   feature) behavioral tests + regression + self-review; high (transactions,
+   security, data, shared contracts/architecture) independent reviewer with exact
+   diff/base/revision plus fault/concurrency/negative tests. Resolve findings;
+   materially changed patches require review of the delta. The implementer cannot
+   self-label as independent. Reviewer output names revision and open findings.
+6. Commit candidate on task branch after checks; commit state/evidence separately
+   to avoid a self-referential SHA. WIP checkpoints are allowed but stay
+   in_progress/blocked and must never be integrated as verified work.
+7. Only integrate into the goal-authorized integration branch. Compare baseline,
+   handle conflicts, run affected integration tests and wave gate when due. Record
+   integration SHA and verification on the resulting code; retain task review.
+8. Update the single ledger and rolling CHECKPOINT; continue eligible work without
+   routine approval. Task completion is all listed acceptance met, not merely code.
+
+Completion entries require per-acceptance evidence, successful checks, exact Git
+commit references and review. Integrated entries additionally require integration
+checks and a reachable integration commit. The lightweight validator checks record
+shape, DAG and revision existence; human/agent review still verifies their meaning.
+Logs/reports stay under ignored test-output, target or frontend report folders;
+record compact durable summaries in the ledger. Never store secrets or customer
+data. Preserve failed-attempt evidence/next hypothesis in CHECKPOINT, not endless logs.
+
+At interruption: save useful edits, task ID, branch/SHA, dirty paths, passed/failed
+checks and next command. On context compaction continue in the same chat; do not
+re-read the full repo or redo unchanged green checks. At usage limits use native
+controls; do not create an auto-resume mechanism. Local files/Git survive app
+interruption, but this is not an off-machine backup; remote upload remains gated.
+
+## Quality gates and exact commands
+
+Use repo-local caches when the sandbox cannot write home. Commands below are
+entrypoints; CHECKPOINT lists which ones have actually run. Missing prerequisites
+or existing failures must remain visible. Do not treat the full historical CI as
+green until P0-01/02 repairs have passed.
+
+| Change | Required evidence |
+|---|---|
+| Harness/docs | `make harness-check`; independent check for scope/authorization changes |
+| Java domain/module | `MAVEN_USER_HOME="$PWD/.cache/maven" ./mvnw -B -ntp -Dmaven.repo.local="$PWD/.cache/m2" -pl <module> -am test`; inspect expected JUnit XML and counts |
+| DB/events/concurrency | Targeted real MySQL/RabbitMQ tests; clean migration + upgrade + restart/duplicate/fault cases; H2 is supplemental only |
+| Shared contracts | Existing OpenAPI/proto/schema tools from CI plus positive/negative fixtures and consumer compatibility tests; no suppressed validation errors |
+| Frontend | `npm ci` then `npm run build:prod`; scoped Vitest only after P0-02 fixes discovery; browser checks only after P0-02 makes Playwright portable |
+| Authentication/tenant/payment | Negative/bypass/replay/isolation tests and independent review; static/dependency/secret scans per P0-02; no fabricated success |
+| Application integration | Actual disposable services and `./mvnw -B -ntp -f e2e-tests/pom.xml test`; root reactor currently omits E2E |
+| Wave | Full applicable regression across integrated modules, contract consumers and frontend; five-role E2E in W6. Record any unfulfilled gate, no completion by exception |
+
+No global zero-test rule on library aggregator modules; selected expected suites
+must actually execute. `python3 scripts/ce_harness.py junit <report-dir> --suite
+<expected-class-substring>` rejects empty/missing suites, failures and skipped-only
+results. It does not execute tests or establish report freshness; pair it with a
+fresh test run and record the candidate SHA. `migrations` checks duplicate version
+filenames per service only, not SQL validity or already-applied history.
+
+Known P0-01/02 prerequisites from inspection: absent JDK17/container runtime;
+hardcoded local JDK in Makefile (fixed by harness); wrapper distribution must be
+resolvable; no explicit Surefire/Failsafe setup, root excludes E2E; H2 test profiles
+disable Flyway; HTTP integration fixture uses MOCK web environment; frontend unit
+discovery is not configured; Playwright uses a hardcoded browser and mismatched
+preview port; schema CI suppresses failures. These are existing task work, not
+reasons to create a separate testing platform. No business task is closed here.
+
+## Native Codex strategy and permissions
+
+One coordinator chat/Goal owns ledger and integration. Reuse this chat/worktree
+for preparation; use a repository-focused chat for execution if preferred, loading
+only AGENTS, EXECUTION, CHECKPOINT and the selected task. Do not create 32 chats.
+Create short-lived independent review subagents only for high-risk changes; send
+task ID, constraints, diff/revisions, checks and findings, not full chat history.
+If independent review is unavailable, retain verified candidate evidence but do
+not close a high-risk task. Do not replace independence with repeated self-review.
+
+Recommended if available in the model picker: GPT-6.2 Sol, medium for coordinator,
+routine implementation/tests; high for transactions/security/shared interfaces.
+GPT-6.2 Astra high for difficult correctness issues, independent critical review,
+or cross-module integration after unsuccessful evidence-driven attempts. Low
+effort is suitable only for mechanical documentation work. Avoid max effort by
+default. Independent context matters more than always choosing a different model.
+
+Select Standard speed in the UI when offered; no project/global model settings
+are changed here. Current subagent tool exposes model/effort but no service-tier
+parameter, and its catalog lists priority tiers; Standard cannot be promised for
+those calls. If Standard is mandatory, use an independently configured review
+chat rather than silently launching an unwanted tier. No automatic model router.
+
+Native Goal tool is available in this chat, but deliberately not invoked during
+preparation. A Goal persists in its chat; it is not an always-on hosted scheduler.
+Do not promise execution while the host sleeps, disconnects or exhausts usage.
+Respect app/system continuation behavior and use native pause/resume after limits.
+Do not change host sleep, global approval policy or account settings automatically.
+
+Sources checked 2026-11-28: [Goal command](https://learn.chatgpt.com/docs/developer-commands#set-or-view-a-task-goal-with-goal)
+and [Goal lifecycle](https://developers.openai.com/cookbook/examples/codex/using_goals_in_codex#how-goals-are-designed-in-codex).
+The command accepts an objective of up to 4,000 characters; keep detailed rules here.
+
+## Launch and boundaries
+
+Open the attached persistent worktree. First run `make harness-check`,
+`make harness-doctor`, and read CHECKPOINT. Provision only the existing toolchain
+and disposable local/SIT resources; do not silently install a new licensed
+container product or use production. Missing tools block verification, not safe
+independent groundwork. Do not accumulate a wave of unverified implementations.
+
+The following command authorizes a local integration branch when the user sends
+it; writing it in this document does not itself start the Goal or grant approval:
+
+```text
+/goal 在当前 Commerce Engine 仓库持续执行 docs/development/tasks.json 中 P0-01 至 P0-32，遵循 AGENTS.md、docs/development/EXECUTION.md 和最新 CHECKPOINT.md。复用已确认的 D-01/D-02/D-03/D-07 和现有任务范围，不重新规划。先核对 Git 与检查点、运行 harness-check/doctor；从准备分支的已提交 HEAD 创建或恢复本地 codex/ce-integration，授权在该分支集成已验证任务。按依赖与 Wave 推进，完成开发、适用测试、高风险独立 review、修复、本地提交、集成及状态持久化后继续下一项，不等待常规确认。只实现 CE，未经确认的风险策略默认禁用。完成条件为 32 项验收全部满足、集成门禁通过且证据与提交可追溯。遇到阻塞记录原因与下一步并继续不受影响任务；全部可行工作均阻塞时报告所需输入，按原生 Goal 规则处理。遵守人工暂停及 Usage/预算限制，不把耗尽额度或未完成工作标记完成。不得改需求/核心架构、引入未批准重大依赖、上传代码数据、push、合并 main/master、访问真实客户数据或部署生产；这些事项须另行确认。不要建设调度、Usage 监控或 auto-resume 工具。
+```
+
+Safer first run: replace scope with W1/P0-01..04 and completion with the W1 gate;
+the full command remains available for continuous execution. No token budget is
+invented; set one through native controls only if the user wants a cap.
+
+Customer decisions do not block generic mechanisms: fallback permitted actions,
+stock buffer/TTL/quotas and exclusive quota source, conflict treatment/customer
+promise, price authority, IAM/merchant/deployment details. They block real policy
+enablement or corresponding live acceptance. Record questions with impact and
+recommended option. Production, main merge and remote upload are never inferred.

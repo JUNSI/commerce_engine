@@ -1,0 +1,91 @@
+# Current execution checkpoint
+
+Date: 2026-11-28 Asia/Shanghai. Mode: harness preparation, not business execution.
+Baseline: `a1f5e4bce77eb133b00e1ebcfa56b31bdffca4cd`, remote HEAD independently matched.
+Branch: `codex/ce-autonomy-harness`. No active development Goal created. No P0 task
+has been implemented, verified or integrated by this preparation. All 32 stay pending.
+Local integration branch is not yet authorized/created; the proposed Goal explicitly
+authorizes `codex/ce-integration` when sent by the user.
+
+## Resume location
+
+Persistent source repository: sibling `commerce_engine`; attached linked worktree:
+`commerce_engine-harness`. Both are under the Cartier project workspace, outside
+read-only sources. This worktree has its own branch; the source repository is at
+detached baseline. Do not rely on the old `/private/tmp` review checkout.
+Run `git status --short`, `git log -3 --oneline`, `git worktree list` and
+`make harness-check`; read this checkpoint and only the next selected task.
+
+## Prepared mechanisms
+
+- AGENTS.md: concise persistent scope, quality, recovery and authority rules.
+- EXECUTION.md: approved decisions, six waves, ownership, native Codex strategy,
+  risk gates, actual command entrypoints and copyable full-P0/W1 Goal instructions.
+- tasks.json: original 32 IDs, CE and requirement associations, file entrypoints,
+  acceptance and integration dependencies, single-owner status/evidence ledger.
+- ce_harness.py: read-only doctor, DAG/evidence validation, task display, duplicate
+  migration check, JUnit execution/report check. No scheduler or automatic writes.
+- Makefile: honor selected JDK, preserve old build default, add harness commands.
+- harness.yml: small Python-only CI check for these harness files; not a replacement
+  for existing Java/frontend/security/integration CI, and not remotely executed yet.
+
+One verified file-reference correction: the previous plan mentioned services/pom.xml,
+but the repo has no such aggregator; P0-03 now points to the root and existing
+order module POM as an entrypoint. This does not add a new architecture requirement.
+P0-13 completion moved to W5 to respect its payment prerequisites; IDs/scope unchanged.
+
+## Verification evidence and baseline findings
+
+| Check | Actual result | Implication |
+|---|---|---|
+| `git ls-remote origin HEAD` | pass, matches baseline (network-approved read) | No repository drift detected at preparation |
+| Initial `make harness-check` | 17 tests pass; 32-task graph/files/evidence lint pass; diff check pass | Harness structural checks exercised; final count recorded below after review |
+| `make harness-doctor` | exit 2: JDK17 and Docker missing; Node/npm present | Full Java/DB/MQ validation is blocked on tools |
+| `ce_harness.py migrations` | exit 1: 9 duplicate-version groups across 8 services | Existing P0-01 defect; not waived or silently renumbered |
+| Maven wrapper attempt | home cache write denied; repo-local cache retry could not fetch in sandbox | Use repo-local caches and approved network; no Java build executed |
+| Maven distribution HEAD | HTTP 200 with approved network | Pin 3.10.1 exists; failed sandbox fetch is not evidence of invalid version |
+| Frontend dependency install | `npm ci --ignore-scripts --no-audit --no-fund --cache ../.cache/npm` passes, 394 locked packages | Local ignored dependencies only; package/lock unchanged |
+| `npm run build:prod` | exit 2, 22 TS errors in developer portal | Missing `@/data/apiData` and cascading implicit-any errors; belongs to P0-02 build baseline repair |
+| Java unit/integration/E2E/browser/security suites | not run | No claims of product correctness or runtime readiness |
+
+The offline npm attempt failed with ENOTCACHED; the network-approved install then
+succeeded. Do not repeat the offline approach without a changed cache. No npm
+audit upload, project push, customer-system call or production access occurred.
+
+Additional static traps, not new tasks: e2e-tests excluded from root reactor;
+no explicit Surefire/Failsafe setup; HTTP TestRestTemplate tests inherit MOCK web
+environment; H2 profiles disable Flyway; existing event CI swallows errors; no
+focused Vitest unit suite; Playwright hardcodes local Chrome and a mismatched port.
+These remain in P0-01/02/32, with the existing plan's acceptance unchanged.
+
+## Blockers and decisions
+
+| ID | Owner and impact | Next action |
+|---|---|---|
+| ENV-01 | Execution environment owner; JDK17 absent blocks Java build/tests | Provision approved existing-stack JDK17 on the chosen host, set JAVA_HOME, rerun doctor |
+| ENV-02 | User/environment owner; no container runtime blocks MySQL/RabbitMQ migration/concurrency tests | Choose an approved local container runtime or existing development/CI host. Do not silently install a licensed product or provision cloud resources |
+| ENV-03 | Execution environment owner; sandbox dependency network unavailable | Use the existing approval mechanism for narrowly scoped dependency downloads; pre-cache approved artifacts/images before unattended run |
+| BASE-01 | P0-01 implementer; duplicate migrations | Obtain relevant migration history if any existing database will be upgraded; prove clean+representative upgrade paths, no blind repair |
+| BASE-02 | P0-02 implementer; frontend build already fails | Restore or generate apiData from existing contracts after tracing expected ownership; do not create fake catalog data or disable type checks |
+| POLICY-01 | Business/customer; risky fallback enablement | Confirm permitted actions, TTL/buffer/quota source, payment progression and recovery promises. Does not block generic mechanisms with risky policies disabled |
+| CUSTOMER-01 | Customer integration owner; real IAM/merchant/price/deployment acceptance | Confirm details before live enablement; labeled fixtures allowed for mechanism tests |
+
+No new product/architecture decision is required to start safe W1 groundwork.
+Full unattended verified development is NOT ready until ENV-01/02 and dependency
+access are available. Scope/product/customer decisions remain isolated to their
+dependent enablement. Do not equate these environmental blockers with completed P0.
+
+## Next action
+
+Finish harness independent review and record final evidence, then stop preparation.
+On user launch: reconcile Git; select/provision approved execution environment;
+run doctor; create/resume the explicitly authorized local integration branch from
+the committed harness HEAD. Start P0-01 (migration inventory/history) and P0-04
+(entity/association implementation) according to dependencies. P0-02 CI groundwork
+can proceed in parallel without claiming completion before P0-01. Avoid accumulating
+unverified business code while the runtime prerequisites remain unavailable.
+
+## Final preparation review
+
+Pending independent review. Use a separate read-only agent against the candidate
+commit; append its result and the final test count after resolving findings.
