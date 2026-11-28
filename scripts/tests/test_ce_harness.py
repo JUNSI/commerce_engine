@@ -103,8 +103,11 @@ class ArtifactTests(unittest.TestCase):
 
     def test_make_honors_explicit_java_home(self):
         env = dict(os.environ, JAVA_HOME='/test/selected-jdk')
-        result = subprocess.run(['make', '-s', '--eval=print-jdk:;@echo $(JAVA_HOME)', 'print-jdk'],
-                                cwd=harness.ROOT, env=env, capture_output=True, text=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            makefile = Path(tmp) / 'Makefile'
+            makefile.write_text(f'include {harness.ROOT / "Makefile"}\nprint-jdk:\n\t@echo $(JAVA_HOME)\n')
+            result = subprocess.run(['make', '-s', '-f', str(makefile), 'print-jdk'],
+                                    cwd=harness.ROOT, env=env, capture_output=True, text=True)
         self.assertEqual(0, result.returncode)
         self.assertEqual('/test/selected-jdk', result.stdout.strip())
 
