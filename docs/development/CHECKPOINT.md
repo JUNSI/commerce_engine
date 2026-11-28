@@ -33,6 +33,8 @@ One verified file-reference correction: the previous plan mentioned services/pom
 but the repo has no such aggregator; P0-03 now points to the root and existing
 order module POM as an entrypoint. This does not add a new architecture requirement.
 P0-13 completion moved to W5 to respect its payment prerequisites; IDs/scope unchanged.
+P0-04's original completion dependency on P0-01 is preserved; model groundwork can
+start early but cannot be closed before migrations are verified.
 
 ## Verification evidence and baseline findings
 
@@ -77,7 +79,8 @@ dependent enablement. Do not equate these environmental blockers with completed 
 
 ## Next action
 
-Finish harness independent review and record final evidence, then stop preparation.
+Preparation is complete with the environment and baseline limitations above.
+Do not start business implementation until the user sends the execution Goal.
 On user launch: reconcile Git; select/provision approved execution environment;
 run doctor; create/resume the explicitly authorized local integration branch from
 the committed harness HEAD. Start P0-01 (migration inventory/history) and P0-04
@@ -87,5 +90,27 @@ unverified business code while the runtime prerequisites remain unavailable.
 
 ## Final preparation review
 
-Pending independent review. Use a separate read-only agent against the candidate
-commit; append its result and the final test count after resolving findings.
+Implementation checkpoints (all local, not pushed):
+
+- `2af06ec`: initial harness checkpoint. The expanded test suite exposed that the
+  installed macOS make lacks `--eval`; this intermediate checkpoint was not the
+  final validated candidate. No business task was marked complete.
+- `82c055d9ca51b54e4d543fd73051d98b10d45118`: portable test invocation; 20 checks
+  passed. Independent agent `/root/harness_review` found one P1: an old integration
+  SHA could pass validation without containing the newer verified implementation.
+- `bb3abd32fdc5fac4d6649cb81edb32f4d73fedb6`: requires implementation -> verified ->
+  integration Git ancestry, adds three regression cases and preserves reviewed
+  commits through normal merges; restores P0-04's P0-01 dependency.
+
+Independent delta review by `/root/harness_review` at `bb3abd32...` confirmed the
+P1 closed with no new actionable blocker. It ran `make harness-check`: **23 tests
+passed**, 32-task ledger validation passed, Git diff check passed. The coordinator
+also obtained the same result on the corrected candidate. Subsequent checkpoint
+documentation does not change the reviewed implementation.
+
+The first review attempt was interrupted by account credits; the user's “继续”
+resumed the existing review agent and persisted candidate, without restarting
+implementation or rebuilding unchanged context. This exercised the recovery path.
+Java/DB/MQ/product E2E remain unrun for the recorded reasons; harness success is
+not product acceptance. The Git working tree should be clean after this final
+documentation checkpoint; verify it on resume.
