@@ -281,3 +281,49 @@ application composition SQL nor its narrowed YAML. All134 recorded original SQL
 hashes still match. Full production assembly/readiness, remaining source-family
 adoption mappings, actual application startup and full Store/Order module verify
 coverage remain open; the earlier module coverage failures are not relabeled.
+
+## Next implemented domain target: catalog Product
+
+Merged coordinator revision `f58cf5254e93638c0c73e1e01bf461678aa5fc04` normally.
+This increment targets the existing JPA `catalog.domain.entity.Product` and inherited
+AuditEntity only: `products` columns id/sku/name/category/brand/price/description/
+tags/status/spu_id/attributes/created_at/updated_at/version, required SKU/name,
+unique SKU, declared category/brand/status indexes and repository SPU lookup.
+Mongo/Elasticsearch document models are not relational tables and remain unchanged.
+No product data, price, stock or business status is seeded by runtime migrations.
+
+Promote the verified application platform/Store/Order SQL prefix to main runtime
+resources without changing those script bytes, then add a new V4 Product DDL.
+Coverage becomes three of twenty Commerce domain modules; the authoritative
+production entrypoint must continue rejecting missing17 before any connection.
+The small test-only ownership map is extended to these three domains solely for
+real MySQL composition and actual Product Hibernate validation. No unknown legacy
+catalog or cross-database history adoption is added. All original134 SQL hashes
+and24 legacy source-family scope remain preserved. Results follow after checks.
+
+### Catalog Product results
+
+Real actual-entity proof: `CatalogApplicationSchemaTest`2 executed,0 failures/
+errors/skips; scoped normal Maven test exit0 at2026-11-29 20:17:09. Log:
+`/private/tmp/ce-p0-01-catalog-schema.log`. The actual `Product` Hibernate mapping
+validated against Commerce application SQL; persistence round-trip preserved
+1234.56 exactly and unknown NULL price, rejected duplicate SKU, and repeated
+migration preserved stored rows. Runtime migrations seeded no products or prices.
+This is a scoped schema/model check, not full Catalog coverage or business-service/
+Mongo/Elasticsearch/production startup verification.
+
+Fresh common-persistence clean verify exit0 at2026-11-29 20:19:24:53 executed,
+0 failures/errors/skips, unchanged30% gate passed312/355 lines=87.9%. Log:
+`/private/tmp/ce-p0-01-catalog-increment-clean-verify.log`. Composition suite now8
+includes existing prefix3 Store/Order data and exact DECIMAL amounts/associations/
+original history rows preserved when V4 adds the empty Product table. Exact-suite
+harness checks confirm composition8 and Catalog ORM2.
+
+Artifact now intentionally contains4 actual Commerce SQL resources; narrowed test
+YAML is absent and the packaged sole source equals the approved contract bytes.
+All134 original SQL hashes match; promoted V1..V3 exactly match the reviewed
+8fed6c8 test-resource bytes. Earlier foundation-only artifact exclusion statements
+are historical: this increment introduces actual runtime empty-catalog SQL, while
+all four full-map production entrypoints remain blocked (Commerce missing17).
+Historic test-origin SQL headers are retained as provenance, not a readiness grant.
+Other source families and target application schema completion remain open.

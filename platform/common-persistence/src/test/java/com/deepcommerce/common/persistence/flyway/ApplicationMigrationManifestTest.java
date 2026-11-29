@@ -61,7 +61,7 @@ class ApplicationMigrationManifestTest {
             assertFalse(manifest.missingMigrationModules(application).isEmpty());
         }
         assertEquals(0, connectionAttempts.get());
-        assertEquals(18, manifest.missingMigrationModules("commerce").size());
+        assertEquals(17, manifest.missingMigrationModules("commerce").size());
     }
 
     @Test

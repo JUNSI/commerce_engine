@@ -147,15 +147,28 @@ one Commerce owner.
 
 `ApplicationMigrationComposer` checks complete required-module/resource readiness
 before acquiring a connection. The authoritative production map is incomplete:
-Commerce has20 required domains, of which only Store/Order fixture contributions
-exist. Every current production application entrypoint refuses before DDL. There
+Commerce has20 required domains; the current partial empty-catalog chain
+registers Store, Order and catalog Product contributions and still lacks17. Every current production application entrypoint refuses before DDL. There
 is no runtime property to inject a reduced map or enable partial readiness; existing
 service defaults remain unchanged.
 
-Only test sources contain the narrowed composition YAML and platform/Store/Order
-application SQL. Package-private test injection exercises the composer under that
-explicit fixture; the runtime JAR excludes those assets. Its `ce_schema_owner` uses
+Only test sources contain the narrowed composition YAML. The platform/Store/Order
+SQL prefix has now been promoted byte-identically to main Commerce resources,
+followed by V4 catalog Product DDL. Historic test-origin comments on V1..V3 are
+retained to preserve their bytes, not as a production-readiness claim. Package-private
+test injection exercises the partial chain; the runtime JAR excludes the narrowed
+YAML while readiness prevents the incomplete production map from executing. Its `ce_schema_owner` uses
 the application owner plus `composition-test` scope. Normal runtime scope is
 `application`, so an isolated composition is not silently promoted. Existing legacy
 or nonempty sources require an explicit cross-database adoption mapping, not copied
 history rows or guessed business-key/backfill rules.
+
+## Catalog Product increment
+
+Commerce V4 creates only the actual relational `Product` entity's `products` table
+plus inherited audit/version columns. It includes the declared SKU/name constraints,
+unique SKU, category/brand/status indexes and repository SPU lookup index. It does
+not create the unused legacy `catalogs` placeholder, infer product rows or prices,
+or change Mongo/Elasticsearch document stores. Price remains nullable with no
+synthetic default; actual entity tests preserve an explicit DECIMAL price and an
+unknown NULL price. No legacy catalog adoption mapping is introduced.
