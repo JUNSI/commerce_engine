@@ -63,6 +63,26 @@ jobs:
             dependencies:
               - 'contracts/dependencies.yaml'
 
+  secret-scan:
+    name: Local Secret Scan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install checksum-pinned MIT Gitleaks CLI locally
+        run: python3 scripts/gitleaks_tool.py
+      - name: Verify real scanner controls and scrubbed failures
+        run: python3 -m unittest discover -s scripts/security_checks -p 'test_*.py' -v
+      - name: Scan full history, index and source candidates
+        run: python3 scripts/scan_secrets.py
+
   frontend:
     name: Frontend Build and Contract Catalog
     runs-on: ubuntu-latest
