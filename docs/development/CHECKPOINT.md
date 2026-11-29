@@ -113,3 +113,43 @@ Remaining tasks pending; no P0 task closed or dependencies bypassed.
 Customer pending policy/IAM/merchant/deployment decisions block live enablement,
 not generic mechanisms. Risky fallback remains disabled. UNKNOWN is never success;
 OMS/SAP remain external, CE projections/transport only. Demo direction deferred.
+
+## Latest domain and browser integrations
+
+Catalog ec98033 merged5c01932; root clean verify53 passed30%gate
+(.cache/catalog-merged-verify.log). Payment adc3fa1 adds3 app SQL scripts and
+actual Payment/Refund/Rule/Reconciliation/PSP MessageAudit mapping tests; review
+harness_review passed finalV2blob81c5d5e4f746a5543d1d59a253cc20b34f72b748.
+Root postmerge Payment5 passed0skip (.cache/payment-application-schema-merged-test.log).
+First postmerge run failed Ryuk RootlessKit ephemeral port32886 bind conflict
+BEFORE tests, preserved .cache/payment-application-schema-port-conflict.log.
+Read-only Docker/ss showed cleanup/port free; one retry passed. No skip/Ryuk
+disabling/daemon restart. This is scoped test, not whole-module verify/coverage.
+Payment readiness remains unregistered, despite SQL resources. PSP audit uses
+shared-library code inside Payment, not an independent DB owner; governance
+FieldMapping CRUD is not Payment business truth.
+
+Cart author migration_inventory, independently reviewed by root against ec98033
+(no source fixes), candidate4c415a7 merged9521d21. Actual Cart2/Catalog2 plus
+root fresh common-persistence cleanverify53 pass0skip/originalcoveragegate
+(.cache/cart-merged-verify.log; .cache/commerce-schema-merged-test.log).
+Commerce runtime still lacks16 domains; no P0-01 closure or production enablement.
+
+Browser author frontend_baseline, independent root source review and actual run:
+candidatedc28f63 merged298af013bef56344eca7eeda488d1d402ee8d4d3. Portable managed
+Chromium default, optional standard Chrome channel, generated role-specific demo
+states, explicit503 API fixture, ignored traces/reports. Original assertions kept.
+150 tests discovered, build:prod passed; source Vitest suites absent (no false pass).
+Root postmerge localChrome158 smoke14 passed (setup11+UI3), log
+.cache/browser-ui-merged-smoke.log. Managed Chromium download slow/incomplete;
+not verified locally or hostedCI. This is UI-only/demo login, NOT real IAM, MFA,
+backend masking, approvals or authorization acceptance. Limited original-suite
+run in child stopped at2 failures with original assertions: Approval Tickets /
+Order Center heading missing;12passed,1interrupted,135notrun,exit1. Log child
+admin-console/.cache/playwright-existing-suite-local-chrome.log. Full-suite UI
+gate remains open. Do not remove assertions/claim skipped tests passed.
+
+Agents migration_inventory/frontend_baseline stopped on workspace credits; dirty
+Cart/browser candidates were verified/reviewed and committed as above, worktrees
+clean afterward. Root can continue authorized work; do not treat stopped agents
+as active. Exact native handles/logs must be inspected before restarting a tool.
