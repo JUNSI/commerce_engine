@@ -195,3 +195,36 @@ localhost DB/PSP access; never substitute H2 for real migration fixtures). Both
 are instructed to merge current integration and use only approved test resources.
 Root coordinates/reviews and is sole ledger writer; no additional writer scope
 is launched while both implementation workstreams are active.
+
+## Next active verification findings
+
+P0-02 service context isolation candidatec19a1b587af3896f319ba9432defb8a28d4b9a86
+in ce-p0-02 is reviewed by root: fifteen existing ApplicationTests gain only
+ActiveProfiles(test),30additions/noassertions removed; all use existing H2 test
+profiles. Real MySQL/Flyway integration fixtures unchanged. Selected escalated
+run executed5/0skip: Campaign/Store pureunits2PASS, three context smokesFAIL on
+preexisting duplicate DLX beans; log child.cache/context-smoke-escalated.log.
+Profile candidate is local only pending overall context-fix checks, not a passed
+context/P0 task. Adapter/BFF context classes lacking isolated profiles have not
+been run blindly, especially PSP defaults pointing at external production APIs.
+
+Shared topology defect confirmed from owning source: RabbitDlxTopology defines
+domain.events.dlx as DirectExchange with a literal '#' binding, RetryDlxTopology
+defines the SAME physical exchange as TopicExchange; dlxExchange/dlqQueue/
+dlqBinding bean names also conflict. frontend_baseline is authorized a bounded
+P0-02 fix to one Topic DLX provider, existing queues/TTLs/routing keys preserved,
+real Rabbit positive routing + incompatible-existing-type failure evidence.
+No bean override, swallowed declaration error, auto delete/recreate or P0-09
+Outbox redesign. Existing deployed topology remains an explicit enablement check.
+
+Migration registration must avoid a false P0-01/P0-03 prerequisite cycle. Schema
+readiness is distinct from application wiring/business/live readiness. Approved
+Payment target entities: payment.domain.entity, platform idempotency/outbox/
+consumer/dlq, adapterframework.audit.domain.entity only. Generic FieldMapping/
+Reconciliation governance CRUD is not imported as Payment authority. Physical
+legacy PaymentRule compatibility is not config-definition approval authority;
+D07 definitions stay Management, controlled runtime snapshots later P0-14..17.
+P0-03 explicit assembly must not activate unverified WeChat callback (currently
+TODO signature verification); P0-22 must make it safe before explicit exposure.
+P0-01 can certify a complete Payment physical chain independently, never imply
+merchant/signature/PSP-live readiness. Unknown customer databases still rejected.
