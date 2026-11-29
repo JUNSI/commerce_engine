@@ -1,6 +1,6 @@
 # Current execution checkpoint
 
-Updated 2026-11-29 11:22 Asia/Shanghai. Native Goal ACTIVE: local environment
+Updated 2026-11-29 11:42 Asia/Shanghai. Native Goal ACTIVE: local environment
 validation followed by all agreed P0-01..32, only CE. Full acceptance remains open.
 Read AGENTS.md and EXECUTION.md, then the selected tasks.json entry; do not restart
 requirements/architecture review or create another Goal.
@@ -17,7 +17,7 @@ requirements/architecture review or create another Goal.
   wine_inventory deploy key. User explicitly said continue locally and will
   request access tomorrow. Do not retry pushes until access changes. No main/master
   merge, production deployment or real customer data access authorized.
-- Last root implementation commit afd6cc0 adds frontend CI wiring. Follow git log
+- Root merge b05aa01b8a4a38e877f2b26c371bcb1aa085d899 integrates strict event gate. Follow git log
   for later documentation commits. Check git status before edits; preserve WIP.
 
 ## Completed verification and partial development
@@ -33,7 +33,9 @@ requirements/architecture review or create another Goal.
 | test:api-data + check:api-data | 8pass, current generated data; independently verified | No backend/security proof |
 | Ubuntu minimal archive | 402,980,864 bytes, official SHA256750d9f0c077e64734b664d357859d1de97c29d07fa126ac602ce9a939c94eac7 passes | VM boot proven, Docker provisioning ongoing |
 | P0-01 isolated compile | SUCCESS, log/private/tmp/ce-p0-01-compile-central.log | All24 schemas and real MySQL acceptance still incomplete |
-| P0-01 configuration unit run | 6executed,2errors; mock DataSource lacked JDBC metadata before strategy entry | Agent fixing fixture; never treat as green |
+| P0-01 configuration unit run | 7executed0fail/error/skip after fixture fixes | Full Maven command still fails unchanged30% coverage gate pending DB cases |
+| Docker runtime | 29.10.1 rootless; socket and API verified; Ryuk and RabbitMQ started | MySQL/network/JDBC test assertions still pending |
+| Event gate merge b05aa01 | 12pass0skip after merge,64 strict schemas compiled | Partial P0-02 only |
 
 Java baseline command (root worktree): bash -c 'source scripts/local-env.sh &&
 ./mvnw -B -ntp -Dmaven.repo.local="$PWD/.cache/m2" -pl platform/common-security -am test'.
@@ -66,16 +68,31 @@ DB migration guard or complete security scanning yet. No claim P0-02 is complete
   no host directory mounts. Official minimal image was ranged-downloaded after
   slow single-stream transfers, verified, then selected as local file. Do not
   redownload or reassemble. Local image .cache/downloads/ubuntu-minimal.img.
-- Current limactl startup session24473 is LIVE: VM state running, SSH/guest-agent
-  ready. It is provisioning rsync/apt and then rootless Docker from official
-  template. Inspect this handle/log before restart. VM guest log:
-  bash -c 'source scripts/local-env.sh && limactl shell ce-test sudo tail -35
-  /var/log/cloud-init-output.log'. The earlier23197/53071 preboot handles were
-  intentionally superseded and must not be resumed.
-- Expected host socket unix://$HOME/.ce-lima/ce-test/sock/docker.sock and guest
-  /run/user/501/docker.sock; verify the actual live daemon before setting
-  CE_GUEST_DOCKER_SOCKET. Docker info, hello-world, MySQL8/RabbitMQ3.12 and Java
-  Testcontainers connectivity have NOT passed yet. No container-readiness claim.
+- Lima startup24473 TERMINAL SUCCESS at11:31:33, VM ready. Do not restart provisioning.
+  Docker29.10.1/rootless, host socket unix://$HOME/.ce-lima/ce-test/sock/docker.sock,
+  live guest socket /run/user/501/docker.sock. Source local-env in bash and set
+  TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/run/user/501/docker.sock for Ryuk.
+- Testcontainers1.19.3 default API1.32 was actually rejected by engine minimum1.40;
+  adding Maven -Dapi.version=1.44 connected successfully and started Ryuk normally.
+  No daemon downgrade, dependency upgrade or disabled checks. Verified shipped
+  docker-java API_VERSION key with javap and official docker-java configuration docs.
+- Root infrastructure gate LIVE session80854; log .cache/infrastructure-runtime.log.
+  Command: source scripts/local-env.sh in bash, export guest socket override, then
+  ./mvnw -o -B -ntp -Dapi.version=1.44 -Dmaven.repo.local="$PWD/.cache/m2"
+  -pl platform/common-test -am -Dtest=LocalInfrastructureIT
+  -Dsurefire.failIfNoSpecifiedTests=false test.
+  The no-match flag is only for reactor dependencies; require both selected tests
+  executed0skip and inspect coverage/result, not just process exit. First attempt
+  98024 failed API initialization and is terminal; not evidence of test success.
+- RabbitMQ3.12-alpine downloaded and started at11:38:16, Ryuk monitors cleanup.
+  MySQL8 cold pull ongoing; independent manual warm-cache handle96705 LIVE, same
+  daemon/cache, no business data or persistent volumes. Observe both handles;
+  do not start repeated tests while images are cold. No JDBC/AMQP assertion pass yet.
+- Root uncommitted WIP: common-test/pom.xml test-only existing-version MySQL/Rabbit
+  client deps, LocalInfrastructureIT.java (2meaningful real cases). Compile PASSED
+  incl offline recompile after reviewer found same-channel ack assertion insufficient;
+  now ack test closes original channel and checks via fresh channel. Independent
+  review found no other issue, runtime remains pending. Preserve these dirty files.
 
 ## P0-01 isolated development
 
@@ -88,12 +105,18 @@ legacy inventory and preserved SQL, initial Store canonical fixture. Existing
 service defaults unchanged; full24-owner execution path remains required. Unknown
 history/schema/checksum must fail before DDL; deliberate baseline0 in NEW history
 only after exact legacy preflight, never auto-baseline or repair old history.
-Current tests:6configuration unit,19realMySQL cases,2Store actual-entity validation.
-All MySQL/Store cases unrun until Docker ready. See P0-01-migration-inventory.md.
+Current tests after Order support and review fixes:7configuration unit plus
+Store20/Order10realMySQL cases and4actual-entity ORM cases. Agent owns run51255,
+using supportedAPI/guest socket. ColdMySQL pull watchdog interrupted/retried;
+no DB acceptance proof yet. Await warmed images before any failed-run retry. See P0-01-migration-inventory.md.
 
 Interrupted agent's config-test session31812 no longer exists; report XML and
 /private/tmp/ce-p0-01-config-unit.log prove failure, so retry only after fixture fix.
 Agent was resumed by user after credit interruption; do not duplicate its writes.
+Store+Order partial candidate e21fe19 in isolated branch is unintegrated. Review
+found empty canonical-history adoption-marker bypass and missing index SUB_PART/
+index type fingerprint checks; agent has corrected WIP and added regressions,
+new candidate review/tests still required. Legacy SQL hashes remain unchanged.
 A disposable ignored Maven settings mirror routes inherited public repositories
 only to Maven Central, avoiding slow alternate repo TLS; no source configuration
 changed. Shared repository root .cache/m2; no credentials in settings.
@@ -105,7 +128,7 @@ migration. No deployed-instance history export available. Do not infer mapping.
 
 ## Next actions
 
-1. Observe startup24473; finish Docker install, verify info/containers/network/JDBC.
+1. Observe runtime80854 and warm-image96705; verify real MySQL/AMQP assertions.
    Confirm Testcontainers1.19.3 compatibility with installed daemon, resolve actual
    failures without disabling Ryuk/test checks or hiding errors.
 2. Verify corrected6unit tests and actual MySQL/Store tests in isolated worktree;
@@ -118,3 +141,11 @@ migration. No deployed-instance history export available. Do not infer mapping.
 
 On interruption reconcile Git/log/status and these live handles, continue the
 nearest valid checkpoint. Local development only until GitHub permission changes.
+
+
+Event gate candidate e817172b367f71503f9974c5635cb533dec72f92 was independently
+reviewed12pass0skip, then merged preserving ancestry at b05aa01. Postmerge same
+12checks passed (.cache/event-gate-integration.log). Schemas/business data unchanged;
+only strict annotations+fixtures+CI replacement of swallowed validation failures.
+Ignored root .cache/event-schema-tools symlinks to ce-p0-02's existing verified
+local tool install, avoiding duplicate download. No GitHub push performed.
