@@ -12,7 +12,11 @@
     "test": "vitest",
     "generate:api-data": "node scripts/generate-api-data.mjs",
     "check:api-data": "node scripts/generate-api-data.mjs --check",
-    "test:api-data": "node --test scripts/generate-api-data.test.mjs"
+    "test:api-data": "node --test scripts/generate-api-data.test.mjs",
+    "test:ui:install": "PLAYWRIGHT_BROWSERS_PATH=.cache/ms-playwright playwright install --only-shell chromium",
+    "test:ui:list": "PLAYWRIGHT_BROWSERS_PATH=.cache/ms-playwright playwright test --list",
+    "test:ui": "PLAYWRIGHT_BROWSERS_PATH=.cache/ms-playwright playwright test",
+    "test:ui:smoke": "PLAYWRIGHT_BROWSERS_PATH=.cache/ms-playwright playwright test ui-smoke.spec.ts"
   },
   "dependencies": {
     "@ant-design/icons": "^5.2.0",

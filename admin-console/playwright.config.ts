@@ -1,33 +1,38 @@
 import { defineConfig, devices } from '@playwright/test'
 
+const baseURL = 'http://127.0.0.1:5173'
+
 export default defineConfig({
   timeout: 60000,
   testDir: './e2e',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
-  workers: process.env.CI ? 1 : undefined,
-  reporter: [['html', { outputFolder: 'e2e-report' }], ['list']],
+  workers: process.env.CI ? 1 : 2,
+  outputDir: '.cache/playwright-results',
+  reporter: [['html', { outputFolder: '.cache/playwright-report', open: 'never' }], ['list']],
+  metadata: { coverage: 'UI only: built-in demo login and explicitly unavailable backend fixture' },
   use: {
-    baseURL: 'http://localhost:4173',
-    trace: 'on-first-retry',
+    baseURL,
+    locale: 'en-US',
+    // Optional standard Playwright channel for local hosts; CI defaults to the pinned managed Chromium.
+    channel: process.env.PLAYWRIGHT_CHANNEL,
+    trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
-    launchOptions: {
-      executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    },
   },
   projects: [
     { name: 'setup', testMatch: /.*\.setup\.ts/ },
     {
-      name: 'chromium',
-      use: { ...devices['Desktop Chrome'], storageState: 'e2e/.auth/ops.json' },
+      name: 'chromium-ui',
+      testMatch: /.*\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'] },
       dependencies: ['setup'],
     },
   ],
-  // webServer is started manually for local testing
-  // webServer: {
-  //   command: 'npm run preview',
-  //   url: 'http://localhost:4173',
-  //   reuseExistingServer: !process.env.CI,
-  // },
+  webServer: {
+    command: 'npm run dev -- --host 127.0.0.1 --port 5173',
+    url: baseURL,
+    reuseExistingServer: false,
+    env: { VITE_API_BASE: baseURL },
+  },
 })
