@@ -122,7 +122,7 @@ public final class ApplicationMigrationManifest {
 
     public Set<String> missingMigrationModules(String application) {
         // Registered empty-catalog domain contributions; readiness still requires the full approved application map.
-        Set<String> available = "commerce".equals(application) ? Set.of("store-service", "order-service", "catalog-service") : Set.of();
+        Set<String> available = "commerce".equals(application) ? Set.of("store-service", "order-service", "catalog-service", "cart-service") : Set.of();
         var missing = new HashSet<>(application(application).requiredMigrationModules());
         missing.removeAll(available);
         return Set.copyOf(missing);
@@ -153,7 +153,7 @@ public final class ApplicationMigrationManifest {
     List<String> scripts(String application) {
         application(application);
         return "commerce".equals(application)
-                ? List.of("V1__application_platform.sql", "V2__store_domain.sql", "V3__order_domain.sql", "V4__catalog_product.sql") : List.of();
+                ? List.of("V1__application_platform.sql", "V2__store_domain.sql", "V3__order_domain.sql", "V4__catalog_product.sql", "V5__cart_domain.sql") : List.of();
     }
 
     Set<String> tablesAtVersion(String application, int version) {
@@ -162,6 +162,7 @@ public final class ApplicationMigrationManifest {
         if ("commerce".equals(application) && version >= 2) tables.addAll(CanonicalMigrationManifest.definition("store-service").domainTables());
         if ("commerce".equals(application) && version >= 3) tables.addAll(CanonicalMigrationManifest.definition("order-service").domainTables());
         if ("commerce".equals(application) && version >= 4) tables.add("products");
+        if ("commerce".equals(application) && version >= 5) tables.addAll(Set.of("carts", "cart_items"));
         return Set.copyOf(tables);
     }
 
