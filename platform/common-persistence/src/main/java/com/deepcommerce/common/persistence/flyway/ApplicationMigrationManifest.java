@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.List;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
@@ -32,13 +33,19 @@ public final class ApplicationMigrationManifest {
     private final Map<String, String> moduleOwners;
     private final Map<String, String> roleOwners;
     private final Set<String> sharedModules;
+    private final boolean productionSource;
 
     public ApplicationMigrationManifest() {
-        this(new ClassPathResource(SOURCE));
+        this(new ClassPathResource(SOURCE), true);
     }
 
     // Package-private for deliberately bounded composition fixtures; never a runtime property override.
     ApplicationMigrationManifest(Resource source) {
+        this(source, false);
+    }
+
+    private ApplicationMigrationManifest(Resource source, boolean productionSource) {
+        this.productionSource = productionSource;
         var factory = new YamlPropertiesFactoryBean();
         factory.setResources(source);
         Properties properties = factory.getObject();
@@ -121,16 +128,40 @@ public final class ApplicationMigrationManifest {
         return Set.copyOf(missing);
     }
 
-    /** No current application chain is complete. Reject before constructing a connection/configuration. */
+    /** A full-map application cannot run until every required module and resource is registered. */
     public void requireRuntimeReady(String application) {
         Set<String> missing = missingMigrationModules(application);
-        throw new IllegalStateException("Application migration is not ready: " + application + "; missing modules="
-                + new java.util.TreeSet<>(missing) + "; application-level assembly is not yet verified");
+        if (!missing.isEmpty() || scripts(application).isEmpty()) {
+            throw new IllegalStateException("Application migration is not ready: " + application + "; missing modules="
+                    + new java.util.TreeSet<>(missing) + "; application-level assembly is incomplete");
+        }
+        for (String script : scripts(application)) {
+            if (!new ClassPathResource(resourceDirectory(application) + "/" + script).exists()) {
+                throw new IllegalStateException("Application migration is not ready: missing application resource " + script);
+            }
+        }
     }
 
     public <T> T withReadyApplication(String application, Supplier<T> connectionOrConfiguration) {
         requireRuntimeReady(application);
         return connectionOrConfiguration.get();
+    }
+
+    String resourceDirectory(String application) { return "db/ce-application/" + application(application).id(); }
+    String schemaScope() { return productionSource ? "application" : "composition-test"; }
+
+    List<String> scripts(String application) {
+        application(application);
+        return "commerce".equals(application)
+                ? List.of("V1__application_platform.sql", "V2__store_domain.sql", "V3__order_domain.sql") : List.of();
+    }
+
+    Set<String> tablesAtVersion(String application, int version) {
+        var tables = new HashSet<>(Set.of("ce_schema_history", "ce_schema_owner", "outbox_events", "consumed_events",
+                "dead_letter_events", "idempotency_records"));
+        if ("commerce".equals(application) && version >= 2) tables.addAll(CanonicalMigrationManifest.definition("store-service").domainTables());
+        if ("commerce".equals(application) && version >= 3) tables.addAll(CanonicalMigrationManifest.definition("order-service").domainTables());
+        return Set.copyOf(tables);
     }
 
     private static void unique(Map<String, String> map, String key, String owner) {

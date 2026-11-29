@@ -241,3 +241,43 @@ This scoped command does not run the verify-phase full coverage gate; the preced
 fresh37-test clean verify is recorded separately. Next bounded step is an explicitly
 test-only Store/Order composition demonstrating one Commerce owner/platform chain;
 it cannot enable a partial production Commerce map.
+
+## Application composition foundation verified on isolated fixtures
+
+`ApplicationMigrationComposer` now runs only after the source-derived readiness
+check, before even Flyway/DataSource type-detection access. Current public production
+entrypoints for all4 owners remain blocked by the full approved map; Commerce still
+lacks18 required module chains and other application chains are missing. There is
+no config property to substitute a smaller map or turn partial coverage into ready.
+The default constructor always reads the packaged approved source. Package-private
+manifest/composer injection exists solely for the explicit test fixture.
+
+Composition SQL and a narrowed Store/Order ownership YAML live **only under
+src/test/resources**, not in runtime resources. The test-only chain has one
+application-owned platform V1, Store V2, and Order V3. `ce_schema_owner` identifies
+`commerce` plus `composition-test` scope, not either legacy domain service as a DB
+owner. Composer preflight checks owner/scope, exact successful application-history
+prefix and expected tables, refuses empty/failed/unknown/checksum-conflicting
+history, and rejects legacy/nonempty catalogs needing an explicit adoption mapping.
+No customer histories or business records are automatically consolidated.
+
+Real MySQL composition proof covers: shared API/Worker owner and repeat migration;
+platform rows surviving Store/Order additions without repeated platform migration;
+legacy catalog refusal without changes; full production-map rejection before a
+connection (all4 owners), even with an existing composed fixture; unknown checksum/
+owner scope rejection; empty and failed application-history rejection.
+
+Fresh full command with the existing local tool/cache/socket/API1.44 options:
+`-pl platform/common-persistence -am clean verify` passed at2026-11-29 13:31:12,
+exit0, **52 executed,0 failures/errors/skips**, unchanged30% coverage gate passed.
+Counts: legacy configuration7, Store20, Order10, application manifest8, application
+composition7. Exact application-composition suite report check passed. Fresh JaCoCo
+coverage311/354 lines=87.9%. Log:
+`/private/tmp/ce-p0-01-application-composition-clean-verify.log`.
+
+Artifact inspection: the built common-persistence JAR contains the exact byte-for-
+byte approved `contracts/dependencies.yaml` resource and contains neither test-only
+application composition SQL nor its narrowed YAML. All134 recorded original SQL
+hashes still match. Full production assembly/readiness, remaining source-family
+adoption mappings, actual application startup and full Store/Order module verify
+coverage remain open; the earlier module coverage failures are not relabeled.

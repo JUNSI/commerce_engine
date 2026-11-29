@@ -135,3 +135,27 @@ and relationship preservation, actual application schema-validation startup, the
 single final deployed ownership mapping, and independent review. No deployed
 customer history has been supplied: successful fixtures cannot establish that
 instance's upgrade compatibility.
+
+## Application manifest and composition boundary
+
+The runtime ownership source is solely `contracts/dependencies.yaml`'s reviewed
+`deployment_baseline`, packaged unchanged at
+`META-INF/ce/contracts/dependencies.yaml`. `ApplicationMigrationManifest` resolves
+all56 modules,4 application owners and5 deployment roles. Shared identity/adapter
+libraries have no independent database owner. Commerce API and Worker resolve to
+one Commerce owner.
+
+`ApplicationMigrationComposer` checks complete required-module/resource readiness
+before acquiring a connection. The authoritative production map is incomplete:
+Commerce has20 required domains, of which only Store/Order fixture contributions
+exist. Every current production application entrypoint refuses before DDL. There
+is no runtime property to inject a reduced map or enable partial readiness; existing
+service defaults remain unchanged.
+
+Only test sources contain the narrowed composition YAML and platform/Store/Order
+application SQL. Package-private test injection exercises the composer under that
+explicit fixture; the runtime JAR excludes those assets. Its `ce_schema_owner` uses
+the application owner plus `composition-test` scope. Normal runtime scope is
+`application`, so an isolated composition is not silently promoted. Existing legacy
+or nonempty sources require an explicit cross-database adoption mapping, not copied
+history rows or guessed business-key/backfill rules.
