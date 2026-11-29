@@ -1,0 +1,676 @@
+{
+  "source_revision": "a1f5e4bce77eb133b00e1ebcfa56b31bdffca4cd",
+  "note": "Evidence inventory only; not an allowlist of supported upgrade paths. Checksums use Flyway UTF-8 line checksum semantics.",
+  "files": [
+    {
+      "path": "deploy/db-migrations/address-service/V1__init.sql",
+      "sha256": "d72b03f892ca9b201dc131d12d1b0f04d8c638bcd4ae4943971cc76ae94a2157",
+      "flyway_checksum": -1082934759
+    },
+    {
+      "path": "deploy/db-migrations/address-service/V2__enhance_address.sql",
+      "sha256": "ffd7ef7c5bf27388057a0d941d221b2fddea1a9e399969c6ccdf57606a4e9a9d",
+      "flyway_checksum": 110940441
+    },
+    {
+      "path": "deploy/db-migrations/admin-bff-service/V1__init.sql",
+      "sha256": "d68d45bead63d3227a3aa9a0dd63d798cff12a1e3ca0f066395aad01e04204d8",
+      "flyway_checksum": -1355775257
+    },
+    {
+      "path": "deploy/db-migrations/admin-bff-service/V2__admin_bff_entities.sql",
+      "sha256": "81bc43f6f144e8495dfc3ac29ba837a9305779ece4a4c9fbd8ef08a0cd4047ed",
+      "flyway_checksum": -189970670
+    },
+    {
+      "path": "deploy/db-migrations/auth-forwarder-service/V1__init.sql",
+      "sha256": "0fe1ca00e16ca2f7ee4b3a665fe9c0f57bb8c4ec2de427d9c1562000aa3b9ce4",
+      "flyway_checksum": 1531709648
+    },
+    {
+      "path": "deploy/db-migrations/campaign-service/V1__init.sql",
+      "sha256": "6b841a20034011cb7ac78b574781226f9e68f87a90b233434380ba04676e89e6",
+      "flyway_checksum": -1778519926
+    },
+    {
+      "path": "deploy/db-migrations/campaign-service/V2__enhance_campaign.sql",
+      "sha256": "6f1e622b9a13c7c0a76f6f62f2a50caa3182b5d6a62df8b3911c2bca0f0e1364",
+      "flyway_checksum": -1593001775
+    },
+    {
+      "path": "deploy/db-migrations/care-service/V1__init.sql",
+      "sha256": "3a6cfb6758ae500484b4df22d4a3fa25ba4cce4108a40117a4e780ca811dace2",
+      "flyway_checksum": -1892013893
+    },
+    {
+      "path": "deploy/db-migrations/cart-service/V1__init.sql",
+      "sha256": "fabdba34705dbf016a5d765b13e5c50ff08972c78ceb8cbb8b679913878c80b6",
+      "flyway_checksum": 1211122196
+    },
+    {
+      "path": "deploy/db-migrations/cart-service/V2__enhance_cart.sql",
+      "sha256": "d1d0d7c40f3bfc4eaf1920bf8be31992f461f1d6168f2ca3fff29949c727b1ca",
+      "flyway_checksum": 1987072356
+    },
+    {
+      "path": "deploy/db-migrations/catalog-service/V1__init.sql",
+      "sha256": "d389fe4d6524839b03d91cfabf8bd7792d4d3849553b4667d2dc9b764690869a",
+      "flyway_checksum": 1334021261
+    },
+    {
+      "path": "deploy/db-migrations/catalog-service/V2__products.sql",
+      "sha256": "9cb40a1178316fd1892cc3a7b177b418ee893e2f8868cf880f0d8c9ba74df80a",
+      "flyway_checksum": -1307179000
+    },
+    {
+      "path": "deploy/db-migrations/compliance-service/V1__init.sql",
+      "sha256": "f9c6e6cab85aca9ca5a71323990396305af89369caf98029356c27d15d79f355",
+      "flyway_checksum": 1855507944
+    },
+    {
+      "path": "deploy/db-migrations/compliance-service/V2__enhance_compliance.sql",
+      "sha256": "c0872a0fcf9ab94da9a22507490783f9b4cea5105b2ec2d13b40df60376f4fd0",
+      "flyway_checksum": -1948785830
+    },
+    {
+      "path": "deploy/db-migrations/configuration-service/V1__init.sql",
+      "sha256": "8e5014a6e910eb89e850f335e72b7977dec33cec55fa4dd0384678647557ff57",
+      "flyway_checksum": 942528221
+    },
+    {
+      "path": "deploy/db-migrations/customer-service/V1__init.sql",
+      "sha256": "b21548bea6b83c70c0cbeb7668e04f489570307432c441e4fc7939d1634f3e11",
+      "flyway_checksum": 562807089
+    },
+    {
+      "path": "deploy/db-migrations/customer-service/V2__enhance_customer.sql",
+      "sha256": "67f752bdf597219b81a54f2463298ccfacd509c6ac0372c1c3842f83f236a413",
+      "flyway_checksum": -494633117
+    },
+    {
+      "path": "deploy/db-migrations/delivery-service/V1__init.sql",
+      "sha256": "33d321158f798375b30c76923f070806494342af9cee518441082116461fed78",
+      "flyway_checksum": 1922244168
+    },
+    {
+      "path": "deploy/db-migrations/delivery-service/V2__enhance_delivery.sql",
+      "sha256": "ee084d798729a874e72cfa33552227eea90c6c991551c5be0a43a8204582466b",
+      "flyway_checksum": 2145665636
+    },
+    {
+      "path": "deploy/db-migrations/detection-service/V1__init.sql",
+      "sha256": "b2cf5cdd9a841a3cc73de03e8e885fbc238b9548584337ef4f465cf8410560e6",
+      "flyway_checksum": 757169372
+    },
+    {
+      "path": "deploy/db-migrations/detection-service/V2__enhance_detection.sql",
+      "sha256": "0db0abf57b03043cd74f77792b79d75a3d3c6e5df0a79edda089634344d50c9a",
+      "flyway_checksum": -880896460
+    },
+    {
+      "path": "deploy/db-migrations/fapiao-service/V1__init.sql",
+      "sha256": "2e8585ed0f2d878553d66945190097e12fa23de93dc0c6528b0dd9a806324e2b",
+      "flyway_checksum": -799943676
+    },
+    {
+      "path": "deploy/db-migrations/fapiao-service/V2__enhance_fapiao.sql",
+      "sha256": "518db44efc582687c0b7a500d4d378911cd44c6eddcaa96c76e6e9fdacbf6708",
+      "flyway_checksum": -279331470
+    },
+    {
+      "path": "deploy/db-migrations/import-export-service/V1__init.sql",
+      "sha256": "7461406479e242c99884c74d9a04b2dfe627d762f748d010b70a9323a5ff6325",
+      "flyway_checksum": 344919521
+    },
+    {
+      "path": "deploy/db-migrations/import-export-service/V2__enhance_import_export.sql",
+      "sha256": "83cf70520d1dd7fcd40c7d889f9fe582faa660a6e6752e3b2a61b597d174f91d",
+      "flyway_checksum": 242616337
+    },
+    {
+      "path": "deploy/db-migrations/init/00-create-databases.sql",
+      "sha256": "f300c2eca7f7fbf9904170a4dbd22373be251849d7144506faa589040d60ffcd",
+      "flyway_checksum": -2061670517
+    },
+    {
+      "path": "deploy/db-migrations/inventory-service/V1__init.sql",
+      "sha256": "8c8a72422a8c8cd65518f02b75e6d4babf271215bf6d75f6d4a092001fd23607",
+      "flyway_checksum": -1682528098
+    },
+    {
+      "path": "deploy/db-migrations/inventory-service/V2__enhance_inventory.sql",
+      "sha256": "43e64e7c2e11022bc3d517264ea69b78ce58e6d4c35f94d0739ef627bcc3a3d6",
+      "flyway_checksum": 1670800940
+    },
+    {
+      "path": "deploy/db-migrations/notification-service/V1__init.sql",
+      "sha256": "a51dfb35438762a2c42f9ae9d2813c12110b003f576e5506b421cce15ad230b5",
+      "flyway_checksum": 2082641684
+    },
+    {
+      "path": "deploy/db-migrations/notification-service/V2__enhance_notification.sql",
+      "sha256": "e7df948087a9958d6016ed6e2932f434c038a221392c8251c424e3a3a65282c6",
+      "flyway_checksum": 1407430353
+    },
+    {
+      "path": "deploy/db-migrations/order-service/V1__init.sql",
+      "sha256": "dfa459c24f82a657fe1ffbb024f44adf4d08830320b6dccce3bd22c5495b1a82",
+      "flyway_checksum": 266885677
+    },
+    {
+      "path": "deploy/db-migrations/payment-service/V1__init.sql",
+      "sha256": "5b0115ea63d7350ea2ec631916694f9d34b709970ce449bbdcb8f5ed72519f72",
+      "flyway_checksum": 1250792711
+    },
+    {
+      "path": "deploy/db-migrations/payment-service/V2__enhance_payments.sql",
+      "sha256": "2d430c8aa0f979ed0cf3ef13e69e45b5e4a7f027abe8e7cda2218c9f907ba1ac",
+      "flyway_checksum": -1521022992
+    },
+    {
+      "path": "deploy/db-migrations/referential-service/V1__init.sql",
+      "sha256": "3a925806e0d5d84487dc084884e15ca8efdb252163e7a510c472c6193041864f",
+      "flyway_checksum": -824852791
+    },
+    {
+      "path": "deploy/db-migrations/retail-document-service/V1__init.sql",
+      "sha256": "a25a711b6a9bd5bceb0dd9214fd66ce45b67437a2504cf246458b390484861a1",
+      "flyway_checksum": -238451829
+    },
+    {
+      "path": "deploy/db-migrations/retail-document-service/V2__enhance_retail_document.sql",
+      "sha256": "197ec4e12f22b3f8cfd30c189a13bc14586ebb4002baa33aeab3ec7a223acb8b",
+      "flyway_checksum": -305889323
+    },
+    {
+      "path": "deploy/db-migrations/saga-orchestrator-service/V1__init.sql",
+      "sha256": "79e3d54d71f7238a28883fce884c0a8cd51e1ddf11849b7f1d8ad26478f1839e",
+      "flyway_checksum": 1002760878
+    },
+    {
+      "path": "deploy/db-migrations/saga-orchestrator-service/V2__enhance_schema.sql",
+      "sha256": "895738688892406fe43aed5b05e05e6d8f8e6c33d83f513359f58457288d74aa",
+      "flyway_checksum": -1732910157
+    },
+    {
+      "path": "deploy/db-migrations/saga-orchestrator-service/V3__saga_definitions.sql",
+      "sha256": "e857a4820d20a68fe4551444b47e8bfe62563f6eee00c394b95e089ee975fc67",
+      "flyway_checksum": 1811003730
+    },
+    {
+      "path": "deploy/db-migrations/scheduler-service/V1__init.sql",
+      "sha256": "4137481b5df096b3253ce4cd928e2f1782103240a462f54676c4a75673fa9015",
+      "flyway_checksum": 1925026214
+    },
+    {
+      "path": "deploy/db-migrations/store-service/V1__init.sql",
+      "sha256": "440ea2cde776584dc7cce34cd1330fc7358b74b97cff2d07746be8107ba6a64f",
+      "flyway_checksum": -900773356
+    },
+    {
+      "path": "deploy/db-migrations/subscription-service/V1__init.sql",
+      "sha256": "068e48f68dbebce08e51affdb119a2ee15ca71b9fbde54650b9da7c6025af7d4",
+      "flyway_checksum": -981749931
+    },
+    {
+      "path": "deploy/db-migrations/subscription-service/V2__enhance_subscription.sql",
+      "sha256": "7becba9c21c0ed16e32b2cdaa36ea1c8f9b827bbc4bd5a19a7c8b4934a16a71b",
+      "flyway_checksum": -2050483216
+    },
+    {
+      "path": "platform/common-persistence/src/main/resources/db/migration/V2__outbox.sql",
+      "sha256": "f2b24218307b624f87df009770aa369625aaa8bd17bb58a259428f2f3cfcc903",
+      "flyway_checksum": -1558021203
+    },
+    {
+      "path": "services/address-service/src/main/resources/db/migration/V1__init.sql",
+      "sha256": "d72b03f892ca9b201dc131d12d1b0f04d8c638bcd4ae4943971cc76ae94a2157",
+      "flyway_checksum": -1082934759
+    },
+    {
+      "path": "services/address-service/src/main/resources/db/migration/V2__outbox.sql",
+      "sha256": "f2b24218307b624f87df009770aa369625aaa8bd17bb58a259428f2f3cfcc903",
+      "flyway_checksum": -1558021203
+    },
+    {
+      "path": "services/address-service/src/main/resources/db/migration/V3__platform_enhancements.sql",
+      "sha256": "0ea1523b3ccb81c5832cdf023b12dd61c2306cbfd47291bcd31c4181d5a5b24e",
+      "flyway_checksum": 2084437815
+    },
+    {
+      "path": "services/admin-bff-service/src/main/resources/db/migration/V1__init.sql",
+      "sha256": "564793c4c22f85dd610cbc1d10f06b88405e4e2e2b402b193cf03c3f054006f8",
+      "flyway_checksum": 32704137
+    },
+    {
+      "path": "services/admin-bff-service/src/main/resources/db/migration/V2__outbox.sql",
+      "sha256": "f2b24218307b624f87df009770aa369625aaa8bd17bb58a259428f2f3cfcc903",
+      "flyway_checksum": -1558021203
+    },
+    {
+      "path": "services/admin-bff-service/src/main/resources/db/migration/V3__platform_enhancements.sql",
+      "sha256": "0ea1523b3ccb81c5832cdf023b12dd61c2306cbfd47291bcd31c4181d5a5b24e",
+      "flyway_checksum": 2084437815
+    },
+    {
+      "path": "services/admin-bff-service/src/main/resources/db/migration/V4__saga_definitions.sql",
+      "sha256": "cc8ce3f60e4ec4cca839d9cbb5e120c16ea7d088dc97a52b210c3abe6aa11c28",
+      "flyway_checksum": 424490150
+    },
+    {
+      "path": "services/auth-forwarder-service/src/main/resources/db/migration/V1__init.sql",
+      "sha256": "0fe1ca00e16ca2f7ee4b3a665fe9c0f57bb8c4ec2de427d9c1562000aa3b9ce4",
+      "flyway_checksum": 1531709648
+    },
+    {
+      "path": "services/auth-forwarder-service/src/main/resources/db/migration/V2__outbox.sql",
+      "sha256": "f2b24218307b624f87df009770aa369625aaa8bd17bb58a259428f2f3cfcc903",
+      "flyway_checksum": -1558021203
+    },
+    {
+      "path": "services/auth-forwarder-service/src/main/resources/db/migration/V3__platform_enhancements.sql",
+      "sha256": "0ea1523b3ccb81c5832cdf023b12dd61c2306cbfd47291bcd31c4181d5a5b24e",
+      "flyway_checksum": 2084437815
+    },
+    {
+      "path": "services/campaign-service/src/main/resources/db/migration/V1__init.sql",
+      "sha256": "6b841a20034011cb7ac78b574781226f9e68f87a90b233434380ba04676e89e6",
+      "flyway_checksum": -1778519926
+    },
+    {
+      "path": "services/campaign-service/src/main/resources/db/migration/V2__outbox.sql",
+      "sha256": "f2b24218307b624f87df009770aa369625aaa8bd17bb58a259428f2f3cfcc903",
+      "flyway_checksum": -1558021203
+    },
+    {
+      "path": "services/campaign-service/src/main/resources/db/migration/V3__platform_enhancements.sql",
+      "sha256": "0ea1523b3ccb81c5832cdf023b12dd61c2306cbfd47291bcd31c4181d5a5b24e",
+      "flyway_checksum": 2084437815
+    },
+    {
+      "path": "services/care-service/src/main/resources/db/migration/V1__init.sql",
+      "sha256": "3a6cfb6758ae500484b4df22d4a3fa25ba4cce4108a40117a4e780ca811dace2",
+      "flyway_checksum": -1892013893
+    },
+    {
+      "path": "services/care-service/src/main/resources/db/migration/V2__outbox.sql",
+      "sha256": "f2b24218307b624f87df009770aa369625aaa8bd17bb58a259428f2f3cfcc903",
+      "flyway_checksum": -1558021203
+    },
+    {
+      "path": "services/care-service/src/main/resources/db/migration/V3__platform_enhancements.sql",
+      "sha256": "0ea1523b3ccb81c5832cdf023b12dd61c2306cbfd47291bcd31c4181d5a5b24e",
+      "flyway_checksum": 2084437815
+    },
+    {
+      "path": "services/cart-service/src/main/resources/db/migration/V1__init.sql",
+      "sha256": "fabdba34705dbf016a5d765b13e5c50ff08972c78ceb8cbb8b679913878c80b6",
+      "flyway_checksum": 1211122196
+    },
+    {
+      "path": "services/cart-service/src/main/resources/db/migration/V2__cart_checkout_fields.sql",
+      "sha256": "635516c158ee1bcef27af179c64d1001d8d7c03016c27c0985ef92579173bf85",
+      "flyway_checksum": -983169560
+    },
+    {
+      "path": "services/cart-service/src/main/resources/db/migration/V2__outbox.sql",
+      "sha256": "f2b24218307b624f87df009770aa369625aaa8bd17bb58a259428f2f3cfcc903",
+      "flyway_checksum": -1558021203
+    },
+    {
+      "path": "services/cart-service/src/main/resources/db/migration/V3__cart_domain_tables.sql",
+      "sha256": "b9485b40f9fd30b0e122cfb7e321c085aa0000cc5d490805a17f7b0aed579bc8",
+      "flyway_checksum": 937515686
+    },
+    {
+      "path": "services/cart-service/src/main/resources/db/migration/V3__platform_enhancements.sql",
+      "sha256": "0ea1523b3ccb81c5832cdf023b12dd61c2306cbfd47291bcd31c4181d5a5b24e",
+      "flyway_checksum": 2084437815
+    },
+    {
+      "path": "services/catalog-service/src/main/resources/db/migration/V1__init.sql",
+      "sha256": "d389fe4d6524839b03d91cfabf8bd7792d4d3849553b4667d2dc9b764690869a",
+      "flyway_checksum": 1334021261
+    },
+    {
+      "path": "services/catalog-service/src/main/resources/db/migration/V2__outbox.sql",
+      "sha256": "f2b24218307b624f87df009770aa369625aaa8bd17bb58a259428f2f3cfcc903",
+      "flyway_checksum": -1558021203
+    },
+    {
+      "path": "services/catalog-service/src/main/resources/db/migration/V2__product_spu_attrs.sql",
+      "sha256": "5d3fdf69e2bd4791b586116f7c0b3fb4466bede32f2b7ea75f2ea1b964b296f5",
+      "flyway_checksum": -958237074
+    },
+    {
+      "path": "services/catalog-service/src/main/resources/db/migration/V3__platform_enhancements.sql",
+      "sha256": "0ea1523b3ccb81c5832cdf023b12dd61c2306cbfd47291bcd31c4181d5a5b24e",
+      "flyway_checksum": 2084437815
+    },
+    {
+      "path": "services/compliance-service/src/main/resources/db/migration/V1__init.sql",
+      "sha256": "f9c6e6cab85aca9ca5a71323990396305af89369caf98029356c27d15d79f355",
+      "flyway_checksum": 1855507944
+    },
+    {
+      "path": "services/compliance-service/src/main/resources/db/migration/V2__outbox.sql",
+      "sha256": "f2b24218307b624f87df009770aa369625aaa8bd17bb58a259428f2f3cfcc903",
+      "flyway_checksum": -1558021203
+    },
+    {
+      "path": "services/compliance-service/src/main/resources/db/migration/V3__platform_enhancements.sql",
+      "sha256": "0ea1523b3ccb81c5832cdf023b12dd61c2306cbfd47291bcd31c4181d5a5b24e",
+      "flyway_checksum": 2084437815
+    },
+    {
+      "path": "services/compliance-service/src/main/resources/db/migration/V4__compliance_rule_cols.sql",
+      "sha256": "f5c4351eb474b9386cbf07966e661f6cf4b1fcbf29ee73e8598d4d300d2cbe2a",
+      "flyway_checksum": -119962231
+    },
+    {
+      "path": "services/configuration-service/src/main/resources/db/migration/V1__init.sql",
+      "sha256": "8e5014a6e910eb89e850f335e72b7977dec33cec55fa4dd0384678647557ff57",
+      "flyway_checksum": 942528221
+    },
+    {
+      "path": "services/configuration-service/src/main/resources/db/migration/V2__outbox.sql",
+      "sha256": "f2b24218307b624f87df009770aa369625aaa8bd17bb58a259428f2f3cfcc903",
+      "flyway_checksum": -1558021203
+    },
+    {
+      "path": "services/configuration-service/src/main/resources/db/migration/V3__platform_enhancements.sql",
+      "sha256": "0ea1523b3ccb81c5832cdf023b12dd61c2306cbfd47291bcd31c4181d5a5b24e",
+      "flyway_checksum": 2084437815
+    },
+    {
+      "path": "services/configuration-service/src/main/resources/db/migration/V4__approval_engine.sql",
+      "sha256": "291f09c40113f431974943ba994681d3dbf4a91c2751f43e83231b8ffc117e76",
+      "flyway_checksum": 1591107726
+    },
+    {
+      "path": "services/customer-service/src/main/resources/db/migration/V1__init.sql",
+      "sha256": "b21548bea6b83c70c0cbeb7668e04f489570307432c441e4fc7939d1634f3e11",
+      "flyway_checksum": 562807089
+    },
+    {
+      "path": "services/customer-service/src/main/resources/db/migration/V2__outbox.sql",
+      "sha256": "f2b24218307b624f87df009770aa369625aaa8bd17bb58a259428f2f3cfcc903",
+      "flyway_checksum": -1558021203
+    },
+    {
+      "path": "services/customer-service/src/main/resources/db/migration/V3__customer_pii_columns.sql",
+      "sha256": "d372245c401bb2f49e6d4724a492404896d6d17e0af68e1b12f19bc1a4502b69",
+      "flyway_checksum": 1245825013
+    },
+    {
+      "path": "services/customer-service/src/main/resources/db/migration/V3__platform_enhancements.sql",
+      "sha256": "0ea1523b3ccb81c5832cdf023b12dd61c2306cbfd47291bcd31c4181d5a5b24e",
+      "flyway_checksum": 2084437815
+    },
+    {
+      "path": "services/delivery-service/src/main/resources/db/migration/V1__init.sql",
+      "sha256": "33d321158f798375b30c76923f070806494342af9cee518441082116461fed78",
+      "flyway_checksum": 1922244168
+    },
+    {
+      "path": "services/delivery-service/src/main/resources/db/migration/V2__outbox.sql",
+      "sha256": "f2b24218307b624f87df009770aa369625aaa8bd17bb58a259428f2f3cfcc903",
+      "flyway_checksum": -1558021203
+    },
+    {
+      "path": "services/delivery-service/src/main/resources/db/migration/V3__platform_enhancements.sql",
+      "sha256": "0ea1523b3ccb81c5832cdf023b12dd61c2306cbfd47291bcd31c4181d5a5b24e",
+      "flyway_checksum": 2084437815
+    },
+    {
+      "path": "services/detection-service/src/main/resources/db/migration/V1__init.sql",
+      "sha256": "b2cf5cdd9a841a3cc73de03e8e885fbc238b9548584337ef4f465cf8410560e6",
+      "flyway_checksum": 757169372
+    },
+    {
+      "path": "services/detection-service/src/main/resources/db/migration/V2__outbox.sql",
+      "sha256": "f2b24218307b624f87df009770aa369625aaa8bd17bb58a259428f2f3cfcc903",
+      "flyway_checksum": -1558021203
+    },
+    {
+      "path": "services/detection-service/src/main/resources/db/migration/V3__platform_enhancements.sql",
+      "sha256": "0ea1523b3ccb81c5832cdf023b12dd61c2306cbfd47291bcd31c4181d5a5b24e",
+      "flyway_checksum": 2084437815
+    },
+    {
+      "path": "services/fapiao-service/src/main/resources/db/migration/V1__init.sql",
+      "sha256": "2e8585ed0f2d878553d66945190097e12fa23de93dc0c6528b0dd9a806324e2b",
+      "flyway_checksum": -799943676
+    },
+    {
+      "path": "services/fapiao-service/src/main/resources/db/migration/V2__outbox.sql",
+      "sha256": "f2b24218307b624f87df009770aa369625aaa8bd17bb58a259428f2f3cfcc903",
+      "flyway_checksum": -1558021203
+    },
+    {
+      "path": "services/fapiao-service/src/main/resources/db/migration/V3__platform_enhancements.sql",
+      "sha256": "0ea1523b3ccb81c5832cdf023b12dd61c2306cbfd47291bcd31c4181d5a5b24e",
+      "flyway_checksum": 2084437815
+    },
+    {
+      "path": "services/import-export-service/src/main/resources/db/migration/V1__init.sql",
+      "sha256": "7461406479e242c99884c74d9a04b2dfe627d762f748d010b70a9323a5ff6325",
+      "flyway_checksum": 344919521
+    },
+    {
+      "path": "services/import-export-service/src/main/resources/db/migration/V2__outbox.sql",
+      "sha256": "f2b24218307b624f87df009770aa369625aaa8bd17bb58a259428f2f3cfcc903",
+      "flyway_checksum": -1558021203
+    },
+    {
+      "path": "services/import-export-service/src/main/resources/db/migration/V3__platform_enhancements.sql",
+      "sha256": "0ea1523b3ccb81c5832cdf023b12dd61c2306cbfd47291bcd31c4181d5a5b24e",
+      "flyway_checksum": 2084437815
+    },
+    {
+      "path": "services/inventory-service/src/main/resources/db/migration/V1__init.sql",
+      "sha256": "8c8a72422a8c8cd65518f02b75e6d4babf271215bf6d75f6d4a092001fd23607",
+      "flyway_checksum": -1682528098
+    },
+    {
+      "path": "services/inventory-service/src/main/resources/db/migration/V2__outbox.sql",
+      "sha256": "f2b24218307b624f87df009770aa369625aaa8bd17bb58a259428f2f3cfcc903",
+      "flyway_checksum": -1558021203
+    },
+    {
+      "path": "services/inventory-service/src/main/resources/db/migration/V3__inventory_domain_tables.sql",
+      "sha256": "1b9abec080fd467c7be0ac4c6fbc2f9b3488c517e1bab06a733d45ca3487270c",
+      "flyway_checksum": -1743813693
+    },
+    {
+      "path": "services/inventory-service/src/main/resources/db/migration/V3__platform_enhancements.sql",
+      "sha256": "0ea1523b3ccb81c5832cdf023b12dd61c2306cbfd47291bcd31c4181d5a5b24e",
+      "flyway_checksum": 2084437815
+    },
+    {
+      "path": "services/notification-service/src/main/resources/db/migration/V1__init.sql",
+      "sha256": "a51dfb35438762a2c42f9ae9d2813c12110b003f576e5506b421cce15ad230b5",
+      "flyway_checksum": 2082641684
+    },
+    {
+      "path": "services/notification-service/src/main/resources/db/migration/V2__outbox.sql",
+      "sha256": "f2b24218307b624f87df009770aa369625aaa8bd17bb58a259428f2f3cfcc903",
+      "flyway_checksum": -1558021203
+    },
+    {
+      "path": "services/notification-service/src/main/resources/db/migration/V3__platform_enhancements.sql",
+      "sha256": "0ea1523b3ccb81c5832cdf023b12dd61c2306cbfd47291bcd31c4181d5a5b24e",
+      "flyway_checksum": 2084437815
+    },
+    {
+      "path": "services/order-service/src/main/resources/db/migration/V1__init.sql",
+      "sha256": "dfa459c24f82a657fe1ffbb024f44adf4d08830320b6dccce3bd22c5495b1a82",
+      "flyway_checksum": 266885677
+    },
+    {
+      "path": "services/order-service/src/main/resources/db/migration/V2__outbox.sql",
+      "sha256": "f2b24218307b624f87df009770aa369625aaa8bd17bb58a259428f2f3cfcc903",
+      "flyway_checksum": -1558021203
+    },
+    {
+      "path": "services/order-service/src/main/resources/db/migration/V3__order_domain_tables.sql",
+      "sha256": "ea7caf4489ae72ccba68432fa90bc37a44afd6d35cb44c9647abd35fd74f80e0",
+      "flyway_checksum": -728313170
+    },
+    {
+      "path": "services/order-service/src/main/resources/db/migration/V3__platform_enhancements.sql",
+      "sha256": "0ea1523b3ccb81c5832cdf023b12dd61c2306cbfd47291bcd31c4181d5a5b24e",
+      "flyway_checksum": 2084437815
+    },
+    {
+      "path": "services/order-service/src/main/resources/db/migration/V4__order_state_machine_and_idempotency.sql",
+      "sha256": "94373f4c4cd9ed4af60b6d916724e304d3a55775c8920b09f6d9bae6392c408b",
+      "flyway_checksum": 777583113
+    },
+    {
+      "path": "services/payment-service/src/main/resources/db/migration/V1__init.sql",
+      "sha256": "5b0115ea63d7350ea2ec631916694f9d34b709970ce449bbdcb8f5ed72519f72",
+      "flyway_checksum": 1250792711
+    },
+    {
+      "path": "services/payment-service/src/main/resources/db/migration/V2__outbox.sql",
+      "sha256": "f2b24218307b624f87df009770aa369625aaa8bd17bb58a259428f2f3cfcc903",
+      "flyway_checksum": -1558021203
+    },
+    {
+      "path": "services/payment-service/src/main/resources/db/migration/V3__payment_domain_tables.sql",
+      "sha256": "c8b0e17921bf37c008d668e902280b382d417811f86af756d8c8922655a10599",
+      "flyway_checksum": 1259682541
+    },
+    {
+      "path": "services/payment-service/src/main/resources/db/migration/V3__platform_enhancements.sql",
+      "sha256": "0ea1523b3ccb81c5832cdf023b12dd61c2306cbfd47291bcd31c4181d5a5b24e",
+      "flyway_checksum": 2084437815
+    },
+    {
+      "path": "services/referential-service/src/main/resources/db/migration/V1__init.sql",
+      "sha256": "3a925806e0d5d84487dc084884e15ca8efdb252163e7a510c472c6193041864f",
+      "flyway_checksum": -824852791
+    },
+    {
+      "path": "services/referential-service/src/main/resources/db/migration/V2__outbox.sql",
+      "sha256": "f2b24218307b624f87df009770aa369625aaa8bd17bb58a259428f2f3cfcc903",
+      "flyway_checksum": -1558021203
+    },
+    {
+      "path": "services/referential-service/src/main/resources/db/migration/V3__platform_enhancements.sql",
+      "sha256": "0ea1523b3ccb81c5832cdf023b12dd61c2306cbfd47291bcd31c4181d5a5b24e",
+      "flyway_checksum": 2084437815
+    },
+    {
+      "path": "services/referential-service/src/main/resources/db/migration/V4__code_tables.sql",
+      "sha256": "bad487c50e751b01fade7af6efa83bb934126db3e24cfb641c3f3d30eeaf0c34",
+      "flyway_checksum": 1714904933
+    },
+    {
+      "path": "services/retail-document-service/src/main/resources/db/migration/V1__init.sql",
+      "sha256": "a25a711b6a9bd5bceb0dd9214fd66ce45b67437a2504cf246458b390484861a1",
+      "flyway_checksum": -238451829
+    },
+    {
+      "path": "services/retail-document-service/src/main/resources/db/migration/V2__outbox.sql",
+      "sha256": "f2b24218307b624f87df009770aa369625aaa8bd17bb58a259428f2f3cfcc903",
+      "flyway_checksum": -1558021203
+    },
+    {
+      "path": "services/retail-document-service/src/main/resources/db/migration/V3__platform_enhancements.sql",
+      "sha256": "0ea1523b3ccb81c5832cdf023b12dd61c2306cbfd47291bcd31c4181d5a5b24e",
+      "flyway_checksum": 2084437815
+    },
+    {
+      "path": "services/saga-orchestrator-service/src/main/resources/db/migration/V1__init.sql",
+      "sha256": "79e3d54d71f7238a28883fce884c0a8cd51e1ddf11849b7f1d8ad26478f1839e",
+      "flyway_checksum": 1002760878
+    },
+    {
+      "path": "services/saga-orchestrator-service/src/main/resources/db/migration/V2__outbox.sql",
+      "sha256": "f2b24218307b624f87df009770aa369625aaa8bd17bb58a259428f2f3cfcc903",
+      "flyway_checksum": -1558021203
+    },
+    {
+      "path": "services/saga-orchestrator-service/src/main/resources/db/migration/V3.1__saga_step_async.sql",
+      "sha256": "d4dd57c01bcaaaca2f0b0e78db732fe2d143ee1f64d6bce77d48a478b0caba0b",
+      "flyway_checksum": -256462238
+    },
+    {
+      "path": "services/saga-orchestrator-service/src/main/resources/db/migration/V3__saga_step_enhancements.sql",
+      "sha256": "5c559790f4aabee390a147d73c8a641e4e2f2408dded76a3b3f9d00af1016153",
+      "flyway_checksum": 1988340467
+    },
+    {
+      "path": "services/saga-orchestrator-service/src/main/resources/db/migration/V4__saga_lock_expires.sql",
+      "sha256": "2c0edb0e9bbea87b3b036e441740d7e7362c9b1b93dfce04f239d78eb1426bda",
+      "flyway_checksum": 921188675
+    },
+    {
+      "path": "services/scheduler-service/src/main/resources/db/migration/V1__init.sql",
+      "sha256": "4137481b5df096b3253ce4cd928e2f1782103240a462f54676c4a75673fa9015",
+      "flyway_checksum": 1925026214
+    },
+    {
+      "path": "services/scheduler-service/src/main/resources/db/migration/V2__outbox.sql",
+      "sha256": "f2b24218307b624f87df009770aa369625aaa8bd17bb58a259428f2f3cfcc903",
+      "flyway_checksum": -1558021203
+    },
+    {
+      "path": "services/scheduler-service/src/main/resources/db/migration/V3__platform_enhancements.sql",
+      "sha256": "0ea1523b3ccb81c5832cdf023b12dd61c2306cbfd47291bcd31c4181d5a5b24e",
+      "flyway_checksum": 2084437815
+    },
+    {
+      "path": "services/scheduler-service/src/main/resources/db/migration/V3__scheduler_framework.sql",
+      "sha256": "30ff25cf8517b33fa4216eb89c71289c0799bfec150a856215c70f827951cf17",
+      "flyway_checksum": -1936990368
+    },
+    {
+      "path": "services/scheduler-service/src/main/resources/db/migration/V4__job_execution_records_and_shedlock.sql",
+      "sha256": "542ad4941d7a8387223f81df7be62cfd847d5fd8e01691613cd60d0a7e51865e",
+      "flyway_checksum": -1395755212
+    },
+    {
+      "path": "services/store-service/src/main/resources/db/migration/V1__init.sql",
+      "sha256": "440ea2cde776584dc7cce34cd1330fc7358b74b97cff2d07746be8107ba6a64f",
+      "flyway_checksum": -900773356
+    },
+    {
+      "path": "services/store-service/src/main/resources/db/migration/V2__outbox.sql",
+      "sha256": "f2b24218307b624f87df009770aa369625aaa8bd17bb58a259428f2f3cfcc903",
+      "flyway_checksum": -1558021203
+    },
+    {
+      "path": "services/store-service/src/main/resources/db/migration/V2__store_hours_status.sql",
+      "sha256": "e25e11c51df3dfc061093e7e44a3711b0f8e7f6c2bc904f4a946a2ddaa32f3c2",
+      "flyway_checksum": 498399649
+    },
+    {
+      "path": "services/store-service/src/main/resources/db/migration/V3__platform_enhancements.sql",
+      "sha256": "0ea1523b3ccb81c5832cdf023b12dd61c2306cbfd47291bcd31c4181d5a5b24e",
+      "flyway_checksum": 2084437815
+    },
+    {
+      "path": "services/store-service/src/main/resources/db/migration/V4__store_channels.sql",
+      "sha256": "2aa62baf607cbfbe20f6530804582a5fca688e81f8cd0e6467fa98c8c416e94c",
+      "flyway_checksum": 865253444
+    },
+    {
+      "path": "services/subscription-service/src/main/resources/db/migration/V1__init.sql",
+      "sha256": "068e48f68dbebce08e51affdb119a2ee15ca71b9fbde54650b9da7c6025af7d4",
+      "flyway_checksum": -981749931
+    },
+    {
+      "path": "services/subscription-service/src/main/resources/db/migration/V2__outbox.sql",
+      "sha256": "f2b24218307b624f87df009770aa369625aaa8bd17bb58a259428f2f3cfcc903",
+      "flyway_checksum": -1558021203
+    },
+    {
+      "path": "services/subscription-service/src/main/resources/db/migration/V3__platform_enhancements.sql",
+      "sha256": "0ea1523b3ccb81c5832cdf023b12dd61c2306cbfd47291bcd31c4181d5a5b24e",
+      "flyway_checksum": 2084437815
+    }
+  ]
+}

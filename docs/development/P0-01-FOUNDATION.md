@@ -1,0 +1,283 @@
+# P0-01 bounded foundation checkpoint
+
+Date: 2026-11-29 Asia/Shanghai. Branch: `codex/p0-01`; worktree: `ce-p0-01`.
+Base: `f71bda1`. Status: **WIP, not verified/integrated; no P0-01 closure**.
+Coordinator owns tasks.json and the integration checkpoint; neither is edited here.
+
+## Candidate scope
+
+- Existing defaults stay on the diagnosed legacy path. Canonical migration requires
+  `ce.migrations.enabled=true` plus the explicit supported owner `store-service`.
+- Strict isolated canonical location/history; owner marker; read-only preflight;
+  unknown/failed history and unrecognized initial schema reject before DDL.
+- Empty Store initialization and exact legacy Store V1 adoption are the initial
+  coded fixture paths, not a claim of deployed compatibility. Checked adoption
+  creates baseline version zero only in the NEW canonical history. The original
+  history is retained; no repair or legacy script rewrite occurs.
+- Canonical Store V1 adds current entity/shared-table fields, preserves existing
+  columns and rows, and does not narrow status. New booleans default to false;
+  status-to-active business backfill is unconfirmed and not invented.
+- 134 original SQL files retain their original SHA-256 hashes, recorded in
+  deploy/db-migrations/legacy-inventory.json. The Store legacy reference is a
+  byte-identical fixture outside the canonical scan. Inventory is not adoption permission.
+- Six configuration unit tests, 19 real-MySQL migration tests, and two actual Store/
+  shared-entity ORM validation tests are present. MySQL suites have no unavailable-
+  Docker skip. ORM validation is not full application startup acceptance.
+
+## Actual checks
+
+Toolchain: JDK17 at sibling `commerce_engine-harness/.jdks/jdk-17.0.21.1+2/Contents/Home`;
+Maven wrapper3.10.1. `MAVEN_USER_HOME` and absolute `maven.repo.local` point to the
+sibling harness cache. Ignored `.cache/maven-central-settings.xml` mirrors existing
+public dependencies to https://repo.maven.apache.org/maven2; no credentials or
+project repository changes. Initial sandbox DNS failure and inherited Flyway repo
+TLS/metadata delays led to the local mirror; only our confirmed process was stopped.
+
+- `./mvnw -s .cache/maven-central-settings.xml -B -ntp -Dmaven.repo.local=<harness-cache>/m2 -pl platform/common-persistence -am compile`
+  passed: three-module reactor, nine common-persistence sources. Log:
+  `/private/tmp/ce-p0-01-compile-central.log` (2026-11-29 00:16:16).
+- `./mvnw -s .cache/maven-central-settings.xml -B -ntp -Dmaven.repo.local=<harness-cache>/m2 -pl platform/common-persistence -am test -Dtest=CanonicalMigrationConfigurationTest -Dsurefire.failIfNoSpecifiedTests=false`
+  latest run: **6 executed, 0 failures/errors/skips**, then command exit1 at the
+  unchanged JaCoCo gate: 43 covered /154 lines =27.9%, required30%. Log:
+  `/private/tmp/ce-p0-01-config-unit-forbidden.log` (2026-11-29 11:22:53).
+  Selector flag traverses dependency modules without the selected suite; it does
+  not suppress matching test failures or the coverage gate. No overall green claim.
+- `python3 scripts/ce_harness.py junit platform/common-persistence/target/surefire-reports --suite CanonicalMigrationConfigurationTest`
+  passed, expected suite six executed, no skipped tests.
+- Original-SQL SHA-256 comparison:134/134 match; Store reference matches original bytes.
+- `git diff --check`: passed.
+
+Prior failed unit attempts are retained in `/private/tmp/ce-p0-01-config-unit.log`,
+`...-fixed.log`, and `...-metadata.log`. The initial DataSource mock failed during
+Flyway9's eager database-type detection. Mockito inline attachment is denied in
+sandbox; a metadata-only MySQL fake then exposed Flyway's SELECT-version probe.
+Final fixture denies all JDBC connections with SQLException (tolerated during
+Flyway setup), counts setup attempts, and asserts strategy rejection with the
+exact unsafe-config message before any subsequent connection. No native agent,
+real database, H2 correctness claim, or weakened assertion is used for these units.
+
+The actual Maven3.10.1 default Surefire3.6.1 discovers JUnitPlatform correctly.
+Earlier static test-discovery suspicion is not evidence of a current failure.
+
+## Outstanding acceptance and next action
+
+Root is provisioning the disposable Docker runtime. No MySQL migration/ORM suite
+has run, no SQL has been certified, and no independent candidate review is recorded.
+After root announces Docker readiness, run the full common-persistence MySQL suite
+with the real tool environment; inspect expected JUnit counts and coverage. Then
+run Store ORM validation through its service dependency reactor. Preserve failures;
+never lower thresholds or disable Flyway/JPA validation to obtain a pass.
+
+P0-01 AC1 remains pending real MySQL clean/upgrade/repeat evidence. AC2 remains
+pending real validation plus representative order/payment row, amount and business-
+relationship preservation. AC3's history guard is coded but its MySQL negative
+cases are unrun; no customer history/schema export exists, so that instance's
+upgrade is unverified. Remaining domain owners and the final D-03 application/
+database/table ownership mapping must be completed before final task acceptance.
+The nine legacy duplicate-version groups remain diagnosed, not silently removed.
+
+## Saved candidate
+
+Implementation WIP: `469a23706f9140ee85b9756aa66ff824b982dcde`.
+The final staged whitespace check found and removed one trailing blank line from
+new canonical SQL; no legacy SQL changed. Commit uses the existing local Codex
+identity through command-scoped Git options; no global identity was configured.
+`make harness-check` after the implementation commit: passed all23 harness tests,
+32-task structural validation, and diff whitespace check. No independent review
+or MySQL result is implied by this checkpoint.
+
+## Order representative added (still WIP)
+
+The next fixture owner is `order-service`; default service YAML remains unchanged.
+Store and Order now use the same checked-in metadata fingerprint reader, with
+exact legacy column types/nullability/defaults, indexes/options and InnoDB engine.
+Unknown triggers and foreign/check constraints are rejected. The owner manifest
+separates domain tables, history scripts and adoption descriptions.
+
+Eligible Order V1 adoption preserves every existing orders/order_items row,
+DECIMAL amount, quantity, version, timestamp, customer/OMS reference and logical
+association. Uppercase three-letter currency values retain their exact value while
+CHAR storage changes to VARCHAR for current String mappings. Orphan items, null
+item currency and ambiguous currency representations fail before DDL.
+
+**Nonempty historical order_idempotency is intentionally unsupported.** V1 lacks
+the current entity's generated ID/order number/request hash and permits unknown
+creation times. A trustworthy historical replay/backfill mapping has not been
+provided. No request hash, timestamp or order number is invented. For the empty
+fixture table, one atomic ALTER introduces the current ID/unique business-key
+shape. Real cutover also requires quiescent old writers; preflight does not fence
+concurrent old applications. Actual service startup and business-command regression
+remain separate unfulfilled gates.
+
+Eight Order real-MySQL tests were added: clean/repeat, exact whole-row/amount/
+association/history preservation, interrupted adoption, and rejection of historical
+idempotency records, orphan lines, missing/ambiguous currency and altered monetary
+types. Two actual Order/shared-entity validation tests are present in order-service.
+These suites have **not** run. Store19+Order8 real-MySQL cases and Store2+Order2 ORM
+cases remain awaiting the coordinator's Docker-ready signal.
+
+Latest scoped configuration check (same command as above, seven tests now):
+2026-11-29 11:30:04, 7 executed, 0 failures/errors/skips; harness exact-suite report
+check passed. Source and library test compilation passed. Overall Maven exit1 at
+unchanged30% coverage gate:49/212 lines=23.1%. Log:
+`/private/tmp/ce-p0-01-order-config-final.log`. No threshold changes or bypasses.
+Other22 legacy owners and final application ownership mapping remain unimplemented.
+
+## Independent findings fixed; real MySQL foundation passes
+
+The coordinator relayed two independent findings against `e21fe19`: an existing
+empty canonical history could bypass the adoption marker, and index fingerprints
+omitted prefix lengths/index type. The delta now refuses empty canonical history
+with explicit recovery required, and requires full-column BTREE indexes including
+previous uniqueness/order/visibility checks. Store and Order crash-before-marker
+regressions plus an Order prefix-unique(order_no(5)) rejection test were added.
+The supported version-zero-only interruption still resumes after full preflight.
+
+Actual run (2026-11-29 11:43:33):
+
+```text
+source ../commerce_engine-harness/scripts/local-env.sh
+export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/run/user/501/docker.sock
+./mvnw -s .cache/maven-central-settings.xml -B -ntp -Dmaven.repo.local=<absolute-harness-cache>/m2 -Dapi.version=1.44 -pl platform/common-persistence -am test
+```
+
+**PASS, exit0:37 executed,0 failures/errors/skips.** Configuration7, Store20,
+Order10; exact-suite harness checks confirm Store20 and Order10. Existing JaCoCo
+threshold passed,178/214 covered lines=83.2%, no exclusions/threshold changes.
+Log `/private/tmp/ce-p0-01-mysql-review-fixed-final.log`; JUnit XML and JaCoCo report
+are under common-persistence/target. Earlier run at11:42:18 executed37 with one
+fixture error: normal testuser lacked SUPER to create the deliberately unsupported
+trigger under binary logging. Its setup now uses only the disposable container's
+administrator; migration/preflight still uses the original database-scoped user.
+No server security switch or production credentials were introduced.
+
+Local Docker29.10.1 rootless, socket `unix:///Users/juli/.ce-lima/ce-test/sock/docker.sock`.
+Existing Testcontainers1.19.3 needs client `api.version=1.44` for the daemon's minimum
+API1.40; no daemon security/API downgrade. MySQL image used:
+`mysql@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b`.
+Cold image download retried initially, then actual containers/tests ran. No image
+pull failure was counted as SQL success. Resource cleanup remained enabled.
+
+This establishes the **bounded Store/Order fixture migration checks only**.
+Four actual-entity ORM tests are now being built/run separately (log
+`/private/tmp/ce-p0-01-orm-validation.log`); their result is not yet known. Review of
+this delta, full application startup, other22 owners, final ownership mapping and
+actual deployed-history compatibility remain unfulfilled. P0-01 stays in progress.
+
+## Actual entity validation results and ownership alignment
+
+The coordinator confirmed independent approval of the `e854d80678187e580cb4790937497694f136471f`
+review delta. That revision remains the tested code candidate. No integration or
+P0-01 closure is authorized by these partial checks.
+
+### Order ORM
+
+Actual `OrderCanonicalSchemaValidationTest`:2 executed,0 failures/errors/skips;
+clean initialization and exact V1 adoption both validated current Order/shared
+Hibernate entities on disposable MySQL. Exact-suite harness report check passed.
+Run at2026-11-29 11:49:11 used the normal test lifecycle with:
+`-pl services/store-service,services/order-service -am test -Dtest=StoreCanonicalSchemaValidationTest,OrderCanonicalSchemaValidationTest -Dsurefire.failIfNoSpecifiedTests=false`
+plus the previously recorded local tool/cache/socket/API1.44 options. Overall
+Maven exit1 at the existing Order module coverage0% versus30%; Store was SKIPPED.
+Log `/private/tmp/ce-p0-01-orm-validation.log`. This is not an overall green reactor.
+
+### Store ORM
+
+The execution gap was handled by a separate normal lifecycle command at2026-11-29
+12:49:28:
+`-pl services/store-service -am test -Dtest=StoreCanonicalSchemaValidationTest -Dsurefire.failIfNoSpecifiedTests=false`
+with the same local tool/cache/socket/API1.44 options. Actual
+`StoreCanonicalSchemaValidationTest`:2 executed,0 failures/errors/skips;
+clean initialization and exact V1 adoption both validated current Store/shared
+Hibernate entities. Exact-suite harness report check passed. Overall Maven exit1
+solely at the unchanged Store coverage2% versus30% gate. Log:
+`/private/tmp/ce-p0-01-store-orm-validation.log`. No coverage suppression was used.
+The coordinator handles consistent scoped-test/full-verify lifecycle under P0-02;
+this branch does not change the root POM or lower thresholds.
+
+### Target ownership
+
+D-03's final target is four application databases/owners (Commerce, Payment,
+Integration, Management & Configuration), with Commerce API/Worker sharing code/data.
+The current service-named Store/Order routes are transitional fixture identifiers,
+not a target of24 standalone database owners. The remaining22 legacy migration
+families must be classified into the coordinator's authoritative application-level
+assembly/ownership map; they must not be implemented as22 new standalone guards.
+No application assignment or backfill is inferred from a service name. The final
+assembly mapping, full application startup/compatibility gates and actual customer
+history remain outstanding. Preserve both the37-test MySQL success and the separate
+ORM-test success/overall coverage-failure distinction when recording task evidence.
+
+## First application-level manifest slice
+
+Merged the coordinator's reviewed root mapping/quality commits through
+`fcfa29cb630bbfce4d63756dfde62c3c431df508` normally; merge revision:
+`b370a9b9d10add87c755c787d7a160a684d1648d`. No cherry-pick/rewrite.
+Fresh unchanged migration suite after that merge:
+`-pl platform/common-persistence -am clean verify` with the existing local tool/cache/
+API1.44/socket options passed all37 tests and the unchanged30% verify-phase gate,
+exit0 at2026-11-29 12:58:44. Log `/private/tmp/ce-p0-01-clean-verify-post-map.log`.
+This does not relabel the earlier Order/Store full-module coverage failures.
+
+`ApplicationMigrationManifest` now reads the committed sole source
+`contracts/dependencies.yaml`, packaged into common-persistence at
+`META-INF/ce/contracts/dependencies.yaml`. No second ownership YAML or architecture
+map is introduced. It exposes immutable application/module/role ownership, preserves
+shared identity/platform/test modules without an independent DB, and rejects
+unknown applications or duplicate/shared domain ownership. Current source tests
+confirm56 modules,4 application owners,5 deployment roles and20 Commerce domains.
+
+All four production application readiness paths reject before invoking any
+connection/configuration supplier. Store/Order are only two proven legacy domain
+fixtures, not a complete Commerce assembly; missing-module diagnostics do not grant
+readiness. No operator property can reduce the authoritative20-domain map, and no
+existing service default was flipped. Application migration execution remains
+blocked until actual application chains are assembled and verified.
+
+First-slice scoped unit proof: `ApplicationMigrationManifestTest`8 executed,
+0 failures/errors/skips, Maven test exit0 and exact-suite harness check passed,
+2026-11-29 13:20:20. Log `/private/tmp/ce-p0-01-application-manifest-unit.log`.
+This scoped command does not run the verify-phase full coverage gate; the preceding
+fresh37-test clean verify is recorded separately. Next bounded step is an explicitly
+test-only Store/Order composition demonstrating one Commerce owner/platform chain;
+it cannot enable a partial production Commerce map.
+
+## Application composition foundation verified on isolated fixtures
+
+`ApplicationMigrationComposer` now runs only after the source-derived readiness
+check, before even Flyway/DataSource type-detection access. Current public production
+entrypoints for all4 owners remain blocked by the full approved map; Commerce still
+lacks18 required module chains and other application chains are missing. There is
+no config property to substitute a smaller map or turn partial coverage into ready.
+The default constructor always reads the packaged approved source. Package-private
+manifest/composer injection exists solely for the explicit test fixture.
+
+Composition SQL and a narrowed Store/Order ownership YAML live **only under
+src/test/resources**, not in runtime resources. The test-only chain has one
+application-owned platform V1, Store V2, and Order V3. `ce_schema_owner` identifies
+`commerce` plus `composition-test` scope, not either legacy domain service as a DB
+owner. Composer preflight checks owner/scope, exact successful application-history
+prefix and expected tables, refuses empty/failed/unknown/checksum-conflicting
+history, and rejects legacy/nonempty catalogs needing an explicit adoption mapping.
+No customer histories or business records are automatically consolidated.
+
+Real MySQL composition proof covers: shared API/Worker owner and repeat migration;
+platform rows surviving Store/Order additions without repeated platform migration;
+legacy catalog refusal without changes; full production-map rejection before a
+connection (all4 owners), even with an existing composed fixture; unknown checksum/
+owner scope rejection; empty and failed application-history rejection.
+
+Fresh full command with the existing local tool/cache/socket/API1.44 options:
+`-pl platform/common-persistence -am clean verify` passed at2026-11-29 13:31:12,
+exit0, **52 executed,0 failures/errors/skips**, unchanged30% coverage gate passed.
+Counts: legacy configuration7, Store20, Order10, application manifest8, application
+composition7. Exact application-composition suite report check passed. Fresh JaCoCo
+coverage311/354 lines=87.9%. Log:
+`/private/tmp/ce-p0-01-application-composition-clean-verify.log`.
+
+Artifact inspection: the built common-persistence JAR contains the exact byte-for-
+byte approved `contracts/dependencies.yaml` resource and contains neither test-only
+application composition SQL nor its narrowed YAML. All134 recorded original SQL
+hashes still match. Full production assembly/readiness, remaining source-family
+adoption mappings, actual application startup and full Store/Order module verify
+coverage remain open; the earlier module coverage failures are not relabeled.

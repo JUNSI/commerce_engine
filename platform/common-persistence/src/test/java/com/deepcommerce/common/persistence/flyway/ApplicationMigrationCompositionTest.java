@@ -1,0 +1,141 @@
+package com.deepcommerce.common.persistence.flyway;
+
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.AbstractDataSource;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.testcontainers.containers.MySQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import java.sql.Connection;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Test-only small map/resources exercise composition; the full production Commerce map stays blocked. */
+@Testcontainers
+class ApplicationMigrationCompositionTest {
+    @Container
+    private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0").withDatabaseName("application_composition_fixture");
+    private DriverManagerDataSource dataSource;
+    private JdbcTemplate jdbc;
+    private ApplicationMigrationManifest fixture;
+    private ApplicationMigrationComposer composer;
+
+    @BeforeEach
+    void resetDisposableDatabase() {
+        dataSource = new DriverManagerDataSource(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
+        jdbc = new JdbcTemplate(dataSource);
+        for (String table : tables()) jdbc.execute("DROP TABLE `" + table.replace("`", "``") + "`");
+        fixture = new ApplicationMigrationManifest(new ClassPathResource("application-composition-fixture.yaml"));
+        composer = new ApplicationMigrationComposer(fixture);
+    }
+
+    @Test
+    void commerceApiAndWorkerUseOneOwnerHistoryAndPlatformSet() {
+        composer.migrate(fixture.ownerForRole("commerce-api"), dataSource);
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_owner", Integer.class));
+        assertEquals("commerce", jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class));
+        assertEquals("composition-test", jdbc.queryForObject("SELECT scope FROM ce_schema_owner", String.class));
+        assertEquals(3, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history WHERE script='V1__application_platform.sql'", Integer.class));
+        jdbc.update("INSERT INTO stores(id,status,name) VALUES(101,'ACTIVE','fixture-store')");
+        jdbc.update("INSERT INTO orders(id,order_no,channel,status,total_amount,currency) VALUES(201,'FIXTURE-201','WEB','DRAFT',123.45,'CNY')");
+        var before = snapshot();
+        composer.migrate(fixture.ownerForRole("commerce-worker"), dataSource);
+        assertEquals(before, snapshot());
+        assertFalse(tables().contains("flyway_schema_history"));
+    }
+
+    @Test
+    void storeAndOrderStepsPreserveTheExistingApplicationPlatformRows() {
+        Flyway.configure().locations("classpath:" + fixture.resourceDirectory("commerce"))
+                .table("ce_schema_history").target("1").placeholders(composer.placeholders("commerce"))
+                .dataSource(dataSource).load().migrate();
+        jdbc.update("INSERT INTO outbox_events(id,aggregate_type,aggregate_id,event_type,payload)"
+                + " VALUES(71,'Order','201','fixture.created','{\"fixture\":true}')");
+        jdbc.update("INSERT INTO consumed_events(id,event_id,event_type,handler_name) VALUES(72,'event-72','fixture.created','fixture-handler')");
+        var outbox = jdbc.queryForList("SELECT * FROM outbox_events");
+        var consumed = jdbc.queryForList("SELECT * FROM consumed_events");
+        composer.migrate("commerce", dataSource);
+        assertEquals(outbox, jdbc.queryForList("SELECT * FROM outbox_events"));
+        assertEquals(consumed, jdbc.queryForList("SELECT * FROM consumed_events"));
+        assertEquals(3, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+        assertTrue(tables().containsAll(List.of("stores", "orders", "order_items", "order_idempotency")));
+    }
+
+    @Test
+    void legacyCatalogIsNotSilentlyConsolidatedIntoTheApplication() {
+        Flyway.configure().locations("classpath:db/legacy-reference/order-service").dataSource(dataSource).load().migrate();
+        jdbc.update("INSERT INTO orders(id,order_no,channel,status,total_amount,currency) VALUES(201,'LEGACY-201','WEB','DRAFT',123.45,'CNY')");
+        var beforeTables = tables();
+        var before = snapshot();
+        var failure = assertThrows(IllegalStateException.class, () -> composer.migrate("commerce", dataSource));
+        assertTrue(failure.getMessage().contains("explicit cross-database adoption mapping"));
+        assertEquals(beforeTables, tables());
+        assertEquals(before, snapshot());
+    }
+
+    @Test
+    void fullProductionMapRejectsEvenAComposedFixtureBeforeOpeningAConnection() {
+        composer.migrate("commerce", dataSource);
+        var before = snapshot();
+        var noConnections = new AbstractDataSource() {
+            @Override public Connection getConnection() { throw new AssertionError("Incomplete production map opened a connection"); }
+            @Override public Connection getConnection(String user, String password) { return getConnection(); }
+        };
+        for (String application : List.of("commerce", "payment", "integration", "management")) {
+            var failure = assertThrows(IllegalStateException.class,
+                    () -> new ApplicationMigrationComposer().migrate(application, noConnections));
+            assertTrue(failure.getMessage().contains("missing modules="));
+        }
+        assertEquals(before, snapshot());
+    }
+
+    @Test
+    void emptyApplicationHistoryCannotResumeWithoutARecordedMigration() {
+        composer.migrate("commerce", dataSource);
+        jdbc.update("DELETE FROM ce_schema_history");
+        var before = snapshot();
+        var failure = assertThrows(IllegalStateException.class, () -> composer.migrate("commerce", dataSource));
+        assertTrue(failure.getMessage().contains("empty application history"));
+        assertEquals(before, snapshot());
+    }
+
+    @Test
+    void failedApplicationHistoryIsNotRepaired() {
+        composer.migrate("commerce", dataSource);
+        jdbc.update("UPDATE ce_schema_history SET success=0 WHERE version='3'");
+        var before = snapshot();
+        var failure = assertThrows(IllegalStateException.class, () -> composer.migrate("commerce", dataSource));
+        assertTrue(failure.getMessage().contains("failed application history"));
+        assertEquals(before, snapshot());
+    }
+
+    @Test
+    void unknownChecksumAndOwnerScopeCannotAdvanceTheApplicationChain() {
+        composer.migrate("commerce", dataSource);
+        jdbc.update("UPDATE ce_schema_history SET checksum=1234 WHERE version='3'");
+        var before = snapshot();
+        assertThrows(RuntimeException.class, () -> composer.migrate("commerce", dataSource));
+        assertEquals(before, snapshot());
+        jdbc.update("UPDATE ce_schema_owner SET scope='application'");
+        before = snapshot();
+        var failure = assertThrows(IllegalStateException.class, () -> composer.migrate("commerce", dataSource));
+        assertTrue(failure.getMessage().contains("owner/scope mismatch"));
+        assertEquals(before, snapshot());
+    }
+
+    private List<String> tables() { return jdbc.queryForList("SHOW TABLES", String.class).stream().sorted().toList(); }
+
+    private Map<String, List<Map<String, Object>>> snapshot() {
+        var result = new java.util.TreeMap<String, List<Map<String, Object>>>();
+        for (String table : tables()) result.put(table, jdbc.queryForList("SELECT * FROM `" + table.replace("`", "``") + "`"));
+        return result;
+    }
+}
