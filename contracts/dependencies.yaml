@@ -108,3 +108,63 @@ dependencies:
   - {subscriber: catalog-consumer, event: "esi.product.updated(OCP/DMS)", type: event-subscription}
   - {subscriber: scheduler, event: "scheduler.job.timeout|scheduler.job.failed", type: event-subscription}
   - {subscriber: configuration, event: "config.updated|feature-flag.changed", type: event-subscription}
+
+
+# Implementation mapping for the confirmed D-03 baseline. This does not activate
+# deployment or redefine the legacy service dependencies above. Domain code
+# boundaries remain; runtime/database ownership is application-scoped.
+deployment_baseline:
+  decision: D-03
+  status: confirmed-architecture-implementation-map
+  applications:
+    commerce:
+      database_owner: commerce
+      deployment_roles: [commerce-api, commerce-worker]
+      domain_modules:
+        - order-service
+        - cart-service
+        - inventory-service
+        - catalog-service
+        - customer-service
+        - campaign-service
+        - store-service
+        - compliance-service
+        - detection-service
+        - care-service
+        - fapiao-service
+        - delivery-service
+        - address-service
+        - subscription-service
+        - referential-service
+        - retail-document-service
+        - notification-service
+        - import-export-service
+        - scheduler-service
+        - saga-orchestrator-service
+      channel_modules: [bff-web, bff-wechat, bff-tmall, bff-pos, bff-crc]
+    payment:
+      database_owner: payment
+      deployment_roles: [payment]
+      domain_modules: [payment-service]
+      adapter_modules: [pay-alipay-adapter, pay-wechat-adapter, pay-unionpay-adapter, pay-unionpay-ums-adapter, pay-cod-adapter]
+    integration:
+      database_owner: integration
+      deployment_roles: [integration]
+      adapter_modules: [oms-baison-adapter, oms-baozun-adapter, oms-sap-adapter, oms-custom-adapter, oms-wangdiantong-adapter, logi-sf-adapter, logi-xforce-adapter, fapiao-xforce-adapter, addr-tencent-adapter, map-matchbox-adapter, swse-adapter, sap-po-adapter, tmall-adapter, crm-webpower-adapter, rwf-adapter]
+    management:
+      database_owner: management
+      deployment_roles: [management]
+      domain_modules: [configuration-service, admin-bff-service]
+  shared_code_modules: [auth-forwarder-service, adapter-framework]
+  shared_platform_modules: [common-core, common-web, common-event, common-security, common-persistence]
+  test_support_modules: [common-test]
+  ownership_constraints:
+    - Each application alone writes its database; Commerce API and Worker share Commerce ownership.
+    - Channel BFFs and shared identity/adapter libraries have no independent database ownership.
+    - Legacy admin order/payment/stock/Saga tables are not Management business truth; preserve them as legacy input until explicit adoption, never grant authority by table location.
+    - Management owns approved definitions/configuration; Commerce and other apps own their immutable runtime snapshots and execution facts.
+    - Integration owns transport attempts/sync receipts; business decisions and Commerce projections remain Commerce writes via contracts/events.
+    - Inventory module implements CE projections/delegated intake references only; OMS remains reservation/allocation/fulfilment authority.
+    - Domain fixture identifiers store-service/order-service are transitional legacy test inputs, not final database owners.
+    - Canonical runtime migration chains and platform tables are assembled once per application; do not deploy 24 new independent service databases.
+    - Cross-database legacy consolidation requires explicit reviewed adoption mappings; never infer customer business mappings or silently merge legacy histories.

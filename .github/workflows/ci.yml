@@ -22,6 +22,7 @@ jobs:
       entity: ${{ steps.filter.outputs.entity }}
       migration: ${{ steps.filter.outputs.migration }}
       dependencies: ${{ steps.filter.outputs.dependencies }}
+      frontend: ${{ steps.filter.outputs.frontend }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -30,10 +31,18 @@ jobs:
           filters: |
             java:
               - 'pom.xml'
+              - 'mvnw'
+              - '.mvn/**'
+              - '.github/workflows/ci.yml'
               - 'platform/**'
               - 'services/**'
               - 'adapters/**'
               - 'bff/**'
+              - 'e2e-tests/**'
+            frontend:
+              - 'admin-console/**'
+              - 'contracts/**'
+              - '.github/workflows/ci.yml'
             openapi:
               - 'contracts/openapi/**'
               - '.spectral.yaml'
@@ -42,6 +51,10 @@ jobs:
               - 'buf.yaml'
             events:
               - 'contracts/events/**'
+              - 'scripts/event-schema-keywords.cjs'
+              - 'scripts/tests/test-event-schemas.cjs'
+              - 'scripts/tests/fixtures/events/**'
+              - '.github/workflows/ci.yml'
             entity:
               - '**/src/main/java/**/domain/**/entity/*.java'
               - '**/src/main/java/**/model/*.java'
@@ -49,6 +62,27 @@ jobs:
               - '**/db/migration/*.sql'
             dependencies:
               - 'contracts/dependencies.yaml'
+
+  frontend:
+    name: Frontend Build and Contract Catalog
+    runs-on: ubuntu-latest
+    needs: [changes]
+    if: ${{ needs.changes.outputs.frontend == 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: admin-console/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: admin-console
+      - run: npm run test:api-data
+        working-directory: admin-console
+      - run: npm run check:api-data
+        working-directory: admin-console
+      - run: npm run build:prod
+        working-directory: admin-console
 
   generate-authz:
     name: Generate AuthorizationPolicy
@@ -126,14 +160,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: Install ajv-cli
-        run: npm install -g ajv-cli
-      - name: Validate event schemas
-        run: |
-          for f in contracts/events/*.json; do
-            echo "Validating $f"
-            ajv validate -s "$f" -d "{}" || true
-          done
+      - name: Install pinned event schema tools
+        run: npm install --prefix .cache/event-schema-tools --no-package-lock --ignore-scripts --no-audit --no-fund ajv-cli@5.0.0 ajv@8.17.1 ajv-formats@3.0.1
+      - name: Compile event schemas and verify validation failures
+        run: node --test scripts/tests/test-event-schemas.cjs
 
   entity-migration-diff:
     name: Entity Migration Drift Guard
@@ -196,8 +226,12 @@ jobs:
           cache: 'maven'
       - name: Maven Compile
         run: ./mvnw compile -q
-      - name: Maven Test
-        run: ./mvnw test -q
+      - name: Verify disposable MySQL and RabbitMQ infrastructure
+        run: ./mvnw -B -ntp -Dapi.version=1.44 -pl platform/common-test -am -Dtest=LocalInfrastructureIT -Dsurefire.failIfNoSpecifiedTests=false test
+      - name: Require infrastructure tests to execute
+        run: python3 scripts/ce_harness.py junit platform/common-test/target/surefire-reports --suite LocalInfrastructureIT
+      - name: Maven Quality Verification
+        run: ./mvnw verify -q -Dapi.version=1.44
       - name: Upload Test Reports
         if: always()
         uses: actions/upload-artifact@v4
