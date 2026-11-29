@@ -156,7 +156,7 @@ deployment_baseline:
       deployment_roles: [management]
       domain_modules: [configuration-service, admin-bff-service]
   shared_code_modules: [auth-forwarder-service, adapter-framework]
-  shared_platform_modules: [common-core, common-web, common-event, common-security, common-persistence]
+  shared_platform_modules: [contracts-java, common-core, common-web, common-event, common-security, common-persistence]
   test_support_modules: [common-test]
   ownership_constraints:
     - Each application alone writes its database; Commerce API and Worker share Commerce ownership.

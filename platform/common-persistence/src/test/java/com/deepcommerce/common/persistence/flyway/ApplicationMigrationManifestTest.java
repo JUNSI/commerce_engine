@@ -12,9 +12,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ApplicationMigrationManifestTest {
     @Test
-    void packagedSingleSourceDeclares56ModulesFourApplicationsFiveRoles() {
+    void packagedSingleSourceDeclares57ModulesFourApplicationsFiveRoles() {
         var manifest = new ApplicationMigrationManifest();
-        assertEquals(56, manifest.modules().size());
+        assertEquals(57, manifest.modules().size());
         assertEquals(Set.of("commerce", "payment", "integration", "management"), manifest.applications().keySet());
         assertEquals(5, manifest.applications().values().stream().mapToInt(a -> a.roles().size()).sum());
         assertEquals(20, manifest.application("commerce").domainModules().size());
@@ -46,6 +46,7 @@ class ApplicationMigrationManifestTest {
         assertTrue(manifest.ownerForModule("auth-forwarder-service").isEmpty());
         assertTrue(manifest.ownerForModule("adapter-framework").isEmpty());
         assertTrue(manifest.ownerForModule("common-persistence").isEmpty());
+        assertTrue(manifest.ownerForModule("contracts-java").isEmpty());
     }
 
     @Test

@@ -34,6 +34,7 @@
     </properties>
 
     <modules>
+        <module>platform/contracts-java</module>
         <module>platform/common-core</module>
         <module>platform/common-web</module>
         <module>platform/common-event</module>
@@ -175,6 +176,11 @@
                 <version>${protobuf.version}</version>
             </dependency>
             <!-- Platform modules -->
+            <dependency>
+                <groupId>com.deepcommerce</groupId>
+                <artifactId>contracts-java</artifactId>
+                <version>${project.version}</version>
+            </dependency>
             <dependency>
                 <groupId>com.deepcommerce</groupId>
                 <artifactId>common-core</artifactId>
