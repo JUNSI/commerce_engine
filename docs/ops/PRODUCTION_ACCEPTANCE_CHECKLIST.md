@@ -1,7 +1,7 @@
 # Commerce Engine 生产验收 Checklist
 
 ## 前置条件
-- [ ] 所有服务通过 `mvnw clean compile test -DskipTests=false`
+- [ ] 所有服务通过 `./mvnw clean verify -DskipTests=false`（包含覆盖率门禁）
 - [ ] Docker 镜像构建成功（`make build-all`）
 - [ ] 数据库 Flyway 迁移已执行
 - [ ] 基础设施服务全部健康（MySQL/Redis/RabbitMQ/ES/Vault/Keycloak）

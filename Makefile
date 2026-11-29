@@ -25,7 +25,7 @@ build-all:
 	./mvnw clean package -DskipTests
 
 test-all:
-	./mvnw test
+	./mvnw clean verify
 
 start-infra:
 	docker-compose -f deploy/docker-compose.infra.yml up -d

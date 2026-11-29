@@ -230,8 +230,8 @@ jobs:
         run: ./mvnw -B -ntp -Dapi.version=1.44 -pl platform/common-test -am -Dtest=LocalInfrastructureIT -Dsurefire.failIfNoSpecifiedTests=false test
       - name: Require infrastructure tests to execute
         run: python3 scripts/ce_harness.py junit platform/common-test/target/surefire-reports --suite LocalInfrastructureIT
-      - name: Maven Test
-        run: ./mvnw test -q -Dapi.version=1.44
+      - name: Maven Quality Verification
+        run: ./mvnw verify -q -Dapi.version=1.44
       - name: Upload Test Reports
         if: always()
         uses: actions/upload-artifact@v4

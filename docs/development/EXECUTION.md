@@ -135,7 +135,14 @@ green until P0-01/02 repairs have passed.
 | Frontend | `npm ci` then `npm run build:prod`; scoped Vitest only after P0-02 fixes discovery; browser checks only after P0-02 makes Playwright portable |
 | Authentication/tenant/payment | Negative/bypass/replay/isolation tests and independent review; static/dependency/secret scans per P0-02; no fabricated success |
 | Application integration | Actual disposable services and `./mvnw -B -ntp -f e2e-tests/pom.xml test`; root reactor currently omits E2E |
-| Wave | Full applicable regression across integrated modules, contract consumers and frontend; five-role E2E in W6. Record any unfulfilled gate, no completion by exception |
+| Wave | Full applicable regression across integrated modules, contract consumers and frontend; five-role E2E in W6. Final local evidence uses `clean verify`, CI quality uses `verify`; unchanged 30% coverage gate must pass. Record any unfulfilled gate, no completion by exception |
+
+JaCoCo instrumentation and report generation remain in the test lifecycle; the
+unchanged 30% check runs at verify. Scoped `test` results prove only the selected
+behavior, never overall module acceptance. Integration and wave acceptance must
+run `clean verify` locally (fresh coverage); CI's fresh checkout runs `verify`.
+No threshold, exclusions or test failure behavior are weakened. A previously failed
+module coverage gate remains unresolved until its full verification succeeds.
 
 No global zero-test rule on library aggregator modules; selected expected suites
 must actually execute. `python3 scripts/ce_harness.py junit <report-dir> --suite

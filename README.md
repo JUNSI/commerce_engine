@@ -57,8 +57,13 @@ make build-all
 ```bash
 make test-all
 # 或
-./mvnw test
+./mvnw clean verify
 ```
+
+`test` supports scoped feedback; it does not establish full quality acceptance.
+Integration and wave acceptance require `clean verify`, including the unchanged
+30% JaCoCo gate. See `docs/development/EXECUTION.md` for nonzero test-report checks
+and the separate infrastructure/E2E commands (root reactor excludes E2E).
 
 ### 4. 启动单个服务
 
