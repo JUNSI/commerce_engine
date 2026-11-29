@@ -1,8 +1,10 @@
 package com.deepcommerce.platform.messaging.config;
 
 import org.springframework.amqp.core.*;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -22,9 +24,10 @@ import java.util.Map;
  * </ul>
  */
 @Configuration
+@Import(DomainDlxExchangeConfiguration.class)
 public class RabbitDlxTopology {
 
-    public static final String DLX_EXCHANGE = "domain.events.dlx";
+    public static final String DLX_EXCHANGE = DomainDlxExchangeConfiguration.DLX_EXCHANGE;
     public static final String DLQ_QUEUE = "dlq.domain.events";
 
     public static final String DELAY_PAYMENT_QUEUE = "delay.payment.waiting";
@@ -40,19 +43,14 @@ public class RabbitDlxTopology {
     public static final long TTL_INVENTORY_MS = 15 * 60 * 1000L;        // 15min
     public static final long TTL_SAGA_MS = 5 * 60 * 1000L;              // 5min
 
-    @Bean
-    public DirectExchange dlxExchange() {
-        return ExchangeBuilder.directExchange(DLX_EXCHANGE).durable(true).build();
-    }
-
-    @Bean
+    @Bean("domainDeadLetterQueue")
     public Queue dlqQueue() {
         return QueueBuilder.durable(DLQ_QUEUE).build();
     }
 
-    @Bean
-    public Binding dlqBinding() {
-        return BindingBuilder.bind(dlqQueue()).to(dlxExchange()).with("#");
+    @Bean("domainDeadLetterBinding")
+    public Binding dlqBinding(@Qualifier("dlxExchange") TopicExchange exchange) {
+        return BindingBuilder.bind(dlqQueue()).to(exchange).with("#");
     }
 
     private Queue delayQueue(String name, long ttlMs, String routingKey) {
