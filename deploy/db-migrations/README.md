@@ -9,8 +9,9 @@ It is an inventory, **not** an allowlist of supported upgrades.
 
 ## Explicitly supported canonical path
 
-The initial support boundary is **Store only**, pending real MySQL verification.
-It does not close P0-01 or establish compatibility for the other 23 domains.
+The initial coded support boundary is **Store and Order fixtures**, pending real
+MySQL verification. It does not close P0-01 or establish compatibility for the
+other 22 domains.
 Existing service default configurations remain on the diagnosed legacy route while
 canonical coverage is developed. No service YAML is silently switched here.
 
@@ -58,6 +59,35 @@ Store booleans default to false; there is no invented mapping from the retained
 legacy status to the separate active/pickup/bsaod flags. A deployed adoption
 requires a confirmed business backfill policy, which these fixtures do not prove.
 
+## Bounded Order path
+
+Set `ce.migrations.owner: order-service` to select the separate canonical Order
+location and adoption marker. The original Order V1 reference and checked-in
+MySQL8 metadata fingerprint cover `orders`, `order_items`, and `order_idempotency`.
+Only their exact legacy shape/history is eligible. Unrecognized triggers or foreign/
+check constraints are refused. Canonical Order also contains its own local platform
+tables and order-owned item-service/payment-reference/history/edit/comment tables;
+it does not copy Payment's financial ownership or OMS reservation data.
+
+The initial legacy Order path requires **an empty order_idempotency table**.
+Nonempty historical records lack the current entity's generated ID, order number,
+request hash and guaranteed creation time. No replay/backfill policy is inferred;
+that case is rejected before DDL and requires an explicit reviewed mapping.
+For the empty table only, a new atomic ALTER establishes the current ID/unique
+business-key shape. New canonical requests retain their real hashes and timestamps.
+
+All existing orders/items, DECIMAL amounts, quantities, versions, timestamps,
+customer/OMS references and associations are retained. Orphan order items, null
+line currency and non-uppercase-three-letter currency representations are rejected,
+not repaired with guessed business facts. Eligible existing currency values are
+retained while storage changes from CHAR(3) to VARCHAR(3) for the current String
+mappings. This is a storage change, not a currency conversion.
+
+The fixture tests use an isolated database with no other writers. A real legacy
+cutover requires quiescent old writers and the final application ownership/deployment
+plan; a read-only preflight alone does not fence concurrent old-application writes.
+Default service configurations are still not switched to this path.
+
 ## Interrupted adoption and recovery
 
 A crash after the explicit canonical version-zero marker but before V1 can resume
@@ -69,16 +99,19 @@ The old history is required to remain present after an adoption.
 
 Canonical resources and the legacy-reference Store V1 fixture are packaged in
 common-persistence. The reference fixture is outside every active canonical scan.
-The original scripts remain at their original paths and byte contents.
+The original scripts remain at their original paths and byte contents. Order
+references are likewise outside the canonical scan.
 
 ## Required checks and limits
 
 `CanonicalMigrationConfigurationTest` exercises opt-in routing and settings.
-`CanonicalStoreMigrationTest` requires real MySQL through Testcontainers; it has no
-Docker-unavailable skip and does not use H2. It exercises empty/repeat migrations,
+`CanonicalStoreMigrationTest` and `CanonicalOrderMigrationTest` require real MySQL through Testcontainers; they have no
+Docker-unavailable skip and does not use H2. They exercise empty/repeat migrations,
 known V1 upgrades, preserved rows/history, interrupted adoption, checksum/version/
-status/schema/owner rejection. `StoreCanonicalSchemaValidationTest` separately
-validates the actual Store and shared entities against clean and upgraded schemas.
+status/schema/owner rejection. `StoreCanonicalSchemaValidationTest` and `OrderCanonicalSchemaValidationTest`
+separately validate the actual domain and shared entities against clean and upgraded
+schemas. Order migration tests compare complete existing rows, precise amounts,
+line/order relationships, external references and original history.
 The focused ORM fixture is not a full service-startup or full application
 acceptance test.
 
@@ -87,6 +120,7 @@ Run with the repository JDK17/toolchain and pinned JUnit-capable test runner:
 ```text
 ./mvnw -B -ntp -pl platform/common-persistence -am test
 ./mvnw -B -ntp -pl services/store-service -am test
+./mvnw -B -ntp -pl services/order-service -am test
 ```
 
 No runtime test success is implied by this document. Root POM test-discovery work

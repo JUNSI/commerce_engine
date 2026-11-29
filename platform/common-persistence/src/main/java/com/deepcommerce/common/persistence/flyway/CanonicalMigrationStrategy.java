@@ -28,7 +28,7 @@ public final class CanonicalMigrationStrategy implements FlywayMigrationStrategy
                 || config.isSkipExecutingMigrations() || config.isCleanOnValidationError()
                 || !MigrationVersion.LATEST.equals(config.getTarget())
                 || !"0".equals(config.getBaselineVersion().toString())
-                || !CanonicalMigrationManifest.ADOPTION_DESCRIPTION.equals(config.getBaselineDescription())
+                || !CanonicalMigrationManifest.definition(owner).adoptionDescription().equals(config.getBaselineDescription())
                 || !config.isFailOnMissingLocations()
                 || config.getIgnoreMigrationPatterns().length != 0
                 || config.getLocations().length != 1

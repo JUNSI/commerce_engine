@@ -85,3 +85,40 @@ identity through command-scoped Git options; no global identity was configured.
 `make harness-check` after the implementation commit: passed all23 harness tests,
 32-task structural validation, and diff whitespace check. No independent review
 or MySQL result is implied by this checkpoint.
+
+## Order representative added (still WIP)
+
+The next fixture owner is `order-service`; default service YAML remains unchanged.
+Store and Order now use the same checked-in metadata fingerprint reader, with
+exact legacy column types/nullability/defaults, indexes/options and InnoDB engine.
+Unknown triggers and foreign/check constraints are rejected. The owner manifest
+separates domain tables, history scripts and adoption descriptions.
+
+Eligible Order V1 adoption preserves every existing orders/order_items row,
+DECIMAL amount, quantity, version, timestamp, customer/OMS reference and logical
+association. Uppercase three-letter currency values retain their exact value while
+CHAR storage changes to VARCHAR for current String mappings. Orphan items, null
+item currency and ambiguous currency representations fail before DDL.
+
+**Nonempty historical order_idempotency is intentionally unsupported.** V1 lacks
+the current entity's generated ID/order number/request hash and permits unknown
+creation times. A trustworthy historical replay/backfill mapping has not been
+provided. No request hash, timestamp or order number is invented. For the empty
+fixture table, one atomic ALTER introduces the current ID/unique business-key
+shape. Real cutover also requires quiescent old writers; preflight does not fence
+concurrent old applications. Actual service startup and business-command regression
+remain separate unfulfilled gates.
+
+Eight Order real-MySQL tests were added: clean/repeat, exact whole-row/amount/
+association/history preservation, interrupted adoption, and rejection of historical
+idempotency records, orphan lines, missing/ambiguous currency and altered monetary
+types. Two actual Order/shared-entity validation tests are present in order-service.
+These suites have **not** run. Store19+Order8 real-MySQL cases and Store2+Order2 ORM
+cases remain awaiting the coordinator's Docker-ready signal.
+
+Latest scoped configuration check (same command as above, seven tests now):
+2026-11-29 11:30:04, 7 executed, 0 failures/errors/skips; harness exact-suite report
+check passed. Source and library test compilation passed. Overall Maven exit1 at
+unchanged30% coverage gate:49/212 lines=23.1%. Log:
+`/private/tmp/ce-p0-01-order-config-final.log`. No threshold changes or bypasses.
+Other22 legacy owners and final application ownership mapping remain unimplemented.

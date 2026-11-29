@@ -58,6 +58,15 @@ class CanonicalMigrationConfigurationTest {
     }
 
     @Test
+    void orderOwnerHasItsOwnIsolatedMigrationAndAdoptionMarker() {
+        var config = Flyway.configure();
+        CanonicalMigrationManifest.configure(config, "order-service");
+        assertEquals("classpath:db/ce-migration/order-service", config.getLocations()[0].getDescriptor());
+        assertEquals("verified_order_v1_adoption", config.getBaselineDescription());
+        assertNotEquals(CanonicalMigrationManifest.STORE_V1_CHECKSUM, CanonicalMigrationManifest.ORDER_V1_CHECKSUM);
+    }
+
+    @Test
     void laterUnsafeCustomizerCannotReenableAutomaticBaseline() {
         var config = Flyway.configure();
         CanonicalMigrationManifest.configure(config, "store-service");
