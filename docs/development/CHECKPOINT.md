@@ -165,3 +165,33 @@ proto sources, protoc3.24.0 and gRPC1.59.0 (actual resolved test classpath check
 Preserve public protocol and dependency versions. Prove source/wire compatibility
 and no duplicate providers, keep unchanged coverage rules; no generated-code
 exclusions to fake green. No app startup or P0-03 closure claim until all AC pass.
+
+### Shared-contracts candidate integrated
+
+Independent harness_review accepted base1349741 exact14-file diff; new POM blob
+88d3fcb9e0c0a7eca5b8e31181feb6bbf5638603 and test blob
+f2c6f42c91a1892f71a16f92e764be09e44d8544. Candidate9cec427f9e4285c9e05901e745a0a867b044af5e
+normally merged988ad0494987c90c821502f8141ad71e2f9765ea. Production proto sources
+and versions unchanged. Independently compared93Java+7gRPC generated sources
+byte-for-byte with old Order output, all identical. Consumer POMs use one shared
+contracts-java library; shared ownership map now57modules with no new DB owner.
+Child50wire tests and8ownership-map tests passed0skip; entire57module compile
+passed. Root postmerge whole CLEAN COMPILE passed (18.283s), then fresh contracts
+verify50 passed0skip, no prior execution data from before clean. Both logs:
+.cache/contracts-merged-clean-compile.log, .cache/contracts-library-merged-verify.log.
+All9 consumer target/classes independently checked to contain no generated proto
+classes. Old targets were cleaned, so stale copies cannot hide duplicate classes.
+
+Coverage accounting correction: per-class CSV summation was7736/16866=45.9%;
+JaCoCo bundle XML is7687/16817=45.7%, use the latter for acceptance. Original30%
+threshold/exclusions unchanged. No generated-code blanket exclusion/skip. Tests
+exercise actual generated builders/parsers/known+unknown field preservation.
+This does not prove external service business compatibility, full domain coverage
+or four-app startup; P0-03 still in_progress with original completion dependencies.
+
+Migration agent resumed with Payment registration and remaining Commerce batch;
+frontend agent resumed P0-02 safe backend-context fixture work (prevent default
+localhost DB/PSP access; never substitute H2 for real migration fixtures). Both
+are instructed to merge current integration and use only approved test resources.
+Root coordinates/reviews and is sole ledger writer; no additional writer scope
+is launched while both implementation workstreams are active.
