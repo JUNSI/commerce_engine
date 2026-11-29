@@ -247,7 +247,9 @@ jobs:
       - name: Maven Quality Verification
         run: ./mvnw verify -q -Dapi.version=1.44
       - name: Require infrastructure tests to execute
-        run: python3 scripts/ce_harness.py junit platform/common-test/target/failsafe-reports --suite LocalInfrastructureIT
+        run: |
+          python3 scripts/ce_harness.py junit platform/common-test/target/failsafe-reports --suite LocalInfrastructureIT
+          python3 scripts/ce_harness.py junit platform/common-test/target/failsafe-reports --suite LocalHttpInfrastructureIT
       - name: Upload Test Reports
         if: always()
         uses: actions/upload-artifact@v4

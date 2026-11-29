@@ -54,7 +54,12 @@ class LocalInfrastructureIT extends AbstractIntegrationTest {
         var factory = new ConnectionFactory();
         assertEquals(rabbitmq.getHost(), environment.getProperty("spring.rabbitmq.host"));
         assertEquals(rabbitmq.getAmqpPort(), environment.getProperty("spring.rabbitmq.port", Integer.class));
-        factory.setUri(rabbitmq.getAmqpUrl());
+        assertEquals(rabbitmq.getAdminUsername(), environment.getProperty("spring.rabbitmq.username"));
+        assertEquals(rabbitmq.getAdminPassword(), environment.getProperty("spring.rabbitmq.password"));
+        factory.setHost(environment.getRequiredProperty("spring.rabbitmq.host"));
+        factory.setPort(environment.getRequiredProperty("spring.rabbitmq.port", Integer.class));
+        factory.setUsername(environment.getRequiredProperty("spring.rabbitmq.username"));
+        factory.setPassword(environment.getRequiredProperty("spring.rabbitmq.password"));
         factory.setConnectionTimeout(10_000);
         try (var connection = factory.newConnection()) {
             String queue;

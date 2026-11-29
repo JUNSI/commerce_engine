@@ -152,6 +152,12 @@ Its JaCoCo report runs after integration-test so the report includes the same
 fresh execution data inspected by the unchanged verify-phase coverage check.
 The separate root-excluded e2e-tests module still needs its explicit command.
 
+The shared HTTP integration fixture uses RANDOM_PORT and publishes RabbitMQ
+username/password with the container host/port. Its minimal HTTP fixture verifies
+the inherited server/client setup over a real socket; both fixture suites are
+required in CI. These checks do not establish order/payment API or security
+acceptance; application schema and business regressions remain separate gates.
+
 No global zero-test rule on library aggregator modules; selected expected suites
 must actually execute. `python3 scripts/ce_harness.py junit <report-dir> --suite
 <expected-class-substring>` rejects empty/missing suites, failures and skipped-only
