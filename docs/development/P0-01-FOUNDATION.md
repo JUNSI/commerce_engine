@@ -327,3 +327,32 @@ are historical: this increment introduces actual runtime empty-catalog SQL, whil
 all four full-map production entrypoints remain blocked (Commerce missing17).
 Historic test-origin SQL headers are retained as provenance, not a readiness grant.
 Other source families and target application schema completion remain open.
+
+## Next domain target: Cart and CartItem
+
+Inspect existing `cart.domain.entity.Cart` and `CartItem` plus inherited AuditEntity.
+Create only `carts` and `cart_items` as Commerce-owned tables in V5. Match declared
+cart-number uniqueness and customer/master/status/cart-item indexes; preserve the
+actual CartItem->Cart non-null relationship with a foreign key. Cart total_amount
+and item unit_price_amount are current String fields, so storage remains VARCHAR,
+not an inferred DECIMAL conversion. Consents/comments/address snapshots are TEXT
+as explicitly mapped, not the incompatible legacy JSON ALTERs. Nullable Boolean,
+price/payment/reservation references remain unknown by default, with no business
+seed/default policy or new OMS reservation objects. No legacy cart identifiers or
+customer records are automatically adopted. Validate actual entity persistence,
+parent/child relation, text money/snapshots, uniqueness and orphan rejection on MySQL.
+
+### Cart candidate verification and independent review
+
+Original implementation: migration_inventory; coordinator root independently
+reviewed the exact Cart delta against ec98033 (SQL/entity mapping, FK, nullable
+unknowns, textual monetary fields, strict composition-prefix and runtime denial).
+No implementation edits were needed. Actual Cart ORM2 and Catalog ORM2 passed
+0fail/error/skip in /private/tmp/ce-p0-01-cart-schema.log. That run experienced
+container startup retries and was slow; do not erase that environment evidence.
+Root completed a fresh common-persistence clean verify on2026-11-29 21:47:
+53 executed,0failure/error/skip, unchanged30% coverage check passed; log
+/private/tmp/ce-p0-01-cart-increment-clean-verify.log. Expected composition8 and
+Cart2 suite report checks passed. Unknown customer data/adoption and whole-module
+coverage remain outside this evidence. Full Commerce map still lacks16 domains;
+P0-01 remains in progress and runtime entrypoints stay closed.

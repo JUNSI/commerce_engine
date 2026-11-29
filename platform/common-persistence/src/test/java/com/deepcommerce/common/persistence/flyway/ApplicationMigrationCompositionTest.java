@@ -42,7 +42,7 @@ class ApplicationMigrationCompositionTest {
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_owner", Integer.class));
         assertEquals("commerce", jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class));
         assertEquals("composition-test", jdbc.queryForObject("SELECT scope FROM ce_schema_owner", String.class));
-        assertEquals(4, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+        assertEquals(5, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history WHERE script='V1__application_platform.sql'", Integer.class));
         jdbc.update("INSERT INTO stores(id,status,name) VALUES(101,'ACTIVE','fixture-store')");
         jdbc.update("INSERT INTO orders(id,order_no,channel,status,total_amount,currency) VALUES(201,'FIXTURE-201','WEB','DRAFT',123.45,'CNY')");
@@ -65,7 +65,7 @@ class ApplicationMigrationCompositionTest {
         composer.migrate("commerce", dataSource);
         assertEquals(outbox, jdbc.queryForList("SELECT * FROM outbox_events"));
         assertEquals(consumed, jdbc.queryForList("SELECT * FROM consumed_events"));
-        assertEquals(4, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+        assertEquals(5, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
         assertTrue(tables().containsAll(List.of("stores", "orders", "order_items", "order_idempotency", "products")));
     }
 
@@ -89,7 +89,7 @@ class ApplicationMigrationCompositionTest {
         assertEquals(items, jdbc.queryForList("SELECT * FROM order_items ORDER BY id"));
         assertEquals(history, jdbc.queryForList("SELECT * FROM ce_schema_history WHERE version IN ('1','2','3') ORDER BY installed_rank"));
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM products", Integer.class));
-        assertEquals(4, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+        assertEquals(5, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
     }
 
     @Test
