@@ -11,7 +11,8 @@ It is an inventory, **not** an allowlist of supported upgrades.
 
 The initial coded support boundary is **Store and Order fixtures**, pending real
 MySQL verification. It does not close P0-01 or establish compatibility for the
-other 22 domains.
+other 22 legacy migration families. Final ownership is the D-03 four application
+databases; service-named paths here are transitional fixture identifiers.
 Existing service default configurations remain on the diagnosed legacy route while
 canonical coverage is developed. No service YAML is silently switched here.
 

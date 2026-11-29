@@ -163,3 +163,47 @@ Four actual-entity ORM tests are now being built/run separately (log
 `/private/tmp/ce-p0-01-orm-validation.log`); their result is not yet known. Review of
 this delta, full application startup, other22 owners, final ownership mapping and
 actual deployed-history compatibility remain unfulfilled. P0-01 stays in progress.
+
+## Actual entity validation results and ownership alignment
+
+The coordinator confirmed independent approval of the `e854d80678187e580cb4790937497694f136471f`
+review delta. That revision remains the tested code candidate. No integration or
+P0-01 closure is authorized by these partial checks.
+
+### Order ORM
+
+Actual `OrderCanonicalSchemaValidationTest`:2 executed,0 failures/errors/skips;
+clean initialization and exact V1 adoption both validated current Order/shared
+Hibernate entities on disposable MySQL. Exact-suite harness report check passed.
+Run at2026-11-29 11:49:11 used the normal test lifecycle with:
+`-pl services/store-service,services/order-service -am test -Dtest=StoreCanonicalSchemaValidationTest,OrderCanonicalSchemaValidationTest -Dsurefire.failIfNoSpecifiedTests=false`
+plus the previously recorded local tool/cache/socket/API1.44 options. Overall
+Maven exit1 at the existing Order module coverage0% versus30%; Store was SKIPPED.
+Log `/private/tmp/ce-p0-01-orm-validation.log`. This is not an overall green reactor.
+
+### Store ORM
+
+The execution gap was handled by a separate normal lifecycle command at2026-11-29
+12:49:28:
+`-pl services/store-service -am test -Dtest=StoreCanonicalSchemaValidationTest -Dsurefire.failIfNoSpecifiedTests=false`
+with the same local tool/cache/socket/API1.44 options. Actual
+`StoreCanonicalSchemaValidationTest`:2 executed,0 failures/errors/skips;
+clean initialization and exact V1 adoption both validated current Store/shared
+Hibernate entities. Exact-suite harness report check passed. Overall Maven exit1
+solely at the unchanged Store coverage2% versus30% gate. Log:
+`/private/tmp/ce-p0-01-store-orm-validation.log`. No coverage suppression was used.
+The coordinator handles consistent scoped-test/full-verify lifecycle under P0-02;
+this branch does not change the root POM or lower thresholds.
+
+### Target ownership
+
+D-03's final target is four application databases/owners (Commerce, Payment,
+Integration, Management & Configuration), with Commerce API/Worker sharing code/data.
+The current service-named Store/Order routes are transitional fixture identifiers,
+not a target of24 standalone database owners. The remaining22 legacy migration
+families must be classified into the coordinator's authoritative application-level
+assembly/ownership map; they must not be implemented as22 new standalone guards.
+No application assignment or backfill is inferred from a service name. The final
+assembly mapping, full application startup/compatibility gates and actual customer
+history remain outstanding. Preserve both the37-test MySQL success and the separate
+ORM-test success/overall coverage-failure distinction when recording task evidence.
