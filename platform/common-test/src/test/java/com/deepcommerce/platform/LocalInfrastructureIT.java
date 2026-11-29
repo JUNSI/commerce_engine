@@ -14,8 +14,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Explicit disposable-infrastructure gate, independent of application fixtures.
- * Invoke with -Dtest=LocalInfrastructureIT; never skip for missing Docker.
- * Not part of Surefire's default unit-test naming pattern.
+ * Automatically executed by Failsafe during verify; never skip for missing Docker.
+ * Scoped Surefire invocation with -Dtest=LocalInfrastructureIT is also supported.
  */
 @SpringBootTest(classes = LocalInfrastructureIT.TestApplication.class)
 class LocalInfrastructureIT extends AbstractIntegrationTest {

@@ -224,20 +224,18 @@ jobs:
           java-version: ${{ env.JAVA_VERSION }}
           distribution: 'temurin'
           cache: 'maven'
-      - name: Maven Compile
-        run: ./mvnw compile -q
-      - name: Verify disposable MySQL and RabbitMQ infrastructure
-        run: ./mvnw -B -ntp -Dapi.version=1.44 -pl platform/common-test -am -Dtest=LocalInfrastructureIT -Dsurefire.failIfNoSpecifiedTests=false test
-      - name: Require infrastructure tests to execute
-        run: python3 scripts/ce_harness.py junit platform/common-test/target/surefire-reports --suite LocalInfrastructureIT
       - name: Maven Quality Verification
         run: ./mvnw verify -q -Dapi.version=1.44
+      - name: Require infrastructure tests to execute
+        run: python3 scripts/ce_harness.py junit platform/common-test/target/failsafe-reports --suite LocalInfrastructureIT
       - name: Upload Test Reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: test-reports
-          path: '**/target/surefire-reports/*.xml'
+          path: |
+            **/target/surefire-reports/*.xml
+            **/target/failsafe-reports/*.xml
 
   build-docker:
     name: Docker Build
