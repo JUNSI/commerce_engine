@@ -102,6 +102,23 @@ class CanonicalOrderMigrationTest {
     }
 
     @Test
+    void prefixUniqueOrderNumberIndexIsNotAcceptedAsFullUniqueness() {
+        legacyAndSeed();
+        jdbc.update("UPDATE orders SET order_no=CASE id WHEN 101 THEN 'FIRST-101' ELSE 'OTHER-202' END");
+        jdbc.execute("ALTER TABLE orders DROP INDEX uk_order_no,ADD UNIQUE KEY uk_order_no(order_no(5))");
+        assertRejectedWithoutChange();
+    }
+
+    @Test
+    void emptyCanonicalHistoryBeforeAdoptionMarkerCannotBypassBaseline() {
+        legacyAndSeed();
+        canonical().baseline();
+        jdbc.update("DELETE FROM ce_schema_history");
+        assertRejectedWithoutChange();
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+    }
+
+    @Test
     void recognizedAdoptionMarkerWithoutV1CanResumeForOrderOwner() {
         legacyAndSeed();
         var associations = moneyAndAssociations();
@@ -144,7 +161,6 @@ class CanonicalOrderMigrationTest {
         assertTrue(failure.getMessage().startsWith("Canonical migration refused:"));
         assertEquals(beforeTables, tables());
         assertEquals(before, snapshot());
-        assertFalse(tables().contains("ce_schema_history"));
     }
 
     private Map<String, List<Map<String, Object>>> snapshot() {

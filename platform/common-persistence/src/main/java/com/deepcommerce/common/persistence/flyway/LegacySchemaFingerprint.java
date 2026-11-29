@@ -41,15 +41,18 @@ final class LegacySchemaFingerprint {
             }
             if (!columns.equals(values(expected, table + ".column."))) reject(owner, table, "columns/defaults");
             Map<String, String> indexes = new HashMap<>();
-            try (var statement = connection.prepareStatement("SELECT INDEX_NAME,NON_UNIQUE,COLUMN_NAME,COLLATION,IS_VISIBLE"
+            try (var statement = connection.prepareStatement("SELECT INDEX_NAME,NON_UNIQUE,COLUMN_NAME,COLLATION,IS_VISIBLE,SUB_PART,INDEX_TYPE"
                     + " FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?"
                     + " ORDER BY INDEX_NAME,SEQ_IN_INDEX")) {
                 statement.setString(1, table);
                 try (var rows = statement.executeQuery()) {
                     while (rows.next()) {
-                        if (!"A".equals(rows.getString(4)) || !"YES".equals(rows.getString(5))) reject(owner, table, "index options");
+                        if (!"A".equals(rows.getString(4)) || !"YES".equals(rows.getString(5))
+                                || rows.getObject(6) != null || !"BTREE".equals(rows.getString(7))) {
+                            reject(owner, table, "index options/prefix/type");
+                        }
                         String name = rows.getString(1);
-                        String prefix = indexes.containsKey(name) ? indexes.get(name) + "," : rows.getInt(2) + "|";
+                        String prefix = indexes.containsKey(name) ? indexes.get(name) + "," : rows.getInt(2) + "|" + rows.getString(7) + "|";
                         indexes.put(name, prefix + rows.getString(3));
                     }
                 }

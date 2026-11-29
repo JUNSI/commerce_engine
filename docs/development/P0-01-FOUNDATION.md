@@ -122,3 +122,44 @@ check passed. Source and library test compilation passed. Overall Maven exit1 at
 unchanged30% coverage gate:49/212 lines=23.1%. Log:
 `/private/tmp/ce-p0-01-order-config-final.log`. No threshold changes or bypasses.
 Other22 legacy owners and final application ownership mapping remain unimplemented.
+
+## Independent findings fixed; real MySQL foundation passes
+
+The coordinator relayed two independent findings against `e21fe19`: an existing
+empty canonical history could bypass the adoption marker, and index fingerprints
+omitted prefix lengths/index type. The delta now refuses empty canonical history
+with explicit recovery required, and requires full-column BTREE indexes including
+previous uniqueness/order/visibility checks. Store and Order crash-before-marker
+regressions plus an Order prefix-unique(order_no(5)) rejection test were added.
+The supported version-zero-only interruption still resumes after full preflight.
+
+Actual run (2026-11-29 11:43:33):
+
+```text
+source ../commerce_engine-harness/scripts/local-env.sh
+export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/run/user/501/docker.sock
+./mvnw -s .cache/maven-central-settings.xml -B -ntp -Dmaven.repo.local=<absolute-harness-cache>/m2 -Dapi.version=1.44 -pl platform/common-persistence -am test
+```
+
+**PASS, exit0:37 executed,0 failures/errors/skips.** Configuration7, Store20,
+Order10; exact-suite harness checks confirm Store20 and Order10. Existing JaCoCo
+threshold passed,178/214 covered lines=83.2%, no exclusions/threshold changes.
+Log `/private/tmp/ce-p0-01-mysql-review-fixed-final.log`; JUnit XML and JaCoCo report
+are under common-persistence/target. Earlier run at11:42:18 executed37 with one
+fixture error: normal testuser lacked SUPER to create the deliberately unsupported
+trigger under binary logging. Its setup now uses only the disposable container's
+administrator; migration/preflight still uses the original database-scoped user.
+No server security switch or production credentials were introduced.
+
+Local Docker29.10.1 rootless, socket `unix:///Users/juli/.ce-lima/ce-test/sock/docker.sock`.
+Existing Testcontainers1.19.3 needs client `api.version=1.44` for the daemon's minimum
+API1.40; no daemon security/API downgrade. MySQL image used:
+`mysql@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b`.
+Cold image download retried initially, then actual containers/tests ran. No image
+pull failure was counted as SQL success. Resource cleanup remained enabled.
+
+This establishes the **bounded Store/Order fixture migration checks only**.
+Four actual-entity ORM tests are now being built/run separately (log
+`/private/tmp/ce-p0-01-orm-validation.log`); their result is not yet known. Review of
+this delta, full application startup, other22 owners, final ownership mapping and
+actual deployed-history compatibility remain unfulfilled. P0-01 stays in progress.

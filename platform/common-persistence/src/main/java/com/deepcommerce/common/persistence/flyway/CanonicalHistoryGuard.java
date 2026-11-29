@@ -35,7 +35,7 @@ public final class CanonicalHistoryGuard {
         }
         if (tables.contains(LEGACY_HISTORY)) verifyLegacyHistory(connection);
         boolean canonical = tables.contains(CanonicalMigrationManifest.HISTORY_TABLE);
-        if (canonical && canonicalHistoryHasRows(connection, tables.contains(LEGACY_HISTORY))) {
+        if (canonical && canonicalV1Applied(connection, tables.contains(LEGACY_HISTORY))) {
             var allowed = new HashSet<>(PLATFORM_TABLES);
             allowed.addAll(definition.domainTables());
             if (tables.contains(LEGACY_HISTORY)) allowed.add(LEGACY_HISTORY);
@@ -44,7 +44,7 @@ public final class CanonicalHistoryGuard {
             // Flyway's mandatory validation next checks the canonical migration checksum.
             return false;
         }
-        // An empty canonical history is safe only before any canonical DDL has occurred.
+        // A verified version-zero-only history can resume only from the original legacy shape.
         var initial = new HashSet<>(tables);
         initial.remove(CanonicalMigrationManifest.HISTORY_TABLE);
         if (initial.isEmpty()) return false;
@@ -75,11 +75,11 @@ public final class CanonicalHistoryGuard {
         }
     }
 
-    private boolean canonicalHistoryHasRows(Connection connection, boolean legacyHistoryPresent) throws SQLException {
+    private boolean canonicalV1Applied(Connection connection, boolean legacyHistoryPresent) throws SQLException {
         try (var statement = connection.createStatement();
              var rows = statement.executeQuery("SELECT version, type, script, success FROM ce_schema_history"
                      + " ORDER BY installed_rank")) {
-            if (!rows.next()) return false;
+            if (!rows.next()) reject("empty canonical history has no adoption marker; explicit recovery is required");
             if ("BASELINE".equals(rows.getString("type"))) {
                 if (!legacyHistoryPresent || !"0".equals(rows.getString("version"))
                         || !definition.adoptionDescription().equals(rows.getString("script"))

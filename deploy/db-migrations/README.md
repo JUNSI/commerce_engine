@@ -91,7 +91,11 @@ Default service configurations are still not switched to this path.
 ## Interrupted adoption and recovery
 
 A crash after the explicit canonical version-zero marker but before V1 can resume
-only if the legacy history and original schema still match exactly. A partial DDL
+only if the legacy history and original schema still match exactly. An empty
+canonical history without its adoption marker is refused and requires explicit
+recovery; it cannot bypass baseline version zero. Index fingerprints require full
+columns (no prefixes), the expected uniqueness/order/visibility and BTREE type.
+A partial DDL
 failure or a failed Flyway row stops subsequent starts. Investigate the actual
 schema/history and restore or create an explicitly reviewed forward recovery path;
 never delete failed rows, auto-repair history, or restart with checks disabled.

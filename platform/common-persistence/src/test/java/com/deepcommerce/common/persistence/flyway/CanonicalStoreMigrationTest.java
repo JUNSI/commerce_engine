@@ -71,6 +71,16 @@ class CanonicalStoreMigrationTest {
     }
 
     @Test
+    void crashAfterHistoryCreationBeforeAdoptionMarkerFailsClosed() {
+        legacyV1();
+        canonical().baseline();
+        // Disposable fixture reproduces the schema after create-history but before marker insertion.
+        jdbc.update("DELETE FROM ce_schema_history");
+        assertRejectedWithoutChange();
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+    }
+
+    @Test
     void unknownLegacyChecksumDoesNotCreateCanonicalHistoryOrChangeData() {
         legacyV1();
         jdbc.update("UPDATE flyway_schema_history SET checksum=1234");
@@ -174,7 +184,10 @@ class CanonicalStoreMigrationTest {
     @Test
     void matchingLegacyColumnsWithUnrecognizedTriggerAreRejected() {
         legacyV1();
-        jdbc.execute("CREATE TRIGGER unknown_store_trigger BEFORE INSERT ON stores FOR EACH ROW SET NEW.status='ALTERED'");
+        // Seed an imported/DBA-created object through the disposable container's administrator.
+        // The migration preflight still runs as the original database-scoped test user.
+        var fixtureAdmin = new JdbcTemplate(new DriverManagerDataSource(MYSQL.getJdbcUrl(), "root", MYSQL.getPassword()));
+        fixtureAdmin.execute("CREATE TRIGGER unknown_store_trigger BEFORE INSERT ON stores FOR EACH ROW SET NEW.status='ALTERED'");
         assertRejectedWithoutChange();
     }
 
