@@ -122,8 +122,10 @@ in contracts/dependencies.yaml, independently validated56modules exactlyonce,
 implements confirmed D03, not24newindependentserviceDBs. Store/Order strings only
 legacy fixture/provenance; Management oldtransactiontables not business truth.
 
-Child normally merged rootfcfa29c at b370a9b, clean. Active child fresh common-
-persistence CLEAN VERIFY handle86440 under new lifecycle (observe before retry).
+Child normally merged rootfcfa29c at b370a9b, clean. Child fresh common-persistence CLEAN VERIFY86440 is TERMINAL SUCCESS;
+/private/tmp/ce-p0-01-clean-verify-post-map.log proves the unchanged verify-phase
+coverage gate passed on the merged parent (finished12:58:44). Do not rerun it
+solely because its native process handle has expired.
 Agent now implementing app manifest/composition from sole packagedcontractsource.
 Production entrypoint must reject missing required chains before connection/DDL;
 partial StoreOrder composition only injected testfixture, no runtime bypass flag.
