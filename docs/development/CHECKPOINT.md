@@ -153,3 +153,15 @@ Agents migration_inventory/frontend_baseline stopped on workspace credits; dirty
 Cart/browser candidates were verified/reviewed and committed as above, worktrees
 clean afterward. Root can continue authorized work; do not treat stopped agents
 as active. Exact native handles/logs must be inspected before restarting a tool.
+
+## Active independent assembly groundwork
+
+P0-03 now in_progress/root in sibling ce-p0-03 (codex/p0-03). Completion still
+depends on P0-01 and P0-02 integrated; no dependency waiver. Selected work is
+within existing domain-library/four-app assembly: nine modules each generate
+the same seven protobuf contracts, duplicating17k+ generated lines and class
+providers. Consolidate into one shared contracts-java library using unchanged
+proto sources, protoc3.24.0 and gRPC1.59.0 (actual resolved test classpath checked).
+Preserve public protocol and dependency versions. Prove source/wire compatibility
+and no duplicate providers, keep unchanged coverage rules; no generated-code
+exclusions to fake green. No app startup or P0-03 closure claim until all AC pass.
