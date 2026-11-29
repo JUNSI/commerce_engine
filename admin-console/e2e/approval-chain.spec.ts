@@ -1,17 +1,9 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, authState } from './support/ui-fixture'
 
-async function loginAs(page: any, role: string) {
-  await page.goto('/login')
-  await page.evaluate((r: string) => {
-    const token = btoa(JSON.stringify({ sub: r, roles: [r], iat: Date.now() }))
-    localStorage.setItem('access_token', token)
-    localStorage.setItem('user_roles', JSON.stringify([r]))
-    localStorage.setItem('user_id', r)
-  }, role)
-}
+test.use({ storageState: authState('ops_lead') })
 
-test('Approval page loads for ops_lead', async ({ page }) => {
-  await loginAs(page, 'ops_lead')
+// Page-shell coverage only: no approval request is submitted or mocked as success.
+test('Approval page loads for ops_lead [UI only]', async ({ page }) => {
   await page.goto('/sc/approvals')
   await expect(page.getByText('Approval Tickets')).toBeVisible()
 })

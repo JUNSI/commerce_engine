@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, authState } from './support/ui-fixture'
 
 const ROLES = [
   'ops', 'ops_lead', 'cs', 'cs_ext', 'fin',
@@ -32,22 +32,12 @@ const SUBMENU_BY_GROUP: Record<string, Record<string, string[]>> = {
   },
 }
 
-async function loginAs(page: any, role: string) {
-  await page.goto('/login')
-  await page.evaluate((r: string) => {
-    const token = btoa(JSON.stringify({ sub: r, roles: [r], iat: Date.now() }))
-    localStorage.setItem('access_token', token)
-    localStorage.setItem('user_roles', JSON.stringify([r]))
-    localStorage.setItem('user_id', r)
-  }, role)
-  await page.goto('/dashboard')
-  await page.waitForSelector('nav', { timeout: 10000 })
-}
-
 for (const role of ROLES) {
   test.describe(`Role: ${role}`, () => {
+    test.use({ storageState: authState(role) })
     test.beforeEach(async ({ page }) => {
-      await loginAs(page, role)
+      await page.goto('/dashboard')
+      await expect(page.locator('nav')).toBeVisible()
     })
 
     test('role badge is visible', async ({ page }) => {
