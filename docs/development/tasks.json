@@ -40,8 +40,8 @@
         }
       ],
       "status": "in_progress",
-      "owner": "/root",
-      "worktree": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/commerce_engine-harness",
+      "owner": "/root/migration_inventory",
+      "worktree": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/ce-p0-01",
       "blocker": null,
       "evidence": null
     },
@@ -83,9 +83,9 @@
           "criterion": "真实 MySQL/RabbitMQ 集成和前端检查有报告；H2不替代迁移/并发验证；保留覆盖率门禁"
         }
       ],
-      "status": "pending",
-      "owner": null,
-      "worktree": null,
+      "status": "in_progress",
+      "owner": "/root",
+      "worktree": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/commerce_engine-harness",
       "blocker": null,
       "evidence": null
     },
