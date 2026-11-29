@@ -122,18 +122,22 @@ public final class ApplicationMigrationManifest {
 
     public Set<String> missingMigrationModules(String application) {
         // Registered empty-catalog domain contributions; readiness still requires the full approved application map.
-        Set<String> available = "commerce".equals(application) ? Set.of("store-service", "order-service", "catalog-service", "cart-service") : Set.of();
+        Set<String> available = switch (application) {
+            case "commerce" -> Set.of("store-service", "order-service", "catalog-service", "cart-service");
+            case "payment" -> Set.of("payment-service", "pay-alipay-adapter", "pay-wechat-adapter", "pay-unionpay-adapter", "pay-unionpay-ums-adapter", "pay-cod-adapter");
+            default -> Set.of();
+        };
         var missing = new HashSet<>(application(application).requiredMigrationModules());
         missing.removeAll(available);
         return Set.copyOf(missing);
     }
 
-    /** A full-map application cannot run until every required module and resource is registered. */
+    /** Migration-schema readiness only; never application, callback, governance or live PSP readiness. */
     public void requireRuntimeReady(String application) {
         Set<String> missing = missingMigrationModules(application);
         if (!missing.isEmpty() || scripts(application).isEmpty()) {
             throw new IllegalStateException("Application migration is not ready: " + application + "; missing modules="
-                    + new java.util.TreeSet<>(missing) + "; application-level assembly is incomplete");
+                    + new java.util.TreeSet<>(missing) + "; migration schema assembly is incomplete");
         }
         for (String script : scripts(application)) {
             if (!new ClassPathResource(resourceDirectory(application) + "/" + script).exists()) {
@@ -152,8 +156,11 @@ public final class ApplicationMigrationManifest {
 
     List<String> scripts(String application) {
         application(application);
-        return "commerce".equals(application)
-                ? List.of("V1__application_platform.sql", "V2__store_domain.sql", "V3__order_domain.sql", "V4__catalog_product.sql", "V5__cart_domain.sql") : List.of();
+        return switch (application) {
+            case "commerce" -> List.of("V1__application_platform.sql", "V2__store_domain.sql", "V3__order_domain.sql", "V4__catalog_product.sql", "V5__cart_domain.sql");
+            case "payment" -> List.of("V1__application_platform.sql", "V2__payment_domain.sql", "V3__psp_message_audit.sql");
+            default -> List.of();
+        };
     }
 
     Set<String> tablesAtVersion(String application, int version) {
@@ -163,6 +170,8 @@ public final class ApplicationMigrationManifest {
         if ("commerce".equals(application) && version >= 3) tables.addAll(CanonicalMigrationManifest.definition("order-service").domainTables());
         if ("commerce".equals(application) && version >= 4) tables.add("products");
         if ("commerce".equals(application) && version >= 5) tables.addAll(Set.of("carts", "cart_items"));
+        if ("payment".equals(application) && version >= 2) tables.addAll(Set.of("payments", "refunds", "payment_rules", "reconciliation_records"));
+        if ("payment".equals(application) && version >= 3) tables.add("message_audits");
         return Set.copyOf(tables);
     }
 

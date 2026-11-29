@@ -356,3 +356,55 @@ Root completed a fresh common-persistence clean verify on2026-11-29 21:47:
 Cart2 suite report checks passed. Unknown customer data/adoption and whole-module
 coverage remain outside this evidence. Full Commerce map still lacks16 domains;
 P0-01 remains in progress and runtime entrypoints stay closed.
+
+## Payment chain registration target after reviewed root merge
+
+Merged reviewed root `988ad0494987c90c821502f8141ad71e2f9765ea`;57 modules and shared
+contracts-java remain sole-source mapped. Preserve Root's reviewed Payment V1..V3
+and five actual-entity schema checks. Register the physical contributions for the
+Payment domain and five PSP modules without fabricating per-adapter tables: V1
+platform, V2 payments/refunds/payment_rules/reconciliation_records, V3 message_audits.
+
+Production migration readiness must still reject the concrete unresolved component
+selection: current PaymentApplication scans payment/platform only; P003 has not yet
+specified the PSP+audit imports excluding adapter-framework FieldMapping and generic
+reconciliation governance CRUD. SQL existence is not component/application/business
+readiness. Explicit test injection can validate the selected Payment/audit schema;
+there is no runtime config bypass and unknown legacy histories stay refused.
+
+Coordinator clarified the selected Payment schema scope: payment.domain.entity +
+platform idempotency/outbox/consumer/dlq + adapterframework.audit.domain.entity only.
+FieldMapping/Reconciliation governance components are excluded by confirmed D03/D07,
+not an additional customer decision or P001->P003 prerequisite. Schema readiness
+can pass after actual chain/owner/history/entity proof. P003 explicit assembly,
+P022 signature/callback gating, PSP credentials/live operations and controlled rule
+approval remain separate. PaymentRule physical compatibility does not authorize
+Payment governance/definition CRUD. The preceding draft P003 prerequisite is
+superseded; no such blocker is implemented. No Payment model/input is removed.
+
+### Payment registration actual proof
+
+The coordinator's confirmed entity selection resolves schema scope without making
+P001 depend on P003. Payment's schema readiness now passes for the reviewed
+Payment V1..V3; Commerce/Integration/Management incomplete schemas still refuse.
+Production-scope Payment composer tests cover one owner/history/platform set,
+selected tables only, prefix2->audit preserving payment/refund amounts and IDs,
+legacy nonempty refusal, wrong-owner refusal and unknown future-history refusal.
+No FieldMapping/Reconciliation governance tables or fake per-PSP tables are added.
+
+Fresh common-persistence clean verify passed58 executed,0 failures/errors/skips,
+unchanged30% gate, exit0 at2026-11-29 22:05:36. Log:
+`/private/tmp/ce-p0-01-payment-registration-clean-verify.log`. The five new composer
+cases passed alongside all53 prior regressions. Root's separate actual Payment/
+Refund/Rule/Reconciliation/MessageAudit five-case entity proof remains applicable.
+P003 explicit scans, disabled unverified callback, P022 signature/merchant/PSP live
+checks and D07 governance remain unfulfilled independent gates. PaymentRule table
+compatibility never authorizes direct configuration-definition CRUD or approvals.
+
+Next batch DDL was exported diagnostically from the seven actual Customer/Address/
+Delivery entities using Hibernate against isolated MySQL: three temporary export
+methods completed at2026-11-29 22:07:09. Those are generation tools, not acceptance
+checks, and will be removed before final tests/commit. Generated fields include
+all customer child associations and PII fields, exact Address decimal coordinates,
+and DeliveryMethod decimal fees/rates. No customer input mappings, encryption
+correctness or business delivery availability is inferred from exported DDL.

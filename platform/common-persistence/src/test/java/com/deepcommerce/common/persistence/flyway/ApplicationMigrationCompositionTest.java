@@ -112,7 +112,7 @@ class ApplicationMigrationCompositionTest {
             @Override public Connection getConnection() { throw new AssertionError("Incomplete production map opened a connection"); }
             @Override public Connection getConnection(String user, String password) { return getConnection(); }
         };
-        for (String application : List.of("commerce", "payment", "integration", "management")) {
+        for (String application : List.of("commerce", "integration", "management")) {
             var failure = assertThrows(IllegalStateException.class,
                     () -> new ApplicationMigrationComposer().migrate(application, noConnections));
             assertTrue(failure.getMessage().contains("missing modules="));
