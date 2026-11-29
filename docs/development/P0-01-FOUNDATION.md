@@ -75,3 +75,13 @@ cases are unrun; no customer history/schema export exists, so that instance's
 upgrade is unverified. Remaining domain owners and the final D-03 application/
 database/table ownership mapping must be completed before final task acceptance.
 The nine legacy duplicate-version groups remain diagnosed, not silently removed.
+
+## Saved candidate
+
+Implementation WIP: `469a23706f9140ee85b9756aa66ff824b982dcde`.
+The final staged whitespace check found and removed one trailing blank line from
+new canonical SQL; no legacy SQL changed. Commit uses the existing local Codex
+identity through command-scoped Git options; no global identity was configured.
+`make harness-check` after the implementation commit: passed all23 harness tests,
+32-task structural validation, and diff whitespace check. No independent review
+or MySQL result is implied by this checkpoint.
