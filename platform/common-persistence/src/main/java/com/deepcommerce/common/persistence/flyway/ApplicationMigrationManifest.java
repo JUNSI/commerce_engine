@@ -1,0 +1,148 @@
+package com.deepcommerce.common.persistence.flyway;
+
+import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.Resource;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Properties;
+import java.util.Set;
+import java.util.function.Supplier;
+
+/** Reads the single approved D-03 source. Service modules are never independent application owners. */
+public final class ApplicationMigrationManifest {
+    public static final String SOURCE = "META-INF/ce/contracts/dependencies.yaml";
+    private static final String BASE = "deployment_baseline.";
+    private static final Set<String> APPLICATIONS = Set.of("commerce", "payment", "integration", "management");
+
+    public record Application(String id, String databaseOwner, Set<String> roles, Set<String> domainModules,
+                              Set<String> adapterModules, Set<String> channelModules) {
+        public Set<String> requiredMigrationModules() {
+            var modules = new HashSet<>(domainModules);
+            modules.addAll(adapterModules);
+            return Set.copyOf(modules);
+        }
+    }
+
+    private final Map<String, Application> applications;
+    private final Map<String, String> moduleOwners;
+    private final Map<String, String> roleOwners;
+    private final Set<String> sharedModules;
+
+    public ApplicationMigrationManifest() {
+        this(new ClassPathResource(SOURCE));
+    }
+
+    // Package-private for deliberately bounded composition fixtures; never a runtime property override.
+    ApplicationMigrationManifest(Resource source) {
+        var factory = new YamlPropertiesFactoryBean();
+        factory.setResources(source);
+        Properties properties = factory.getObject();
+        if (properties == null || !"D-03".equals(properties.getProperty(BASE + "decision"))
+                || !"confirmed-architecture-implementation-map".equals(properties.getProperty(BASE + "status"))) {
+            throw new IllegalStateException("Approved deployment_baseline is missing from " + source.getDescription());
+        }
+        var declaredApplications = new HashSet<String>();
+        String appPrefix = BASE + "applications.";
+        for (String key : properties.stringPropertyNames()) {
+            if (key.startsWith(appPrefix)) declaredApplications.add(key.substring(appPrefix.length()).split("\\.", 2)[0]);
+        }
+        if (!declaredApplications.equals(APPLICATIONS)) throw new IllegalStateException("Deployment map must declare exactly the four D-03 applications");
+        var apps = new HashMap<String, Application>();
+        var owners = new HashMap<String, String>();
+        var roles = new HashMap<String, String>();
+        for (String id : APPLICATIONS) {
+            String prefix = BASE + "applications." + id + ".";
+            if (!id.equals(properties.getProperty(prefix + "database_owner"))) {
+                throw new IllegalStateException("Unknown/missing application database owner: " + id);
+            }
+            Application app = new Application(id, id, list(properties, prefix + "deployment_roles"),
+                    list(properties, prefix + "domain_modules"), list(properties, prefix + "adapter_modules"),
+                    list(properties, prefix + "channel_modules"));
+            if (app.roles().isEmpty()) throw new IllegalStateException("Application has no deployment role: " + id);
+            for (String role : app.roles()) unique(roles, role, id);
+            for (String module : app.domainModules()) unique(owners, module, id);
+            for (String module : app.adapterModules()) unique(owners, module, id);
+            for (String module : app.channelModules()) unique(owners, module, id);
+            apps.put(id, app);
+        }
+        var shared = new HashSet<String>();
+        for (String group : Set.of("shared_code_modules", "shared_platform_modules", "test_support_modules")) {
+            for (String module : list(properties, BASE + group)) {
+                if (!shared.add(module)) throw new IllegalStateException("Duplicate shared module assignment: " + module);
+            }
+        }
+        for (String module : shared) {
+            if (owners.containsKey(module)) throw new IllegalStateException("Shared module has independent database ownership: " + module);
+        }
+        applications = Map.copyOf(apps);
+        moduleOwners = Map.copyOf(owners);
+        roleOwners = Map.copyOf(roles);
+        sharedModules = Set.copyOf(shared);
+    }
+
+    public Application application(String id) {
+        Application app = applications.get(id);
+        if (app == null) throw new IllegalArgumentException("Unknown application owner: " + id);
+        return app;
+    }
+
+    public Map<String, Application> applications() { return applications; }
+
+    public String ownerForRole(String role) {
+        String owner = roleOwners.get(role);
+        if (owner == null) throw new IllegalArgumentException("Unknown deployment role: " + role);
+        return owner;
+    }
+
+    /** Shared identity/platform/test code has no independent database; BFFs belong to Commerce. */
+    public Optional<String> ownerForModule(String module) {
+        if (sharedModules.contains(module)) return Optional.empty();
+        String owner = moduleOwners.get(module);
+        if (owner == null) throw new IllegalArgumentException("Unknown module: " + module);
+        return Optional.of(owner);
+    }
+
+    public Set<String> modules() {
+        var modules = new HashSet<>(sharedModules);
+        modules.addAll(moduleOwners.keySet());
+        return Set.copyOf(modules);
+    }
+
+    public Set<String> missingMigrationModules(String application) {
+        // This is coverage of the existing proven domain fixtures, NOT an assembled runtime chain.
+        Set<String> available = "commerce".equals(application) ? Set.of("store-service", "order-service") : Set.of();
+        var missing = new HashSet<>(application(application).requiredMigrationModules());
+        missing.removeAll(available);
+        return Set.copyOf(missing);
+    }
+
+    /** No current application chain is complete. Reject before constructing a connection/configuration. */
+    public void requireRuntimeReady(String application) {
+        Set<String> missing = missingMigrationModules(application);
+        throw new IllegalStateException("Application migration is not ready: " + application + "; missing modules="
+                + new java.util.TreeSet<>(missing) + "; application-level assembly is not yet verified");
+    }
+
+    public <T> T withReadyApplication(String application, Supplier<T> connectionOrConfiguration) {
+        requireRuntimeReady(application);
+        return connectionOrConfiguration.get();
+    }
+
+    private static void unique(Map<String, String> map, String key, String owner) {
+        if (map.putIfAbsent(key, owner) != null) throw new IllegalStateException("Duplicate ownership assignment: " + key);
+    }
+
+    private static Set<String> list(Properties properties, String prefix) {
+        var values = new LinkedHashSet<String>();
+        for (int i = 0; properties.containsKey(prefix + "[" + i + "]"); i++) {
+            String value = properties.getProperty(prefix + "[" + i + "]");
+            if (value == null || value.isBlank() || !values.add(value)) throw new IllegalStateException("Invalid/duplicate manifest entry: " + prefix);
+        }
+        return Set.copyOf(values);
+    }
+}

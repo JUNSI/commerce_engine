@@ -61,4 +61,16 @@
             <scope>test</scope>
         </dependency>
     </dependencies>
+    <build>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+            </resource>
+            <resource>
+                <directory>${project.basedir}/../../contracts</directory>
+                <targetPath>META-INF/ce/contracts</targetPath>
+                <includes><include>dependencies.yaml</include></includes>
+            </resource>
+        </resources>
+    </build>
 </project>

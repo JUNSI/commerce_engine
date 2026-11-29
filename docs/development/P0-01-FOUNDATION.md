@@ -207,3 +207,37 @@ No application assignment or backfill is inferred from a service name. The final
 assembly mapping, full application startup/compatibility gates and actual customer
 history remain outstanding. Preserve both the37-test MySQL success and the separate
 ORM-test success/overall coverage-failure distinction when recording task evidence.
+
+## First application-level manifest slice
+
+Merged the coordinator's reviewed root mapping/quality commits through
+`fcfa29cb630bbfce4d63756dfde62c3c431df508` normally; merge revision:
+`b370a9b9d10add87c755c787d7a160a684d1648d`. No cherry-pick/rewrite.
+Fresh unchanged migration suite after that merge:
+`-pl platform/common-persistence -am clean verify` with the existing local tool/cache/
+API1.44/socket options passed all37 tests and the unchanged30% verify-phase gate,
+exit0 at2026-11-29 12:58:44. Log `/private/tmp/ce-p0-01-clean-verify-post-map.log`.
+This does not relabel the earlier Order/Store full-module coverage failures.
+
+`ApplicationMigrationManifest` now reads the committed sole source
+`contracts/dependencies.yaml`, packaged into common-persistence at
+`META-INF/ce/contracts/dependencies.yaml`. No second ownership YAML or architecture
+map is introduced. It exposes immutable application/module/role ownership, preserves
+shared identity/platform/test modules without an independent DB, and rejects
+unknown applications or duplicate/shared domain ownership. Current source tests
+confirm56 modules,4 application owners,5 deployment roles and20 Commerce domains.
+
+All four production application readiness paths reject before invoking any
+connection/configuration supplier. Store/Order are only two proven legacy domain
+fixtures, not a complete Commerce assembly; missing-module diagnostics do not grant
+readiness. No operator property can reduce the authoritative20-domain map, and no
+existing service default was flipped. Application migration execution remains
+blocked until actual application chains are assembled and verified.
+
+First-slice scoped unit proof: `ApplicationMigrationManifestTest`8 executed,
+0 failures/errors/skips, Maven test exit0 and exact-suite harness check passed,
+2026-11-29 13:20:20. Log `/private/tmp/ce-p0-01-application-manifest-unit.log`.
+This scoped command does not run the verify-phase full coverage gate; the preceding
+fresh37-test clean verify is recorded separately. Next bounded step is an explicitly
+test-only Store/Order composition demonstrating one Commerce owner/platform chain;
+it cannot enable a partial production Commerce map.
