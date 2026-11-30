@@ -15,6 +15,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.time.Instant;
 import java.util.Map;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -33,6 +34,9 @@ class CartApplicationSchemaTest {
         jdbc = new JdbcTemplate(dataSource);
         // The sole mapped FK's dependent table is removed before its parent.
         jdbc.execute("DROP TABLE IF EXISTS cart_items");
+        for (String dependent : List.of("customer_addresses", "customer_consents", "social_bindings", "cart_items")) {
+            jdbc.execute("DROP TABLE IF EXISTS `" + dependent + "`");
+        }
         for (String table : jdbc.queryForList("SHOW TABLES", String.class)) jdbc.execute("DROP TABLE `" + table.replace("`", "``") + "`");
         var fixture = new ApplicationMigrationManifest(new ClassPathResource("cart-application-schema-fixture.yaml"));
         composer = new ApplicationMigrationComposer(fixture);
@@ -47,7 +51,7 @@ class CartApplicationSchemaTest {
             assertNotNull(emf.getObject().getMetamodel().entity(CartItem.class));
             assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM carts", Integer.class));
             assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM cart_items", Integer.class));
-            assertEquals(5, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+            assertEquals(8, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
         } finally { emf.destroy(); }
     }
 

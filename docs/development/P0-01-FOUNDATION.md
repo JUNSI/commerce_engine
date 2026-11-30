@@ -408,3 +408,37 @@ checks, and will be removed before final tests/commit. Generated fields include
 all customer child associations and PII fields, exact Address decimal coordinates,
 and DeliveryMethod decimal fees/rates. No customer input mappings, encryption
 correctness or business delivery availability is inferred from exported DDL.
+
+## Contact batch final candidate audit (2026-11-30)
+
+Prior results were preserved: Contact actual7-entity3 cases passed22:11:47 and
+Cart/Catalog2+2 passed22:14:53 on2026-11-29. No dirty-branch merge occurred.
+For new uncommitted V6..V8 only, generated SQL is now readable per-column SQL with
+stable explicit UK/FK names, retaining all generated column types/lengths/precision/
+nullability and mapped relationships except the explicitly tested version policy.
+
+Technical version decision: all7 new empty tables use BIGINT NOT NULL DEFAULT0,
+consistent with canonical Product/Cart/Order and the existing Hibernate @Version
+counter. This does not backfill legacy data or default any business fact. Actual
+proof confirms7 column constraints/defaults, Hibernate new version0, update1,
+a second EntityManager's stale commit failing with OptimisticLockException in the
+cause chain, retained first update and NULL version rejection.
+
+`ContactApplicationSchemaTest` final scoped clean test:4 executed,0failures/errors/
+skips, exit0 at2026-11-30 08:43:21. It covers all7 actual models, child associations,
+unknown consent, opaque PII and microsecond retention, decimal address coordinates/
+delivery fees/rates, unique/FK constraints, repetition and technical versioning.
+Test-only customer-module dependencies on address/delivery allow all7 real entity
+classes in one validation context; no production dependency or model changed.
+Log `/private/tmp/ce-p0-01-contact-stable-schema.log`; exact-suite harness passed.
+
+Fresh common-persistence clean verify:59 executed,0failures/errors/skips, exit0 at
+2026-11-30 08:44:53, unchanged30% gate passes322/366=88.0%. Composition9 includes
+prefix5->8 retaining existing Product DECIMAL/Cart string money, external references
+and original history rows while every newly added business table starts empty.
+Log `/private/tmp/ce-p0-01-contact-stable-clean-verify.log`. Exact-suite check passed.
+Artifact:8 Commerce SQLs, exact authoritative map, no narrowed test YAML. Original
+134SQL hashes match and diagnostic generation tool classes have been removed.
+Commerce registers7/20 modules and remains gated for missing13; Payment's separately
+verified physical scope is not live-payment/governance authorization. P001 stays
+in_progress; no app startup/business-service or full-domain coverage claim is made.

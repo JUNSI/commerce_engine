@@ -123,7 +123,7 @@ public final class ApplicationMigrationManifest {
     public Set<String> missingMigrationModules(String application) {
         // Registered empty-catalog domain contributions; readiness still requires the full approved application map.
         Set<String> available = switch (application) {
-            case "commerce" -> Set.of("store-service", "order-service", "catalog-service", "cart-service");
+            case "commerce" -> Set.of("store-service", "order-service", "catalog-service", "cart-service", "customer-service", "address-service", "delivery-service");
             case "payment" -> Set.of("payment-service", "pay-alipay-adapter", "pay-wechat-adapter", "pay-unionpay-adapter", "pay-unionpay-ums-adapter", "pay-cod-adapter");
             default -> Set.of();
         };
@@ -157,7 +157,7 @@ public final class ApplicationMigrationManifest {
     List<String> scripts(String application) {
         application(application);
         return switch (application) {
-            case "commerce" -> List.of("V1__application_platform.sql", "V2__store_domain.sql", "V3__order_domain.sql", "V4__catalog_product.sql", "V5__cart_domain.sql");
+            case "commerce" -> List.of("V1__application_platform.sql", "V2__store_domain.sql", "V3__order_domain.sql", "V4__catalog_product.sql", "V5__cart_domain.sql", "V6__customer_domain.sql", "V7__address_domain.sql", "V8__delivery_method.sql");
             case "payment" -> List.of("V1__application_platform.sql", "V2__payment_domain.sql", "V3__psp_message_audit.sql");
             default -> List.of();
         };
@@ -170,6 +170,9 @@ public final class ApplicationMigrationManifest {
         if ("commerce".equals(application) && version >= 3) tables.addAll(CanonicalMigrationManifest.definition("order-service").domainTables());
         if ("commerce".equals(application) && version >= 4) tables.add("products");
         if ("commerce".equals(application) && version >= 5) tables.addAll(Set.of("carts", "cart_items"));
+        if ("commerce".equals(application) && version >= 6) tables.addAll(Set.of("customers", "customer_addresses", "customer_consents", "customer_pii_records", "social_bindings"));
+        if ("commerce".equals(application) && version >= 7) tables.add("addresss");
+        if ("commerce".equals(application) && version >= 8) tables.add("deliverys");
         if ("payment".equals(application) && version >= 2) tables.addAll(Set.of("payments", "refunds", "payment_rules", "reconciliation_records"));
         if ("payment".equals(application) && version >= 3) tables.add("message_audits");
         return Set.copyOf(tables);
