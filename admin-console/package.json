@@ -16,7 +16,8 @@
     "test:ui:install": "PLAYWRIGHT_BROWSERS_PATH=.cache/ms-playwright playwright install --only-shell chromium",
     "test:ui:list": "PLAYWRIGHT_BROWSERS_PATH=.cache/ms-playwright playwright test --list",
     "test:ui": "PLAYWRIGHT_BROWSERS_PATH=.cache/ms-playwright playwright test",
-    "test:ui:smoke": "PLAYWRIGHT_BROWSERS_PATH=.cache/ms-playwright playwright test ui-smoke.spec.ts"
+    "test:ui:smoke": "PLAYWRIGHT_BROWSERS_PATH=.cache/ms-playwright playwright test ui-smoke.spec.ts masked-field.component.spec.ts",
+    "test:ui:components": "PLAYWRIGHT_BROWSERS_PATH=.cache/ms-playwright playwright test --project=chromium-components"
   },
   "dependencies": {
     "@ant-design/icons": "^5.2.0",

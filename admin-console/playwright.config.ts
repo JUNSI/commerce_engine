@@ -25,8 +25,15 @@ export default defineConfig({
     {
       name: 'chromium-ui',
       testMatch: /.*\.spec\.ts/,
+      testIgnore: /.*\.component\.spec\.ts/,
       use: { ...devices['Desktop Chrome'] },
       dependencies: ['setup'],
+    },
+    {
+      name: 'chromium-components',
+      metadata: { coverage: 'Standalone MaskedField component; synthetic data; no backend or IAM' },
+      testMatch: /.*\.component\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'] },
     },
   ],
   webServer: {
