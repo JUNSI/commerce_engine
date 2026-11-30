@@ -11,9 +11,9 @@ and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
   changes. Original baseline a1f5e4b. Synced project sources stay read-only.
 - Local development, commits and this branch integration authorized. User supplied the new development backup branch dev-juli on 2026-11-30.
   Push only a normal fast-forward to that branch, preserving remote work.
-  First push ceb7c28 was rejected by GitHub because OAuth lacks workflow scope
-  for .github/workflows/ci.yml. Remote still at a1f5e4b. User asked to refresh
-  the GitHub credential scope. Do not retry until authorization changes.
+  First push was refused for missing OAuth workflow scope. After the user
+  granted it, normal fast-forward to 598e3be was accepted and read back from
+  refs/heads/dev-juli. Back up subsequent validated local commits there only.
   No main/master merge, deployment, live PSP/OMS/SAP or real customer data.
 - Use per-command Git identity \`git -c user.name=Codex -c user.email=codex@local.invalid\`.
   Root alone writes the ledger. No P0 task is closed. P0-01/02/03 in progress.
@@ -46,8 +46,8 @@ retry the affected suite once. Keep Ryuk and all coverage/test gates.
 ## P0-01 physical migration progress
 
 P0-01-FOUNDATION.md and deploy/db-migrations/README.md keep detailed provenance
-and evidence. 134 old SQL files unchanged. Commerce declares 15/20 domains and
-rejects before connecting until the full map is ready. Application database
+and evidence. 134 old SQL files unchanged. Commerce now declares 20/20 relational-domain contributions and verifies its
+complete application chain. This establishes physical schema readiness. Application database
 owner and history checks reject unknown/legacy input. No automatic adoption or
 repair. Store and Order representative V1 routes preserve history and facts.
 Unknown active flags and legacy idempotency hash mappings still require evidence.
@@ -75,12 +75,23 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   and Payment startup4 passed after a transient Ryuk bind conflict. Failed log
   .cache/operations-payment-rootless-port-conflict.log; successful logs
   .cache/operations-merged-persistence-verify.log and
-  .cache/operations-payment-patched-merged-tests.log. Remaining five Commerce
-  domains on child worktree are undergoing verification and need exact review.
+  .cache/operations-payment-patched-merged-tests.log.
+- Complete Commerce candidate76d8661 was independently reviewed by root and
+  merged90f9d5c. V17–V21 verify real MySQL and 45 actual Hibernate entities in
+  the same catalog. Child clean verify64, full-app schema5 and affected entity
+  suites13 passed with no skips. Root merged clean verify64 and the original
+  coverage gate passed in .cache/commerce-complete-merged-verify.log. V1–V16
+  and all 134 legacy SQL files are unchanged.
+  Inventory tables are CE compatibility projections and references. No provider,
+  checkout flow, risk engine, or workflow is activated by schema readiness.
 - Management foundation6f302e8 merged d3be7b5. Actual MySQL ORM/upgrade2 pass
   for eleven config/approval/audit/permission entities, no seeds or duplicate
   admin transactions/config models. .cache/management-merged-schema.log.
   Full Management readiness/registration and its runtime are still pending.
+- Integration foundation5b3629b merged598e3be. Actual MySQL2 passed in
+  ce-p0-03/test-output/p0-01/integration-physical-schema.log. V1–V3 support
+  non-PSP audit and transport reconciliation metadata. Composer registration
+  and app startup remain pending. No adapter/provider is invoked.
 - Compatible dependency patch e00d3dd merged a6c188b: latest available patch
   versions Tomcat10.1.62, Netty4.1.141, Parsson1.0.5. All58 modules compile;
   DLX6/Payment4 pass patched versions, actual Netty loopback and Parsson JSON
