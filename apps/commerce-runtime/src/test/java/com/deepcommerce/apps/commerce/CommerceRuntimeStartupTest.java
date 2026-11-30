@@ -1,7 +1,14 @@
 package com.deepcommerce.apps.commerce;
 
 import com.deepcommerce.order.domain.repository.OrderRepository;
+import com.deepcommerce.order.domain.ownership.OrderOwnership;
+import com.deepcommerce.order.domain.ownership.OrderOwnershipRepository;
 import com.deepcommerce.platform.outbox.OutboxEventRepository;
+import com.deepcommerce.platform.ownership.TransactionScope;
+import com.deepcommerce.platform.ownership.TransactionScope.MaisonId;
+import com.deepcommerce.platform.ownership.TransactionScope.MarketId;
+import com.deepcommerce.platform.ownership.TransactionScope.SellingLegalEntityId;
+import com.deepcommerce.platform.ownership.TransactionScope.TenantId;
 import com.deepcommerce.store.domain.repository.StoreRepository;
 import jakarta.persistence.EntityManagerFactory;
 import net.javacrumbs.shedlock.core.LockProvider;
@@ -12,6 +19,8 @@ import org.springframework.boot.web.servlet.context.ServletWebServerApplicationC
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.ClassUtils;
 import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.containers.RabbitMQContainer;
@@ -50,7 +59,28 @@ class CommerceRuntimeStartupTest {
             int port = ((ServletWebServerApplicationContext) api).getWebServer().getPort();
             assertThat(get(port, "/actuator/health").statusCode()).isEqualTo(200);
             assertThat(get(port, "/api/v1/orders").statusCode()).isEqualTo(404);
+            verifyOrderOwnership(api);
         }
+    }
+
+    private void verifyOrderOwnership(ConfigurableApplicationContext context) {
+        var orders = context.getBean(OrderOwnershipRepository.class);
+        var jdbc = context.getBean(JdbcTemplate.class);
+        var scope = new TransactionScope(new TenantId("tenant-a"), new MaisonId("maison"),
+                new MarketId("market"), new SellingLegalEntityId("shared-seller"));
+        var otherTenant = new TransactionScope(new TenantId("tenant-b"), scope.maisonId(),
+                scope.marketId(), scope.sellingLegalEntityId());
+        var transaction = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
+        transaction.executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            jdbc.update("INSERT INTO orders(id,order_no,channel,status,total_amount,currency) "
+                    + "VALUES (981,'SCOPED-981','WEB','CONFIRMED',12.34,'CNY'),"
+                    + "(982,'UNRESOLVED-982','WEB','CONFIRMED',45.67,'CNY')");
+            orders.save(new OrderOwnership(981L, scope));
+            assertThat(orders.findOwnedOrder(981L, scope)).isPresent();
+            assertThat(orders.findOwnedOrder(981L, otherTenant)).isEmpty();
+            assertThat(orders.findOwnedOrder(982L, scope)).isEmpty();
+        });
     }
 
     private void verifyCommercePersistenceAndBroker(ConfigurableApplicationContext context) {
@@ -65,7 +95,7 @@ class CommerceRuntimeStartupTest {
                         .doesNotStartWith("com.deepcommerce.adapterframework"));
         var jdbc = context.getBean(JdbcTemplate.class);
         assertThat(jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class)).isEqualTo("commerce");
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class)).isEqualTo(21);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class)).isEqualTo(22);
         assertThat(context.getBean(RabbitAdmin.class).getQueueInfo("dlx.commerce")).isNotNull();
         assertThat(context.containsBean("orderController")).isFalse();
         assertThat(context.containsBean("schedulerEngine")).isFalse();

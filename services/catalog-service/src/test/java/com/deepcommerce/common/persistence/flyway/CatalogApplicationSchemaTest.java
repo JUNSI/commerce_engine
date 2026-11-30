@@ -32,7 +32,7 @@ class CatalogApplicationSchemaTest {
     void resetAndMigrateIsolatedApplicationCatalog() {
         dataSource = new DriverManagerDataSource(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
         jdbc = new JdbcTemplate(dataSource);
-        for (String dependent : List.of("customer_addresses", "customer_consents", "social_bindings", "cart_items")) {
+        for (String dependent : List.of("customer_addresses", "customer_consents", "social_bindings", "cart_items", "order_ownership")) {
             jdbc.execute("DROP TABLE IF EXISTS `" + dependent + "`");
         }
         for (String table : jdbc.queryForList("SHOW TABLES", String.class)) jdbc.execute("DROP TABLE `" + table.replace("`", "``") + "`");
@@ -48,7 +48,7 @@ class CatalogApplicationSchemaTest {
             assertNotNull(emf.getObject().getMetamodel().entity(Product.class));
             assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM products", Integer.class));
             assertFalse(jdbc.queryForList("SHOW TABLES", String.class).contains("catalogs"));
-            assertEquals(21,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+            assertEquals(22,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
             assertEquals("commerce", jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class));
         } finally {
             emf.destroy();

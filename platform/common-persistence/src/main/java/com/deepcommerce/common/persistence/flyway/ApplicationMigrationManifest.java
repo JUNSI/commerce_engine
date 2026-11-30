@@ -160,7 +160,7 @@ public final class ApplicationMigrationManifest {
     List<String> scripts(String application) {
         application(application);
         return switch (application) {
-            case "commerce" -> List.of("V1__application_platform.sql", "V2__store_domain.sql", "V3__order_domain.sql", "V4__catalog_product.sql", "V5__cart_domain.sql", "V6__customer_domain.sql", "V7__address_domain.sql", "V8__delivery_method.sql", "V9__campaign_domain.sql", "V10__subscription_domain.sql", "V11__fapiao_request.sql", "V12__notification_domain.sql", "V13__care_ticket.sql", "V14__retail_document.sql", "V15__import_export_job.sql", "V16__scheduler_execution.sql", "V17__inventory_projection_compatibility.sql", "V18__compliance_compatibility.sql", "V19__detection_compatibility.sql", "V20__referential_compatibility.sql", "V21__saga_compatibility.sql");
+            case "commerce" -> List.of("V1__application_platform.sql", "V2__store_domain.sql", "V3__order_domain.sql", "V4__catalog_product.sql", "V5__cart_domain.sql", "V6__customer_domain.sql", "V7__address_domain.sql", "V8__delivery_method.sql", "V9__campaign_domain.sql", "V10__subscription_domain.sql", "V11__fapiao_request.sql", "V12__notification_domain.sql", "V13__care_ticket.sql", "V14__retail_document.sql", "V15__import_export_job.sql", "V16__scheduler_execution.sql", "V17__inventory_projection_compatibility.sql", "V18__compliance_compatibility.sql", "V19__detection_compatibility.sql", "V20__referential_compatibility.sql", "V21__saga_compatibility.sql", "V22__order_ownership.sql");
             case "payment" -> List.of("V1__application_platform.sql", "V2__payment_domain.sql", "V3__psp_message_audit.sql");
             case "management" -> List.of("V1__application_platform.sql", "V2__configuration_and_approval.sql", "V3__administrative_governance.sql");
             case "integration" -> List.of("V1__application_platform.sql", "V2__transport_message_audit.sql", "V3__transport_reconciliation.sql");
@@ -191,6 +191,7 @@ public final class ApplicationMigrationManifest {
         if ("commerce".equals(application) && version >= 19) tables.addAll(Set.of("detection_rules", "detection_whitelists", "device_fingerprints", "risk_checks"));
         if ("commerce".equals(application) && version >= 20) tables.addAll(Set.of("referential", "referential_entries", "code_tables", "code_items"));
         if ("commerce".equals(application) && version >= 21) tables.addAll(Set.of("saga_definitions", "saga_instances", "saga_steps"));
+        if ("commerce".equals(application) && version >= 22) tables.add("order_ownership");
         if ("payment".equals(application) && version >= 2) tables.addAll(Set.of("payments", "refunds", "payment_rules", "reconciliation_records"));
         if ("payment".equals(application) && version >= 3) tables.add("message_audits");
         if ("management".equals(application) && version >= 2) tables.addAll(Set.of("config_entries", "feature_flags", "compliance_rules", "approval_chains", "approval_instances", "approval_steps", "config_history"));
