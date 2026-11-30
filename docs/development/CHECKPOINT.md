@@ -11,6 +11,9 @@ and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
   changes. Original baseline a1f5e4b. Synced project sources stay read-only.
 - Local development, commits and this branch integration authorized. User supplied the new development backup branch dev-juli on 2026-11-30.
   Push only a normal fast-forward to that branch, preserving remote work.
+  First push ceb7c28 was rejected by GitHub because OAuth lacks workflow scope
+  for .github/workflows/ci.yml. Remote still at a1f5e4b. User asked to refresh
+  the GitHub credential scope. Do not retry until authorization changes.
   No main/master merge, deployment, live PSP/OMS/SAP or real customer data.
 - Use per-command Git identity \`git -c user.name=Codex -c user.email=codex@local.invalid\`.
   Root alone writes the ledger. No P0 task is closed. P0-01/02/03 in progress.
