@@ -50,10 +50,10 @@ class ApplicationMigrationManifestTest {
     }
 
     @Test
-    void allIncompleteProductionApplicationsRejectBeforeConnectionOrConfigurationCreation() {
+    void incompleteProductionSchemasRejectBeforeConnectionAndPaymentSchemaIsCovered() {
         var manifest = new ApplicationMigrationManifest();
         AtomicInteger connectionAttempts = new AtomicInteger();
-        for (String application : manifest.applications().keySet()) {
+        for (String application : Set.of("commerce", "integration", "management")) {
             var failure = assertThrows(IllegalStateException.class, () -> manifest.withReadyApplication(application, () -> {
                 connectionAttempts.incrementAndGet();
                 throw new AssertionError("Unready application attempted to construct a connection/configuration");
@@ -63,6 +63,8 @@ class ApplicationMigrationManifestTest {
         }
         assertEquals(0, connectionAttempts.get());
         assertEquals(16, manifest.missingMigrationModules("commerce").size());
+        assertTrue(manifest.missingMigrationModules("payment").isEmpty());
+        assertDoesNotThrow(() -> manifest.requireRuntimeReady("payment"));
     }
 
     @Test
