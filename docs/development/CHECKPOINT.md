@@ -13,7 +13,7 @@ and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
   Push only a normal fast-forward to that branch, preserving remote work.
   First push was refused for missing OAuth workflow scope. After the user
   granted it, normal fast-forward was accepted and refs/heads/dev-juli was
-  verified at 730e03f. Back up subsequent validated local commits there only.
+  verified at 7b2b377. Back up subsequent validated local commits there only.
   No main/master merge, deployment, live PSP/OMS/SAP or real customer data.
 - Use per-command Git identity \`git -c user.name=Codex -c user.email=codex@local.invalid\`.
   Root alone writes the ledger. P0-01 integrated. P0-02/03/04 in progress.
@@ -113,10 +113,14 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   Whole root verify, isolated backend E2E, hosted CI, full frontend UI, and
   defensive application security validation remain outstanding. Do not equate
   the scoped tests or historical coverage failures with full pass.
-- P0-04 uses ce-p0-04, branch codex/p0-04, base 57aa6b1. The first agent
-  stopped before editing. Coordinator resumes the D-02 transaction ownership
-  and snapshot work. Add forward migrations only, preserving unresolved rows
-  and refusing implicit tenant, inventory or payment authority.
+- P0-04 uses ce-p0-04, branch codex/p0-04 from 7b2b377. Coordinator resumed
+  after the first agent stopped before editing. Candidate a0abffb adds
+  typed transaction scope and the Commerce-only order ownership table, with
+  exact tenant, Maison, market and selling legal entity lookup. Local MySQL
+  checks36 and harness28 passed. New V22 preserves V21 order, line and history
+  rows and leaves prior ownership unresolved. Logs ce-p0-04/test-output/p0-04.
+  Independent review is pending. Continue trusted relationship authorization,
+  Cart, OrderItem and original Payment/Refund snapshots and command wiring.
   Frontend continuity remains top priority; approved risk policy only; external
   UNKNOWN does not grant success. No automatic scheduling or resume platform.
 
