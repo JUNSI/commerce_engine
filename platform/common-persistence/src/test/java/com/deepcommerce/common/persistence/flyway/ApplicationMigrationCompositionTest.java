@@ -31,6 +31,9 @@ class ApplicationMigrationCompositionTest {
     void resetDisposableDatabase() {
         dataSource = new DriverManagerDataSource(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
         jdbc = new JdbcTemplate(dataSource);
+        for (String dependent : List.of("customer_addresses", "customer_consents", "social_bindings", "cart_items")) {
+            jdbc.execute("DROP TABLE IF EXISTS `" + dependent + "`");
+        }
         for (String table : tables()) jdbc.execute("DROP TABLE `" + table.replace("`", "``") + "`");
         fixture = new ApplicationMigrationManifest(new ClassPathResource("application-composition-fixture.yaml"));
         composer = new ApplicationMigrationComposer(fixture);
@@ -42,7 +45,7 @@ class ApplicationMigrationCompositionTest {
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_owner", Integer.class));
         assertEquals("commerce", jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class));
         assertEquals("composition-test", jdbc.queryForObject("SELECT scope FROM ce_schema_owner", String.class));
-        assertEquals(5, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+        assertEquals(8, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history WHERE script='V1__application_platform.sql'", Integer.class));
         jdbc.update("INSERT INTO stores(id,status,name) VALUES(101,'ACTIVE','fixture-store')");
         jdbc.update("INSERT INTO orders(id,order_no,channel,status,total_amount,currency) VALUES(201,'FIXTURE-201','WEB','DRAFT',123.45,'CNY')");
@@ -65,7 +68,7 @@ class ApplicationMigrationCompositionTest {
         composer.migrate("commerce", dataSource);
         assertEquals(outbox, jdbc.queryForList("SELECT * FROM outbox_events"));
         assertEquals(consumed, jdbc.queryForList("SELECT * FROM consumed_events"));
-        assertEquals(5, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+        assertEquals(8, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
         assertTrue(tables().containsAll(List.of("stores", "orders", "order_items", "order_idempotency", "products")));
     }
 
@@ -89,7 +92,29 @@ class ApplicationMigrationCompositionTest {
         assertEquals(items, jdbc.queryForList("SELECT * FROM order_items ORDER BY id"));
         assertEquals(history, jdbc.queryForList("SELECT * FROM ce_schema_history WHERE version IN ('1','2','3') ORDER BY installed_rank"));
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM products", Integer.class));
-        assertEquals(5, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+        assertEquals(8, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+    }
+
+    @Test
+    void contactBatchPreservesCartProductAndExistingApplicationHistory() {
+        Flyway.configure().locations("classpath:" + fixture.resourceDirectory("commerce"))
+                .table("ce_schema_history").target("5").placeholders(composer.placeholders("commerce"))
+                .dataSource(dataSource).load().migrate();
+        jdbc.update("INSERT INTO products(id,sku,name,price) VALUES(71,'PRODUCT-FIXTURE','existing fixture',1234.56)");
+        jdbc.update("INSERT INTO carts(id,cart_no,total_amount,customer_id) VALUES(72,'CART-FIXTURE','1234.5600','EXTERNAL-CUSTOMER-REF')");
+        jdbc.update("INSERT INTO cart_items(id,cart_id,unit_price_amount,stock_hold_id) VALUES(73,72,'617.2800','OMS-REF-FIXTURE')");
+        var products = jdbc.queryForList("SELECT * FROM products");
+        var carts = jdbc.queryForList("SELECT * FROM carts");
+        var items = jdbc.queryForList("SELECT * FROM cart_items");
+        var history = jdbc.queryForList("SELECT * FROM ce_schema_history ORDER BY installed_rank");
+        composer.migrate("commerce", dataSource);
+        assertEquals(products, jdbc.queryForList("SELECT * FROM products"));
+        assertEquals(carts, jdbc.queryForList("SELECT * FROM carts"));
+        assertEquals(items, jdbc.queryForList("SELECT * FROM cart_items"));
+        assertEquals(history, jdbc.queryForList("SELECT * FROM ce_schema_history WHERE version IN ('1','2','3','4','5') ORDER BY installed_rank"));
+        for (String table : List.of("customers", "customer_addresses", "customer_consents", "customer_pii_records", "social_bindings", "addresss", "deliverys")) {
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class));
+        }
     }
 
     @Test

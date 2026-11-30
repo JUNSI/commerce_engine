@@ -148,7 +148,10 @@ one Commerce owner.
 `ApplicationMigrationComposer` checks complete required-module/resource readiness
 before acquiring a connection. The authoritative production map is incomplete:
 Commerce has20 required domains; the current partial empty-catalog chain
-registers Store, Order and catalog Product contributions and still lacks17. Every current production application entrypoint refuses before DDL. There
+registers Store, Order, catalog, cart, customer, address and delivery contributions
+and still lacks13. Commerce/Integration/Management schema entrypoints refuse while
+incomplete. Payment physical schema readiness is separately verified; it never
+means callback, governance, merchant or PSP/live readiness. There
 is no runtime property to inject a reduced map or enable partial readiness; existing
 service defaults remain unchanged.
 
@@ -172,3 +175,19 @@ not create the unused legacy `catalogs` placeholder, infer product rows or price
 or change Mongo/Elasticsearch document stores. Price remains nullable with no
 synthetic default; actual entity tests preserve an explicit DECIMAL price and an
 unknown NULL price. No legacy catalog adoption mapping is introduced.
+
+## Customer / Address / Delivery batch
+
+Commerce V6..V8 cover seven existing JPA entities. DDL was exported from actual
+Hibernate metadata, then expanded into readable columns and stable named UK/FK
+constraints. The current `addresss` and `deliverys` model table names are retained.
+Customer child relationships have only their mapped foreign keys; string Address
+customer references and long PII references are not guessed into new relationships.
+Nullable consent/encrypted payload fields, decimal coordinates/fees/rates and
+microsecond dates retain their entity mappings. No runtime customer, consent or
+delivery data is seeded. Opaque PII fixture round-trips are not encryption proof.
+
+New empty tables use BIGINT NOT NULL DEFAULT0 for the inherited technical version,
+consistent with the canonical Product/Cart/Order counters. Actual Hibernate proof
+shows new0, updated1, stale version conflict and NULL refusal; this is not a legacy
+version backfill or a business-state default. Original SQL/history stays untouched.
