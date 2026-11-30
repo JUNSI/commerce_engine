@@ -91,6 +91,7 @@
         <module>bff/bff-tmall</module>
         <module>bff/bff-pos</module>
         <module>bff/bff-crc</module>
+        <module>apps/payment-runtime</module>
     </modules>
 
     <dependencyManagement>
@@ -279,6 +280,10 @@
                     <groupId>org.springframework.boot</groupId>
                     <artifactId>spring-boot-maven-plugin</artifactId>
                     <version>${spring-boot.version}</version>
+                    <configuration>
+                        <!-- Keep the primary artifact usable as a domain library. -->
+                        <classifier>exec</classifier>
+                    </configuration>
                     <executions>
                         <execution>
                             <goals>

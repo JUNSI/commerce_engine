@@ -120,7 +120,7 @@ jobs:
           cache-dependency-path: admin-console/package-lock.json
       - run: npm ci --no-audit --no-fund
         working-directory: admin-console
-      - run: npm run test:api-data
+      - run: npm test
         working-directory: admin-console
       - run: npm run check:api-data
         working-directory: admin-console
