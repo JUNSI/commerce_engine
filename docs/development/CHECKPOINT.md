@@ -1,6 +1,6 @@
 # Current execution checkpoint
 
-Updated 2026-11-29 Asia/Shanghai. Native Goal ACTIVE: all agreed P0-01..32,
+Updated 2026-11-30 Asia/Shanghai. Native Goal ACTIVE: all agreed P0-01..32,
 CE only. Read AGENTS.md, EXECUTION.md and selected tasks.json entry on resume.
 Do not restart requirements/architecture review or create another Goal.
 
@@ -228,3 +228,45 @@ P0-03 explicit assembly must not activate unverified WeChat callback (currently
 TODO signature verification); P0-22 must make it safe before explicit exposure.
 P0-01 can certify a complete Payment physical chain independently, never imply
 merchant/signature/PSP-live readiness. Unknown customer databases still rejected.
+
+## Verified November 30 integrations
+
+- RabbitMQ/context isolation candidate f5856b3 (including c19a1b5) merged1fff093.
+  Independent root source review of exact topology diff; postmerge clean verify
+  passed21 tests (common-event18 + real infrastructure3),0 skipped, original
+  event coverage gate passes74/206 = 35.92%. Log .cache/dlx-merged-clean-verify.log.
+  Three legacy service context smokes now fail on missing OutboxEventRepository;
+  two pure units passed. Child .cache/context-smoke-after-dlx.log. P0-03 explicit
+  repository wiring and broker preflight remain required before application startup
+  can be accepted. Prior Direct 406 test preserves existing exchange/queue/messages.
+- Payment schema registration candidate9442785 reviewed independently by root
+  and normally merged21f1ef0. Postmerge fresh persistence clean verify58 passed,
+  0 skip and unchanged coverage gate (.cache/payment-composer-merged-verify.log).
+  Composer tests5 cover empty/repeat, checked upgrade, financial references, wrong
+  owner and unknown history. Readiness applies to the schema. Payment callbacks,
+  runtime configuration and PSP operations remain later acceptance gates.
+- Dependency gate0c94e825baa45f62c423eeff6564d2ca559aee56 is locally committed.
+  Official Trivy0.76.2 archive checksum verified macOS, JDK17 actual 58-project
+  Maven runtime resolution, offline npm lock graph checked by npm11/Node24, complete
+  report PURL coverage. Independent harness_review approved scanner f4bd69d, CI
+  21347ae, npm lock regression36e3cf5. Harness28 + real npm 3 cases pass; missing
+  database fails exit2. First archive attempt timed out/SSL failed, second checksum
+  pinned download succeeded. DB NextUpdate metadata checked on each scan. No remote
+  scanner receives source, coordinates or results. CI YAML parsed locally.
+  Full local scan exit10 as designed: 706 coordinates (272 Maven/434 npm), 209
+  advisory records (195 Maven/14 npm), 15 Critical by scanner classification.
+  Evidence .cache/dependency-scan/run-c4sk4q37. These are advisory matches, with
+  package path/reachability and compatible versions to triage. GitHub hosted CI
+  and Linux x64 execution remain unverified. Do not waive findings or claim a
+  clean gate. Apply compatible patch updates with targeted tests; record any
+  required major runtime upgrades for decision.
+- Assembly worktree ce-p0-03 baseline21f1ef0 includes separate library/executable
+  artifact candidate. Preserve legacy producers and build callers by pointing
+  Dockerfiles and documented Java invocation at -exec.jar. Local package-only
+  run81073 log /private/tmp/ce-p0-03-thin-exec-package.log, pending result/inspection.
+  Package-only deliberately skips tests and is not a test/coverage gate.
+- Migration worktree ce-p0-01 Contact batch V6-V8 active with actual seven entities,
+  scoped tests4 PASS including version/concurrent edit checks. Await exact commit
+  and fresh composition evidence before review/integration. Remaining Commerce
+  domains plus Integration/Management owner chains and known legacy adoption still
+  required. No P0 task closure.
