@@ -68,7 +68,7 @@ and the separate infrastructure/E2E commands (root reactor excludes E2E).
 ### 4. 启动单个服务
 
 ```bash
-java -jar services/order-service/target/order-service-0.1.0-SNAPSHOT.jar
+java -jar services/order-service/target/order-service-0.1.0-SNAPSHOT-exec.jar
 ```
 
 ### 5. 启动管理端
