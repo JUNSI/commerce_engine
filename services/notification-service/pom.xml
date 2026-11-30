@@ -14,6 +14,24 @@
     <dependencies>
         <dependency>
             <groupId>com.deepcommerce</groupId>
+            <artifactId>campaign-service</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.deepcommerce</groupId>
+            <artifactId>subscription-service</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.deepcommerce</groupId>
+            <artifactId>fapiao-service</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.deepcommerce</groupId>
             <artifactId>common-core</artifactId>
         </dependency>
         <dependency>
