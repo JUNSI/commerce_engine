@@ -7,6 +7,8 @@ import com.deepcommerce.common.persistence.flyway.ApplicationMigrationComposer;
 import com.deepcommerce.common.persistence.flyway.ApplicationRuntimeSettings;
 import com.deepcommerce.common.web.config.CommonWebAutoConfiguration;
 import com.deepcommerce.payment.domain.entity.Payment;
+import com.deepcommerce.payment.domain.ownership.PaymentOwnership;
+import com.deepcommerce.payment.domain.ownership.PaymentOwnershipRepository;
 import com.deepcommerce.payment.domain.repository.PaymentRepository;
 import com.deepcommerce.platform.config.CommonEventAutoConfiguration;
 import com.deepcommerce.platform.consumer.ConsumedEvent;
@@ -47,9 +49,9 @@ import java.util.Map;
         CommonEventAutoConfiguration.class, CommonWebAutoConfiguration.class,
         MongoAutoConfiguration.class, MongoDataAutoConfiguration.class, MongoRepositoriesAutoConfiguration.class,
         RedisAutoConfiguration.class, RedisRepositoriesAutoConfiguration.class})
-@EntityScan(basePackageClasses = {Payment.class, MessageAudit.class, IdempotencyRecord.class,
+@EntityScan(basePackageClasses = {Payment.class, PaymentOwnership.class, MessageAudit.class, IdempotencyRecord.class,
         OutboxEvent.class, ConsumedEvent.class, DeadLetterEvent.class})
-@EnableJpaRepositories(basePackageClasses = {PaymentRepository.class, MessageAuditRepository.class,
+@EnableJpaRepositories(basePackageClasses = {PaymentRepository.class, PaymentOwnershipRepository.class, MessageAuditRepository.class,
         IdempotencyRecordRepository.class, OutboxEventRepository.class, ConsumedEventRepository.class,
         DeadLetterRepository.class})
 @EnableJpaAuditing

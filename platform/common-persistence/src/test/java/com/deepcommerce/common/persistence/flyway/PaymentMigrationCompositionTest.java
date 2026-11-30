@@ -27,6 +27,8 @@ class PaymentMigrationCompositionTest {
     void resetDisposableCatalog() {
         dataSource = new DriverManagerDataSource(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
         jdbc = new JdbcTemplate(dataSource);
+        jdbc.execute("DROP TABLE IF EXISTS refund_ownership");
+        jdbc.execute("DROP TABLE IF EXISTS payment_ownership");
         for (String table : tables()) jdbc.execute("DROP TABLE `" + table.replace("`", "``") + "`");
     }
 
@@ -38,7 +40,7 @@ class PaymentMigrationCompositionTest {
         migrate();
         assertEquals("payment", jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class));
         assertEquals("application", jdbc.queryForObject("SELECT scope FROM ce_schema_owner", String.class));
-        assertEquals(3, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+        assertEquals(4, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
         assertTrue(tables().containsAll(List.of("payments", "refunds", "payment_rules", "reconciliation_records", "message_audits")));
         assertFalse(tables().stream().anyMatch(t -> List.of("field_mappings", "reconciliation_tasks", "discrepancies", "orders").contains(t)));
         var before = snapshot();
@@ -74,6 +76,28 @@ class PaymentMigrationCompositionTest {
         assertThrows(IllegalStateException.class, this::migrate);
         assertEquals(beforeTables, tables());
         assertEquals(before, snapshot());
+    }
+
+    @Test
+    void ownershipStepPreservesPaymentAndRefundHistoryWithoutInferringMerchants() {
+        var composer = new ApplicationMigrationComposer();
+        var prepared = composer.prepare("payment", dataSource);
+        Flyway.configure().configuration(prepared.getConfiguration()).target("3").load().migrate();
+        jdbc.update("INSERT INTO payments(id,payment_no,amount,currency,status) "
+                + "VALUES(601,'HISTORICAL-PAYMENT',119.95,'CNY','PAID')");
+        jdbc.update("INSERT INTO refunds(id,payment_id,refund_no,amount,currency,status) "
+                + "VALUES(602,601,'HISTORICAL-REFUND',22.10,'CNY','PENDING')");
+        var before = snapshot();
+        var history = before.remove("ce_schema_history");
+
+        migrate();
+        for (var table : before.entrySet()) {
+            assertEquals(table.getValue(), jdbc.queryForList("SELECT * FROM `" + table.getKey() + "`"), table.getKey());
+        }
+        assertEquals(history, jdbc.queryForList("SELECT * FROM ce_schema_history WHERE CAST(version AS UNSIGNED)<=3 ORDER BY installed_rank"));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM payment_ownership", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM refund_ownership", Integer.class));
+        assertEquals(4, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
     }
 
     @Test
