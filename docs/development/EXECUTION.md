@@ -1,6 +1,6 @@
 # Commerce Engine autonomous execution
 
-Status: preparation only. No business development Goal has been started.
+Current Goal progress and verification evidence are in [CHECKPOINT.md](CHECKPOINT.md).
 Source: the agreed 32-task P0 plan and D-01, D-02, D-03, D-07 decisions in this
 chat, transcribed against `a1f5e4bce77eb133b00e1ebcfa56b31bdffca4cd` on 2026-11-28.
 Remote HEAD was checked and matched. This is an execution overlay, not a new

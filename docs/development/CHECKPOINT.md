@@ -12,8 +12,8 @@ and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
 - Local development, commits and this branch integration authorized. User supplied the new development backup branch dev-juli on 2026-11-30.
   Push only a normal fast-forward to that branch, preserving remote work.
   First push was refused for missing OAuth workflow scope. After the user
-  granted it, normal fast-forward to 598e3be was accepted and read back from
-  refs/heads/dev-juli. Back up subsequent validated local commits there only.
+  granted it, normal fast-forward was accepted and refs/heads/dev-juli was
+  verified at ea72814. Back up subsequent validated local commits there only.
   No main/master merge, deployment, live PSP/OMS/SAP or real customer data.
 - Use per-command Git identity \`git -c user.name=Codex -c user.email=codex@local.invalid\`.
   Root alone writes the ledger. No P0 task is closed. P0-01/02/03 in progress.
@@ -42,6 +42,7 @@ retry the affected suite once. Keep Ryuk and all coverage/test gates.
 | Frontend UI and dependency cleanup | dc28f63 merged298af01, portable Playwright with unavailable-backend fixture. Original broad browser suite remains red (2 failures,1 interrupted,135 not executed after failure limit). a0cd4d5 merged3fb7966 removes unused Vitest, validates npm test8, drift, prod build, local Chrome smoke14. Retained packages unchanged. Child SCA .cache/dependency-scan/run-_26_g7fb found 647 coordinates/206 findings (12 Critical). Managed Chromium and actual backend IAM/approval checks remain open. |
 | Shared contracts and packaging | 9cec427 merged988ad04. 100 Java/proto generated files equal prior bytes, nine consumers no duplicate classes. Whole clean compile passed, contracts verify50 passed at45.7% package-level coverage. 98b2480 mergedf9158e5 separates 50 domain thin/exec jars and updates three Docker call sites. Full clean package passed on integrated revision, .cache/domain-jars-merged-package.log. Package-only commands deliberately are not test acceptance. Docker image build still pending. |
 | Payment runtime | f94ddcd mergedf66255b. Real selective MySQL JPA, shared audit and strict Rabbit startup. Independent guard review (Binder uses effective native JPA options, including bracket notation). Final startup4 passed, no skips, package success in ce-p0-03/test-output/p0-03. Pre-guard executable smoke verified health UP from actual jar. Postmerge same4 plus Engagement2 passed .cache/engagement-payment-merged-tests.log. No legacy payment controllers, worker, PSP or governance paths are installed by this skeleton. Other three apps/repository boundary tests still required. |
+| Commerce runtime roles | Independently reviewed 55dcea5, merged b68cd66. Set CE_COMMERCE_ROLE explicitly to commerce-api or commerce-worker. Both use CE_COMMERCE_DB_* and CE_COMMERCE_MQ_* with the same Commerce catalog. API starts HTTP health without scheduling. Worker registers scheduling and database-time locks without a web server. Missing/conflicting roles, role/web-type overrides and lazy initialization are refused. The skeleton activates no business jobs, controllers or external clients. Child and postmerge Commerce/Payment startup and role checks8 passed with zero skips, and packages built. .cache/commerce-payment-merged-package.log. |
 
 ## P0-01 physical migration progress
 
@@ -87,11 +88,16 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
 - Management foundation6f302e8 merged d3be7b5. Actual MySQL ORM/upgrade2 pass
   for eleven config/approval/audit/permission entities, no seeds or duplicate
   admin transactions/config models. .cache/management-merged-schema.log.
-  Full Management readiness/registration and its runtime are still pending.
 - Integration foundation5b3629b merged598e3be. Actual MySQL2 passed in
   ce-p0-03/test-output/p0-01/integration-physical-schema.log. V1–V3 support
-  non-PSP audit and transport reconciliation metadata. Composer registration
-  and app startup remain pending. No adapter/provider is invoked.
+  non-PSP audit and transport reconciliation metadata.
+- Four-owner registration candidate175d506 was independently reviewed and merged
+  169a519. Postmerge MySQL clean verify88 and existing actual ORM4 passed with
+  zero skips and original coverage. Logs .cache/four-app-merged-persistence-verify.log
+  and .cache/four-app-merged-entity-schema.log. All30 canonical and134 legacy
+  SQL files kept their bytes. Unknown deployed history still requires actual
+  catalog evidence before making any deployed upgrade claim. Management and
+  Integration real runtime startup and acceptance review still pending.
 - Compatible dependency patch e00d3dd merged a6c188b: latest available patch
   versions Tomcat10.1.62, Netty4.1.141, Parsson1.0.5. All58 modules compile;
   DLX6/Payment4 pass patched versions, actual Netty loopback and Parsson JSON
@@ -106,10 +112,10 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   Whole root verify, isolated backend E2E, hosted CI, full frontend UI, and
   defensive application security validation remain outstanding. Do not equate
   the scoped tests or historical coverage failures with full pass.
-- Continue P0-03 with remaining runtime applications and role isolation as P0-01
-  schema chains become ready. Runtime app module names must be added alongside
-  the domain ownership map without creating database readiness cycles. Do not
-  expose current unsafe PaymentController or WeChat callback through assembly.
+- Continue P0-03 in ce-p0-03 based on b68cd66 with Management and Integration
+  runtime entrypoints, including Payment-only PSP library packaging, then
+  repository/dependency boundary checks. Keep adapters and legacy controllers
+  inactive until their task acceptance establishes safe behavior.
   Frontend continuity remains top priority; approved risk policy only; external
   UNKNOWN does not grant success. No automatic scheduling or resume platform.
 
