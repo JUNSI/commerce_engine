@@ -149,7 +149,8 @@ one Commerce owner.
 before acquiring a connection. The authoritative production map is incomplete:
 Commerce has20 required domains; the current partial empty-catalog chain
 registers Store, Order, catalog, cart, customer, address, delivery, campaign,
-subscription, fapiao and notification contributions and still lacks9.
+subscription, fapiao, notification, care, retail-document, import-export and
+scheduler contributions and still lacks5.
 Commerce/Integration/Management schema entrypoints refuse while
 incomplete. Payment physical schema readiness is separately verified; it never
 means callback, governance, merchant or PSP/live readiness. There
@@ -204,5 +205,18 @@ rows and do not apply campaigns, infer auto-renew consent, issue invoices or sen
 notifications. Fapiao is physical request/projection storage, not SAP/OMS truth.
 No customer legacy mapping or adoption is introduced. Narrowed test composition
 proves V8..V12 upgrade preservation and validates all five actual entity mappings;
-the full production Commerce manifest remains blocked until its nine remaining
+the full production Commerce manifest remains blocked until its remaining
 domain contributions are supplied and verified.
+
+## Care / Retail Document / Import Export / Scheduler batch
+
+Commerce V13..V16 cover five actual entities and the existing ShedLock JDBC
+provider table. Hibernate's quoted `retail-documents` and `import-exports` names
+are preserved. CareTicket keeps its currently nullable, nonunique ticket number;
+no legacy `cares` or `schedulers` placeholder is created. Execution records retain
+the declared business-date/job unique key and explicit scheduler indexes; no
+undeclared job/reference foreign key is invented. Runtime schema creation seeds
+no jobs, execution results, refunds or printed documents. Physical compatibility
+never authorizes an OMS reservation/release action. Actual ORM tests cover all five
+models plus the existing database-time lock provider's contender rejection and
+release. This does not validate job handler behavior or concurrent business actions.

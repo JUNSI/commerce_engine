@@ -491,3 +491,40 @@ YAML. All134 original SQL hashes match; the diagnostic DDL exporter was removed.
 registers11/20 domain contributions, still refuses production readiness for9
 missing domains, and has no legacy consolidation path. P001 remains in_progress;
 physical definition/invoice/message tables confer no D07 approval or live action.
+
+## Next batch target: Care / Retail Document / Import Export / Scheduler
+
+Extend the same application chain with five actual entities: CareTicket,
+RetailDocument, ImportJob, ScheduledJob and JobExecutionRecord. Preserve all
+nullable unknown execution/refund/printing facts, current declared decimal/date
+mappings and the quoted `retail-documents`/`import-exports` physical names.
+Add the existing ShedLockConfig's required JDBC table, based on its current
+repository schema, and verify the actual database-time lock provider excludes
+a contender and permits acquisition after release. No scheduled jobs are seeded
+or executed; no local OMS/SAP/refund/printing/import operation is introduced.
+Actual metadata export completed11:23:05 (diagnostic only; exporter removed).
+Acceptance still requires actual entity round-trips, upgrade preservation,
+readiness guards and unchanged original SQL hashes.
+
+### Operations migration-chain proof
+
+Fresh common-persistence `clean verify` completed2026-11-30 11:26:40 with61
+executed, zero failures/errors/skips and unchanged30% gate passing330/374=88.2%
+lines. New composition11 proves V12->V16 keeps every previous table and exact
+history prefix, including unissued Fapiao amount1234.56 and unsent notification
+facts; all six new tables are empty. Log:
+`test-output/p0-01/operations-migration-clean-verify.log`.
+Initial actual-entity/provider scoped test ran3 methods successfully11:25:17,
+zero failures/errors/skips. SQL keyword case was formatted after that first run;
+final exact-byte ORM evidence follows below. Metadata auto-quoted the existing
+hyphenated table names; neither mappings nor original SQL files were changed.
+
+Final formatted SQL source passed the affected actual-entity scoped reactor test
+at2026-11-30 11:27:47: Operations3 plus Engagement2, all5 executed and zero
+failures/errors/skips. Actual ShedLockConfig database-time lock provider refused
+a second provider while locked and permitted it after unlock; no scheduler engine
+or business handler ran. Log `test-output/p0-01/operations-engagement-final-schema.log`.
+The scoped test phases do not claim full domain-module verify gates. Exact JUnit
+suite checks and harness checks pass. Built artifact contains16Commerce+3Payment
+scripts, byte-exact authoritative contract and no fixture maps; all134 original
+SQL hashes match. Commerce15/20 remains schema-incomplete for5 domains.
