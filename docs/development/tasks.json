@@ -39,11 +39,86 @@
           "criterion": "未知历史报告冲突；部署实例 history 未取得时不能宣称已验证该实例升级"
         }
       ],
-      "status": "in_progress",
+      "status": "integrated",
       "owner": "/root/migration_inventory",
       "worktree": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/ce-p0-01",
       "blocker": null,
-      "evidence": null
+      "evidence": {
+        "implementation_commit": "175d506566c97fdd9cd34d1eac1d881a2c238ca1",
+        "verified_commit": "175d506566c97fdd9cd34d1eac1d881a2c238ca1",
+        "checks": [
+          {
+            "id": "persistence-mysql",
+            "kind": "test",
+            "command": "source ../commerce_engine-harness/scripts/local-env.sh && ./mvnw -o -s ../commerce_engine-harness/.cache/maven-central-settings.xml -B -ntp -Dapi.version=1.44 -Dmaven.repo.local=../commerce_engine-harness/.cache/m2 -pl platform/common-persistence -am clean verify",
+            "cwd": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/ce-p0-01",
+            "result": "pass",
+            "exit_code": 0,
+            "executed": 88,
+            "summary": "88 tests, zero failures/errors/skips. Fresh common-persistence clean verify, original 30% JaCoCo check passed at 88.7%. Includes four-owner empty/repeat/known-prefix and conflict controls.",
+            "report": "test-output/p0-01/four-application-migration-clean-verify.log"
+          },
+          {
+            "id": "management-integration-orm",
+            "kind": "test",
+            "command": "source ../commerce_engine-harness/scripts/local-env.sh && ./mvnw -o -s ../commerce_engine-harness/.cache/maven-central-settings.xml -B -ntp -Dapi.version=1.44 -Dmaven.repo.local=../commerce_engine-harness/.cache/m2 -pl services/configuration-service,adapters/adapter-framework -am -Dtest=ManagementApplicationSchemaTest,IntegrationApplicationSchemaTest -Dsurefire.failIfNoSpecifiedTests=false test",
+            "cwd": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/ce-p0-01",
+            "result": "pass",
+            "exit_code": 0,
+            "executed": 4,
+            "summary": "Four actual-model MySQL checks via production composer with Hibernate schema validation; applied owner-scoped relationships and preserved source facts.",
+            "report": "test-output/p0-01/management-integration-production-entity-schema.log"
+          }
+        ],
+        "acceptance_results": {
+          "P0-01-AC1": {
+            "summary": "All four owner scopes initialize, repeat and upgrade known canonical prefixes in real MySQL. Representative fingerprinted Store and Order V1 legacy fixtures exercise explicit adoption.",
+            "checks": [
+              "persistence-mysql",
+              "management-integration-orm"
+            ]
+          },
+          "P0-01-AC2": {
+            "summary": "Known-prefix and legacy fixture checks preserve measured rows, amounts and business relationships. JPA validates the resulting owned schemas against actual mappings.",
+            "checks": [
+              "persistence-mysql",
+              "management-integration-orm"
+            ]
+          },
+          "P0-01-AC3": {
+            "summary": "Unrecognized, failed, future, mismatched and cross-owner histories report conflicts before pending DDL. Customer deployment histories remain unavailable; no such instance upgrade is claimed.",
+            "checks": [
+              "persistence-mysql"
+            ]
+          }
+        },
+        "review": {
+          "kind": "independent",
+          "reviewer": "/root/harness_review",
+          "result": "pass",
+          "revision": "175d506566c97fdd9cd34d1eac1d881a2c238ca1",
+          "summary": "Exact candidate: no blocking findings. Strict owner, shape, history and checksum checks preserved. Verified nonzero reports, unchanged coverage threshold, 30 canonical scripts and sole ownership map in JAR; no change to existing SQL."
+        },
+        "integration_commit": "169a519978566e9c053f4087e4414c053ce943da",
+        "integration_checks": [
+          {
+            "revision": "169a519978566e9c053f4087e4414c053ce943da",
+            "cwd": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/commerce_engine-harness",
+            "result": "pass",
+            "exit_code": 0,
+            "command": "source scripts/local-env.sh && ./mvnw -o -s .cache/maven-central-settings.xml -B -ntp -Dapi.version=1.44 -Dmaven.repo.local=.cache/m2 -pl platform/common-persistence -am clean verify",
+            "summary": "Postmerge fresh common-persistence clean verify88, zero failures/errors/skips; unchanged coverage gate passed. .cache/four-app-merged-persistence-verify.log"
+          },
+          {
+            "revision": "169a519978566e9c053f4087e4414c053ce943da",
+            "cwd": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/commerce_engine-harness",
+            "result": "pass",
+            "exit_code": 0,
+            "command": "source scripts/local-env.sh && ./mvnw -o -s .cache/maven-central-settings.xml -B -ntp -Dapi.version=1.44 -Dmaven.repo.local=.cache/m2 -pl services/configuration-service,adapters/adapter-framework -am -Dtest=ManagementApplicationSchemaTest,IntegrationApplicationSchemaTest -Dsurefire.failIfNoSpecifiedTests=false test",
+            "summary": "Postmerge real schema/upgrade cases Management2 and Integration2, zero failures/errors/skips. .cache/four-app-merged-entity-schema.log"
+          }
+        ]
+      }
     },
     {
       "id": "P0-02",
@@ -171,9 +246,9 @@
           "criterion": "每笔订单一个selling entity；订单行固定外部货权/节点/预留引用；无法唯一归属的旧数据隔离待处理"
         }
       ],
-      "status": "pending",
-      "owner": null,
-      "worktree": null,
+      "status": "in_progress",
+      "owner": "/root",
+      "worktree": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/ce-p0-04",
       "blocker": null,
       "evidence": null
     },
