@@ -1,0 +1,34 @@
+spring:
+  application:
+    name: payment
+  datasource:
+    url: ${CE_PAYMENT_DB_URL}
+    username: ${CE_PAYMENT_DB_USER}
+    password: ${CE_PAYMENT_DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  sql:
+    init:
+      mode: never
+  rabbitmq:
+    host: ${CE_PAYMENT_MQ_HOST}
+    port: ${CE_PAYMENT_MQ_PORT:5672}
+    username: ${CE_PAYMENT_MQ_USER}
+    password: ${CE_PAYMENT_MQ_PASSWORD}
+    virtual-host: ${CE_PAYMENT_MQ_VHOST:/}
+    dynamic: false
+
+server:
+  port: 8082
+
+grpc:
+  server:
+    port: -1
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

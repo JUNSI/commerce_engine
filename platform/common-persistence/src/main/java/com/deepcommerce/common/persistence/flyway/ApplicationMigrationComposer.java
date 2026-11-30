@@ -18,16 +18,21 @@ public final class ApplicationMigrationComposer {
     ApplicationMigrationComposer(ApplicationMigrationManifest manifest) { this.manifest = manifest; }
 
     public void migrate(String application, DataSource dataSource) {
+        prepare(application, dataSource).migrate();
+    }
+
+    /** Build the validated migration for the application's normal startup lifecycle. */
+    public Flyway prepare(String application, DataSource dataSource) {
         manifest.requireRuntimeReady(application); // Before even Flyway's eager connection/type detection.
         try (Connection connection = dataSource.getConnection()) {
             verifyCatalog(connection, application);
         } catch (SQLException e) {
             throw new IllegalStateException("Application migration preflight failed; no migration attempted", e);
         }
-        Flyway.configure().locations("classpath:" + manifest.resourceDirectory(application))
+        return Flyway.configure().locations("classpath:" + manifest.resourceDirectory(application))
                 .table("ce_schema_history").baselineOnMigrate(false).cleanDisabled(true).validateOnMigrate(true)
                 .outOfOrder(false).target("latest").failOnMissingLocations(true).ignoreMigrationPatterns(new String[0])
-                .placeholders(placeholders(application)).dataSource(dataSource).load().migrate();
+                .placeholders(placeholders(application)).dataSource(dataSource).load();
     }
 
     Map<String, String> placeholders(String application) {
