@@ -1,5 +1,12 @@
 package com.deepcommerce.apps.commerce;
 
+import com.deepcommerce.cart.CartApplication;
+import com.deepcommerce.cart.domain.ownership.CartOwnership;
+import com.deepcommerce.cart.domain.ownership.CartOwnershipRepository;
+import com.deepcommerce.order.OrderApplication;
+import com.deepcommerce.order.domain.ownership.OrderLineStockReference;
+import com.deepcommerce.order.domain.ownership.OrderLineStockSnapshot;
+import com.deepcommerce.order.domain.ownership.OrderLineStockSnapshotRepository;
 import com.deepcommerce.order.domain.repository.OrderRepository;
 import com.deepcommerce.order.domain.ownership.OrderOwnership;
 import com.deepcommerce.order.domain.ownership.OrderOwnershipRepository;
@@ -14,9 +21,11 @@ import jakarta.persistence.EntityManagerFactory;
 import net.javacrumbs.shedlock.core.LockProvider;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.rabbit.core.RabbitAdmin;
+import org.springframework.boot.autoconfigure.domain.EntityScan;
 import org.springframework.boot.web.context.WebServerApplicationContext;
 import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -101,6 +110,48 @@ class CommerceRuntimeStartupTest {
                 .hasStackTraceContaining("fk_order_ownership_order");
         assertThat(orders.findOwnedOrder(981L, scope)).isPresent();
         assertThat(orders.findOwnedOrder(981L, otherTenant)).isEmpty();
+        verifyCartAndStockOwnership(context, scope, otherScopes, transaction);
+    }
+
+    private void verifyCartAndStockOwnership(ConfigurableApplicationContext context, TransactionScope scope,
+            List<TransactionScope> otherScopes, TransactionTemplate transaction) {
+        var carts = context.getBean(CartOwnershipRepository.class);
+        var stock = context.getBean(OrderLineStockSnapshotRepository.class);
+        var jdbc = context.getBean(JdbcTemplate.class);
+        var reserved = new OrderLineStockReference("external-owner", "external-node", "external-reservation");
+        var unreserved = new OrderLineStockReference("external-owner", "external-node", null);
+        transaction.executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            jdbc.update("INSERT INTO carts(id,cart_no) VALUES (971,'SCOPED-CART'),(972,'UNRESOLVED-CART')");
+            jdbc.update("INSERT INTO order_items(id,order_id,line_id,sku_id,qty,currency,stock_hold_id) VALUES "
+                    + "(984,981,1,'FIRST-SKU',1,'CNY',NULL),(985,981,2,'SECOND-SKU',1,'CNY',NULL),"
+                    + "(986,982,1,'LEGACY-SKU',1,'CNY','LEGACY-HOLD')");
+            carts.save(new CartOwnership(971L, scope));
+            stock.save(new OrderLineStockSnapshot(984L, 981L, reserved));
+            stock.save(new OrderLineStockSnapshot(985L, 981L, unreserved));
+
+            assertThat(carts.findOwnedCart(971L, scope)).isPresent();
+            assertThat(carts.findOwnedCart(972L, scope)).isEmpty();
+            assertThat(stock.findStockReference(984L, scope)).contains(reserved);
+            assertThat(stock.findStockReference(985L, scope)).contains(unreserved);
+            assertThat(stock.findStockReference(986L, scope)).isEmpty();
+            for (var otherScope : otherScopes) {
+                assertThat(carts.findOwnedCart(971L, otherScope)).isEmpty();
+                assertThat(stock.findStockReference(984L, otherScope)).isEmpty();
+            }
+            assertThatThrownBy(() -> jdbc.update("INSERT INTO order_line_stock_snapshot VALUES "
+                    + "(986,981,'other-owner','other-node','other-reference',0)"))
+                    .hasRootCauseInstanceOf(SQLIntegrityConstraintViolationException.class)
+                    .hasStackTraceContaining("fk_order_stock_line");
+            assertThatThrownBy(() -> jdbc.update("INSERT INTO order_line_stock_snapshot VALUES "
+                    + "(986,982,'other-owner','other-node','other-reference',0)"))
+                    .hasRootCauseInstanceOf(SQLIntegrityConstraintViolationException.class)
+                    .hasStackTraceContaining("fk_order_stock_ownership");
+            assertThatThrownBy(() -> jdbc.update("UPDATE order_items SET order_id=982 WHERE id=984"))
+                    .hasRootCauseInstanceOf(SQLIntegrityConstraintViolationException.class)
+                    .hasStackTraceContaining("fk_order_stock_line");
+            assertThat(stock.findStockReference(984L, scope)).contains(reserved);
+        });
     }
 
     private void verifyCommercePersistenceAndBroker(ConfigurableApplicationContext context) {
@@ -115,7 +166,7 @@ class CommerceRuntimeStartupTest {
                         .doesNotStartWith("com.deepcommerce.adapterframework"));
         var jdbc = context.getBean(JdbcTemplate.class);
         assertThat(jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class)).isEqualTo("commerce");
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class)).isEqualTo(22);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class)).isEqualTo(23);
         assertThat(context.getBean(RabbitAdmin.class).getQueueInfo("dlx.commerce")).isNotNull();
         assertThat(context.containsBean("orderController")).isFalse();
         assertThat(context.containsBean("schedulerEngine")).isFalse();
@@ -131,6 +182,19 @@ class CommerceRuntimeStartupTest {
                 .isFalse();
         assertThat(ClassUtils.isPresent("com.deepcommerce.adminbff.AdminBffApplication", getClass().getClassLoader()))
                 .isFalse();
+    }
+
+    @Test
+    void oldDatabaseBootstrapsKeepTheirExistingJpaScope() {
+        verifyLegacyJpaScope(CartApplication.class, CartOwnership.class.getPackageName());
+        verifyLegacyJpaScope(OrderApplication.class, OrderOwnership.class.getPackageName());
+    }
+
+    private void verifyLegacyJpaScope(Class<?> application, String ownershipPackage) {
+        assertThat(application.getAnnotation(EntityScan.class).basePackages())
+                .noneMatch(base -> ownershipPackage.equals(base) || ownershipPackage.startsWith(base + "."));
+        assertThat(application.getAnnotation(EnableJpaRepositories.class).basePackages())
+                .noneMatch(base -> ownershipPackage.equals(base) || ownershipPackage.startsWith(base + "."));
     }
 
     private ConfigurableApplicationContext start(String role) {

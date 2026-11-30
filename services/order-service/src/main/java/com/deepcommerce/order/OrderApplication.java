@@ -10,8 +10,9 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @SpringBootApplication
 @EnableJpaAuditing
 @EnableScheduling
-@EntityScan(basePackages = {"com.deepcommerce.order", "com.deepcommerce.platform"})
-@EnableJpaRepositories(basePackages = {"com.deepcommerce.order", "com.deepcommerce.platform"})
+@EntityScan(basePackages = {"com.deepcommerce.order.domain.entity", "com.deepcommerce.order.domain.search",
+        "com.deepcommerce.platform"})
+@EnableJpaRepositories(basePackages = {"com.deepcommerce.order.domain.repository", "com.deepcommerce.platform"})
 public class OrderApplication {
     public static void main(String[] args) {
         SpringApplication.run(OrderApplication.class, args);

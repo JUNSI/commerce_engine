@@ -34,7 +34,7 @@ class EngagementApplicationSchemaTest {
     @BeforeEach void resetAndMigrate() {
         dataSource = new DriverManagerDataSource(MYSQL.getJdbcUrl(),MYSQL.getUsername(),MYSQL.getPassword());
         jdbc = new JdbcTemplate(dataSource);
-        for (String dependent : List.of("customer_addresses","customer_consents","social_bindings","cart_items", "order_ownership")) jdbc.execute("DROP TABLE IF EXISTS `"+dependent+"`");
+        for (String dependent : List.of("customer_addresses","customer_consents","social_bindings","cart_items", "order_line_stock_snapshot", "cart_ownership", "order_ownership")) jdbc.execute("DROP TABLE IF EXISTS `"+dependent+"`");
         for (String table : jdbc.queryForList("SHOW TABLES",String.class)) jdbc.execute("DROP TABLE `"+table.replace("`","``")+"`");
         composer = new ApplicationMigrationComposer(new ApplicationMigrationManifest(new ClassPathResource("engagement-application-schema-fixture.yaml")));
         composer.migrate("commerce",dataSource);
@@ -45,7 +45,7 @@ class EngagementApplicationSchemaTest {
         try {
             for (Class<?> type : List.of(Campaign.class,Subscription.class,Fapiao.class,Notification.class,NotificationTemplate.class)) assertNotNull(factory.getObject().getMetamodel().entity(type));
             for (String table : List.of("campaigns","subscriptions","fapiaos","notifications","notification_templates")) assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM "+table,Integer.class));
-            assertEquals(22,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history",Integer.class));
+            assertEquals(23,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history",Integer.class));
             assertEquals(5,jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('campaigns','subscriptions','fapiaos','notifications','notification_templates') AND COLUMN_NAME='version' AND IS_NULLABLE='NO' AND COLUMN_DEFAULT='0'",Integer.class));
         } finally {factory.destroy();}
     }
