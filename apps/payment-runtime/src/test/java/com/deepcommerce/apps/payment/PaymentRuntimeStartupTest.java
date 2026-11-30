@@ -94,6 +94,7 @@ class PaymentRuntimeStartupTest {
         for (String override : new String[]{"spring.config.name=application",
                 "spring.jpa.hibernate.ddl-auto=update",
                 "spring.sql.init.mode=always", "spring.main.allow-bean-definition-overriding=true",
+                "spring.main.lazy-initialization=true",
                 "spring.jpa.properties.hibernate.hbm2ddl.auto=create",
                 "spring.jpa.properties.hibernate.default_catalog=legacy_db",
                 "spring.jpa.properties.jakarta.persistence.schema-generation.database.action=drop-and-create",
