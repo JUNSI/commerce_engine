@@ -91,6 +91,7 @@
         <module>bff/bff-tmall</module>
         <module>bff/bff-pos</module>
         <module>bff/bff-crc</module>
+        <module>apps/payment-runtime</module>
     </modules>
 
     <dependencyManagement>
