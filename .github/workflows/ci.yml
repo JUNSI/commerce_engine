@@ -34,11 +34,13 @@ jobs:
               - 'mvnw'
               - '.mvn/**'
               - '.github/workflows/ci.yml'
+              - 'apps/**'
               - 'platform/**'
               - 'services/**'
               - 'adapters/**'
               - 'bff/**'
               - 'e2e-tests/**'
+              - 'contracts/dependencies.yaml'
             frontend:
               - 'admin-console/**'
               - 'contracts/**'
@@ -273,6 +275,13 @@ jobs:
         run: |
           python3 scripts/ce_harness.py junit platform/common-test/target/failsafe-reports --suite LocalInfrastructureIT
           python3 scripts/ce_harness.py junit platform/common-test/target/failsafe-reports --suite LocalHttpInfrastructureIT
+      - name: Require application and ownership tests to execute
+        run: |
+          for app in commerce payment integration management; do
+            python3 scripts/ce_harness.py junit "apps/${app}-runtime/target/surefire-reports" --suite RuntimeStartupTest
+          done
+          python3 scripts/ce_harness.py junit apps/commerce-runtime/target/surefire-reports --suite CommerceRuntimeRoleTest
+          python3 scripts/ce_harness.py junit apps/commerce-runtime/target/surefire-reports --suite ApplicationOwnershipArchitectureTest
       - name: Upload Test Reports
         if: always()
         uses: actions/upload-artifact@v4
