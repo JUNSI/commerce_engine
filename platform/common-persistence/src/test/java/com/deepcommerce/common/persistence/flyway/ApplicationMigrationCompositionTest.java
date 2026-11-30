@@ -17,7 +17,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Test-only small map/resources exercise composition; the full production Commerce map stays blocked. */
+/** Test-scope composition and production-scope guards share the same complete Commerce SQL chain. */
 @Testcontainers
 class ApplicationMigrationCompositionTest {
     @Container
@@ -45,7 +45,7 @@ class ApplicationMigrationCompositionTest {
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_owner", Integer.class));
         assertEquals("commerce", jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class));
         assertEquals("composition-test", jdbc.queryForObject("SELECT scope FROM ce_schema_owner", String.class));
-        assertEquals(16,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+        assertEquals(21,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history WHERE script='V1__application_platform.sql'", Integer.class));
         jdbc.update("INSERT INTO stores(id,status,name) VALUES(101,'ACTIVE','fixture-store')");
         jdbc.update("INSERT INTO orders(id,order_no,channel,status,total_amount,currency) VALUES(201,'FIXTURE-201','WEB','DRAFT',123.45,'CNY')");
@@ -68,7 +68,7 @@ class ApplicationMigrationCompositionTest {
         composer.migrate("commerce", dataSource);
         assertEquals(outbox, jdbc.queryForList("SELECT * FROM outbox_events"));
         assertEquals(consumed, jdbc.queryForList("SELECT * FROM consumed_events"));
-        assertEquals(16,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+        assertEquals(21,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
         assertTrue(tables().containsAll(List.of("stores", "orders", "order_items", "order_idempotency", "products")));
     }
 
@@ -92,7 +92,7 @@ class ApplicationMigrationCompositionTest {
         assertEquals(items, jdbc.queryForList("SELECT * FROM order_items ORDER BY id"));
         assertEquals(history, jdbc.queryForList("SELECT * FROM ce_schema_history WHERE version IN ('1','2','3') ORDER BY installed_rank"));
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM products", Integer.class));
-        assertEquals(16,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+        assertEquals(21,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
     }
 
     @Test
@@ -139,7 +139,7 @@ class ApplicationMigrationCompositionTest {
             assertEquals(table.getValue(), jdbc.queryForList("SELECT * FROM `" + table.getKey() + "`"), table.getKey());
         }
         assertEquals(history, jdbc.queryForList("SELECT * FROM ce_schema_history WHERE CAST(version AS UNSIGNED)<=8 ORDER BY installed_rank"));
-        assertEquals(16,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+        assertEquals(21,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
         for (String table : List.of("campaigns", "subscriptions", "fapiaos", "notifications", "notification_templates")) {
             assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class), table);
         }
@@ -163,7 +163,7 @@ class ApplicationMigrationCompositionTest {
             assertEquals(table.getValue(), jdbc.queryForList("SELECT * FROM `" + table.getKey() + "`"), table.getKey());
         }
         assertEquals(history, jdbc.queryForList("SELECT * FROM ce_schema_history WHERE CAST(version AS UNSIGNED)<=12 ORDER BY installed_rank"));
-        assertEquals(16, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+        assertEquals(21,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
         for (String table : List.of("care_tickets", "retail-documents", "import-exports",
                 "scheduled_jobs", "job_execution_records", "shedlock")) {
             assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM `" + table + "`", Integer.class), table);
@@ -183,19 +183,56 @@ class ApplicationMigrationCompositionTest {
     }
 
     @Test
-    void fullProductionMapRejectsEvenAComposedFixtureBeforeOpeningAConnection() {
+    void incompleteApplicationMapsRejectBeforeOpeningAConnection() {
         composer.migrate("commerce", dataSource);
         var before = snapshot();
         var noConnections = new AbstractDataSource() {
             @Override public Connection getConnection() { throw new AssertionError("Incomplete production map opened a connection"); }
             @Override public Connection getConnection(String user, String password) { return getConnection(); }
         };
-        for (String application : List.of("commerce", "integration", "management")) {
+        for (String application : List.of("integration", "management")) {
             var failure = assertThrows(IllegalStateException.class,
                     () -> new ApplicationMigrationComposer().migrate(application, noConnections));
             assertTrue(failure.getMessage().contains("missing modules="));
         }
         assertEquals(before, snapshot());
+    }
+
+    @Test
+    void productionCommerceDoesNotSilentlyAdoptCompositionTestScope() {
+        composer.migrate("commerce", dataSource);
+        var before = snapshot();
+        var failure = assertThrows(IllegalStateException.class,
+                () -> new ApplicationMigrationComposer().migrate("commerce", dataSource));
+        assertTrue(failure.getMessage().contains("owner/scope mismatch"));
+        assertEquals(before, snapshot());
+    }
+
+    @Test
+    void finalDomainsPreserveTheCompleteSixteenMigrationPrefix() {
+        Flyway.configure().locations("classpath:" + fixture.resourceDirectory("commerce"))
+                .table("ce_schema_history").target("16").placeholders(composer.placeholders("commerce"))
+                .dataSource(dataSource).load().migrate();
+        jdbc.update("INSERT INTO `retail-documents`(id,document_no,document_type,order_no,customer_id,total_amount,currency,print_count,status)"
+                + " VALUES(101,'EXISTING-DOCUMENT','FIXTURE','EXTERNAL-ORDER-REF','EXTERNAL-CUSTOMER-REF',1234.56,'CNY',0,'DRAFT')");
+        jdbc.update("INSERT INTO scheduled_jobs(id,job_name,job_type,status,next_run_at)"
+                + " VALUES(102,'existing fixture','FIXTURE','PENDING','2027-01-02 03:04:05.123456')");
+        jdbc.update("INSERT INTO shedlock(name,lock_until,locked_at,locked_by)"
+                + " VALUES('fixture-preserved','2027-01-02 03:14:05.123','2027-01-02 03:04:05.123','fixture-worker')");
+        var before = snapshot();
+        var history = before.remove("ce_schema_history");
+        composer.migrate("commerce", dataSource);
+        for (var table : before.entrySet()) {
+            assertEquals(table.getValue(), jdbc.queryForList("SELECT * FROM `" + table.getKey() + "`"), table.getKey());
+        }
+        assertEquals(history, jdbc.queryForList("SELECT * FROM ce_schema_history WHERE CAST(version AS UNSIGNED)<=16 ORDER BY installed_rank"));
+        assertEquals(21, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+        var addedTables = new java.util.HashSet<>(fixture.tablesAtVersion("commerce", 21));
+        addedTables.removeAll(fixture.tablesAtVersion("commerce", 16));
+        assertEquals(17, addedTables.size());
+        for (String table : addedTables) {
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM `" + table + "`", Integer.class), table);
+        }
     }
 
     @Test

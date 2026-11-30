@@ -123,7 +123,7 @@ public final class ApplicationMigrationManifest {
     public Set<String> missingMigrationModules(String application) {
         // Registered empty-catalog domain contributions; readiness still requires the full approved application map.
         Set<String> available = switch (application) {
-            case "commerce" -> Set.of("store-service", "order-service", "catalog-service", "cart-service", "customer-service", "address-service", "delivery-service", "campaign-service", "subscription-service", "fapiao-service", "notification-service", "care-service", "retail-document-service", "import-export-service", "scheduler-service");
+            case "commerce" -> Set.of("store-service", "order-service", "catalog-service", "cart-service", "customer-service", "address-service", "delivery-service", "campaign-service", "subscription-service", "fapiao-service", "notification-service", "care-service", "retail-document-service", "import-export-service", "scheduler-service", "inventory-service", "compliance-service", "detection-service", "referential-service", "saga-orchestrator-service");
             case "payment" -> Set.of("payment-service", "pay-alipay-adapter", "pay-wechat-adapter", "pay-unionpay-adapter", "pay-unionpay-ums-adapter", "pay-cod-adapter");
             default -> Set.of();
         };
@@ -157,7 +157,7 @@ public final class ApplicationMigrationManifest {
     List<String> scripts(String application) {
         application(application);
         return switch (application) {
-            case "commerce" -> List.of("V1__application_platform.sql", "V2__store_domain.sql", "V3__order_domain.sql", "V4__catalog_product.sql", "V5__cart_domain.sql", "V6__customer_domain.sql", "V7__address_domain.sql", "V8__delivery_method.sql", "V9__campaign_domain.sql", "V10__subscription_domain.sql", "V11__fapiao_request.sql", "V12__notification_domain.sql", "V13__care_ticket.sql", "V14__retail_document.sql", "V15__import_export_job.sql", "V16__scheduler_execution.sql");
+            case "commerce" -> List.of("V1__application_platform.sql", "V2__store_domain.sql", "V3__order_domain.sql", "V4__catalog_product.sql", "V5__cart_domain.sql", "V6__customer_domain.sql", "V7__address_domain.sql", "V8__delivery_method.sql", "V9__campaign_domain.sql", "V10__subscription_domain.sql", "V11__fapiao_request.sql", "V12__notification_domain.sql", "V13__care_ticket.sql", "V14__retail_document.sql", "V15__import_export_job.sql", "V16__scheduler_execution.sql", "V17__inventory_projection_compatibility.sql", "V18__compliance_compatibility.sql", "V19__detection_compatibility.sql", "V20__referential_compatibility.sql", "V21__saga_compatibility.sql");
             case "payment" -> List.of("V1__application_platform.sql", "V2__payment_domain.sql", "V3__psp_message_audit.sql");
             default -> List.of();
         };
@@ -181,6 +181,11 @@ public final class ApplicationMigrationManifest {
         if ("commerce".equals(application) && version >= 14) tables.add("retail-documents");
         if ("commerce".equals(application) && version >= 15) tables.add("import-exports");
         if ("commerce".equals(application) && version >= 16) tables.addAll(Set.of("scheduled_jobs", "job_execution_records", "shedlock"));
+        if ("commerce".equals(application) && version >= 17) tables.addAll(Set.of("stock", "reservations", "back_in_stock_registrations"));
+        if ("commerce".equals(application) && version >= 18) tables.addAll(Set.of("compliance_rules", "compliance_blacklist", "compliance_checks"));
+        if ("commerce".equals(application) && version >= 19) tables.addAll(Set.of("detection_rules", "detection_whitelists", "device_fingerprints", "risk_checks"));
+        if ("commerce".equals(application) && version >= 20) tables.addAll(Set.of("referential", "referential_entries", "code_tables", "code_items"));
+        if ("commerce".equals(application) && version >= 21) tables.addAll(Set.of("saga_definitions", "saga_instances", "saga_steps"));
         if ("payment".equals(application) && version >= 2) tables.addAll(Set.of("payments", "refunds", "payment_rules", "reconciliation_records"));
         if ("payment".equals(application) && version >= 3) tables.add("message_audits");
         return Set.copyOf(tables);

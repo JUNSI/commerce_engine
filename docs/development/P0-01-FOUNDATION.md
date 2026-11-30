@@ -528,3 +528,81 @@ The scoped test phases do not claim full domain-module verify gates. Exact JUnit
 suite checks and harness checks pass. Built artifact contains16Commerce+3Payment
 scripts, byte-exact authoritative contract and no fixture maps; all134 original
 SQL hashes match. Commerce15/20 remains schema-incomplete for5 domains.
+
+## Full Commerce schema target (last five domain contributions)
+
+After normal merge90c0974 as87635ae, preserve the reviewed Composer.prepare
+lifecycle and add only schema contributions for the final17 current entity models:
+Inventory3, Compliance3, Detection4, Referential4 and Saga3. This completes the
+20-module Commerce physical scope only after production-source migration and all
+41 domain plus4 platform actual entity mappings validate together against MySQL.
+Existing CE inventory classes remain external projection/receipt compatibility;
+no existing local allocation/hold/release handler is executed or granted authority.
+Compliance/detection/referential/Saga definition compatibility does not authorize
+D07 definition CRUD/approval. SagaDefinitionEntity has a nullable INTEGER content
+version, not AuditEntity's technical counter, and must retain that mapping.
+No customer legacy adoption, external data, business seeds or new contracts.
+
+### Full production-source Commerce entity proof
+
+The scoped `-pl services/saga-orchestrator-service -am clean test
+-Dtest=CommerceApplicationSchemaTest -Dsurefire.failIfNoSpecifiedTests=false`
+completed BUILD SUCCESS2026-11-30 11:33:44,5 executed and zero failures/errors/
+skips. The unmatched-module selector flag is only reactor traversal; the selected
+suite's XML records all five successful methods and the exact-suite verifier passes.
+All41 actual Commerce domain entities plus4 platform entity types validate in one
+Hibernate context against the21-step production-source MySQL schema. The expected
+45-type set is explicit, not a broad component scan or reduced runtime manifest.
+Owner/scope are commerce/application, every business/platform table starts empty,
+and Commerce Worker repeats the same21-row history unchanged.
+
+The remaining17 actual models round-trip external projection/receipt fields and
+UNKNOWN state without invoking inventory handlers; unknown compliance/risk decisions
+remain NULL and fixture rule rows remain inactive. Reference dates/content/string
+references survive; pending Saga instance/step data and nullable compensation fact
+survive; SagaDefinitionEntity's content version9 is INTEGER and permits NULL, with
+no forced AuditEntity version backfill. Declared unique business keys are tested.
+No services, definition approval/activation, risk decisions, providers, jobs or compensations
+run. No runtime seed rows are inserted by SQL; all test rows are disposable fixtures.
+Log `test-output/p0-01/commerce-complete-entity-schema.log` in this worktree.
+Full per-domain business/coverage verification and application startup readiness
+remain separate gates; this scoped schema result does not mark those green.
+
+### Complete Commerce migration-chain proof
+
+Fresh common-persistence `clean verify` completed BUILD SUCCESS2026-11-30
+11:35:24:64 executed, zero failures/errors/skips, unchanged30% gate passing
+336/380=88.4% lines. Composition13 includes V16->V21 exact history/table/data
+preservation (document amount1234.56, pending microsecond schedule and live-format
+ShedLock row), and all17 added tables empty. The production source now accepts
+complete Commerce schema readiness while refusing composition-test owner scope;
+Integration/Management still reject before connection. A newly required unknown
+Commerce module also rejects before supplier/connection, retaining that invariant.
+All previous strict legacy/history/checksum/owner/failed/repeat guards remain passing.
+Log `test-output/p0-01/commerce-complete-migration-clean-verify.log`.
+
+Artifact checks confirm21 Commerce and3 Payment scripts, exact sole-source contract,
+no fixture YAML, all134 original hashes unchanged, and canonical Commerce V1..V16
+bytes identical to prior committed versions. Diagnostic exporter source is removed.
+No deployed customer history is available; no instance upgrade or cross-database
+adoption is claimed. P001 remains in_progress for other application physical scopes
+and final acceptance; schema coverage alone is not live application authorization.
+
+Affected earlier entity regression attempt `commerce-previous-entity-regressions.log`
+failed2026-11-30 11:36:12 before any Cart test method: Ryuk Docker500 reported
+RootlessKit listen0.0.0.0:33082 address already in use. Later modules were SKIPPED;
+this is a failed infrastructure attempt, not a passing regression. Read-only Docker
+ps/ps-a then showed no running or failed named containers. No container cleanup,
+Ryuk disablement or assertion/timeout change was made. One unchanged command retry
+uses Docker's next automatic port; its evidence is recorded separately.
+
+The unchanged affected earlier-entity retry completed BUILD SUCCESS2026-11-30
+11:38:47: Cart2+Catalog2+Contact4+Engagement2+Operations3=13 methods, zero failures/
+errors/skips, with Ryuk enabled and automatic ports. The earlier infrastructure
+failure log remains retained. Log:
+`test-output/p0-01/commerce-previous-entity-regressions-retry.log`.
+All six entity-suite XMLs (these13 plus the separately anchored full-Commerce5)
+and common-persistence64 report actual non-skipped successes; exact-suite checks
+pass. Test-source history assertions/fixture scope now follow V21, without deleting
+prior invariants. Full module verify/business coverage remains a separate pending
+claim. Final harness check passes28 tests and32 task structures.

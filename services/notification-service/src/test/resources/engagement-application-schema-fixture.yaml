@@ -6,7 +6,7 @@ deployment_baseline:
     commerce:
       database_owner: commerce
       deployment_roles: [commerce-api, commerce-worker]
-      domain_modules: [store-service, order-service, catalog-service, cart-service, customer-service, address-service, delivery-service, campaign-service, subscription-service, fapiao-service, notification-service, care-service, retail-document-service, import-export-service, scheduler-service]
+      domain_modules: [store-service, order-service, catalog-service, cart-service, customer-service, address-service, delivery-service, campaign-service, subscription-service, fapiao-service, notification-service, care-service, retail-document-service, import-export-service, scheduler-service, inventory-service, compliance-service, detection-service, referential-service, saga-orchestrator-service]
     payment:
       database_owner: payment
       deployment_roles: [payment]

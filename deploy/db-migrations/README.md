@@ -146,25 +146,22 @@ libraries have no independent database owner. Commerce API and Worker resolve to
 one Commerce owner.
 
 `ApplicationMigrationComposer` checks complete required-module/resource readiness
-before acquiring a connection. The authoritative production map is incomplete:
-Commerce has20 required domains; the current partial empty-catalog chain
-registers Store, Order, catalog, cart, customer, address, delivery, campaign,
-subscription, fapiao, notification, care, retail-document, import-export and
-scheduler contributions and still lacks5.
-Commerce/Integration/Management schema entrypoints refuse while
-incomplete. Payment physical schema readiness is separately verified; it never
-means callback, governance, merchant or PSP/live readiness. There
-is no runtime property to inject a reduced map or enable partial readiness; existing
-service defaults remain unchanged.
+before acquiring a connection. Commerce's21-step empty-catalog schema covers
+all20 required domains, validated with41 actual domain and4 platform entities in
+one MySQL/Hibernate context. Payment's physical scope is separately verified.
+Integration/Management remain incomplete and refuse before connection. Schema
+readiness never means business handler, governance, callback, merchant or PSP/live
+readiness. There is no runtime property to inject a reduced map or enable partial
+readiness; existing service defaults remain unchanged.
 
 Only test sources contain the narrowed composition YAML. The platform/Store/Order
 SQL prefix has now been promoted byte-identically to main Commerce resources,
 followed by V4 catalog Product DDL. Historic test-origin comments on V1..V3 are
 retained to preserve their bytes, not as a production-readiness claim. Package-private
-test injection exercises the partial chain; the runtime JAR excludes the narrowed
-YAML while readiness prevents the incomplete production map from executing. Its `ce_schema_owner` uses
-the application owner plus `composition-test` scope. Normal runtime scope is
-`application`, so an isolated composition is not silently promoted. Existing legacy
+test injection exercises historical composition scope; the runtime JAR excludes
+the fixture YAML. Its `ce_schema_owner` uses the application owner plus
+`composition-test` scope. Normal runtime scope is `application`, so an isolated
+composition is refused by production migration rather than silently promoted. Existing legacy
 or nonempty sources require an explicit cross-database adoption mapping, not copied
 history rows or guessed business-key/backfill rules.
 
@@ -205,8 +202,8 @@ rows and do not apply campaigns, infer auto-renew consent, issue invoices or sen
 notifications. Fapiao is physical request/projection storage, not SAP/OMS truth.
 No customer legacy mapping or adoption is introduced. Narrowed test composition
 proves V8..V12 upgrade preservation and validates all five actual entity mappings;
-the full production Commerce manifest remains blocked until its remaining
-domain contributions are supplied and verified.
+the completed production Commerce manifest now covers the remaining contributions
+through V21. Historical partial-chain evidence remains in the development log.
 
 ## Care / Retail Document / Import Export / Scheduler batch
 
@@ -220,3 +217,24 @@ no jobs, execution results, refunds or printed documents. Physical compatibility
 never authorizes an OMS reservation/release action. Actual ORM tests cover all five
 models plus the existing database-time lock provider's contender rejection and
 release. This does not validate job handler behavior or concurrent business actions.
+
+## Complete Commerce physical scope
+
+Commerce V17..V21 provide the17 actual Inventory, Compliance, Detection,
+Referential and Saga models, completing20 domain contributions. Current inventory
+classes are projection/receipt compatibility storage; OMS retains reservation,
+allocation and fulfilment authority. Physical rule/reference/Saga-definition
+compatibility grants no definition CRUD, approval or activation rights under D07.
+SagaDefinitionEntity retains its nullable INTEGER content version; only inherited
+AuditEntity counters follow the technical BIGINT policy. No new business seeds,
+foreign-key relationships or business defaults are invented. The current empty
+Reference model is retained because it is an actual mapped entity, not a new
+placeholder. Runtime components and risky legacy handlers remain separate tasks.
+
+The production-source test creates one application-scope owner/history/platform
+set and validates all45 mapped types together. Focused round-trips preserve
+external references, UNKNOWN/nullable decisions, inactive fixture definitions,
+reference content/dates and pending Saga steps without running allocators, risk
+engines or compensations. Historical composition fixtures remain refused by the
+production scope, and nonempty legacy catalogs still need explicit adoption.
+Unknown deployed histories and customer cross-database mappings are not verified.

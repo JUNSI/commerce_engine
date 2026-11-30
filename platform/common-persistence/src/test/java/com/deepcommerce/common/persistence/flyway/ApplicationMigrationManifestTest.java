@@ -50,10 +50,10 @@ class ApplicationMigrationManifestTest {
     }
 
     @Test
-    void incompleteProductionSchemasRejectBeforeConnectionAndPaymentSchemaIsCovered() {
+    void incompleteProductionSchemasRejectBeforeConnectionAndCoveredSchemasAreReady() {
         var manifest = new ApplicationMigrationManifest();
         AtomicInteger connectionAttempts = new AtomicInteger();
-        for (String application : Set.of("commerce", "integration", "management")) {
+        for (String application : Set.of("integration", "management")) {
             var failure = assertThrows(IllegalStateException.class, () -> manifest.withReadyApplication(application, () -> {
                 connectionAttempts.incrementAndGet();
                 throw new AssertionError("Unready application attempted to construct a connection/configuration");
@@ -62,9 +62,19 @@ class ApplicationMigrationManifestTest {
             assertFalse(manifest.missingMigrationModules(application).isEmpty());
         }
         assertEquals(0, connectionAttempts.get());
-        assertEquals(5, manifest.missingMigrationModules("commerce").size());
+        assertTrue(manifest.missingMigrationModules("commerce").isEmpty());
         assertTrue(manifest.missingMigrationModules("payment").isEmpty());
+        assertDoesNotThrow(() -> manifest.requireRuntimeReady("commerce"));
         assertDoesNotThrow(() -> manifest.requireRuntimeReady("payment"));
+    }
+
+    @Test
+    void aNewRequiredCommerceModuleStillBlocksBeforeConnection() throws Exception {
+        var manifest = from(source().replace("        - inventory-service", "        - unimplemented-domain"));
+        assertTrue(manifest.missingMigrationModules("commerce").contains("unimplemented-domain"));
+        assertThrows(IllegalStateException.class, () -> manifest.withReadyApplication("commerce", () -> {
+            throw new AssertionError("Unimplemented domain reached configuration/connection construction");
+        }));
     }
 
     @Test
