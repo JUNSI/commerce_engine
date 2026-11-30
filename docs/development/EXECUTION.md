@@ -152,6 +152,17 @@ Its JaCoCo report runs after integration-test so the report includes the same
 fresh execution data inspected by the unchanged verify-phase coverage check.
 The separate root-excluded e2e-tests module still needs its explicit command.
 
+Run `python3 scripts/scan_dependencies.py --refresh-db` with JDK 17 and Node for the
+dependency vulnerability gate. It resolves the Maven reactor's compile/runtime
+coordinates and validates the committed npm lock with npm itself, including
+frontend build dependencies.
+The scanner uses a checksum-pinned [Trivy release](https://github.com/aquasecurity/trivy/releases/tag/v0.76.2).
+Only public tool and advisory data are downloaded. Scan inputs and reports stay
+under the ignored local cache. CI checks the same command without uploading
+reports. An expired database, incomplete inventory or scanner error is a failed
+run. Findings also return nonzero. The report covers package advisories and does
+not replace validation of the application, OS image or deployed environment.
+
 The shared HTTP integration fixture uses RANDOM_PORT and publishes RabbitMQ
 username/password with the container host/port. Its minimal HTTP fixture verifies
 the inherited server/client setup over a real socket; both fixture suites are
