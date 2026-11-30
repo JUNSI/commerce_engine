@@ -12,6 +12,7 @@ import com.deepcommerce.configuration.domain.entity.ConfigEntry;
 import com.deepcommerce.configuration.domain.entity.ConfigHistory;
 import com.deepcommerce.configuration.domain.entity.FeatureFlag;
 import org.flywaydb.core.Flyway;
+import com.deepcommerce.common.persistence.flyway.ApplicationMigrationComposer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -50,10 +51,10 @@ class ManagementApplicationSchemaTest {
     }
 
     private Flyway migrations(String target) {
-        return Flyway.configure().dataSource(dataSource).locations("classpath:db/ce-application/management")
-                .table("ce_schema_history").target(target).baselineOnMigrate(false).cleanDisabled(true)
-                .placeholders(Map.of("ce_application_owner", "management", "ce_schema_scope", "application"))
-                .load();
+        var prepared = new ApplicationMigrationComposer().prepare("management", dataSource);
+        // Prefix selection is test-only; all production readiness/catalog guards run first.
+        return target.equals("latest") ? prepared : Flyway.configure()
+                .configuration(prepared.getConfiguration()).target(target).load();
     }
 
     @Test

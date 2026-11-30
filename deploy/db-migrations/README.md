@@ -148,10 +148,11 @@ one Commerce owner.
 `ApplicationMigrationComposer` checks complete required-module/resource readiness
 before acquiring a connection. Commerce's21-step empty-catalog schema covers
 all20 required domains, validated with41 actual domain and4 platform entities in
-one MySQL/Hibernate context. Payment's physical scope is separately verified.
-Integration/Management remain incomplete and refuse before connection. Schema
-readiness never means business handler, governance, callback, merchant or PSP/live
-readiness. There is no runtime property to inject a reduced map or enable partial
+one MySQL/Hibernate context. Payment, Management and Integration each register
+separately reviewed three-step physical schemas. All four application schema
+contributions are registered; an unimplemented required module still refuses
+before connection. Schema readiness never means business handler, governance,
+callback, merchant or PSP/live readiness. There is no runtime property to inject a reduced map or enable partial
 readiness; existing service defaults remain unchanged.
 
 Only test sources contain the narrowed composition YAML. The platform/Store/Order
@@ -238,3 +239,22 @@ reference content/dates and pending Saga steps without running allocators, risk
 engines or compensations. Historical composition fixtures remain refused by the
 production scope, and nonempty legacy catalogs still need explicit adoption.
 Unknown deployed histories and customer cross-database mappings are not verified.
+
+## Management / Integration registration
+
+Management V1..V3 register the reviewed configuration/approval7 models and four
+administrative audit/permission models. Old admin transaction tables and duplicate
+configuration APIs receive no write ownership or activation. Integration V1..V3
+register transport MessageAudit, ReconciliationTask and Discrepancy for15 non-PSP
+adapter modules, once in one catalog; adapters without independent entities do
+not receive fake per-adapter tables. Integration does not own FieldMapping
+configuration definitions or business reconciliation outcomes. Shared audit class
+reuse in Payment and Integration does not join their catalogs or histories.
+
+Both application entrypoints accept only empty catalogs or their exact known
+history/table/owner prefix and refuse unknown, failed, empty, baseline or changed
+history before pending DDL. Approved prefixes retain platform/approval/audit rows
+and recorded history; existing catalogs need explicit adoption mappings. No jobs,
+providers, approval decisions, role grants or business data are seeded or enabled.
+Actual selected-entity schema tests prepare through the same production composer;
+historical prefix target selection exists only in test code.

@@ -606,3 +606,61 @@ and common-persistence64 report actual non-skipped successes; exact-suite checks
 pass. Test-source history assertions/fixture scope now follow V21, without deleting
 prior invariants. Full module verify/business coverage remains a separate pending
 claim. Final harness check passes28 tests and32 task structures.
+
+## Management / Integration production registration target
+
+Normal merge90f9d5c as9fed246 preserves reviewed physical Management6f302e8 and
+Integration5b3629b V1..V3 byte-for-byte. Register the sole-source required modules:
+Management configuration/admin aggregation2, and Integration15 non-PSP adapter
+modules sharing one transport table contribution. Management contains configuration/
+approval7 plus administrative audit/permission4 actual models; no legacy admin
+transaction/duplicate configuration ownership. Integration contains MessageAudit,
+ReconciliationTask and Discrepancy only; FieldMapping governance stays excluded.
+No separate table sets are invented per stateless adapter and no jobs/providers run.
+
+Strict production composer tests cover empty/repeat, prefix1 platform rows, prefix2
+approval relationships/opaque draft history or unverified inbound audit, wrong owner,
+wrong application, legacy catalog, future/failed/empty/baseline/checksum histories
+and unexpected input tables before pending DDL. Missing required contributions
+still fail before connection in all four applications. Existing actual-model tests
+now prepare migrations through the registered production composer; only their
+historical-prefix targets are chosen in test code. No runtime override is added.
+
+### Four-application schema registration proof (2026-11-30)
+
+Fresh common-persistence clean verify completed16:26:52 BUILD SUCCESS:88 executed,
+zero failures/errors/skips, unchanged30% coverage gate passing344/388=88.7% lines.
+The new ManagementIntegrationMigrationTest executes24 non-skipped cases. Both
+owners pass empty/repeat/prefix1/prefix2 preservation and strict owner/application/
+legacy/future/failed/empty/baseline/checksum/extra-table refusal before pending DDL.
+Existing Commerce/Payment/legacy regression assertions remain passing. A missing
+future required module still blocks supplier/connection in all four owners.
+Log: `test-output/p0-01/four-application-migration-clean-verify.log`.
+
+Existing actual Management2 and Integration2 cases passed through the production
+composer at16:29:07,4 executed and zero failures/errors/skips. Selected entity scope
+and original assertions remain unchanged: Management configuration/approval7 plus
+admin audit/permission4, Integration non-PSP transport audit/reconciliation3, with
+platform mappings in each separate catalog. Prefix targets are test-only clones
+of the prepared production configuration. Approval/audit/history preservation,
+FK refusal, actual ORM persistence, unresolved external amounts/facts and absence
+of business/FieldMapping tables remain checked. Log:
+`test-output/p0-01/management-integration-production-entity-schema.log`.
+This scoped test lifecycle does not claim full per-domain verify/coverage gates.
+
+Artifact/byte checks: all134 original SQL SHA256 values still match; all30 reviewed
+canonical SQL files are byte-identical to pre-registration HEAD. Runtime JAR has
+21Commerce+3Payment+3Management+3Integration scripts, exact authoritative ownership
+contract and no narrowed test fixtures. Exact selected-suite checks pass. No job,
+external provider, callback, approval or new API/component is started or authorized.
+
+Acceptance assessment for coordinator: AC1 now has real MySQL empty/repeat and
+known canonical-prefix upgrade evidence for all four application owners, plus the
+bounded explicitly fingerprinted Store/Order legacy fixtures. AC2 has preserved
+rows/amounts/references and selected actual schema-validation contexts; it does not
+claim deployment-role startup or full business acceptance. AC3 remains strict and
+explicit: no customer deployment histories are available, unsupported legacy inputs
+are refused, and no deployed instance/cross-database consolidation upgrade is
+claimed. Coordinator owns remaining acceptance/review/integration and task status;
+P001 is not closed by this candidate. Default legacy service startup paths remain
+unflipped and are not relabelled as known-compatible deployment upgrades.
