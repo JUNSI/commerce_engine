@@ -61,9 +61,9 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   checking the port. Optimistic lock, amounts/coordinates and unknown consent
   checked in MySQL. Logs .cache/contact-merged-{clean-verify,schema}.log.
 - Engagement 1fc11c3 merged23bc9e2, V9–V12 for Campaign, Subscription, Fapiao
-  and Notification. Child common-persistence60 passed, original30% gate
+  and Notification. Child and merged common-persistence60 passed, original30% gate
   (88.1%), prefix upgrade preserves data/history; final merged actual entities2
-  pass. Child durable logs ce-p0-01/test-output/p0-01/engagement-*.log. Remaining
+  pass. Logs .cache/engagement-merged-persistence-verify.log and child ce-p0-01/test-output/p0-01/engagement-*.log. Remaining
   Commerce nine schemas, Management/Integration ownership, and legacy adoption
   need further implementation. Reviewed SQL has no runtime business seeds.
 
@@ -91,3 +91,16 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   expose current unsafe PaymentController or WeChat callback through assembly.
   Frontend continuity remains top priority; approved risk policy only; external
   UNKNOWN does not grant success. No automatic scheduling or resume platform.
+
+The remaining Spring scanner records CVE-2026-47884 and CVE-2026-47892 are
+rated Medium by Spring, which lists configuration-dependent applicability.
+A source search found no explicit XsltView or functional router usage. That is
+not a runtime exposure determination. Spring lists open-source fixes in
+Framework 7.0.9 and commercial backports for the 6.1 and 6.2 lines. A framework
+upgrade or commercial entitlement needs user approval. Recommend evaluating a
+supported Spring Boot 4/JDK17 combination in an isolated branch before release,
+validating matched Spring Cloud, Jakarta/Servlet, gRPC, data, security and E2E.
+A commercial backport can be evaluated if an approved entitlement exists. The
+open source build does not assume one. This does not block other CE development.
+References: https://spring.io/security/cve-2026-47884/ and
+https://spring.io/security/cve-2026-47892/.
