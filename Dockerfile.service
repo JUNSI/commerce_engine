@@ -1,8 +1,6 @@
-ARG MODULE
-ARG JAR_FILE=${MODULE}/target/*.jar
-
 FROM eclipse-temurin:17-jre
-ARG JAR_FILE
+ARG MODULE
+ARG JAR_FILE=${MODULE}/target/*-exec.jar
 COPY ${JAR_FILE} app.jar
 EXPOSE 8080
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app.jar --spring.main.allow-bean-definition-overriding=true"]
