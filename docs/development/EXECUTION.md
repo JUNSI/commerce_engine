@@ -132,7 +132,7 @@ green until P0-01/02 repairs have passed.
 | Java domain/module | `MAVEN_USER_HOME="$PWD/.cache/maven" ./mvnw -B -ntp -Dmaven.repo.local="$PWD/.cache/m2" -pl <module> -am test`; inspect expected JUnit XML and counts |
 | DB/events/concurrency | Targeted real MySQL/RabbitMQ tests; clean migration + upgrade + restart/duplicate/fault cases; H2 is supplemental only |
 | Shared contracts | Existing OpenAPI/proto/schema tools from CI plus positive/negative fixtures and consumer compatibility tests; no suppressed validation errors |
-| Frontend | `npm ci` then `npm run build:prod`; scoped Vitest only after P0-02 fixes discovery; browser checks only after P0-02 makes Playwright portable |
+| Frontend | `npm ci`, `npm test` (contract catalog), `npm run check:api-data`, and `npm run build:prod`; run `npm run test:ui:smoke` for the local UI fixture |
 | Authentication/tenant/payment | Negative/bypass/replay/isolation tests and independent review; static/dependency/secret scans per P0-02; no fabricated success |
 | Application integration | Actual disposable services and `./mvnw -B -ntp -f e2e-tests/pom.xml test`; root reactor currently omits E2E |
 | Wave | Full applicable regression across integrated modules, contract consumers and frontend; five-role E2E in W6. Final local evidence uses `clean verify`, CI quality uses `verify`; unchanged 30% coverage gate must pass. Record any unfulfilled gate, no completion by exception |
