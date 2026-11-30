@@ -2,7 +2,10 @@ package com.deepcommerce.apps.payment;
 
 import com.deepcommerce.adapterframework.audit.domain.repository.MessageAuditRepository;
 import com.deepcommerce.adapterframework.domain.repository.FieldMappingRepository;
+import com.deepcommerce.adapterframework.reconciliation.domain.repository.DiscrepancyRepository;
+import com.deepcommerce.adapterframework.reconciliation.domain.repository.ReconciliationTaskRepository;
 import com.deepcommerce.payment.domain.repository.PaymentRepository;
+import com.deepcommerce.paywechatadapter.adapter.WechatPayAdapter;
 import com.deepcommerce.platform.outbox.OutboxEventRepository;
 import com.mongodb.client.MongoClient;
 import com.rabbitmq.client.ConnectionFactory;
@@ -54,6 +57,9 @@ class PaymentRuntimeStartupTest {
                 assertThat(context.getBean(OutboxEventRepository.class).count()).isZero();
                 assertThat(context.getBean(MessageAuditRepository.class).count()).isZero();
                 assertThat(context.getBeansOfType(FieldMappingRepository.class)).isEmpty();
+                assertThat(context.getBeansOfType(DiscrepancyRepository.class)).isEmpty();
+                assertThat(context.getBeansOfType(ReconciliationTaskRepository.class)).isEmpty();
+                assertThat(context.getBeansOfType(WechatPayAdapter.class)).isEmpty();
                 assertThat(context.getBeansOfType(MongoClient.class)).isEmpty();
                 assertThat(context.getBeansOfType(RedisConnectionFactory.class)).isEmpty();
                 assertThat(context.containsBean("paymentApplication")).isFalse();

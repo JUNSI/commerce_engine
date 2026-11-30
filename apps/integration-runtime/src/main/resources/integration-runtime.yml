@@ -1,0 +1,34 @@
+spring:
+  application:
+    name: integration
+  datasource:
+    url: ${CE_INTEGRATION_DB_URL}
+    username: ${CE_INTEGRATION_DB_USER}
+    password: ${CE_INTEGRATION_DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  sql:
+    init:
+      mode: never
+  rabbitmq:
+    host: ${CE_INTEGRATION_MQ_HOST}
+    port: ${CE_INTEGRATION_MQ_PORT:5672}
+    username: ${CE_INTEGRATION_MQ_USER}
+    password: ${CE_INTEGRATION_MQ_PASSWORD}
+    virtual-host: ${CE_INTEGRATION_MQ_VHOST:/}
+    dynamic: false
+
+server:
+  port: 8083
+
+grpc:
+  server:
+    port: -1
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

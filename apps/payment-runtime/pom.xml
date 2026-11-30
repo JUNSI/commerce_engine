@@ -24,6 +24,31 @@
         </dependency>
         <dependency>
             <groupId>com.deepcommerce</groupId>
+            <artifactId>pay-alipay-adapter</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.deepcommerce</groupId>
+            <artifactId>pay-wechat-adapter</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.deepcommerce</groupId>
+            <artifactId>pay-unionpay-adapter</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.deepcommerce</groupId>
+            <artifactId>pay-unionpay-ums-adapter</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.deepcommerce</groupId>
+            <artifactId>pay-cod-adapter</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.deepcommerce</groupId>
             <artifactId>common-test</artifactId>
             <scope>test</scope>
         </dependency>

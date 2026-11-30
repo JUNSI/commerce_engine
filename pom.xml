@@ -96,6 +96,8 @@
         <module>bff/bff-crc</module>
         <module>apps/payment-runtime</module>
         <module>apps/commerce-runtime</module>
+        <module>apps/integration-runtime</module>
+        <module>apps/management-runtime</module>
     </modules>
 
     <dependencyManagement>
