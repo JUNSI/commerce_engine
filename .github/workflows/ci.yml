@@ -83,6 +83,29 @@ jobs:
       - name: Scan full history, index and source candidates
         run: python3 scripts/scan_secrets.py
 
+  dependency-scan:
+    name: Local Dependency Vulnerability Scan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: 'temurin'
+          cache: 'maven'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify npm lockfile rejects missing dependencies
+        run: python3 -m unittest discover -s scripts/dependency_checks -v
+      - name: Resolve Maven and npm inventory and scan against current public data
+        run: python3 scripts/scan_dependencies.py --refresh-db
+
   frontend:
     name: Frontend Build and Contract Catalog
     runs-on: ubuntu-latest

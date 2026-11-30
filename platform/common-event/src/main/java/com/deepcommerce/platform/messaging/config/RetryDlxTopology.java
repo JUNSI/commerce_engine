@@ -2,8 +2,10 @@ package com.deepcommerce.platform.messaging.config;
 
 import org.springframework.amqp.core.*;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -23,10 +25,11 @@ import java.util.Map;
  * can re-consume with a distinct routing key.
  */
 @Configuration
+@Import(DomainDlxExchangeConfiguration.class)
 public class RetryDlxTopology {
 
     public static final String DOMAIN_EVENTS_EXCHANGE = "domain.events";
-    public static final String DLX_EXCHANGE = "domain.events.dlx";
+    public static final String DLX_EXCHANGE = DomainDlxExchangeConfiguration.DLX_EXCHANGE;
 
     public static final long RETRY_1_TTL_MS = 5_000L;
     public static final long RETRY_2_TTL_MS = 30_000L;
@@ -38,11 +41,6 @@ public class RetryDlxTopology {
     @Bean
     public TopicExchange domainEventsExchange() {
         return ExchangeBuilder.topicExchange(DOMAIN_EVENTS_EXCHANGE).durable(true).build();
-    }
-
-    @Bean
-    public TopicExchange dlxExchange() {
-        return ExchangeBuilder.topicExchange(DLX_EXCHANGE).durable(true).build();
     }
 
     @Bean
@@ -66,8 +64,8 @@ public class RetryDlxTopology {
     }
 
     @Bean
-    public Binding dlqBinding() {
-        return BindingBuilder.bind(dlqQueue()).to(dlxExchange()).with(dlqRoutingKey());
+    public Binding dlqBinding(@Qualifier("dlxExchange") TopicExchange exchange) {
+        return BindingBuilder.bind(dlqQueue()).to(exchange).with(dlqRoutingKey());
     }
 
     private Queue delayQueue(String name, long ttlMs, String dlxRoutingKey) {
