@@ -9,8 +9,11 @@ and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
 - Persistent integration worktree commerce_engine-harness, branch
   codex/ce-integration. Siblings ce-p0-01, ce-p0-02, ce-p0-03 for independent
   changes. Original baseline a1f5e4b. Synced project sources stay read-only.
-- Local development, commits and this branch integration authorized. User said
-  stay local after GitHub403. No push retry until authorized access is confirmed.
+- Local development, commits and this branch integration authorized. User supplied the new development backup branch dev-juli on 2026-11-30.
+  Push only a normal fast-forward to that branch, preserving remote work.
+  First push ceb7c28 was rejected by GitHub because OAuth lacks workflow scope
+  for .github/workflows/ci.yml. Remote still at a1f5e4b. User asked to refresh
+  the GitHub credential scope. Do not retry until authorization changes.
   No main/master merge, deployment, live PSP/OMS/SAP or real customer data.
 - Use per-command Git identity \`git -c user.name=Codex -c user.email=codex@local.invalid\`.
   Root alone writes the ledger. No P0 task is closed. P0-01/02/03 in progress.
@@ -43,7 +46,7 @@ retry the affected suite once. Keep Ryuk and all coverage/test gates.
 ## P0-01 physical migration progress
 
 P0-01-FOUNDATION.md and deploy/db-migrations/README.md keep detailed provenance
-and evidence. 134 old SQL files unchanged. Commerce declares 11/20 domains and
+and evidence. 134 old SQL files unchanged. Commerce declares 15/20 domains and
 rejects before connecting until the full map is ready. Application database
 owner and history checks reject unknown/legacy input. No automatic adoption or
 repair. Store and Order representative V1 routes preserve history and facts.
@@ -61,24 +64,31 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   checking the port. Optimistic lock, amounts/coordinates and unknown consent
   checked in MySQL. Logs .cache/contact-merged-{clean-verify,schema}.log.
 - Engagement 1fc11c3 merged23bc9e2, V9–V12 for Campaign, Subscription, Fapiao
-  and Notification. Child common-persistence60 passed, original30% gate
+  and Notification. Child and merged common-persistence60 passed, original30% gate
   (88.1%), prefix upgrade preserves data/history; final merged actual entities2
-  pass. Child durable logs ce-p0-01/test-output/p0-01/engagement-*.log. Remaining
-  Commerce nine schemas, Management/Integration ownership, and legacy adoption
-  need further implementation. Reviewed SQL has no runtime business seeds.
+  pass. Logs .cache/engagement-merged-persistence-verify.log and child ce-p0-01/test-output/p0-01/engagement-*.log. Reviewed SQL has no runtime business seeds.
 
 ## Pending checks and next work
 
-- Migration agent works Care/Retail Document/Import Export/Scheduler V13–16
-  starting from reviewed Commerce11 baseline in ce-p0-01. Preserve dirty edits.
-- Root P0-02 ce-p0-02 post-a0cd4d5: narrow same-version-line security patches
-  candidate Tomcat10.1.62, Netty4.1.141, Parsson1.0.5. Run91682 (full compile
-  then offline scan) must be inspected. Initial Tomcat10.1.63 failed actual
-  Maven availability, kept .cache/compatible-dependencies-tomcat-63-missing.log.
-  Evidence from Maven Central metadata under child .cache/public-maven-metadata.
-  Known residual advisories are actionable security blockers for acceptance,
-  not permission to lower the gate. Only apply compatible verified updates
-  autonomously. Significant runtime upgrades require a concrete decision package.
+- Operations 4f2fcde mergedf24c0b1, Commerce V13–V16 and real database-time
+  ShedLock. Root clean verify61 passed original coverage. Scoped Operations3
+  and Payment startup4 passed after a transient Ryuk bind conflict. Failed log
+  .cache/operations-payment-rootless-port-conflict.log; successful logs
+  .cache/operations-merged-persistence-verify.log and
+  .cache/operations-payment-patched-merged-tests.log. Remaining five Commerce
+  domains on child worktree are undergoing verification and need exact review.
+- Management foundation6f302e8 merged d3be7b5. Actual MySQL ORM/upgrade2 pass
+  for eleven config/approval/audit/permission entities, no seeds or duplicate
+  admin transactions/config models. .cache/management-merged-schema.log.
+  Full Management readiness/registration and its runtime are still pending.
+- Compatible dependency patch e00d3dd merged a6c188b: latest available patch
+  versions Tomcat10.1.62, Netty4.1.141, Parsson1.0.5. All58 modules compile;
+  DLX6/Payment4 pass patched versions, actual Netty loopback and Parsson JSON
+  passed. Mac Netty native DNS fallback warning remains, loopback passed.
+  Child SCA run-nb5fcvdg:648 coordinates,121 records,2 scanner Critical. One extra
+  coordinate is due to added Payment runtime, not the patch. Scanner remains red.
+  Tomcat10.1.63 lacked Maven artifacts; prior failure preserved. Report and
+  package proofs in ce-p0-02/.cache and test-output/p0-02.
 - Three selected legacy service smoke contexts still fail on missing
   OutboxEventRepository after fixing DLX, while two pure units passed. Keep that
   evidence. Use explicit new runtime assembly to address repository ownership.
@@ -91,3 +101,16 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   expose current unsafe PaymentController or WeChat callback through assembly.
   Frontend continuity remains top priority; approved risk policy only; external
   UNKNOWN does not grant success. No automatic scheduling or resume platform.
+
+The remaining Spring scanner records CVE-2026-47884 and CVE-2026-47892 are
+rated Medium by Spring, which lists configuration-dependent applicability.
+A source search found no explicit XsltView or functional router usage. That is
+not a runtime exposure determination. Spring lists open-source fixes in
+Framework 7.0.9 and commercial backports for the 6.1 and 6.2 lines. A framework
+upgrade or commercial entitlement needs user approval. Recommend evaluating a
+supported Spring Boot 4/JDK17 combination in an isolated branch before release,
+validating matched Spring Cloud, Jakarta/Servlet, gRPC, data, security and E2E.
+A commercial backport can be evaluated if an approved entitlement exists. The
+open source build does not assume one. This does not block other CE development.
+References: https://spring.io/security/cve-2026-47884/ and
+https://spring.io/security/cve-2026-47892/.
