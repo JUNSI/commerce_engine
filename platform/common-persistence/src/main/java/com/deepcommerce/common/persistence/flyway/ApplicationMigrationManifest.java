@@ -123,7 +123,7 @@ public final class ApplicationMigrationManifest {
     public Set<String> missingMigrationModules(String application) {
         // Registered empty-catalog domain contributions; readiness still requires the full approved application map.
         Set<String> available = switch (application) {
-            case "commerce" -> Set.of("store-service", "order-service", "catalog-service", "cart-service", "customer-service", "address-service", "delivery-service", "campaign-service", "subscription-service", "fapiao-service", "notification-service");
+            case "commerce" -> Set.of("store-service", "order-service", "catalog-service", "cart-service", "customer-service", "address-service", "delivery-service", "campaign-service", "subscription-service", "fapiao-service", "notification-service", "care-service", "retail-document-service", "import-export-service", "scheduler-service");
             case "payment" -> Set.of("payment-service", "pay-alipay-adapter", "pay-wechat-adapter", "pay-unionpay-adapter", "pay-unionpay-ums-adapter", "pay-cod-adapter");
             default -> Set.of();
         };
@@ -157,7 +157,7 @@ public final class ApplicationMigrationManifest {
     List<String> scripts(String application) {
         application(application);
         return switch (application) {
-            case "commerce" -> List.of("V1__application_platform.sql", "V2__store_domain.sql", "V3__order_domain.sql", "V4__catalog_product.sql", "V5__cart_domain.sql", "V6__customer_domain.sql", "V7__address_domain.sql", "V8__delivery_method.sql", "V9__campaign_domain.sql", "V10__subscription_domain.sql", "V11__fapiao_request.sql", "V12__notification_domain.sql");
+            case "commerce" -> List.of("V1__application_platform.sql", "V2__store_domain.sql", "V3__order_domain.sql", "V4__catalog_product.sql", "V5__cart_domain.sql", "V6__customer_domain.sql", "V7__address_domain.sql", "V8__delivery_method.sql", "V9__campaign_domain.sql", "V10__subscription_domain.sql", "V11__fapiao_request.sql", "V12__notification_domain.sql", "V13__care_ticket.sql", "V14__retail_document.sql", "V15__import_export_job.sql", "V16__scheduler_execution.sql");
             case "payment" -> List.of("V1__application_platform.sql", "V2__payment_domain.sql", "V3__psp_message_audit.sql");
             default -> List.of();
         };
@@ -177,6 +177,10 @@ public final class ApplicationMigrationManifest {
         if ("commerce".equals(application) && version >= 10) tables.add("subscriptions");
         if ("commerce".equals(application) && version >= 11) tables.add("fapiaos");
         if ("commerce".equals(application) && version >= 12) tables.addAll(Set.of("notifications", "notification_templates"));
+        if ("commerce".equals(application) && version >= 13) tables.add("care_tickets");
+        if ("commerce".equals(application) && version >= 14) tables.add("retail-documents");
+        if ("commerce".equals(application) && version >= 15) tables.add("import-exports");
+        if ("commerce".equals(application) && version >= 16) tables.addAll(Set.of("scheduled_jobs", "job_execution_records", "shedlock"));
         if ("payment".equals(application) && version >= 2) tables.addAll(Set.of("payments", "refunds", "payment_rules", "reconciliation_records"));
         if ("payment".equals(application) && version >= 3) tables.add("message_audits");
         return Set.copyOf(tables);
