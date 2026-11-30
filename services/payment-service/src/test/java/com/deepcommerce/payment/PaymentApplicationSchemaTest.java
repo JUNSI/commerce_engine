@@ -34,6 +34,8 @@ class PaymentApplicationSchemaTest {
     void emptyDisposableCatalog() {
         dataSource = new DriverManagerDataSource(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
         jdbc = new JdbcTemplate(dataSource);
+        jdbc.execute("DROP TABLE IF EXISTS refund_ownership");
+        jdbc.execute("DROP TABLE IF EXISTS payment_ownership");
         for (String table : jdbc.queryForList("SHOW TABLES", String.class)) {
             jdbc.execute("DROP TABLE `" + table.replace("`", "``") + "`");
         }
@@ -53,7 +55,7 @@ class PaymentApplicationSchemaTest {
     @Test
     void emptyInitializationAndRepeatPreserveHistoryAndApplicationOwnership() {
         var flyway = sqlChain();
-        assertEquals(3, flyway.migrate().migrationsExecuted);
+        assertEquals(4, flyway.migrate().migrationsExecuted);
         assertEquals("payment", jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class));
         var before = jdbc.queryForList("SELECT * FROM ce_schema_history ORDER BY installed_rank");
         assertEquals(0, flyway.migrate().migrationsExecuted);
@@ -67,7 +69,7 @@ class PaymentApplicationSchemaTest {
         assertEquals(1, prefix.migrate().migrationsExecuted);
         jdbc.update("INSERT INTO outbox_events(aggregate_type,aggregate_id,event_type,payload) VALUES('fixture','41','fixture.pending','{\"amount\":12.34}')");
         var history = jdbc.queryForList("SELECT * FROM ce_schema_history ORDER BY installed_rank");
-        assertEquals(2, sqlChain().migrate().migrationsExecuted);
+        assertEquals(3, sqlChain().migrate().migrationsExecuted);
         var after = jdbc.queryForList("SELECT * FROM ce_schema_history ORDER BY installed_rank");
         assertEquals(history, after.subList(0, history.size()));
         assertEquals("{\"amount\":12.34}", jdbc.queryForObject("SELECT payload FROM outbox_events WHERE aggregate_id='41'", String.class));

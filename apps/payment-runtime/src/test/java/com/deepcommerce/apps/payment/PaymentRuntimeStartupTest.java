@@ -4,9 +4,19 @@ import com.deepcommerce.adapterframework.audit.domain.repository.MessageAuditRep
 import com.deepcommerce.adapterframework.domain.repository.FieldMappingRepository;
 import com.deepcommerce.adapterframework.reconciliation.domain.repository.DiscrepancyRepository;
 import com.deepcommerce.adapterframework.reconciliation.domain.repository.ReconciliationTaskRepository;
+import com.deepcommerce.payment.domain.ownership.PaymentMerchantId;
+import com.deepcommerce.payment.domain.ownership.PaymentOwnership;
+import com.deepcommerce.payment.domain.ownership.PaymentOwnershipRepository;
+import com.deepcommerce.payment.domain.ownership.RefundOwnership;
+import com.deepcommerce.payment.domain.ownership.RefundOwnershipRepository;
 import com.deepcommerce.payment.domain.repository.PaymentRepository;
 import com.deepcommerce.paywechatadapter.adapter.WechatPayAdapter;
 import com.deepcommerce.platform.outbox.OutboxEventRepository;
+import com.deepcommerce.platform.ownership.TransactionScope;
+import com.deepcommerce.platform.ownership.TransactionScope.MaisonId;
+import com.deepcommerce.platform.ownership.TransactionScope.MarketId;
+import com.deepcommerce.platform.ownership.TransactionScope.SellingLegalEntityId;
+import com.deepcommerce.platform.ownership.TransactionScope.TenantId;
 import com.mongodb.client.MongoClient;
 import com.rabbitmq.client.ConnectionFactory;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,6 +25,8 @@ import org.springframework.boot.web.servlet.context.ServletWebServerApplicationC
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.containers.RabbitMQContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -24,6 +36,8 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.sql.SQLIntegrityConstraintViolationException;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -67,7 +81,7 @@ class PaymentRuntimeStartupTest {
                 assertThat(context.containsBean("outboxRelayPoller")).isFalse();
                 var jdbc = context.getBean(JdbcTemplate.class);
                 assertThat(jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class)).isEqualTo("payment");
-                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class)).isEqualTo(3);
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class)).isEqualTo(4);
                 try (var connection = broker().newConnection(); var channel = connection.createChannel()) {
                     channel.exchangeDeclarePassive("domain.events.dlx");
                     channel.queueDeclarePassive("dlx.payment");
@@ -77,6 +91,61 @@ class PaymentRuntimeStartupTest {
                 assertThat(get(port, "/api/v1/payments").statusCode()).isEqualTo(404);
                 assertThat(get(port, "/callbacks/wechat/notify").statusCode()).isEqualTo(404);
             }
+        }
+    }
+
+    @Test
+    void refundKeepsItsOriginalMerchantAndExactTransactionScope() {
+        try (var context = start()) {
+            var scope = new TransactionScope(new TenantId("tenant-a"), new MaisonId("maison"),
+                    new MarketId("market"), new SellingLegalEntityId("seller"));
+            var otherTenant = new TransactionScope(new TenantId("tenant-b"), scope.maisonId(),
+                    scope.marketId(), scope.sellingLegalEntityId());
+            var otherScopes = List.of(otherTenant,
+                    new TransactionScope(scope.tenantId(), new MaisonId("other-maison"), scope.marketId(), scope.sellingLegalEntityId()),
+                    new TransactionScope(scope.tenantId(), scope.maisonId(), new MarketId("other-market"), scope.sellingLegalEntityId()),
+                    new TransactionScope(scope.tenantId(), scope.maisonId(), scope.marketId(), new SellingLegalEntityId("other-seller")));
+            var merchant = new PaymentMerchantId("shared-original");
+            var payments = context.getBean(PaymentOwnershipRepository.class);
+            var refunds = context.getBean(RefundOwnershipRepository.class);
+            var jdbc = context.getBean(JdbcTemplate.class);
+            var transaction = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
+
+            transaction.executeWithoutResult(status -> {
+                status.setRollbackOnly();
+                jdbc.update("INSERT INTO payments(id,payment_no,amount,currency,status) VALUES "
+                        + "(701,'SCOPED-PAYMENT',100,'CNY','PAID'),(702,'OTHER-TENANT',100,'CNY','PAID'),"
+                        + "(703,'UNRESOLVED-PAYMENT',100,'CNY','PAID')");
+                jdbc.update("INSERT INTO refunds(id,payment_id,refund_no,amount,currency,status) VALUES "
+                        + "(711,701,'SCOPED-REFUND',20,'CNY','PENDING'),(712,701,'MISMATCH-REFUND',20,'CNY','PENDING'),"
+                        + "(713,703,'UNRESOLVED-REFUND',20,'CNY','PENDING')");
+                var original = payments.save(new PaymentOwnership(701L, scope, merchant));
+                payments.save(new PaymentOwnership(702L, otherTenant, merchant));
+                refunds.save(new RefundOwnership(711L, original));
+
+                assertThat(refunds.findOriginalMerchant(711L, scope)).contains(merchant);
+                assertThat(payments.findOwnedPayment(701L, scope)).map(PaymentOwnership::merchant).contains(merchant);
+                for (var otherScope : otherScopes) {
+                    assertThat(payments.findOwnedPayment(701L, otherScope)).isEmpty();
+                    assertThat(refunds.findOriginalMerchant(711L, otherScope)).isEmpty();
+                }
+                assertThat(payments.findOwnedPayment(703L, scope)).isEmpty();
+                assertThat(refunds.findOriginalMerchant(713L, scope)).isEmpty();
+                assertThatThrownBy(() -> jdbc.update("INSERT INTO refund_ownership VALUES(712,702,0)"))
+                        .hasRootCauseInstanceOf(SQLIntegrityConstraintViolationException.class)
+                        .hasStackTraceContaining("fk_refund_ownership_original_refund");
+                assertThatThrownBy(() -> jdbc.update("INSERT INTO refund_ownership VALUES(713,703,0)"))
+                        .hasRootCauseInstanceOf(SQLIntegrityConstraintViolationException.class)
+                        .hasStackTraceContaining("fk_refund_ownership_original_payment");
+                assertThatThrownBy(() -> jdbc.update("UPDATE refunds SET payment_id=702 WHERE id=711"))
+                        .hasRootCauseInstanceOf(SQLIntegrityConstraintViolationException.class)
+                        .hasStackTraceContaining("fk_refund_ownership_original_refund");
+                assertThatThrownBy(() -> jdbc.update("INSERT INTO payment_ownership VALUES"
+                        + "(701,'tenant-a','maison','market','seller','replacement-merchant',0)"))
+                        .hasRootCauseInstanceOf(SQLIntegrityConstraintViolationException.class)
+                        .hasStackTraceContaining("Duplicate entry");
+                assertThat(refunds.findOriginalMerchant(711L, scope)).contains(merchant);
+            });
         }
     }
 
