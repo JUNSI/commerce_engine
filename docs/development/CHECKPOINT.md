@@ -40,6 +40,7 @@ retry the affected suite once. Keep Ryuk and all coverage/test gates.
 | Secrets | d0b537a merged ae835da. Gitleaks8.30.1 pinned, full history/index/current candidates. Opaque findings metadata and private recovery. 14 controls and actual scan0 findings, independent review. |
 | Dependency scan | 0c94e82. Pinned Trivy0.76.2, local SBOM scan verifies exact report inventory; Maven actual tree and npm real offline lock validation. Missing database/report coverage/stale data cannot pass. No scanner uploads. 706 coordinates,209 findings including15 Critical, exit10. .cache/dependency-scan/run-c4sk4q37. Hosted CI/Linux not yet exercised. |
 | Frontend UI and dependency cleanup | dc28f63 merged298af01, portable Playwright with unavailable-backend fixture. Original broad browser suite remains red (2 failures,1 interrupted,135 not executed after failure limit). a0cd4d5 merged3fb7966 removes unused Vitest, validates npm test8, drift, prod build, local Chrome smoke14. Retained packages unchanged. Child SCA .cache/dependency-scan/run-_26_g7fb found 647 coordinates/206 findings (12 Critical). Managed Chromium and actual backend IAM/approval checks remain open. |
+| MaskedField component checks | Candidate7612900 independently approved, merged e264a13. Postmerge catalog tests8, contract drift, production build and Chrome smoke19 passed. The fixture mounts the real component and stays out of dist. The focused legacy rerun remains red on approval route authorization and CustomerTab integration (11 setup passed, two original assertion failures). This establishes UI controls only. Logs .cache/masked-field-merged-frontend.log and ce-p0-02/admin-console/.cache/legacy-first-two-report.json. |
 | Shared contracts and packaging | 9cec427 merged988ad04. 100 Java/proto generated files equal prior bytes, nine consumers no duplicate classes. Whole clean compile passed, contracts verify50 passed at45.7% package-level coverage. 98b2480 mergedf9158e5 separates 50 domain thin/exec jars and updates three Docker call sites. Full clean package passed on integrated revision, .cache/domain-jars-merged-package.log. Package-only commands deliberately are not test acceptance. Docker image build still pending. |
 | Payment runtime | f94ddcd mergedf66255b. Real selective MySQL JPA, shared audit and strict Rabbit startup. Independent guard review (Binder uses effective native JPA options, including bracket notation). Final startup4 passed, no skips, package success in ce-p0-03/test-output/p0-03. Pre-guard executable smoke verified health UP from actual jar. Postmerge same4 plus Engagement2 passed .cache/engagement-payment-merged-tests.log. No legacy payment controllers, worker, PSP or governance paths are installed by this skeleton. Other three apps/repository boundary tests still required. |
 | Commerce runtime roles | Independently reviewed 55dcea5, merged b68cd66. Set CE_COMMERCE_ROLE explicitly to commerce-api or commerce-worker. Both use CE_COMMERCE_DB_* and CE_COMMERCE_MQ_* with the same Commerce catalog. API starts HTTP health without scheduling. Worker registers scheduling and database-time locks without a web server. Missing/conflicting roles, role/web-type overrides and lazy initialization are refused. The skeleton activates no business jobs, controllers or external clients. Child and postmerge Commerce/Payment startup and role checks8 passed with zero skips, and packages built. .cache/commerce-payment-merged-package.log. |
@@ -113,14 +114,20 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   Whole root verify, isolated backend E2E, hosted CI, full frontend UI, and
   defensive application security validation remain outstanding. Do not equate
   the scoped tests or historical coverage failures with full pass.
-- P0-04 uses ce-p0-04, branch codex/p0-04 from 7b2b377. Coordinator resumed
-  after the first agent stopped before editing. Candidate a0abffb adds
-  typed transaction scope and the Commerce-only order ownership table, with
-  exact tenant, Maison, market and selling legal entity lookup. Local MySQL
-  checks36 and harness28 passed. New V22 preserves V21 order, line and history
-  rows and leaves prior ownership unresolved. Logs ce-p0-04/test-output/p0-04.
-  Independent review is pending. Continue trusted relationship authorization,
-  Cart, OrderItem and original Payment/Refund snapshots and command wiring.
+- P0-04 order ownership a0abffb plus reviewed test delta b5dbde6 merged 11f1a38.
+  New V22 preserves V21 order, line and history rows and leaves prior ownership
+  unresolved. Four scope predicates, case sensitivity, duplicate binding and
+  missing parent order were verified. Local MySQL36 and revised startup2 passed.
+  Postmerge scoped clean verify23 passed with original coverage on exercised
+  modules. Initial RootlessKit port conflict preserved in
+  .cache/order-ownership-merged-clean-verify.log, success in the -retry log.
+- P0-04 code worktree ce-p0-04, branch codex/p0-04. Candidate d324c91 adds
+  Payment V4, immutable original merchant and exact scope queries. The
+  foreign keys require the original payment link and its ownership snapshot.
+  Child MySQL/RabbitMQ16 passed, zero skips. Test log
+  ce-p0-04/test-output/p0-04/payment-refund-ownership-mysql.log. Independent
+  review pending. Continue trusted relationship authorization, Cart and
+  OrderItem snapshots and normal command wiring.
   Frontend continuity remains top priority; approved risk policy only; external
   UNKNOWN does not grant success. No automatic scheduling or resume platform.
 
