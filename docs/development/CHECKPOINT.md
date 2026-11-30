@@ -121,13 +121,23 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   Postmerge scoped clean verify23 passed with original coverage on exercised
   modules. Initial RootlessKit port conflict preserved in
   .cache/order-ownership-merged-clean-verify.log, success in the -retry log.
-- P0-04 code worktree ce-p0-04, branch codex/p0-04. Candidate d324c91 adds
+- P0-04 code worktree ce-p0-04, branch codex/p0-04. Reviewed d324c91 merged
+  c557201 and adds
   Payment V4, immutable original merchant and exact scope queries. The
   foreign keys require the original payment link and its ownership snapshot.
-  Child MySQL/RabbitMQ16 passed, zero skips. Test log
-  ce-p0-04/test-output/p0-04/payment-refund-ownership-mysql.log. Independent
-  review pending. Continue trusted relationship authorization, Cart and
-  OrderItem snapshots and normal command wiring.
+  Child and postmerge MySQL/RabbitMQ16 passed, zero skips. Focused postmerge
+  package and reports are in .cache/payment-ownership-merged-slice.log.
+- Expanded Payment regression .cache/payment-ownership-merged-package.log
+  found 5 failures in the old PaymentServiceTest (3 assertions and 2 errors).
+  Exact pre-ownership a800fc9 produced the same five failures in the unchanged
+  18-test suite. Log ce-p0-03/test-output/p0-03/payment-unit-prior-ownership-baseline-attached.log.
+  Preserve this evidence and the unmodified assertions. Full Payment regression
+  remains open; validated data-layer tests establish only that scope.
+- P0-04 WIP from c557201 adds Commerce V23 for Cart selling scope and immutable
+  external OrderItem references. Context reads remain scoped, inherited stock
+  holds remain source data, and an absent external reference grants no reserve
+  success. Child real MySQL regression underway. Continue trusted relationship
+  authorization and command wiring.
   Frontend continuity remains top priority; approved risk policy only; external
   UNKNOWN does not grant success. No automatic scheduling or resume platform.
 
