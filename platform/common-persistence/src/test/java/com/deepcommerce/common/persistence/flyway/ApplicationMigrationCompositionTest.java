@@ -4,6 +4,7 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.AbstractDataSource;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -12,6 +13,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.sql.Connection;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
@@ -183,16 +185,24 @@ class ApplicationMigrationCompositionTest {
     }
 
     @Test
-    void incompleteApplicationMapsRejectBeforeOpeningAConnection() {
+    void anUnimplementedRequiredModuleStillRejectsBeforeOpeningAConnection() throws Exception {
         composer.migrate("commerce", dataSource);
         var before = snapshot();
         var noConnections = new AbstractDataSource() {
             @Override public Connection getConnection() { throw new AssertionError("Incomplete production map opened a connection"); }
             @Override public Connection getConnection(String user, String password) { return getConnection(); }
         };
-        for (String application : List.of("integration", "management")) {
+        String source;
+        try (var stream = new ClassPathResource(ApplicationMigrationManifest.SOURCE).getInputStream()) {
+            source = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        for (var appModule : Map.of("commerce", "inventory-service", "payment", "pay-wechat-adapter",
+                "integration", "oms-sap-adapter", "management", "configuration-service").entrySet()) {
+            String application = appModule.getKey();
+            var unsupported = new ApplicationMigrationManifest(new ByteArrayResource(source
+                    .replace(appModule.getValue(), "unimplemented-" + application).getBytes(StandardCharsets.UTF_8)));
             var failure = assertThrows(IllegalStateException.class,
-                    () -> new ApplicationMigrationComposer().migrate(application, noConnections));
+                    () -> new ApplicationMigrationComposer(unsupported).migrate(application, noConnections));
             assertTrue(failure.getMessage().contains("missing modules="));
         }
         assertEquals(before, snapshot());

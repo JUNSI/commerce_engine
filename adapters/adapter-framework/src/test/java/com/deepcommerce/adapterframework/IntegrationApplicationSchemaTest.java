@@ -4,6 +4,7 @@ import com.deepcommerce.adapterframework.audit.domain.entity.MessageAudit;
 import com.deepcommerce.adapterframework.reconciliation.domain.entity.Discrepancy;
 import com.deepcommerce.adapterframework.reconciliation.domain.entity.ReconciliationTask;
 import org.flywaydb.core.Flyway;
+import com.deepcommerce.common.persistence.flyway.ApplicationMigrationComposer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -43,10 +44,10 @@ class IntegrationApplicationSchemaTest {
     }
 
     private Flyway migrations(String target) {
-        return Flyway.configure().dataSource(dataSource).locations("classpath:db/ce-application/integration")
-                .table("ce_schema_history").target(target).baselineOnMigrate(false).cleanDisabled(true)
-                .placeholders(Map.of("ce_application_owner", "integration", "ce_schema_scope", "application"))
-                .load();
+        var prepared = new ApplicationMigrationComposer().prepare("integration", dataSource);
+        // Prefix selection is test-only; all production readiness/catalog guards run first.
+        return target.equals("latest") ? prepared : Flyway.configure()
+                .configuration(prepared.getConfiguration()).target(target).load();
     }
 
     @Test

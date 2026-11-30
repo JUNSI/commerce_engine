@@ -6,7 +6,6 @@ import org.springframework.core.io.ClassPathResource;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -50,22 +49,15 @@ class ApplicationMigrationManifestTest {
     }
 
     @Test
-    void incompleteProductionSchemasRejectBeforeConnectionAndCoveredSchemasAreReady() {
+    void allFourApprovedApplicationSchemaContributionsAreReady() {
         var manifest = new ApplicationMigrationManifest();
-        AtomicInteger connectionAttempts = new AtomicInteger();
-        for (String application : Set.of("integration", "management")) {
-            var failure = assertThrows(IllegalStateException.class, () -> manifest.withReadyApplication(application, () -> {
-                connectionAttempts.incrementAndGet();
-                throw new AssertionError("Unready application attempted to construct a connection/configuration");
-            }));
-            assertTrue(failure.getMessage().contains("not ready"));
-            assertFalse(manifest.missingMigrationModules(application).isEmpty());
+        for (String application : Set.of("commerce", "payment", "integration", "management")) {
+            assertTrue(manifest.missingMigrationModules(application).isEmpty(), application);
+            assertDoesNotThrow(() -> manifest.requireRuntimeReady(application));
+            assertFalse(manifest.scripts(application).isEmpty());
         }
-        assertEquals(0, connectionAttempts.get());
-        assertTrue(manifest.missingMigrationModules("commerce").isEmpty());
-        assertTrue(manifest.missingMigrationModules("payment").isEmpty());
-        assertDoesNotThrow(() -> manifest.requireRuntimeReady("commerce"));
-        assertDoesNotThrow(() -> manifest.requireRuntimeReady("payment"));
+        assertEquals(15, manifest.application("integration").adapterModules().size());
+        assertEquals(2, manifest.application("management").domainModules().size());
     }
 
     @Test
