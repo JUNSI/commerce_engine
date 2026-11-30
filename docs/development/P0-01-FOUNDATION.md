@@ -442,3 +442,52 @@ Artifact:8 Commerce SQLs, exact authoritative map, no narrowed test YAML. Origin
 Commerce registers7/20 modules and remains gated for missing13; Payment's separately
 verified physical scope is not live-payment/governance authorization. P001 stays
 in_progress; no app startup/business-service or full-domain coverage claim is made.
+
+## Next batch target: Campaign / Subscription / Fapiao / Notification
+
+After normal merge of coordinator484d1bb (merge7a58b10), inspect five current JPA
+entities: Campaign, Subscription, Fapiao, Notification and NotificationTemplate.
+Export actual Hibernate metadata, then provide Commerce V9..V12 with readable
+columns/stable constraints and the proven technical version invariant. Preserve
+nullable monetary/dispatch/issuance/consent facts and current decimal precision.
+This is physical compatibility only: campaign/template definitions do not gain
+D07 approval authority, subscriptions do not gain auto-renew consent, invoices
+are not issued and notifications are not sent. No business rows or fake successes
+are created by runtime migrations. Test-only notification-module dependencies
+allow all five actual model classes in one ORM validation context.
+
+### Engagement batch actual proof (2026-11-30)
+
+Commerce V9..V12 now contain the five actual entity schemas, exported from
+Hibernate metadata and formatted with stable named unique constraints. Existing
+V1..V8 bytes are unchanged. Only inherited technical versions use the already
+proven BIGINT NOT NULL DEFAULT0 policy; no business fields receive migration
+defaults. In particular template codes remain nonunique and current template
+content remains VARCHAR(255). No placeholder providers or business rows exist.
+
+The scoped notification reactor `clean test` executed exactly two methods in
+`EngagementApplicationSchemaTest`, zero failures/errors/skips, BUILD SUCCESS at
+2026-11-30 08:54:30. It validates all five actual mappings against MySQL8, checks
+empty tables/version constraints, round-trips decimal amounts and microsecond
+schedules, explicit autoRenew=false and unissued/unsent nullable facts, checks
+four unique business-number constraints and repeat-migration row preservation.
+It starts no provider/service or application context. This scoped test success
+does not claim the domain module's full verify coverage gate has passed.
+Log: `test-output/p0-01/engagement-actual-schema.log` in this worktree.
+
+Fresh `-pl platform/common-persistence -am clean verify` finished BUILD SUCCESS
+at2026-11-30 09:00:01:60 executed, zero failures/errors/skips, unchanged30% gate
+passing326/370=88.1% lines. Composition10 includes exact recorded V8->V12 upgrade
+preserving all previous tables and history rows, customer opaque ciphertext,
+unknown consent, microsecond retention and decimal delivery fee/rate; all five
+new business tables start empty. Existing unknown/failed/checksum/owner/history
+refusal and Payment regression cases remain passing. Log:
+`test-output/p0-01/engagement-migration-clean-verify.log` in this worktree.
+
+Both exact JUnit suites were checked. The built JAR contains12 Commerce and3
+Payment migrations, the byte-exact authoritative contract and no narrowed test
+YAML. All134 original SQL hashes match; the diagnostic DDL exporter was removed.
+`make harness-check` passes28 harness tests and32 task structures. Commerce now
+registers11/20 domain contributions, still refuses production readiness for9
+missing domains, and has no legacy consolidation path. P001 remains in_progress;
+physical definition/invoice/message tables confer no D07 approval or live action.

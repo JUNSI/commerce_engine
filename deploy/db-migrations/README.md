@@ -141,15 +141,16 @@ instance's upgrade compatibility.
 The runtime ownership source is solely `contracts/dependencies.yaml`'s reviewed
 `deployment_baseline`, packaged unchanged at
 `META-INF/ce/contracts/dependencies.yaml`. `ApplicationMigrationManifest` resolves
-all56 modules,4 application owners and5 deployment roles. Shared identity/adapter
+all57 modules,4 application owners and5 deployment roles. Shared identity/adapter
 libraries have no independent database owner. Commerce API and Worker resolve to
 one Commerce owner.
 
 `ApplicationMigrationComposer` checks complete required-module/resource readiness
 before acquiring a connection. The authoritative production map is incomplete:
 Commerce has20 required domains; the current partial empty-catalog chain
-registers Store, Order, catalog, cart, customer, address and delivery contributions
-and still lacks13. Commerce/Integration/Management schema entrypoints refuse while
+registers Store, Order, catalog, cart, customer, address, delivery, campaign,
+subscription, fapiao and notification contributions and still lacks9.
+Commerce/Integration/Management schema entrypoints refuse while
 incomplete. Payment physical schema readiness is separately verified; it never
 means callback, governance, merchant or PSP/live readiness. There
 is no runtime property to inject a reduced map or enable partial readiness; existing
@@ -191,3 +192,17 @@ New empty tables use BIGINT NOT NULL DEFAULT0 for the inherited technical versio
 consistent with the canonical Product/Cart/Order counters. Actual Hibernate proof
 shows new0, updated1, stale version conflict and NULL refusal; this is not a legacy
 version backfill or a business-state default. Original SQL/history stays untouched.
+
+## Campaign / Subscription / Fapiao / Notification batch
+
+Commerce V9..V12 cover the five current JPA entities with their actual decimal,
+date, nullable dispatch/issuance fields and named unique business-number constraints.
+NotificationTemplate retains its current VARCHAR(255) content and nonunique code;
+no stronger model constraint or definition approval authority is inferred. The
+technical version invariant matches V6..V8. These migrations create no business
+rows and do not apply campaigns, infer auto-renew consent, issue invoices or send
+notifications. Fapiao is physical request/projection storage, not SAP/OMS truth.
+No customer legacy mapping or adoption is introduced. Narrowed test composition
+proves V8..V12 upgrade preservation and validates all five actual entity mappings;
+the full production Commerce manifest remains blocked until its nine remaining
+domain contributions are supplied and verified.

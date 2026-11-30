@@ -62,7 +62,7 @@ class ApplicationMigrationManifestTest {
             assertFalse(manifest.missingMigrationModules(application).isEmpty());
         }
         assertEquals(0, connectionAttempts.get());
-        assertEquals(13, manifest.missingMigrationModules("commerce").size());
+        assertEquals(9, manifest.missingMigrationModules("commerce").size());
         assertTrue(manifest.missingMigrationModules("payment").isEmpty());
         assertDoesNotThrow(() -> manifest.requireRuntimeReady("payment"));
     }
