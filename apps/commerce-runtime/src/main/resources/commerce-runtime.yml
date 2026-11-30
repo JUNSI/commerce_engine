@@ -1,0 +1,43 @@
+spring:
+  application:
+    name: commerce
+  profiles:
+    active: ${CE_COMMERCE_ROLE:}
+  main:
+    web-application-type: none
+  datasource:
+    url: ${CE_COMMERCE_DB_URL}
+    username: ${CE_COMMERCE_DB_USER}
+    password: ${CE_COMMERCE_DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  sql:
+    init:
+      mode: never
+  rabbitmq:
+    host: ${CE_COMMERCE_MQ_HOST}
+    port: ${CE_COMMERCE_MQ_PORT:5672}
+    username: ${CE_COMMERCE_MQ_USER}
+    password: ${CE_COMMERCE_MQ_PASSWORD}
+    virtual-host: ${CE_COMMERCE_MQ_VHOST:/}
+    dynamic: false
+
+grpc:
+  server:
+    port: -1
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+---
+spring:
+  config:
+    activate:
+      on-profile: commerce-api
+  main:
+    web-application-type: servlet
