@@ -35,6 +35,7 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
+import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.ClassUtils;
@@ -51,6 +52,8 @@ import java.net.http.HttpResponse;
 import java.sql.SQLIntegrityConstraintViolationException;
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -70,7 +73,8 @@ class CommerceRuntimeStartupTest {
 
     @Test
     void apiAndWorkerShareOnlyTheCommerceSchemaAndActivateDifferentInfrastructure() throws Exception {
-        try (var api = start("commerce-api", scope -> SELLING_SCOPE.equals(scope) || OTHER_TENANT_SCOPE.equals(scope));
+        try (var api = start("commerce-api",
+                () -> Optional.of(new SellingScopeAssignments.Snapshot(Set.of(SELLING_SCOPE, OTHER_TENANT_SCOPE))));
              var worker = start("commerce-worker", null)) {
             verifyCommercePersistenceAndBroker(api);
             verifyCommercePersistenceAndBroker(worker);
@@ -91,8 +95,8 @@ class CommerceRuntimeStartupTest {
     }
 
     @Test
-    void absentAssignmentSourceRejectsNewTransactions() {
-        try (var api = start("commerce-api", null)) {
+    void absentActiveAssignmentSnapshotRejectsNewTransactions() {
+        try (var api = start("commerce-api", Optional::empty)) {
             var operations = api.getBean(CommerceOwnershipOperations.class);
             assertThatThrownBy(() -> operations.saveNewOrder(SELLING_SCOPE.tenantId(), SELLING_SCOPE,
                     draftOrder("NO-ACTIVE-ASSIGNMENT")))
@@ -143,16 +147,31 @@ class CommerceRuntimeStartupTest {
         assertThatThrownBy(() -> operations.saveNewOrder(SELLING_SCOPE.tenantId(), SELLING_SCOPE, order))
                 .isInstanceOf(IllegalArgumentException.class);
         verifyCartCreationRetainsOriginalItemOwnership(context, operations, cart, item);
+        var reference = new OrderLineStockReference("source-owner", "source-node", "external-reservation");
+        assertThatThrownBy(() -> operations.pinOrderLineStock(SELLING_SCOPE.tenantId(), SELLING_SCOPE,
+                order.getId(), 9941L, reference)).isInstanceOf(IllegalTransactionStateException.class);
 
         var transaction = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
+        var jdbc = context.getBean(JdbcTemplate.class);
+        var stockSnapshots = context.getBean(OrderLineStockSnapshotRepository.class);
+        assertThatThrownBy(() -> transaction.executeWithoutResult(status -> operations.pinOrderLineStock(
+                OTHER_TENANT_SCOPE.tenantId(), OTHER_TENANT_SCOPE, order.getId(), 9941L, reference)))
+                .isInstanceOfSatisfying(DcException.class,
+                        error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.ORDER_NOT_FOUND));
         var rolledBackId = transaction.execute(status -> {
             var saved = operations.saveNewOrder(SELLING_SCOPE.tenantId(), SELLING_SCOPE, draftOrder("ROLL-BACK"));
+            jdbc.update("INSERT INTO order_items(id,order_id,line_id,sku_id,qty,currency) VALUES (9941,?,1,'ORDER-SKU',1,'CNY')",
+                    saved.getId());
+            operations.pinOrderLineStock(SELLING_SCOPE.tenantId(), SELLING_SCOPE, saved.getId(), 9941L, reference);
             assertThat(orderOwnership.findOwnedOrder(saved.getId(), SELLING_SCOPE)).isPresent();
+            assertThat(stockSnapshots.findStockReference(9941L, SELLING_SCOPE)).contains(reference);
             status.setRollbackOnly();
             return saved.getId();
         });
         assertThat(context.getBean(OrderRepository.class).findByOrderNo("ROLL-BACK")).isEmpty();
         assertThat(orderOwnership.findOwnedOrder(rolledBackId, SELLING_SCOPE)).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM order_items WHERE id=9941", Integer.class)).isZero();
+        assertThat(stockSnapshots.findStockReference(9941L, SELLING_SCOPE)).isEmpty();
     }
 
     private void verifyCartCreationRetainsOriginalItemOwnership(ConfigurableApplicationContext context,

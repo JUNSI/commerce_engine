@@ -5,6 +5,7 @@ import com.deepcommerce.adapterframework.domain.repository.FieldMappingRepositor
 import com.deepcommerce.adapterframework.reconciliation.domain.repository.DiscrepancyRepository;
 import com.deepcommerce.adapterframework.reconciliation.domain.repository.ReconciliationTaskRepository;
 import com.deepcommerce.apps.payment.ownership.PaymentMerchantAssignments;
+import com.deepcommerce.apps.payment.ownership.PaymentMerchantAssignments.Assignment;
 import com.deepcommerce.apps.payment.ownership.PaymentOwnershipOperations;
 import com.deepcommerce.payment.PaymentApplication;
 import com.deepcommerce.payment.domain.entity.Payment;
@@ -48,6 +49,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.sql.SQLIntegrityConstraintViolationException;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -178,8 +181,11 @@ class PaymentRuntimeStartupTest {
         var originalMerchant = new PaymentMerchantId("original-merchant");
         var replacementMerchant = new PaymentMerchantId("replacement-merchant");
         var approvedMerchant = new AtomicReference<>(originalMerchant);
-        try (var context = start((requested, merchant) -> (scope.equals(requested) || otherTenant.equals(requested))
-                && approvedMerchant.get().equals(merchant))) {
+        try (var context = start(() -> {
+            var approved = approvedMerchant.get();
+            return Optional.of(new PaymentMerchantAssignments.Snapshot(
+                    Set.of(new Assignment(scope, approved), new Assignment(otherTenant, approved))));
+        })) {
             var operations = context.getBean(PaymentOwnershipOperations.class);
             var payments = context.getBean(PaymentOwnershipRepository.class);
             var refunds = context.getBean(RefundOwnershipRepository.class);
