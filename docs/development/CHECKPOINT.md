@@ -16,7 +16,9 @@ and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
   Push only a normal fast-forward to that branch, preserving remote work.
   First push was refused for missing OAuth workflow scope. After the user
   granted it, normal fast-forward was accepted and refs/heads/dev-juli was
-  verified at 88b0e89 on 2026-12-01. Back up subsequent validated local commits there only.
+  verified at d00af53 on 2026-12-01 for the reviewed DAST candidate. That
+  candidate branches from the validated pre-Outbox baseline and runs on CI
+  46660077041. Preserve its ancestry in subsequent integration backups.
   No main/master merge, deployment, live PSP/OMS/SAP or real customer data.
 - Use per-command Git identity \`git -c user.name=Codex -c user.email=codex@local.invalid\`.
   Root alone writes the ledger. P0-01 and P0-04 integrated. P0-02/03 in progress.
@@ -93,10 +95,19 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   Cart schema assertion expected23 after CommerceV24. Candidate214d6e6 repairs
   only stale owner migration-count assertions in nine suites; independent
   frontend_baseline review passed. Integrated3807102. The failed broader log is
-  .cache/outbox-reviewed-merged-clean-verify.log. Clean retry with fail-at-end is
-  in progress in .cache/outbox-schema-corrected-clean-verify.log. P0-09 stays
-  in_progress pending final evidence. Trusted creation facts provider and actual
-  domain commands still belong to subsequent tasks.
+  .cache/outbox-reviewed-merged-clean-verify.log. The next broader run,
+  .cache/outbox-schema-corrected-clean-verify.log, found the old supported
+  Order/Store migration chains lacked the new Outbox mapping columns. It also
+  exercised unchanged coverage checks with narrow domain suites; those domain
+  coverage failures remain recorded. Reviewed54bd51d adds Order/Store V2 without
+  touching their installed V1 scripts. Strict history accepts only the known
+  versions and retains Flyway checksum validation. Six real upgrade controls
+  passed including previous event/history preservation and failed V2 refusal.
+  Merged c1dcd68. Final scoped owner clean verify and supplementary old ORM/
+  smoke test commands are running under .cache/outbox-final-*.log. Full-module
+  coverage conclusions are limited to suites that actually ran with verify.
+  P0-09 stays in_progress until those results. Trusted facts provider and actual
+  business command integration remain subsequent tasks.
 - P0-02 independently reviewed Spectral controls merged a4cace4. Postmerge38
   real CLI controls passed in .cache/spectral-merged-controls.log. Scope of
   malformed selectors and schema checks corrected; full lint remains exit1
@@ -109,12 +120,15 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   exit0. Log .cache/w1-canonical-cli-negative.log.
 - P0-02 DAST scope is open. Worktree ce-p0-02-dast contains candidate passive
   baseline against local production dist using existing nginx config, with
-  ten fail-closed report controls passed. Both pinned image pulls initially
-  failed Docker ingest rename; logs kept under .cache/dast in that worktree.
-  Root confirmed no active containers, restarted only the dedicated nonproduction
-  VM Docker service and attempted one pull/scan retry. The scanner uses a private
-  internal network and synthetic HTML for the missing-header control. Keep real
-  product alerts and tool failures nonzero. No backend/IAM scan coverage.
+  eleven fail-closed report controls passed. Both pinned image pulls initially
+  failed Docker ingest rename. After a scoped restart of the dedicated VM Docker
+  service with no running containers, the ZAP retry failed with the same ingest
+  error, exit3. Reports .cache/dast/run-c1203ebc92ab in ce-p0-02-dast. Independent
+  review approved d00af53 after requiring scanner/client exit consistency.
+  Verified dev-juli backup d00af53. Hosted harness46660076880 passed, hosted
+  CI46660077041 DAST build and controls passed and real missing-header scan is
+  running. Scan scope is private network, passive frontend, unauthenticated;
+  no backend/IAM coverage. Preserve actual findings and tool errors as failures.
 - Existing domain event conformance gap discovered: OrderEventPublisher emits
   order.created.v1 with minimal orderNo payload, whereas frozen
   contracts/events/order.created.v1.json declares com.deepcommerce.order.created
