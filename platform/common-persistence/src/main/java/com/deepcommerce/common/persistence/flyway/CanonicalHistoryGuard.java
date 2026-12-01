@@ -89,7 +89,13 @@ public final class CanonicalHistoryGuard {
             }
             if (!"1".equals(rows.getString("version")) || !"SQL".equals(rows.getString("type"))
                     || !definition.canonicalScript().equals(rows.getString("script"))
-                    || !rows.getBoolean("success") || rows.next()) {
+                    || !rows.getBoolean("success")) {
+                reject("unknown or failed canonical history; manual investigation required");
+            }
+            if (rows.next() && (!"2".equals(rows.getString("version"))
+                    || !"SQL".equals(rows.getString("type"))
+                    || !CanonicalMigrationManifest.OUTBOX_MIGRATION_SCRIPT.equals(rows.getString("script"))
+                    || !rows.getBoolean("success") || rows.next())) {
                 reject("unknown or failed canonical history; manual investigation required");
             }
             return true;

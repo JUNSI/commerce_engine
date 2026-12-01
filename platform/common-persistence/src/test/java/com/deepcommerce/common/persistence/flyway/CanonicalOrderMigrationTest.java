@@ -31,10 +31,10 @@ class CanonicalOrderMigrationTest {
     }
 
     @Test
-    void emptyInitializationAndRepeatKeepOneOwnerAndOneMigration() {
+    void emptyInitializationAndRepeatKeepOneOwnerAndBothMigrations() {
         migrate();
         assertEquals("order-service", jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class));
-        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
         var before = snapshot();
         migrate();
         assertEquals(before, snapshot());
@@ -59,7 +59,7 @@ class CanonicalOrderMigrationTest {
         assertEquals(items, jdbc.queryForList("SELECT * FROM order_items ORDER BY id"));
         assertEquals(associations, moneyAndAssociations());
         assertEquals(history, jdbc.queryForList("SELECT * FROM flyway_schema_history ORDER BY installed_rank"));
-        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+        assertEquals(3, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
         migrate();
         assertEquals(orders, jdbc.queryForList("SELECT * FROM orders ORDER BY id"));
         assertEquals(items, jdbc.queryForList("SELECT * FROM order_items ORDER BY id"));
