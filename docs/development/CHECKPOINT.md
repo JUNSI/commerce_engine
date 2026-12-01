@@ -44,13 +44,13 @@ port binds. The guest setting is runtime-only and should be checked after a rebo
 
 | Slice | Local integration and evidence |
 |---|---|
-| Harness | 28 tests, 32-entry ledger structure validated, docs and Git ancestry checks. Latest .cache/merged-harness-check.log. |
+| Harness | 31 tests, 32-entry ledger, canonical filenames and Git ancestry passed. Latest .cache/w1-next-workstreams-harness.log. |
 | Catalog, event contracts | Frontend deterministic catalog 0db3f2, CI afd6cc0, 8 node tests and drift/prod build. b05aa01 strict Ajv gate, 64 schemas and 12 real controls. |
 | Infrastructure | 66cdaac Failsafe default suite discovery and preserved coverage. 0215d35 adds HTTP random-port and real Rabbit credentials. Fresh clean verify3 ITs,0 skipped. .cache/http-fixture-verify.log. |
 | DLX and test profiles | 1fff093 merge c19a1b5/f5856b3. 15 service smoke files select existing test profiles. Reviewed one Topic DLX; queues, TTL and routes tested. Postmerge common-event18 + infrastructure3 pass0skip; 74/206 lines, original30% gate. .cache/dlx-merged-clean-verify.log. Old Direct exchange fails declaration with 406 and preserves queues/messages. |
 | Secrets | d0b537a merged ae835da. Gitleaks8.30.1 pinned, full history/index/current candidates. Opaque findings metadata and private recovery. 14 controls and actual scan0 findings, independent review. |
-| Dependency scan | 0c94e82. Pinned Trivy0.76.2, local SBOM scan verifies exact report inventory; Maven actual tree and npm real offline lock validation. Missing database/report coverage/stale data cannot pass. No scanner uploads. 706 coordinates,209 findings including15 Critical, exit10. .cache/dependency-scan/run-c4sk4q37. Hosted CI/Linux not yet exercised. |
-| Frontend UI and dependency cleanup | dc28f63 merged298af01, portable Playwright with unavailable-backend fixture. Original broad browser suite remains red (2 failures,1 interrupted,135 not executed after failure limit). a0cd4d5 merged3fb7966 removes unused Vitest, validates npm test8, drift, prod build, local Chrome smoke14. Retained packages unchanged. Child SCA .cache/dependency-scan/run-_26_g7fb found 647 coordinates/206 findings (12 Critical). Managed Chromium and actual backend IAM/approval checks remain open. |
+| Dependency scan | 0c94e82. Pinned Trivy0.76.2, local SBOM scan verifies exact report inventory; Maven actual tree and npm real offline lock validation. Missing database/report coverage/stale data cannot pass. No scanner uploads. 706 coordinates,209 findings including15 Critical, exit10. .cache/dependency-scan/run-c4sk4q37. Hosted Linux ran the scan and retained nonzero findings. |
+| Frontend UI and dependency cleanup | dc28f63 merged298af01, portable Playwright with unavailable-backend fixture. Original broad browser suite remains red (2 failures,1 interrupted,135 not executed after failure limit). a0cd4d5 merged3fb7966 removes unused Vitest, validates npm test8, drift, prod build, local Chrome smoke14. Retained packages unchanged. Child SCA .cache/dependency-scan/run-_26_g7fb found 647 coordinates/206 findings (12 Critical). Managed Chromium smoke passed; actual backend IAM/approval checks remain open. |
 | MaskedField component checks | Candidate7612900 independently approved, merged e264a13. Postmerge catalog tests8, contract drift, production build and Chrome smoke19 passed. The fixture mounts the real component and stays out of dist. The focused legacy rerun remains red on approval route authorization and CustomerTab integration (11 setup passed, two original assertion failures). This establishes UI controls only. Logs .cache/masked-field-merged-frontend.log and ce-p0-02/admin-console/.cache/legacy-first-two-report.json. |
 | Browser CI and canonical filename gate | Reviewed a500b9a, 7ae7146 and recursive fix74967fc merged2902546. Locked Chromium159 downloaded after transient CDN failures and ran smoke19 successfully on the candidate. Workflow requires UI3 and component5 JUnit cases, and rejects flaky outcomes. Canonical mode validates duplicate versions within each application owner, including nested SQL, while legacy diagnostics retain their default scope. Postmerge harness31 and ledger32 passed. Full hosted CI remains open. |
 | Current migration regression | Fresh common-persistence clean verify91 passed, zero failures/errors/skips, with original coverage gate. Covers Commerce V23 and Payment V4 alongside existing owner/history controls. .cache/ownership-complete-persistence-verify.log. Postmerge locked-browser smoke19 and both JUnit checks passed in .cache/browser-ci-merged-locked.log. |
@@ -90,16 +90,22 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   subject extraction with configured RS256 signature/issuer/audience/time
   checks, wires the forwarder, bounds JWKS retrieval and refuses unknown or
   revoked online identity status. Active validation requires an explicitly
-  configured audience and JWT ID. Local targeted15 passed with temporary keys
-  and controlled Redis responses, log test-output-p0-05-online-state-reviewed.log
-  in that worktree. Not integrated. Next bind verified identities to actual
-  request authorization, prove guest ownership and separate test IdP from
-  production configuration. Reviewer frontend_baseline checking the slice.
-- P0-08 is in progress under w1_closure_audit in ce-p0-08. Typed outcomes and
-  source provenance, scoped workers, bounded read retries and uncertain mutation
-  handling implemented as a candidate. Actual localhost OMS tests in progress.
-  Legacy Map/String HTTP callers and vendor mappings are a separate remaining
-  verification boundary; keep task open until applicable criteria pass.
+  configured audience and JWT ID. Independent review identified optional
+  username failing in the real controller response. Candidate36db800 corrects
+  serialization without inventing a username and adds the MVC regression.
+  Independent delta re-review approved. Final targeted16 passed with temporary
+  keys and controlled Redis responses, log test-output-p0-05-controller-verified.log.
+  Not integrated. Next bind verified identities to actual request authorization,
+  prove guest ownership and separate test IdP from production configuration.
+- P0-08 partial candidate d806b6b in ce-p0-08 under w1_closure_audit implements
+  typed outcomes/provenance, explicit registry dispatch, scoped workers, bounded
+  read retries and uncertain-mutation handling. Real loopback HTTP and executor
+  tests20 passed, zero failures/errors/skips, log
+  test-output/p0-08/typed-recycling-socket-test.log in that worktree. Recycles
+  idle scope capacity without evicting an admitted call. Legacy Map/String HTTP
+  callers and actual runtime/tenant-scoped provider wiring remain to verify.
+  Preserve legacy callers until explicit mappings exist; no live vendor calls.
+  Task stays in_progress, candidate remains on its own branch.
 - P0-10 Inbox is released by P0-09, pending: implement atomic tenant/consumer/
   event uniqueness, stale-version refusal and search projections isolated from
   transaction acceptance. Keep broader W1 regression open and continue the DAG.
@@ -370,9 +376,9 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   packages in the legacy auto-configuration. Postmerge clean verify executed
   18 event tests and 3 infrastructure ITs with original coverage, and the
   three original H2 context tests passed. .cache/legacy-event-merged-{verify,contexts}.log.
-  Whole root verify, isolated backend E2E, hosted CI, full frontend UI, and
-  defensive application security validation remain outstanding. Do not equate
-  the scoped tests or historical coverage failures with full pass.
+  Whole root verify and hosted CI executed with failures; isolated backend E2E
+  and full frontend UI remain open. The passive static frontend scan report
+  does not assess authenticated application security.
 - P0-04 order ownership a0abffb plus reviewed test delta b5dbde6 merged 11f1a38.
   New V22 preserves V21 order, line and history rows and leaves prior ownership
   unresolved. Four scope predicates, case sensitivity, duplicate binding and
