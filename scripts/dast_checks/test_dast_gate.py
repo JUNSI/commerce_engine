@@ -81,6 +81,21 @@ class DastGateTests(unittest.TestCase):
         self.assertEqual(3, summary['gate_exit'])
         self.assertNotIn('scanner_exit', summary)
 
+    def test_attach_failure_cannot_pass_with_successful_container_exit(self):
+        (self.root / 'index.html').write_text('local control')
+
+        def run(command, **kwargs):
+            if command[1:3] == ['start', '-a']:
+                return mock.Mock(returncode=1)
+            if command[1] == 'inspect':
+                return mock.Mock(stdout=json.dumps({'Status': 'exited', 'ExitCode': 0, 'OOMKilled': False}))
+            return mock.Mock(returncode=0)
+
+        with mock.patch.object(scan_dast.subprocess, 'run', side_effect=run):
+            summary = scan_dast.scan(self.root, self.root / 'out')
+        self.assertEqual(3, summary['gate_exit'])
+        self.assertIn('attachment and container exit', summary['error'])
+
 
 if __name__ == '__main__':
     unittest.main()

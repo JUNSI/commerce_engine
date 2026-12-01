@@ -97,9 +97,9 @@ def scan(dist, output):
             state_result = subprocess.run(['docker', 'inspect', '--format', '{{json .State}}', scanner],
                                           stdout=subprocess.PIPE, stderr=log, timeout=15, check=True, text=True)
             state = json.loads(state_result.stdout)
-            if state.get('Status') != 'exited' or state.get('OOMKilled') or attach_exit not in (0, 1, 2, 3):
-                raise RuntimeError('ZAP container did not finish normally')
             scanner_exit = state['ExitCode']
+            if state.get('Status') != 'exited' or state.get('OOMKilled') or attach_exit != scanner_exit:
+                raise RuntimeError('ZAP attachment and container exit did not agree')
             summary['scanner_exit'] = scanner_exit
             docker('cp', scanner + ':/zap/wrk/zap.json', str(scanner_report))
             summary['gate_exit'], alerts = report_result(scanner_report, scanner_exit)
