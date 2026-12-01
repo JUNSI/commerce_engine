@@ -81,6 +81,27 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
 
 ## Pending checks and next work
 
+- Approved sequencing documentation committed e1941ec, make harness-check passed
+  31 tests, 32-entry validation, canonical filenames and whitespace checks.
+  P0-02 candidate 9cb891f changes only OrderControllerTest to an MVC slice
+  with actual controller, shared WebCommonConfig/interceptor, SecurityHeadersFilter
+  and GlobalExceptionHandler. It preserves the GET200 assertion and adds actual
+  returned ID, delegation, security header, idempotency request metadata and
+  exception-envelope assertions. Scoped test2 passed0skip after rerunning
+  outside sandbox for Mockito agent attachment; the first attachment failure
+  remains in ce-p0-02/test-output/p0-02/order-mvc-slice.log.
+  Expanded candidate run executed28:24 passed,4 ContractValidationTest startup
+  errors (Elasticsearch),0 skipped. Command used order-service -am test with
+  OrderControllerTest,OrderServiceUnitTest,ContractValidationTest,OrderPaymentPactTest.
+  Log ce-p0-02/test-output/p0-02/order-boundary-unit-contract.log, exit1.
+  No full-module/wave pass is claimed from this result.
+  Candidate4cfb2cf adds dev-juli to the two existing CI push branch filters.
+  Existing CI never triggered on that authorized backup branch. No deploy or
+  image publication step is added. Independent review pending for both commits.
+  Post-candidate harness-check31 passed. P0-04 closure review is read-only
+  and in progress. Task states remain unchanged.
+
+
 - User approved the W1 closure order on 2026-12-01. P0-02 and P0-04 are
   parallel closure tracks, followed by P0-03 revalidation. P0-09 becomes eligible
   when P0-04 integrates; P0-05/08 when P0-03 and P0-04 integrate.
