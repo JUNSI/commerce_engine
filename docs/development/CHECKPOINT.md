@@ -97,9 +97,16 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   No full-module/wave pass is claimed from this result.
   Candidate4cfb2cf adds dev-juli to the two existing CI push branch filters.
   Existing CI never triggered on that authorized backup branch. No deploy or
-  image publication step is added. Independent review pending for both commits.
-  Post-candidate harness-check31 passed. P0-04 closure review is read-only
-  and in progress. Task states remain unchanged.
+  image publication step is added.
+  Post-candidate harness-check31 passed. Independent frontend_baseline review
+  approved exact4cfb2cf against e1941ec with no actionable findings, including
+  strict workflow YAML comparison. Integrated by normal merge e0b339c.
+  Postmerge MVC2, business unit20 and Pact consumer2 passed0skip, exit0 in
+  .cache/w1-mvc-merged-test.log; postmerge harness31 passed in
+  .cache/w1-adjusted-harness.log. This scoped postmerge run intentionally
+  verifies affected passing boundaries; the expanded4 ES startup errors above
+  remain failed and are required before broader regression closure.
+  P0-04 closure review is read-only and in progress. Task states unchanged.
 
 
 - User approved the W1 closure order on 2026-12-01. P0-02 and P0-04 are
