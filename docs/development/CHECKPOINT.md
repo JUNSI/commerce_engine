@@ -16,7 +16,7 @@ and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
   Push only a normal fast-forward to that branch, preserving remote work.
   First push was refused for missing OAuth workflow scope. After the user
   granted it, normal fast-forward was accepted and refs/heads/dev-juli was
-  verified at dbdf473. Back up subsequent validated local commits there only.
+  verified at 7c2e8c0 on 2026-12-01. Back up subsequent validated local commits there only.
   No main/master merge, deployment, live PSP/OMS/SAP or real customer data.
 - Use per-command Git identity \`git -c user.name=Codex -c user.email=codex@local.invalid\`.
   Root alone writes the ledger. P0-01 integrated. P0-02/03/04 in progress.
@@ -80,6 +80,43 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   pass. Logs .cache/engagement-merged-persistence-verify.log and child ce-p0-01/test-output/p0-01/engagement-*.log. Reviewed SQL has no runtime business seeds.
 
 ## Pending checks and next work
+
+- Backup7c2e8c0 is verified on origin/dev-juli. First hosted workflows now
+  execute: CI46574163139, harness46574163291. Hosted frontend build/catalog/
+  locked browser smoke, events schema, secret scan and authorization generation
+  passed. CI finished failure: Maven Order33 tests7 startup errors (unavailable
+  Elasticsearch and old migration entrypoint),0skip, so later Maven modules and
+  Docker build were not executed. SCA648 coordinates121 findings, exit10;
+  Spectral failed8 missing path-parameter declarations in Cart paths,2354
+  warnings. Preserve .cache/w1-hosted-spectral.log. Next P0-02 contract action
+  is supply the existing path parameters without changing paths/semantics,
+  then regenerate/check consumers as applicable. No hosted full success.
+- Hosted harness31 tests passed, then ancestry validation failed because fresh
+  checkout lacks local codex/ce-integration. Exact candidate12199cd adds a CI
+  local branch alias at checked-out HEAD before the unchanged validator.
+  Fresh detached repository reproduced failure and passed after the alias.
+  Candidate12199cd review found existing branch creation failure; a508806
+  fixes it by verifying an existing alias equals HEAD and only creating absent
+  refs. Fresh git controls cover absent/matching/divergent references.
+  Independent frontend_baseline review approved exact a508806, no open findings.
+  Normal merge integrated the fix; postmerge harness31 passed in
+  .cache/w1-ci-ref-merged-harness.log. The alias proves ancestry into the tested
+  checkout, not independent authorization of an actual branch merge.
+  Log original hosted failure in
+  .cache/w1-hosted-harness-failure.log.
+- Independent P0-04 review at e1941ec found no installed legacy HTTP controller
+  bypass. Direct repositories are internal to current assembly. Remaining AC3
+  evidence needs unowned legacy Order/Cart/Payment/Refund refusal under valid
+  assignments and preservation of old rows/amounts/relations, plus committed
+  snapshot persistence across assignment changes for AC2. Work in ce-p0-04
+  limited to existing real MySQL startup test suites. Reviewer ran out of native
+  credits while writing tests; root preserved both dirty files, reviewed and
+  corrected indentation, then launched scoped clean verify with real containers
+  in ce-p0-04, log test-output/p0-04-legacy-closure-verify.log. Still in progress.
+  P0-05 IAM and P0-14..17
+  publication are future tasks, not prerequisite implementations for this test.
+
+
 
 - Approved sequencing documentation committed e1941ec, make harness-check passed
   31 tests, 32-entry validation, canonical filenames and whitespace checks.
