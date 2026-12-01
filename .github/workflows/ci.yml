@@ -109,7 +109,7 @@ jobs:
         run: python3 scripts/scan_dependencies.py --refresh-db
 
   frontend:
-    name: Frontend Build and Contract Catalog
+    name: Frontend Build, Contract Catalog, and Browser Smoke
     runs-on: ubuntu-latest
     needs: [changes]
     if: ${{ needs.changes.outputs.frontend == 'true' }}
@@ -128,6 +128,18 @@ jobs:
         working-directory: admin-console
       - run: npm run build:prod
         working-directory: admin-console
+      - name: Install the locked Chromium headless shell
+        run: npm run test:ui:install -- --with-deps
+        working-directory: admin-console
+      - name: Run frontend browser smoke
+        run: npm run test:ui:smoke -- --reporter=list,junit --fail-on-flaky-tests
+        env:
+          PLAYWRIGHT_JUNIT_OUTPUT_FILE: .cache/playwright-junit/smoke.xml
+        working-directory: admin-console
+      - name: Require browser suites to execute
+        run: |
+          python3 scripts/ce_harness.py junit admin-console/.cache/playwright-junit --suite ui-smoke.spec.ts
+          python3 scripts/ce_harness.py junit admin-console/.cache/playwright-junit --suite masked-field.component.spec.ts
 
   generate-authz:
     name: Generate AuthorizationPolicy
