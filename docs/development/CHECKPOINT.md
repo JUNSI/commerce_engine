@@ -81,13 +81,40 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
 
 ## Pending checks and next work
 
-- P0-09 read-only early review found missing owner-local relay assemblies:
-  Payment/Integration/Management need their own DB relay; Commerce API needs
-  writer-only wiring. Agent is adding explicit imports and actual startup tests,
-  preserving Commerce API absence of relay/scheduler and no legacy controller/jobs.
-  Interrupt must stop further claims, not lease more events during shutdown.
-  Real reliability controls now16 pass0skip (12 reliability+4 legacy utility).
-  Full common-event and four-runtime/migration checks are still in progress.
+- P0-09 candidate49f18ac implements immutable creation context, transaction-bound
+  append, DB-time leases with token fencing, ACK-and-no-return completion and
+  owner-local relay assembly. Commerce API has writer only. Four additive
+  migrations preserve older SQL and unresolved historical rows. Candidate
+  clean common-event verification128 passed with coverage. Final candidate
+  scoped verification41 passed including four runtime assemblies, real broker
+  faults, role/architecture checks and legacy context compatibility. Fresh
+  received positive envelope passed pinned Ajv. Logs under ce-p0-09/test-output/p0-09.
+  Root reviewed and merged1867640, then broader postmerge verification found
+  Cart schema assertion expected23 after CommerceV24. Candidate214d6e6 repairs
+  only stale owner migration-count assertions in nine suites; independent
+  frontend_baseline review passed. Integrated3807102. The failed broader log is
+  .cache/outbox-reviewed-merged-clean-verify.log. Clean retry with fail-at-end is
+  in progress in .cache/outbox-schema-corrected-clean-verify.log. P0-09 stays
+  in_progress pending final evidence. Trusted creation facts provider and actual
+  domain commands still belong to subsequent tasks.
+- P0-02 independently reviewed Spectral controls merged a4cace4. Postmerge38
+  real CLI controls passed in .cache/spectral-merged-controls.log. Scope of
+  malformed selectors and schema checks corrected; full lint remains exit1
+  with1735 warnings, zero errors; no severity suppression.
+  Reviewed TypeScript negative control a758fdd merged3c63088. Actual production
+  build in a temporary project rejects the included fixture with TS2322 and
+  preserves normal build success. Reports .cache/frontend-type-gate-merged-
+  {control,build}.log. Canonical migration CLI in a disposable directory
+  rejected equivalent Commerce V24/V24_0 with exit1 after a clean baseline ran
+  exit0. Log .cache/w1-canonical-cli-negative.log.
+- P0-02 DAST scope is open. Worktree ce-p0-02-dast contains candidate passive
+  baseline against local production dist using existing nginx config, with
+  ten fail-closed report controls passed. Both pinned image pulls initially
+  failed Docker ingest rename; logs kept under .cache/dast in that worktree.
+  Root confirmed no active containers, restarted only the dedicated nonproduction
+  VM Docker service and attempted one pull/scan retry. The scanner uses a private
+  internal network and synthetic HTML for the missing-header control. Keep real
+  product alerts and tool failures nonzero. No backend/IAM scan coverage.
 - Existing domain event conformance gap discovered: OrderEventPublisher emits
   order.created.v1 with minimal orderNo payload, whereas frozen
   contracts/events/order.created.v1.json declares com.deepcommerce.order.created
@@ -103,11 +130,7 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   task; do not declare full HTTP contract acceptance from present test counts.
 
 
-- Active writers: outbox_execution in ce-p0-09 (P0-09); frontend_baseline in
-  ce-p0-02 (P0-02 custom Spectral logic/negative controls only). Root coordinates
-  ledger/review/integration. Outbox may now use local Maven/Docker sequentially;
-  root has no outstanding tests. Do not run competing DB/container stacks.
-  Current next W1 legacy diagnosis: OrderApplicationTests and
+- Current next W1 legacy diagnosis: OrderApplicationTests and
   ContractValidationTest rely on absent Elasticsearch; OrderIntegrationTest uses
   old duplicate Flyway paths and its by-order-no route is absent from the current
   controller. Preserve true integration intent; do not mock business success,
