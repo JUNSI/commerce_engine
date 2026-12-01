@@ -11,8 +11,8 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 @EnableJpaAuditing
 @EnableScheduling
 
-@EntityScan(basePackages = {"com.deepcommerce.payment", "com.deepcommerce.platform"})
-@EnableJpaRepositories(basePackages = {"com.deepcommerce.payment", "com.deepcommerce.platform"})
+@EntityScan(basePackages = {"com.deepcommerce.payment.domain.entity", "com.deepcommerce.platform"})
+@EnableJpaRepositories(basePackages = {"com.deepcommerce.payment.domain.repository", "com.deepcommerce.platform"})
 public class PaymentApplication {
     public static void main(String[] args) {
         SpringApplication.run(PaymentApplication.class, args);

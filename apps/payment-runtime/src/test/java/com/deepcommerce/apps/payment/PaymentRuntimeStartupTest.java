@@ -4,6 +4,7 @@ import com.deepcommerce.adapterframework.audit.domain.repository.MessageAuditRep
 import com.deepcommerce.adapterframework.domain.repository.FieldMappingRepository;
 import com.deepcommerce.adapterframework.reconciliation.domain.repository.DiscrepancyRepository;
 import com.deepcommerce.adapterframework.reconciliation.domain.repository.ReconciliationTaskRepository;
+import com.deepcommerce.payment.PaymentApplication;
 import com.deepcommerce.payment.domain.ownership.PaymentMerchantId;
 import com.deepcommerce.payment.domain.ownership.PaymentOwnership;
 import com.deepcommerce.payment.domain.ownership.PaymentOwnershipRepository;
@@ -21,8 +22,10 @@ import com.mongodb.client.MongoClient;
 import com.rabbitmq.client.ConnectionFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.autoconfigure.domain.EntityScan;
 import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -193,6 +196,15 @@ class PaymentRuntimeStartupTest {
                 throw new AssertionError("Unsafe native Hibernate settings must prevent startup");
             }
         }).hasStackTraceContaining("Payment runtime forbids setting spring.jpa.properties.hibernate.hbm2ddl.auto");
+    }
+
+    @Test
+    void oldPaymentBootstrapKeepsItsExistingJpaScope() {
+        String ownershipPackage = PaymentOwnership.class.getPackageName();
+        assertThat(PaymentApplication.class.getAnnotation(EntityScan.class).basePackages())
+                .noneMatch(base -> ownershipPackage.equals(base) || ownershipPackage.startsWith(base + "."));
+        assertThat(PaymentApplication.class.getAnnotation(EnableJpaRepositories.class).basePackages())
+                .noneMatch(base -> ownershipPackage.equals(base) || ownershipPackage.startsWith(base + "."));
     }
 
     private ConfigurableApplicationContext start() {

@@ -5,6 +5,7 @@ import com.deepcommerce.common.persistence.flyway.CanonicalMigrationStrategy;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.autoconfigure.domain.EntityScan;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
@@ -58,8 +59,7 @@ class OrderCanonicalSchemaValidationTest {
         new CanonicalMigrationStrategy("order-service").migrate(config.load());
         var emf = new LocalContainerEntityManagerFactoryBean();
         emf.setDataSource(dataSource);
-        emf.setPackagesToScan("com.deepcommerce.order.domain.entity", "com.deepcommerce.platform.idempotency",
-                "com.deepcommerce.platform.outbox", "com.deepcommerce.platform.consumer", "com.deepcommerce.platform.dlq");
+        emf.setPackagesToScan(OrderApplication.class.getAnnotation(EntityScan.class).basePackages());
         emf.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
         emf.setJpaPropertyMap(Map.of("hibernate.hbm2ddl.auto", "validate",
                 "hibernate.dialect", "org.hibernate.dialect.MySQLDialect",
