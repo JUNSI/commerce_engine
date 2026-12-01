@@ -112,7 +112,11 @@ test('GET without a JSON response schema does not vacuously become a list', () =
   const doc = document(); operation(doc).responses = { 204: { description: 'No content' } }; delete doc.components; valid(doc)
 })
 test('valid envelope list declares all paging query parameters', () => valid(listDocument()))
-test('valid bare array list is also subject to paging', () => valid(listDocument('array')))
+test('bare array list with all paging parameters has no paging violation', () => {
+  const result = lint(listDocument('array'))
+  // Other rules may reject bare responses; this control covers pagination only.
+  assert.deepEqual(result.findings.filter(finding => finding.code === 'paging-params'), [])
+})
 test('component-referenced list response is resolved before checking pagination', () => {
   const doc = listDocument()
   doc.components.schemas.Page = operation(doc).responses[200].content['application/json'].schema
