@@ -6,7 +6,7 @@ import lombok.Data;
 import java.util.Set;
 
 /**
- * Request-scoped user context populated from gateway headers.
+ * Request-scoped user context populated from a verified identity.
  */
 @Data
 @Builder

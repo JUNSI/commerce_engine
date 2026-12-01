@@ -1,15 +1,18 @@
 package com.deepcommerce.auth.application;
 
 import com.nimbusds.jose.jwk.JWKSet;
+import com.deepcommerce.platform.jwt.IdentityEndpoint;
 import com.deepcommerce.platform.jwt.JwtUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
-import java.net.URL;
+import java.net.HttpURLConnection;
+import java.nio.charset.StandardCharsets;
 import java.text.ParseException;
 import java.time.Clock;
 import java.util.*;
@@ -23,12 +26,14 @@ import java.util.concurrent.TimeUnit;
 @RequiredArgsConstructor
 public class TokenValidator {
 
+    private static final int MAX_JWKS_BYTES = 100_000;
     private final StringRedisTemplate redisTemplate;
+    private final Environment environment;
 
-    @Value("${keycloak.jwks.url:http://localhost:8080/realms/cn-commerce/protocol/openid-connect/certs}")
+    @Value("${keycloak.jwks.url:}")
     private String jwksUrl;
 
-    @Value("${keycloak.expected.issuer:http://localhost:8080/realms/cn-commerce}")
+    @Value("${keycloak.expected.issuer:}")
     private String expectedIssuer;
 
     @Value("${keycloak.expected.audience:}")
@@ -42,12 +47,15 @@ public class TokenValidator {
 
     public ValidationResult validate(String token) {
         try {
-            var claims = JwtUtils.verify(token, this::getJwkSet, expectedIssuer, expectedAudience, Clock.systemUTC());
+            var claims = JwtUtils.verify(token, () -> {
+                IdentityEndpoint.requireTrustedUri(expectedIssuer, environment);
+                return getJwkSet();
+            }, expectedIssuer, expectedAudience, Clock.systemUTC());
 
             // MFA check (acr claim)
             if (mfaRequired) {
                 Object acr = claims.getClaim("acr");
-                if (acr == null || !acr.toString().contains("mfa")) {
+                if (!"mfa".equals(acr)) {
                     return ValidationResult.fail("MFA_REQUIRED");
                 }
             }
@@ -59,7 +67,10 @@ public class TokenValidator {
                 Object roleList = ra.get("roles");
                 if (roleList instanceof List<?>) {
                     for (Object r : (List<?>) roleList) {
-                        roles.add(r.toString());
+                        if (!(r instanceof String role) || role.isBlank()) {
+                            return ValidationResult.fail("INVALID_ROLE_CLAIM");
+                        }
+                        roles.add(role);
                     }
                 }
             }
@@ -100,6 +111,8 @@ public class TokenValidator {
             return ValidationResult.fail(e.getMessage());
         } catch (ParseException e) {
             return ValidationResult.fail("PARSE_ERROR");
+        } catch (IllegalArgumentException e) {
+            return ValidationResult.fail("IDENTITY_MISCONFIGURED");
         }
     }
 
@@ -108,20 +121,45 @@ public class TokenValidator {
         if (jwkSet != null && now - jwkSetLoadedAt < TimeUnit.MINUTES.toMillis(10)) {
             return jwkSet;
         }
+        var endpoint = IdentityEndpoint.requireTrustedUri(jwksUrl, environment);
+        HttpURLConnection connection = null;
         try {
-            jwkSet = JWKSet.load(new URL(jwksUrl), 2_000, 2_000, 100_000);
+            connection = (HttpURLConnection) endpoint.toURL().openConnection();
+            connection.setInstanceFollowRedirects(false);
+            connection.setConnectTimeout(2_000);
+            connection.setReadTimeout(2_000);
+            if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) {
+                return null;
+            }
+            try (var input = connection.getInputStream()) {
+                byte[] data = input.readNBytes(MAX_JWKS_BYTES + 1);
+                if (data.length > MAX_JWKS_BYTES) {
+                    return null;
+                }
+                jwkSet = JWKSet.parse(new String(data, StandardCharsets.UTF_8));
+            }
             jwkSetLoadedAt = now;
             return jwkSet;
-        } catch (Exception e) {
+        } catch (java.io.IOException | ParseException e) {
             log.warn("Identity provider keys are unavailable");
             return null;
+        } finally {
+            if (connection != null) {
+                connection.disconnect();
+            }
         }
     }
 
-    @SuppressWarnings("unchecked")
     private Set<String> extractStringSet(Object claim) {
-        if (claim instanceof Collection<?>) {
-            return ((Collection<?>) claim).stream().map(Object::toString).collect(java.util.HashSet::new, Set::add, Set::addAll);
+        if (claim instanceof Collection<?> values) {
+            Set<String> scope = new HashSet<>();
+            for (Object value : values) {
+                if (!(value instanceof String item) || item.isBlank()) {
+                    throw new IllegalArgumentException("Invalid scope claim");
+                }
+                scope.add(item);
+            }
+            return Set.copyOf(scope);
         }
         if (claim instanceof String s && !s.isBlank()) {
             return new java.util.HashSet<>(Arrays.asList(s.split(",")));

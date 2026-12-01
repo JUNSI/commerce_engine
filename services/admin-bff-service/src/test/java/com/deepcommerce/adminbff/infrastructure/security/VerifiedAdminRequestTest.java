@@ -1,0 +1,168 @@
+package com.deepcommerce.adminbff.infrastructure.security;
+
+import com.deepcommerce.adminbff.infrastructure.config.WebMvcConfig;
+import com.deepcommerce.adminbff.infrastructure.web.ResponseStatusExceptionHandler;
+import com.deepcommerce.platform.security.permission.RequirePermission;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
+import org.springframework.mock.env.MockEnvironment;
+import org.springframework.mock.web.MockServletContext;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.context.support.AnnotationConfigWebApplicationContext;
+import org.springframework.web.servlet.config.annotation.EnableWebMvc;
+
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+class VerifiedAdminRequestTest {
+    private static final String AUTHORIZATION = "Bearer identity-fixture";
+    private static final String ACTIVE = """
+            {"active":true,"sub":"verified-operator","roles":["security"],
+             "store_scope":["approved-store"],"channel_scope":[],"brand_scope":[]}
+            """;
+    private HttpServer verifier;
+    private AnnotationConfigWebApplicationContext context;
+    private MockMvc mvc;
+    private String endpoint;
+    private final AtomicInteger verificationCalls = new AtomicInteger();
+    private volatile int verifierStatus;
+    private volatile String verifierBody;
+
+    @BeforeEach
+    void start() throws Exception {
+        verifier = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        verifierStatus = 200;
+        verifierBody = ACTIVE;
+        verifier.createContext("/auth/verify", exchange -> {
+            verificationCalls.incrementAndGet();
+            byte[] body = verifierBody.getBytes(StandardCharsets.UTF_8);
+            if (!"POST".equals(exchange.getRequestMethod())
+                    || !AUTHORIZATION.equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
+                exchange.sendResponseHeaders(400, -1);
+            } else {
+                exchange.sendResponseHeaders(verifierStatus, body.length);
+                exchange.getResponseBody().write(body);
+            }
+            exchange.close();
+        });
+        verifier.start();
+        endpoint = "http://127.0.0.1:" + verifier.getAddress().getPort() + "/auth/verify";
+        var environment = new MockEnvironment().withProperty("ce.identity.admin-verifier-url", endpoint);
+        environment.setActiveProfiles("test");
+
+        var reviewMode = mock(ReviewModeService.class);
+        when(reviewMode.getStatus("verified-operator"))
+                .thenReturn(new ReviewModeService.ReviewModeStatus(false, null, null));
+        context = new AnnotationConfigWebApplicationContext();
+        context.setEnvironment(environment);
+        context.setServletContext(new MockServletContext());
+        context.addBeanFactoryPostProcessor(factory -> {
+            factory.registerSingleton("reviewModeService", reviewMode);
+            factory.registerSingleton("objectMapper", new ObjectMapper());
+        });
+        context.register(WebFixture.class);
+        context.refresh();
+        mvc = MockMvcBuilders.webAppContextSetup(context).build();
+    }
+
+    @AfterEach
+    void stop() {
+        if (context != null) context.close();
+        if (verifier != null) verifier.stop(0);
+        assertNull(UserContext.get());
+    }
+
+    @Test
+    void unverifiedIdentityHeadersDoNotSupplyAnActor() throws Exception {
+        mvc.perform(get("/admin/api/v1/fixture").header("X-User-Id", "unverified")
+                        .header("X-Roles", "sys_admin"))
+                .andExpect(status().isUnauthorized());
+        assertEquals(0, verificationCalls.get());
+    }
+
+    @Test
+    void verifiedActorAndScopeWinOverRequestHeaders() throws Exception {
+        mvc.perform(get("/admin/api/v1/fixture").header("Authorization", AUTHORIZATION)
+                        .header("X-User-Id", "unverified").header("X-Store-Scope", "other-store")
+                        .header("X-Roles", "sys_admin").header("X-Review-Mode", "true"))
+                .andExpect(status().isOk())
+                .andExpect(content().string("verified-operator/approved-store/false/false"));
+        assertEquals(1, verificationCalls.get());
+        assertNull(UserContext.get());
+    }
+
+    @Test
+    void verifiedCallerStillNeedsPermission() throws Exception {
+        mvc.perform(get("/admin/api/v1/permission-fixture").header("Authorization", AUTHORIZATION)
+                        .header("X-Roles", "sys_admin").header("X-Review-Mode", "true"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void unavailableVerifierRemainsDistinctFromInvalidIdentity() throws Exception {
+        verifierStatus = 401;
+        verifierBody = "{\"active\":false,\"error\":\"INVALID_SIGNATURE\"}";
+        mvc.perform(get("/admin/api/v1/fixture").header("Authorization", AUTHORIZATION))
+                .andExpect(status().isUnauthorized());
+
+        verifierBody = "{\"active\":false,\"error\":\"IDENTITY_UNAVAILABLE\"}";
+        mvc.perform(get("/admin/api/v1/fixture").header("Authorization", AUTHORIZATION))
+                .andExpect(status().isServiceUnavailable());
+    }
+
+    @Test
+    void malformedActiveResponseFailsClosed() throws Exception {
+        verifierBody = "{\"active\":true,\"sub\":\"fixture\",\"roles\":\"sys_admin\"}";
+        mvc.perform(get("/admin/api/v1/fixture").header("Authorization", AUTHORIZATION))
+                .andExpect(status().isServiceUnavailable());
+    }
+
+    @Test
+    void plainHttpVerifierIsRestrictedToTheIsolatedTestProfile() {
+        var environment = new MockEnvironment();
+        assertThrows(IllegalArgumentException.class,
+                () -> new VerifiedAdminIdentityClient(endpoint, environment, new ObjectMapper()));
+        environment.setActiveProfiles("test", "production");
+        assertThrows(IllegalArgumentException.class,
+                () -> new VerifiedAdminIdentityClient(endpoint, environment, new ObjectMapper()));
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @EnableWebMvc
+    @Import({WebMvcConfig.class, AuthInterceptor.class, VerifiedAdminIdentityClient.class,
+            PermissionInterceptor.class, PermissionExceptionHandler.class,
+            ResponseStatusExceptionHandler.class, FixtureController.class})
+    static class WebFixture {
+    }
+
+    @RestController
+    static class FixtureController {
+        @GetMapping("/admin/api/v1/fixture")
+        String identity() {
+            var caller = UserContext.get();
+            return caller.getUserId() + "/" + String.join(",", caller.getStoreScope())
+                    + "/" + caller.hasRole("sys_admin") + "/" + caller.isReviewMode();
+        }
+
+        @GetMapping("/admin/api/v1/permission-fixture")
+        @RequirePermission("fixture:permission")
+        String protectedResource() {
+            return "protected";
+        }
+    }
+}
