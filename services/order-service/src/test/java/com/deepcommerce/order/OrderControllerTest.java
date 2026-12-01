@@ -1,20 +1,26 @@
 package com.deepcommerce.order;
 
 import com.deepcommerce.order.application.service.OrderService;
+import com.deepcommerce.order.adapter.web.OrderController;
+import com.deepcommerce.order.domain.entity.Order;
+import com.deepcommerce.common.web.config.SecurityHeadersFilter;
+import com.deepcommerce.common.web.config.WebCommonConfig;
+import com.deepcommerce.common.web.exception.GlobalExceptionHandler;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
-import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
+@WebMvcTest(OrderController.class)
+@ContextConfiguration(classes = {OrderController.class, WebCommonConfig.class,
+        SecurityHeadersFilter.class, GlobalExceptionHandler.class})
 class OrderControllerTest {
 
     @Autowired
@@ -25,9 +31,27 @@ class OrderControllerTest {
 
     @Test
     void shouldGetOrder() throws Exception {
+        Order order = new Order();
+        order.setId(1L);
+        when(orderService.getOrder(1L)).thenReturn(order);
+
         mockMvc.perform(get("/api/v1/orders/1")
                         .header("Idempotency-Key", "test-key")
                         .header("X-Channel", "WEB"))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(1))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(result -> assertEquals("test-key",
+                        result.getRequest().getAttribute("idempotency.key")));
+        verify(orderService).getOrder(1L);
     }
+
+    @Test
+    void shouldRetainSharedExceptionHandling() throws Exception {
+        when(orderService.getOrder(1L)).thenThrow(new IllegalArgumentException("invalid order"));
+        mockMvc.perform(get("/api/v1/orders/1"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("invalid order"));
+    }
+
 }
