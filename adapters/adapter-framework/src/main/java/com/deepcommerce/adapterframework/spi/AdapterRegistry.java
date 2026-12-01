@@ -1,6 +1,12 @@
 package com.deepcommerce.adapterframework.spi;
 
 import org.springframework.stereotype.Component;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.StandardEnvironment;
+import com.deepcommerce.adapterframework.operation.*;
+import java.time.Instant;
+import java.util.Objects;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -9,6 +15,11 @@ import java.util.concurrent.ConcurrentHashMap;
 
 @Component
 public class AdapterRegistry {
+    private final Environment environment;
+    public AdapterRegistry() { this(new StandardEnvironment()); }
+
+    @Autowired
+    public AdapterRegistry(Environment environment) { this.environment = environment; }
     private final Map<String, OmsAdapter> omsAdapters = new ConcurrentHashMap<>();
     private final Map<String, PayAdapter> payAdapters = new ConcurrentHashMap<>();
     private final Map<String, LogiAdapter> logiAdapters = new ConcurrentHashMap<>();
@@ -16,6 +27,9 @@ public class AdapterRegistry {
     private final Map<String, AdapterInfo> adapterInfos = new ConcurrentHashMap<>();
 
     public void registerOms(OmsAdapter adapter) {
+        if (adapter.source() == null || !ConnectorSourceGuard.allowed(adapter.source(), environment)) {
+            throw new IllegalStateException("Nonproduction OMS connector refused by runtime registry");
+        }
         omsAdapters.put(adapter.vendor(), adapter);
         adapterInfos.put(adapter.vendor(), AdapterInfo.builder()
                 .vendor(adapter.vendor())
@@ -71,6 +85,31 @@ public class AdapterRegistry {
 
     public OmsAdapter getOms(String vendor) {
         return omsAdapters.get(vendor);
+    }
+
+    /** Ordinary configured typed dispatch; never falls back to the legacy String contract. */
+    public ExternalOperationResult operateOms(String vendor, OmsOperationRequest request) {
+        Objects.requireNonNull(request, "Typed request required");
+        OmsAdapter adapter = omsAdapters.get(vendor);
+        OperationSource source = adapter == null ? OperationSource.REAL : adapter.source();
+        if (!Objects.equals(vendor, request.scope().connectorId()) || adapter == null
+                || source == null || !ConnectorSourceGuard.allowed(source, environment)) {
+            return new ExternalOperationResult(request, OperationStatus.MISCONFIGURED, null, Instant.now(),
+                    source == null ? OperationSource.REAL : source, "OMS_CONNECTOR_NOT_CONFIGURED_FOR_SCOPE");
+        }
+        ExternalOperationResult result;
+        try {
+            result = adapter.operate(request);
+        } catch (RuntimeException failure) {
+            OperationStatus status = failure instanceof ConnectorFault fault && fault.kind() == ConnectorFault.Kind.MISCONFIGURED
+                    ? OperationStatus.MISCONFIGURED : OperationStatus.UNKNOWN;
+            return new ExternalOperationResult(request, status, null, Instant.now(), source, "OMS_RESPONSE_UNCONFIRMED");
+        }
+        if (result == null || !request.equals(result.request()) || source != result.source()) {
+            return new ExternalOperationResult(request, OperationStatus.UNKNOWN, null, Instant.now(), source,
+                    "OMS_RESPONSE_CORRELATION_OR_SOURCE_MISMATCH");
+        }
+        return result;
     }
 
     public List<String> listOmsVendors() {
