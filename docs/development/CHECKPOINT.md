@@ -1,6 +1,6 @@
 # Commerce Engine execution checkpoint
 
-Updated 2026-11-30 Asia/Shanghai. Native Goal active for all P0-01 through P0-32.
+Updated 2026-12-01 Asia/Shanghai. Native Goal active for all P0-01 through P0-32.
 Read AGENTS.md, EXECUTION.md and the current tasks.json entry. Continue from Git
 and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
 
@@ -13,7 +13,7 @@ and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
   Push only a normal fast-forward to that branch, preserving remote work.
   First push was refused for missing OAuth workflow scope. After the user
   granted it, normal fast-forward was accepted and refs/heads/dev-juli was
-  verified at 7b2b377. Back up subsequent validated local commits there only.
+  verified at 2183b07. Back up subsequent validated local commits there only.
   No main/master merge, deployment, live PSP/OMS/SAP or real customer data.
 - Use per-command Git identity \`git -c user.name=Codex -c user.email=codex@local.invalid\`.
   Root alone writes the ledger. P0-01 integrated. P0-02/03/04 in progress.
@@ -28,6 +28,9 @@ requires Maven -Dapi.version=1.44. Socket calls need escalated exec. Use primary
 Do not overlap Maven mutations in a worktree. For intermittent RootlessKit port
 bind failures preserve the failed log, confirm clean port/container state and
 retry the affected suite once. Keep Ryuk and all coverage/test gates.
+The disposable guest temporarily reserves ports 32768–36999 from automatic
+ephemeral allocation. This addressed recurring conflicts with explicit Docker
+port binds. The guest setting is runtime-only and should be checked after a reboot.
 
 ## Current integration evidence
 
@@ -133,11 +136,18 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   18-test suite. Log ce-p0-03/test-output/p0-03/payment-unit-prior-ownership-baseline-attached.log.
   Preserve this evidence and the unmodified assertions. Full Payment regression
   remains open; validated data-layer tests establish only that scope.
-- P0-04 WIP from c557201 adds Commerce V23 for Cart selling scope and immutable
-  external OrderItem references. Context reads remain scoped, inherited stock
-  holds remain source data, and an absent external reference grants no reserve
-  success. Child real MySQL regression underway. Continue trusted relationship
-  authorization and command wiring.
+- P0-04 Cart and line candidate a4acab1 was independently approved and merged
+  26a75d8. V23 retains historical holds and can represent an absent external
+  reservation. Compound foreign keys reject unowned and cross-order binding.
+  Legacy Order, Cart and Payment use their original domain mappings and exclude
+  the new ownership packages. Legacy Order schema validation uses its actual
+  scan configuration. Postmerge 26 targeted tests passed without skips in
+  .cache/cart-line-legacy-merged-tests.log; full legacy startup remains open.
+- P0-04 Commerce transaction authorization operations are in progress in
+  ce-p0-04. They require the authenticated tenant and an exact assignment
+  from an approved source; missing assignments fail closed. Test compile
+  passed and real MySQL verification is underway. Production publication and
+  Payment authorization wiring are pending.
   Frontend continuity remains top priority; approved risk policy only; external
   UNKNOWN does not grant success. No automatic scheduling or resume platform.
 
