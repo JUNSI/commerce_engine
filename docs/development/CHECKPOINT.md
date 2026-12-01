@@ -13,7 +13,7 @@ and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
   Push only a normal fast-forward to that branch, preserving remote work.
   First push was refused for missing OAuth workflow scope. After the user
   granted it, normal fast-forward was accepted and refs/heads/dev-juli was
-  verified at f0dda65. Back up subsequent validated local commits there only.
+  verified at dbdf473. Back up subsequent validated local commits there only.
   No main/master merge, deployment, live PSP/OMS/SAP or real customer data.
 - Use per-command Git identity \`git -c user.name=Codex -c user.email=codex@local.invalid\`.
   Root alone writes the ledger. P0-01 integrated. P0-02/03/04 in progress.
@@ -77,6 +77,19 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   pass. Logs .cache/engagement-merged-persistence-verify.log and child ce-p0-01/test-output/p0-01/engagement-*.log. Reviewed SQL has no runtime business seeds.
 
 ## Pending checks and next work
+
+- Full reactor clean verify on dbdf473 completed with exit1 after 5m37s.
+  .cache/full-reactor-current-verify.log is the preserved full report. Common
+  contracts50, persistence91, infrastructure3, event18 and security6 passed.
+  Sixteen modules failed on legacy contexts, outdated fixtures/business state
+  assertions or original coverage; dependency descendants were skipped by Maven.
+  Order integration still resolves duplicate legacy V3. Other Order contexts
+  require an unavailable local service. AdapterFramework H2 startup executes
+  MySQL index syntax. Inventory state assertions, Delivery methodCode,
+  Compliance/Detection and Subscription fixture inputs also need investigation.
+  Address, Campaign, Store, Care, Fapiao, Referential, Admin BFF and Auth Forwarder
+  failed original coverage. Do not count skipped descendants or scoped startup
+  proofs as full regression success. P0-02 and the Wave 1 gate remain open.
 
 - Operations 4f2fcde mergedf24c0b1, Commerce V13–V16 and real database-time
   ShedLock. Root clean verify61 passed original coverage. Scoped Operations3
