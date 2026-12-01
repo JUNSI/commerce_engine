@@ -120,6 +120,10 @@ class VerifiedAdminRequestTest {
         mvc.perform(get("/admin/api/v1/fixture").header("Authorization", AUTHORIZATION))
                 .andExpect(status().isUnauthorized());
 
+        verifierBody = "{\"active\":false,\"error\":\"INVALID_SCOPE_CLAIM\"}";
+        mvc.perform(get("/admin/api/v1/fixture").header("Authorization", AUTHORIZATION))
+                .andExpect(status().isUnauthorized());
+
         verifierBody = "{\"active\":false,\"error\":\"IDENTITY_UNAVAILABLE\"}";
         mvc.perform(get("/admin/api/v1/fixture").header("Authorization", AUTHORIZATION))
                 .andExpect(status().isServiceUnavailable());

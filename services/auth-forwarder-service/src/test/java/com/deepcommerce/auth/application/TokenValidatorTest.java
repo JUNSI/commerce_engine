@@ -17,6 +17,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
@@ -96,6 +97,9 @@ class TokenValidatorTest {
             var insufficient = new SignedJWT(header, claims.claim("acr", "not-mfa").build());
             valid.sign(new RSASSASigner(key));
             insufficient.sign(new RSASSASigner(key));
+            var malformedScope = new SignedJWT(header, claims.claim("acr", "mfa")
+                    .claim("store_scope", List.of(true)).build());
+            malformedScope.sign(new RSASSASigner(key));
 
             var redis = mock(StringRedisTemplate.class);
             when(redis.hasKey("token:blacklist:fixture-id")).thenReturn(false);
@@ -112,6 +116,7 @@ class TokenValidatorTest {
             environment.setActiveProfiles("test");
             assertTrue(validator.validate(valid.serialize()).active());
             assertEquals("MFA_REQUIRED", validator.validate(insufficient.serialize()).error());
+            assertEquals("INVALID_SCOPE_CLAIM", validator.validate(malformedScope.serialize()).error());
             assertEquals(1, fetches.get());
         } finally {
             server.stop(0);

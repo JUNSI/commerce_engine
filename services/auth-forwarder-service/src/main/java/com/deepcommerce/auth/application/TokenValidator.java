@@ -111,6 +111,8 @@ public class TokenValidator {
             return ValidationResult.fail(e.getMessage());
         } catch (ParseException e) {
             return ValidationResult.fail("PARSE_ERROR");
+        } catch (InvalidScopeClaim e) {
+            return ValidationResult.fail("INVALID_SCOPE_CLAIM");
         } catch (IllegalArgumentException e) {
             return ValidationResult.fail("IDENTITY_MISCONFIGURED");
         }
@@ -150,21 +152,29 @@ public class TokenValidator {
         }
     }
 
-    private Set<String> extractStringSet(Object claim) {
-        if (claim instanceof Collection<?> values) {
-            Set<String> scope = new HashSet<>();
-            for (Object value : values) {
-                if (!(value instanceof String item) || item.isBlank()) {
-                    throw new IllegalArgumentException("Invalid scope claim");
-                }
-                scope.add(item);
+    private Set<String> extractStringSet(Object claim) throws InvalidScopeClaim {
+        if (claim == null || claim instanceof String text && text.isBlank()) {
+            return Set.of();
+        }
+        Collection<?> values;
+        if (claim instanceof Collection<?> collection) {
+            values = collection;
+        } else if (claim instanceof String text) {
+            values = Arrays.asList(text.split(",", -1));
+        } else {
+            throw new InvalidScopeClaim();
+        }
+        Set<String> scope = new HashSet<>();
+        for (Object value : values) {
+            if (!(value instanceof String item) || item.isBlank()) {
+                throw new InvalidScopeClaim();
             }
-            return Set.copyOf(scope);
+            scope.add(item);
         }
-        if (claim instanceof String s && !s.isBlank()) {
-            return new java.util.HashSet<>(Arrays.asList(s.split(",")));
-        }
-        return java.util.Collections.emptySet();
+        return Set.copyOf(scope);
+    }
+
+    private static final class InvalidScopeClaim extends Exception {
     }
 
     public record ValidationResult(boolean active, String sub, String username, List<String> roles,
