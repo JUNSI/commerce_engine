@@ -16,13 +16,15 @@ and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
   Push only a normal fast-forward to that branch, preserving remote work.
   First push was refused for missing OAuth workflow scope. After the user
   granted it, normal fast-forward was accepted and refs/heads/dev-juli was
-  verified at d00af53 on 2026-12-01 for the reviewed DAST candidate. That
-  candidate branches from the validated pre-Outbox baseline and runs on CI
-  46660077041. Preserve its ancestry in subsequent integration backups.
+  verified at 523fb90 on 2026-12-01. It preserves DAST candidate d00af53
+  ancestry and contains the five integrated tasks. Remote harness46662191761
+  passed. Main quality CI46662191772 failed on Maven, dependency, OpenAPI
+  lint and passive DAST. Frontend, event, secret and authorization checks
+  passed; Docker builds skipped after Maven failure. Preserve actual gates.
   No main/master merge, deployment, live PSP/OMS/SAP or real customer data.
 - Use per-command Git identity \`git -c user.name=Codex -c user.email=codex@local.invalid\`.
   Root alone writes the ledger. P0-01/02/03/04/09 integrated. W1 milestone
-  regression remains open. P0-05/08/10 dependency-ready.
+  regression remains open. P0-05/08 in progress; P0-10 dependency-ready.
 
 ## Verified local environment
 
@@ -84,12 +86,23 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
 
 ## Pending checks and next work
 
-- Next eligible P0-05 trusted identity then P0-08 typed external results/OMS
-  fault classification, in disjoint worktrees if both available. P0-10 Inbox
-  is also released. It must atomically apply tenant/consumer/event uniqueness,
-  avoid stale projection overwrite and decouple order search from acceptance.
-  Do not require P0-05/12/15/21 completion to close W1 task-level gates.
-  Keep broad W1 regression open and continue on actual DAG dependencies.
+- P0-05 started in ce-p0-05. Candidate9d7179f replaces unused unverified
+  subject extraction with configured RS256 signature/issuer/audience/time
+  checks, wires the forwarder, bounds JWKS retrieval and refuses unknown or
+  revoked online identity status. Active validation requires an explicitly
+  configured audience and JWT ID. Local targeted15 passed with temporary keys
+  and controlled Redis responses, log test-output-p0-05-online-state-reviewed.log
+  in that worktree. Not integrated. Next bind verified identities to actual
+  request authorization, prove guest ownership and separate test IdP from
+  production configuration. Reviewer frontend_baseline checking the slice.
+- P0-08 is in progress under w1_closure_audit in ce-p0-08. Typed outcomes and
+  source provenance, scoped workers, bounded read retries and uncertain mutation
+  handling implemented as a candidate. Actual localhost OMS tests in progress.
+  Legacy Map/String HTTP callers and vendor mappings are a separate remaining
+  verification boundary; keep task open until applicable criteria pass.
+- P0-10 Inbox is released by P0-09, pending: implement atomic tenant/consumer/
+  event uniqueness, stale-version refusal and search projections isolated from
+  transaction acceptance. Keep broader W1 regression open and continue the DAG.
 
 
 - P0-09 candidate49f18ac implements immutable creation context, transaction-bound

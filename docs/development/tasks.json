@@ -553,9 +553,9 @@
           "criterion": "测试IdP与生产配置隔离；无明文token或商户密钥进入代码/日志"
         }
       ],
-      "status": "pending",
-      "owner": null,
-      "worktree": null,
+      "status": "in_progress",
+      "owner": "/root",
+      "worktree": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/ce-p0-05",
       "blocker": null,
       "evidence": null
     },
@@ -699,9 +699,9 @@
           "criterion": "真实/cache/fixture/simulated来源明确，生产禁止误装模拟器"
         }
       ],
-      "status": "pending",
-      "owner": null,
-      "worktree": null,
+      "status": "in_progress",
+      "owner": "/root/w1_closure_audit",
+      "worktree": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/ce-p0-08",
       "blocker": null,
       "evidence": null
     },
