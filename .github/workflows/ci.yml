@@ -23,6 +23,7 @@ jobs:
       migration: ${{ steps.filter.outputs.migration }}
       dependencies: ${{ steps.filter.outputs.dependencies }}
       frontend: ${{ steps.filter.outputs.frontend }}
+      dast: ${{ steps.filter.outputs.dast }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -46,6 +47,11 @@ jobs:
             frontend:
               - 'admin-console/**'
               - 'contracts/**'
+              - '.github/workflows/ci.yml'
+            dast:
+              - 'admin-console/**'
+              - 'scripts/scan_dast.py'
+              - 'scripts/dast_checks/**'
               - '.github/workflows/ci.yml'
             openapi:
               - 'contracts/openapi/**'
@@ -147,6 +153,41 @@ jobs:
         run: |
           python3 scripts/ce_harness.py junit admin-console/.cache/playwright-junit --suite ui-smoke.spec.ts
           python3 scripts/ce_harness.py junit admin-console/.cache/playwright-junit --suite masked-field.component.spec.ts
+
+  dast-frontend:
+    name: Passive DAST of Disposable Frontend
+    needs: [changes]
+    if: ${{ needs.changes.outputs.dast == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: admin-console/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: admin-console
+      - run: npm run build:prod
+        working-directory: admin-console
+      - name: Require fail-closed report and tool controls
+        run: python3 -m unittest discover -s scripts/dast_checks -v
+      - name: Require real passive scanner to reject a known missing-header fixture
+        run: python3 scripts/scan_dast.py --negative-control
+      - name: Scan actual frontend dist with the existing nginx configuration
+        run: python3 scripts/scan_dast.py
+      - name: Preserve DAST reports including findings and errors
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-passive-dast
+          path: .cache/dast/
 
   generate-authz:
     name: Generate AuthorizationPolicy
