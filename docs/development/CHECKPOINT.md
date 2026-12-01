@@ -84,7 +84,9 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   Sixteen modules failed on legacy contexts, outdated fixtures/business state
   assertions or original coverage; dependency descendants were skipped by Maven.
   Order integration still resolves duplicate legacy V3. Other Order contexts
-  require an unavailable local service. AdapterFramework H2 startup executes
+  require Elasticsearch index initialization on an unavailable local service.
+  The stack originates in SimpleElasticsearchRepository constructing its
+  index, rather than JDBC ownership changes. AdapterFramework H2 startup executes
   MySQL index syntax. Inventory state assertions, Delivery methodCode,
   Compliance/Detection and Subscription fixture inputs also need investigation.
   Address, Campaign, Store, Care, Fapiao, Referential, Admin BFF and Auth Forwarder
