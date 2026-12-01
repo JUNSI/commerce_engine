@@ -1,9 +1,14 @@
 package com.deepcommerce.apps.commerce;
 
+import com.deepcommerce.apps.commerce.ownership.CommerceOwnershipOperations;
+import com.deepcommerce.apps.commerce.ownership.SellingScopeAssignments;
 import com.deepcommerce.cart.CartApplication;
+import com.deepcommerce.cart.domain.entity.Cart;
+import com.deepcommerce.cart.domain.entity.CartItem;
 import com.deepcommerce.cart.domain.ownership.CartOwnership;
 import com.deepcommerce.cart.domain.ownership.CartOwnershipRepository;
 import com.deepcommerce.order.OrderApplication;
+import com.deepcommerce.order.domain.entity.Order;
 import com.deepcommerce.order.domain.ownership.OrderLineStockReference;
 import com.deepcommerce.order.domain.ownership.OrderLineStockSnapshot;
 import com.deepcommerce.order.domain.ownership.OrderLineStockSnapshotRepository;
@@ -11,6 +16,8 @@ import com.deepcommerce.order.domain.repository.OrderRepository;
 import com.deepcommerce.order.domain.ownership.OrderOwnership;
 import com.deepcommerce.order.domain.ownership.OrderOwnershipRepository;
 import com.deepcommerce.platform.outbox.OutboxEventRepository;
+import com.deepcommerce.platform.error.DcErrorCode;
+import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.ownership.TransactionScope;
 import com.deepcommerce.platform.ownership.TransactionScope.MaisonId;
 import com.deepcommerce.platform.ownership.TransactionScope.MarketId;
@@ -37,6 +44,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.net.URI;
+import java.math.BigDecimal;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -49,6 +57,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Testcontainers
 class CommerceRuntimeStartupTest {
+    private static final TransactionScope SELLING_SCOPE = new TransactionScope(new TenantId("tenant-a"),
+            new MaisonId("maison"), new MarketId("market"), new SellingLegalEntityId("shared-seller"));
+    private static final TransactionScope OTHER_TENANT_SCOPE = new TransactionScope(new TenantId("tenant-b"),
+            SELLING_SCOPE.maisonId(), SELLING_SCOPE.marketId(), SELLING_SCOPE.sellingLegalEntityId());
     @Container
     static final MySQLContainer<?> mysql = new MySQLContainer<>("mysql:8.0")
             .withDatabaseName("commerce_runtime_control");
@@ -58,13 +70,15 @@ class CommerceRuntimeStartupTest {
 
     @Test
     void apiAndWorkerShareOnlyTheCommerceSchemaAndActivateDifferentInfrastructure() throws Exception {
-        try (var api = start("commerce-api"); var worker = start("commerce-worker")) {
+        try (var api = start("commerce-api", scope -> SELLING_SCOPE.equals(scope) || OTHER_TENANT_SCOPE.equals(scope));
+             var worker = start("commerce-worker", null)) {
             verifyCommercePersistenceAndBroker(api);
             verifyCommercePersistenceAndBroker(worker);
             assertThat(api.getBeansOfType(ScheduledAnnotationBeanPostProcessor.class)).isEmpty();
             assertThat(api.getBeansOfType(LockProvider.class)).isEmpty();
             assertThat(worker.getBeansOfType(ScheduledAnnotationBeanPostProcessor.class)).hasSize(1);
             assertThat(worker.getBeansOfType(LockProvider.class)).hasSize(1);
+            assertThat(worker.getBeansOfType(CommerceOwnershipOperations.class)).isEmpty();
             assertThat(worker).isNotInstanceOf(WebServerApplicationContext.class);
 
             assertThat(api).isInstanceOf(ServletWebServerApplicationContext.class);
@@ -72,7 +86,131 @@ class CommerceRuntimeStartupTest {
             assertThat(get(port, "/actuator/health").statusCode()).isEqualTo(200);
             assertThat(get(port, "/api/v1/orders").statusCode()).isEqualTo(404);
             verifyOrderOwnership(api);
+            verifyAuthorizedOwnershipOperations(api);
         }
+    }
+
+    @Test
+    void absentAssignmentSourceRejectsNewTransactions() {
+        try (var api = start("commerce-api", null)) {
+            var operations = api.getBean(CommerceOwnershipOperations.class);
+            assertThatThrownBy(() -> operations.saveNewOrder(SELLING_SCOPE.tenantId(), SELLING_SCOPE,
+                    draftOrder("NO-ACTIVE-ASSIGNMENT")))
+                    .isInstanceOfSatisfying(DcException.class, error -> {
+                        assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.INTERNAL_ERROR);
+                        assertThat(error.isRetryable()).isTrue();
+                    });
+            assertThat(api.getBean(OrderRepository.class).findByOrderNo("NO-ACTIVE-ASSIGNMENT")).isEmpty();
+
+            var transaction = new TransactionTemplate(api.getBean(PlatformTransactionManager.class));
+            transaction.executeWithoutResult(status -> {
+                status.setRollbackOnly();
+                var jdbc = api.getBean(JdbcTemplate.class);
+                jdbc.update("INSERT INTO orders(id,order_no,channel,status,total_amount,currency) "
+                        + "VALUES(990,'PREVIOUS-ASSIGNMENT','WEB','CONFIRMED',12.34,'CNY')");
+                var ownership = api.getBean(OrderOwnershipRepository.class);
+                ownership.save(new OrderOwnership(990L, SELLING_SCOPE));
+                assertThat(ownership.findOwnedOrder(990L, SELLING_SCOPE)).isPresent();
+                assertThat(ownership.findOwnedOrder(990L, OTHER_TENANT_SCOPE)).isEmpty();
+            });
+        }
+    }
+
+    private void verifyAuthorizedOwnershipOperations(ConfigurableApplicationContext context) {
+        var operations = context.getBean(CommerceOwnershipOperations.class);
+        var orderOwnership = context.getBean(OrderOwnershipRepository.class);
+        var cartOwnership = context.getBean(CartOwnershipRepository.class);
+        var order = draftOrder("AUTHORIZED-ORDER");
+        var cart = new Cart();
+        cart.setCartNo("AUTHORIZED-CART");
+        var item = new CartItem();
+        item.setCart(cart);
+        item.setLineId("AUTHORIZED-ITEM");
+        cart.getItems().add(item);
+        operations.saveNewOrder(SELLING_SCOPE.tenantId(), SELLING_SCOPE, order);
+        operations.saveNewCart(SELLING_SCOPE.tenantId(), SELLING_SCOPE, cart);
+        assertThat(orderOwnership.findOwnedOrder(order.getId(), SELLING_SCOPE)).isPresent();
+        assertThat(cartOwnership.findOwnedCart(cart.getId(), SELLING_SCOPE)).isPresent();
+        assertThat(orderOwnership.findOwnedOrder(order.getId(), OTHER_TENANT_SCOPE)).isEmpty();
+        assertThat(cartOwnership.findOwnedCart(cart.getId(), OTHER_TENANT_SCOPE)).isEmpty();
+
+        var unassigned = new TransactionScope(SELLING_SCOPE.tenantId(), SELLING_SCOPE.maisonId(),
+                SELLING_SCOPE.marketId(), new SellingLegalEntityId("unassigned-seller"));
+        assertThatThrownBy(() -> operations.saveNewCart(SELLING_SCOPE.tenantId(), unassigned, new Cart()))
+                .isInstanceOfSatisfying(DcException.class, error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.FORBIDDEN));
+        assertThatThrownBy(() -> operations.saveNewOrder(OTHER_TENANT_SCOPE.tenantId(), SELLING_SCOPE, draftOrder("WRONG-TENANT")))
+                .isInstanceOfSatisfying(DcException.class, error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.FORBIDDEN));
+        assertThatThrownBy(() -> operations.saveNewOrder(SELLING_SCOPE.tenantId(), SELLING_SCOPE, order))
+                .isInstanceOf(IllegalArgumentException.class);
+        verifyCartCreationRetainsOriginalItemOwnership(context, operations, cart, item);
+
+        var transaction = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
+        var rolledBackId = transaction.execute(status -> {
+            var saved = operations.saveNewOrder(SELLING_SCOPE.tenantId(), SELLING_SCOPE, draftOrder("ROLL-BACK"));
+            assertThat(orderOwnership.findOwnedOrder(saved.getId(), SELLING_SCOPE)).isPresent();
+            status.setRollbackOnly();
+            return saved.getId();
+        });
+        assertThat(context.getBean(OrderRepository.class).findByOrderNo("ROLL-BACK")).isEmpty();
+        assertThat(orderOwnership.findOwnedOrder(rolledBackId, SELLING_SCOPE)).isEmpty();
+    }
+
+    private void verifyCartCreationRetainsOriginalItemOwnership(ConfigurableApplicationContext context,
+            CommerceOwnershipOperations operations, Cart original, CartItem originalItem) {
+        var versioned = new Cart();
+        versioned.setCartNo("VERSIONED-NEW-CART");
+        versioned.setVersion(0L);
+        assertThatThrownBy(() -> operations.saveNewCart(OTHER_TENANT_SCOPE.tenantId(), OTHER_TENANT_SCOPE, versioned))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        var attachedExisting = new Cart();
+        attachedExisting.setCartNo("EXISTING-ITEM-CART");
+        var existing = new CartItem();
+        existing.setId(originalItem.getId());
+        existing.setCart(attachedExisting);
+        existing.setLineId("EXISTING-ITEM");
+        attachedExisting.getItems().add(existing);
+        assertThatThrownBy(() -> operations.saveNewCart(OTHER_TENANT_SCOPE.tenantId(), OTHER_TENANT_SCOPE, attachedExisting))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        var wrongParent = new Cart();
+        wrongParent.setCartNo("WRONG-OWNER-CART");
+        var otherCartItem = new CartItem();
+        otherCartItem.setCart(original);
+        otherCartItem.setLineId("WRONG-OWNER-ITEM");
+        wrongParent.getItems().add(otherCartItem);
+        assertThatThrownBy(() -> operations.saveNewCart(OTHER_TENANT_SCOPE.tenantId(), OTHER_TENANT_SCOPE, wrongParent))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        var jdbc = context.getBean(JdbcTemplate.class);
+        jdbc.update("INSERT INTO carts(id,cart_no) VALUES (9931,'UNRESOLVED-ITEM-CART')");
+        jdbc.update("INSERT INTO cart_items(id,cart_id,line_id) VALUES (9932,9931,'UNRESOLVED-ITEM')");
+        var attachedLegacy = new Cart();
+        attachedLegacy.setCartNo("LEGACY-ITEM-CART");
+        var legacyItem = new CartItem();
+        legacyItem.setId(9932L);
+        legacyItem.setCart(attachedLegacy);
+        legacyItem.setLineId("LEGACY-ITEM");
+        attachedLegacy.getItems().add(legacyItem);
+        assertThatThrownBy(() -> operations.saveNewCart(OTHER_TENANT_SCOPE.tenantId(), OTHER_TENANT_SCOPE, attachedLegacy))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        assertThat(jdbc.queryForObject("SELECT cart_id FROM cart_items WHERE id=?", Long.class, originalItem.getId()))
+                .isEqualTo(original.getId());
+        assertThat(jdbc.queryForObject("SELECT cart_id FROM cart_items WHERE id=9932", Long.class)).isEqualTo(9931L);
+        assertThat(context.getBean(CartOwnershipRepository.class).findOwnedCart(9931L, OTHER_TENANT_SCOPE)).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM carts WHERE cart_no IN "
+                + "('VERSIONED-NEW-CART','EXISTING-ITEM-CART','WRONG-OWNER-CART','LEGACY-ITEM-CART')", Integer.class)).isZero();
+    }
+
+    private Order draftOrder(String orderNo) {
+        var order = new Order();
+        order.setOrderNo(orderNo);
+        order.setChannel("WEB");
+        order.setStatus("DRAFT");
+        order.setTotalAmount(new BigDecimal("12.34"));
+        order.setCurrency("CNY");
+        return order;
     }
 
     private void verifyOrderOwnership(ConfigurableApplicationContext context) {
@@ -197,8 +335,12 @@ class CommerceRuntimeStartupTest {
                 .noneMatch(base -> ownershipPackage.equals(base) || ownershipPackage.startsWith(base + "."));
     }
 
-    private ConfigurableApplicationContext start(String role) {
-        return CommerceRuntimeApplication.application().run(
+    private ConfigurableApplicationContext start(String role, SellingScopeAssignments assignments) {
+        var application = CommerceRuntimeApplication.application();
+        if (assignments != null) {
+            application.addInitializers(context -> context.getBeanFactory().registerSingleton("testSellingScopeAssignments", assignments));
+        }
+        return application.run(
                 "--CE_COMMERCE_ROLE=" + role, "--server.port=0", "--server.address=127.0.0.1",
                 "--spring.datasource.url=" + mysql.getJdbcUrl(),
                 "--spring.datasource.username=" + mysql.getUsername(),
