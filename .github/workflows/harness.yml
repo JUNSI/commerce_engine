@@ -3,7 +3,7 @@ on:
   pull_request:
     paths: ['AGENTS.md', 'docs/development/**', 'scripts/ce_harness.py', 'scripts/tests/**', 'Makefile', '.github/workflows/harness.yml']
   push:
-    branches: ['codex/**']
+    branches: ['codex/**', 'dev-juli']
     paths: ['AGENTS.md', 'docs/development/**', 'scripts/ce_harness.py', 'scripts/tests/**', 'Makefile', '.github/workflows/harness.yml']
 permissions:
   contents: read
