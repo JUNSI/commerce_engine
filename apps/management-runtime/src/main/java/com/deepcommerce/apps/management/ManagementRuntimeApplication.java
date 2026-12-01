@@ -73,7 +73,9 @@ import java.util.Map;
         OutboxEventRepository.class
 })
 @EnableJpaAuditing
-@Import({DatabaseInitializationDependencyConfigurer.class, RabbitDlxTopology.class, RetryDlxTopology.class})
+@Import({DatabaseInitializationDependencyConfigurer.class, RabbitDlxTopology.class, RetryDlxTopology.class,
+        com.deepcommerce.platform.outbox.OutboxWriter.class,
+        com.deepcommerce.platform.config.OutboxRelayConfiguration.class})
 public class ManagementRuntimeApplication {
     private static final String CONFIG_NAME = "management-runtime";
     private static final String OWNER = "management";

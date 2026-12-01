@@ -48,7 +48,7 @@ class ManagementIntegrationMigrationTest {
         assertEquals(application, jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class));
         assertEquals("application", jdbc.queryForObject("SELECT scope FROM ce_schema_owner", String.class));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_owner", Integer.class));
-        assertEquals(3, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+        assertEquals(4, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
         for (String table : tables()) {
             if (!Set.of("ce_schema_owner", "ce_schema_history").contains(table)) {
                 assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM `" + table + "`", Integer.class), table);
@@ -171,7 +171,8 @@ class ManagementIntegrationMigrationTest {
 
     private void assertPreviousTables(Map<String, List<Map<String, Object>>> before) {
         for (var table : before.entrySet()) {
-            assertEquals(table.getValue(), jdbc.queryForList("SELECT * FROM `" + table.getKey() + "`"), table.getKey());
+            String projection = table.getValue().isEmpty() ? "*" : String.join(",", table.getValue().get(0).keySet());
+            assertEquals(table.getValue(), jdbc.queryForList("SELECT " + projection + " FROM `" + table.getKey() + "`"), table.getKey());
         }
     }
 

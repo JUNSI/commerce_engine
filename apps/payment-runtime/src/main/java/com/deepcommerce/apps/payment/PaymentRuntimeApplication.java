@@ -55,7 +55,9 @@ import java.util.Map;
         IdempotencyRecordRepository.class, OutboxEventRepository.class, ConsumedEventRepository.class,
         DeadLetterRepository.class})
 @EnableJpaAuditing
-@Import({DatabaseInitializationDependencyConfigurer.class, RabbitDlxTopology.class, RetryDlxTopology.class})
+@Import({DatabaseInitializationDependencyConfigurer.class, RabbitDlxTopology.class, RetryDlxTopology.class,
+        com.deepcommerce.platform.outbox.OutboxWriter.class,
+        com.deepcommerce.platform.config.OutboxRelayConfiguration.class})
 public class PaymentRuntimeApplication {
     public static void main(String[] args) {
         application().run(args);

@@ -20,6 +20,10 @@ class UcampaignApplicationTests {
 
     @Test
     void contextLoads() {
+        org.assertj.core.api.Assertions.assertThat(context.getBeansOfType(
+                com.deepcommerce.platform.outbox.OutboxRelayPoller.class)).isEmpty();
+        org.assertj.core.api.Assertions.assertThat(context.getBeansOfType(
+                org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor.class)).isEmpty();
         assertThat(context.getBean(CampaignRepository.class).count()).isZero();
         assertThat(context.getBean(OutboxEventRepository.class).count()).isZero();
         assertThat(context.getBean(ConsumedEventRepository.class).count()).isZero();

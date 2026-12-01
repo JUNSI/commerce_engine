@@ -1,77 +1,78 @@
 package com.deepcommerce.platform.outbox;
 
 import com.deepcommerce.platform.cloudevents.CloudEventUtils;
-import io.cloudevents.CloudEvent;
 import io.cloudevents.core.provider.EventFormatProvider;
 import io.cloudevents.jackson.JsonFormat;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageDeliveryMode;
 import org.springframework.amqp.core.MessageProperties;
+import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
-import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import java.time.Duration;
+import java.util.concurrent.TimeUnit;
 
-import java.nio.charset.StandardCharsets;
-import java.time.Instant;
-import java.util.List;
-
+/** At-least-once delivery: an ACK followed by a crash may publish the same event again. */
 @Slf4j
-@Component
-@RequiredArgsConstructor
 public class OutboxRelayPoller {
+    private final OutboxLeaseService leases;
+    private final RabbitTemplate rabbit;
+    private final Duration lease;
+    private final long confirmTimeoutMs;
 
-    private final OutboxEventRepository outboxRepository;
-    private final RabbitTemplate rabbitTemplate;
-
-    @Value("${spring.application.name:unknown-service}")
-    private String sourceService;
+    public OutboxRelayPoller(OutboxLeaseService leases, RabbitTemplate rabbit,
+                            @Value("${outbox.relay.lease-ms:30000}") long leaseMs,
+                            @Value("${outbox.relay.confirm-timeout-ms:10000}") long confirmTimeoutMs) {
+        if (confirmTimeoutMs <= 0 || leaseMs <= confirmTimeoutMs) {
+            throw new IllegalArgumentException("Outbox lease must exceed the positive confirmation timeout");
+        }
+        this.leases = leases;
+        this.rabbit = rabbit;
+        this.lease = Duration.ofMillis(leaseMs);
+        this.confirmTimeoutMs = confirmTimeoutMs;
+        if (!rabbit.isMandatoryFor(new Message(new byte[0], new MessageProperties()))
+                || !rabbit.getConnectionFactory().isPublisherConfirms()
+                || !rabbit.getConnectionFactory().isPublisherReturns()) {
+            throw new IllegalStateException("Outbox requires mandatory routing, correlated confirms and returns");
+        }
+    }
 
     @Scheduled(fixedDelayString = "${outbox.relay.fixed-delay-ms:100}")
-    @Transactional
     public void pollAndRelay() {
-        List<OutboxEvent> events = outboxRepository.findTop100ByProcessedAtIsNullOrderByCreatedAtAsc();
-        if (events.isEmpty()) {
-            return;
+        for (int count = 0; count < 100 && !Thread.currentThread().isInterrupted(); count++) {
+            var candidate = leases.claim(lease);
+            if (candidate.isEmpty()) return;
+            relay(candidate.get());
         }
-        log.debug("Outbox relay: {} events to publish", events.size());
-        int successCount = 0;
-        for (OutboxEvent event : events) {
-            try {
-                CloudEvent cloudEvent = CloudEventUtils.build(
-                        sourceService,
-                        event.getEventType(),
-                        event.getAggregateType(),
-                        event.getAggregateId(),
-                        event.getPayload().getBytes(StandardCharsets.UTF_8),
-                        event.getEventVersion() != null ? event.getEventVersion() : "1.0",
-                        event.getAggregateVersion()
-                );
+    }
 
-                String routingKey = event.getDestination() != null ? event.getDestination() : event.getEventType();
-                org.springframework.amqp.rabbit.connection.CorrelationData correlationData =
-                        new org.springframework.amqp.rabbit.connection.CorrelationData(
-                                sourceService + ":" + event.getId());
-
-                byte[] payload = EventFormatProvider.getInstance()
-                        .resolveFormat(JsonFormat.CONTENT_TYPE)
-                        .serialize(cloudEvent);
-                MessageProperties props = new MessageProperties();
-                props.setContentType(JsonFormat.CONTENT_TYPE);
-                Message message = new Message(payload, props);
-
-                rabbitTemplate.convertAndSend("domain.events", routingKey, message, correlationData);
-                outboxRepository.markProcessed(event.getId(), Instant.now());
-                successCount++;
-                log.debug("Relayed outbox event id={} type={}", event.getId(), event.getEventType());
-            } catch (Exception e) {
-                log.error("Failed to relay outbox event id={}", event.getId(), e);
+    private void relay(OutboxLeaseService.Claim claim) {
+        var event = claim.event();
+        try {
+            var cloudEvent = CloudEventUtils.fromOutbox(event);
+            byte[] payload = EventFormatProvider.getInstance().resolveFormat(JsonFormat.CONTENT_TYPE).serialize(cloudEvent);
+            var properties = new MessageProperties();
+            properties.setContentType(JsonFormat.CONTENT_TYPE);
+            properties.setDeliveryMode(MessageDeliveryMode.PERSISTENT);
+            properties.setMessageId(event.getEventId());
+            var correlation = new CorrelationData(claim.token());
+            rabbit.send("domain.events", event.getDestination() != null ? event.getDestination() : event.getEventType(),
+                    new Message(payload, properties), correlation);
+            // Spring completes this future only after populating a mandatory return, if any.
+            var confirm = correlation.getFuture().get(confirmTimeoutMs, TimeUnit.MILLISECONDS);
+            if (confirm.isAck() && correlation.getReturned() == null) {
+                if (!leases.complete(claim)) log.warn("Outbox lease expired before completion: {}", event.getEventId());
+            } else {
+                log.warn("Outbox publication retained: id={} ack={} returned={}", event.getEventId(),
+                        confirm.isAck(), correlation.getReturned() != null);
             }
-        }
-        if (successCount > 0) {
-            log.info("Outbox relay batch: {}/{} events published", successCount, events.size());
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } catch (Exception failure) {
+            // Keep the durable row and lease; a subsequent relay can reclaim after DB-time expiry.
+            log.warn("Outbox publication retained: id={}", event.getEventId(), failure);
         }
     }
 }
