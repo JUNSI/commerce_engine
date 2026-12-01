@@ -14,6 +14,7 @@ PYTHON ?= python3
 harness-check:
 	$(PYTHON) -m unittest discover -s scripts/tests -v
 	$(PYTHON) scripts/ce_harness.py validate
+	$(PYTHON) scripts/ce_harness.py migrations --canonical
 	git diff --check
 
 harness-doctor:

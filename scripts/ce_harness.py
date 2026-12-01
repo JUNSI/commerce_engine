@@ -137,11 +137,25 @@ def validate(data, root=None):
     return errors
 
 
-def migration_duplicates(root):
+def migration_duplicates(root, canonical=False):
     issues = []
-    for directory in sorted((root / 'services').glob('*/src/main/resources/db/migration')):
+    if canonical:
+        resources = root / 'platform/common-persistence/src/main/resources/db'
+        directories = []
+        for chain in ('ce-application', 'ce-migration'):
+            owners = [path for path in (resources / chain).glob('*') if path.is_dir()]
+            if not owners:
+                issues.append(f'{chain}: no canonical migration directories')
+            directories.extend(owners)
+    else:
+        directories = (root / 'services').glob('*/src/main/resources/db/migration')
+
+    for directory in sorted(directories):
         versions = {}
-        for path in sorted(directory.glob('V*__*.sql')):
+        migration_files = sorted(directory.rglob('V*__*.sql') if canonical else directory.glob('V*__*.sql'))
+        if canonical and not migration_files:
+            issues.append(f'{directory.relative_to(root)}: no versioned SQL migrations')
+        for path in migration_files:
             raw = path.name.split('__', 1)[0][1:]
             if not re.fullmatch(r'\d+(?:[._]\d+)*', raw):
                 issues.append(f'{path.relative_to(root)}: unrecognized version')
@@ -149,7 +163,7 @@ def migration_duplicates(root):
             parts = [int(p) for p in re.split('[._]', raw)]
             while len(parts) > 1 and parts[-1] == 0:
                 parts.pop()
-            versions.setdefault(tuple(parts), []).append(path.name)
+            versions.setdefault(tuple(parts), []).append(str(path.relative_to(directory)))
         for version, files in versions.items():
             if len(files) > 1:
                 issues.append(f'{directory.relative_to(root)} V{".".join(map(str, version))}: {", ".join(files)}')
@@ -208,8 +222,10 @@ def doctor():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='action', required=True)
-    for name in ('validate', 'status', 'doctor', 'migrations'):
+    for name in ('validate', 'status', 'doctor'):
         sub.add_parser(name)
+    migrations = sub.add_parser('migrations')
+    migrations.add_argument('--canonical', action='store_true')
     sub.add_parser('show').add_argument('task')
     j = sub.add_parser('junit')
     j.add_argument('directory')
@@ -218,8 +234,9 @@ def main():
     if args.action == 'doctor':
         return doctor()
     if args.action == 'migrations':
-        issues = migration_duplicates(ROOT)
-        print('\n'.join(issues) if issues else 'No duplicate service migration versions (filename check only).')
+        issues = migration_duplicates(ROOT, canonical=args.canonical)
+        scope = 'canonical' if args.canonical else 'service'
+        print('\n'.join(issues) if issues else f'No duplicate {scope} migration versions (filename check only).')
         return int(bool(issues))
     if args.action == 'junit':
         errors, count = junit_check(args.directory, args.suite)
