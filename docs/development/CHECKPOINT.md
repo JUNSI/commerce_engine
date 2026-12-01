@@ -81,6 +81,19 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
 
 ## Pending checks and next work
 
+- Active writers: outbox_execution in ce-p0-09 (P0-09); frontend_baseline in
+  ce-p0-02 (P0-02 custom Spectral logic/negative controls only). Root coordinates
+  ledger/review/integration. Outbox may now use local Maven/Docker sequentially;
+  root has no outstanding tests. Do not run competing DB/container stacks.
+  Current next W1 legacy diagnosis: OrderApplicationTests and
+  ContractValidationTest rely on absent Elasticsearch; OrderIntegrationTest uses
+  old duplicate Flyway paths and its by-order-no route is absent from the current
+  controller. Preserve true integration intent; do not mock business success,
+  disable migrations, weaken HTTP assertions or count H2 as canonical validation.
+  Fixing required infrastructure can reveal further existing behavior failures,
+  which need explicit task ownership under the approved plan.
+
+
 - P0-04 closure evidence ledger committed3784cdd. P0-09 started from3784cdd in
   ce-p0-09, sole writer outbox_execution; root handles P0-02 independently.
   Outbox migration numbering reserved CommerceV24/PaymentV5/IntegrationV4/
@@ -98,7 +111,11 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   controller signatures and preserving original warning counts. Preserve fail-on-warn gate;
   next action is review precise selector corrections and negative fixtures,
   not suppress rule severity. Report in ce-p0-02/test-output/p0-02/spectral-cart-paths.json.
-  Candidate review pending, not yet integrated.
+  Independent frontend_baseline approved exact23049a3 against e416edb,
+  no findings. Normal merge ea8ccab. Postmerge catalog8, drift and production
+  build passed in .cache/w1-cart-contract-merged-build.log. Actual postmerge
+  Spectral still exit1 with2354 warnings,0 errors in
+  .cache/w1-cart-contract-merged-spectral.json. This gate remains open.
 
 
 - Backup7c2e8c0 is verified on origin/dev-juli. First hosted workflows now
@@ -123,7 +140,9 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   .cache/w1-ci-ref-merged-harness.log. The alias proves ancestry into the tested
   checkout, not independent authorization of an actual branch merge.
   Hosted harness46608471641 on e416edb completed success. The accompanying CI
-  run46608471587 was queued at its first check; workflow-only filters apply.
+  run46608471587 completed failure, again executing Java/frontend/events/SCA/
+  Spectral on the cumulative branch diff. Same Maven/SCA/Spectral blockers;
+  frontend/secret/events/policy checks passed. No full regression pass.
   Log original hosted failure in
   .cache/w1-hosted-harness-failure.log.
 - Independent P0-04 review at e1941ec found no installed legacy HTTP controller
