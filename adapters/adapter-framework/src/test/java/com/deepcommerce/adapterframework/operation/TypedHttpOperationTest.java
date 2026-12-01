@@ -7,10 +7,12 @@ import io.github.resilience4j.retry.RetryRegistry;
 import io.github.resilience4j.timelimiter.TimeLimiterRegistry;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.util.UriComponentsBuilder;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.*;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import com.deepcommerce.adapterframework.spi.AdapterRegistry;
 import static org.junit.jupiter.api.Assertions.*;
@@ -34,6 +36,14 @@ class TypedHttpOperationTest {
         ExternalOperationResult query(String path) {
             return queryOperation(ScopedOperationExecutorTest.query("tenant-a", "oms-a", "synthetic-external-1"),
                     OperationSource.FIXTURE, path, body -> new ExternalObservation(OperationStatus.SUCCEEDED, body, "QUERY_ORIGINAL"));
+        }
+        ExternalOperationResult queryOriginal(String path, OmsOperationRequest mutation) {
+            var request = new OmsOperationRequest(mutation.scope(), "query-request",
+                    new OmsCommand.QueryOriginal(mutation.requestReference(), null));
+            String uri = UriComponentsBuilder.fromPath(path)
+                    .queryParam("originalRequestReference", mutation.requestReference()).encode().toUriString();
+            return queryOperation(request, OperationSource.FIXTURE, uri,
+                    body -> new ExternalObservation(OperationStatus.SUCCEEDED, body, "QUERY_ORIGINAL"));
         }
         @Override public void close() { closeOperationExecutor(); }
     }
@@ -148,4 +158,47 @@ class TypedHttpOperationTest {
             }).status());
         } finally { server.stop(0); }
     }
+
+    @Test
+    void actualLostMutationResponseCanBeQueriedWithoutRedispatch() throws Exception {
+        var calls = new AtomicInteger();
+        var acceptedRequestReference = new AtomicReference<String>();
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/lose-response", exchange -> {
+            try (exchange) {
+                exchange.getRequestBody().readAllBytes();
+                calls.incrementAndGet();
+                acceptedRequestReference.set(exchange.getRequestHeaders().getFirst("X-Request-Id"));
+                // The synthetic OMS accepted the command, then lost the HTTP response.
+            }
+        });
+        server.createContext("/original-result", exchange -> {
+            try (exchange) {
+                String expectedQuery = "originalRequestReference=" + acceptedRequestReference.get();
+                if (!expectedQuery.equals(exchange.getRequestURI().getRawQuery())) {
+                    exchange.sendResponseHeaders(404, -1);
+                    return;
+                }
+                byte[] body = "synthetic-external-1".getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(200, body.length);
+                exchange.getResponseBody().write(body);
+            }
+        });
+        server.start();
+        try (var client = new FixtureClient(server.getAddress().getPort())) {
+            var result = client.send("/lose-response", body -> {
+                throw new AssertionError("A missing response cannot confirm business acceptance");
+            });
+            assertEquals(OperationStatus.UNKNOWN, result.status());
+            assertEquals(1, calls.get());
+            assertEquals(result.request().requestReference(), acceptedRequestReference.get());
+            var queried = client.queryOriginal("/original-result", result.request());
+            assertEquals(OperationStatus.SUCCEEDED, queried.status());
+            assertEquals("synthetic-external-1", queried.externalOperationId());
+            assertEquals(1, calls.get());
+        } finally {
+            server.stop(0);
+        }
+    }
+
 }
