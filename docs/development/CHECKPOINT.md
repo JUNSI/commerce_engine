@@ -13,7 +13,7 @@ and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
   Push only a normal fast-forward to that branch, preserving remote work.
   First push was refused for missing OAuth workflow scope. After the user
   granted it, normal fast-forward was accepted and refs/heads/dev-juli was
-  verified at 2183b07. Back up subsequent validated local commits there only.
+  verified at 942882f. Back up subsequent validated local commits there only.
   No main/master merge, deployment, live PSP/OMS/SAP or real customer data.
 - Use per-command Git identity \`git -c user.name=Codex -c user.email=codex@local.invalid\`.
   Root alone writes the ledger. P0-01 integrated. P0-02/03/04 in progress.
@@ -111,9 +111,12 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   coordinate is due to added Payment runtime, not the patch. Scanner remains red.
   Tomcat10.1.63 lacked Maven artifacts; prior failure preserved. Report and
   package proofs in ce-p0-02/.cache and test-output/p0-02.
-- Three selected legacy service smoke contexts still fail on missing
-  OutboxEventRepository after fixing DLX, while two pure units passed. Keep that
-  evidence. Use explicit new runtime assembly to address repository ownership.
+- Old Campaign, Store and Configuration previously failed startup on missing
+  OutboxEventRepository. Reviewed 434f762 merged a275fa3. Boot now retains
+  original domain packages and adds only the three shared event persistence
+  packages in the legacy auto-configuration. Postmerge clean verify executed
+  18 event tests and 3 infrastructure ITs with original coverage, and the
+  three original H2 context tests passed. .cache/legacy-event-merged-{verify,contexts}.log.
   Whole root verify, isolated backend E2E, hosted CI, full frontend UI, and
   defensive application security validation remain outstanding. Do not equate
   the scoped tests or historical coverage failures with full pass.
@@ -143,11 +146,16 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   the new ownership packages. Legacy Order schema validation uses its actual
   scan configuration. Postmerge 26 targeted tests passed without skips in
   .cache/cart-line-legacy-merged-tests.log; full legacy startup remains open.
-- P0-04 Commerce transaction authorization operations are in progress in
-  ce-p0-04. They require the authenticated tenant and an exact assignment
-  from an approved source; missing assignments fail closed. Test compile
-  passed and real MySQL verification is underway. Production publication and
-  Payment authorization wiring are pending.
+- P0-04 Commerce and Payment ownership operations f59375d were independently
+  reviewed and merged 2de4606. New writes require an exact trusted assignment
+  and authenticated tenant; missing provider is retryable. Existing roots and
+  existing or mismatched CartItems are rejected. Refunds retain their original
+  merchant after an assignment changes. Postmerge clean verify ran 15 startup,
+  role and ownership tests plus 3 infrastructure ITs with zero skips and
+  original coverage for exercised modules. .cache/ownership-write-merged-clean-verify.log.
+  Production identity and active publication sources, and business-command
+  integration, are still pending. Transactional line snapshot capture is being
+  tested in ce-p0-04 with a mandatory transaction boundary.
   Frontend continuity remains top priority; approved risk policy only; external
   UNKNOWN does not grant success. No automatic scheduling or resume platform.
 
