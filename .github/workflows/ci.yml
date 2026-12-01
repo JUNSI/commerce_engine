@@ -50,6 +50,8 @@ jobs:
             openapi:
               - 'contracts/openapi/**'
               - '.spectral.yaml'
+              - 'scripts/tests/test-spectral-rules.cjs'
+              - '.github/workflows/ci.yml'
             proto:
               - 'contracts/proto/**'
               - 'buf.yaml'
@@ -190,6 +192,10 @@ jobs:
           node-version: '20'
       - name: Install Spectral
         run: npm install -g @stoplight/spectral-cli
+      - name: Verify Spectral rule controls
+        env:
+          SPECTRAL_CLI: spectral
+        run: node --test scripts/tests/test-spectral-rules.cjs
       - name: Lint OpenAPI contracts
         run: |
           spectral lint contracts/openapi/*.yaml --fail-severity=warn --ruleset .spectral.yaml

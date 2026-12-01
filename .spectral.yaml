@@ -4,22 +4,37 @@ rules:
   # Money 结构强制检查
   money-schema:
     description: Money 类型必须使用 {currency, amount} 结构
-    given: "$.components.schemas.*.properties.*"
+    # Select Money schemas themselves and inline schemas declaring both fields,
+    # not primitive schemas such as Money.properties.currency.
+    given: "$.components.schemas..[?((@property === 'Money' && @parentProperty === 'schemas') || (@ && @.properties && @.properties.currency && @.properties.amount))]"
     then:
       function: schema
       functionOptions:
         schema:
-          if:
+          type: object
+          required: [type, properties, required]
+          properties:
+            type:
+              const: object
+            required:
+              type: array
+              allOf:
+                - contains: {const: currency}
+                - contains: {const: amount}
             properties:
-              currency: {}
-              amount: {}
-          then:
-            required: [currency, amount]
-            properties:
-              currency:
-                type: string
-              amount:
-                type: string
+              type: object
+              required: [currency, amount]
+              properties:
+                currency:
+                  type: object
+                  required: [type]
+                  properties:
+                    type: {const: string}
+                amount:
+                  type: object
+                  required: [type]
+                  properties:
+                    type: {const: string}
 
   # 写接口必须带 Idempotency-Key
   idempotency-key-required:
@@ -42,7 +57,7 @@ rules:
   # X-Channel 头强制
   x-channel-required:
     description: 所有接口必须声明 X-Channel header
-    given: "$.paths.*.*"
+    given: "$.paths.*[?(@property.match(/^(get|put|post|delete|options|head|patch|trace)$/))]"
     then:
       function: schema
       functionOptions:
@@ -53,9 +68,12 @@ rules:
               type: array
               contains:
                 type: object
+                required: [name, in]
                 properties:
                   name:
                     const: X-Channel
+                  in:
+                    const: header
 
   # 分页参数检查
   paging-params:
@@ -66,31 +84,58 @@ rules:
       functionOptions:
         schema:
           if:
+            required: [responses]
             properties:
               responses:
+                required: ['200']
                 properties:
                   '200':
+                    required: [content]
                     properties:
                       content:
+                        required: [application/json]
                         properties:
                           application/json:
+                            required: [schema]
                             properties:
                               schema:
-                                properties:
-                                  properties:
+                                anyOf:
+                                  - required: [type]
                                     properties:
-                                      data:
-                                        type: array
+                                      type: {const: array}
+                                  - required: [properties]
+                                    properties:
+                                      properties:
+                                        required: [data]
+                                        properties:
+                                          data:
+                                            required: [type]
+                                            properties:
+                                              type: {const: array}
           then:
             required: [parameters]
             properties:
               parameters:
                 type: array
-                contains:
-                  type: object
-                  properties:
-                    name:
-                      enum: [page, size, sort]
+                allOf:
+                  - contains:
+                      type: object
+                      required: [name, in]
+                      properties:
+                        name: {const: page}
+                        in: {const: query}
+                  - contains:
+                      type: object
+                      required: [name, in]
+                      properties:
+                        name: {const: size}
+                        in: {const: query}
+                  - contains:
+                      type: object
+                      required: [name, in]
+                      properties:
+                        name: {const: sort}
+                        in: {const: query}
 
   # 错误响应完整性
   error-responses:
@@ -121,7 +166,7 @@ rules:
   # operationId 必须存在
   operation-id:
     description: 每个 operation 必须有 operationId
-    given: "$.paths.*.*"
+    given: "$.paths.*[?(@property.match(/^(get|put|post|delete|options|head|patch|trace)$/))]"
     then:
       field: operationId
       function: truthy
