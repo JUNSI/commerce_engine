@@ -7,6 +7,7 @@ import com.deepcommerce.cart.domain.entity.Cart;
 import com.deepcommerce.cart.domain.entity.CartItem;
 import com.deepcommerce.cart.domain.ownership.CartOwnership;
 import com.deepcommerce.cart.domain.ownership.CartOwnershipRepository;
+import com.deepcommerce.cart.domain.repository.CartRepository;
 import com.deepcommerce.order.OrderApplication;
 import com.deepcommerce.order.domain.entity.Order;
 import com.deepcommerce.order.domain.ownership.OrderLineStockReference;
@@ -54,6 +55,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -95,28 +97,87 @@ class CommerceRuntimeStartupTest {
     }
 
     @Test
-    void absentActiveAssignmentSnapshotRejectsNewTransactions() {
-        try (var api = start("commerce-api", Optional::empty)) {
+    void revokedAssignmentRejectsNewTransactionsWithoutChangingCommittedOwnership() {
+        var assignments = new AtomicReference<>(Optional.of(new SellingScopeAssignments.Snapshot(Set.of(SELLING_SCOPE))));
+        try (var api = start("commerce-api", assignments::get)) {
             var operations = api.getBean(CommerceOwnershipOperations.class);
-            assertThatThrownBy(() -> operations.saveNewOrder(SELLING_SCOPE.tenantId(), SELLING_SCOPE,
-                    draftOrder("NO-ACTIVE-ASSIGNMENT")))
-                    .isInstanceOfSatisfying(DcException.class, error -> {
-                        assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.INTERNAL_ERROR);
-                        assertThat(error.isRetryable()).isTrue();
-                    });
-            assertThat(api.getBean(OrderRepository.class).findByOrderNo("NO-ACTIVE-ASSIGNMENT")).isEmpty();
-
-            var transaction = new TransactionTemplate(api.getBean(PlatformTransactionManager.class));
-            transaction.executeWithoutResult(status -> {
-                status.setRollbackOnly();
-                var jdbc = api.getBean(JdbcTemplate.class);
-                jdbc.update("INSERT INTO orders(id,order_no,channel,status,total_amount,currency) "
-                        + "VALUES(990,'PREVIOUS-ASSIGNMENT','WEB','CONFIRMED',12.34,'CNY')");
+            var jdbc = api.getBean(JdbcTemplate.class);
+            var saved = operations.saveNewOrder(SELLING_SCOPE.tenantId(), SELLING_SCOPE, draftOrder("PREVIOUS-ASSIGNMENT"));
+            try {
+                // The service transaction has committed before the approved source changes.
+                var before = jdbc.queryForMap("SELECT * FROM order_ownership WHERE order_id=?", saved.getId());
+                var orderBefore = jdbc.queryForMap("SELECT * FROM orders WHERE id=?", saved.getId());
+                assignments.set(Optional.empty());
+                assertThatThrownBy(() -> operations.saveNewOrder(SELLING_SCOPE.tenantId(), SELLING_SCOPE,
+                        draftOrder("NO-ACTIVE-ASSIGNMENT")))
+                        .isInstanceOfSatisfying(DcException.class, error -> {
+                            assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.INTERNAL_ERROR);
+                            assertThat(error.isRetryable()).isTrue();
+                        });
+                assertThat(api.getBean(OrderRepository.class).findByOrderNo("NO-ACTIVE-ASSIGNMENT")).isEmpty();
                 var ownership = api.getBean(OrderOwnershipRepository.class);
-                ownership.save(new OrderOwnership(990L, SELLING_SCOPE));
-                assertThat(ownership.findOwnedOrder(990L, SELLING_SCOPE)).isPresent();
-                assertThat(ownership.findOwnedOrder(990L, OTHER_TENANT_SCOPE)).isEmpty();
-            });
+                assertThat(ownership.findOwnedOrder(saved.getId(), SELLING_SCOPE)).isPresent();
+                assertThat(ownership.findOwnedOrder(saved.getId(), OTHER_TENANT_SCOPE)).isEmpty();
+                assertThat(jdbc.queryForMap("SELECT * FROM order_ownership WHERE order_id=?", saved.getId())).isEqualTo(before);
+                assertThat(jdbc.queryForMap("SELECT * FROM orders WHERE id=?", saved.getId())).isEqualTo(orderBefore);
+            } finally {
+                jdbc.update("DELETE FROM order_ownership WHERE order_id=?", saved.getId());
+                jdbc.update("DELETE FROM orders WHERE id=?", saved.getId());
+            }
+        }
+    }
+
+    @Test
+    void approvedOperationsCannotAttributeUnownedLegacyOrdersCartsOrStockHolds() {
+        try (var api = start("commerce-api",
+                () -> Optional.of(new SellingScopeAssignments.Snapshot(Set.of(SELLING_SCOPE))))) {
+            var jdbc = api.getBean(JdbcTemplate.class);
+            var operations = api.getBean(CommerceOwnershipOperations.class);
+            try {
+                jdbc.update("INSERT INTO orders(id,order_no,channel,status,total_amount,currency) "
+                        + "VALUES(99511,'UNOWNED-LEGACY-ORDER','WEB','CONFIRMED',41.90,'CNY')");
+                jdbc.update("INSERT INTO order_items(id,order_id,line_id,sku_id,qty,line_total,currency,stock_hold_id) "
+                        + "VALUES(99512,99511,1,'LEGACY-SKU',1,41.90,'CNY','LEGACY-ORDER-HOLD')");
+                jdbc.update("INSERT INTO carts(id,cart_no,total_amount) VALUES(99513,'UNOWNED-LEGACY-CART','41.90')");
+                jdbc.update("INSERT INTO cart_items(id,cart_id,line_id,stock_hold_id,unit_price_amount) "
+                        + "VALUES(99514,99513,'LEGACY-LINE','LEGACY-CART-HOLD','41.90')");
+                var orderBefore = jdbc.queryForMap("SELECT * FROM orders WHERE id=99511");
+                var orderLineBefore = jdbc.queryForMap("SELECT * FROM order_items WHERE id=99512");
+                var cartBefore = jdbc.queryForMap("SELECT * FROM carts WHERE id=99513");
+                var cartLineBefore = jdbc.queryForMap("SELECT * FROM cart_items WHERE id=99514");
+                var legacyOrder = api.getBean(OrderRepository.class).findById(99511L).orElseThrow();
+                var legacyCart = api.getBean(CartRepository.class).findById(99513L).orElseThrow();
+
+                assertThatThrownBy(() -> operations.saveNewOrder(SELLING_SCOPE.tenantId(), SELLING_SCOPE, legacyOrder))
+                        .isInstanceOf(IllegalArgumentException.class);
+                assertThatThrownBy(() -> operations.saveNewCart(SELLING_SCOPE.tenantId(), SELLING_SCOPE, legacyCart))
+                        .isInstanceOf(IllegalArgumentException.class);
+                var transaction = new TransactionTemplate(api.getBean(PlatformTransactionManager.class));
+                assertThatThrownBy(() -> transaction.executeWithoutResult(status -> operations.pinOrderLineStock(
+                        SELLING_SCOPE.tenantId(), SELLING_SCOPE, 99511L, 99512L,
+                        new OrderLineStockReference("external-owner", "external-node", "external-reservation"))))
+                        .isInstanceOfSatisfying(DcException.class,
+                                error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.ORDER_NOT_FOUND));
+
+                assertThat(jdbc.queryForMap("SELECT * FROM orders WHERE id=99511")).isEqualTo(orderBefore);
+                assertThat(jdbc.queryForMap("SELECT * FROM order_items WHERE id=99512")).isEqualTo(orderLineBefore);
+                assertThat(jdbc.queryForMap("SELECT * FROM carts WHERE id=99513")).isEqualTo(cartBefore);
+                assertThat(jdbc.queryForMap("SELECT * FROM cart_items WHERE id=99514")).isEqualTo(cartLineBefore);
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM order_ownership WHERE order_id=99511", Integer.class)).isZero();
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM cart_ownership WHERE cart_id=99513", Integer.class)).isZero();
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM order_line_stock_snapshot WHERE order_item_id=99512", Integer.class)).isZero();
+                assertThat(api.getBean(OrderOwnershipRepository.class).findOwnedOrder(99511L, SELLING_SCOPE)).isEmpty();
+                assertThat(api.getBean(CartOwnershipRepository.class).findOwnedCart(99513L, SELLING_SCOPE)).isEmpty();
+                assertThat(api.getBean(OrderLineStockSnapshotRepository.class).findStockReference(99512L, SELLING_SCOPE)).isEmpty();
+            } finally {
+                jdbc.update("DELETE FROM order_line_stock_snapshot WHERE order_item_id=99512");
+                jdbc.update("DELETE FROM order_ownership WHERE order_id=99511");
+                jdbc.update("DELETE FROM cart_ownership WHERE cart_id=99513");
+                jdbc.update("DELETE FROM cart_items WHERE id=99514");
+                jdbc.update("DELETE FROM carts WHERE id=99513");
+                jdbc.update("DELETE FROM order_items WHERE id=99512");
+                jdbc.update("DELETE FROM orders WHERE id=99511");
+            }
         }
     }
 
