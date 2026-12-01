@@ -41,6 +41,8 @@ jobs:
               - 'bff/**'
               - 'e2e-tests/**'
               - 'contracts/dependencies.yaml'
+              - 'scripts/ce_harness.py'
+              - 'scripts/tests/test_ce_harness.py'
             frontend:
               - 'admin-console/**'
               - 'contracts/**'
@@ -275,6 +277,10 @@ jobs:
     if: ${{ needs.changes.outputs.java == 'true' }}
     steps:
       - uses: actions/checkout@v4
+      - name: Check canonical Flyway version filenames
+        run: |
+          python3 -m unittest discover -s scripts/tests -p test_ce_harness.py
+          python3 scripts/ce_harness.py migrations --canonical
       - name: Setup JDK ${{ env.JAVA_VERSION }}
         uses: actions/setup-java@v4
         with:

@@ -151,6 +151,29 @@ class ArtifactTests(unittest.TestCase):
                 (d / name).write_text('-- fixture')
             self.assertEqual(1, len(harness.migration_duplicates(root)))
 
+    def test_canonical_migrations_check_versions_per_owner_and_ignores_legacy_sources(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            resources = root / 'platform/common-persistence/src/main/resources/db'
+            commerce = resources / 'ce-application/commerce'
+            payment = resources / 'ce-application/payment'
+            store = resources / 'ce-migration/store-service'
+            legacy = root / 'services/example/src/main/resources/db/migration'
+            for directory in (commerce, payment, store, legacy):
+                directory.mkdir(parents=True)
+                (directory / 'V1__init.sql').write_text('-- fixture')
+            (legacy / 'V1.0__legacy_duplicate.sql').write_text('-- fixture')
+            self.assertEqual([], harness.migration_duplicates(root, canonical=True))
+
+            (commerce / 'V1_0__duplicate.sql').write_text('-- fixture')
+            issues = harness.migration_duplicates(root, canonical=True)
+            self.assertEqual(1, len(issues))
+            self.assertIn('ce-application/commerce V1', issues[0])
+
+    def test_canonical_migration_gate_rejects_missing_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(2, len(harness.migration_duplicates(Path(tmp), canonical=True)))
+
     def check_xml(self, xml, suite='OrderTest'):
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / 'TEST-sample.xml').write_text(xml)
