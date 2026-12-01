@@ -16,7 +16,7 @@ and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
   Push only a normal fast-forward to that branch, preserving remote work.
   First push was refused for missing OAuth workflow scope. After the user
   granted it, normal fast-forward was accepted and refs/heads/dev-juli was
-  verified at e416edb on 2026-12-01. Back up subsequent validated local commits there only.
+  verified at 88b0e89 on 2026-12-01. Back up subsequent validated local commits there only.
   No main/master merge, deployment, live PSP/OMS/SAP or real customer data.
 - Use per-command Git identity \`git -c user.name=Codex -c user.email=codex@local.invalid\`.
   Root alone writes the ledger. P0-01 and P0-04 integrated. P0-02/03 in progress.
@@ -80,6 +80,28 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   pass. Logs .cache/engagement-merged-persistence-verify.log and child ce-p0-01/test-output/p0-01/engagement-*.log. Reviewed SQL has no runtime business seeds.
 
 ## Pending checks and next work
+
+- P0-09 read-only early review found missing owner-local relay assemblies:
+  Payment/Integration/Management need their own DB relay; Commerce API needs
+  writer-only wiring. Agent is adding explicit imports and actual startup tests,
+  preserving Commerce API absence of relay/scheduler and no legacy controller/jobs.
+  Interrupt must stop further claims, not lease more events during shutdown.
+  Real reliability controls now16 pass0skip (12 reliability+4 legacy utility).
+  Full common-event and four-runtime/migration checks are still in progress.
+- Existing domain event conformance gap discovered: OrderEventPublisher emits
+  order.created.v1 with minimal orderNo payload, whereas frozen
+  contracts/events/order.created.v1.json declares com.deepcommerce.order.created
+  and requires channel/bizkey plus richer data. Delivery success alone does not
+  establish frozen domain-event conformance. Do not invent business facts or
+  silently rename wire types in P0-09; preserve compatibility and verify/fix
+  domain publisher/consumer integration under P0-12/21/10 as applicable using
+  the existing frozen contracts. JSON reference searches may need --no-ignore.
+- Legacy ContractValidationTest also accepts500 for a missing required header
+  and conditionally skips envelope assertions when no code exists. These are
+  insufficient acceptance evidence even after fixing Elasticsearch startup.
+  Strengthen assertions and correct the actual MVC behavior in the corresponding
+  task; do not declare full HTTP contract acceptance from present test counts.
+
 
 - Active writers: outbox_execution in ce-p0-09 (P0-09); frontend_baseline in
   ce-p0-02 (P0-02 custom Spectral logic/negative controls only). Root coordinates
