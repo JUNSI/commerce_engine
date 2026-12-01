@@ -4,7 +4,11 @@ import com.deepcommerce.adapterframework.audit.domain.repository.MessageAuditRep
 import com.deepcommerce.adapterframework.domain.repository.FieldMappingRepository;
 import com.deepcommerce.adapterframework.reconciliation.domain.repository.DiscrepancyRepository;
 import com.deepcommerce.adapterframework.reconciliation.domain.repository.ReconciliationTaskRepository;
+import com.deepcommerce.apps.payment.ownership.PaymentMerchantAssignments;
+import com.deepcommerce.apps.payment.ownership.PaymentOwnershipOperations;
 import com.deepcommerce.payment.PaymentApplication;
+import com.deepcommerce.payment.domain.entity.Payment;
+import com.deepcommerce.payment.domain.entity.Refund;
 import com.deepcommerce.payment.domain.ownership.PaymentMerchantId;
 import com.deepcommerce.payment.domain.ownership.PaymentOwnership;
 import com.deepcommerce.payment.domain.ownership.PaymentOwnershipRepository;
@@ -12,6 +16,8 @@ import com.deepcommerce.payment.domain.ownership.RefundOwnership;
 import com.deepcommerce.payment.domain.ownership.RefundOwnershipRepository;
 import com.deepcommerce.payment.domain.repository.PaymentRepository;
 import com.deepcommerce.paywechatadapter.adapter.WechatPayAdapter;
+import com.deepcommerce.platform.error.DcErrorCode;
+import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.outbox.OutboxEventRepository;
 import com.deepcommerce.platform.ownership.TransactionScope;
 import com.deepcommerce.platform.ownership.TransactionScope.MaisonId;
@@ -35,6 +41,7 @@ import org.testcontainers.containers.RabbitMQContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -42,6 +49,7 @@ import java.net.http.HttpResponse;
 import java.sql.SQLIntegrityConstraintViolationException;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -82,6 +90,15 @@ class PaymentRuntimeStartupTest {
                 assertThat(context.containsBean("paymentApplication")).isFalse();
                 assertThat(context.containsBean("paymentController")).isFalse();
                 assertThat(context.containsBean("outboxRelayPoller")).isFalse();
+                var scope = new TransactionScope(new TenantId("tenant"), new MaisonId("maison"),
+                        new MarketId("market"), new SellingLegalEntityId("seller"));
+                assertThatThrownBy(() -> context.getBean(PaymentOwnershipOperations.class).saveNewPayment(
+                        scope.tenantId(), scope, new PaymentMerchantId("merchant"), payment("NO-ASSIGNMENTS")))
+                        .isInstanceOfSatisfying(DcException.class, error -> {
+                            assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.INTERNAL_ERROR);
+                            assertThat(error.isRetryable()).isTrue();
+                        });
+                assertThat(context.getBean(PaymentRepository.class).count()).isZero();
                 var jdbc = context.getBean(JdbcTemplate.class);
                 assertThat(jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class)).isEqualTo("payment");
                 assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class)).isEqualTo(4);
@@ -153,6 +170,65 @@ class PaymentRuntimeStartupTest {
     }
 
     @Test
+    void ownedPaymentWritesRequireApprovalAndRefundUsesTheOriginalMerchant() {
+        var scope = new TransactionScope(new TenantId("tenant-a"), new MaisonId("maison"),
+                new MarketId("market"), new SellingLegalEntityId("shared-seller"));
+        var otherTenant = new TransactionScope(new TenantId("tenant-b"), scope.maisonId(),
+                scope.marketId(), scope.sellingLegalEntityId());
+        var originalMerchant = new PaymentMerchantId("original-merchant");
+        var replacementMerchant = new PaymentMerchantId("replacement-merchant");
+        var approvedMerchant = new AtomicReference<>(originalMerchant);
+        try (var context = start((requested, merchant) -> (scope.equals(requested) || otherTenant.equals(requested))
+                && approvedMerchant.get().equals(merchant))) {
+            var operations = context.getBean(PaymentOwnershipOperations.class);
+            var payments = context.getBean(PaymentOwnershipRepository.class);
+            var refunds = context.getBean(RefundOwnershipRepository.class);
+            var transaction = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
+            transaction.executeWithoutResult(status -> {
+                status.setRollbackOnly();
+                var payment = operations.saveNewPayment(scope.tenantId(), scope, originalMerchant,
+                        payment("AUTHORIZED-PAYMENT"));
+                assertThat(payments.findOwnedPayment(payment.getId(), scope)).isPresent();
+                approvedMerchant.set(replacementMerchant);
+                var refund = operations.saveNewRefund(scope.tenantId(), scope, refund(payment.getId(), "AUTHORIZED-REFUND"));
+                assertThat(refunds.findOriginalMerchant(refund.getId(), scope)).contains(originalMerchant);
+                assertThat(refunds.findOriginalMerchant(refund.getId(), otherTenant)).isEmpty();
+                assertThatThrownBy(() -> operations.saveNewPayment(scope.tenantId(), scope, originalMerchant,
+                        payment("RETIRED-MERCHANT")))
+                        .isInstanceOfSatisfying(DcException.class,
+                                error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.FORBIDDEN));
+                assertThatThrownBy(() -> operations.saveNewPayment(otherTenant.tenantId(), scope,
+                        replacementMerchant, payment("WRONG-TENANT")))
+                        .isInstanceOfSatisfying(DcException.class,
+                                error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.FORBIDDEN));
+                assertThatThrownBy(() -> operations.saveNewRefund(otherTenant.tenantId(), otherTenant,
+                        refund(payment.getId(), "WRONG-TENANT-REFUND")))
+                        .isInstanceOfSatisfying(DcException.class,
+                                error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.PAYMENT_NOT_FOUND));
+            });
+        }
+    }
+
+    private Payment payment(String number) {
+        var payment = new Payment();
+        payment.setPaymentNo(number);
+        payment.setAmount(new BigDecimal("100.00"));
+        payment.setCurrency("CNY");
+        payment.setStatus("CREATED");
+        return payment;
+    }
+
+    private Refund refund(long originalPayment, String number) {
+        var refund = new Refund();
+        refund.setRefundNo(number);
+        refund.setPaymentId(originalPayment);
+        refund.setAmount(new BigDecimal("10.00"));
+        refund.setCurrency("CNY");
+        refund.setStatus("PENDING");
+        return refund;
+    }
+
+    @Test
     void refusesAnIncompatibleExistingDeadLetterExchangeDuringStartup() throws Exception {
         try (var connection = broker().newConnection(); var channel = connection.createChannel()) {
             channel.exchangeDeclare("domain.events.dlx", "direct", true);
@@ -208,7 +284,16 @@ class PaymentRuntimeStartupTest {
     }
 
     private ConfigurableApplicationContext start() {
-        return PaymentRuntimeApplication.application().run(
+        return start(null);
+    }
+
+    private ConfigurableApplicationContext start(PaymentMerchantAssignments assignments) {
+        var application = PaymentRuntimeApplication.application();
+        if (assignments != null) {
+            application.addInitializers(context -> context.getBeanFactory().registerSingleton(
+                    "testApprovedPaymentMerchantAssignments", assignments));
+        }
+        return application.run(
                 "--server.port=0", "--server.address=127.0.0.1",
                 "--spring.datasource.url=" + mysql.getJdbcUrl(),
                 "--spring.datasource.username=" + mysql.getUsername(),

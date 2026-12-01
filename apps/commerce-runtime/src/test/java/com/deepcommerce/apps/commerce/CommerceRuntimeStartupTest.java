@@ -4,6 +4,7 @@ import com.deepcommerce.apps.commerce.ownership.CommerceOwnershipOperations;
 import com.deepcommerce.apps.commerce.ownership.SellingScopeAssignments;
 import com.deepcommerce.cart.CartApplication;
 import com.deepcommerce.cart.domain.entity.Cart;
+import com.deepcommerce.cart.domain.entity.CartItem;
 import com.deepcommerce.cart.domain.ownership.CartOwnership;
 import com.deepcommerce.cart.domain.ownership.CartOwnershipRepository;
 import com.deepcommerce.order.OrderApplication;
@@ -122,6 +123,10 @@ class CommerceRuntimeStartupTest {
         var order = draftOrder("AUTHORIZED-ORDER");
         var cart = new Cart();
         cart.setCartNo("AUTHORIZED-CART");
+        var item = new CartItem();
+        item.setCart(cart);
+        item.setLineId("AUTHORIZED-ITEM");
+        cart.getItems().add(item);
         operations.saveNewOrder(SELLING_SCOPE.tenantId(), SELLING_SCOPE, order);
         operations.saveNewCart(SELLING_SCOPE.tenantId(), SELLING_SCOPE, cart);
         assertThat(orderOwnership.findOwnedOrder(order.getId(), SELLING_SCOPE)).isPresent();
@@ -137,6 +142,7 @@ class CommerceRuntimeStartupTest {
                 .isInstanceOfSatisfying(DcException.class, error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.FORBIDDEN));
         assertThatThrownBy(() -> operations.saveNewOrder(SELLING_SCOPE.tenantId(), SELLING_SCOPE, order))
                 .isInstanceOf(IllegalArgumentException.class);
+        verifyCartCreationRetainsOriginalItemOwnership(context, operations, cart, item);
 
         var transaction = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
         var rolledBackId = transaction.execute(status -> {
@@ -147,6 +153,54 @@ class CommerceRuntimeStartupTest {
         });
         assertThat(context.getBean(OrderRepository.class).findByOrderNo("ROLL-BACK")).isEmpty();
         assertThat(orderOwnership.findOwnedOrder(rolledBackId, SELLING_SCOPE)).isEmpty();
+    }
+
+    private void verifyCartCreationRetainsOriginalItemOwnership(ConfigurableApplicationContext context,
+            CommerceOwnershipOperations operations, Cart original, CartItem originalItem) {
+        var versioned = new Cart();
+        versioned.setCartNo("VERSIONED-NEW-CART");
+        versioned.setVersion(0L);
+        assertThatThrownBy(() -> operations.saveNewCart(OTHER_TENANT_SCOPE.tenantId(), OTHER_TENANT_SCOPE, versioned))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        var attachedExisting = new Cart();
+        attachedExisting.setCartNo("EXISTING-ITEM-CART");
+        var existing = new CartItem();
+        existing.setId(originalItem.getId());
+        existing.setCart(attachedExisting);
+        existing.setLineId("EXISTING-ITEM");
+        attachedExisting.getItems().add(existing);
+        assertThatThrownBy(() -> operations.saveNewCart(OTHER_TENANT_SCOPE.tenantId(), OTHER_TENANT_SCOPE, attachedExisting))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        var wrongParent = new Cart();
+        wrongParent.setCartNo("WRONG-OWNER-CART");
+        var otherCartItem = new CartItem();
+        otherCartItem.setCart(original);
+        otherCartItem.setLineId("WRONG-OWNER-ITEM");
+        wrongParent.getItems().add(otherCartItem);
+        assertThatThrownBy(() -> operations.saveNewCart(OTHER_TENANT_SCOPE.tenantId(), OTHER_TENANT_SCOPE, wrongParent))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        var jdbc = context.getBean(JdbcTemplate.class);
+        jdbc.update("INSERT INTO carts(id,cart_no) VALUES (9931,'UNRESOLVED-ITEM-CART')");
+        jdbc.update("INSERT INTO cart_items(id,cart_id,line_id) VALUES (9932,9931,'UNRESOLVED-ITEM')");
+        var attachedLegacy = new Cart();
+        attachedLegacy.setCartNo("LEGACY-ITEM-CART");
+        var legacyItem = new CartItem();
+        legacyItem.setId(9932L);
+        legacyItem.setCart(attachedLegacy);
+        legacyItem.setLineId("LEGACY-ITEM");
+        attachedLegacy.getItems().add(legacyItem);
+        assertThatThrownBy(() -> operations.saveNewCart(OTHER_TENANT_SCOPE.tenantId(), OTHER_TENANT_SCOPE, attachedLegacy))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        assertThat(jdbc.queryForObject("SELECT cart_id FROM cart_items WHERE id=?", Long.class, originalItem.getId()))
+                .isEqualTo(original.getId());
+        assertThat(jdbc.queryForObject("SELECT cart_id FROM cart_items WHERE id=9932", Long.class)).isEqualTo(9931L);
+        assertThat(context.getBean(CartOwnershipRepository.class).findOwnedCart(9931L, OTHER_TENANT_SCOPE)).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM carts WHERE cart_no IN "
+                + "('VERSIONED-NEW-CART','EXISTING-ITEM-CART','WRONG-OWNER-CART','LEGACY-ITEM-CART')", Integer.class)).isZero();
     }
 
     private Order draftOrder(String orderNo) {

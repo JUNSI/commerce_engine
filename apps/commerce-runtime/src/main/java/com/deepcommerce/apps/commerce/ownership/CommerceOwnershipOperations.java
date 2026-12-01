@@ -40,7 +40,7 @@ public class CommerceOwnershipOperations {
     @Transactional
     public Order saveNewOrder(TenantId authenticatedTenant, TransactionScope scope, Order order) {
         requireAssignment(authenticatedTenant, scope);
-        if (order.getId() != null) {
+        if (order.getId() != null || order.getVersion() != null) {
             throw new IllegalArgumentException("An ownership snapshot can only be written with a new order");
         }
         Order saved = orders.save(order);
@@ -51,8 +51,12 @@ public class CommerceOwnershipOperations {
     @Transactional
     public Cart saveNewCart(TenantId authenticatedTenant, TransactionScope scope, Cart cart) {
         requireAssignment(authenticatedTenant, scope);
-        if (cart.getId() != null) {
+        if (cart.getId() != null || cart.getVersion() != null) {
             throw new IllegalArgumentException("An ownership snapshot can only be written with a new cart");
+        }
+        if (cart.getItems() == null || cart.getItems().stream().anyMatch(item -> item == null
+                || item.getId() != null || item.getVersion() != null || item.getCart() != cart)) {
+            throw new IllegalArgumentException("Every new cart item must be new and belong to the submitted cart");
         }
         Cart saved = carts.save(cart);
         cartOwnership.save(new CartOwnership(saved.getId(), scope));
