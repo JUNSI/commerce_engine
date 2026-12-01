@@ -21,7 +21,8 @@ and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
   46660077041. Preserve its ancestry in subsequent integration backups.
   No main/master merge, deployment, live PSP/OMS/SAP or real customer data.
 - Use per-command Git identity \`git -c user.name=Codex -c user.email=codex@local.invalid\`.
-  Root alone writes the ledger. P0-01 and P0-04 integrated. P0-02/03 in progress.
+  Root alone writes the ledger. P0-01/02/03/04/09 integrated. W1 milestone
+  regression remains open. P0-05/08/10 dependency-ready.
 
 ## Verified local environment
 
@@ -83,6 +84,14 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
 
 ## Pending checks and next work
 
+- Next eligible P0-05 trusted identity then P0-08 typed external results/OMS
+  fault classification, in disjoint worktrees if both available. P0-10 Inbox
+  is also released. It must atomically apply tenant/consumer/event uniqueness,
+  avoid stale projection overwrite and decouple order search from acceptance.
+  Do not require P0-05/12/15/21 completion to close W1 task-level gates.
+  Keep broad W1 regression open and continue on actual DAG dependencies.
+
+
 - P0-09 candidate49f18ac implements immutable creation context, transaction-bound
   append, DB-time leases with token fencing, ACK-and-no-return completion and
   owner-local relay assembly. Commerce API has writer only. Four additive
@@ -110,8 +119,12 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   .cache/outbox-final-owner-clean-verify.log. Supplementary actual legacy ORM/
   smoke tests are running in .cache/outbox-final-legacy-schema-tests.log.
   A narrowly selected fresh Commerce runtime verify will supply its missing report.
-  P0-09 stays in_progress until those results. Trusted facts provider and actual
-  business command integration remain subsequent tasks.
+  Supplemental test phase passed34, covering actual legacy ORM and H2 smoke,
+  without claiming domain verify coverage. After type-based API/worker assertion
+  c90e27a, separate fresh Commerce clean verify passed9 startup/role/ownership
+  plus3 infrastructure with original coverage. Four runtime and architecture
+  reports checked21 total with zero failures/skips. P0-09 integrated; trusted
+  facts provider and business command wiring remain subsequent tasks.
 - P0-02 independently reviewed Spectral controls merged a4cace4. Postmerge38
   real CLI controls passed in .cache/spectral-merged-controls.log. Scope of
   malformed selectors and schema checks corrected; full lint remains exit1
@@ -141,7 +154,13 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   Frontend TypeScript and DAST controls combined as7cf66d8, reviewed and merged
   5ce0127. Postmerge DAST11 and harness31 passed; locked Chromium159 ran19
   frontend smoke/component tests, all passed, log .cache/w1-final-browser-smoke.log.
-  P0-02 awaits final application report mapping. No W1 or full CI pass.
+  Final expected-suite validation passed local four runtime, roles, ownership,
+  Failsafe infrastructure and isolated fresh Chromium XML. TypeScript error
+  control, synthetic secret14, event schema12 and equivalent version checks
+  passed. Record P0-02 gate mechanism integrated. P0-03 assembly ACs independently
+  reviewed at718e9ce and completed by c90e27a's Commerce verify. Neither closure
+  clears broader coverage, legacy functional, SCA, Spectral or DAST failures.
+  The W1 wave milestone still requires applicable transaction-path regression.
 - Existing domain event conformance gap discovered: OrderEventPublisher emits
   order.created.v1 with minimal orderNo payload, whereas frozen
   contracts/events/order.created.v1.json declares com.deepcommerce.order.created

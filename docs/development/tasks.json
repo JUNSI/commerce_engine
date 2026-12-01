@@ -158,11 +158,149 @@
           "criterion": "真实 MySQL/RabbitMQ 集成和前端检查有报告；H2不替代迁移/并发验证；保留覆盖率门禁"
         }
       ],
-      "status": "in_progress",
+      "status": "integrated",
       "owner": "/root",
       "worktree": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/commerce_engine-harness",
       "blocker": null,
-      "evidence": null
+      "evidence": {
+        "implementation_commit": "7cf66d8d71e6535a5d6a1e8ead964b4c9bcfc80d",
+        "verified_commit": "c90e27a568e26f0a2949d9c3f2529d8e7c3dc520",
+        "checks": [
+          {
+            "id": "event-negatives",
+            "kind": "test",
+            "command": "node --test scripts/tests/test-event-schemas.cjs",
+            "cwd": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/commerce_engine-harness",
+            "result": "pass",
+            "exit_code": 0,
+            "executed": 12,
+            "summary": "Pinned CLI compiled repository schemas and rejected invalid event fixtures.",
+            "report": ".cache/w1-final-event-controls.log"
+          },
+          {
+            "id": "migration-negative",
+            "kind": "test",
+            "command": "python3 scripts/ce_harness.py migrations --canonical",
+            "cwd": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/commerce_engine-harness",
+            "result": "pass",
+            "exit_code": 0,
+            "executed": 2,
+            "summary": "CLI in temporary copied catalog passed the clean baseline then rejected equivalent V24/V24_0 filename versions with actual exit1. Control assertion passed.",
+            "report": ".cache/w1-canonical-cli-negative.log"
+          },
+          {
+            "id": "type-negative",
+            "kind": "test",
+            "command": "node --test admin-console/scripts/frontend-type-gate.test.mjs",
+            "cwd": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/commerce_engine-harness",
+            "result": "pass",
+            "exit_code": 0,
+            "executed": 1,
+            "summary": "Actual build:prod in disposable copy rejected selected fixture with TS2322; normal production build passed separately.",
+            "report": ".cache/frontend-type-gate-merged-control.log"
+          },
+          {
+            "id": "secret-negatives",
+            "kind": "test",
+            "command": "python3 -m unittest discover -s scripts/security_checks -p 'test_*.py' -v && python3 scripts/scan_secrets.py",
+            "cwd": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/commerce_engine-harness",
+            "result": "pass",
+            "exit_code": 0,
+            "executed": 14,
+            "summary": "14 real scanner controls including synthetic test secret pass; repository scan has zero findings.",
+            "report": ".cache/w1-final-secret-controls.log"
+          },
+          {
+            "id": "owner-runtime-reports",
+            "kind": "test",
+            "command": "for app in commerce payment integration management; do python3 scripts/ce_harness.py junit \"apps/$app-runtime/target/surefire-reports\" --suite RuntimeStartupTest || exit; done; python3 scripts/ce_harness.py junit apps/commerce-runtime/target/surefire-reports --suite CommerceRuntimeRoleTest && python3 scripts/ce_harness.py junit apps/commerce-runtime/target/surefire-reports --suite ApplicationOwnershipArchitectureTest && python3 scripts/ce_harness.py junit platform/common-test/target/failsafe-reports --suite LocalInfrastructureIT && python3 scripts/ce_harness.py junit platform/common-test/target/failsafe-reports --suite LocalHttpInfrastructureIT && python3 scripts/ce_harness.py junit .cache/w1-final-browser-report --suite ui-smoke.spec.ts && python3 scripts/ce_harness.py junit .cache/w1-final-browser-report --suite masked-field.component.spec.ts",
+            "cwd": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/commerce_engine-harness",
+            "result": "pass",
+            "exit_code": 0,
+            "executed": 24,
+            "summary": "Actual four application startup and Commerce role/architecture reports 21, plus real HTTP/MySQL/Rabbit infrastructure3. Commerce clean verify exit0. Other three apps independently succeeded with original coverage gates in broader Maven exit1, which retained five legacy coverage failures and skipped Commerce. Java production for the other apps unchanged through c90e27a.",
+            "report": ".cache/w1-final-expected-suite-reports.log"
+          },
+          {
+            "id": "commerce-verify",
+            "kind": "test",
+            "command": "source scripts/local-env.sh && ./mvnw -o -s .cache/maven-central-settings.xml -B -ntp -Dapi.version=1.44 -Dmaven.repo.local=.cache/m2 -pl apps/commerce-runtime -am -Dtest=CommerceRuntimeStartupTest,CommerceRuntimeRoleTest,ApplicationOwnershipArchitectureTest -Dsurefire.failIfNoSpecifiedTests=false clean verify",
+            "cwd": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/commerce_engine-harness",
+            "result": "pass",
+            "exit_code": 0,
+            "executed": 12,
+            "summary": "Fresh Commerce startup5, role2, architecture2, infrastructure3, all executed with zero failures/errors/skips. Original coverage check passed.",
+            "report": ".cache/outbox-final-commerce-verify.log"
+          },
+          {
+            "id": "browser-report",
+            "kind": "test",
+            "command": "for app in commerce payment integration management; do python3 scripts/ce_harness.py junit \"apps/$app-runtime/target/surefire-reports\" --suite RuntimeStartupTest || exit; done; python3 scripts/ce_harness.py junit apps/commerce-runtime/target/surefire-reports --suite CommerceRuntimeRoleTest && python3 scripts/ce_harness.py junit apps/commerce-runtime/target/surefire-reports --suite ApplicationOwnershipArchitectureTest && python3 scripts/ce_harness.py junit platform/common-test/target/failsafe-reports --suite LocalInfrastructureIT && python3 scripts/ce_harness.py junit platform/common-test/target/failsafe-reports --suite LocalHttpInfrastructureIT && python3 scripts/ce_harness.py junit .cache/w1-final-browser-report --suite ui-smoke.spec.ts && python3 scripts/ce_harness.py junit .cache/w1-final-browser-report --suite masked-field.component.spec.ts",
+            "cwd": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/commerce_engine-harness",
+            "result": "pass",
+            "exit_code": 0,
+            "executed": 19,
+            "summary": "Locked Chromium frontend smoke3/component5/setup11 passed with no skips; latest isolated XML verifies 3 and 5 expected cases.",
+            "report": ".cache/w1-final-browser-smoke.log"
+          },
+          {
+            "id": "passive-dast-controls",
+            "kind": "test",
+            "command": "python3 -m unittest discover -s scripts/dast_checks -q",
+            "cwd": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/commerce_engine-harness",
+            "result": "pass",
+            "exit_code": 0,
+            "executed": 11,
+            "summary": "11 fail-closed controls; hosted CI 46660077041 also detects intentional missing-header fixture with exit2, then real frontend scan exit2 with six findings and uploads report. This is control evidence; the real product scan failed.",
+            "report": ".cache/dast-hosted-46660077041"
+          }
+        ],
+        "acceptance_results": {
+          "P0-02-AC1": {
+            "summary": "Actual invalid event, duplicate equivalent version, TypeScript assignment error and credential fixture fail through the CI entrypoints.",
+            "checks": [
+              "event-negatives",
+              "migration-negative",
+              "type-negative",
+              "secret-negatives"
+            ]
+          },
+          "P0-02-AC2": {
+            "summary": "Expected named application, role, architecture and infrastructure suites execute and checked XML rejects zero/missing/failing reports. Hosted full Java CI still fails before later application report assertions.",
+            "checks": [
+              "owner-runtime-reports",
+              "commerce-verify"
+            ]
+          },
+          "P0-02-AC3": {
+            "summary": "Real MySQL/Rabbit and browser reports are observed, JaCoCo preserved, DAST executes for real in isolated hosted CI. H2 startup scope is supplemental. Product/legacy failures remain visible.",
+            "checks": [
+              "commerce-verify",
+              "owner-runtime-reports",
+              "browser-report",
+              "passive-dast-controls"
+            ]
+          }
+        },
+        "review": {
+          "kind": "independent",
+          "reviewer": "/root/frontend_baseline",
+          "result": "pass",
+          "revision": "c90e27a568e26f0a2949d9c3f2529d8e7c3dc520",
+          "summary": "Independent gate reviews: frontend_baseline approved mutable workflow/Cart/Spectral/DAST deltas including d00af53; root reviewed TypeScript candidate; w1_closure_audit reviewed combined7cf66d8 per original ACs and inspected hosted real scanner artifacts. Final scope verified by named reports. Product SCA, lint, DAST and broader Maven gates remain failed."
+        },
+        "integration_commit": "c90e27a568e26f0a2949d9c3f2529d8e7c3dc520",
+        "integration_checks": [
+          {
+            "revision": "c90e27a568e26f0a2949d9c3f2529d8e7c3dc520",
+            "cwd": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/commerce_engine-harness",
+            "result": "pass",
+            "exit_code": 0,
+            "command": "for app in commerce payment integration management; do python3 scripts/ce_harness.py junit \"apps/$app-runtime/target/surefire-reports\" --suite RuntimeStartupTest || exit; done; python3 scripts/ce_harness.py junit apps/commerce-runtime/target/surefire-reports --suite CommerceRuntimeRoleTest && python3 scripts/ce_harness.py junit apps/commerce-runtime/target/surefire-reports --suite ApplicationOwnershipArchitectureTest && python3 scripts/ce_harness.py junit platform/common-test/target/failsafe-reports --suite LocalInfrastructureIT && python3 scripts/ce_harness.py junit platform/common-test/target/failsafe-reports --suite LocalHttpInfrastructureIT && python3 scripts/ce_harness.py junit .cache/w1-final-browser-report --suite ui-smoke.spec.ts && python3 scripts/ce_harness.py junit .cache/w1-final-browser-report --suite masked-field.component.spec.ts",
+            "summary": "Actual expected-suite reports validated after the scoped Commerce clean verify. Four runtime startup suites 17, role/architecture 4, real infrastructure 3, and fresh browser smoke/component 8 (plus 11 setup cases). Prior legacy/coverage/product failures remain in CHECKPOINT."
+          }
+        ]
+      }
     },
     {
       "id": "P0-03",
@@ -201,11 +339,79 @@
           "criterion": "架构测试阻止跨应用Repository依赖；明确每个模块和表的归属"
         }
       ],
-      "status": "in_progress",
+      "status": "integrated",
       "owner": "/root",
       "worktree": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/ce-p0-03",
       "blocker": null,
-      "evidence": null
+      "evidence": {
+        "implementation_commit": "57aa6b1e62df6957f781f64a28d9e9a83746de1c",
+        "verified_commit": "c90e27a568e26f0a2949d9c3f2529d8e7c3dc520",
+        "checks": [
+          {
+            "id": "owner-runtime-reports",
+            "kind": "test",
+            "command": "for app in commerce payment integration management; do python3 scripts/ce_harness.py junit \"apps/$app-runtime/target/surefire-reports\" --suite RuntimeStartupTest || exit; done; python3 scripts/ce_harness.py junit apps/commerce-runtime/target/surefire-reports --suite CommerceRuntimeRoleTest && python3 scripts/ce_harness.py junit apps/commerce-runtime/target/surefire-reports --suite ApplicationOwnershipArchitectureTest && python3 scripts/ce_harness.py junit platform/common-test/target/failsafe-reports --suite LocalInfrastructureIT && python3 scripts/ce_harness.py junit platform/common-test/target/failsafe-reports --suite LocalHttpInfrastructureIT && python3 scripts/ce_harness.py junit .cache/w1-final-browser-report --suite ui-smoke.spec.ts && python3 scripts/ce_harness.py junit .cache/w1-final-browser-report --suite masked-field.component.spec.ts",
+            "cwd": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/commerce_engine-harness",
+            "result": "pass",
+            "exit_code": 0,
+            "executed": 24,
+            "summary": "Actual four application startup and Commerce role/architecture reports 21, plus real HTTP/MySQL/Rabbit infrastructure3. Commerce clean verify exit0. Other three apps independently succeeded with original coverage gates in broader Maven exit1, which retained five legacy coverage failures and skipped Commerce. Java production for the other apps unchanged through c90e27a.",
+            "report": ".cache/w1-final-expected-suite-reports.log"
+          },
+          {
+            "id": "commerce-verify",
+            "kind": "test",
+            "command": "source scripts/local-env.sh && ./mvnw -o -s .cache/maven-central-settings.xml -B -ntp -Dapi.version=1.44 -Dmaven.repo.local=.cache/m2 -pl apps/commerce-runtime -am -Dtest=CommerceRuntimeStartupTest,CommerceRuntimeRoleTest,ApplicationOwnershipArchitectureTest -Dsurefire.failIfNoSpecifiedTests=false clean verify",
+            "cwd": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/commerce_engine-harness",
+            "result": "pass",
+            "exit_code": 0,
+            "executed": 12,
+            "summary": "Fresh Commerce startup5, role2, architecture2, infrastructure3, all executed with zero failures/errors/skips. Original coverage check passed.",
+            "report": ".cache/outbox-final-commerce-verify.log"
+          }
+        ],
+        "acceptance_results": {
+          "P0-03-AC1": {
+            "summary": "Four application bootstraps and five roles start against real owned resources. Commerce API has no scheduler or relay; Worker has no web server or ownership write entrypoint.",
+            "checks": [
+              "owner-runtime-reports",
+              "commerce-verify"
+            ]
+          },
+          "P0-03-AC2": {
+            "summary": "Actual runtime checks and transitive architecture evidence enforce Payment versus Management and Commerce versus Admin BFF boundary.",
+            "checks": [
+              "owner-runtime-reports",
+              "commerce-verify"
+            ]
+          },
+          "P0-03-AC3": {
+            "summary": "Single ownership map and per-owner migration manifests define modules/tables. Transitive dependency and runtime repository/entity exclusions reject foreign-owner persistence.",
+            "checks": [
+              "owner-runtime-reports",
+              "commerce-verify"
+            ]
+          }
+        },
+        "review": {
+          "kind": "independent",
+          "reviewer": "/root/frontend_baseline",
+          "result": "pass",
+          "revision": "c90e27a568e26f0a2949d9c3f2529d8e7c3dc520",
+          "summary": "Independent exact718e9ce assembly review found no AC gaps. Reviewed Commerce runtime activation, transitive ownership graph and each owner-local datasource. Test-only c90e27a fixes obsolete by-name probe by asserting API no relay and Worker one relay by type. Code assembly unchanged."
+        },
+        "integration_commit": "c90e27a568e26f0a2949d9c3f2529d8e7c3dc520",
+        "integration_checks": [
+          {
+            "revision": "c90e27a568e26f0a2949d9c3f2529d8e7c3dc520",
+            "cwd": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/commerce_engine-harness",
+            "result": "pass",
+            "exit_code": 0,
+            "command": "for app in commerce payment integration management; do python3 scripts/ce_harness.py junit \"apps/$app-runtime/target/surefire-reports\" --suite RuntimeStartupTest || exit; done; python3 scripts/ce_harness.py junit apps/commerce-runtime/target/surefire-reports --suite CommerceRuntimeRoleTest && python3 scripts/ce_harness.py junit apps/commerce-runtime/target/surefire-reports --suite ApplicationOwnershipArchitectureTest && python3 scripts/ce_harness.py junit platform/common-test/target/failsafe-reports --suite LocalInfrastructureIT && python3 scripts/ce_harness.py junit platform/common-test/target/failsafe-reports --suite LocalHttpInfrastructureIT && python3 scripts/ce_harness.py junit .cache/w1-final-browser-report --suite ui-smoke.spec.ts && python3 scripts/ce_harness.py junit .cache/w1-final-browser-report --suite masked-field.component.spec.ts",
+            "summary": "Actual expected-suite reports validated after the scoped Commerce clean verify. Four runtime startup suites 17, role/architecture 4, real infrastructure 3, and fresh browser smoke/component 8 (plus 11 setup cases). Prior legacy/coverage/product failures remain in CHECKPOINT."
+          }
+        ]
+      }
     },
     {
       "id": "P0-04",
@@ -540,11 +746,102 @@
           "criterion": "事件上下文来自持久化记录，不依赖轮询线程MDC；只承诺至少一次传递"
         }
       ],
-      "status": "in_progress",
+      "status": "integrated",
       "owner": "/root/outbox_execution",
       "worktree": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/ce-p0-09",
       "blocker": null,
-      "evidence": null
+      "evidence": {
+        "implementation_commit": "49f18acabfdbd80d4180e5307b7ae12e12752d87",
+        "verified_commit": "c90e27a568e26f0a2949d9c3f2529d8e7c3dc520",
+        "checks": [
+          {
+            "id": "outbox-reliability",
+            "kind": "test",
+            "command": "source ../commerce_engine-harness/scripts/local-env.sh && ./mvnw -B -ntp -s ../commerce_engine-harness/.cache/maven-central-settings.xml -Dapi.version=1.44 -Dmaven.repo.local=../commerce_engine-harness/.cache/m2 -pl platform/common-event -am -Dtest=OutboxReliabilityTest,CloudEventUtilsTest -Dsurefire.failIfNoSpecifiedTests=false test",
+            "cwd": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/ce-p0-09",
+            "result": "pass",
+            "exit_code": 0,
+            "executed": 16,
+            "summary": "Candidate targeted real MySQL/Rabbit tests: 12 fault/semantic checks plus legacy utility4, all passed. Merged broader verification executed 13 reliability plus18 event/compatibility tests successfully with original module coverage. Broader command exit1 due separate legacy coverage; report retained.",
+            "report": "test-output/p0-09/reliability-fixed.log"
+          },
+          {
+            "id": "legacy-orm",
+            "kind": "test",
+            "command": "source scripts/local-env.sh && ./mvnw -o -s .cache/maven-central-settings.xml -B -ntp -fae -Dapi.version=1.44 -Dmaven.repo.local=.cache/m2 -pl apps/commerce-runtime,apps/payment-runtime,apps/integration-runtime,apps/management-runtime -am -Dtest=*ApplicationSchemaTest,*CanonicalSchemaValidationTest,UcampaignApplicationTests,UstoreApplicationTests,UconfigurationApplicationTests -Dsurefire.failIfNoSpecifiedTests=false test",
+            "cwd": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/commerce_engine-harness",
+            "result": "pass",
+            "exit_code": 0,
+            "executed": 34,
+            "summary": "34 real canonical schema, mapping and H2 context checks executed, zero failures/errors/skips. H2 is legacy smoke only. Merged real migration suite also executed 97 tests with original coverage.",
+            "report": ".cache/outbox-final-legacy-schema-tests.log"
+          },
+          {
+            "id": "owner-runtime-reports",
+            "kind": "test",
+            "command": "for app in commerce payment integration management; do python3 scripts/ce_harness.py junit \"apps/$app-runtime/target/surefire-reports\" --suite RuntimeStartupTest || exit; done; python3 scripts/ce_harness.py junit apps/commerce-runtime/target/surefire-reports --suite CommerceRuntimeRoleTest && python3 scripts/ce_harness.py junit apps/commerce-runtime/target/surefire-reports --suite ApplicationOwnershipArchitectureTest && python3 scripts/ce_harness.py junit platform/common-test/target/failsafe-reports --suite LocalInfrastructureIT && python3 scripts/ce_harness.py junit platform/common-test/target/failsafe-reports --suite LocalHttpInfrastructureIT && python3 scripts/ce_harness.py junit .cache/w1-final-browser-report --suite ui-smoke.spec.ts && python3 scripts/ce_harness.py junit .cache/w1-final-browser-report --suite masked-field.component.spec.ts",
+            "cwd": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/commerce_engine-harness",
+            "result": "pass",
+            "exit_code": 0,
+            "executed": 24,
+            "summary": "Actual four application startup and Commerce role/architecture reports 21, plus real HTTP/MySQL/Rabbit infrastructure3. Commerce clean verify exit0. Other three apps independently succeeded with original coverage gates in broader Maven exit1, which retained five legacy coverage failures and skipped Commerce. Java production for the other apps unchanged through c90e27a.",
+            "report": ".cache/w1-final-expected-suite-reports.log"
+          },
+          {
+            "id": "commerce-verify",
+            "kind": "test",
+            "command": "source scripts/local-env.sh && ./mvnw -o -s .cache/maven-central-settings.xml -B -ntp -Dapi.version=1.44 -Dmaven.repo.local=.cache/m2 -pl apps/commerce-runtime -am -Dtest=CommerceRuntimeStartupTest,CommerceRuntimeRoleTest,ApplicationOwnershipArchitectureTest -Dsurefire.failIfNoSpecifiedTests=false clean verify",
+            "cwd": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/commerce_engine-harness",
+            "result": "pass",
+            "exit_code": 0,
+            "executed": 12,
+            "summary": "Fresh Commerce startup5, role2, architecture2, infrastructure3, all executed with zero failures/errors/skips. Original coverage check passed.",
+            "report": ".cache/outbox-final-commerce-verify.log"
+          }
+        ],
+        "acceptance_results": {
+          "P0-09-AC1": {
+            "summary": "Real broker NACK, ACK with mandatory return and broker stop/start retain durable unprocessed events. Confirmed-publish crash point recovery redelivers safely. Business and append commit or roll back together.",
+            "checks": [
+              "outbox-reliability",
+              "owner-runtime-reports"
+            ]
+          },
+          "P0-09-AC2": {
+            "summary": "Concurrent relays publish a live lease once; database expiry permits reclaim, stale token cannot finish another lease, and retry keeps original event ID and payload.",
+            "checks": [
+              "outbox-reliability",
+              "owner-runtime-reports"
+            ]
+          },
+          "P0-09-AC3": {
+            "summary": "Creation facts persist identity, tenant, aggregate/version, trace and release. Poll-thread metadata does not override them. Real schema positive event verified; unsupported historical context stays isolated. Guarantee is at-least-once.",
+            "checks": [
+              "outbox-reliability",
+              "legacy-orm",
+              "commerce-verify"
+            ]
+          }
+        },
+        "review": {
+          "kind": "independent",
+          "reviewer": "/root",
+          "result": "pass",
+          "revision": "c90e27a568e26f0a2949d9c3f2529d8e7c3dc520",
+          "summary": "Root independently reviewed exact49f18ac. frontend_baseline independently reviewed schema correction214d6e6 and legacy additive compatibility54bd51d. Current role assertions enforce API/Worker by type; postmerge actual reports passed. Legacy histories without provenance remain quarantined and domain publisher contract gaps retain owning tasks."
+        },
+        "integration_commit": "c90e27a568e26f0a2949d9c3f2529d8e7c3dc520",
+        "integration_checks": [
+          {
+            "revision": "c90e27a568e26f0a2949d9c3f2529d8e7c3dc520",
+            "cwd": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/commerce_engine-harness",
+            "result": "pass",
+            "exit_code": 0,
+            "command": "for app in commerce payment integration management; do python3 scripts/ce_harness.py junit \"apps/$app-runtime/target/surefire-reports\" --suite RuntimeStartupTest || exit; done; python3 scripts/ce_harness.py junit apps/commerce-runtime/target/surefire-reports --suite CommerceRuntimeRoleTest && python3 scripts/ce_harness.py junit apps/commerce-runtime/target/surefire-reports --suite ApplicationOwnershipArchitectureTest && python3 scripts/ce_harness.py junit platform/common-test/target/failsafe-reports --suite LocalInfrastructureIT && python3 scripts/ce_harness.py junit platform/common-test/target/failsafe-reports --suite LocalHttpInfrastructureIT && python3 scripts/ce_harness.py junit .cache/w1-final-browser-report --suite ui-smoke.spec.ts && python3 scripts/ce_harness.py junit .cache/w1-final-browser-report --suite masked-field.component.spec.ts",
+            "summary": "Actual expected-suite reports validated after the scoped Commerce clean verify. Four runtime startup suites 17, role/architecture 4, real infrastructure 3, and fresh browser smoke/component 8 (plus 11 setup cases). Prior legacy/coverage/product failures remain in CHECKPOINT."
+          }
+        ]
+      }
     },
     {
       "id": "P0-10",
