@@ -540,9 +540,9 @@
           "criterion": "事件上下文来自持久化记录，不依赖轮询线程MDC；只承诺至少一次传递"
         }
       ],
-      "status": "pending",
-      "owner": null,
-      "worktree": null,
+      "status": "in_progress",
+      "owner": "/root/outbox_execution",
+      "worktree": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/ce-p0-09",
       "blocker": null,
       "evidence": null
     },

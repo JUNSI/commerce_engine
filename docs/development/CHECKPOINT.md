@@ -81,12 +81,21 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
 
 ## Pending checks and next work
 
-- P0-02 candidate cba2773 adds existing Cart route path parameter declarations
+- P0-04 closure evidence ledger committed3784cdd. P0-09 started from3784cdd in
+  ce-p0-09, sole writer outbox_execution; root handles P0-02 independently.
+  Outbox migration numbering reserved CommerceV24/PaymentV5/IntegrationV4/
+  ManagementV4 as needed. Root alone updates ledger. No Maven/Docker parallelism
+  without coordination. Next P0-02 action after current8-parameter review:
+  investigate custom Spectral false positives with real negative controls and
+  applicable original warnings; retain fail-on-warn and existing error visibility.
+
+
+- P0-02 candidate23049a3 adds existing Cart route path parameter declarations
   matching actual controller String storeKey/Long cartId/id, and regenerates the
   contract digest. Catalog8 tests and drift checks passed. Actual Spectral
-  re-run exit1: zero severity0 errors,2359 warnings. Original8 path-params errors
-  resolved; five new operation-id warnings on path-level parameter arrays expose
-  the existing overly broad custom rule selector. Preserve fail-on-warn gate;
+  re-run exit1: zero severity0 errors,2354 original warnings. Original8 path-params
+  errors resolved. Parameter definitions are operation-scoped, matching current
+  controller signatures and preserving original warning counts. Preserve fail-on-warn gate;
   next action is review precise selector corrections and negative fixtures,
   not suppress rule severity. Report in ce-p0-02/test-output/p0-02/spectral-cart-paths.json.
   Candidate review pending, not yet integrated.
@@ -136,7 +145,7 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   Normal merge dc362e2, postmerge clean verify20 passed0skip with unchanged
   coverage in .cache/w1-legacy-closure-merged-verify.log. All3 ACs mapped in the
   ledger; P0-04 integrated. Trusted IAM/publication/business commands remain
-  their future tasks. P0-09 is now dependency-eligible; W1 remains open on02/03.
+  their future tasks. P0-09 is now in_progress in ce-p0-09 under outbox_execution; W1 remains open on02/03.
   P0-05 IAM and P0-14..17
   publication are future tasks, not prerequisite implementations for this test.
 
