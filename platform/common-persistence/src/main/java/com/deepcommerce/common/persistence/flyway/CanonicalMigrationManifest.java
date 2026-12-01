@@ -6,6 +6,7 @@ import java.util.Set;
 /** Explicit support boundary, not permission to infer ownership from an application name. */
 public final class CanonicalMigrationManifest {
     public static final String OWNER = "store-service";
+    static final String OUTBOX_MIGRATION_SCRIPT = "V2__reliable_outbox.sql";
     public static final String HISTORY_TABLE = "ce_schema_history";
     public static final String OWNERSHIP_TABLE = "ce_schema_owner";
     public static final int STORE_V1_CHECKSUM = -900773356;
