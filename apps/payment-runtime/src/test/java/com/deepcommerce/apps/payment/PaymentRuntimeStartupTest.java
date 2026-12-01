@@ -16,6 +16,7 @@ import com.deepcommerce.payment.domain.ownership.PaymentOwnershipRepository;
 import com.deepcommerce.payment.domain.ownership.RefundOwnership;
 import com.deepcommerce.payment.domain.ownership.RefundOwnershipRepository;
 import com.deepcommerce.payment.domain.repository.PaymentRepository;
+import com.deepcommerce.payment.domain.repository.RefundRepository;
 import com.deepcommerce.paywechatadapter.adapter.WechatPayAdapter;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
@@ -173,6 +174,48 @@ class PaymentRuntimeStartupTest {
     }
 
     @Test
+    void approvedOperationsCannotAttributeOrRefundUnownedLegacyPayments() {
+        var scope = new TransactionScope(new TenantId("tenant-a"), new MaisonId("maison"),
+                new MarketId("market"), new SellingLegalEntityId("seller"));
+        var merchant = new PaymentMerchantId("approved-merchant");
+        try (var context = start(() -> Optional.of(new PaymentMerchantAssignments.Snapshot(Set.of(new Assignment(scope, merchant)))))) {
+            var jdbc = context.getBean(JdbcTemplate.class);
+            var operations = context.getBean(PaymentOwnershipOperations.class);
+            try {
+                jdbc.update("INSERT INTO payments(id,payment_no,amount,currency,status,third_party_tx_id) "
+                        + "VALUES(97501,'UNOWNED-LEGACY-PAYMENT',100.25,'CNY','PAID','LEGACY-PSP-TX')");
+                jdbc.update("INSERT INTO refunds(id,payment_id,refund_no,amount,currency,status) "
+                        + "VALUES(97502,97501,'UNOWNED-LEGACY-REFUND',10.25,'CNY','PENDING')");
+                var paymentBefore = jdbc.queryForMap("SELECT * FROM payments WHERE id=97501");
+                var refundsBefore = jdbc.queryForList("SELECT * FROM refunds WHERE payment_id=97501 ORDER BY id");
+                var legacyPayment = context.getBean(PaymentRepository.class).findById(97501L).orElseThrow();
+                var legacyRefund = context.getBean(RefundRepository.class).findById(97502L).orElseThrow();
+
+                assertThatThrownBy(() -> operations.saveNewPayment(scope.tenantId(), scope, merchant, legacyPayment))
+                        .isInstanceOf(IllegalArgumentException.class);
+                assertThatThrownBy(() -> operations.saveNewRefund(scope.tenantId(), scope, legacyRefund))
+                        .isInstanceOf(IllegalArgumentException.class);
+                assertThatThrownBy(() -> operations.saveNewRefund(scope.tenantId(), scope,
+                        refund(97501L, "FORBIDDEN-LEGACY-REFUND")))
+                        .isInstanceOfSatisfying(DcException.class,
+                                error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.PAYMENT_NOT_FOUND));
+
+                assertThat(jdbc.queryForMap("SELECT * FROM payments WHERE id=97501")).isEqualTo(paymentBefore);
+                assertThat(jdbc.queryForList("SELECT * FROM refunds WHERE payment_id=97501 ORDER BY id")).isEqualTo(refundsBefore);
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payment_ownership WHERE payment_id=97501", Integer.class)).isZero();
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM refund_ownership WHERE original_payment_id=97501", Integer.class)).isZero();
+                assertThat(context.getBean(PaymentOwnershipRepository.class).findOwnedPayment(97501L, scope)).isEmpty();
+                assertThat(context.getBean(RefundOwnershipRepository.class).findOriginalMerchant(97502L, scope)).isEmpty();
+            } finally {
+                jdbc.update("DELETE FROM refund_ownership WHERE original_payment_id=97501");
+                jdbc.update("DELETE FROM refunds WHERE payment_id=97501");
+                jdbc.update("DELETE FROM payment_ownership WHERE payment_id=97501");
+                jdbc.update("DELETE FROM payments WHERE id=97501");
+            }
+        }
+    }
+
+    @Test
     void ownedPaymentWritesRequireApprovalAndRefundUsesTheOriginalMerchant() {
         var scope = new TransactionScope(new TenantId("tenant-a"), new MaisonId("maison"),
                 new MarketId("market"), new SellingLegalEntityId("shared-seller"));
@@ -180,22 +223,22 @@ class PaymentRuntimeStartupTest {
                 scope.marketId(), scope.sellingLegalEntityId());
         var originalMerchant = new PaymentMerchantId("original-merchant");
         var replacementMerchant = new PaymentMerchantId("replacement-merchant");
-        var approvedMerchant = new AtomicReference<>(originalMerchant);
-        try (var context = start(() -> {
-            var approved = approvedMerchant.get();
-            return Optional.of(new PaymentMerchantAssignments.Snapshot(
-                    Set.of(new Assignment(scope, approved), new Assignment(otherTenant, approved))));
-        })) {
+        var assignments = new AtomicReference<>(Optional.of(new PaymentMerchantAssignments.Snapshot(
+                Set.of(new Assignment(scope, originalMerchant), new Assignment(otherTenant, originalMerchant)))));
+        try (var context = start(assignments::get)) {
             var operations = context.getBean(PaymentOwnershipOperations.class);
             var payments = context.getBean(PaymentOwnershipRepository.class);
             var refunds = context.getBean(RefundOwnershipRepository.class);
-            var transaction = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
-            transaction.executeWithoutResult(status -> {
-                status.setRollbackOnly();
-                var payment = operations.saveNewPayment(scope.tenantId(), scope, originalMerchant,
-                        payment("AUTHORIZED-PAYMENT"));
+            var jdbc = context.getBean(JdbcTemplate.class);
+            var payment = operations.saveNewPayment(scope.tenantId(), scope, originalMerchant,
+                    payment("AUTHORIZED-PAYMENT"));
+            try {
+                // Each operations call commits independently; source changes cannot rewrite historical facts.
+                var paymentBefore = jdbc.queryForMap("SELECT * FROM payments WHERE id=?", payment.getId());
+                var ownershipBefore = jdbc.queryForMap("SELECT * FROM payment_ownership WHERE payment_id=?", payment.getId());
                 assertThat(payments.findOwnedPayment(payment.getId(), scope)).isPresent();
-                approvedMerchant.set(replacementMerchant);
+                assignments.set(Optional.of(new PaymentMerchantAssignments.Snapshot(
+                        Set.of(new Assignment(scope, replacementMerchant), new Assignment(otherTenant, replacementMerchant)))));
                 var refund = operations.saveNewRefund(scope.tenantId(), scope, refund(payment.getId(), "AUTHORIZED-REFUND"));
                 assertThat(refunds.findOriginalMerchant(refund.getId(), scope)).contains(originalMerchant);
                 assertThat(refunds.findOriginalMerchant(refund.getId(), otherTenant)).isEmpty();
@@ -211,7 +254,23 @@ class PaymentRuntimeStartupTest {
                         refund(payment.getId(), "WRONG-TENANT-REFUND")))
                         .isInstanceOfSatisfying(DcException.class,
                                 error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.PAYMENT_NOT_FOUND));
-            });
+                var refundBefore = jdbc.queryForMap("SELECT * FROM refunds WHERE id=?", refund.getId());
+                var refundOwnershipBefore = jdbc.queryForMap("SELECT * FROM refund_ownership WHERE refund_id=?", refund.getId());
+                assignments.set(Optional.empty());
+                assertThat(payments.findOwnedPayment(payment.getId(), scope)).map(PaymentOwnership::merchant).contains(originalMerchant);
+                assertThat(refunds.findOriginalMerchant(refund.getId(), scope)).contains(originalMerchant);
+                assertThat(payments.findOwnedPayment(payment.getId(), otherTenant)).isEmpty();
+                assertThat(refunds.findOriginalMerchant(refund.getId(), otherTenant)).isEmpty();
+                assertThat(jdbc.queryForMap("SELECT * FROM payments WHERE id=?", payment.getId())).isEqualTo(paymentBefore);
+                assertThat(jdbc.queryForMap("SELECT * FROM payment_ownership WHERE payment_id=?", payment.getId())).isEqualTo(ownershipBefore);
+                assertThat(jdbc.queryForMap("SELECT * FROM refunds WHERE id=?", refund.getId())).isEqualTo(refundBefore);
+                assertThat(jdbc.queryForMap("SELECT * FROM refund_ownership WHERE refund_id=?", refund.getId())).isEqualTo(refundOwnershipBefore);
+            } finally {
+                jdbc.update("DELETE FROM refund_ownership WHERE original_payment_id=?", payment.getId());
+                jdbc.update("DELETE FROM refunds WHERE payment_id=?", payment.getId());
+                jdbc.update("DELETE FROM payment_ownership WHERE payment_id=?", payment.getId());
+                jdbc.update("DELETE FROM payments WHERE id=?", payment.getId());
+            }
         }
     }
 
