@@ -17,6 +17,7 @@ import com.deepcommerce.order.domain.repository.OrderRepository;
 import com.deepcommerce.order.domain.ownership.OrderOwnership;
 import com.deepcommerce.order.domain.ownership.OrderOwnershipRepository;
 import com.deepcommerce.platform.outbox.OutboxEventRepository;
+import com.deepcommerce.platform.outbox.OutboxRelayPoller;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.ownership.TransactionScope;
@@ -82,7 +83,8 @@ class CommerceRuntimeStartupTest {
             verifyCommercePersistenceAndBroker(worker);
             assertThat(api.getBeansOfType(ScheduledAnnotationBeanPostProcessor.class)).isEmpty();
             assertThat(api.getBeansOfType(LockProvider.class)).isEmpty();
-            assertThat(api.getBeansOfType(com.deepcommerce.platform.outbox.OutboxRelayPoller.class)).isEmpty();
+            assertThat(api.getBeansOfType(OutboxRelayPoller.class)).isEmpty();
+            assertThat(worker.getBeansOfType(OutboxRelayPoller.class)).hasSize(1);
             assertThat(api.getBeansOfType(com.deepcommerce.platform.outbox.OutboxWriter.class)).hasSize(1);
             assertThat(worker.getBeansOfType(ScheduledAnnotationBeanPostProcessor.class)).hasSize(1);
             assertThat(worker.getBeansOfType(LockProvider.class)).hasSize(1);
@@ -391,7 +393,6 @@ class CommerceRuntimeStartupTest {
         assertThat(context.getBean(RabbitAdmin.class).getQueueInfo("dlx.commerce")).isNotNull();
         assertThat(context.containsBean("orderController")).isFalse();
         assertThat(context.containsBean("schedulerEngine")).isFalse();
-        assertThat(context.containsBean("outboxRelayPoller")).isFalse();
         assertThat(context.containsBean("mongoClient")).isFalse();
         assertThat(context.containsBean("redisConnectionFactory")).isFalse();
         assertThat(context.containsBean("elasticsearchClient")).isFalse();
@@ -456,7 +457,7 @@ class CommerceRuntimeStartupTest {
                 "runtime-fixture-tenant", "runtime-fixture-source", 1L, "runtime-origin-trace", "synthetic-approved-release",
                 null, null, null, null), "fixture", "runtime-aggregate", "fixture.runtime.v1", "{}", queue));
         try {
-            relayContext.getBean(com.deepcommerce.platform.outbox.OutboxRelayPoller.class).pollAndRelay();
+            relayContext.getBean(OutboxRelayPoller.class).pollAndRelay();
             var message = rabbit.receive(queue, 5000);
             assertThat(message).isNotNull();
             assertThat(message.getMessageProperties().getMessageId()).isEqualTo(event.getEventId());
