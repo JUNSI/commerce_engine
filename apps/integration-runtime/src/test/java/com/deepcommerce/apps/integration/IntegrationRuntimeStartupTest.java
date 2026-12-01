@@ -1,6 +1,11 @@
 package com.deepcommerce.apps.integration;
 
 import com.deepcommerce.adapterframework.audit.domain.repository.MessageAuditRepository;
+import com.deepcommerce.adapterframework.operation.OmsCommand;
+import com.deepcommerce.adapterframework.operation.OmsOperationRequest;
+import com.deepcommerce.adapterframework.operation.OperationScope;
+import com.deepcommerce.adapterframework.operation.OperationStatus;
+import com.deepcommerce.adapterframework.spi.AdapterRegistry;
 import com.deepcommerce.adapterframework.reconciliation.domain.repository.DiscrepancyRepository;
 import com.deepcommerce.adapterframework.reconciliation.domain.repository.ReconciliationTaskRepository;
 import com.deepcommerce.platform.AbstractIntegrationTest;
@@ -51,7 +56,6 @@ class IntegrationRuntimeStartupTest extends AbstractIntegrationTest {
                 "paymentRepository",
                 "configEntryRepository",
                 "fieldMappingRepository",
-                "adapterRegistry",
                 "omsCallbackController"
         }) {
             assertThat(context.containsBean(bean)).as("bean %s", bean).isFalse();
@@ -65,6 +69,16 @@ class IntegrationRuntimeStartupTest extends AbstractIntegrationTest {
             assertThat(ClassUtils.isPresent(repository, getClass().getClassLoader()))
                     .as("class %s", repository).isFalse();
         }
+    }
+
+    @Test
+    void unconfiguredRuntimeConnectorRefusesDispatch() {
+        var registry = context.getBean(AdapterRegistry.class);
+        var request = new OmsOperationRequest(new OperationScope("fixture", "not-configured"),
+                "fixture-request", new OmsCommand.Handoff("fixture-order"));
+        var result = registry.operateOms("not-configured", request);
+        assertThat(result.status()).isEqualTo(OperationStatus.MISCONFIGURED);
+        assertThat(result.externalOperationId()).isNull();
     }
 
     /** Exercise the normal application beans and owned DB/broker, including the writer's transaction proxy. */

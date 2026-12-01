@@ -20,6 +20,7 @@ public class AdapterRegistry {
 
     @Autowired
     public AdapterRegistry(Environment environment) { this.environment = environment; }
+    private final Map<OperationScope, OmsAdapter> typedOmsAdapters = new ConcurrentHashMap<>();
     private final Map<String, OmsAdapter> omsAdapters = new ConcurrentHashMap<>();
     private final Map<String, PayAdapter> payAdapters = new ConcurrentHashMap<>();
     private final Map<String, LogiAdapter> logiAdapters = new ConcurrentHashMap<>();
@@ -27,9 +28,7 @@ public class AdapterRegistry {
     private final Map<String, AdapterInfo> adapterInfos = new ConcurrentHashMap<>();
 
     public void registerOms(OmsAdapter adapter) {
-        if (adapter.source() == null || !ConnectorSourceGuard.allowed(adapter.source(), environment)) {
-            throw new IllegalStateException("Nonproduction OMS connector refused by runtime registry");
-        }
+        requireAllowedSource(adapter);
         omsAdapters.put(adapter.vendor(), adapter);
         adapterInfos.put(adapter.vendor(), AdapterInfo.builder()
                 .vendor(adapter.vendor())
@@ -87,10 +86,23 @@ public class AdapterRegistry {
         return omsAdapters.get(vendor);
     }
 
+    public void registerTypedOms(OmsConnectorBinding binding) {
+        requireAllowedSource(binding.adapter());
+        if (typedOmsAdapters.putIfAbsent(binding.scope(), binding.adapter()) != null) {
+            throw new IllegalStateException("More than one OMS provider bound to the same tenant and connector");
+        }
+    }
+
+    private void requireAllowedSource(OmsAdapter adapter) {
+        if (adapter.source() == null || !ConnectorSourceGuard.allowed(adapter.source(), environment)) {
+            throw new IllegalStateException("Nonproduction OMS connector refused by runtime registry");
+        }
+    }
+
     /** Ordinary configured typed dispatch; never falls back to the legacy String contract. */
     public ExternalOperationResult operateOms(String vendor, OmsOperationRequest request) {
         Objects.requireNonNull(request, "Typed request required");
-        OmsAdapter adapter = omsAdapters.get(vendor);
+        OmsAdapter adapter = typedOmsAdapters.get(request.scope());
         OperationSource source = adapter == null ? OperationSource.REAL : adapter.source();
         if (!Objects.equals(vendor, request.scope().connectorId()) || adapter == null
                 || source == null || !ConnectorSourceGuard.allowed(source, environment)) {

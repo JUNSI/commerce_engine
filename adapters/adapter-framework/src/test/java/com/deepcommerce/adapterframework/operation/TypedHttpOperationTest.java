@@ -59,6 +59,7 @@ class TypedHttpOperationTest {
             registry.registerOms(configured);
             for (String tenant : new String[]{"tenant-a", "tenant-b"}) {
                 var request = ScopedOperationExecutorTest.mutation(tenant, "oms-a");
+                registry.registerTypedOms(new OmsConnectorBinding(request.scope(), configured));
                 var result = registry.operateOms("oms-a", request);
                 assertEquals(OperationStatus.SUCCEEDED, result.status());
                 assertEquals(request, result.request());
@@ -66,6 +67,10 @@ class TypedHttpOperationTest {
                 assertEquals(OperationSource.FIXTURE, result.source());
             }
             assertEquals(OperationStatus.MISCONFIGURED, registry.operateOms("other-oms", ScopedOperationExecutorTest.mutation("tenant-a", "oms-a")).status());
+            var unconfigured = ScopedOperationExecutorTest.mutation("not-configured", "oms-a");
+            assertEquals(OperationStatus.MISCONFIGURED, registry.operateOms("oms-a", unconfigured).status());
+            assertThrows(IllegalStateException.class, () -> registry.registerTypedOms(
+                    new OmsConnectorBinding(new OperationScope("tenant-a", "oms-a"), configured)));
             assertEquals(2, calls.get());
             assertEquals(0, configured.legacyCalls.get());
         } finally { server.stop(0); }
