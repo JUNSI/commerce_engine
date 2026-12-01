@@ -136,6 +136,9 @@ jobs:
         working-directory: admin-console
       - run: npm run check:api-data
         working-directory: admin-console
+      - name: Prove the production build rejects TypeScript errors
+        run: node --test scripts/frontend-type-gate.test.mjs
+        working-directory: admin-console
       - run: npm run build:prod
         working-directory: admin-console
       - name: Install the locked Chromium headless shell
