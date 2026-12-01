@@ -1,6 +1,9 @@
 # Commerce Engine execution checkpoint
 
-Updated 2026-12-01 Asia/Shanghai. Native Goal active for all P0-01 through P0-32.
+Updated 2026-12-01 Asia/Shanghai. Scope remains all P0-01 through P0-32.
+Native Goal last queried 2026-12-01 returned usageLimited. The user has
+authorized continued work in this chat; unattended native continuation awaits
+available capacity and native resume controls.
 Read AGENTS.md, EXECUTION.md and the current tasks.json entry. Continue from Git
 and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
 
@@ -77,6 +80,18 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   pass. Logs .cache/engagement-merged-persistence-verify.log and child ce-p0-01/test-output/p0-01/engagement-*.log. Reviewed SQL has no runtime business seeds.
 
 ## Pending checks and next work
+
+- User approved the W1 closure order on 2026-12-01. P0-02 and P0-04 are
+  parallel closure tracks, followed by P0-03 revalidation. P0-09 becomes eligible
+  when P0-04 integrates; P0-05/08 when P0-03 and P0-04 integrate.
+  IDs, ACs, dependencies and final gates are unchanged. Full details in EXECUTION.
+  Immediate P0-02 action is repair Order controller test assembly to test its
+  MVC boundary without starting unrelated Elasticsearch infrastructure, while
+  preserving request filters, exception handling and assertions. The full Order
+  service/integration failures remain separately visible. P0-04 next action is
+  inspect ownership write entrypoints and legacy isolation against its three ACs.
+  No task state advanced from this scheduling update.
+
 
 - Full reactor clean verify on dbdf473 completed with exit1 after 5m37s.
   .cache/full-reactor-current-verify.log is the preserved full report. Common

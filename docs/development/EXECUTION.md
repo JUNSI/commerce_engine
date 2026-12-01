@@ -71,6 +71,41 @@ number allocation have one owner at a time. Separate Git worktrees for writers;
 separate disposable DB/Compose project names/ports for concurrent test stacks.
 No parallel mutations of shared databases, or simultaneous edits to tasks.json.
 
+
+## W1 closure order approved 2026-12-01
+
+The next milestone is W1 acceptance with explicit transaction-path regression
+findings. Keep all 32 task IDs, requirements, dependencies and acceptance criteria.
+
+- Run P0-02 closure and P0-04 closure in parallel only with disjoint ownership.
+  For P0-02 map each existing acceptance criterion to actual CI/check evidence.
+  Fix failures that prevent required application startup or transaction-path
+  verification first. Record every remaining full-regression failure with its
+  affected module, next verification and dependency impact in CHECKPOINT.
+  Failure classification never converts a failed gate into a pass.
+- After P0-02 passes, reverify and close P0-03. For P0-04 check actual ownership
+  write entrypoints, unauthorized association refusal, immutable historical
+  facts and isolation of ambiguous legacy data. Trusted caller identity remains
+  P0-05; approved configuration publication remains P0-14..17. Verify the
+  P0-04 enforcement boundary without requiring those future implementations.
+  Missing prerequisite trust must fail closed. No task completes from an
+  internal helper test alone when its real entrypoints can bypass enforcement.
+- Integrated P0-04 releases P0-09. Integrated P0-03 and P0-04 release P0-05 and
+  P0-08. Then follow the existing DAG within the remaining waves.
+- Exercise controlled OMS timeout, explicit rejection and lost-response cases
+  first in P0-08, reuse them for projection/decision acceptance in P0-24/25,
+  and for durable quotas and preserved frontend inputs in P0-26/28.
+  Preparation can start early; final integration still requires all original
+  dependencies. No fallback feature is accepted from transport simulation alone.
+- Retain the existing coverage thresholds, negative controls, failure visibility,
+  independent review and full applicable wave regression. Before claiming W1,
+  explicitly resolve the applicable startup/transaction regressions and record
+  the actual wave gate. Broader module failures remain open until their checks
+  pass; all P0 exit gates still apply at P0-32.
+- Estimate later-wave dates after W1 closure and the first executed checks in
+  previously skipped modules. Native usage limits affect continuation; persist
+  checkpoints and resume through native controls when capacity is available.
+
 ## Task lifecycle and evidence
 
 States: pending, in_progress, blocked, verified, integrated, awaiting_acceptance.
