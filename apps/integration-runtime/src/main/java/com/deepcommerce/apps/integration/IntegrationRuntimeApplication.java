@@ -69,7 +69,9 @@ import java.util.Map;
         OutboxEventRepository.class
 })
 @EnableJpaAuditing
-@Import({DatabaseInitializationDependencyConfigurer.class, RabbitDlxTopology.class, RetryDlxTopology.class})
+@Import({DatabaseInitializationDependencyConfigurer.class, RabbitDlxTopology.class, RetryDlxTopology.class,
+        com.deepcommerce.platform.outbox.OutboxWriter.class,
+        com.deepcommerce.platform.config.OutboxRelayConfiguration.class})
 public class IntegrationRuntimeApplication {
     private static final String CONFIG_NAME = "integration-runtime";
     private static final String OWNER = "integration";

@@ -93,7 +93,8 @@ class PaymentRuntimeStartupTest {
                 assertThat(context.getBeansOfType(RedisConnectionFactory.class)).isEmpty();
                 assertThat(context.containsBean("paymentApplication")).isFalse();
                 assertThat(context.containsBean("paymentController")).isFalse();
-                assertThat(context.containsBean("outboxRelayPoller")).isFalse();
+                assertThat(context.getBeansOfType(com.deepcommerce.platform.outbox.OutboxRelayPoller.class)).hasSize(1);
+                verifyOutboxDelivery(context, context);
                 var scope = new TransactionScope(new TenantId("tenant"), new MaisonId("maison"),
                         new MarketId("market"), new SellingLegalEntityId("seller"));
                 assertThatThrownBy(() -> context.getBean(PaymentOwnershipOperations.class).saveNewPayment(
@@ -105,7 +106,7 @@ class PaymentRuntimeStartupTest {
                 assertThat(context.getBean(PaymentRepository.class).count()).isZero();
                 var jdbc = context.getBean(JdbcTemplate.class);
                 assertThat(jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class)).isEqualTo("payment");
-                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class)).isEqualTo(4);
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class)).isEqualTo(5);
                 try (var connection = broker().newConnection(); var channel = connection.createChannel()) {
                     channel.exchangeDeclarePassive("domain.events.dlx");
                     channel.queueDeclarePassive("dlx.payment");
@@ -384,5 +385,38 @@ class PaymentRuntimeStartupTest {
         var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
                 .timeout(java.time.Duration.ofSeconds(5)).GET().build();
         return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    /** Exercise the normal application beans and owned DB/broker, including the writer's transaction proxy. */
+    private static void verifyOutboxDelivery(org.springframework.context.ApplicationContext writerContext,
+                                             org.springframework.context.ApplicationContext relayContext) {
+        var admin = relayContext.getBean(org.springframework.amqp.rabbit.core.RabbitAdmin.class);
+        var rabbit = relayContext.getBean(org.springframework.amqp.rabbit.core.RabbitTemplate.class);
+        var queue = "runtime-outbox-" + java.util.UUID.randomUUID();
+        admin.declareQueue(new org.springframework.amqp.core.Queue(queue, false));
+        admin.declareBinding(new org.springframework.amqp.core.Binding(queue,
+                org.springframework.amqp.core.Binding.DestinationType.QUEUE, "domain.events", queue, null));
+        var tx = new org.springframework.transaction.support.TransactionTemplate(
+                writerContext.getBean(org.springframework.transaction.PlatformTransactionManager.class));
+        var writer = writerContext.getBean(com.deepcommerce.platform.outbox.OutboxWriter.class);
+        var event = tx.execute(status -> writer.append(new com.deepcommerce.platform.outbox.OutboxCreationFacts(
+                "runtime-fixture-tenant", "runtime-fixture-source", 1L, "runtime-origin-trace", "synthetic-approved-release",
+                null, null, null, null), "fixture", "runtime-aggregate", "fixture.runtime.v1", "{}", queue));
+        try {
+            relayContext.getBean(com.deepcommerce.platform.outbox.OutboxRelayPoller.class).pollAndRelay();
+            var message = rabbit.receive(queue, 5000);
+            assertThat(message).isNotNull();
+            assertThat(message.getMessageProperties().getMessageId()).isEqualTo(event.getEventId());
+            assertThat(new String(message.getBody(), java.nio.charset.StandardCharsets.UTF_8))
+                    .contains("runtime-fixture-tenant", "runtime-origin-trace", "synthetic-approved-release");
+            assertThat(writerContext.getBean(com.deepcommerce.platform.outbox.OutboxEventRepository.class)
+                    .findById(event.getId()).orElseThrow().getProcessedAt()).isNotNull();
+            var scheduler = relayContext.getBean(org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor.class);
+            assertThat(scheduler.getScheduledTasks()).hasSize(1);
+        } finally {
+            admin.deleteQueue(queue);
+            writerContext.getBean(org.springframework.jdbc.core.JdbcTemplate.class)
+                    .update("DELETE FROM outbox_events WHERE event_id=?", event.getEventId());
+        }
     }
 }

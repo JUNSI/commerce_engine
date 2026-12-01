@@ -106,7 +106,8 @@ import java.util.Map;
         "com.deepcommerce.platform.outbox"
 })
 @EnableJpaAuditing
-@Import({DatabaseInitializationDependencyConfigurer.class, RabbitDlxTopology.class, RetryDlxTopology.class})
+@Import({DatabaseInitializationDependencyConfigurer.class, RabbitDlxTopology.class, RetryDlxTopology.class,
+        com.deepcommerce.platform.outbox.OutboxWriter.class})
 public class CommerceRuntimeApplication {
     private static final String CONFIG_NAME = "commerce-runtime";
     private static final String OWNER = "commerce";
@@ -157,7 +158,7 @@ public class CommerceRuntimeApplication {
 
     @Configuration(proxyBeanMethods = false)
     @Profile(WORKER_PROFILE)
-    @Import(ShedLockConfig.class)
+    @Import({ShedLockConfig.class, com.deepcommerce.platform.config.OutboxRelayConfiguration.class})
     static class WorkerSchedulingConfiguration {
     }
 }

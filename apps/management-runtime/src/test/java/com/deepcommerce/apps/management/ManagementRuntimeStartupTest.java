@@ -17,6 +17,7 @@ import org.springframework.util.ClassUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@org.springframework.test.annotation.DirtiesContext(classMode = org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(classes = ManagementRuntimeApplication.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         useMainMethod = SpringBootTest.UseMainMethod.ALWAYS)
 class ManagementRuntimeStartupTest extends AbstractIntegrationTest {
@@ -32,9 +33,10 @@ class ManagementRuntimeStartupTest extends AbstractIntegrationTest {
         assertThat(context.getBean(RoleRepository.class).count()).isZero();
         assertThat(context.getBean(ConfigEntryRepository.class).count()).isZero();
         assertThat(context.getBean(OutboxEventRepository.class).count()).isZero();
+        verifyOutboxDelivery(context, context);
         var jdbc = context.getBean(JdbcTemplate.class);
         assertThat(jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class)).isEqualTo("management");
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class)).isEqualTo(3);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class)).isEqualTo(4);
         assertThat(context.getBean(RabbitAdmin.class).getQueueInfo("dlx.management")).isNotNull();
 
         var health = http.getForEntity("/actuator/health", String.class);
@@ -43,7 +45,7 @@ class ManagementRuntimeStartupTest extends AbstractIntegrationTest {
         assertThat(http.getForEntity("/admin/api/v1/orders", String.class).getStatusCode())
                 .isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(context.getBeanNamesForType(org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor.class))
-                .isEmpty();
+                .hasSize(1);
     }
 
     @Test
@@ -65,6 +67,39 @@ class ManagementRuntimeStartupTest extends AbstractIntegrationTest {
         }) {
             assertThat(ClassUtils.isPresent(repository, getClass().getClassLoader()))
                     .as("class %s", repository).isFalse();
+        }
+    }
+
+    /** Exercise the normal application beans and owned DB/broker, including the writer's transaction proxy. */
+    private static void verifyOutboxDelivery(org.springframework.context.ApplicationContext writerContext,
+                                             org.springframework.context.ApplicationContext relayContext) {
+        var admin = relayContext.getBean(org.springframework.amqp.rabbit.core.RabbitAdmin.class);
+        var rabbit = relayContext.getBean(org.springframework.amqp.rabbit.core.RabbitTemplate.class);
+        var queue = "runtime-outbox-" + java.util.UUID.randomUUID();
+        admin.declareQueue(new org.springframework.amqp.core.Queue(queue, false));
+        admin.declareBinding(new org.springframework.amqp.core.Binding(queue,
+                org.springframework.amqp.core.Binding.DestinationType.QUEUE, "domain.events", queue, null));
+        var tx = new org.springframework.transaction.support.TransactionTemplate(
+                writerContext.getBean(org.springframework.transaction.PlatformTransactionManager.class));
+        var writer = writerContext.getBean(com.deepcommerce.platform.outbox.OutboxWriter.class);
+        var event = tx.execute(status -> writer.append(new com.deepcommerce.platform.outbox.OutboxCreationFacts(
+                "runtime-fixture-tenant", "runtime-fixture-source", 1L, "runtime-origin-trace", "synthetic-approved-release",
+                null, null, null, null), "fixture", "runtime-aggregate", "fixture.runtime.v1", "{}", queue));
+        try {
+            relayContext.getBean(com.deepcommerce.platform.outbox.OutboxRelayPoller.class).pollAndRelay();
+            var message = rabbit.receive(queue, 5000);
+            assertThat(message).isNotNull();
+            assertThat(message.getMessageProperties().getMessageId()).isEqualTo(event.getEventId());
+            assertThat(new String(message.getBody(), java.nio.charset.StandardCharsets.UTF_8))
+                    .contains("runtime-fixture-tenant", "runtime-origin-trace", "synthetic-approved-release");
+            assertThat(writerContext.getBean(com.deepcommerce.platform.outbox.OutboxEventRepository.class)
+                    .findById(event.getId()).orElseThrow().getProcessedAt()).isNotNull();
+            var scheduler = relayContext.getBean(org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor.class);
+            assertThat(scheduler.getScheduledTasks()).hasSize(1);
+        } finally {
+            admin.deleteQueue(queue);
+            writerContext.getBean(org.springframework.jdbc.core.JdbcTemplate.class)
+                    .update("DELETE FROM outbox_events WHERE event_id=?", event.getEventId());
         }
     }
 }
