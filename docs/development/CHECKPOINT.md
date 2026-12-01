@@ -13,7 +13,7 @@ and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
   Push only a normal fast-forward to that branch, preserving remote work.
   First push was refused for missing OAuth workflow scope. After the user
   granted it, normal fast-forward was accepted and refs/heads/dev-juli was
-  verified at 942882f. Back up subsequent validated local commits there only.
+  verified at 9057745. Back up subsequent validated local commits there only.
   No main/master merge, deployment, live PSP/OMS/SAP or real customer data.
 - Use per-command Git identity \`git -c user.name=Codex -c user.email=codex@local.invalid\`.
   Root alone writes the ledger. P0-01 integrated. P0-02/03/04 in progress.
@@ -154,8 +154,15 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   role and ownership tests plus 3 infrastructure ITs with zero skips and
   original coverage for exercised modules. .cache/ownership-write-merged-clean-verify.log.
   Production identity and active publication sources, and business-command
-  integration, are still pending. Transactional line snapshot capture is being
-  tested in ce-p0-04 with a mandatory transaction boundary.
+  integration, are still pending.
+- P0-04 reviewed dc7ee42 merged 9b9b8a0. Commerce and Payment match immutable
+  snapshots against complete scope and merchant values. Order-line reference
+  capture requires the owning transaction, an approved assignment and the
+  matching order scope. Scoped legacy reads and the original refund merchant
+  survive absent or changed assignments. Real MySQL proves cross-tenant and
+  no-transaction refusal plus joint order/line/snapshot rollback. Postmerge
+  clean verify18 passed with zero skips, original coverage and evidence in
+  .cache/exact-assignment-merged-clean-verify.log.
   Frontend continuity remains top priority; approved risk policy only; external
   UNKNOWN does not grant success. No automatic scheduling or resume platform.
 
