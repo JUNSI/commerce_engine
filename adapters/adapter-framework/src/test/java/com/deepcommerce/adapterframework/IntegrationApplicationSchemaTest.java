@@ -61,7 +61,7 @@ class IntegrationApplicationSchemaTest {
         var audits = jdbc.queryForList("SELECT * FROM message_audits");
         var prefix = jdbc.queryForList("SELECT * FROM ce_schema_history ORDER BY installed_rank");
 
-        assertEquals(1, migrations("latest").migrate().migrationsExecuted);
+        assertEquals(2, migrations("latest").migrate().migrationsExecuted);
         assertEquals(0, migrations("latest").migrate().migrationsExecuted);
         assertEquals(audits, jdbc.queryForList("SELECT * FROM message_audits"));
         assertEquals(prefix, jdbc.queryForList("SELECT * FROM ce_schema_history ORDER BY installed_rank").subList(0, 2));
@@ -77,7 +77,7 @@ class IntegrationApplicationSchemaTest {
 
     @Test
     void actualTransportEntitiesValidateAndRetainUnresolvedFacts() {
-        assertEquals(3, migrations("latest").migrate().migrationsExecuted);
+        assertEquals(4, migrations("latest").migrate().migrationsExecuted);
         var factory = new LocalContainerEntityManagerFactoryBean();
         factory.setDataSource(dataSource);
         factory.setPackagesToScan("com.deepcommerce.adapterframework.audit.domain.entity",
