@@ -246,11 +246,65 @@
           "criterion": "每笔订单一个selling entity；订单行固定外部货权/节点/预留引用；无法唯一归属的旧数据隔离待处理"
         }
       ],
-      "status": "in_progress",
+      "status": "integrated",
       "owner": "/root",
       "worktree": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/ce-p0-04",
       "blocker": null,
-      "evidence": null
+      "evidence": {
+        "implementation_commit": "dc7ee4247bae719779bc9a108897dbee70d2df0e",
+        "verified_commit": "d304f696fd5572cfa086d1113c8cf8b0778f8ffb",
+        "checks": [
+          {
+            "id": "ownership-runtime-mysql",
+            "kind": "test",
+            "command": "source ../commerce_engine-harness/scripts/local-env.sh && ./mvnw -o -s ../commerce_engine-harness/.cache/maven-central-settings.xml -B -ntp -Dapi.version=1.44 -Dmaven.repo.local=../commerce_engine-harness/.cache/m2 -pl apps/commerce-runtime,apps/payment-runtime -am -Dtest=CommerceRuntimeStartupTest,CommerceRuntimeRoleTest,ApplicationOwnershipArchitectureTest,PaymentRuntimeStartupTest -Dsurefire.failIfNoSpecifiedTests=false clean verify",
+            "cwd": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/ce-p0-04",
+            "result": "pass",
+            "exit_code": 0,
+            "executed": 20,
+            "summary": "Fresh scoped clean verify: Payment startup8, Commerce startup5, role2, architecture2, infrastructure3. Zero failures/errors/skips; unchanged coverage gates pass. Actual MySQL/Rabbit, complete 4-field scope and merchant membership, immutable facts, same-transaction stock refs, unowned legacy refusal and committed assignment-revocation snapshots.",
+            "report": "test-output/p0-04-legacy-closure-verify.log"
+          }
+        ],
+        "acceptance_results": {
+          "P0-04-AC1": {
+            "summary": "Shared seller/merchant and exact scope comparisons do not grant another tenant access. Invalid assignments and tenant mismatches are rejected. No legacy business controllers installed. Synthetic approved snapshots test enforcement; trusted identity and publication provenance remain P0-05 and P0-14..17.",
+            "checks": [
+              "ownership-runtime-mysql"
+            ]
+          },
+          "P0-04-AC2": {
+            "summary": "Committed Order, Payment and Refund ownership/merchant facts remain unchanged in raw JDBC reads after assignment replacement/revocation. Refund uses original payment merchant. Production customer master-data integration remains outside this persistence boundary.",
+            "checks": [
+              "ownership-runtime-mysql"
+            ]
+          },
+          "P0-04-AC3": {
+            "summary": "Single ownership row per order records one selling entity. Composite DB relationships fix external line stock owner/node/optional reservation references without inferring success from legacy holds. Valid-assignment operations refuse attributing/refunding unowned historical rows, preserve amounts/holds/links and leave ownership/snapshot rows absent. Scoped reads exclude unresolved rows for subsequent authorized handling.",
+            "checks": [
+              "ownership-runtime-mysql"
+            ]
+          }
+        },
+        "review": {
+          "kind": "independent",
+          "reviewer": "/root/frontend_baseline",
+          "result": "pass",
+          "revision": "d304f696fd5572cfa086d1113c8cf8b0778f8ffb",
+          "summary": "No actionable findings in final acceptance delta against7c2e8c0. Valid-assignment negative fixtures, mandatory outer transaction and committed JDBC history assertions preserve original controls. Production baseline dc7ee42 previously independently reviewed by quality_inventory and merged9b9b8a0; final delta changes tests only. No live IAM/approved publication/PSP acceptance claimed."
+        },
+        "integration_commit": "dc362e201dd8c27fbbbc6318377464554abe1d51",
+        "integration_checks": [
+          {
+            "revision": "dc362e201dd8c27fbbbc6318377464554abe1d51",
+            "cwd": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/commerce_engine-harness",
+            "result": "pass",
+            "exit_code": 0,
+            "command": "source scripts/local-env.sh && ./mvnw -o -s .cache/maven-central-settings.xml -B -ntp -Dapi.version=1.44 -Dmaven.repo.local=.cache/m2 -pl apps/commerce-runtime,apps/payment-runtime -am -Dtest=CommerceRuntimeStartupTest,CommerceRuntimeRoleTest,ApplicationOwnershipArchitectureTest,PaymentRuntimeStartupTest -Dsurefire.failIfNoSpecifiedTests=false clean verify",
+            "summary": "Fresh postmerge scoped clean verify20, zero failures/errors/skips; original coverage gates pass. Includes 17 application/architecture/role and3 real infrastructure tests. .cache/w1-legacy-closure-merged-verify.log"
+          }
+        ]
+      }
     },
     {
       "id": "P0-05",

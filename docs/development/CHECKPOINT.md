@@ -16,10 +16,10 @@ and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
   Push only a normal fast-forward to that branch, preserving remote work.
   First push was refused for missing OAuth workflow scope. After the user
   granted it, normal fast-forward was accepted and refs/heads/dev-juli was
-  verified at 7c2e8c0 on 2026-12-01. Back up subsequent validated local commits there only.
+  verified at e416edb on 2026-12-01. Back up subsequent validated local commits there only.
   No main/master merge, deployment, live PSP/OMS/SAP or real customer data.
 - Use per-command Git identity \`git -c user.name=Codex -c user.email=codex@local.invalid\`.
-  Root alone writes the ledger. P0-01 integrated. P0-02/03/04 in progress.
+  Root alone writes the ledger. P0-01 and P0-04 integrated. P0-02/03 in progress.
 
 ## Verified local environment
 
@@ -81,6 +81,17 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
 
 ## Pending checks and next work
 
+- P0-02 candidate cba2773 adds existing Cart route path parameter declarations
+  matching actual controller String storeKey/Long cartId/id, and regenerates the
+  contract digest. Catalog8 tests and drift checks passed. Actual Spectral
+  re-run exit1: zero severity0 errors,2359 warnings. Original8 path-params errors
+  resolved; five new operation-id warnings on path-level parameter arrays expose
+  the existing overly broad custom rule selector. Preserve fail-on-warn gate;
+  next action is review precise selector corrections and negative fixtures,
+  not suppress rule severity. Report in ce-p0-02/test-output/p0-02/spectral-cart-paths.json.
+  Candidate review pending, not yet integrated.
+
+
 - Backup7c2e8c0 is verified on origin/dev-juli. First hosted workflows now
   execute: CI46574163139, harness46574163291. Hosted frontend build/catalog/
   locked browser smoke, events schema, secret scan and authorization generation
@@ -102,6 +113,8 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   Normal merge integrated the fix; postmerge harness31 passed in
   .cache/w1-ci-ref-merged-harness.log. The alias proves ancestry into the tested
   checkout, not independent authorization of an actual branch merge.
+  Hosted harness46608471641 on e416edb completed success. The accompanying CI
+  run46608471587 was queued at its first check; workflow-only filters apply.
   Log original hosted failure in
   .cache/w1-hosted-harness-failure.log.
 - Independent P0-04 review at e1941ec found no installed legacy HTTP controller
@@ -112,7 +125,18 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   limited to existing real MySQL startup test suites. Reviewer ran out of native
   credits while writing tests; root preserved both dirty files, reviewed and
   corrected indentation, then launched scoped clean verify with real containers
-  in ce-p0-04, log test-output/p0-04-legacy-closure-verify.log. Still in progress.
+  in ce-p0-04, log test-output/p0-04-legacy-closure-verify.log. Completed exit0:
+  PaymentStartup8, CommerceStartup5, role2, architecture2 and infrastructure3,
+  total20 tests0 failures/errors/skips, original coverage gate passed.
+  Exact candidate d304f69 independently approved by frontend_baseline, no findings.
+  The new tests prove unowned legacy refusal under valid assignments, unchanged
+  full legacy rows/holds/amounts/links and no inferred ownership, plus committed
+  Order/Payment/Refund snapshots unchanged across assignment replacement/revocation.
+  No business production code changed in the final acceptance delta.
+  Normal merge dc362e2, postmerge clean verify20 passed0skip with unchanged
+  coverage in .cache/w1-legacy-closure-merged-verify.log. All3 ACs mapped in the
+  ledger; P0-04 integrated. Trusted IAM/publication/business commands remain
+  their future tasks. P0-09 is now dependency-eligible; W1 remains open on02/03.
   P0-05 IAM and P0-14..17
   publication are future tasks, not prerequisite implementations for this test.
 
