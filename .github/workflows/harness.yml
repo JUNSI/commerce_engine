@@ -17,4 +17,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Bind integration ancestry checks to the checked-out revision
+        run: git branch --no-track codex/ce-integration HEAD
       - run: make harness-check
