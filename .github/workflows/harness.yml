@@ -18,5 +18,10 @@ jobs:
         with:
           python-version: '3.11'
       - name: Bind integration ancestry checks to the checked-out revision
-        run: git branch --no-track codex/ce-integration HEAD
+        run: |
+          if git show-ref --verify --quiet refs/heads/codex/ce-integration; then
+            test "$(git rev-parse refs/heads/codex/ce-integration)" = "$(git rev-parse HEAD)"
+          else
+            git branch --no-track codex/ce-integration HEAD
+          fi
       - run: make harness-check
