@@ -9,6 +9,7 @@ import com.deepcommerce.payment.domain.ownership.RefundOwnership;
 import com.deepcommerce.payment.domain.ownership.RefundOwnershipRepository;
 import com.deepcommerce.payment.domain.repository.PaymentRepository;
 import com.deepcommerce.payment.domain.repository.RefundRepository;
+import com.deepcommerce.apps.payment.ownership.PaymentMerchantAssignments.Assignment;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.ownership.TransactionScope;
@@ -40,11 +41,13 @@ public class PaymentOwnershipOperations {
     public Payment saveNewPayment(TenantId authenticatedTenant, TransactionScope scope, PaymentMerchantId merchantId,
             Payment payment) {
         requireTenant(authenticatedTenant, scope);
-        var activeAssignments = assignments.getIfAvailable();
-        if (activeAssignments == null) {
+        var source = assignments.getIfAvailable();
+        if (source == null) {
             throw new DcException(DcErrorCode.INTERNAL_ERROR, true);
         }
-        if (merchantId == null || !activeAssignments.contains(scope, merchantId)) {
+        var activeAssignments = source.activeSnapshot()
+                .orElseThrow(() -> new DcException(DcErrorCode.INTERNAL_ERROR, true));
+        if (merchantId == null || !activeAssignments.contains(new Assignment(scope, merchantId))) {
             throw new DcException(DcErrorCode.FORBIDDEN);
         }
         if (payment.getId() != null || payment.getVersion() != null) {

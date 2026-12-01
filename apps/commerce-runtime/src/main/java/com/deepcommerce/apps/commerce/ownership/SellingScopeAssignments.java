@@ -2,8 +2,21 @@ package com.deepcommerce.apps.commerce.ownership;
 
 import com.deepcommerce.platform.ownership.TransactionScope;
 
-/** Provides exact selling assignments from the active, approved configuration. */
+import java.util.Optional;
+import java.util.Set;
+
+/** Supplies the immutable selling assignments of the active, approved configuration. */
 @FunctionalInterface
 public interface SellingScopeAssignments {
-    boolean contains(TransactionScope scope);
+    Optional<Snapshot> activeSnapshot();
+
+    record Snapshot(Set<TransactionScope> assignments) {
+        public Snapshot {
+            assignments = Set.copyOf(assignments);
+        }
+
+        boolean contains(TransactionScope scope) {
+            return assignments.contains(scope);
+        }
+    }
 }
