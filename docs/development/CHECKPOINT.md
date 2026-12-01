@@ -1,9 +1,7 @@
 # Commerce Engine execution checkpoint
 
-Updated 2026-12-01 Asia/Shanghai. Scope remains all P0-01 through P0-32.
-Native Goal last queried 2026-12-01 returned usageLimited. The user has
-authorized continued work in this chat; unattended native continuation awaits
-available capacity and native resume controls.
+Updated 2026-12-02 Asia/Shanghai. Scope remains all P0-01 through P0-32.
+Native Goal active at latest verification.
 Read AGENTS.md, EXECUTION.md and the current tasks.json entry. Continue from Git
 and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
 
@@ -24,7 +22,7 @@ and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
   No main/master merge, deployment, live PSP/OMS/SAP or real customer data.
 - Use per-command Git identity \`git -c user.name=Codex -c user.email=codex@local.invalid\`.
   Root alone writes the ledger. P0-01/02/03/04/09 integrated. W1 milestone
-  regression remains open. P0-05/08 in progress; P0-10 dependency-ready.
+  regression remains open. P0-05/08/10 in progress.
 
 ## Verified local environment
 
@@ -86,30 +84,46 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
 
 ## Pending checks and next work
 
-- P0-05 started in ce-p0-05. Candidate9d7179f replaces unused unverified
-  subject extraction with configured RS256 signature/issuer/audience/time
-  checks, wires the forwarder, bounds JWKS retrieval and refuses unknown or
-  revoked online identity status. Active validation requires an explicitly
-  configured audience and JWT ID. Independent review identified optional
-  username failing in the real controller response. Candidate36db800 corrects
-  serialization without inventing a username and adds the MVC regression.
-  Independent delta re-review approved. Final targeted16 passed with temporary
-  keys and controlled Redis responses, log test-output-p0-05-controller-verified.log.
-  Not integrated. Next bind verified identities to actual request authorization,
-  prove guest ownership and separate test IdP from production configuration.
-- P0-08 partial candidate d806b6b in ce-p0-08 under w1_closure_audit implements
-  typed outcomes/provenance, explicit registry dispatch, scoped workers, bounded
-  read retries and uncertain-mutation handling. Real loopback HTTP and executor
-  tests20 passed, zero failures/errors/skips, log
-  test-output/p0-08/typed-recycling-socket-test.log in that worktree. Recycles
-  idle scope capacity without evicting an admitted call. Legacy Map/String HTTP
-  callers and actual runtime/tenant-scoped provider wiring remain to verify.
-  Preserve legacy callers until explicit mappings exist; no live vendor calls.
-  Task stays in_progress, candidate remains on its own branch.
-- P0-10 Inbox is released by P0-09, pending: implement atomic tenant/consumer/
-  event uniqueness, stale-version refusal and search projections isolated from
-  transaction acceptance. Keep broader W1 regression open and continue the DAG.
-
+- P0-05 ce-p0-05 candidate b398a48 replaces Admin BFF authorization headers
+  with the existing forwarder verification response over an explicitly configured
+  endpoint. Review privileges come from server state and an exact read-only
+  permission list. Invalid identity/claims return 401, unavailable verifier
+  or status returns 503. Request context clears at completion and async handoff.
+  Identity endpoint, Keycloak issuer and JWKS are explicit HTTPS trust anchors;
+  test-only HTTP loopback requires the sole test profile. Forwarder requires
+  configured audience, JWT ID, known non-revoked state and exact mfa ACR when
+  required. Set ce.identity.admin-verifier-url, keycloak.jwks.url,
+  keycloak.expected.issuer and keycloak.expected.audience in reviewed deployment
+  config. No real IdP or credentials were used. Initial HTTP client failed the
+  401/503 distinction locally; JDK transport corrected it. Independent review
+  found invalid scope claims were classified as misconfiguration; b398a48
+  separates them and passed delta re-review. Final JWT/JWKS, actual MVC/loopback
+  and role suites27 passed0fail/error/skip (test-output-p0-05-invalid-scope.log).
+  Standalone branch. AC2 still needs verified customer, guest and service
+  identity boundary and guest-only Cart/Order access in Commerce runtime.
+  P0-06 owns broader empty-scope permissions and transaction isolation.
+- P0-08 ce-p0-08 candidate 92d1d2d wires the normal Integration runtime registry
+  with explicit tenant and connector bindings, rejects unknown/duplicate scopes
+  and test fixtures in production or mixed profiles. No fallback to legacy
+  vendor-only routing. Runtime MySQL/Rabbit startup, configured bean assembly
+  and adapter checks25 passed0fail/error/skip
+  (test-output/p0-08/typed-routing-runtime.log); independent review passed.
+  Candidate27900b4 adds real loopback receipt with dropped HTTP response:
+  one mutation, UNKNOWN, then successful read using original request reference
+  without knowing external ID. Final adapter suite21 passed0fail/error/skip
+  (test-output/p0-08/lost-http-response-correlation.log).
+  Provider operation contract must be explicitly mapped before an actual OMS
+  can be activated. For example frozen repository custom-oms.yaml and sap-oms.yaml
+  leave the protocol and idempotency/reconciliation details TODO. Do not infer
+  business success from vendor String or HTTP status. Legacy HTTP entry and
+  downstream business caller migration plus scoped coverage remain open.
+- P0-10 started in ce-p0-10 under outbox_execution, base4aba6e2. First slice
+  covers per-tenant/consumer/event dedupe, monotonic aggregate versions and
+  rollback under real MySQL. Owner versions reserved Commerce V25, Payment V6,
+  Management/Integration V5 as needed, bounded legacy V3 only for
+  compatibility. Retain prior unknown-provenance rows without tenant invention.
+  Root coordinates disposable Docker use. Keep P0-10 AC3 search decoupling and
+  broker replay verification open until actual flows are exercised.
 
 - P0-09 candidate49f18ac implements immutable creation context, transaction-bound
   append, DB-time leases with token fencing, ACK-and-no-return completion and

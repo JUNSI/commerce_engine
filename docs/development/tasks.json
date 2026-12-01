@@ -885,9 +885,9 @@
           "criterion": "搜索宕机不使已接受订单失败，恢复后可补齐投影"
         }
       ],
-      "status": "pending",
-      "owner": null,
-      "worktree": null,
+      "status": "in_progress",
+      "owner": "/root/outbox_execution",
+      "worktree": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/ce-p0-10",
       "blocker": null,
       "evidence": null
     },
