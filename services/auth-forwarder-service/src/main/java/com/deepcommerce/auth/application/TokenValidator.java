@@ -1,21 +1,17 @@
 package com.deepcommerce.auth.application;
 
 import com.nimbusds.jose.jwk.JWKSet;
-import com.nimbusds.jose.jwk.RSAKey;
-import com.nimbusds.jose.proc.SecurityContext;
-import com.nimbusds.jwt.JWTClaimsSet;
-import com.nimbusds.jwt.SignedJWT;
-import com.nimbusds.jwt.proc.BadJWTException;
-import com.nimbusds.jwt.proc.DefaultJWTClaimsVerifier;
+import com.deepcommerce.platform.jwt.JwtUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
 import java.net.URL;
 import java.text.ParseException;
-import java.time.Duration;
+import java.time.Clock;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 
@@ -35,6 +31,9 @@ public class TokenValidator {
     @Value("${keycloak.expected.issuer:http://localhost:8080/realms/cn-commerce}")
     private String expectedIssuer;
 
+    @Value("${keycloak.expected.audience:}")
+    private String expectedAudience;
+
     @Value("${auth.mfa.required:true}")
     private boolean mfaRequired;
 
@@ -43,31 +42,7 @@ public class TokenValidator {
 
     public ValidationResult validate(String token) {
         try {
-            SignedJWT signedJWT = SignedJWT.parse(token.replace("Bearer ", "").trim());
-
-            // Verify signature
-            if (!verifySignature(signedJWT)) {
-                return ValidationResult.fail("INVALID_SIGNATURE");
-            }
-
-            JWTClaimsSet claims = signedJWT.getJWTClaimsSet();
-
-            // Verify issuer
-            if (!expectedIssuer.equals(claims.getIssuer())) {
-                return ValidationResult.fail("INVALID_ISSUER");
-            }
-
-            // Verify expiration
-            Date exp = claims.getExpirationTime();
-            if (exp == null || exp.before(new Date())) {
-                return ValidationResult.fail("TOKEN_EXPIRED");
-            }
-
-            // Verify not-before
-            Date nbf = claims.getNotBeforeTime();
-            if (nbf != null && nbf.after(new Date())) {
-                return ValidationResult.fail("TOKEN_NOT_YET_VALID");
-            }
+            var claims = JwtUtils.verify(token, this::getJwkSet, expectedIssuer, expectedAudience, Clock.systemUTC());
 
             // MFA check (acr claim)
             if (mfaRequired) {
@@ -96,7 +71,19 @@ public class TokenValidator {
 
             // Check token blacklist (logout/revoke)
             String jti = claims.getJWTID();
-            if (jti != null && Boolean.TRUE.equals(redisTemplate.hasKey("token:blacklist:" + jti))) {
+            if (jti == null || jti.isBlank()) {
+                return ValidationResult.fail("TOKEN_ID_REQUIRED");
+            }
+            Boolean revoked;
+            try {
+                revoked = redisTemplate.hasKey("token:blacklist:" + jti);
+            } catch (DataAccessException e) {
+                return ValidationResult.fail("IDENTITY_UNAVAILABLE");
+            }
+            if (revoked == null) {
+                return ValidationResult.fail("IDENTITY_UNAVAILABLE");
+            }
+            if (revoked) {
                 return ValidationResult.fail("TOKEN_REVOKED");
             }
 
@@ -109,26 +96,10 @@ public class TokenValidator {
                     brandScope
             );
 
+        } catch (JwtUtils.InvalidToken e) {
+            return ValidationResult.fail(e.getMessage());
         } catch (ParseException e) {
-            log.warn("Token parse error: {}", e.getMessage());
             return ValidationResult.fail("PARSE_ERROR");
-        }
-    }
-
-    private boolean verifySignature(SignedJWT signedJWT) {
-        try {
-            JWKSet set = getJwkSet();
-            if (set == null) return false;
-
-            String keyId = signedJWT.getHeader().getKeyID();
-            RSAKey rsaKey = (RSAKey) set.getKeyByKeyId(keyId);
-            if (rsaKey == null) return false;
-
-            var verifier = new com.nimbusds.jose.crypto.RSASSAVerifier(rsaKey);
-            return signedJWT.verify(verifier);
-        } catch (Exception e) {
-            log.warn("Signature verification failed: {}", e.getMessage());
-            return false;
         }
     }
 
@@ -138,12 +109,12 @@ public class TokenValidator {
             return jwkSet;
         }
         try {
-            jwkSet = JWKSet.load(new URL(jwksUrl));
+            jwkSet = JWKSet.load(new URL(jwksUrl), 2_000, 2_000, 100_000);
             jwkSetLoadedAt = now;
             return jwkSet;
         } catch (Exception e) {
-            log.error("Failed to load JWKS from {}: {}", jwksUrl, e.getMessage());
-            return jwkSet;
+            log.warn("Identity provider keys are unavailable");
+            return null;
         }
     }
 
