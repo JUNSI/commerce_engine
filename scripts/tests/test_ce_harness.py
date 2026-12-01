@@ -170,6 +170,23 @@ class ArtifactTests(unittest.TestCase):
             self.assertEqual(1, len(issues))
             self.assertIn('ce-application/commerce V1', issues[0])
 
+    def test_canonical_nested_migrations_share_the_owner_version_namespace(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            resources = root / 'platform/common-persistence/src/main/resources/db'
+            owner = resources / 'ce-application/commerce'
+            nested = owner / 'nested'
+            baseline = resources / 'ce-migration/store-service'
+            nested.mkdir(parents=True)
+            baseline.mkdir(parents=True)
+            (nested / 'V1__nested.sql').write_text('-- fixture')
+            (baseline / 'V1__baseline.sql').write_text('-- fixture')
+            self.assertEqual([], harness.migration_duplicates(root, canonical=True))
+            (owner / 'V1.0__duplicate.sql').write_text('-- fixture')
+            issues = harness.migration_duplicates(root, canonical=True)
+            self.assertEqual(1, len(issues))
+            self.assertIn('nested/V1__nested.sql', issues[0])
+
     def test_canonical_migration_gate_rejects_missing_inputs(self):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(2, len(harness.migration_duplicates(Path(tmp), canonical=True)))

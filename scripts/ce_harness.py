@@ -152,7 +152,7 @@ def migration_duplicates(root, canonical=False):
 
     for directory in sorted(directories):
         versions = {}
-        migration_files = sorted(directory.glob('V*__*.sql'))
+        migration_files = sorted(directory.rglob('V*__*.sql') if canonical else directory.glob('V*__*.sql'))
         if canonical and not migration_files:
             issues.append(f'{directory.relative_to(root)}: no versioned SQL migrations')
         for path in migration_files:
@@ -163,7 +163,7 @@ def migration_duplicates(root, canonical=False):
             parts = [int(p) for p in re.split('[._]', raw)]
             while len(parts) > 1 and parts[-1] == 0:
                 parts.pop()
-            versions.setdefault(tuple(parts), []).append(path.name)
+            versions.setdefault(tuple(parts), []).append(str(path.relative_to(directory)))
         for version, files in versions.items():
             if len(files) > 1:
                 issues.append(f'{directory.relative_to(root)} V{".".join(map(str, version))}: {", ".join(files)}')
