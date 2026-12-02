@@ -215,7 +215,8 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   assertion failed. The retained log is ce-p0-06/test-output-p0-06-saga-ownership.log.
   It now checks the full V27 table inventory. Final Saga ORM 5 and actual
   Commerce runtime/role/boundary 12 passed, zero failures, errors or skips
-  (ce-p0-06/test-output-p0-06-saga-runtime-retry.log). Exact review requested.
+  (ce-p0-06/test-output-p0-06-saga-runtime-retry.log). Independent review
+  approved exact 3068b0f for Saga persistence and scope boundaries.
   Commerce V26/V27, Payment V6 and Management V5 are isolated drafts on
   ce-p0-06, with overlapping unpublished P0-10 numbers. Preserve the first
   integrated chain and verify the second from its renumbered historical prefixes
@@ -267,6 +268,21 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   (test-output/p0-10/broker-ingress-ack-guards.log). Exact correction
   independently approved. Production producer authority, consumer
   routing and controlled replay plus actual search decoupling (AC3) are open.
+  Source candidate 8367575 uses verified Commerce service identity and the
+  approved selling scope to persist a new order and its private projection
+  source together. The worker checks the exact event ID, origin envelope,
+  stored payload and current order ownership before using the snapshot.
+  The first run passed Inbox MySQL 15 and Rabbit 10; its projection fixture
+  exceeded the existing 32-character order number. The next run reached
+  the intended MySQL check failure and exposed an overly specific Spring
+  exception assertion. Both failure logs are retained. The final test
+  asserts the named database rejection and absence of all transaction rows.
+  Final Commerce/MySQL/Rabbit projection tests 12 passed, zero failures,
+  errors or skips. See ce-p0-10/test-output/p0-10/order-projection-source-
+  {inbox-runtime,verified-caller,rollback-exact}.log. Exact review requested.
+  Search materialization, real channel routing and recovery against an
+  unavailable search sink remain open. Keep the existing normal task
+  dependencies and do not infer a release or production connector mapping.
 
 - Re-ran the existing W1 OpenAPI lint with fail-on-warn on c9b9938.
   Current result is 1,735 warnings, zero errors, exit 1
