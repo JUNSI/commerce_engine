@@ -15,6 +15,8 @@ import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.ownership.TransactionScope;
 import com.deepcommerce.platform.ownership.TransactionScope.TenantId;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -55,7 +57,7 @@ public class PaymentOwnershipOperations {
         }
 
         Payment saved = payments.save(payment);
-        paymentOwnership.save(new PaymentOwnership(saved.getId(), scope, merchantId));
+        paymentOwnership.save(new PaymentOwnership(saved.getId(), saved.getPaymentNo(), scope, merchantId));
         return saved;
     }
 
@@ -69,8 +71,34 @@ public class PaymentOwnershipOperations {
                 .orElseThrow(() -> new DcException(DcErrorCode.PAYMENT_NOT_FOUND));
 
         Refund saved = refunds.save(refund);
-        refundOwnership.save(new RefundOwnership(saved.getId(), original));
+        refundOwnership.save(new RefundOwnership(saved.getId(), saved.getRefundNo(), original));
         return saved;
+    }
+
+    @Transactional(readOnly = true)
+    public Payment findPaymentByNumber(TenantId authenticatedTenant, TransactionScope scope, String number) {
+        requireTenant(authenticatedTenant, scope);
+        return paymentOwnership.findOwnedPaymentByNumber(number, scope)
+                .orElseThrow(() -> new DcException(DcErrorCode.PAYMENT_NOT_FOUND));
+    }
+
+    @Transactional(readOnly = true)
+    public Refund findRefundByNumber(TenantId authenticatedTenant, TransactionScope scope, String number) {
+        requireTenant(authenticatedTenant, scope);
+        return refundOwnership.findOwnedRefundByNumber(number, scope)
+                .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND));
+    }
+
+    @Transactional(readOnly = true)
+    public Page<Payment> pagePayments(TenantId authenticatedTenant, TransactionScope scope, Pageable page) {
+        requireTenant(authenticatedTenant, scope);
+        return paymentOwnership.pageOwnedPayments(scope, page);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<Refund> pageRefunds(TenantId authenticatedTenant, TransactionScope scope, Pageable page) {
+        requireTenant(authenticatedTenant, scope);
+        return refundOwnership.pageOwnedRefunds(scope, page);
     }
 
     private void requireTenant(TenantId authenticatedTenant, TransactionScope scope) {

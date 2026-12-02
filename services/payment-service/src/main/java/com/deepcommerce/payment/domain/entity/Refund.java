@@ -19,7 +19,7 @@ public class Refund extends AuditEntity {
     @Column(name = "payment_id", nullable = false)
     private Long paymentId;
 
-    @Column(name = "refund_no", nullable = false, unique = true)
+    @Column(name = "refund_no", nullable = false, updatable = false)
     private String refundNo;
 
     @Column(nullable = false)

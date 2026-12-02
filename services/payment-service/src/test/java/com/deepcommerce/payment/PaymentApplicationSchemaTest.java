@@ -55,7 +55,7 @@ class PaymentApplicationSchemaTest {
     @Test
     void emptyInitializationAndRepeatPreserveHistoryAndApplicationOwnership() {
         var flyway = sqlChain();
-        assertEquals(5, flyway.migrate().migrationsExecuted);
+        assertEquals(6, flyway.migrate().migrationsExecuted);
         assertEquals("payment", jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class));
         var before = jdbc.queryForList("SELECT * FROM ce_schema_history ORDER BY installed_rank");
         assertEquals(0, flyway.migrate().migrationsExecuted);
@@ -69,7 +69,7 @@ class PaymentApplicationSchemaTest {
         assertEquals(1, prefix.migrate().migrationsExecuted);
         jdbc.update("INSERT INTO outbox_events(aggregate_type,aggregate_id,event_type,payload) VALUES('fixture','41','fixture.pending','{\"amount\":12.34}')");
         var history = jdbc.queryForList("SELECT * FROM ce_schema_history ORDER BY installed_rank");
-        assertEquals(4, sqlChain().migrate().migrationsExecuted);
+        assertEquals(5, sqlChain().migrate().migrationsExecuted);
         var after = jdbc.queryForList("SELECT * FROM ce_schema_history ORDER BY installed_rank");
         assertEquals(history, after.subList(0, history.size()));
         assertEquals("{\"amount\":12.34}", jdbc.queryForObject("SELECT payload FROM outbox_events WHERE aggregate_id='41'", String.class));
@@ -78,8 +78,8 @@ class PaymentApplicationSchemaTest {
     }
 
     @Test
-    void declaredPaymentAndRefundKeysRejectDuplicatesWithoutLosingMoney() {
-        sqlChain().migrate();
+    void priorPrefixEnforcesItsGlobalPaymentAndRefundKeysWithoutLosingMoney() {
+        sqlConfiguration().target("5").load().migrate();
         jdbc.update("INSERT INTO payments(payment_no,amount,currency,status,idempotency_key) VALUES('PAY-UNIQUE',1234.56,'CNY','PENDING','COMMAND-UNIQUE')");
         long paymentId = jdbc.queryForObject("SELECT id FROM payments WHERE payment_no='PAY-UNIQUE'", Long.class);
         assertThrows(org.springframework.dao.DuplicateKeyException.class, () ->

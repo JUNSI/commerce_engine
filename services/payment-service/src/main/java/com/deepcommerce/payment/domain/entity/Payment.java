@@ -17,7 +17,7 @@ public class Payment extends AuditEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "payment_no", nullable = false, unique = true)
+    @Column(name = "payment_no", nullable = false, updatable = false)
     private String paymentNo;
 
     @Column(name = "order_id")

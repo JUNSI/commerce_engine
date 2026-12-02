@@ -33,6 +33,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
 import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -106,7 +108,7 @@ class PaymentRuntimeStartupTest {
                 assertThat(context.getBean(PaymentRepository.class).count()).isZero();
                 var jdbc = context.getBean(JdbcTemplate.class);
                 assertThat(jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class)).isEqualTo("payment");
-                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class)).isEqualTo(5);
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class)).isEqualTo(6);
                 try (var connection = broker().newConnection(); var channel = connection.createChannel()) {
                     channel.exchangeDeclarePassive("domain.events.dlx");
                     channel.queueDeclarePassive("dlx.payment");
@@ -144,9 +146,9 @@ class PaymentRuntimeStartupTest {
                 jdbc.update("INSERT INTO refunds(id,payment_id,refund_no,amount,currency,status) VALUES "
                         + "(711,701,'SCOPED-REFUND',20,'CNY','PENDING'),(712,701,'MISMATCH-REFUND',20,'CNY','PENDING'),"
                         + "(713,703,'UNRESOLVED-REFUND',20,'CNY','PENDING')");
-                var original = payments.save(new PaymentOwnership(701L, scope, merchant));
-                payments.save(new PaymentOwnership(702L, otherTenant, merchant));
-                refunds.save(new RefundOwnership(711L, original));
+                var original = payments.save(new PaymentOwnership(701L, "SCOPED-PAYMENT", scope, merchant));
+                payments.save(new PaymentOwnership(702L, "OTHER-TENANT", otherTenant, merchant));
+                refunds.save(new RefundOwnership(711L, "SCOPED-REFUND", original));
 
                 assertThat(refunds.findOriginalMerchant(711L, scope)).contains(merchant);
                 assertThat(payments.findOwnedPayment(701L, scope)).map(PaymentOwnership::merchant).contains(merchant);
@@ -156,17 +158,20 @@ class PaymentRuntimeStartupTest {
                 }
                 assertThat(payments.findOwnedPayment(703L, scope)).isEmpty();
                 assertThat(refunds.findOriginalMerchant(713L, scope)).isEmpty();
-                assertThatThrownBy(() -> jdbc.update("INSERT INTO refund_ownership VALUES(712,702,0)"))
+                assertThatThrownBy(() -> jdbc.update("INSERT INTO refund_ownership"
+                        + "(refund_id,original_payment_id,version,refund_no,tenant_id) VALUES(712,702,0,'MISMATCH-REFUND','tenant-b')"))
                         .hasRootCauseInstanceOf(SQLIntegrityConstraintViolationException.class)
                         .hasStackTraceContaining("fk_refund_ownership_original_refund");
-                assertThatThrownBy(() -> jdbc.update("INSERT INTO refund_ownership VALUES(713,703,0)"))
+                assertThatThrownBy(() -> jdbc.update("INSERT INTO refund_ownership"
+                        + "(refund_id,original_payment_id,version,refund_no,tenant_id) VALUES(713,703,0,'UNRESOLVED-REFUND','tenant-a')"))
                         .hasRootCauseInstanceOf(SQLIntegrityConstraintViolationException.class)
                         .hasStackTraceContaining("fk_refund_ownership_original_payment");
                 assertThatThrownBy(() -> jdbc.update("UPDATE refunds SET payment_id=702 WHERE id=711"))
                         .hasRootCauseInstanceOf(SQLIntegrityConstraintViolationException.class)
                         .hasStackTraceContaining("fk_refund_ownership_original_refund");
-                assertThatThrownBy(() -> jdbc.update("INSERT INTO payment_ownership VALUES"
-                        + "(701,'tenant-a','maison','market','seller','replacement-merchant',0)"))
+                assertThatThrownBy(() -> jdbc.update("INSERT INTO payment_ownership"
+                        + "(payment_id,tenant_id,maison_id,market_id,selling_legal_entity_id,merchant_id,version,payment_no)"
+                        + " VALUES(701,'tenant-a','maison','market','seller','replacement-merchant',0,'SCOPED-PAYMENT')"))
                         .hasRootCauseInstanceOf(SQLIntegrityConstraintViolationException.class)
                         .hasStackTraceContaining("Duplicate entry");
                 assertThat(refunds.findOriginalMerchant(711L, scope)).contains(merchant);
@@ -282,6 +287,58 @@ class PaymentRuntimeStartupTest {
         payment.setCurrency("CNY");
         payment.setStatus("CREATED");
         return payment;
+    }
+
+    @Test
+    void paymentAndRefundNumbersAreScopedWhileRefundFollowsTheOriginalTenant() {
+        var first = new TransactionScope(new TenantId("same-number-a"), new MaisonId("maison"),
+                new MarketId("market"), new SellingLegalEntityId("seller"));
+        var second = new TransactionScope(new TenantId("same-number-b"), first.maisonId(),
+                first.marketId(), first.sellingLegalEntityId());
+        var differentMarket = new TransactionScope(first.tenantId(), first.maisonId(),
+                new MarketId("different-market"), first.sellingLegalEntityId());
+        var merchant = new PaymentMerchantId("shared-number-merchant");
+        var assignments = new PaymentMerchantAssignments.Snapshot(Set.of(
+                new Assignment(first, merchant), new Assignment(second, merchant)));
+        var page = PageRequest.of(0, 1, Sort.by("id"));
+        try (var context = start(() -> Optional.of(assignments))) {
+            var operations = context.getBean(PaymentOwnershipOperations.class);
+            var jdbc = context.getBean(JdbcTemplate.class);
+            try {
+                var firstPayment = operations.saveNewPayment(first.tenantId(), first, merchant, payment("SHARED-PAY-NO"));
+                var secondPayment = operations.saveNewPayment(second.tenantId(), second, merchant, payment("SHARED-PAY-NO"));
+                var firstRefund = operations.saveNewRefund(first.tenantId(), first, refund(firstPayment.getId(), "SHARED-REFUND-NO"));
+                var secondRefund = operations.saveNewRefund(second.tenantId(), second, refund(secondPayment.getId(), "SHARED-REFUND-NO"));
+                assertThat(operations.findPaymentByNumber(first.tenantId(), first, "SHARED-PAY-NO").getId()).isEqualTo(firstPayment.getId());
+                assertThat(operations.findPaymentByNumber(second.tenantId(), second, "SHARED-PAY-NO").getId()).isEqualTo(secondPayment.getId());
+                assertThat(operations.findRefundByNumber(first.tenantId(), first, "SHARED-REFUND-NO").getId()).isEqualTo(firstRefund.getId());
+                assertThat(operations.findRefundByNumber(second.tenantId(), second, "SHARED-REFUND-NO").getId()).isEqualTo(secondRefund.getId());
+                assertThat(operations.pagePayments(first.tenantId(), first, page).getContent())
+                        .extracting(Payment::getId).containsExactly(firstPayment.getId());
+                assertThat(operations.pageRefunds(second.tenantId(), second, page).getContent())
+                        .extracting(Refund::getId).containsExactly(secondRefund.getId());
+                assertThat(operations.pageRefunds(first.tenantId(), differentMarket, page)).isEmpty();
+                assertThatThrownBy(() -> operations.pagePayments(first.tenantId(), second, page))
+                        .isInstanceOfSatisfying(DcException.class, e -> assertThat(e.getErrorCode()).isEqualTo(DcErrorCode.FORBIDDEN));
+                assertThatThrownBy(() -> operations.saveNewRefund(first.tenantId(), first, refund(secondPayment.getId(), "FOREIGN-REFUND")))
+                        .isInstanceOfSatisfying(DcException.class, e -> assertThat(e.getErrorCode()).isEqualTo(DcErrorCode.PAYMENT_NOT_FOUND));
+                assertThatThrownBy(() -> operations.saveNewPayment(first.tenantId(), first, merchant, payment("SHARED-PAY-NO")))
+                        .hasRootCauseInstanceOf(SQLIntegrityConstraintViolationException.class)
+                        .hasStackTraceContaining("uk_payment_tenant_number");
+                assertThatThrownBy(() -> operations.saveNewRefund(first.tenantId(), first, refund(firstPayment.getId(), "SHARED-REFUND-NO")))
+                        .hasRootCauseInstanceOf(SQLIntegrityConstraintViolationException.class)
+                        .hasStackTraceContaining("uk_refund_tenant_number");
+                assertThat(jdbc.queryForObject("SELECT SUM(amount) FROM payments WHERE payment_no='SHARED-PAY-NO'", BigDecimal.class))
+                        .isEqualByComparingTo("200.00");
+                assertThat(jdbc.queryForObject("SELECT SUM(amount) FROM refunds WHERE refund_no='SHARED-REFUND-NO'", BigDecimal.class))
+                        .isEqualByComparingTo("20.00");
+            } finally {
+                jdbc.update("DELETE FROM refund_ownership WHERE refund_no='SHARED-REFUND-NO'");
+                jdbc.update("DELETE FROM refunds WHERE refund_no='SHARED-REFUND-NO'");
+                jdbc.update("DELETE FROM payment_ownership WHERE payment_no='SHARED-PAY-NO'");
+                jdbc.update("DELETE FROM payments WHERE payment_no='SHARED-PAY-NO'");
+            }
+        }
     }
 
     private Refund refund(long originalPayment, String number) {

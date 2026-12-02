@@ -16,6 +16,9 @@ public class PaymentOwnership {
     @Column(name = "payment_id", updatable = false)
     private Long paymentId;
 
+    @Column(name = "payment_no", nullable = false, updatable = false)
+    private String paymentNo;
+
     @Column(name = "tenant_id", nullable = false, length = 64, updatable = false)
     private String tenantId;
 
@@ -37,8 +40,9 @@ public class PaymentOwnership {
     protected PaymentOwnership() {
     }
 
-    public PaymentOwnership(Long paymentId, TransactionScope scope, PaymentMerchantId merchant) {
+    public PaymentOwnership(Long paymentId, String paymentNo, TransactionScope scope, PaymentMerchantId merchant) {
         this.paymentId = Objects.requireNonNull(paymentId, "paymentId");
+        this.paymentNo = Objects.requireNonNull(paymentNo, "paymentNo");
         tenantId = scope.tenantId().value();
         maisonId = scope.maisonId().value();
         marketId = scope.marketId().value();
@@ -48,6 +52,10 @@ public class PaymentOwnership {
 
     Long paymentId() {
         return paymentId;
+    }
+
+    String tenantId() {
+        return tenantId;
     }
 
     public PaymentMerchantId merchant() {

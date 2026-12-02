@@ -40,7 +40,7 @@ class PaymentMigrationCompositionTest {
         migrate();
         assertEquals("payment", jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class));
         assertEquals("application", jdbc.queryForObject("SELECT scope FROM ce_schema_owner", String.class));
-        assertEquals(5, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+        assertEquals(6, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
         assertTrue(tables().containsAll(List.of("payments", "refunds", "payment_rules", "reconciliation_records", "message_audits")));
         assertFalse(tables().stream().anyMatch(t -> List.of("field_mappings", "reconciliation_tasks", "discrepancies", "orders").contains(t)));
         var before = snapshot();
@@ -97,7 +97,35 @@ class PaymentMigrationCompositionTest {
         assertEquals(history, jdbc.queryForList("SELECT * FROM ce_schema_history WHERE CAST(version AS UNSIGNED)<=3 ORDER BY installed_rank"));
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM payment_ownership", Integer.class));
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM refund_ownership", Integer.class));
-        assertEquals(5, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+        assertEquals(6, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+    }
+
+    @Test
+    void existingRefundsKeepMoneyMerchantAndOriginalTenantThroughTheNumberUpgrade() {
+        var composer = new ApplicationMigrationComposer();
+        var prepared = composer.prepare("payment", dataSource);
+        Flyway.configure().configuration(prepared.getConfiguration()).target("5").load().migrate();
+        jdbc.update("INSERT INTO payments(id,payment_no,amount,currency,status) "
+                + "VALUES(601,'SCOPED-OLD-PAY',119.95,'CNY','PAID')");
+        jdbc.update("INSERT INTO refunds(id,payment_id,refund_no,amount,currency,status) "
+                + "VALUES(602,601,'SCOPED-OLD-REFUND',22.10,'CNY','PENDING')");
+        jdbc.update("INSERT INTO payment_ownership VALUES(601,'tenant-a','maison','market','seller','original-merchant',0)");
+        jdbc.update("INSERT INTO refund_ownership VALUES(602,601,0)");
+        var oldPayment = jdbc.queryForMap("SELECT * FROM payments WHERE id=601");
+        var oldRefund = jdbc.queryForMap("SELECT * FROM refunds WHERE id=602");
+        var history = jdbc.queryForList("SELECT * FROM ce_schema_history ORDER BY installed_rank");
+
+        migrate();
+        assertEquals(oldPayment, jdbc.queryForMap("SELECT * FROM payments WHERE id=601"));
+        assertEquals(oldRefund, jdbc.queryForMap("SELECT * FROM refunds WHERE id=602"));
+        assertEquals(history, jdbc.queryForList("SELECT * FROM ce_schema_history WHERE CAST(version AS UNSIGNED)<=5 ORDER BY installed_rank"));
+        assertEquals("SCOPED-OLD-PAY", jdbc.queryForObject("SELECT payment_no FROM payment_ownership WHERE payment_id=601", String.class));
+        assertEquals("original-merchant", jdbc.queryForObject("SELECT merchant_id FROM payment_ownership WHERE payment_id=601", String.class));
+        assertEquals("SCOPED-OLD-REFUND", jdbc.queryForObject("SELECT refund_no FROM refund_ownership WHERE refund_id=602", String.class));
+        assertEquals("tenant-a", jdbc.queryForObject("SELECT tenant_id FROM refund_ownership WHERE refund_id=602", String.class));
+        var invalid = assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                () -> jdbc.update("UPDATE refund_ownership SET tenant_id='tenant-b' WHERE refund_id=602"));
+        assertTrue(invalid.getMessage().contains("fk_refund_ownership_original_payment_tenant"));
     }
 
     @Test
