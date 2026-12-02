@@ -2,8 +2,10 @@ package com.deepcommerce.apps.commerce;
 
 import com.deepcommerce.apps.commerce.identity.CommerceIdentitySource;
 import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier;
+import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier.Caller;
 import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier.Kind;
 import com.deepcommerce.apps.commerce.ownership.CommerceOwnershipOperations;
+import com.deepcommerce.apps.commerce.ownership.CommerceOrderReporting;
 import com.deepcommerce.apps.commerce.ownership.CommerceSagaOwnershipOperations;
 import com.deepcommerce.apps.commerce.ownership.SellingScopeAssignments;
 import com.deepcommerce.cart.CartApplication;
@@ -20,6 +22,8 @@ import com.deepcommerce.order.domain.ownership.OrderLineStockSnapshotRepository;
 import com.deepcommerce.order.domain.repository.OrderRepository;
 import com.deepcommerce.order.domain.ownership.OrderOwnership;
 import com.deepcommerce.order.domain.ownership.OrderOwnershipRepository;
+import com.deepcommerce.order.domain.ownership.OrderReportFilter;
+import com.deepcommerce.order.domain.ownership.OrderReportRow;
 import com.deepcommerce.platform.outbox.OutboxEventRepository;
 import com.deepcommerce.platform.outbox.OutboxRelayPoller;
 import com.deepcommerce.platform.error.DcErrorCode;
@@ -63,6 +67,8 @@ import org.testcontainers.containers.RabbitMQContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.io.IOException;
+import java.io.StringWriter;
 import java.net.URI;
 import java.math.BigDecimal;
 import java.net.http.HttpClient;
@@ -75,6 +81,9 @@ import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -111,6 +120,8 @@ class CommerceRuntimeStartupTest {
             assertThat(worker.getBeansOfType(ScheduledAnnotationBeanPostProcessor.class)).hasSize(1);
             assertThat(worker.getBeansOfType(LockProvider.class)).hasSize(1);
             assertThat(worker.getBeansOfType(CommerceOwnershipOperations.class)).isEmpty();
+            assertThat(worker.getBeansOfType(CommerceOrderReporting.class)).isEmpty();
+            assertThat(api.getBeansOfType(CommerceOrderReporting.class)).hasSize(1);
             assertThat(worker.getBeansOfType(CommerceSagaOwnershipOperations.class)).isEmpty();
             assertThat(api.getBeansOfType(CommerceSagaOwnershipOperations.class)).hasSize(1);
             assertThat(worker).isNotInstanceOf(WebServerApplicationContext.class);
@@ -258,8 +269,13 @@ class CommerceRuntimeStartupTest {
             var operations = api.getBean(CommerceOwnershipOperations.class);
             var jdbc = api.getBean(JdbcTemplate.class);
             try {
-                var firstOrder = operations.saveNewOrderForService(serviceA, first, draftOrder(sharedNumber));
-                var secondOrder = operations.saveNewOrderForService(serviceB, second, draftOrder(sharedNumber));
+                var firstDraft = draftOrder(sharedNumber);
+                firstDraft.setCustomerId(555L);
+                var firstOrder = operations.saveNewOrderForService(serviceA, first, firstDraft);
+                var secondDraft = draftOrder(sharedNumber);
+                secondDraft.setCustomerId(555L);
+                secondDraft.setTotalAmount(new BigDecimal("98.76"));
+                var secondOrder = operations.saveNewOrderForService(serviceB, second, secondDraft);
                 var firstCart = operations.saveNewCartForService(serviceA, first, newCart(sharedNumber));
                 var secondCart = operations.saveNewCartForService(serviceB, second, newCart(sharedNumber));
                 operations.saveNewOrderForService(serviceA, first, draftOrder(extraNumber));
@@ -307,12 +323,103 @@ class CommerceRuntimeStartupTest {
                             assertThat(e.getErrorCode()).isEqualTo(DcErrorCode.INTERNAL_ERROR);
                             assertThat(e.isRetryable()).isTrue();
                         });
+
+                var reporting = api.getBean(CommerceOrderReporting.class);
+                var filter = new OrderReportFilter(sharedNumber, "DRAFT", 555L,
+                        firstOrder.getCreatedAt().minusSeconds(60), firstOrder.getCreatedAt().plusSeconds(60));
+                assertThat(reporting.search(serviceA, first, filter, 0, 1)).extracting(OrderReportRow::id)
+                        .containsExactly(firstOrder.getId());
+                assertThat(reporting.search(serviceB, second, filter, 0, 1)).extracting(OrderReportRow::id)
+                        .containsExactly(secondOrder.getId());
+                assertThat(reporting.search(serviceA, otherMaison, filter, 0, 1)).isEmpty();
+                assertThatThrownBy(() -> reporting.search(customer, first, filter, 0, 1))
+                        .isInstanceOfSatisfying(DcException.class, e -> assertThat(e.getErrorCode()).isEqualTo(DcErrorCode.FORBIDDEN));
+                var all = new OrderReportFilter(null, null, null, null, null);
+                var firstPage = reporting.search(serviceA, first, all, 0, 1);
+                assertThat(firstPage.hasNext()).isTrue();
+                var next = reporting.search(serviceA, first, all, firstPage.getContent().get(0).id(), 1);
+                assertThat(next).extracting(OrderReportRow::orderNumber).containsExactly(extraNumber);
+                assertThat(next.hasNext()).isFalse();
+
+                try (var csv = new StringWriter()) {
+                    assertThat(reporting.writeCsv(serviceA, first, filter, csv)).isEqualTo(1);
+                    assertThat(csv.toString()).contains("\"" + sharedNumber + "\"", ",12.34,\"CNY\",")
+                            .doesNotContain(",98.76,", ",1.00,", extraNumber);
+                }
+                try (var csv = new StringWriter()) {
+                    assertThatThrownBy(() -> reporting.writeCsv(serviceA, second, filter, csv))
+                            .isInstanceOfSatisfying(DcException.class, e -> assertThat(e.getErrorCode()).isEqualTo(DcErrorCode.FORBIDDEN));
+                    assertThat(csv.toString()).isEmpty();
+                }
+                try (var failing = new StagingFailure()) {
+                    assertThatThrownBy(() -> reporting.writeCsv(serviceA, first, filter, failing))
+                            .isInstanceOf(IOException.class).hasMessage("Export staging unavailable");
+                }
+                verifyExportUsesOneSnapshot(reporting, serviceA, first, jdbc);
             } finally {
                 jdbc.update("DELETE FROM order_ownership WHERE order_no IN (?,?)", sharedNumber, extraNumber);
                 jdbc.update("DELETE FROM cart_ownership WHERE cart_no IN (?,?)", sharedNumber, extraNumber);
                 jdbc.update("DELETE FROM orders WHERE order_no IN (?,?)", sharedNumber, extraNumber);
                 jdbc.update("DELETE FROM carts WHERE cart_no IN (?,?)", sharedNumber, extraNumber);
             }
+        }
+    }
+
+    private void verifyExportUsesOneSnapshot(CommerceOrderReporting reporting, Caller caller,
+            TransactionScope scope, JdbcTemplate jdbc) throws IOException {
+        var insertedDuringExport = new AtomicBoolean();
+        String lastNumber = "REPORT-SNAPSHOT-\"end\"";
+        String lateNumber = "REPORT-SNAPSHOT-LATE";
+        try {
+            for (int index = 0; index < 100; index++) {
+                insertReportFixture(jdbc, scope, "REPORT-SNAPSHOT-" + index);
+            }
+            insertReportFixture(jdbc, scope, lastNumber);
+            try (var csv = new StringWriter() {
+                @Override
+                public void write(String value) {
+                    super.write(value);
+                    if (value.contains("REPORT-SNAPSHOT-0") && insertedDuringExport.compareAndSet(false, true)) {
+                        CompletableFuture.runAsync(() -> insertReportFixture(jdbc, scope, lateNumber))
+                                .orTimeout(10, TimeUnit.SECONDS).join();
+                    }
+                }
+            }) {
+                var filter = new OrderReportFilter(null, "REPORT_FIXTURE", null, null, null);
+                assertThat(reporting.writeCsv(caller, scope, filter, csv)).isEqualTo(101);
+                assertThat(insertedDuringExport).isTrue();
+                assertThat(csv.toString().lines()).hasSize(102);
+                assertThat(csv.toString()).contains("\"REPORT-SNAPSHOT-\"\"end\"\"\"").doesNotContain(lateNumber);
+                assertThat(reporting.search(caller, scope,
+                        new OrderReportFilter(lateNumber, "REPORT_FIXTURE", null, null, null), 0, 1)).hasSize(1);
+            }
+        } finally {
+            jdbc.update("DELETE FROM order_ownership WHERE order_no LIKE 'REPORT-SNAPSHOT-%'");
+            jdbc.update("DELETE FROM orders WHERE order_no LIKE 'REPORT-SNAPSHOT-%'");
+        }
+    }
+
+    private static void insertReportFixture(JdbcTemplate jdbc, TransactionScope scope, String number) {
+        jdbc.update("INSERT INTO orders(order_no,channel,status,total_amount,currency) VALUES (?,'WEB','REPORT_FIXTURE',1,'CNY')", number);
+        jdbc.update("""
+                INSERT INTO order_ownership(order_id,order_no,tenant_id,maison_id,market_id,selling_legal_entity_id,version)
+                SELECT id,order_no,?,?,?,?,0 FROM orders WHERE order_no=?
+                """, scope.tenantId().value(), scope.maisonId().value(), scope.marketId().value(),
+                scope.sellingLegalEntityId().value(), number);
+    }
+
+    private static final class StagingFailure extends java.io.Writer {
+        @Override
+        public void write(char[] buffer, int offset, int length) {
+        }
+
+        @Override
+        public void flush() throws IOException {
+            throw new IOException("Export staging unavailable");
+        }
+
+        @Override
+        public void close() {
         }
     }
 
