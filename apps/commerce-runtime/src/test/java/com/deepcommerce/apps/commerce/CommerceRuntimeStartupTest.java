@@ -50,9 +50,12 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import jakarta.persistence.EntityManagerFactory;
 import net.javacrumbs.shedlock.core.LockProvider;
+import org.aopalliance.intercept.MethodInterceptor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.amqp.rabbit.core.RabbitAdmin;
+import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
 import org.springframework.boot.web.context.WebServerApplicationContext;
 import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
@@ -65,6 +68,7 @@ import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProc
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionSystemException;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.ClassUtils;
 import org.testcontainers.containers.MySQLContainer;
@@ -89,6 +93,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.sql.SQLIntegrityConstraintViolationException;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
@@ -471,6 +476,7 @@ class CommerceRuntimeStartupTest {
         };
         var failClose = new AtomicBoolean(true);
         var afterSeal = new AtomicReference<Runnable>();
+        var loseCommitAcknowledgement = new AtomicBoolean();
         var artifacts = new OrderExportArtifacts() {
             @Override
             public Writer create(UUID attempt) throws IOException {
@@ -513,6 +519,16 @@ class CommerceRuntimeStartupTest {
                 var draftB = draftOrder(sharedNumber);
                 draftB.setTotalAmount(new BigDecimal("98.76"));
                 orders.saveNewOrderForService(serviceB, second, draftB);
+                jdbc.execute("ALTER TABLE order_csv_export_scope ADD CONSTRAINT fixture_reject_export_scope CHECK (job_id < 0)");
+                try {
+                    assertThatThrownBy(() -> jobs.submit(serviceA, first, filter))
+                            .hasRootCauseInstanceOf(SQLException.class)
+                            .hasStackTraceContaining("fixture_reject_export_scope");
+                    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM `import-exports`", Integer.class)).isZero();
+                    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM order_csv_export_scope", Integer.class)).isZero();
+                } finally {
+                    jdbc.execute("ALTER TABLE order_csv_export_scope DROP CHECK fixture_reject_export_scope");
+                }
                 long jobA = jobs.submit(serviceA, first, filter);
                 submitted.add(jobA);
                 long jobB = jobs.submit(serviceB, second, filter);
@@ -531,7 +547,7 @@ class CommerceRuntimeStartupTest {
                     assertThat(files).isEmpty();
                 }
 
-                try (var restarted = start("commerce-worker", null, null, artifacts)) {
+                try (var restarted = start("commerce-worker", null, null, artifacts, loseCommitAcknowledgement)) {
                     var worker = restarted.getBean(CommerceOrderExportWorker.class);
                     assertThat(worker.processOne()).isTrue();
                     assertThat(jobs.status(serviceB, second, jobB).state()).isEqualTo("COMPLETED");
@@ -543,8 +559,17 @@ class CommerceRuntimeStartupTest {
                     submitted.add(fenced);
                     verifyExpiredExportCannotReplaceCompletedArtifact(worker, jdbc, afterSeal, fenced);
                     assertThat(jobs.status(serviceA, first, fenced).state()).isEqualTo("COMPLETED");
+                    long recoveredCommit = jobs.submit(serviceA, first, filter);
+                    submitted.add(recoveredCommit);
+                    afterSeal.set(() -> loseCommitAcknowledgement.set(true));
+                    assertThatThrownBy(worker::processOne).isInstanceOf(TransactionSystemException.class)
+                            .hasMessage("Fixture commit acknowledgement lost");
+                    assertThat(jobs.status(serviceA, first, recoveredCommit).state()).isEqualTo("COMPLETED");
+                    var recovered = new ByteArrayOutputStream();
+                    jobs.download(serviceA, first, recoveredCommit, recovered);
+                    assertThat(recovered.toString(StandardCharsets.UTF_8)).contains(sharedNumber, ",12.34,");
                     try (var files = Files.list(spool)) {
-                        assertThat(files).hasSize(3);
+                        assertThat(files).hasSize(4);
                     }
                 }
                 assertThat(jobs.status(serviceA, first, jobA).rowCount()).isEqualTo(1);
@@ -1021,6 +1046,11 @@ class CommerceRuntimeStartupTest {
 
     private ConfigurableApplicationContext start(String role, SellingScopeAssignments assignments,
             CommerceIdentitySource identities, OrderExportArtifacts artifacts) {
+        return start(role, assignments, identities, artifacts, null);
+    }
+
+    private ConfigurableApplicationContext start(String role, SellingScopeAssignments assignments,
+            CommerceIdentitySource identities, OrderExportArtifacts artifacts, AtomicBoolean loseCommitAcknowledgement) {
         var application = CommerceRuntimeApplication.application();
         if (assignments != null) {
             application.addInitializers(context -> context.getBeanFactory().registerSingleton("testSellingScopeAssignments", assignments));
@@ -1030,6 +1060,27 @@ class CommerceRuntimeStartupTest {
         }
         if (artifacts != null) {
             application.addInitializers(context -> context.getBeanFactory().registerSingleton("testOrderExportArtifacts", artifacts));
+        }
+        if (loseCommitAcknowledgement != null) {
+            application.addInitializers(context -> context.getBeanFactory().addBeanPostProcessor(new BeanPostProcessor() {
+                @Override
+                public Object postProcessAfterInitialization(Object bean, String name) {
+                    if (!(bean instanceof PlatformTransactionManager)) {
+                        return bean;
+                    }
+                    var proxy = new ProxyFactory(bean);
+                    proxy.setProxyTargetClass(true);
+                    proxy.addAdvice((MethodInterceptor) invocation -> {
+                        Object response = invocation.proceed();
+                        if ("commit".equals(invocation.getMethod().getName())
+                                && loseCommitAcknowledgement.compareAndSet(true, false)) {
+                            throw new TransactionSystemException("Fixture commit acknowledgement lost");
+                        }
+                        return response;
+                    });
+                    return proxy.getProxy();
+                }
+            }));
         }
         return application.run(
                 "--CE_COMMERCE_ROLE=" + role, "--server.port=0", "--server.address=127.0.0.1",
