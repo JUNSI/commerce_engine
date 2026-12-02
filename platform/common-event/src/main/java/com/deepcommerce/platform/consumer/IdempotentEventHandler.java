@@ -1,36 +1,18 @@
 package com.deepcommerce.platform.consumer;
 
 import io.cloudevents.CloudEvent;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.ClassUtils;
 
-@Slf4j
-@RequiredArgsConstructor
+/** The processor, rather than a self-invoked annotation, owns the database transaction boundary. */
 public abstract class IdempotentEventHandler implements EventConsumer {
+    private final InboxProcessor inbox;
 
-    private final ConsumedEventRepository consumedEventRepository;
+    protected IdempotentEventHandler(InboxProcessor inbox) { this.inbox = inbox; }
 
     @Override
-    @Transactional
-    public void consume(CloudEvent event) {
-        String eventId = event.getId();
-        if (consumedEventRepository.existsByEventId(eventId)) {
-            log.debug("Event already consumed: {} ({})", eventId, getEventType());
-            return;
-        }
-        try {
-            doHandle(event);
-            ConsumedEvent record = new ConsumedEvent();
-            record.setEventId(eventId);
-            record.setEventType(getEventType());
-            record.setHandlerName(this.getClass().getName());
-            consumedEventRepository.save(record);
-        } catch (Exception e) {
-            log.error("Failed to handle event: {} ({})", eventId, getEventType(), e);
-            throw e;
-        }
+    public final void consume(CloudEvent event) {
+        inbox.consume(ClassUtils.getUserClass(this).getName(), getEventType(), event, this::doHandle);
     }
 
-    protected abstract void doHandle(CloudEvent event);
+    protected abstract void doHandle(CloudEvent event) throws Exception;
 }

@@ -40,7 +40,7 @@ class PaymentMigrationCompositionTest {
         migrate();
         assertEquals("payment", jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class));
         assertEquals("application", jdbc.queryForObject("SELECT scope FROM ce_schema_owner", String.class));
-        assertEquals(5, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+        assertEquals(6, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
         assertTrue(tables().containsAll(List.of("payments", "refunds", "payment_rules", "reconciliation_records", "message_audits")));
         assertFalse(tables().stream().anyMatch(t -> List.of("field_mappings", "reconciliation_tasks", "discrepancies", "orders").contains(t)));
         var before = snapshot();
@@ -97,7 +97,7 @@ class PaymentMigrationCompositionTest {
         assertEquals(history, jdbc.queryForList("SELECT * FROM ce_schema_history WHERE CAST(version AS UNSIGNED)<=3 ORDER BY installed_rank"));
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM payment_ownership", Integer.class));
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM refund_ownership", Integer.class));
-        assertEquals(5, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+        assertEquals(6, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
     }
 
     @Test

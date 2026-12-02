@@ -36,7 +36,7 @@ class ManagementRuntimeStartupTest extends AbstractIntegrationTest {
         verifyOutboxDelivery(context, context);
         var jdbc = context.getBean(JdbcTemplate.class);
         assertThat(jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class)).isEqualTo("management");
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class)).isEqualTo(4);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class)).isEqualTo(5);
         assertThat(context.getBean(RabbitAdmin.class).getQueueInfo("dlx.management")).isNotNull();
 
         var health = http.getForEntity("/actuator/health", String.class);
@@ -96,6 +96,32 @@ class ManagementRuntimeStartupTest extends AbstractIntegrationTest {
                     .findById(event.getId()).orElseThrow().getProcessedAt()).isNotNull();
             var scheduler = relayContext.getBean(org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor.class);
             assertThat(scheduler.getScheduledTasks()).hasSize(1);
+            // Prove the normal owner beans share an atomic Inbox transaction, including across API/Worker contexts.
+            var inboxId = "inbox-" + java.util.UUID.randomUUID();
+            var envelope = io.cloudevents.core.builder.CloudEventBuilder.v1().withId(inboxId)
+                    .withSource(java.net.URI.create("/runtime-inbox-fixture")).withSubject(inboxId)
+                    .withType("fixture.inbox.v1").withExtension("tenantid", "runtime-fixture-tenant")
+                    .withExtension("aggregateversion", "1").build();
+            var ownerJdbc = writerContext.getBean(org.springframework.jdbc.core.JdbcTemplate.class);
+            try {
+                assertThat(writerContext.getBean(com.deepcommerce.platform.consumer.InboxProcessor.class)
+                        .consume("runtime-fixture-consumer", "fixture.inbox.v1", envelope, ignored ->
+                                ownerJdbc.update("INSERT INTO idempotency_records(idempotency_key,in_flight,expires_at) "
+                                        + "VALUES(?,false,TIMESTAMPADD(HOUR,1,UTC_TIMESTAMP(3)))", inboxId)))
+                        .isEqualTo(com.deepcommerce.platform.consumer.InboxProcessor.Outcome.APPLIED);
+                assertThat(relayContext.getBean(com.deepcommerce.platform.consumer.InboxProcessor.class)
+                        .consume("runtime-fixture-consumer", "fixture.inbox.v1", envelope, ignored -> {
+                            throw new IllegalStateException("Duplicate handler must not run");
+                        })).isEqualTo(com.deepcommerce.platform.consumer.InboxProcessor.Outcome.DUPLICATE);
+                assertThat(ownerJdbc.queryForObject("SELECT COUNT(*) FROM idempotency_records WHERE idempotency_key=?",
+                        Integer.class, inboxId)).isEqualTo(1);
+            } finally {
+                ownerJdbc.update("DELETE FROM consumed_events WHERE event_id=? AND tenant_id='runtime-fixture-tenant' "
+                        + "AND handler_name='runtime-fixture-consumer'", inboxId);
+                ownerJdbc.update("DELETE FROM inbox_aggregate_versions WHERE aggregate_id=? AND tenant_id='runtime-fixture-tenant' "
+                        + "AND consumer_name='runtime-fixture-consumer'", inboxId);
+                ownerJdbc.update("DELETE FROM idempotency_records WHERE idempotency_key=?", inboxId);
+            }
         } finally {
             admin.deleteQueue(queue);
             writerContext.getBean(org.springframework.jdbc.core.JdbcTemplate.class)

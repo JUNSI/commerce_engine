@@ -35,9 +35,11 @@ public final class CanonicalHistoryGuard {
         }
         if (tables.contains(LEGACY_HISTORY)) verifyLegacyHistory(connection);
         boolean canonical = tables.contains(CanonicalMigrationManifest.HISTORY_TABLE);
-        if (canonical && canonicalV1Applied(connection, tables.contains(LEGACY_HISTORY))) {
+        int canonicalVersion = canonical ? canonicalVersion(connection, tables.contains(LEGACY_HISTORY)) : 0;
+        if (canonicalVersion > 0) {
             var allowed = new HashSet<>(PLATFORM_TABLES);
             allowed.addAll(definition.domainTables());
+            if (canonicalVersion >= 3) allowed.add("inbox_aggregate_versions");
             if (tables.contains(LEGACY_HISTORY)) allowed.add(LEGACY_HISTORY);
             if (!tables.equals(allowed)) reject("unexpected canonical schema tables: " + tables);
             verifyOwner(connection);
@@ -75,7 +77,7 @@ public final class CanonicalHistoryGuard {
         }
     }
 
-    private boolean canonicalV1Applied(Connection connection, boolean legacyHistoryPresent) throws SQLException {
+    private int canonicalVersion(Connection connection, boolean legacyHistoryPresent) throws SQLException {
         try (var statement = connection.createStatement();
              var rows = statement.executeQuery("SELECT version, type, script, success FROM ce_schema_history"
                      + " ORDER BY installed_rank")) {
@@ -85,20 +87,25 @@ public final class CanonicalHistoryGuard {
                         || !definition.adoptionDescription().equals(rows.getString("script"))
                         || !rows.getBoolean("success")) reject("unrecognized canonical adoption marker");
                 // A baseline-only retry must still match the exact pre-adoption schema.
-                if (!rows.next()) return false;
+                if (!rows.next()) return 0;
             }
             if (!"1".equals(rows.getString("version")) || !"SQL".equals(rows.getString("type"))
                     || !definition.canonicalScript().equals(rows.getString("script"))
                     || !rows.getBoolean("success")) {
                 reject("unknown or failed canonical history; manual investigation required");
             }
-            if (rows.next() && (!"2".equals(rows.getString("version"))
-                    || !"SQL".equals(rows.getString("type"))
-                    || !CanonicalMigrationManifest.OUTBOX_MIGRATION_SCRIPT.equals(rows.getString("script"))
-                    || !rows.getBoolean("success") || rows.next())) {
-                reject("unknown or failed canonical history; manual investigation required");
+            int version = 1;
+            var scripts = java.util.List.of(definition.canonicalScript(),
+                    CanonicalMigrationManifest.OUTBOX_MIGRATION_SCRIPT, CanonicalMigrationManifest.INBOX_MIGRATION_SCRIPT);
+            while (rows.next()) {
+                version++;
+                if (version > scripts.size() || !Integer.toString(version).equals(rows.getString("version"))
+                        || !"SQL".equals(rows.getString("type")) || !scripts.get(version - 1).equals(rows.getString("script"))
+                        || !rows.getBoolean("success")) {
+                    reject("unknown or failed canonical history; manual investigation required");
+                }
             }
-            return true;
+            return version;
         }
     }
 

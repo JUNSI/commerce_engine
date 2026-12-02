@@ -44,11 +44,11 @@ class ManagementIntegrationMigrationTest {
     @ValueSource(strings = {"management", "integration"})
     void emptyAndRepeatedMigrationUseOnlyTheApprovedOwnerSchema(String application) {
         composer.migrate(application, dataSource);
-        assertEquals(manifest.tablesAtVersion(application, 3), Set.copyOf(tables()));
+        assertEquals(manifest.tablesAtVersion(application, 5), Set.copyOf(tables()));
         assertEquals(application, jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class));
         assertEquals("application", jdbc.queryForObject("SELECT scope FROM ce_schema_owner", String.class));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_owner", Integer.class));
-        assertEquals(4, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+        assertEquals(5, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
         for (String table : tables()) {
             if (!Set.of("ce_schema_owner", "ce_schema_history").contains(table)) {
                 assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM `" + table + "`", Integer.class), table);
@@ -74,7 +74,7 @@ class ManagementIntegrationMigrationTest {
         composer.migrate(application, dataSource);
         assertPreviousTables(before);
         assertEquals(history, jdbc.queryForList("SELECT * FROM ce_schema_history WHERE version='1' ORDER BY installed_rank"));
-        assertEquals(manifest.tablesAtVersion(application, 3), Set.copyOf(tables()));
+        assertEquals(manifest.tablesAtVersion(application, 5), Set.copyOf(tables()));
     }
 
     @ParameterizedTest
@@ -97,7 +97,7 @@ class ManagementIntegrationMigrationTest {
         composer.migrate(application, dataSource);
         assertPreviousTables(before);
         assertEquals(history, jdbc.queryForList("SELECT * FROM ce_schema_history WHERE version IN ('1','2') ORDER BY installed_rank"));
-        var added = new java.util.HashSet<>(manifest.tablesAtVersion(application, 3));
+        var added = new java.util.HashSet<>(manifest.tablesAtVersion(application, 5));
         added.removeAll(manifest.tablesAtVersion(application, 2));
         for (String table : added) assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM `" + table + "`", Integer.class));
     }
