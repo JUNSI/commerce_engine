@@ -66,6 +66,15 @@ public class OrderSearchProjectionReader {
         }
     }
 
+    /** Reconstruct only an already committed local origin, never a new provider/default envelope. */
+    @Transactional(readOnly = true)
+    public OrderSearchProjection readStored(String eventId) {
+        if (eventId == null) throw invalid();
+        var stored = outbox.findByEventId(eventId).orElseThrow(OrderSearchProjectionReader::invalid);
+        if (!eventId.equals(stored.getEventId())) throw invalid();
+        return read(CloudEventUtils.fromOutbox(stored));
+    }
+
     private static InvalidInboxEventException invalid() {
         return new InvalidInboxEventException("Order search envelope does not match its durable local origin");
     }
