@@ -144,27 +144,27 @@ public class CommerceOwnershipOperations {
 
     @Transactional(readOnly = true)
     public Order findOrderByNumber(Caller caller, TransactionScope scope, String number) {
-        requireAssignment(requireServiceTenant(caller), scope);
+        requireTenant(requireServiceTenant(caller), scope);
         return orderOwnership.findOwnedOrderByNumber(number, scope)
                 .orElseThrow(() -> new DcException(DcErrorCode.ORDER_NOT_FOUND));
     }
 
     @Transactional(readOnly = true)
     public Cart findCartByNumber(Caller caller, TransactionScope scope, String number) {
-        requireAssignment(requireServiceTenant(caller), scope);
+        requireTenant(requireServiceTenant(caller), scope);
         return cartOwnership.findOwnedCartByNumber(number, scope)
                 .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND));
     }
 
     @Transactional(readOnly = true)
     public Page<Order> pageOrders(Caller caller, TransactionScope scope, Pageable page) {
-        requireAssignment(requireServiceTenant(caller), scope);
+        requireTenant(requireServiceTenant(caller), scope);
         return orderOwnership.pageOwnedOrders(scope, page);
     }
 
     @Transactional(readOnly = true)
     public Page<Cart> pageCarts(Caller caller, TransactionScope scope, Pageable page) {
-        requireAssignment(requireServiceTenant(caller), scope);
+        requireTenant(requireServiceTenant(caller), scope);
         return cartOwnership.pageOwnedCarts(scope, page);
     }
 
@@ -205,9 +205,7 @@ public class CommerceOwnershipOperations {
     }
 
     private void requireAssignment(TenantId authenticatedTenant, TransactionScope scope) {
-        if (scope == null || !scope.tenantId().equals(authenticatedTenant)) {
-            throw new DcException(DcErrorCode.FORBIDDEN);
-        }
+        requireTenant(authenticatedTenant, scope);
         var source = assignments.getIfAvailable();
         if (source == null) {
             throw new DcException(DcErrorCode.INTERNAL_ERROR, true);
@@ -215,6 +213,12 @@ public class CommerceOwnershipOperations {
         var activeAssignments = source.activeSnapshot()
                 .orElseThrow(() -> new DcException(DcErrorCode.INTERNAL_ERROR, true));
         if (!activeAssignments.contains(scope)) {
+            throw new DcException(DcErrorCode.FORBIDDEN);
+        }
+    }
+
+    private static void requireTenant(TenantId authenticatedTenant, TransactionScope scope) {
+        if (scope == null || !scope.tenantId().equals(authenticatedTenant)) {
             throw new DcException(DcErrorCode.FORBIDDEN);
         }
     }

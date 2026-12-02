@@ -337,6 +337,10 @@ class ApplicationMigrationCompositionTest {
                 + "VALUES(979,'tenant','maison','market','seller',0,UNHEX(REPEAT('A5',32)))");
         jdbc.update("INSERT INTO order_ownership(order_id,tenant_id,maison_id,market_id,selling_legal_entity_id,version,guest_owner_key) "
                 + "VALUES(981,'tenant','maison','market','seller',0,UNHEX(REPEAT('B6',32)))");
+        assertThrows(org.springframework.dao.DuplicateKeyException.class,
+                () -> jdbc.update("INSERT INTO carts(cart_no) VALUES('OWNED-CART')"));
+        assertThrows(org.springframework.dao.DuplicateKeyException.class,
+                () -> jdbc.update("INSERT INTO orders(order_no,channel,status,total_amount,currency) VALUES('OWNED-ORDER','WEB','DRAFT',1,'CNY')"));
         var history = jdbc.queryForList("SELECT * FROM ce_schema_history ORDER BY installed_rank");
         var orders = jdbc.queryForList("SELECT * FROM orders ORDER BY id");
         var carts = jdbc.queryForList("SELECT * FROM carts ORDER BY id");

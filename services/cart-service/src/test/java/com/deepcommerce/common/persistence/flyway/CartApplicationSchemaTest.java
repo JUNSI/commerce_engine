@@ -6,9 +6,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -92,8 +94,19 @@ class CartApplicationSchemaTest {
                 if (em.getTransaction().isActive()) em.getTransaction().rollback();
                 em.close();
             }
-            assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
-                    () -> jdbc.update("INSERT INTO carts(cart_no) VALUES('FIXTURE-CART-1')"));
+            long originalId = jdbc.queryForObject("SELECT id FROM carts WHERE cart_no='FIXTURE-CART-1'", Long.class);
+            String insertOwnership = "INSERT INTO cart_ownership"
+                    + "(cart_id,tenant_id,maison_id,market_id,selling_legal_entity_id,version,cart_no)"
+                    + " VALUES(?,'fixture-tenant','fixture-maison','fixture-market','fixture-seller',0,'FIXTURE-CART-1')";
+            jdbc.update(insertOwnership, originalId);
+            var transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+            var duplicate = assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                    () -> transaction.executeWithoutResult(status -> {
+                        jdbc.update("INSERT INTO carts(id,cart_no) VALUES(99001,'FIXTURE-CART-1')");
+                        jdbc.update(insertOwnership, 99001L);
+                    }));
+            assertTrue(duplicate.getMessage().contains("uk_cart_tenant_number"));
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM carts WHERE cart_no='FIXTURE-CART-1'", Integer.class));
             assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
                     () -> jdbc.update("INSERT INTO cart_items(cart_id,line_id) VALUES(999999,'ORPHAN-FIXTURE')"));
             var carts = jdbc.queryForList("SELECT * FROM carts ORDER BY id");

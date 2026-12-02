@@ -242,8 +242,9 @@ class CommerceRuntimeStartupTest {
         String sharedNumber = "SHARED-NUMBER-P006";
         String extraNumber = "EXTRA-NUMBER-P006";
         var page = PageRequest.of(0, 1, Sort.by("id"));
-        try (var api = start("commerce-api",
-                () -> Optional.of(new SellingScopeAssignments.Snapshot(Set.of(first, second, otherMaison))), identity)) {
+        var assignments = new AtomicReference<>(Optional.of(
+                new SellingScopeAssignments.Snapshot(Set.of(first, second, otherMaison))));
+        try (var api = start("commerce-api", assignments::get, identity)) {
             var verifier = api.getBean(CommerceIdentityVerifier.class);
             var serviceA = verifier.authenticate(signedIdentity(signingKey, "number-a", "service-a"), first.tenantId(), Kind.SERVICE);
             var serviceB = verifier.authenticate(signedIdentity(signingKey, "number-b", "service-b"), second.tenantId(), Kind.SERVICE);
@@ -285,6 +286,21 @@ class CommerceRuntimeStartupTest {
                         .hasStackTraceContaining("uk_cart_tenant_number");
                 assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM orders WHERE order_no=?", Integer.class, sharedNumber)).isEqualTo(3);
                 assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM carts WHERE cart_no=?", Integer.class, sharedNumber)).isEqualTo(3);
+
+                assignments.set(Optional.of(new SellingScopeAssignments.Snapshot(Set.of(second, otherMaison))));
+                assertThat(operations.findOrderByNumber(serviceA, first, sharedNumber).getId()).isEqualTo(firstOrder.getId());
+                assertThatThrownBy(() -> operations.saveNewOrderForService(serviceA, first, draftOrder(extraNumber)))
+                        .isInstanceOfSatisfying(DcException.class, e -> assertThat(e.getErrorCode()).isEqualTo(DcErrorCode.FORBIDDEN));
+
+                assignments.set(Optional.empty());
+                assertThat(operations.findCartByNumber(serviceA, first, sharedNumber).getId()).isEqualTo(firstCart.getId());
+                assertThat(operations.pageOrders(serviceA, first, page).getTotalElements()).isEqualTo(2);
+                assertThat(operations.pageCarts(serviceA, first, page).getTotalElements()).isEqualTo(2);
+                assertThatThrownBy(() -> operations.saveNewCartForService(serviceA, first, newCart(extraNumber)))
+                        .isInstanceOfSatisfying(DcException.class, e -> {
+                            assertThat(e.getErrorCode()).isEqualTo(DcErrorCode.INTERNAL_ERROR);
+                            assertThat(e.isRetryable()).isTrue();
+                        });
             } finally {
                 jdbc.update("DELETE FROM order_ownership WHERE order_no IN (?,?)", sharedNumber, extraNumber);
                 jdbc.update("DELETE FROM cart_ownership WHERE cart_no IN (?,?)", sharedNumber, extraNumber);
