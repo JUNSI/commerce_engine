@@ -60,6 +60,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.ClassUtils;
 import org.testcontainers.containers.MySQLContainer;
@@ -69,6 +70,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.io.IOException;
 import java.io.StringWriter;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.math.BigDecimal;
 import java.net.http.HttpClient;
@@ -355,7 +357,7 @@ class CommerceRuntimeStartupTest {
                     assertThatThrownBy(() -> reporting.writeCsv(serviceA, first, filter, failing))
                             .isInstanceOf(IOException.class).hasMessage("Export staging unavailable");
                 }
-                verifyExportUsesOneSnapshot(reporting, serviceA, first, jdbc);
+                verifyExportUsesOneSnapshot(reporting, serviceA, first, jdbc, api.getBean(PlatformTransactionManager.class));
             } finally {
                 jdbc.update("DELETE FROM order_ownership WHERE order_no IN (?,?)", sharedNumber, extraNumber);
                 jdbc.update("DELETE FROM cart_ownership WHERE cart_no IN (?,?)", sharedNumber, extraNumber);
@@ -366,7 +368,7 @@ class CommerceRuntimeStartupTest {
     }
 
     private void verifyExportUsesOneSnapshot(CommerceOrderReporting reporting, Caller caller,
-            TransactionScope scope, JdbcTemplate jdbc) throws IOException {
+            TransactionScope scope, JdbcTemplate jdbc, PlatformTransactionManager transactions) throws IOException {
         var insertedDuringExport = new AtomicBoolean();
         String lastNumber = "REPORT-SNAPSHOT-\"end\"";
         String lateNumber = "REPORT-SNAPSHOT-LATE";
@@ -386,7 +388,16 @@ class CommerceRuntimeStartupTest {
                 }
             }) {
                 var filter = new OrderReportFilter(null, "REPORT_FIXTURE", null, null, null);
-                assertThat(reporting.writeCsv(caller, scope, filter, csv)).isEqualTo(101);
+                var outer = new TransactionTemplate(transactions);
+                outer.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+                Long written = outer.execute(status -> {
+                    try {
+                        return reporting.writeCsv(caller, scope, filter, csv);
+                    } catch (IOException failure) {
+                        throw new UncheckedIOException(failure);
+                    }
+                });
+                assertThat(written).isEqualTo(101L);
                 assertThat(insertedDuringExport).isTrue();
                 assertThat(csv.toString().lines()).hasSize(102);
                 assertThat(csv.toString()).contains("\"REPORT-SNAPSHOT-\"\"end\"\"\"").doesNotContain(lateNumber);

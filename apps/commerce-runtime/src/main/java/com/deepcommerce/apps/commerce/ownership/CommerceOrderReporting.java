@@ -12,6 +12,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
@@ -37,8 +38,8 @@ public class CommerceOrderReporting {
         return ownership.nextReportRows(scope, filter, afterOrderId, PageRequest.of(0, limit));
     }
 
-    /** Writes to caller-owned staging storage and reports the count only after a successful flush. */
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    /** Streams committed rows from its own snapshot and reports the count after staging flushes. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, propagation = Propagation.REQUIRES_NEW)
     public long writeCsv(Caller caller, TransactionScope scope, OrderReportFilter filter, Writer staging) throws IOException {
         authorize(caller, scope, filter);
         staging.write("orderNumber,status,channel,totalAmount,currency,createdAt\r\n");
