@@ -1,43 +1,31 @@
 package com.deepcommerce.adminbff.infrastructure.security;
 
 import com.deepcommerce.platform.jwt.IdentityEndpoint;
+import com.deepcommerce.platform.jwt.IdentityVerificationHttpClient;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientException;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.io.IOException;
 import java.net.URI;
-import java.net.http.HttpClient;
-import java.time.Duration;
 import java.util.HashSet;
 import java.util.Set;
 
 @Component
 final class VerifiedAdminIdentityClient {
-    private static final int MAX_RESPONSE_BYTES = 64 * 1024;
     private static final int MAX_AUTHORIZATION_LENGTH = 16 * 1024;
     private final URI verifierEndpoint;
     private final ObjectMapper mapper;
-    private final RestClient client;
+    private final IdentityVerificationHttpClient client = new IdentityVerificationHttpClient();
 
     VerifiedAdminIdentityClient(@Value("${ce.identity.admin-verifier-url:}") String endpoint,
                                 Environment environment, ObjectMapper mapper) {
         this.mapper = mapper;
         verifierEndpoint = endpoint.isBlank() ? null : IdentityEndpoint.requireTrustedUri(endpoint, environment);
-        var transport = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(2))
-                .followRedirects(HttpClient.Redirect.NEVER)
-                .build();
-        var requests = new JdkClientHttpRequestFactory(transport);
-        requests.setReadTimeout(Duration.ofSeconds(2));
-        client = RestClient.builder().requestFactory(requests).build();
     }
 
     UserContext authenticate(String authorization) {
@@ -49,20 +37,13 @@ final class VerifiedAdminIdentityClient {
         if (verifierEndpoint == null) {
             throw unavailable();
         }
+        var response = client.verify(verifierEndpoint, authorization).orElseThrow(VerifiedAdminIdentityClient::unavailable);
+        if (response.status() != 200 && response.status() != 401) {
+            throw unavailable();
+        }
         try {
-            return client.post().uri(verifierEndpoint).header(HttpHeaders.AUTHORIZATION, authorization)
-                    .exchange((request, response) -> {
-                        var status = response.getStatusCode();
-                        if (!HttpStatus.OK.equals(status) && !HttpStatus.UNAUTHORIZED.equals(status)) {
-                            throw unavailable();
-                        }
-                        byte[] bytes = response.getBody().readNBytes(MAX_RESPONSE_BYTES + 1);
-                        if (bytes.length > MAX_RESPONSE_BYTES) {
-                            throw unavailable();
-                        }
-                        return decode(mapper.readTree(bytes), status.value());
-                    });
-        } catch (RestClientException e) {
+            return decode(mapper.readTree(response.body()), response.status());
+        } catch (IOException failure) {
             throw unavailable();
         }
     }
