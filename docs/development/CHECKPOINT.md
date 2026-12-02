@@ -48,7 +48,7 @@ port binds. The guest setting is runtime-only and should be checked after a rebo
 
 | Slice | Local integration and evidence |
 |---|---|
-| Harness | 31 tests, 32-entry ledger and canonical filenames passed. Latest .cache/p0-06-p0-10-checkpoint-harness.log. |
+| Harness | 31 tests, 32-entry ledger and canonical filenames passed. Latest .cache/p0-06-export-metadata-harness.log. |
 | Catalog, event contracts | Frontend deterministic catalog 0db3f2, CI afd6cc0, 8 node tests and drift/prod build. b05aa01 strict Ajv gate, 64 schemas and 12 real controls. |
 | Infrastructure | 66cdaac Failsafe default suite discovery and preserved coverage. 0215d35 adds HTTP random-port and real Rabbit credentials. Fresh clean verify3 ITs,0 skipped. .cache/http-fixture-verify.log. |
 | DLX and test profiles | 1fff093 merge c19a1b5/f5856b3. 15 service smoke files select existing test profiles. Reviewed one Topic DLX; queues, TTL and routes tested. Postmerge common-event18 + infrastructure3 pass0skip; 74/206 lines, original30% gate. .cache/dlx-merged-clean-verify.log. Old Direct exchange fails declaration with 406 and preserves queues/messages. |
@@ -285,6 +285,26 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   Management entrypoints still require a trusted operator-to-scope binding,
   safe idempotent admission and a configured private download/OSS path.
   Keep P0-06 in progress.
+  Candidate 7928b64 adds Commerce API-only GET list/detail at
+  /internal/commerce/order-export-jobs. The default is disabled. The enabled
+  capability requires an exact verified SERVICE issuer/audience/subject and
+  tenant/Maison/market/seller grant configured through
+  ce.order-export.metadata.grants. Missing or invalid grants leave Commerce
+  started and fail the metadata request as unavailable. Metadata is no-store
+  and has no artifact handle, filter or download link. The public Management
+  contract is unchanged. Actual random-port HTTP with real MySQL and RabbitMQ
+  validates scoped page and detail, rejected invalid/cross-scope/revoked
+  identities, enabled-but-unconfigured 503, and default-disabled 404.
+  Commerce runtime 9, grant controls 2 and identity verifier 6 passed with
+  zero failures, errors or skips. Log .cache/p0-06-export-metadata-http.log.
+  Architecture and role checks 4 passed with no failures, errors or skips
+  (.cache/p0-06-export-metadata-architecture.log). Independent review
+  approved exact 7928b64 for the private Commerce metadata slice.
+  The next integration boundary is Management's verified report-view role
+  and explicit operator-to-selling-scope assignment before private Commerce
+  delegation. The repo has no deployed Management service credential source
+  for this call. Continue with an injectable approved credential role and
+  local synthetic integration, and keep actual deployment acceptance open.
 - P0-10 candidate 06fbff9 in ce-p0-10 adds transactional dedupe by tenant,
   consumer and event; business state, monotonic aggregate cursor and consumed
   record commit or roll back together. Legacy tenant-null collisions for the
