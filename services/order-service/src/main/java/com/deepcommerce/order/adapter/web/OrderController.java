@@ -44,7 +44,7 @@ public class OrderController {
             i.setCurrency((String) m.get("currency"));
             return i;
         }).toList();
-        Order order = orderService.createOrder(customerId, amount, currency, items);
+        Order order = orderService.createOrder(customerId, amount, currency, channel, items);
         return Result.ok(order, TraceContext.getOrCreate());
     }
 

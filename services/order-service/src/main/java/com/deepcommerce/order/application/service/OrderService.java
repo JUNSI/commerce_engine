@@ -43,8 +43,11 @@ public class OrderService {
      * @param idempotencyKey unique key for deduplication; replay with same key returns same order
      * @param requestHash hash of request payload for parameter-mismatch detection
      */
-    public Order createOrder(Long customerId, BigDecimal amount, String currency,
+    public Order createOrder(Long customerId, BigDecimal amount, String currency, String channel,
                               List<OrderItem> items, String idempotencyKey, String requestHash) {
+        if (channel == null || channel.isBlank() || channel.codePointCount(0, channel.length()) > 16) {
+            throw new IllegalArgumentException("Order channel must contain 1 to 16 characters");
+        }
         // Idempotency check
         if (idempotencyKey != null && !idempotencyKey.isBlank()) {
             var existing = idempotencyRepository.findByBizKey(idempotencyKey);
@@ -67,6 +70,7 @@ public class OrderService {
         order.setCustomerId(customerId);
         order.setTotalAmount(amount);
         order.setCurrency(currency);
+        order.setChannel(channel);
         order.setStatus(OrderStatusEnum.DRAFT.name());
         order.setDraftOrder(true);
         Order saved = orderRepository.save(order);
@@ -94,8 +98,8 @@ public class OrderService {
     }
 
     /** Backward-compatible create without idempotency key. */
-    public Order createOrder(Long customerId, BigDecimal amount, String currency, List<OrderItem> items) {
-        return createOrder(customerId, amount, currency, items, null, null);
+    public Order createOrder(Long customerId, BigDecimal amount, String currency, String channel, List<OrderItem> items) {
+        return createOrder(customerId, amount, currency, channel, items, null, null);
     }
 
     @Transactional(readOnly = true)

@@ -1,23 +1,79 @@
 package com.deepcommerce.order;
 
+import com.deepcommerce.order.domain.repository.OrderRepository;
 import com.deepcommerce.platform.AbstractIntegrationTest;
+import com.deepcommerce.platform.outbox.OutboxCreationFacts;
+import com.deepcommerce.platform.outbox.OutboxCreationFactsProvider;
+import com.deepcommerce.platform.trace.TraceContext;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
+import org.testcontainers.junit.jupiter.Container;
 
+import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Integration Test for order-service with real MySQL + RabbitMQ (Testcontainers)
+ * Legacy Order HTTP regression through real MySQL, RabbitMQ and Elasticsearch.
  */
+@TestPropertySource(properties = {
+        "ce.migrations.enabled=true",
+        "ce.migrations.owner=order-service",
+        "grpc.server.port=-1"
+})
+@Import(OrderIntegrationTest.SyntheticOutboxFacts.class)
 class OrderIntegrationTest extends AbstractIntegrationTest {
+    private static final String FIXTURE_TENANT = "synthetic-order-tenant";
+    private static final String FIXTURE_RELEASE = "synthetic-order-release";
+    @Container
+    private static final GenericContainer<?> elasticsearch = new GenericContainer<>("elasticsearch:8.11.0")
+            .withEnv("discovery.type", "single-node")
+            .withEnv("xpack.security.enabled", "false")
+            .withEnv("node.store.allow_mmap", "false")
+            .withEnv("ES_JAVA_OPTS", "-Xms512m -Xmx512m")
+            .withExposedPorts(9200)
+            .waitingFor(Wait.forHttp("/_cluster/health?wait_for_status=yellow").forStatusCode(200))
+            .withStartupTimeout(Duration.ofMinutes(2));
+
+    @DynamicPropertySource
+    static void configureSearch(DynamicPropertyRegistry registry) {
+        registry.add("spring.elasticsearch.uris",
+                () -> "http://" + elasticsearch.getHost() + ":" + elasticsearch.getMappedPort(9200));
+    }
 
     @Autowired
     private TestRestTemplate restTemplate;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class SyntheticOutboxFacts {
+        @Bean
+        OutboxCreationFactsProvider orderTestFacts(OrderRepository orders) {
+            return (aggregate, orderNo) -> {
+                if (!"order".equals(aggregate)) {
+                    throw new IllegalArgumentException("Order fixture received a different aggregate type");
+                }
+                var order = orders.findByOrderNo(orderNo).orElseThrow();
+                return new OutboxCreationFacts(FIXTURE_TENANT, "order-service", order.getVersion(),
+                        TraceContext.getOrCreate(), FIXTURE_RELEASE, null, order.getChannel(), null, null);
+            };
+        }
+    }
 
     @Test
     void shouldCreateAndRetrieveOrder() {
@@ -44,16 +100,27 @@ class OrderIntegrationTest extends AbstractIntegrationTest {
         assertThat(createResponse.getBody()).isNotNull();
         Map<String, Object> data = (Map<String, Object>) createResponse.getBody().get("data");
         assertThat(data.get("status")).isEqualTo("DRAFT");
+        assertThat(data.get("channel")).isEqualTo("WEB");
         String orderNo = (String) data.get("orderNo");
+        assertThat(orderNo).isNotBlank();
+        var id = data.get("id");
+        assertThat(id).isNotNull();
 
-        // Retrieve order by orderNo
         ResponseEntity<Map> getResponse = restTemplate.getForEntity(
-            "/api/v1/orders/by-order-no/" + orderNo, Map.class);
+            "/api/v1/orders/{id}", Map.class, id);
 
         assertThat(getResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(getResponse.getBody()).isNotNull();
         Map<String, Object> getData = (Map<String, Object>) getResponse.getBody().get("data");
+        assertThat(getData.get("id")).isEqualTo(id);
         assertThat(getData.get("orderNo")).isEqualTo(orderNo);
         assertThat(getData.get("status")).isEqualTo("DRAFT");
+        assertThat(getData.get("channel")).isEqualTo("WEB");
+        assertThat(jdbc.queryForObject("SELECT channel FROM orders WHERE order_no=?", String.class, orderNo))
+                .isEqualTo("WEB");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM outbox_events "
+                        + "WHERE aggregate_id=? AND tenant_id=? AND release_id=? AND channel=?",
+                Integer.class, orderNo, FIXTURE_TENANT, FIXTURE_RELEASE, "WEB")).isEqualTo(1);
     }
 
     @Test
