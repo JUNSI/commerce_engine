@@ -21,8 +21,9 @@ and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
   passed; Docker builds skipped after Maven failure. Preserve actual gates.
   No main/master merge, deployment, live PSP/OMS/SAP or real customer data.
 - Use per-command Git identity \`git -c user.name=Codex -c user.email=codex@local.invalid\`.
-  Root alone writes the ledger. P0-01/02/03/04/09 integrated. W1 milestone
-  regression remains open. P0-05/08/10 in progress.
+  Root alone writes the ledger. P0-01/02/03/04/05/09 integrated. W1 milestone
+  regression remains open. P0-08/10 in progress. P0-06 can start; its
+  integration releases P0-07 for the real checkout idempotency gap.
 
 ## Verified local environment
 
@@ -114,11 +115,23 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   with zero failures, errors or skips (ce-p0-05/test-output-p0-05-guest-runtime.log).
   P0-05 local secret gate found zero findings across history, index and source
   candidates (.cache/p0-05-current-secret-gate.log). Exact c25650c delta
-  independently reviewed with no actionable findings. The deployment
-  trust-source adapter is being verified separately.
-  P0-05 and P0-10 test separate candidate Commerce V25 histories.
-  When one integrates, renumber the other unpublished migration to V26 and
-  reverify both prefixes and affected runtime checks before integration.
+  independently reviewed with no actionable findings. f7034b7 adds an API-only
+  deployment trust source enabled by ce.identity.commerce.enabled, with explicit
+  ce.identity.commerce.authorities entries (tenant, kind, issuer, audience,
+  public-jwks-file, verifier-url). A deployment-managed public key set loads at
+  startup. Send a locally verified bearer only to the configured HTTPS verifier,
+  and require the response subject to match. Private keys and mixed-profile
+  HTTP endpoints are refused. Final candidate 8220d07 resolves independent
+  response-body deadline finding using the shared Admin/Commerce client.
+  Exact independent re-review approved. Its 45 tests passed; stalled body
+  times out and 64 KiB cap is enforced. Local secret scan found zero findings.
+  Normal merge 0d45d1e and postmerge 77 tests passed with no failures, errors
+  or skips, including full Commerce migration composition, six actual ORM
+  suites and Admin/Commerce runtime identity. Report
+  .cache/p0-05-merged-identity-and-schema.log. P0-05 is integrated. Live
+  Richemont IAM mapping and key provisioning remain deployment inputs.
+  Commerce V25 is now the Guest migration; P0-10 is combining the still
+  unpublished Inbox as V26 and must reverify both prefixes.
   P0-06 owns broader empty-scope permissions and transaction isolation.
 - P0-08 ce-p0-08 candidate 92d1d2d wires the normal Integration runtime registry
   with explicit tenant and connector bindings, rejects unknown/duplicate scopes
