@@ -1,5 +1,8 @@
 package com.deepcommerce.apps.commerce;
 
+import com.deepcommerce.apps.commerce.identity.CommerceIdentitySource;
+import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier;
+import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier.Kind;
 import com.deepcommerce.apps.commerce.ownership.CommerceOwnershipOperations;
 import com.deepcommerce.apps.commerce.ownership.SellingScopeAssignments;
 import com.deepcommerce.cart.CartApplication;
@@ -26,6 +29,14 @@ import com.deepcommerce.platform.ownership.TransactionScope.MarketId;
 import com.deepcommerce.platform.ownership.TransactionScope.SellingLegalEntityId;
 import com.deepcommerce.platform.ownership.TransactionScope.TenantId;
 import com.deepcommerce.store.domain.repository.StoreRepository;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.RSASSASigner;
+import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.RSAKey;
+import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
 import jakarta.persistence.EntityManagerFactory;
 import net.javacrumbs.shedlock.core.LockProvider;
 import org.junit.jupiter.api.Test;
@@ -53,6 +64,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.sql.SQLIntegrityConstraintViolationException;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -63,6 +76,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Testcontainers
 class CommerceRuntimeStartupTest {
+    private static final String GUEST_ISSUER = "https://ce-guest.example.invalid";
     private static final TransactionScope SELLING_SCOPE = new TransactionScope(new TenantId("tenant-a"),
             new MaisonId("maison"), new MarketId("market"), new SellingLegalEntityId("shared-seller"));
     private static final TransactionScope OTHER_TENANT_SCOPE = new TransactionScope(new TenantId("tenant-b"),
@@ -86,6 +100,8 @@ class CommerceRuntimeStartupTest {
             assertThat(api.getBeansOfType(OutboxRelayPoller.class)).isEmpty();
             assertThat(worker.getBeansOfType(OutboxRelayPoller.class)).hasSize(1);
             assertThat(api.getBeansOfType(com.deepcommerce.platform.outbox.OutboxWriter.class)).hasSize(1);
+            assertThat(api.getBeansOfType(CommerceIdentityVerifier.class)).hasSize(1);
+            assertThat(worker.getBeansOfType(CommerceIdentityVerifier.class)).isEmpty();
             assertThat(worker.getBeansOfType(ScheduledAnnotationBeanPostProcessor.class)).hasSize(1);
             assertThat(worker.getBeansOfType(LockProvider.class)).hasSize(1);
             assertThat(worker.getBeansOfType(CommerceOwnershipOperations.class)).isEmpty();
@@ -99,6 +115,101 @@ class CommerceRuntimeStartupTest {
             verifyAuthorizedOwnershipOperations(api);
             verifyOutboxDelivery(api, worker);
         }
+    }
+
+    @Test
+    void guestAccessRequiresSignedIdentityAndExactPersistedOwnership() throws Exception {
+        var signingKey = new RSAKeyGenerator(2048).keyID("runtime-guest-fixture").generate();
+        var keys = new JWKSet(signingKey.toPublicJWK());
+        var snapshot = new CommerceIdentitySource.Snapshot(List.of(
+                new CommerceIdentitySource.Binding(SELLING_SCOPE.tenantId(), Kind.GUEST, GUEST_ISSUER, "guest", keys),
+                new CommerceIdentitySource.Binding(SELLING_SCOPE.tenantId(), Kind.CUSTOMER, GUEST_ISSUER, "customer", keys)));
+        var identity = new CommerceIdentitySource() {
+            @Override
+            public Optional<Snapshot> activeSnapshot() {
+                return Optional.of(snapshot);
+            }
+
+            @Override
+            public TokenStatus status(Binding binding, String tokenId) {
+                return TokenStatus.ACTIVE;
+            }
+        };
+        try (var context = start("commerce-api",
+                () -> Optional.of(new SellingScopeAssignments.Snapshot(Set.of(SELLING_SCOPE))), identity)) {
+            var verifier = context.getBean(CommerceIdentityVerifier.class);
+            var owner = verifier.authenticate(signedIdentity(signingKey, "guest", "guest-a"), SELLING_SCOPE.tenantId(), Kind.GUEST);
+            var otherGuest = verifier.authenticate(signedIdentity(signingKey, "guest", "guest-A"), SELLING_SCOPE.tenantId(), Kind.GUEST);
+            var customer = verifier.authenticate(signedIdentity(signingKey, "customer", "guest-a"), SELLING_SCOPE.tenantId(), Kind.CUSTOMER);
+            var operations = context.getBean(CommerceOwnershipOperations.class);
+            var jdbc = context.getBean(JdbcTemplate.class);
+            var cart = new Cart();
+            cart.setCartNo("GUEST-OWNER-CART");
+            var order = draftOrder("GUEST-OWNER-ORDER");
+            var preexisting = draftOrder("PREEXISTING-GUEST-ORDER");
+            try {
+                operations.saveNewGuestCart(owner, SELLING_SCOPE, cart);
+                operations.saveNewGuestOrder(owner, SELLING_SCOPE, order);
+                operations.saveNewOrder(SELLING_SCOPE.tenantId(), SELLING_SCOPE, preexisting);
+                jdbc.update("UPDATE orders SET guest = TRUE WHERE id = ?", preexisting.getId());
+                assertThat(operations.findGuestCart(owner, SELLING_SCOPE, cart.getId()).getGuest()).isTrue();
+                assertThat(operations.findGuestOrder(owner, SELLING_SCOPE, order.getId()).getGuest()).isTrue();
+                assertThat(jdbc.queryForObject("SELECT LENGTH(guest_owner_key) FROM cart_ownership WHERE cart_id=?",
+                        Integer.class, cart.getId())).isEqualTo(32);
+                assertThat(operations.findGuestOrder(
+                        verifier.authenticate(signedIdentity(signingKey, "guest", "guest-a"), SELLING_SCOPE.tenantId(), Kind.GUEST),
+                        SELLING_SCOPE, order.getId()).getId()).isEqualTo(order.getId());
+
+                assertThatThrownBy(() -> operations.findGuestCart(otherGuest, SELLING_SCOPE, cart.getId()))
+                        .isInstanceOfSatisfying(DcException.class, error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.NOT_FOUND));
+                assertThatThrownBy(() -> operations.findGuestOrder(otherGuest, SELLING_SCOPE, order.getId()))
+                        .isInstanceOfSatisfying(DcException.class, error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.ORDER_NOT_FOUND));
+                assertThatThrownBy(() -> operations.findGuestOrder(owner, SELLING_SCOPE, preexisting.getId()))
+                        .isInstanceOfSatisfying(DcException.class, error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.ORDER_NOT_FOUND));
+                assertThatThrownBy(() -> operations.findGuestOrder(owner, OTHER_TENANT_SCOPE, order.getId()))
+                        .isInstanceOfSatisfying(DcException.class, error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.FORBIDDEN));
+                assertThatThrownBy(() -> operations.findGuestCart(customer, SELLING_SCOPE, cart.getId()))
+                        .isInstanceOfSatisfying(DcException.class, error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.FORBIDDEN));
+                var otherMaison = new TransactionScope(SELLING_SCOPE.tenantId(), new MaisonId("other-maison"),
+                        SELLING_SCOPE.marketId(), SELLING_SCOPE.sellingLegalEntityId());
+                assertThatThrownBy(() -> operations.findGuestCart(owner, otherMaison, cart.getId()))
+                        .isInstanceOfSatisfying(DcException.class, error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.NOT_FOUND));
+                var attached = new Cart();
+                attached.setMasterCartId(cart.getCartNo());
+                assertThatThrownBy(() -> operations.saveNewGuestCart(otherGuest, SELLING_SCOPE, attached))
+                        .isInstanceOfSatisfying(DcException.class, error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.INVALID_REQUEST));
+                var linkedLineCart = new Cart();
+                linkedLineCart.setCartNo("CART-WITH-UNVERIFIED-LINE");
+                var linkedLine = new CartItem();
+                linkedLine.setCart(linkedLineCart);
+                linkedLine.setLineId("FOREIGN-LINE");
+                linkedLine.setCheckoutCartLineId(cart.getCartNo());
+                linkedLineCart.getItems().add(linkedLine);
+                assertThatThrownBy(() -> operations.saveNewGuestCart(otherGuest, SELLING_SCOPE, linkedLineCart))
+                        .isInstanceOfSatisfying(DcException.class, error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.INVALID_REQUEST));
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM carts WHERE cart_no=?", Integer.class,
+                        linkedLineCart.getCartNo())).isZero();
+                var anonymous = draftOrder("UNVERIFIED-GUEST-ORDER");
+                anonymous.setGuest(true);
+                assertThatThrownBy(() -> operations.saveNewOrder(SELLING_SCOPE.tenantId(), SELLING_SCOPE, anonymous))
+                        .isInstanceOfSatisfying(DcException.class, error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.FORBIDDEN));
+                assertThat(anonymous.getId()).isNull();
+            } finally {
+                jdbc.update("DELETE FROM cart_ownership WHERE cart_id=?", cart.getId());
+                jdbc.update("DELETE FROM carts WHERE id=?", cart.getId());
+                jdbc.update("DELETE FROM order_ownership WHERE order_id IN (?, ?)", order.getId(), preexisting.getId());
+                jdbc.update("DELETE FROM orders WHERE id IN (?, ?)", order.getId(), preexisting.getId());
+            }
+        }
+    }
+
+    private String signedIdentity(RSAKey signingKey, String audience, String subject) throws Exception {
+        var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(signingKey.getKeyID()).build(),
+                new JWTClaimsSet.Builder().issuer(GUEST_ISSUER).audience(audience).subject(subject)
+                        .jwtID(java.util.UUID.randomUUID().toString())
+                        .expirationTime(Date.from(Instant.now().plusSeconds(90))).build());
+        jwt.sign(new RSASSASigner(signingKey));
+        return "Bearer " + jwt.serialize();
     }
 
     @Test
@@ -389,7 +500,7 @@ class CommerceRuntimeStartupTest {
                         .doesNotStartWith("com.deepcommerce.adapterframework"));
         var jdbc = context.getBean(JdbcTemplate.class);
         assertThat(jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class)).isEqualTo("commerce");
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class)).isEqualTo(24);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class)).isEqualTo(25);
         assertThat(context.getBean(RabbitAdmin.class).getQueueInfo("dlx.commerce")).isNotNull();
         assertThat(context.containsBean("orderController")).isFalse();
         assertThat(context.containsBean("schedulerEngine")).isFalse();
@@ -420,9 +531,17 @@ class CommerceRuntimeStartupTest {
     }
 
     private ConfigurableApplicationContext start(String role, SellingScopeAssignments assignments) {
+        return start(role, assignments, null);
+    }
+
+    private ConfigurableApplicationContext start(String role, SellingScopeAssignments assignments,
+            CommerceIdentitySource identities) {
         var application = CommerceRuntimeApplication.application();
         if (assignments != null) {
             application.addInitializers(context -> context.getBeanFactory().registerSingleton("testSellingScopeAssignments", assignments));
+        }
+        if (identities != null) {
+            application.addInitializers(context -> context.getBeanFactory().registerSingleton("testCommerceIdentities", identities));
         }
         return application.run(
                 "--CE_COMMERCE_ROLE=" + role, "--server.port=0", "--server.address=127.0.0.1",
