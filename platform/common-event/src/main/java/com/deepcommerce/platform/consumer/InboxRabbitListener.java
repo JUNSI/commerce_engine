@@ -13,6 +13,7 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.rabbit.listener.api.ChannelAwareMessageListener;
 import org.springframework.dao.RecoverableDataAccessException;
 import org.springframework.dao.TransientDataAccessException;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Duration;
 import java.util.UUID;
@@ -63,6 +64,13 @@ public final class InboxRabbitListener implements ChannelAwareMessageListener {
 
     @Override
     public void onMessage(Message original, Channel channel) throws Exception {
+        // InboxProcessor joins ambient transactions. An independent broker delivery must settle
+        // after its own database commit, never before an outer transaction finishes.
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            log.warn("Inbox requires an independent delivery transaction: consumer={}", consumer);
+            channel.basicNack(original.getMessageProperties().getDeliveryTag(), false, true);
+            return;
+        }
         int retry = 0;
         String disposition = null;
         String failure = null;
@@ -115,6 +123,9 @@ public final class InboxRabbitListener implements ChannelAwareMessageListener {
         String exchange = "retry".equals(disposition) ? "" : RetryDlxTopology.DLX_EXCHANGE;
         String routingKey = "retry".equals(disposition) ? "retry." + service + "." + (retry + 1) : "dlx." + service;
         try {
+            if (!Boolean.TRUE.equals(publisher.isMandatoryFor(forwarded))) {
+                throw new AmqpException("Inbox handoff must require mandatory routing for this message");
+            }
             // Attempt correlation is unique; the CloudEvent/message identity remains the original one.
             var correlation = new CorrelationData(UUID.randomUUID().toString());
             publisher.send(exchange, routingKey, forwarded, correlation);

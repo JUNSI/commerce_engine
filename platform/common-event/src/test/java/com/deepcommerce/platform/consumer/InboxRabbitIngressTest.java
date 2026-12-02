@@ -25,6 +25,7 @@ import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.containers.RabbitMQContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -51,6 +52,7 @@ class InboxRabbitIngressTest {
     private static final String ROUTING = "fixture.ingress";
     static JdbcTemplate jdbc;
     static InboxProcessor inbox;
+    static DataSourceTransactionManager transactions;
     CachingConnectionFactory factory;
     RabbitTemplate rabbit;
     RabbitAdmin admin;
@@ -67,7 +69,8 @@ class InboxRabbitIngressTest {
         var ds = new DriverManagerDataSource(mysql.getJdbcUrl(), mysql.getUsername(), mysql.getPassword());
         new ApplicationMigrationComposer().migrate("payment", ds);
         jdbc = new JdbcTemplate(ds);
-        inbox = new InboxProcessor(ds, new DataSourceTransactionManager(ds));
+        transactions = new DataSourceTransactionManager(ds);
+        inbox = new InboxProcessor(ds, transactions);
     }
 
     @BeforeEach void setup() throws Exception {
@@ -196,7 +199,10 @@ class InboxRabbitIngressTest {
         assertThat(jdbc.queryForObject("SELECT event_id FROM consumed_events", String.class)).isEqualTo(id);
     }
 
-    @Test void unroutableRetryHandoffRetainsSourceUntilRecoveryRatherThanAcknowledgingItAway() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void unroutableRetryHandoffRetainsSourceUntilRecoveryRatherThanAcknowledgingItAway(boolean conditionalRouting)
+            throws Exception {
         admin.deleteQueue("retry." + SERVICE + ".1");
         String id = "retained-" + UUID.randomUUID();
         var original = message(envelope(id), id);
@@ -204,6 +210,10 @@ class InboxRabbitIngressTest {
         rabbit.send("", "retry." + SERVICE + ".1", original, probe);
         assertThat(probe.getFuture().get(10, TimeUnit.SECONDS).isAck()).isTrue();
         assertThat(probe.getReturned()).isNotNull();
+        if (conditionalRouting) {
+            rabbit.setMandatoryExpressionString("messageProperties.headers['ce-inbox-disposition'] == null");
+            assertThat(rabbit.isMandatoryFor(original)).isTrue();
+        }
         sendConfirmed(original);
         try (var connection = clientFactory().newConnection(); var channel = connection.createChannel()) {
             var delivery = channel.basicGet(queue, false);
@@ -239,6 +249,39 @@ class InboxRabbitIngressTest {
         assertAmount("0.00");
         assertThat(consumed()).isZero();
         for (int level=1;level<=3;level++) assertThat(ready("retry." + SERVICE + "." + level)).isZero();
+    }
+
+    @Test void ambientDatabaseTransactionRetainsOriginalDeliveryWithoutApplyingOrAcknowledgingIt() throws Exception {
+        String id = "ambient-" + UUID.randomUUID();
+        var original = message(envelope(id), id);
+        sendConfirmed(original);
+        var handled = new AtomicInteger();
+        var listener = listener(event -> {
+            handled.incrementAndGet();
+            jdbc.update("UPDATE payments SET amount=amount+1 WHERE id=1");
+        });
+        try (var connection = clientFactory().newConnection(); var channel = connection.createChannel()) {
+            var delivery = channel.basicGet(queue, false);
+            new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                try {
+                    listener.onMessage(convert(delivery), channel);
+                } catch (Exception failure) {
+                    throw new AssertionError(failure);
+                }
+                status.setRollbackOnly();
+            });
+            assertThat(handled.get()).isZero();
+            assertThat(consumed()).isZero();
+            assertAmount("0.00");
+            var retained = channel.basicGet(queue, false);
+            assertThat(retained).isNotNull();
+            assertThat(retained.getBody()).isEqualTo(original.getBody());
+            assertThat(retained.getProps().getMessageId()).isEqualTo(id);
+            listener.onMessage(convert(retained), channel);
+        }
+        assertThat(handled.get()).isEqualTo(1);
+        assertThat(consumed()).isEqualTo(1);
+        assertAmount("1.00");
     }
 
     private InboxRabbitListener listener(InboxProcessor.Handler handler) {
