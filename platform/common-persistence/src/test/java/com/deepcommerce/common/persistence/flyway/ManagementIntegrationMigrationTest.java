@@ -2,6 +2,7 @@ package com.deepcommerce.common.persistence.flyway;
 
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -34,7 +35,7 @@ class ManagementIntegrationMigrationTest {
     void resetDisposableCatalog() {
         dataSource = new DriverManagerDataSource(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
         jdbc = new JdbcTemplate(dataSource);
-        for (String dependent : List.of("role_permissions", "approval_steps", "reconciliation_discrepancies")) {
+        for (String dependent : List.of("config_entry_ownership", "role_permissions", "approval_steps", "reconciliation_discrepancies")) {
             jdbc.execute("DROP TABLE IF EXISTS `" + dependent + "`");
         }
         for (String table : tables()) jdbc.execute("DROP TABLE `" + table + "`");
@@ -44,11 +45,11 @@ class ManagementIntegrationMigrationTest {
     @ValueSource(strings = {"management", "integration"})
     void emptyAndRepeatedMigrationUseOnlyTheApprovedOwnerSchema(String application) {
         composer.migrate(application, dataSource);
-        assertEquals(manifest.tablesAtVersion(application, 3), Set.copyOf(tables()));
+        assertEquals(manifest.tablesAtVersion(application, latestVersion(application)), Set.copyOf(tables()));
         assertEquals(application, jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class));
         assertEquals("application", jdbc.queryForObject("SELECT scope FROM ce_schema_owner", String.class));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_owner", Integer.class));
-        assertEquals(4, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+        assertEquals(latestVersion(application), jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
         for (String table : tables()) {
             if (!Set.of("ce_schema_owner", "ce_schema_history").contains(table)) {
                 assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM `" + table + "`", Integer.class), table);
@@ -74,7 +75,28 @@ class ManagementIntegrationMigrationTest {
         composer.migrate(application, dataSource);
         assertPreviousTables(before);
         assertEquals(history, jdbc.queryForList("SELECT * FROM ce_schema_history WHERE version='1' ORDER BY installed_rank"));
-        assertEquals(manifest.tablesAtVersion(application, 3), Set.copyOf(tables()));
+        assertEquals(manifest.tablesAtVersion(application, latestVersion(application)), Set.copyOf(tables()));
+    }
+
+    private static int latestVersion(String application) {
+        return application.equals("management") ? 5 : 4;
+    }
+
+    @Test
+    void existingConfigScopeTextDoesNotCreateATenantGrantOnUpgrade() {
+        prefix("management", 4);
+        jdbc.update("INSERT INTO config_entries(id,config_key,config_value,scope) "
+                + "VALUES (51,'fixture.policy','historical-draft','tenant-a'),(52,NULL,'unresolved','GROUP')");
+        var drafts = jdbc.queryForList("SELECT * FROM config_entries ORDER BY id");
+        var history = jdbc.queryForList("SELECT * FROM ce_schema_history ORDER BY installed_rank");
+
+        composer.migrate("management", dataSource);
+        assertEquals(drafts, jdbc.queryForList("SELECT * FROM config_entries ORDER BY id"));
+        assertEquals(history, jdbc.queryForList("SELECT * FROM ce_schema_history WHERE CAST(version AS UNSIGNED)<=4 ORDER BY installed_rank"));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM config_entry_ownership", Integer.class));
+        var wrongKey = assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                () -> jdbc.update("INSERT INTO config_entry_ownership VALUES(51,'tenant-a','maison-a','wrong.policy',0)"));
+        assertTrue(wrongKey.getMessage().contains("fk_config_entry_ownership_key"));
     }
 
     @ParameterizedTest

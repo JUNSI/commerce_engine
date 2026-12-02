@@ -16,7 +16,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 @Component
-final class VerifiedAdminIdentityClient {
+public final class VerifiedAdminIdentityClient {
     private static final int MAX_AUTHORIZATION_LENGTH = 16 * 1024;
     private final URI verifierEndpoint;
     private final ObjectMapper mapper;
@@ -28,7 +28,7 @@ final class VerifiedAdminIdentityClient {
         verifierEndpoint = endpoint.isBlank() ? null : IdentityEndpoint.requireTrustedUri(endpoint, environment);
     }
 
-    UserContext authenticate(String authorization) {
+    public UserContext authenticate(String authorization) {
         if (authorization == null || authorization.length() > MAX_AUTHORIZATION_LENGTH
                 || !authorization.regionMatches(true, 0, "Bearer ", 0, 7)
                 || authorization.substring(7).isBlank()) {

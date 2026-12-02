@@ -163,7 +163,8 @@ public final class ApplicationMigrationManifest {
             case "commerce" -> List.of("V1__application_platform.sql", "V2__store_domain.sql", "V3__order_domain.sql", "V4__catalog_product.sql", "V5__cart_domain.sql", "V6__customer_domain.sql", "V7__address_domain.sql", "V8__delivery_method.sql", "V9__campaign_domain.sql", "V10__subscription_domain.sql", "V11__fapiao_request.sql", "V12__notification_domain.sql", "V13__care_ticket.sql", "V14__retail_document.sql", "V15__import_export_job.sql", "V16__scheduler_execution.sql", "V17__inventory_projection_compatibility.sql", "V18__compliance_compatibility.sql", "V19__detection_compatibility.sql", "V20__referential_compatibility.sql", "V21__saga_compatibility.sql", "V22__order_ownership.sql", "V23__cart_and_order_line_ownership.sql", "V24__reliable_outbox.sql", "V25__guest_transaction_ownership.sql", "V26__scope_commerce_business_numbers.sql");
             case "payment" -> List.of("V1__application_platform.sql", "V2__payment_domain.sql", "V3__psp_message_audit.sql",
                     "V4__payment_and_refund_ownership.sql", "V5__reliable_outbox.sql", "V6__scope_payment_business_numbers.sql");
-            case "management" -> List.of("V1__application_platform.sql", "V2__configuration_and_approval.sql", "V3__administrative_governance.sql", "V4__reliable_outbox.sql");
+            case "management" -> List.of("V1__application_platform.sql", "V2__configuration_and_approval.sql",
+                    "V3__administrative_governance.sql", "V4__reliable_outbox.sql", "V5__tenant_configuration_drafts.sql");
             case "integration" -> List.of("V1__application_platform.sql", "V2__transport_message_audit.sql", "V3__transport_reconciliation.sql", "V4__reliable_outbox.sql");
             default -> List.of();
         };
@@ -199,6 +200,7 @@ public final class ApplicationMigrationManifest {
         if ("payment".equals(application) && version >= 4) tables.addAll(Set.of("payment_ownership", "refund_ownership"));
         if ("management".equals(application) && version >= 2) tables.addAll(Set.of("config_entries", "feature_flags", "compliance_rules", "approval_chains", "approval_instances", "approval_steps", "config_history"));
         if ("management".equals(application) && version >= 3) tables.addAll(Set.of("admin_audit_logs", "roles", "permissions", "role_permissions"));
+        if ("management".equals(application) && version >= 5) tables.add("config_entry_ownership");
         if ("integration".equals(application) && version >= 2) tables.add("message_audits");
         if ("integration".equals(application) && version >= 3) tables.addAll(Set.of("reconciliation_tasks", "reconciliation_discrepancies"));
         return Set.copyOf(tables);

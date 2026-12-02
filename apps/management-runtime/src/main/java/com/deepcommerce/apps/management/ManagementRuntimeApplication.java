@@ -1,10 +1,13 @@
 package com.deepcommerce.apps.management;
 
+import com.deepcommerce.adminbff.infrastructure.security.VerifiedAdminIdentityClient;
 import com.deepcommerce.adminbff.domain.audit.AuditLog;
 import com.deepcommerce.adminbff.domain.audit.AuditLogRepository;
 import com.deepcommerce.adminbff.domain.permission.Role;
 import com.deepcommerce.adminbff.domain.permission.RoleRepository;
 import com.deepcommerce.configuration.domain.entity.ConfigEntry;
+import com.deepcommerce.configuration.domain.ownership.ConfigEntryOwnership;
+import com.deepcommerce.configuration.domain.ownership.ConfigEntryOwnershipRepository;
 import com.deepcommerce.configuration.domain.repository.ConfigEntryRepository;
 import com.deepcommerce.platform.consumer.ConsumedEvent;
 import com.deepcommerce.platform.consumer.ConsumedEventRepository;
@@ -56,6 +59,7 @@ import java.util.Map;
         RedisReactiveAutoConfiguration.class, RedisRepositoriesAutoConfiguration.class})
 @EntityScan(basePackageClasses = {
         ConfigEntry.class,
+        ConfigEntryOwnership.class,
         AuditLog.class,
         Role.class,
         ConsumedEvent.class,
@@ -65,6 +69,7 @@ import java.util.Map;
 })
 @EnableJpaRepositories(basePackageClasses = {
         ConfigEntryRepository.class,
+        ConfigEntryOwnershipRepository.class,
         AuditLogRepository.class,
         RoleRepository.class,
         ConsumedEventRepository.class,
@@ -74,6 +79,7 @@ import java.util.Map;
 })
 @EnableJpaAuditing
 @Import({DatabaseInitializationDependencyConfigurer.class, RabbitDlxTopology.class, RetryDlxTopology.class,
+        VerifiedAdminIdentityClient.class,
         com.deepcommerce.platform.outbox.OutboxWriter.class,
         com.deepcommerce.platform.config.OutboxRelayConfiguration.class})
 public class ManagementRuntimeApplication {

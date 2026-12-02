@@ -43,6 +43,7 @@ class ManagementApplicationSchemaTest {
     void recreateEmptyCatalog() {
         dataSource = new DriverManagerDataSource(mysql.getJdbcUrl(), mysql.getUsername(), mysql.getPassword());
         jdbc = new JdbcTemplate(dataSource);
+        jdbc.execute("DROP TABLE IF EXISTS config_entry_ownership");
         jdbc.execute("DROP TABLE IF EXISTS role_permissions");
         jdbc.execute("DROP TABLE IF EXISTS approval_steps");
         for (String table : jdbc.queryForList("SHOW TABLES", String.class)) {
@@ -72,7 +73,7 @@ class ManagementApplicationSchemaTest {
         var stepsBefore = jdbc.queryForList("SELECT * FROM approval_steps");
         var historyBefore = jdbc.queryForList("SELECT * FROM ce_schema_history ORDER BY installed_rank");
 
-        assertEquals(2, migrations("latest").migrate().migrationsExecuted);
+        assertEquals(3, migrations("latest").migrate().migrationsExecuted);
         assertEquals(0, migrations("latest").migrate().migrationsExecuted);
         assertEquals(approvalBefore, jdbc.queryForList("SELECT * FROM approval_instances"));
         assertEquals(stepsBefore, jdbc.queryForList("SELECT * FROM approval_steps"));
@@ -93,7 +94,7 @@ class ManagementApplicationSchemaTest {
 
     @Test
     void actualConfigurationApprovalAndAuditEntitiesValidateAndPersist() {
-        assertEquals(4, migrations("latest").migrate().migrationsExecuted);
+        assertEquals(5, migrations("latest").migrate().migrationsExecuted);
         var factory = new LocalContainerEntityManagerFactoryBean();
         factory.setDataSource(dataSource);
         factory.setPackagesToScan("com.deepcommerce.configuration.domain.entity", "com.deepcommerce.adminbff.domain.audit",
