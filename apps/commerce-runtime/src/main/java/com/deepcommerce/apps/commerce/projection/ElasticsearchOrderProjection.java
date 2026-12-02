@@ -8,6 +8,8 @@ import co.elastic.clients.elasticsearch._types.mapping.DynamicMapping;
 import co.elastic.clients.elasticsearch._types.mapping.TypeMapping;
 import co.elastic.clients.elasticsearch.core.IndexRequest;
 import co.elastic.clients.elasticsearch.indices.CreateIndexRequest;
+import co.elastic.clients.elasticsearch.indices.IndexSettings;
+import co.elastic.clients.elasticsearch.indices.TranslogDurability;
 import co.elastic.clients.json.JsonData;
 import com.deepcommerce.platform.consumer.InboxReconciliationRequiredException;
 import com.deepcommerce.platform.consumer.RetryableInboxException;
@@ -116,10 +118,19 @@ public final class ElasticsearchOrderProjection {
     private void ensureIndex() throws IOException {
         if (!client.indices().exists(request -> request.index(INDEX)).value()) {
             try {
-                client.indices().create(new CreateIndexRequest.Builder().index(INDEX).withJson(new StringReader(INDEX_DEFINITION)).build());
+                client.indices().create(new CreateIndexRequest.Builder().index(INDEX)
+                        .withJson(new StringReader(INDEX_DEFINITION))
+                        .settings(settings -> settings.translog(translog -> translog.durability(TranslogDurability.Request)))
+                        .build());
             } catch (ElasticsearchException | ResponseException race) {
                 if (status(race) != 400 || !client.indices().exists(request -> request.index(INDEX)).value()) throw race;
             }
+        }
+        var state = client.indices().getSettings(request -> request.index(INDEX).includeDefaults(true)).get(INDEX);
+        var configured = state == null ? null : translogDurability(state.settings());
+        var effective = configured == null && state != null ? translogDurability(state.defaults()) : configured;
+        if (effective != TranslogDurability.Request) {
+            throw new InboxReconciliationRequiredException("Private order index requires request translog durability");
         }
         TypeMapping mapping = client.indices().getMapping(request -> request.index(INDEX)).get(INDEX).mappings();
         if (mapping.dynamic() != DynamicMapping.Strict) throw incompatible();
@@ -135,6 +146,14 @@ public final class ElasticsearchOrderProjection {
         var amount = mapping.properties().get("totalAmount");
         if (amount == null || !amount.isScaledFloat() || !Double.valueOf(100).equals(amount.scaledFloat().scalingFactor())
                 || mapping.properties().get("createdAt") == null || !mapping.properties().get("createdAt").isDate()) throw incompatible();
+    }
+
+    private static TranslogDurability translogDurability(IndexSettings settings) {
+        if (settings == null) {
+            return null;
+        }
+        var index = settings.index() == null ? settings : settings.index();
+        return index.translog() == null ? null : index.translog().durability();
     }
 
     private static InboxReconciliationRequiredException incompatible() {

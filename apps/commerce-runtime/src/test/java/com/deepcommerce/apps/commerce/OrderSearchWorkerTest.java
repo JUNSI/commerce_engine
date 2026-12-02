@@ -3,6 +3,7 @@ package com.deepcommerce.apps.commerce;
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import co.elastic.clients.elasticsearch._types.VersionType;
 import co.elastic.clients.elasticsearch.core.IndexRequest;
+import co.elastic.clients.elasticsearch.indices.TranslogDurability;
 import co.elastic.clients.json.JsonData;
 import co.elastic.clients.json.jackson.JacksonJsonpMapper;
 import co.elastic.clients.transport.rest_client.RestClientTransport;
@@ -49,6 +50,7 @@ import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.io.IOException;
 import java.io.StringReader;
 import java.math.BigDecimal;
 import java.time.*;
@@ -86,6 +88,9 @@ class OrderSearchWorkerTest {
     JdbcTemplate jdbc;
 
     @BeforeAll static void clients() throws Exception {
+        var brokerConfiguration = rabbit.execInContainer("rabbitmqctl", "eval",
+                "application:set_env(rabbit, dead_letter_worker_publisher_confirm_timeout, 1000).");
+        assertThat(brokerConfiguration.getExitCode()).isZero();
         key = new RSAKeyGenerator(2048).keyID("order-search-fixture").generate();
         var client=RestClient.builder(HttpHost.create(endpoint())).setRequestConfigCallback(c->c.setConnectTimeout(1000).setSocketTimeout(2000)).build();
         probeTransport = new RestClientTransport(client,new JacksonJsonpMapper(JSON));
@@ -117,20 +122,28 @@ class OrderSearchWorkerTest {
         search.getDockerClient().pauseContainerCmd(search.getContainerId()).exec(); paused=true;
         var api=start(false); var worker=start(true);
         var admin=worker.getBean(RabbitAdmin.class);
+        String retryQueue = "retry." + OrderSearchWorkerConfiguration.RETRY_NAMESPACE + ".1";
+        var retryBinding = new Binding(OrderSearchWorkerConfiguration.QUEUE, Binding.DestinationType.QUEUE,
+                "domain.events", OrderSearchWorkerConfiguration.RETRY_NAMESPACE + ".retry.*", null);
+        admin.removeBinding(retryBinding);
         String other="other-consumer-"+UUID.randomUUID();
         admin.declareQueue(QueueBuilder.durable(other).build());
         admin.declareBinding(new Binding(other,Binding.DestinationType.QUEUE,"domain.events","commerce.retry.*",null));
         var accepted=accept(api,A);
         refuseFacts.set(true);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM orders WHERE id=?",Integer.class,accepted.orderId())).isEqualTo(1);
-        await(()->ready(admin,"retry."+OrderSearchWorkerConfiguration.RETRY_NAMESPACE+".1")>0,20);
+        await(() -> ready(admin, retryQueue) > 0, 20);
+        await(() -> pendingDeadLetters(retryQueue) == 1, 15);
+        assertThat(ready(admin, OrderSearchWorkerConfiguration.QUEUE)).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM consumed_events",Integer.class)).isZero();
         assertThat(ready(admin,"retry.commerce.1")).isZero();
         assertThat(ready(admin,other)).isZero();
         search.getDockerClient().unpauseContainerCmd(search.getContainerId()).exec(); paused=false;
+        admin.declareBinding(retryBinding);
         await(()->recoveringDocumentExists(A,accepted.orderId()),25);
         await(()->completed.get()>=2,10);
         var doc=document(A,accepted.orderId());
+        await(() -> pendingDeadLetters(retryQueue) == 0, 10);
         assertThat(doc.get("tenantId").asText()).isEqualTo(A.tenantId().value());
         assertThat(doc.get("orderId").asLong()).isEqualTo(accepted.orderId());
         assertThat(doc.get("version").asLong()).isEqualTo(accepted.version());
@@ -147,6 +160,34 @@ class OrderSearchWorkerTest {
         for(int level=1;level<=3;level++) assertThat(ready(admin,"retry."+OrderSearchWorkerConfiguration.RETRY_NAMESPACE+"."+level)).isZero();
         assertThat(worker.getBean(ElasticsearchOrderProjection.class).project(event(api,accepted.projectionEventId())))
                 .isEqualTo(ElasticsearchOrderProjection.Outcome.DUPLICATE);
+    }
+
+    @Test
+    void existingAsyncTranslogDoesNotQualifyAsDurableAcknowledgement() throws Exception {
+        var api = start(false);
+        var worker = start(true);
+        stopConsumer(worker);
+        var materializer = worker.getBean(ElasticsearchOrderProjection.class);
+        var first = accept(api, A);
+        assertThat(materializer.project(event(api, first.projectionEventId()))).isEqualTo(ElasticsearchOrderProjection.Outcome.WRITTEN);
+        var created = probe.indices().getSettings(request -> request.index(ElasticsearchOrderProjection.INDEX))
+                .get(ElasticsearchOrderProjection.INDEX).settings().index();
+        assertThat(created.translog().durability()).isEqualTo(TranslogDurability.Request);
+
+        var updated = probe.indices().putSettings(request -> request.index(ElasticsearchOrderProjection.INDEX)
+                .settings(settings -> settings.translog(translog -> translog.durability(TranslogDurability.Async))));
+        assertThat(updated.acknowledged()).isTrue();
+        var second = accept(api, A);
+        var secondEvent = event(api, second.projectionEventId());
+        assertThatThrownBy(() -> materializer.project(secondEvent))
+                .isInstanceOf(InboxReconciliationRequiredException.class)
+                .hasMessage("Private order index requires request translog durability");
+        assertThat(documentExists(A, first.orderId())).isTrue();
+        assertThat(documentExists(A, second.orderId())).isFalse();
+
+        probe.indices().putSettings(request -> request.index(ElasticsearchOrderProjection.INDEX)
+                .settings(settings -> settings.translog(translog -> translog.durability(TranslogDurability.Request))));
+        assertThat(materializer.project(secondEvent)).isEqualTo(ElasticsearchOrderProjection.Outcome.WRITTEN);
     }
 
     @Test void strictExternalVersionIsIdempotentConcurrentAndNeverLetsAnOlderSnapshotOverwriteNewer() throws Exception {
@@ -199,7 +240,7 @@ class OrderSearchWorkerTest {
     @Test void tenantIdentityIsQualifiedAndForgedBrokerPayloadCannotModifyTheStoredProjection() throws Exception {
         var api=start(false); var worker=start(true);
         var first=accept(api,A); var second=accept(api,B);
-        await(()->documentExists(A,first.orderId())&&documentExists(B,second.orderId()),15);
+        await(() -> recoveringDocumentExists(A, first.orderId()) && recoveringDocumentExists(B, second.orderId()), 15);
         assertThat(document(A,first.orderId()).get("tenantId").asText()).isEqualTo(A.tenantId().value());
         assertThat(document(B,second.orderId()).get("tenantId").asText()).isEqualTo(B.tenantId().value());
         assertThat(ElasticsearchOrderProjection.documentId(A.tenantId().value(),first.orderId()))
@@ -330,6 +371,24 @@ class OrderSearchWorkerTest {
     private static String docId(TransactionScope scope,long id){return ElasticsearchOrderProjection.documentId(scope.tenantId().value(),id);}
     private static void stopConsumer(ConfigurableApplicationContext worker){worker.getBean("orderSearchConsumer",SimpleMessageListenerContainer.class).stop();}
     private static int ready(RabbitAdmin admin,String queue){var info=admin.getQueueInfo(queue);return info==null?0:info.getMessageCount();}
+    private int pendingDeadLetters(String queue) {
+        try {
+            // RabbitMQ 3.12 exposes the retained count through its quorum queue info API.
+            String query = """
+                    Name = rabbit_misc:r(<<"%s">>, queue, <<"%s">>),
+                    {ok, Queue} = rabbit_amqqueue:lookup(Name),
+                    proplists:get_value(messages_dlx, rabbit_quorum_queue:info(Queue, [messages_dlx])).
+                    """.formatted(vhost, queue);
+            var report = rabbit.execInContainer("rabbitmqctl", "eval", query);
+            assertThat(report.getExitCode()).as(report.getStderr()).isZero();
+            return Integer.parseInt(report.getStdout().strip());
+        } catch (IOException | InterruptedException failure) {
+            if (failure instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            throw new AssertionError("Could not read broker dead-letter state", failure);
+        }
+    }
     private JsonNode document(TransactionScope scope,long id){
         try{var response=probe.get(r->r.index(ElasticsearchOrderProjection.INDEX).id(docId(scope,id)),JsonData.class);
             return response.found()?JSON.readTree(response.source().toJson().toString()):null;

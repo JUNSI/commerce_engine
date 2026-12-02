@@ -33,8 +33,9 @@ public class OrderSearchWorkerConfiguration {
         var queue = QueueBuilder.durable(QUEUE).build();
         var dlq = QueueBuilder.durable("dlx." + RETRY_NAMESPACE).build();
         return new Declarables(queue, dlq,
-                RetryDlxTopology.retryQueueFor(RETRY_NAMESPACE, 1), RetryDlxTopology.retryQueueFor(RETRY_NAMESPACE, 2),
-                RetryDlxTopology.retryQueueFor(RETRY_NAMESPACE, 3),
+                RetryDlxTopology.quorumRetryQueueFor(RETRY_NAMESPACE, 1),
+                RetryDlxTopology.quorumRetryQueueFor(RETRY_NAMESPACE, 2),
+                RetryDlxTopology.quorumRetryQueueFor(RETRY_NAMESPACE, 3),
                 new Binding(QUEUE, Binding.DestinationType.QUEUE, "domain.events", OrderSearchProjection.ROUTING_KEY, null),
                 new Binding(QUEUE, Binding.DestinationType.QUEUE, "domain.events", RETRY_NAMESPACE + ".retry.*", null),
                 new Binding(dlq.getName(), Binding.DestinationType.QUEUE, RetryDlxTopology.DLX_EXCHANGE, "dlx." + RETRY_NAMESPACE, null));

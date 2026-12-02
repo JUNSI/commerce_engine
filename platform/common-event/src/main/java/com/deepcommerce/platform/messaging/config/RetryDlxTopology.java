@@ -69,6 +69,18 @@ public class RetryDlxTopology {
 
     /** Reuse the exact existing delay mechanism with an explicit consumer-specific routing namespace. */
     public static Queue retryQueueFor(String namespace, int level) {
+        return retryQueueBuilder(namespace, level).build();
+    }
+
+    /** The source retains expired messages until the target confirms delivery. */
+    public static Queue quorumRetryQueueFor(String namespace, int level) {
+        return retryQueueBuilder(namespace, level).quorum()
+                .withArgument("x-overflow", "reject-publish")
+                .withArgument("x-dead-letter-strategy", "at-least-once")
+                .build();
+    }
+
+    private static QueueBuilder retryQueueBuilder(String namespace, int level) {
         if (namespace == null || !namespace.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,127}")) {
             throw new IllegalArgumentException("Canonical retry namespace required");
         }
@@ -76,7 +88,7 @@ public class RetryDlxTopology {
             default -> throw new IllegalArgumentException("Retry level must be 1..3"); };
         return QueueBuilder.durable("retry." + namespace + "." + level).withArguments(Map.of(
                 "x-message-ttl", ttl, "x-dead-letter-exchange", DOMAIN_EVENTS_EXCHANGE,
-                "x-dead-letter-routing-key", namespace + ".retry." + level)).build();
+                "x-dead-letter-routing-key", namespace + ".retry." + level));
     }
 
     private String dlqName() {
