@@ -106,6 +106,39 @@ class TypedHttpOperationTest {
     }
 
     @Test
+    void actualHttpConflictAndRateLimitCannotSettleTheOriginalOperation() throws Exception {
+        var mutationCalls = new AtomicInteger();
+        var queryCalls = new AtomicInteger();
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/conflict", exchange -> {
+            try (exchange) {
+                exchange.getRequestBody().readAllBytes();
+                mutationCalls.incrementAndGet();
+                exchange.sendResponseHeaders(409, -1);
+            }
+        });
+        server.createContext("/rate-limited", exchange -> {
+            try (exchange) {
+                queryCalls.incrementAndGet();
+                exchange.getResponseHeaders().set("Retry-After", "30");
+                exchange.sendResponseHeaders(429, -1);
+            }
+        });
+        server.start();
+        try (var client = new FixtureClient(server.getAddress().getPort())) {
+            var conflict = client.send("/conflict", body -> {
+                throw new AssertionError("An unmapped conflict is not a settled result");
+            });
+            assertEquals(OperationStatus.UNKNOWN, conflict.status());
+            assertEquals(1, mutationCalls.get());
+            assertEquals(OperationStatus.UNAVAILABLE, client.query("/rate-limited").status());
+            assertEquals(1, queryCalls.get());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
     void actualHttpExplicitRejectionDiffersFromSuccessAndPreservesRequestContext() throws Exception {
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/reject", exchange -> {

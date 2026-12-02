@@ -109,8 +109,15 @@ public abstract class BaseHttpAdapter {
     private Mono<ExternalObservation> decodeResponse(ClientResponse response, Function<String, ExternalObservation> decode) {
         int status = response.statusCode().value();
         if (status >= 200 && status < 300) return response.bodyToMono(String.class).map(decode);
-        ConnectorFault.Kind kind = status == 401 || status == 403 || (status >= 400 && status < 500)
-                ? ConnectorFault.Kind.MISCONFIGURED : ConnectorFault.Kind.UNAVAILABLE;
+        ConnectorFault.Kind kind;
+        if (status == 401 || status == 403) {
+            kind = ConnectorFault.Kind.MISCONFIGURED;
+        } else if (status >= 500 && status < 600) {
+            kind = ConnectorFault.Kind.UNAVAILABLE;
+        } else {
+            // A conflict, rate limit or other unmapped response cannot settle the original operation.
+            kind = ConnectorFault.Kind.UNCERTAIN;
+        }
         return response.releaseBody().then(Mono.error(new ConnectorFault(kind)));
     }
 
