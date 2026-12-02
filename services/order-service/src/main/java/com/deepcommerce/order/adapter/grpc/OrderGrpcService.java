@@ -24,17 +24,13 @@ public class OrderGrpcService extends OrderServiceGrpc.OrderServiceImplBase {
     public void createDraft(CreateDraftRequest request,
                             StreamObserver<OrderResponse> responseObserver) {
         try {
-            Order order = orderService.createOrder(
+            Order saved = orderService.createOrder(
                     Long.valueOf(request.getCustomerId()),
                     BigDecimal.ZERO,
                     "CNY",
-                    null,
-                    null, null
+                    request.getChannel(),
+                    null
             );
-            if (!request.getChannel().isEmpty()) {
-                order.setChannel(request.getChannel());
-            }
-            Order saved = orderRepository.save(order);
             responseObserver.onNext(toResponse(saved));
             responseObserver.onCompleted();
         } catch (Exception e) {
