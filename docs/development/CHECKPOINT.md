@@ -48,7 +48,7 @@ port binds. The guest setting is runtime-only and should be checked after a rebo
 
 | Slice | Local integration and evidence |
 |---|---|
-| Harness | 31 tests, 32-entry ledger, canonical filenames and Git ancestry passed. Latest .cache/w1-next-workstreams-harness.log. |
+| Harness | 31 tests, 32-entry ledger and canonical filenames passed. Latest .cache/p0-06-p0-10-checkpoint-harness.log. |
 | Catalog, event contracts | Frontend deterministic catalog 0db3f2, CI afd6cc0, 8 node tests and drift/prod build. b05aa01 strict Ajv gate, 64 schemas and 12 real controls. |
 | Infrastructure | 66cdaac Failsafe default suite discovery and preserved coverage. 0215d35 adds HTTP random-port and real Rabbit credentials. Fresh clean verify3 ITs,0 skipped. .cache/http-fixture-verify.log. |
 | DLX and test profiles | 1fff093 merge c19a1b5/f5856b3. 15 service smoke files select existing test profiles. Reviewed one Topic DLX; queues, TTL and routes tested. Postmerge common-event18 + infrastructure3 pass0skip; 74/206 lines, original30% gate. .cache/dlx-merged-clean-verify.log. Old Direct exchange fails declaration with 406 and preserves queues/messages. |
@@ -271,6 +271,20 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   (19 composition and 18 across Cart, Catalog, Contact, Engagement,
   Operations and Saga). No failures, errors or skips. Log
   ce-p0-06/test-output-p0-06-durable-export-migration-regression.log.
+  Candidate 028a474 pages order-export jobs inside Commerce using the same
+  four persisted scope predicates as detail. The scoped total and descending
+  job-ID page share one repeatable-read snapshot. Max page size is 200 and
+  artifact handles are absent from returned metadata. The composite index is
+  in branch-local, unintegrated Commerce V28. Actual MySQL composition 19 and
+  Commerce API/Worker runtime 9 passed, zero failures, errors or skips.
+  The registered tests verify V27 upgrade preserves legacy records and creates
+  the exact index, and show total/page isolation across two tenants and two
+  Maisons in one tenant while existing CSV recovery/download still works.
+  Log .cache/p0-06-owned-export-job-pages.log. Independent review approved
+  exact 028a474 for the internal list and branch-local index. Public
+  Management entrypoints still require a trusted operator-to-scope binding,
+  safe idempotent admission and a configured private download/OSS path.
+  Keep P0-06 in progress.
 - P0-10 candidate 06fbff9 in ce-p0-10 adds transactional dedupe by tenant,
   consumer and event; business state, monotonic aggregate cursor and consumed
   record commit or roll back together. Legacy tenant-null collisions for the
@@ -374,8 +388,23 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   skips. Common-event 44 covers Inbox, Outbox and topology. Commerce 30 covers
   real Search, source/role startup and architecture. Log
   ce-p0-10/test-output/p0-10/order-search-controlled-replay-final.log.
-  The frozen management route, approved live grant/transport bindings and
-  versioned integration remain open. Keep the existing task dependencies.
+  Candidate 6d15d79 wires an opt-in Commerce API grant table from configuration.
+  The verifier returns the audience from the one matching trusted binding.
+  A replay grant matches issuer, audience, service subject and the full
+  tenant/Maison/market/seller scope. Missing or invalid optional grants make
+  replay unavailable without preventing order acceptance. Commerce startup 6,
+  verifier 6, grant configuration 3 and real RabbitMQ/MySQL/Elasticsearch 2
+  passed, zero failures, errors or skips. The real runs refuse another valid
+  audience for the same issuer and principal and confirm an order persists
+  when configured replay has no grants. Log ce-p0-10/test-output/p0-10/
+  order-search-configured-replay-final.log. Independent review approved
+  exact 6d15d79 for this internal configuration and recovery slice.
+  The frozen management route requires an authorized queue mutation permission
+  and the approved Idempotency-Key semantics. The existing ic:queue:view
+  permission covers listing. Keep public replay disabled until the permission,
+  P0-07 request idempotency and safe service delegation/transport are wired.
+  Actual deployment grant assignments and versioned integration remain open.
+  Keep the existing task dependencies.
 
 - Re-ran the existing W1 OpenAPI lint with fail-on-warn on c9b9938.
   Current result is 1,735 warnings, zero errors, exit 1
