@@ -29,8 +29,10 @@ public class PermissionInterceptor implements HandlerInterceptor {
         if (reqPerm == null) {
             reqPerm = AnnotatedElementUtils.findMergedAnnotation(hm.getBeanType(), RequirePermission.class);
         }
-        if (reqPerm == null) {
-            return true;
+        if (reqPerm == null || reqPerm.value().isBlank()) {
+            log.warn("Permission not declared for protected admin handler {}.{}",
+                    hm.getBeanType().getSimpleName(), hm.getMethod().getName());
+            throw new DcException(DcErrorCode.FORBIDDEN, "Permission denied");
         }
 
         UserContext ctx = UserContext.get();
