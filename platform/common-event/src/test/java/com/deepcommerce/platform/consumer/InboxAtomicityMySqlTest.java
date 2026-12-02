@@ -210,6 +210,34 @@ class InboxAtomicityMySqlTest {
         assertThat(count("consumed_events")).isEqualTo(1);
     }
 
+    @Test void opaqueEventAndAggregateIdentifiersKeepSignificantTrailingSpaces() {
+        var original = event("opaque-event", "tenant-A", 12);
+        var distinct = CloudEventBuilder.from(event("opaque-event ", "tenant-A", 1))
+                .withSubject(original.getSubject() + " ").build();
+        assertThat(consume("consumer", original, ignored -> increment(1))).isEqualTo(InboxProcessor.Outcome.APPLIED);
+        assertThat(consume("consumer", distinct, ignored -> increment(2))).isEqualTo(InboxProcessor.Outcome.APPLIED);
+        assertThat(consume("consumer", distinct, ignored -> increment(2))).isEqualTo(InboxProcessor.Outcome.DUPLICATE);
+        assertAmount(1, "1.00");
+        assertAmount(2, "1.00");
+        assertThat(count("consumed_events")).isEqualTo(2);
+        assertThat(count("inbox_aggregate_versions")).isEqualTo(2);
+    }
+
+    @Test void invalidTenantAndConsumerIdentifiersCannotCreateAnInboxScope() {
+        var padded = event("padded-tenant", "tenant-A ", 1);
+        var numeric = CloudEventBuilder.from(event("numeric-tenant", "tenant-A", 1))
+                .withExtension("tenantid", 17).build();
+        assertThatThrownBy(() -> consume("consumer", padded, ignored -> increment(1)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("tenantId");
+        assertThatThrownBy(() -> consume("consumer", numeric, ignored -> increment(1)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("tenant must be a string");
+        assertThatThrownBy(() -> consume("consumer ", event("padded-consumer", "tenant-A", 1), ignored -> increment(1)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("consumer");
+        assertThat(count("consumed_events")).isZero();
+        assertThat(count("inbox_aggregate_versions")).isZero();
+        assertAmount(1, "0.00");
+    }
+
     @Test void unresolvedLegacyConsumerAndIdRefuseReplayWithoutGlobalCrossConsumerDedupe() {
         jdbc.update("INSERT INTO consumed_events(event_id,event_type,handler_name) VALUES('Legacy-ID','fixture.changed.v1','consumer-A')");
         assertThatThrownBy(() -> consume("consumer-A", event("Legacy-ID", "tenant-A", 2), ignored -> increment(1)))

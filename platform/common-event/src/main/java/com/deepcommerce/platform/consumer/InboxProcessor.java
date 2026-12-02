@@ -1,6 +1,7 @@
 package com.deepcommerce.platform.consumer;
 
 import com.deepcommerce.platform.cloudevents.CloudEventUtils;
+import com.deepcommerce.platform.ownership.TransactionScope.TenantId;
 import io.cloudevents.CloudEvent;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -101,28 +102,36 @@ public class InboxProcessor {
 
     private static Facts validate(String consumer, String expectedType, CloudEvent event) {
         java.util.Objects.requireNonNull(event, "event");
-        required(consumer, "consumer", 128);
+        requiredCanonical(consumer, "consumer", 128);
         required(event.getId(), "event ID", 64);
-        required(event.getType(), "event type", 128);
-        required(expectedType, "expected event type", 128);
+        requiredCanonical(expectedType, "expected event type", 128);
         if (!expectedType.equals(event.getType())) throw new IllegalArgumentException("Unexpected Inbox event type");
-        var tenant = CloudEventUtils.readString(event, "tenantid").orElse(null);
-        required(tenant, "tenant", 64);
+        if (!(event.getExtension(CloudEventUtils.EXT_TENANT_ID) instanceof String tenantValue)) {
+            throw new IllegalArgumentException("Inbox tenant must be a string");
+        }
+        var tenant = new TenantId(tenantValue);
         var source = event.getSource() == null ? null : event.getSource().toString();
         required(source, "aggregate source", 256);
         required(event.getSubject(), "aggregate ID", 128);
-        var versionText = CloudEventUtils.readString(event, "aggregateversion").orElse(null);
+        var versionText = CloudEventUtils.readString(event, CloudEventUtils.EXT_AGGREGATE_VERSION).orElse(null);
         if (versionText == null || !versionText.matches("0|[1-9][0-9]{0,18}")) {
             throw new IllegalArgumentException("Explicit nonnegative aggregate version is required");
         }
         long version;
         try { version = Long.parseLong(versionText); }
         catch (NumberFormatException invalid) { throw new IllegalArgumentException("Aggregate version exceeds supported range", invalid); }
-        return new Facts(tenant, consumer, event.getId(), event.getType(), source, event.getSubject(), version, fingerprint(event));
+        return new Facts(tenant.value(), consumer, event.getId(), event.getType(), source, event.getSubject(), version, fingerprint(event));
+    }
+
+    private static void requiredCanonical(String value, String name, int maximum) {
+        required(value, name, maximum);
+        if (!value.equals(value.strip())) {
+            throw new IllegalArgumentException("Inbox " + name + " must have no surrounding whitespace");
+        }
     }
 
     private static void required(String value, String name, int maximum) {
-        if (value == null || value.isBlank() || value.length() > maximum) {
+        if (value == null || value.isBlank() || value.codePointCount(0, value.length()) > maximum) {
             throw new IllegalArgumentException("Inbox " + name + " is required and must fit " + maximum + " characters");
         }
     }
