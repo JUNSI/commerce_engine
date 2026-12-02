@@ -4,6 +4,7 @@ import com.deepcommerce.apps.commerce.identity.CommerceIdentitySource;
 import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier;
 import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier.Kind;
 import com.deepcommerce.apps.commerce.ownership.CommerceOwnershipOperations;
+import com.deepcommerce.apps.commerce.ownership.CommerceSagaOwnershipOperations;
 import com.deepcommerce.apps.commerce.ownership.SellingScopeAssignments;
 import com.deepcommerce.cart.CartApplication;
 import com.deepcommerce.cart.domain.entity.Cart;
@@ -28,6 +29,9 @@ import com.deepcommerce.platform.ownership.TransactionScope.MaisonId;
 import com.deepcommerce.platform.ownership.TransactionScope.MarketId;
 import com.deepcommerce.platform.ownership.TransactionScope.SellingLegalEntityId;
 import com.deepcommerce.platform.ownership.TransactionScope.TenantId;
+import com.deepcommerce.saga.domain.SagaInstance;
+import com.deepcommerce.saga.domain.SagaStatus;
+import com.deepcommerce.saga.domain.SagaStep;
 import com.deepcommerce.store.domain.repository.StoreRepository;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
@@ -107,6 +111,8 @@ class CommerceRuntimeStartupTest {
             assertThat(worker.getBeansOfType(ScheduledAnnotationBeanPostProcessor.class)).hasSize(1);
             assertThat(worker.getBeansOfType(LockProvider.class)).hasSize(1);
             assertThat(worker.getBeansOfType(CommerceOwnershipOperations.class)).isEmpty();
+            assertThat(worker.getBeansOfType(CommerceSagaOwnershipOperations.class)).isEmpty();
+            assertThat(api.getBeansOfType(CommerceSagaOwnershipOperations.class)).hasSize(1);
             assertThat(worker).isNotInstanceOf(WebServerApplicationContext.class);
 
             assertThat(api).isInstanceOf(ServletWebServerApplicationContext.class);
@@ -308,6 +314,92 @@ class CommerceRuntimeStartupTest {
                 jdbc.update("DELETE FROM carts WHERE cart_no IN (?,?)", sharedNumber, extraNumber);
             }
         }
+    }
+
+    @Test
+    void sagaLookupsAndStepsRequirePersistedSellingScope() throws Exception {
+        var first = SELLING_SCOPE;
+        var second = OTHER_TENANT_SCOPE;
+        var anotherMaison = new TransactionScope(first.tenantId(), new MaisonId("unassigned-maison"),
+                first.marketId(), first.sellingLegalEntityId());
+        var assignments = new AtomicReference<>(Optional.of(
+                new SellingScopeAssignments.Snapshot(Set.of(first, second))));
+        var signingKey = new RSAKeyGenerator(2048).keyID("saga-fixture").generate();
+        var keys = new JWKSet(signingKey.toPublicJWK());
+        var snapshot = new CommerceIdentitySource.Snapshot(List.of(
+                new CommerceIdentitySource.Binding(first.tenantId(), Kind.SERVICE, GUEST_ISSUER, "saga-a", keys),
+                new CommerceIdentitySource.Binding(second.tenantId(), Kind.SERVICE, GUEST_ISSUER, "saga-b", keys)));
+        var source = new CommerceIdentitySource() {
+            @Override
+            public Optional<Snapshot> activeSnapshot() {
+                return Optional.of(snapshot);
+            }
+
+            @Override
+            public TokenStatus status(Binding binding, String authorization, String subject) {
+                return TokenStatus.ACTIVE;
+            }
+        };
+        try (var api = start("commerce-api", assignments::get, source)) {
+            var verifier = api.getBean(CommerceIdentityVerifier.class);
+            var serviceA = verifier.authenticate(signedIdentity(signingKey, "saga-a", "service-a"), first.tenantId(), Kind.SERVICE);
+            var serviceB = verifier.authenticate(signedIdentity(signingKey, "saga-b", "service-b"), second.tenantId(), Kind.SERVICE);
+            var operations = api.getBean(CommerceSagaOwnershipOperations.class);
+            var jdbc = api.getBean(JdbcTemplate.class);
+            try {
+                var firstSaga = operations.saveNewInstance(serviceA, first, newSaga("P006-SAGA-A"));
+                var secondSaga = operations.saveNewInstance(serviceB, second, newSaga("P006-SAGA-B"));
+                jdbc.update("INSERT INTO saga_instances(saga_key,saga_type,status,payload) VALUES (?,?,?,?)",
+                        "P006-SAGA-LEGACY", "TEST", "PENDING", "{\"tenant\":\"tenant-a\"}");
+                long unownedId = jdbc.queryForObject(
+                        "SELECT id FROM saga_instances WHERE saga_key='P006-SAGA-LEGACY'", Long.class);
+                jdbc.update("INSERT INTO saga_steps(saga_instance_id,step_index,step_name) VALUES (?,?,?),(?,?,?)",
+                        firstSaga.getId(), 0, "first-only", secondSaga.getId(), 0, "second-only");
+                var page = PageRequest.of(0, 1, Sort.by("id"));
+
+                assertThat(operations.findInstance(serviceA, first, firstSaga.getId()).getSagaKey()).isEqualTo("P006-SAGA-A");
+                assertThat(operations.findSteps(serviceB, second, secondSaga.getId()))
+                        .extracting(SagaStep::getStepName).containsExactly("second-only");
+                var firstPage = operations.pageInstances(serviceA, first, page);
+                assertThat(firstPage.getTotalElements()).isEqualTo(1);
+                assertThat(firstPage.getContent()).extracting(SagaInstance::getId).containsExactly(firstSaga.getId());
+                assertThat(operations.pageInstances(serviceA, anotherMaison, page)).isEmpty();
+                assertThatThrownBy(() -> operations.findSteps(serviceA, first, secondSaga.getId()))
+                        .isInstanceOfSatisfying(DcException.class, e -> assertThat(e.getErrorCode()).isEqualTo(DcErrorCode.NOT_FOUND));
+                assertThatThrownBy(() -> operations.findInstance(serviceA, first, unownedId))
+                        .isInstanceOfSatisfying(DcException.class, e -> assertThat(e.getErrorCode()).isEqualTo(DcErrorCode.NOT_FOUND));
+                assertThatThrownBy(() -> operations.pageInstances(serviceA, second, page))
+                        .isInstanceOfSatisfying(DcException.class, e -> assertThat(e.getErrorCode()).isEqualTo(DcErrorCode.FORBIDDEN));
+                assertThatThrownBy(() -> operations.saveNewInstance(serviceA, first, secondSaga))
+                        .isInstanceOfSatisfying(DcException.class, e -> assertThat(e.getErrorCode()).isEqualTo(DcErrorCode.INVALID_REQUEST));
+                assertThatThrownBy(() -> operations.saveNewInstance(serviceA, anotherMaison, newSaga("P006-SAGA-DENIED")))
+                        .isInstanceOfSatisfying(DcException.class, e -> assertThat(e.getErrorCode()).isEqualTo(DcErrorCode.FORBIDDEN));
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM saga_instances WHERE saga_key='P006-SAGA-DENIED'",
+                        Integer.class)).isZero();
+
+                assignments.set(Optional.empty());
+                assertThat(operations.findSteps(serviceA, first, firstSaga.getId()))
+                        .extracting(SagaStep::getStepName).containsExactly("first-only");
+                assertThatThrownBy(() -> operations.saveNewInstance(serviceA, first, newSaga("P006-SAGA-DENIED")))
+                        .isInstanceOfSatisfying(DcException.class, e -> {
+                            assertThat(e.getErrorCode()).isEqualTo(DcErrorCode.INTERNAL_ERROR);
+                            assertThat(e.isRetryable()).isTrue();
+                        });
+            } finally {
+                String fixtureIds = "SELECT id FROM saga_instances WHERE saga_key LIKE 'P006-SAGA-%'";
+                jdbc.update("DELETE FROM saga_steps WHERE saga_instance_id IN (" + fixtureIds + ")");
+                jdbc.update("DELETE FROM saga_instance_ownership WHERE saga_instance_id IN (" + fixtureIds + ")");
+                jdbc.update("DELETE FROM saga_instances WHERE saga_key LIKE 'P006-SAGA-%'");
+            }
+        }
+    }
+
+    private static SagaInstance newSaga(String sagaKey) {
+        var instance = new SagaInstance();
+        instance.setSagaType("TEST");
+        instance.setSagaKey(sagaKey);
+        instance.setStatus(SagaStatus.PENDING.name());
+        return instance;
     }
 
     private static Cart newCart(String number) {
@@ -604,7 +696,7 @@ class CommerceRuntimeStartupTest {
                         .doesNotStartWith("com.deepcommerce.adapterframework"));
         var jdbc = context.getBean(JdbcTemplate.class);
         assertThat(jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class)).isEqualTo("commerce");
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class)).isEqualTo(26);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class)).isEqualTo(27);
         assertThat(context.getBean(RabbitAdmin.class).getQueueInfo("dlx.commerce")).isNotNull();
         assertThat(context.containsBean("orderController")).isFalse();
         assertThat(context.containsBean("schedulerEngine")).isFalse();

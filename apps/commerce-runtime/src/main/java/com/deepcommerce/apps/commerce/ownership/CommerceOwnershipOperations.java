@@ -168,7 +168,7 @@ public class CommerceOwnershipOperations {
         return cartOwnership.pageOwnedCarts(scope, page);
     }
 
-    private static TenantId requireServiceTenant(Caller caller) {
+    static TenantId requireServiceTenant(Caller caller) {
         if (caller == null || caller.kind() != Kind.SERVICE) {
             throw new DcException(DcErrorCode.FORBIDDEN);
         }
@@ -204,7 +204,7 @@ public class CommerceOwnershipOperations {
         lineStockSnapshots.save(new OrderLineStockSnapshot(orderItemId, orderId, reference));
     }
 
-    private void requireAssignment(TenantId authenticatedTenant, TransactionScope scope) {
+    void requireAssignment(TenantId authenticatedTenant, TransactionScope scope) {
         requireTenant(authenticatedTenant, scope);
         var source = assignments.getIfAvailable();
         if (source == null) {
@@ -217,7 +217,7 @@ public class CommerceOwnershipOperations {
         }
     }
 
-    private static void requireTenant(TenantId authenticatedTenant, TransactionScope scope) {
+    static void requireTenant(TenantId authenticatedTenant, TransactionScope scope) {
         if (scope == null || !scope.tenantId().equals(authenticatedTenant)) {
             throw new DcException(DcErrorCode.FORBIDDEN);
         }

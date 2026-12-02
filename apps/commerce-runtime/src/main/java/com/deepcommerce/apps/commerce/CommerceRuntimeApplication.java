@@ -50,6 +50,7 @@ import java.util.Map;
                 "org.springframework.boot.autoconfigure.data.elasticsearch.ReactiveElasticsearchRepositoriesAutoConfiguration"
         })
 @EntityScan(basePackages = {
+        "com.deepcommerce.apps.commerce.ownership",
         "com.deepcommerce.address.domain.entity",
         "com.deepcommerce.campaign.domain.entity",
         "com.deepcommerce.care.domain.entity",
@@ -78,6 +79,7 @@ import java.util.Map;
         "com.deepcommerce.platform.outbox"
 })
 @EnableJpaRepositories(basePackages = {
+        "com.deepcommerce.apps.commerce.ownership",
         "com.deepcommerce.address.domain.repository",
         "com.deepcommerce.campaign.domain.repository",
         "com.deepcommerce.care.domain.repository",

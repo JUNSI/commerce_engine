@@ -53,7 +53,7 @@ class CartApplicationSchemaTest {
             assertNotNull(emf.getObject().getMetamodel().entity(CartItem.class));
             assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM carts", Integer.class));
             assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM cart_items", Integer.class));
-            assertEquals(26,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+            assertEquals(27,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
         } finally { emf.destroy(); }
     }
 

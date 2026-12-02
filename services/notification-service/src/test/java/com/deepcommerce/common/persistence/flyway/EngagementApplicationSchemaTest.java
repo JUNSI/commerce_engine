@@ -45,7 +45,7 @@ class EngagementApplicationSchemaTest {
         try {
             for (Class<?> type : List.of(Campaign.class,Subscription.class,Fapiao.class,Notification.class,NotificationTemplate.class)) assertNotNull(factory.getObject().getMetamodel().entity(type));
             for (String table : List.of("campaigns","subscriptions","fapiaos","notifications","notification_templates")) assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM "+table,Integer.class));
-            assertEquals(26,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history",Integer.class));
+            assertEquals(27,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history",Integer.class));
             assertEquals(5,jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('campaigns','subscriptions','fapiaos','notifications','notification_templates') AND COLUMN_NAME='version' AND IS_NULLABLE='NO' AND COLUMN_DEFAULT='0'",Integer.class));
         } finally {factory.destroy();}
     }
