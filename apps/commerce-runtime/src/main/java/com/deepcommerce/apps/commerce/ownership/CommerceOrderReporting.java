@@ -11,8 +11,6 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
@@ -25,8 +23,11 @@ public class CommerceOrderReporting {
     private static final int BATCH_SIZE = 100;
     private final OrderOwnershipRepository ownership;
 
-    CommerceOrderReporting(OrderOwnershipRepository ownership) {
+    private final OrderCsvRenderer csv;
+
+    CommerceOrderReporting(OrderOwnershipRepository ownership, OrderCsvRenderer csv) {
         this.ownership = ownership;
+        this.csv = csv;
     }
 
     @Transactional(readOnly = true)
@@ -39,29 +40,12 @@ public class CommerceOrderReporting {
     }
 
     /** Streams committed rows from its own snapshot and reports the count after staging flushes. */
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, propagation = Propagation.REQUIRES_NEW)
     public long writeCsv(Caller caller, TransactionScope scope, OrderReportFilter filter, Writer staging) throws IOException {
         authorize(caller, scope, filter);
-        staging.write("orderNumber,status,channel,totalAmount,currency,createdAt\r\n");
-        long cursor = 0;
-        long count = 0;
-        Slice<OrderReportRow> batch;
-        do {
-            batch = ownership.nextReportRows(scope, filter, cursor, PageRequest.of(0, BATCH_SIZE));
-            for (OrderReportRow row : batch) {
-                staging.write(String.join(",", cell(row.orderNumber()), cell(row.status()), cell(row.channel()),
-                        row.totalAmount().toPlainString(), cell(row.currency()),
-                        cell(row.createdAt() == null ? null : row.createdAt().toString())));
-                staging.write("\r\n");
-                cursor = row.id();
-                count++;
-            }
-        } while (batch.hasNext());
-        staging.flush();
-        return count;
+        return csv.write(scope, filter, staging);
     }
 
-    private static void authorize(Caller caller, TransactionScope scope, OrderReportFilter filter) {
+    static void authorize(Caller caller, TransactionScope scope, OrderReportFilter filter) {
         CommerceOwnershipOperations.requireTenant(CommerceOwnershipOperations.requireServiceTenant(caller), scope);
         if (filter == null || blank(filter.orderNumber()) || blank(filter.status())
                 || (filter.customerId() != null && filter.customerId() <= 0)
@@ -75,15 +59,4 @@ public class CommerceOrderReporting {
         return value != null && value.isBlank();
     }
 
-    private static String cell(String value) {
-        if (value == null) {
-            return "";
-        }
-        String stripped = value.stripLeading();
-        if ((!stripped.isEmpty() && "=+-@".indexOf(stripped.charAt(0)) >= 0)
-                || (!value.isEmpty() && "\t\r\n".indexOf(value.charAt(0)) >= 0)) {
-            value = "'" + value;
-        }
-        return "\"" + value.replace("\"", "\"\"") + "\"";
-    }
 }

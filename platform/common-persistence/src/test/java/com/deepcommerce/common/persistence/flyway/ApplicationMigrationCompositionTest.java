@@ -33,7 +33,7 @@ class ApplicationMigrationCompositionTest {
     void resetDisposableDatabase() {
         dataSource = new DriverManagerDataSource(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
         jdbc = new JdbcTemplate(dataSource);
-        for (String dependent : List.of("customer_addresses", "customer_consents", "social_bindings", "cart_items", "order_line_stock_snapshot", "cart_ownership", "order_ownership")) {
+        for (String dependent : List.of("order_csv_export_scope", "customer_addresses", "customer_consents", "social_bindings", "cart_items", "order_line_stock_snapshot", "cart_ownership", "order_ownership")) {
             jdbc.execute("DROP TABLE IF EXISTS `" + dependent + "`");
         }
         for (String table : tables()) jdbc.execute("DROP TABLE `" + table.replace("`", "``") + "`");
@@ -47,7 +47,7 @@ class ApplicationMigrationCompositionTest {
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_owner", Integer.class));
         assertEquals("commerce", jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class));
         assertEquals("composition-test", jdbc.queryForObject("SELECT scope FROM ce_schema_owner", String.class));
-        assertEquals(27,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+        assertEquals(28,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history WHERE script='V1__application_platform.sql'", Integer.class));
         jdbc.update("INSERT INTO stores(id,status,name) VALUES(101,'ACTIVE','fixture-store')");
         jdbc.update("INSERT INTO orders(id,order_no,channel,status,total_amount,currency) VALUES(201,'FIXTURE-201','WEB','DRAFT',123.45,'CNY')");
@@ -70,7 +70,7 @@ class ApplicationMigrationCompositionTest {
         composer.migrate("commerce", dataSource);
         assertEquals(outbox, jdbc.queryForList("SELECT " + String.join(",", outbox.get(0).keySet()) + " FROM outbox_events"));
         assertEquals(consumed, jdbc.queryForList("SELECT * FROM consumed_events"));
-        assertEquals(27,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+        assertEquals(28,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
         assertTrue(tables().containsAll(List.of("stores", "orders", "order_items", "order_idempotency", "products")));
     }
 
@@ -94,7 +94,7 @@ class ApplicationMigrationCompositionTest {
         assertEquals(items, jdbc.queryForList("SELECT * FROM order_items ORDER BY id"));
         assertEquals(history, jdbc.queryForList("SELECT * FROM ce_schema_history WHERE version IN ('1','2','3') ORDER BY installed_rank"));
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM products", Integer.class));
-        assertEquals(27,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+        assertEquals(28,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
     }
 
     @Test
@@ -141,7 +141,7 @@ class ApplicationMigrationCompositionTest {
             assertEquals(table.getValue(), jdbc.queryForList("SELECT * FROM `" + table.getKey() + "`"), table.getKey());
         }
         assertEquals(history, jdbc.queryForList("SELECT * FROM ce_schema_history WHERE CAST(version AS UNSIGNED)<=8 ORDER BY installed_rank"));
-        assertEquals(27,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+        assertEquals(28,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
         for (String table : List.of("campaigns", "subscriptions", "fapiaos", "notifications", "notification_templates")) {
             assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class), table);
         }
@@ -165,7 +165,7 @@ class ApplicationMigrationCompositionTest {
             assertEquals(table.getValue(), jdbc.queryForList("SELECT * FROM `" + table.getKey() + "`"), table.getKey());
         }
         assertEquals(history, jdbc.queryForList("SELECT * FROM ce_schema_history WHERE CAST(version AS UNSIGNED)<=12 ORDER BY installed_rank"));
-        assertEquals(27,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+        assertEquals(28,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
         for (String table : List.of("care_tickets", "retail-documents", "import-exports",
                 "scheduled_jobs", "job_execution_records", "shedlock")) {
             assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM `" + table + "`", Integer.class), table);
@@ -236,7 +236,7 @@ class ApplicationMigrationCompositionTest {
             assertEquals(table.getValue(), jdbc.queryForList("SELECT * FROM `" + table.getKey() + "`"), table.getKey());
         }
         assertEquals(history, jdbc.queryForList("SELECT * FROM ce_schema_history WHERE CAST(version AS UNSIGNED)<=16 ORDER BY installed_rank"));
-        assertEquals(27, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+        assertEquals(28, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
         var addedTables = new java.util.HashSet<>(fixture.tablesAtVersion("commerce", 23));
         addedTables.removeAll(fixture.tablesAtVersion("commerce", 16));
         assertEquals(20, addedTables.size());
@@ -263,7 +263,7 @@ class ApplicationMigrationCompositionTest {
         }
         assertEquals(history, jdbc.queryForList("SELECT * FROM ce_schema_history WHERE CAST(version AS UNSIGNED)<=21 ORDER BY installed_rank"));
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM order_ownership", Integer.class));
-        assertEquals(27, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+        assertEquals(28, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
         var upgraded = snapshot();
         production.migrate("commerce", dataSource);
         assertEquals(upgraded, snapshot());
@@ -294,7 +294,7 @@ class ApplicationMigrationCompositionTest {
         assertEquals(history, jdbc.queryForList("SELECT * FROM ce_schema_history WHERE CAST(version AS UNSIGNED)<=22 ORDER BY installed_rank"));
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM cart_ownership", Integer.class));
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM order_line_stock_snapshot", Integer.class));
-        assertEquals(27, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+        assertEquals(28, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
     }
 
     @Test
@@ -382,6 +382,34 @@ class ApplicationMigrationCompositionTest {
         var invalidLink = assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
                 () -> jdbc.update("INSERT INTO saga_instance_ownership VALUES (999,'tenant','maison','market','seller',0)"));
         assertTrue(invalidLink.getMessage().contains("fk_saga_instance_ownership"));
+    }
+
+    @Test
+    void orderExportUpgradeDoesNotAuthorizeLegacyJobsOrFileUrls() {
+        var production = new ApplicationMigrationComposer();
+        var prepared = production.prepare("commerce", dataSource);
+        Flyway.configure().configuration(prepared.getConfiguration()).target("27").load().migrate();
+        jdbc.update("""
+                INSERT INTO `import-exports`(id,job_no,job_name,job_type,entity_type,status,tenant_id,
+                    file_format,success_records,failed_records,file_url)
+                VALUES(993,'historical-export','Legacy job','EXPORT','orders','COMPLETED','unverified-tenant',
+                    'csv',12,0,'file-reference-from-history')
+                """);
+        var before = snapshot();
+        var history = before.remove("ce_schema_history");
+
+        production.migrate("commerce", dataSource);
+        for (var table : before.entrySet()) {
+            assertEquals(table.getValue(), jdbc.queryForList("SELECT * FROM `" + table.getKey() + "`"), table.getKey());
+        }
+        assertEquals(history, jdbc.queryForList("SELECT * FROM ce_schema_history WHERE CAST(version AS UNSIGNED)<=27 ORDER BY installed_rank"));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM order_csv_export_scope", Integer.class));
+        var invalidLink = assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                () -> jdbc.update("""
+                        INSERT INTO order_csv_export_scope(job_id,tenant_id,maison_id,market_id,selling_legal_entity_id,filters)
+                        VALUES(999,'tenant','maison','market','seller','{}')
+                        """));
+        assertTrue(invalidLink.getMessage().contains("fk_order_csv_export_job"));
     }
 
     @Test

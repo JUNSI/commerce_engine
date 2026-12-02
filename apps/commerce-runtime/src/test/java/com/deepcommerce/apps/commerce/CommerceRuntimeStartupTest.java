@@ -6,6 +6,9 @@ import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier.Caller;
 import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier.Kind;
 import com.deepcommerce.apps.commerce.ownership.CommerceOwnershipOperations;
 import com.deepcommerce.apps.commerce.ownership.CommerceOrderReporting;
+import com.deepcommerce.apps.commerce.ownership.CommerceOrderExportJobs;
+import com.deepcommerce.apps.commerce.ownership.CommerceOrderExportWorker;
+import com.deepcommerce.apps.commerce.ownership.OrderExportArtifacts;
 import com.deepcommerce.apps.commerce.ownership.CommerceSagaOwnershipOperations;
 import com.deepcommerce.apps.commerce.ownership.SellingScopeAssignments;
 import com.deepcommerce.cart.CartApplication;
@@ -48,6 +51,7 @@ import com.nimbusds.jwt.SignedJWT;
 import jakarta.persistence.EntityManagerFactory;
 import net.javacrumbs.shedlock.core.LockProvider;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
 import org.springframework.boot.web.context.WebServerApplicationContext;
@@ -69,8 +73,16 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.io.IOException;
+import java.io.ByteArrayOutputStream;
+import java.io.FilterWriter;
+import java.io.InputStream;
 import java.io.StringWriter;
 import java.io.UncheckedIOException;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.net.URI;
 import java.math.BigDecimal;
 import java.net.http.HttpClient;
@@ -80,10 +92,13 @@ import java.sql.SQLIntegrityConstraintViolationException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -337,6 +352,13 @@ class CommerceRuntimeStartupTest {
                 assertThatThrownBy(() -> reporting.search(customer, first, filter, 0, 1))
                         .isInstanceOfSatisfying(DcException.class, e -> assertThat(e.getErrorCode()).isEqualTo(DcErrorCode.FORBIDDEN));
                 var all = new OrderReportFilter(null, null, null, null, null);
+                var exportJobs = api.getBean(CommerceOrderExportJobs.class);
+                assertThatThrownBy(() -> exportJobs.submit(serviceA, first, all))
+                        .isInstanceOfSatisfying(DcException.class, error -> {
+                            assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.INTERNAL_ERROR);
+                            assertThat(error.isRetryable()).isTrue();
+                        });
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM order_csv_export_scope", Integer.class)).isZero();
                 var firstPage = reporting.search(serviceA, first, all, 0, 1);
                 assertThat(firstPage.hasNext()).isTrue();
                 var next = reporting.search(serviceA, first, all, firstPage.getContent().get(0).id(), 1);
@@ -431,6 +453,150 @@ class CommerceRuntimeStartupTest {
 
         @Override
         public void close() {
+        }
+    }
+
+    @Test
+    void scopedExportJobsRecoverAfterStorageFailureAndWorkerRestart(@TempDir Path spool) throws Exception {
+        var first = SELLING_SCOPE;
+        var second = OTHER_TENANT_SCOPE;
+        var signingKey = new RSAKeyGenerator(2048).keyID("export-fixture").generate();
+        var keys = new JWKSet(signingKey.toPublicJWK());
+        var identitySnapshot = new CommerceIdentitySource.Snapshot(List.of(
+                new CommerceIdentitySource.Binding(first.tenantId(), Kind.SERVICE, GUEST_ISSUER, "export-a", keys),
+                new CommerceIdentitySource.Binding(second.tenantId(), Kind.SERVICE, GUEST_ISSUER, "export-b", keys)));
+        var identity = new CommerceIdentitySource() {
+            @Override public Optional<Snapshot> activeSnapshot() { return Optional.of(identitySnapshot); }
+            @Override public TokenStatus status(Binding binding, String authorization, String subject) { return TokenStatus.ACTIVE; }
+        };
+        var failClose = new AtomicBoolean(true);
+        var afterSeal = new AtomicReference<Runnable>();
+        var artifacts = new OrderExportArtifacts() {
+            @Override
+            public Writer create(UUID attempt) throws IOException {
+                var writer = Files.newBufferedWriter(spool.resolve(attempt.toString()), StandardOpenOption.CREATE_NEW);
+                boolean fail = failClose.getAndSet(false);
+                Runnable hook = afterSeal.getAndSet(null);
+                return new FilterWriter(writer) {
+                    @Override public void close() throws IOException {
+                        super.close();
+                        if (fail) {
+                            throw new IOException("Fixture sealing failed");
+                        }
+                        if (hook != null) {
+                            hook.run();
+                        }
+                    }
+                };
+            }
+
+            @Override public InputStream open(UUID attempt) throws IOException {
+                return Files.newInputStream(spool.resolve(attempt.toString()));
+            }
+            @Override public void discard(UUID attempt) throws IOException {
+                Files.deleteIfExists(spool.resolve(attempt.toString()));
+            }
+        };
+        String sharedNumber = "DURABLE-EXPORT-SHARED";
+        var filter = new OrderReportFilter(sharedNumber, "DRAFT", null, null, null);
+        try (var api = start("commerce-api", () -> Optional.of(new SellingScopeAssignments.Snapshot(Set.of(first, second))),
+                identity, artifacts)) {
+            var verifier = api.getBean(CommerceIdentityVerifier.class);
+            var serviceA = verifier.authenticate(signedIdentity(signingKey, "export-a", "service-a"), first.tenantId(), Kind.SERVICE);
+            var serviceB = verifier.authenticate(signedIdentity(signingKey, "export-b", "service-b"), second.tenantId(), Kind.SERVICE);
+            var orders = api.getBean(CommerceOwnershipOperations.class);
+            var jobs = api.getBean(CommerceOrderExportJobs.class);
+            var jdbc = api.getBean(JdbcTemplate.class);
+            var submitted = new ArrayList<Long>();
+            try {
+                orders.saveNewOrderForService(serviceA, first, draftOrder(sharedNumber));
+                var draftB = draftOrder(sharedNumber);
+                draftB.setTotalAmount(new BigDecimal("98.76"));
+                orders.saveNewOrderForService(serviceB, second, draftB);
+                long jobA = jobs.submit(serviceA, first, filter);
+                submitted.add(jobA);
+                long jobB = jobs.submit(serviceB, second, filter);
+                submitted.add(jobB);
+                assertThat(jobs.status(serviceA, first, jobA).state()).isEqualTo("PENDING");
+                assertThatThrownBy(() -> jobs.download(serviceA, first, jobA, new ByteArrayOutputStream()))
+                        .isInstanceOfSatisfying(DcException.class, error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.CONFLICT));
+
+                try (var worker = start("commerce-worker", null, null, artifacts)) {
+                    assertThat(worker.getBeansOfType(CommerceOrderExportJobs.class)).isEmpty();
+                    assertThatThrownBy(() -> worker.getBean(CommerceOrderExportWorker.class).processOne())
+                            .isInstanceOf(IOException.class).hasMessage("Fixture sealing failed");
+                }
+                assertThat(jobs.status(serviceA, first, jobA).rowCount()).isNull();
+                try (var files = Files.list(spool)) {
+                    assertThat(files).isEmpty();
+                }
+
+                try (var restarted = start("commerce-worker", null, null, artifacts)) {
+                    var worker = restarted.getBean(CommerceOrderExportWorker.class);
+                    assertThat(worker.processOne()).isTrue();
+                    assertThat(jobs.status(serviceB, second, jobB).state()).isEqualTo("COMPLETED");
+                    assertThat(worker.processOne()).isFalse();
+                    jdbc.update("UPDATE order_csv_export_scope SET lease_until=TIMESTAMPADD(SECOND,-1,UTC_TIMESTAMP(3)) WHERE job_id=?", jobA);
+                    assertThat(worker.processOne()).isTrue();
+                    assertThat(worker.processOne()).isFalse();
+                    long fenced = jobs.submit(serviceA, first, filter);
+                    submitted.add(fenced);
+                    verifyExpiredExportCannotReplaceCompletedArtifact(worker, jdbc, afterSeal, fenced);
+                    assertThat(jobs.status(serviceA, first, fenced).state()).isEqualTo("COMPLETED");
+                    try (var files = Files.list(spool)) {
+                        assertThat(files).hasSize(3);
+                    }
+                }
+                assertThat(jobs.status(serviceA, first, jobA).rowCount()).isEqualTo(1);
+                assertThat(jobs.status(serviceB, second, jobB).rowCount()).isEqualTo(1);
+                var csvA = new ByteArrayOutputStream();
+                var csvB = new ByteArrayOutputStream();
+                jobs.download(serviceA, first, jobA, csvA);
+                jobs.download(serviceB, second, jobB, csvB);
+                assertThat(csvA.toString(StandardCharsets.UTF_8)).contains(sharedNumber, ",12.34,").doesNotContain(",98.76,");
+                assertThat(csvB.toString(StandardCharsets.UTF_8)).contains(sharedNumber, ",98.76,").doesNotContain(",12.34,");
+                var unauthorized = new ByteArrayOutputStream();
+                assertThatThrownBy(() -> jobs.download(serviceB, second, jobA, unauthorized))
+                        .isInstanceOfSatisfying(DcException.class, error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.NOT_FOUND));
+                assertThat(unauthorized.size()).isZero();
+            } finally {
+                for (long id : submitted) {
+                    jdbc.update("DELETE FROM order_csv_export_scope WHERE job_id=?", id);
+                    jdbc.update("DELETE FROM `import-exports` WHERE id=?", id);
+                }
+                jdbc.update("DELETE FROM order_ownership WHERE order_no=?", sharedNumber);
+                jdbc.update("DELETE FROM orders WHERE order_no=?", sharedNumber);
+            }
+        }
+    }
+
+    private void verifyExpiredExportCannotReplaceCompletedArtifact(CommerceOrderExportWorker worker, JdbcTemplate jdbc,
+            AtomicReference<Runnable> afterSeal, long id) throws Exception {
+        var sealed = new CountDownLatch(1);
+        var resume = new CountDownLatch(1);
+        afterSeal.set(() -> {
+            sealed.countDown();
+            try {
+                assertThat(resume.await(10, TimeUnit.SECONDS)).isTrue();
+            } catch (InterruptedException failure) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError(failure);
+            }
+        });
+        var old = CompletableFuture.supplyAsync(() -> {
+            try {
+                return worker.processOne();
+            } catch (IOException failure) {
+                throw new UncheckedIOException(failure);
+            }
+        });
+        try {
+            assertThat(sealed.await(10, TimeUnit.SECONDS)).isTrue();
+            jdbc.update("UPDATE order_csv_export_scope SET lease_until=TIMESTAMPADD(SECOND,-1,UTC_TIMESTAMP(3)) WHERE job_id=?", id);
+            assertThat(worker.processOne()).isTrue();
+        } finally {
+            resume.countDown();
+            assertThat(old.get(10, TimeUnit.SECONDS)).isFalse();
         }
     }
 
@@ -814,7 +980,7 @@ class CommerceRuntimeStartupTest {
                         .doesNotStartWith("com.deepcommerce.adapterframework"));
         var jdbc = context.getBean(JdbcTemplate.class);
         assertThat(jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class)).isEqualTo("commerce");
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class)).isEqualTo(27);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class)).isEqualTo(28);
         assertThat(context.getBean(RabbitAdmin.class).getQueueInfo("dlx.commerce")).isNotNull();
         assertThat(context.containsBean("orderController")).isFalse();
         assertThat(context.containsBean("schedulerEngine")).isFalse();
@@ -850,12 +1016,20 @@ class CommerceRuntimeStartupTest {
 
     private ConfigurableApplicationContext start(String role, SellingScopeAssignments assignments,
             CommerceIdentitySource identities) {
+        return start(role, assignments, identities, null);
+    }
+
+    private ConfigurableApplicationContext start(String role, SellingScopeAssignments assignments,
+            CommerceIdentitySource identities, OrderExportArtifacts artifacts) {
         var application = CommerceRuntimeApplication.application();
         if (assignments != null) {
             application.addInitializers(context -> context.getBeanFactory().registerSingleton("testSellingScopeAssignments", assignments));
         }
         if (identities != null) {
             application.addInitializers(context -> context.getBeanFactory().registerSingleton("testCommerceIdentities", identities));
+        }
+        if (artifacts != null) {
+            application.addInitializers(context -> context.getBeanFactory().registerSingleton("testOrderExportArtifacts", artifacts));
         }
         return application.run(
                 "--CE_COMMERCE_ROLE=" + role, "--server.port=0", "--server.address=127.0.0.1",
