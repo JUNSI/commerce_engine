@@ -99,8 +99,17 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   found invalid scope claims were classified as misconfiguration; b398a48
   separates them and passed delta re-review. Final JWT/JWKS, actual MVC/loopback
   and role suites27 passed0fail/error/skip (test-output-p0-05-invalid-scope.log).
-  Standalone branch. AC2 still needs verified customer, guest and service
-  identity boundary and guest-only Cart/Order access in Commerce runtime.
+  Candidate 6ccfc38 adds signed Commerce customer, guest and service
+  callers with exact tenant and identity-kind bindings, independent issuer
+  and audience checks, and a required active token status. JWT and Commerce
+  verifier tests 10 passed with zero failures, errors or skips
+  (ce-p0-05/test-output-p0-05-commerce-identities.log). Independent delta
+  review passed this slice. Guest Cart/Order committed ownership and upgrade
+  tests are staged in the isolated worktree and test-compile passed. Actual
+  runtime validation, independent review and deployment trust-source wiring
+  remain open. P0-05 and P0-10 test separate candidate Commerce V25 histories.
+  When one integrates, renumber the other unpublished migration to V26 and
+  reverify both prefixes and affected runtime checks before integration.
   P0-06 owns broader empty-scope permissions and transaction isolation.
 - P0-08 ce-p0-08 candidate 92d1d2d wires the normal Integration runtime registry
   with explicit tenant and connector bindings, rejects unknown/duplicate scopes
@@ -124,6 +133,15 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   compatibility. Retain prior unknown-provenance rows without tenant invention.
   Root coordinates disposable Docker use. Keep P0-10 AC3 search decoupling and
   broker replay verification open until actual flows are exercised.
+
+- Re-ran the existing W1 OpenAPI lint with fail-on-warn on c9b9938.
+  Current result is 1,735 warnings, zero errors, exit 1
+  (.cache/w1-current-spectral.json). The two remaining Money and paging
+  findings are the frozen Catalog Price schema (both fields optional) and
+  GET /api/v1/addresses (no page/size/sort). The legacy Catalog uses a
+  scalar price and legacy Address does not expose the contract's root GET.
+  Match contracts to verified supported behavior before editing the public
+  shapes. Keep the original failure, rules and threshold in force.
 
 - P0-09 candidate49f18ac implements immutable creation context, transaction-bound
   append, DB-time leases with token fencing, ACK-and-no-return completion and
@@ -212,7 +230,10 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
 - Current next W1 legacy diagnosis: OrderApplicationTests and
   ContractValidationTest rely on absent Elasticsearch; OrderIntegrationTest uses
   old duplicate Flyway paths and its by-order-no route is absent from the current
-  controller. Preserve true integration intent; do not mock business success,
+  controller and frozen Order OpenAPI. The legacy controller accepts
+  Idempotency-Key but calls the four-argument service overload, which passes a
+  null key and hash. The duplicate-order assertion is a separate P0-07
+  transaction path issue from the test startup failures. Preserve true integration intent; do not mock business success,
   disable migrations, weaken HTTP assertions or count H2 as canonical validation.
   Fixing required infrastructure can reveal further existing behavior failures,
   which need explicit task ownership under the approved plan.
