@@ -1,6 +1,6 @@
 # Commerce Engine execution checkpoint
 
-Updated 2026-12-02 Asia/Shanghai. Scope remains all P0-01 through P0-32.
+Updated 2026-12-03 Asia/Shanghai. Scope remains all P0-01 through P0-32.
 Native Goal active at latest verification.
 Read AGENTS.md, EXECUTION.md and the current tasks.json entry. Continue from Git
 and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
@@ -222,10 +222,12 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   Commerce runtime/role/boundary 12 passed, zero failures, errors or skips
   (ce-p0-06/test-output-p0-06-saga-runtime-retry.log). Independent review
   approved exact 3068b0f for Saga persistence and scope boundaries.
-  Commerce V26/V27, Payment V6 and Management V5 are isolated drafts on
-  ce-p0-06, with overlapping unpublished P0-10 numbers. Preserve the first
-  integrated chain and verify the second from its renumbered historical prefixes
-  through actual affected application startup.
+  Commerce V26/V27/V28, Payment V6 and Management V5 are isolated drafts on
+  ce-p0-06. The checked P0-10 tip overlaps Commerce V26, Payment V6 and
+  Management V5. If P0-06 lands first, the next P0-10 slots are Commerce V29,
+  Payment V7 and Management V6. Integration V5 has no conflict. Preserve the
+  first integrated chain and verify the second from its renumbered historical
+  prefixes through actual affected application startup.
   Order reporting candidate 480afcb adds scoped MySQL search and staged CSV
   output using the same tenant/Maison/market/seller predicates. Signed service
   identity is required before selection or output. Same order/customer numbers
@@ -265,6 +267,10 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   the sandbox. The authorized local retry passed 22 Order unit and MVC checks.
   Logs ce-p0-06/test-output-p0-06-durable-export-
   {runtime,fencing-compile,role-unit,legacy-order,legacy-order-agent}.log.
+  Exact V28 migration and ORM regression passed 37 against real MySQL
+  (19 composition and 18 across Cart, Catalog, Contact, Engagement,
+  Operations and Saga). No failures, errors or skips. Log
+  ce-p0-06/test-output-p0-06-durable-export-migration-regression.log.
 - P0-10 candidate 06fbff9 in ce-p0-10 adds transactional dedupe by tenant,
   consumer and event; business state, monotonic aggregate cursor and consumed
   record commit or roll back together. Legacy tenant-null collisions for the
@@ -320,9 +326,38 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   approved exact 8367575 for atomic source persistence and origin validation.
   Restart evidence covers the worker application context. Rabbit evidence
   covers unroutable returns and redelivery.
-  Search materialization, real channel routing and recovery against an
-  unavailable search sink remain open. Keep the existing normal task
-  dependencies and do not infer a release or production connector mapping.
+  Search candidate 06f9cba adds opt-in Commerce Worker materialization and
+  a private confirmed Rabbit route. Existing Inbox handlers retain their
+  local atomic commit barrier. Search applies exact external versions to
+  tenant-qualified document IDs and verifies conflict receipts against durable
+  Outbox provenance. Earlier real runs exposed JSON numeric node differences
+  and HTTP 409 wrapping in the pinned client. The combined run passed 56
+  source/Inbox/Outbox/topology cases. Its outage probe escaped a transient
+  shard 503 during recovery. The corrected bounded test continued waiting
+  for the actual document and original private delivery. The exact final
+  Search run passed 6 real Elasticsearch/MySQL/Rabbit cases. Logs under
+  ce-p0-10/test-output/p0-10 are order-search-worker-real-first.log,
+  order-search-worker-real-canonical.log, order-search-final-combined-real.log
+  and order-search-worker-shard-recovery.log. Independent review held 06f9cba
+  for classic TTL/DLX forwarding during target unavailability and for
+  accepting a pre-existing Elasticsearch index with asynchronous translog.
+  Correction afc94de uses quorum at-least-once dead lettering only for the
+  private Search retry queues. Elasticsearch creation explicitly requests
+  request translog durability and materialization checks the effective value
+  on an existing index. A real RabbitMQ 3.12 outage control removes the retry
+  target binding and observes the expired message still retained by the
+  quorum queue. After rebinding, the original bytes/ID produce the document
+  and the retry queue drains. The real Elasticsearch control switches a
+  compatible index to async, confirms rejection with prior data preserved,
+  and verifies a successful write after restoring request durability.
+  Initial fixture failed on an unavailable CLI field and a transient shard
+  probe. Final Search 7 and both baseline topology suites 6 passed, zero
+  failures/errors/skips. Logs ce-p0-10/test-output/p0-10/order-search-
+  durability-{controls,final}.log. Independent review approved exact afc94de
+  for both durability corrections. A private queue created as classic by an
+  earlier candidate requires a message-preserving migration before enablement.
+  Production route/authority, controlled replay after retry exhaustion and
+  versioned integration remain open. Keep the existing task dependencies.
 
 - Re-ran the existing W1 OpenAPI lint with fail-on-warn on c9b9938.
   Current result is 1,735 warnings, zero errors, exit 1
