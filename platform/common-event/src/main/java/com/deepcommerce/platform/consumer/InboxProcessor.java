@@ -48,7 +48,7 @@ public class InboxProcessor {
         if (jdbc.queryForObject("SELECT COUNT(*) FROM consumed_events USE INDEX(idx_inbox_legacy_scope) "
                         + "WHERE tenant_id IS NULL AND handler_name=? AND legacy_event_id=?", Integer.class,
                 facts.consumer, facts.eventId) != 0) {
-            throw new IllegalStateException("Unresolved historical Inbox consumption requires explicit tenant reconciliation");
+            throw new InboxReconciliationRequiredException("Unresolved historical Inbox consumption requires explicit tenant reconciliation");
         }
         var token = UUID.randomUUID().toString();
         // The compound unique key waits for an in-flight owner. No side effect can precede this durable lock.
@@ -60,11 +60,11 @@ public class InboxProcessor {
         var row = jdbc.queryForMap("SELECT event_fingerprint,processing_token,outcome FROM consumed_events "
                 + "WHERE tenant_id=? AND handler_name=? AND event_id=? FOR UPDATE", facts.tenant, facts.consumer, facts.eventId);
         if (!facts.fingerprint.equals(row.get("event_fingerprint"))) {
-            throw new IllegalArgumentException("Inbox event ID was reused with a different envelope");
+            throw new InvalidInboxEventException("Inbox event ID was reused with a different envelope");
         }
         if (!token.equals(row.get("processing_token"))) {
             if (!"APPLIED".equals(row.get("outcome")) && !"STALE".equals(row.get("outcome"))) {
-                throw new IllegalStateException("Inbox record has an unverifiable completion state");
+                throw new InboxReconciliationRequiredException("Inbox record has an unverifiable completion state");
             }
             return Outcome.DUPLICATE;
         }
@@ -105,34 +105,36 @@ public class InboxProcessor {
         requiredCanonical(consumer, "consumer", 128);
         required(event.getId(), "event ID", 64);
         requiredCanonical(expectedType, "expected event type", 128);
-        if (!expectedType.equals(event.getType())) throw new IllegalArgumentException("Unexpected Inbox event type");
+        if (!expectedType.equals(event.getType())) throw new InvalidInboxEventException("Unexpected Inbox event type");
         if (!(event.getExtension(CloudEventUtils.EXT_TENANT_ID) instanceof String tenantValue)) {
-            throw new IllegalArgumentException("Inbox tenant must be a string");
+            throw new InvalidInboxEventException("Inbox tenant must be a string");
         }
-        var tenant = new TenantId(tenantValue);
+        TenantId tenant;
+        try { tenant = new TenantId(tenantValue); }
+        catch (IllegalArgumentException invalid) { throw new InvalidInboxEventException(invalid.getMessage(), invalid); }
         var source = event.getSource() == null ? null : event.getSource().toString();
         required(source, "aggregate source", 256);
         required(event.getSubject(), "aggregate ID", 128);
         var versionText = CloudEventUtils.readString(event, CloudEventUtils.EXT_AGGREGATE_VERSION).orElse(null);
         if (versionText == null || !versionText.matches("0|[1-9][0-9]{0,18}")) {
-            throw new IllegalArgumentException("Explicit nonnegative aggregate version is required");
+            throw new InvalidInboxEventException("Explicit nonnegative aggregate version is required");
         }
         long version;
         try { version = Long.parseLong(versionText); }
-        catch (NumberFormatException invalid) { throw new IllegalArgumentException("Aggregate version exceeds supported range", invalid); }
+        catch (NumberFormatException invalid) { throw new InvalidInboxEventException("Aggregate version exceeds supported range", invalid); }
         return new Facts(tenant.value(), consumer, event.getId(), event.getType(), source, event.getSubject(), version, fingerprint(event));
     }
 
     private static void requiredCanonical(String value, String name, int maximum) {
         required(value, name, maximum);
         if (!value.equals(value.strip())) {
-            throw new IllegalArgumentException("Inbox " + name + " must have no surrounding whitespace");
+            throw new InvalidInboxEventException("Inbox " + name + " must have no surrounding whitespace");
         }
     }
 
     private static void required(String value, String name, int maximum) {
         if (value == null || value.isBlank() || value.codePointCount(0, value.length()) > maximum) {
-            throw new IllegalArgumentException("Inbox " + name + " is required and must fit " + maximum + " characters");
+            throw new InvalidInboxEventException("Inbox " + name + " is required and must fit " + maximum + " characters");
         }
     }
 
