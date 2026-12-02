@@ -41,7 +41,7 @@ public class PermissionInterceptor implements HandlerInterceptor {
         }
 
         // Review mode grants read-only sc:rol/usr/aud permissions temporarily
-        if (ctx.isReviewMode() && isReviewModePermission(reqPerm.value())) {
+        if (ctx.isReviewMode() && ReviewModeService.REVIEW_PERMISSIONS.contains(reqPerm.value())) {
             return true;
         }
 
@@ -52,9 +52,5 @@ public class PermissionInterceptor implements HandlerInterceptor {
         }
 
         return true;
-    }
-
-    private boolean isReviewModePermission(String perm) {
-        return perm.startsWith("sc:rol:") || perm.startsWith("sc:usr:") || perm.startsWith("sc:aud:");
     }
 }
