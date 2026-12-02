@@ -78,6 +78,7 @@ class OrderSearchWorkerTest {
             new MaisonId("search-other-maison"), A.marketId(), A.sellingLegalEntityId());
     private static final String ISSUER="https://order-search-fixture.example.invalid";
     private static final String REPLAY_OPERATOR = "approved-search-recovery-fixture";
+    private static final String ALTERNATE_AUDIENCE = "search-fixture-other-service";
     private static RSAKey key;
     static RestClientTransport probeTransport;
     static ElasticsearchClient probe;
@@ -185,6 +186,8 @@ class OrderSearchWorkerTest {
                 .isInstanceOfSatisfying(DcException.class, failure -> assertThat(failure.getErrorCode()).isEqualTo(DcErrorCode.CONFLICT));
         assertThatThrownBy(() -> replay.replay(caller(api, A.tenantId()), A, id))
                 .isInstanceOfSatisfying(DcException.class, failure -> assertThat(failure.getErrorCode()).isEqualTo(DcErrorCode.FORBIDDEN));
+        assertThatThrownBy(() -> replay.replay(caller(api, A.tenantId(), REPLAY_OPERATOR, ALTERNATE_AUDIENCE), A, id))
+                .isInstanceOfSatisfying(DcException.class, failure -> assertThat(failure.getErrorCode()).isEqualTo(DcErrorCode.FORBIDDEN));
         assertThatThrownBy(() -> replay.replay(caller(api, B.tenantId(), REPLAY_OPERATOR), B, id))
                 .isInstanceOfSatisfying(DcException.class, failure -> assertThat(failure.getErrorCode()).isEqualTo(DcErrorCode.NOT_FOUND));
         assertThatThrownBy(() -> replay.replay(operator, OTHER_MAISON, id))
@@ -233,6 +236,19 @@ class OrderSearchWorkerTest {
         assertThat(ready(admin, deadLetters)).isEqualTo(1);
         assertThat(api.getBean(OutboxEventRepository.class).findByEventId(id).orElseThrow().getProcessedAt()).isEqualTo(published);
         assertThat(factsCalled.get()).isEqualTo(1);
+    }
+
+    @Test
+    void missingEnabledReplayGrantsLeaveOrderAcceptanceAvailable() {
+        var api = start(false, false, "--ce.order-search.replay.enabled=true");
+        var accepted = accept(api, A);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM orders WHERE id=?", Integer.class, accepted.orderId())).isEqualTo(1);
+        assertThatThrownBy(() -> api.getBean(OrderSearchReplayCommand.class)
+                .replay(caller(api, A.tenantId(), REPLAY_OPERATOR), A, accepted.projectionEventId()))
+                .isInstanceOfSatisfying(DcException.class, failure -> {
+                    assertThat(failure.getErrorCode()).isEqualTo(DcErrorCode.INTERNAL_ERROR);
+                    assertThat(failure.isRetryable()).isTrue();
+                });
     }
 
     @Test
@@ -370,24 +386,20 @@ class OrderSearchWorkerTest {
         return start(worker, false);
     }
 
-    private ConfigurableApplicationContext start(boolean worker, boolean allowReplay) {
+    private ConfigurableApplicationContext start(boolean worker, boolean allowReplay, String... overrides) {
         var app=CommerceRuntimeApplication.application();
         app.addInitializers(context->{
             if (!worker) {
                 var bindings=new CommerceIdentitySource.Snapshot(List.of(
                         new CommerceIdentitySource.Binding(A.tenantId(),Kind.SERVICE,ISSUER,A.tenantId().value(),new JWKSet(key.toPublicJWK())),
-                        new CommerceIdentitySource.Binding(B.tenantId(),Kind.SERVICE,ISSUER,B.tenantId().value(),new JWKSet(key.toPublicJWK()))));
+                        new CommerceIdentitySource.Binding(B.tenantId(),Kind.SERVICE,ISSUER,B.tenantId().value(),new JWKSet(key.toPublicJWK())),
+                        new CommerceIdentitySource.Binding(A.tenantId(), Kind.SERVICE, ISSUER, ALTERNATE_AUDIENCE, new JWKSet(key.toPublicJWK()))));
                 context.getBeanFactory().registerSingleton("verifiedSearchFixtureIdentities",new CommerceIdentitySource(){
                     @Override public Optional<Snapshot> activeSnapshot(){return Optional.of(bindings);}
                     @Override public TokenStatus status(Binding binding,String authorization,String subject){return TokenStatus.ACTIVE;}
                 });
                 context.getBeanFactory().registerSingleton("approvedSearchAssignments",(SellingScopeAssignments)()->
                         Optional.of(new SellingScopeAssignments.Snapshot(Set.of(A,B))));
-                if (allowReplay) {
-                    context.getBeanFactory().registerSingleton("approvedSearchReplay", (OrderSearchReplayAuthority) (actor, scope) ->
-                            ISSUER.equals(actor.issuer()) && REPLAY_OPERATOR.equals(actor.subject())
-                                    && Set.of(A, B, OTHER_MAISON).contains(scope));
-                }
                 context.getBeanFactory().registerSingleton("approvedSearchFacts",(OutboxCreationFactsProvider)(aggregate,id)->{
                     factsCalled.incrementAndGet();
                     if(refuseFacts.get())throw new IllegalStateException("Replay must use immutable stored facts");
@@ -413,12 +425,31 @@ class OrderSearchWorkerTest {
                 }
             });
         });
-        var context=app.run("--CE_COMMERCE_ROLE="+(worker?"commerce-worker":"commerce-api"),"--server.port=0","--server.address=127.0.0.1",
+        var arguments = new ArrayList<>(List.of("--CE_COMMERCE_ROLE="+(worker?"commerce-worker":"commerce-api"),"--server.port=0","--server.address=127.0.0.1",
                 "--spring.datasource.url="+mysql.getJdbcUrl(),"--spring.datasource.username="+mysql.getUsername(),"--spring.datasource.password="+mysql.getPassword(),
                 "--spring.rabbitmq.host="+rabbit.getHost(),"--spring.rabbitmq.port="+rabbit.getAmqpPort(),"--spring.rabbitmq.username="+rabbit.getAdminUsername(),
                 "--spring.rabbitmq.password="+rabbit.getAdminPassword(),"--spring.rabbitmq.virtual-host="+vhost,
-                "--ce.order-search.enabled="+worker,"--ce.order-search.endpoint="+endpoint(),"--ce.order-search.timeout-ms=1000");
+                "--ce.order-search.enabled="+worker,"--ce.order-search.endpoint="+endpoint(),"--ce.order-search.timeout-ms=1000"));
+        if (allowReplay) {
+            arguments.add("--ce.order-search.replay.enabled=true");
+            addReplayGrant(arguments, 0, A);
+            addReplayGrant(arguments, 1, B);
+            addReplayGrant(arguments, 2, OTHER_MAISON);
+        }
+        arguments.addAll(List.of(overrides));
+        var context = app.run(arguments.toArray(String[]::new));
         contexts.add(context); return context;
+    }
+
+    private static void addReplayGrant(List<String> arguments, int index, TransactionScope scope) {
+        String prefix = "--ce.order-search.replay.grants[" + index + "].";
+        arguments.add(prefix + "issuer=" + ISSUER);
+        arguments.add(prefix + "audience=" + scope.tenantId().value());
+        arguments.add(prefix + "subject=" + REPLAY_OPERATOR);
+        arguments.add(prefix + "tenant=" + scope.tenantId().value());
+        arguments.add(prefix + "maison=" + scope.maisonId().value());
+        arguments.add(prefix + "market=" + scope.marketId().value());
+        arguments.add(prefix + "seller=" + scope.sellingLegalEntityId().value());
     }
     private OrderAcceptanceCommand.AcceptedOrder accept(ConfigurableApplicationContext api,TransactionScope scope){
         var order=new Order();order.setOrderNo("SEARCH-"+UUID.randomUUID().toString().replace("-","").substring(0,20));
@@ -431,8 +462,12 @@ class OrderSearchWorkerTest {
     }
 
     private CommerceIdentityVerifier.Caller caller(ConfigurableApplicationContext api, TenantId tenant, String subject) {
+        return caller(api, tenant, subject, tenant.value());
+    }
+
+    private CommerceIdentityVerifier.Caller caller(ConfigurableApplicationContext api, TenantId tenant, String subject, String audience) {
         var jwt=new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(),new JWTClaimsSet.Builder()
-                .issuer(ISSUER).audience(tenant.value()).subject(subject).jwtID(UUID.randomUUID().toString())
+                .issuer(ISSUER).audience(audience).subject(subject).jwtID(UUID.randomUUID().toString())
                 .expirationTime(Date.from(Instant.now().plusSeconds(120))).build());
         try{jwt.sign(new RSASSASigner(key));}catch(JOSEException failure){throw new AssertionError(failure);}
         return api.getBean(CommerceIdentityVerifier.class).authenticate("Bearer "+jwt.serialize(),tenant,Kind.SERVICE);
