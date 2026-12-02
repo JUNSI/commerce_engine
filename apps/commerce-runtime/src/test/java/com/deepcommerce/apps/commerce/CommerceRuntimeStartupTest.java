@@ -1069,7 +1069,6 @@ class CommerceRuntimeStartupTest {
                         return bean;
                     }
                     var proxy = new ProxyFactory(bean);
-                    proxy.setProxyTargetClass(true);
                     proxy.addAdvice((MethodInterceptor) invocation -> {
                         Object response = invocation.proceed();
                         if ("commit".equals(invocation.getMethod().getName())
