@@ -10,8 +10,13 @@ import com.deepcommerce.platform.ownership.TransactionScope.MarketId;
 import com.deepcommerce.platform.ownership.TransactionScope.TenantId;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,6 +26,18 @@ import java.util.UUID;
 
 @Repository
 class OrderExportJobStore {
+    private static final String JOB_COLUMNS = "SELECT job.id, job.status, job.total_records, ownership.artifact_token ";
+    private static final String OWNED_JOBS = """
+            FROM order_csv_export_scope ownership JOIN `import-exports` job ON job.id=ownership.job_id
+            WHERE ownership.tenant_id=? AND ownership.maison_id=? AND ownership.market_id=?
+              AND ownership.selling_legal_entity_id=?
+            """;
+    private static final RowMapper<Job> MAP_JOB = (row, index) -> {
+        String token = row.getString("artifact_token");
+        return new Job(row.getLong("id"), row.getString("status"), row.getObject("total_records", Integer.class),
+                token == null ? null : UUID.fromString(token));
+    };
+
     record Job(long id, String status, Integer rowCount, UUID artifact) {}
     record Claim(long id, TransactionScope scope, OrderReportFilter filter, UUID token) {}
 
@@ -52,17 +69,21 @@ class OrderExportJobStore {
     }
 
     public Optional<Job> find(TransactionScope scope, long id) {
-        return jdbc.query("""
-                SELECT job.id, job.status, job.total_records, ownership.artifact_token
-                FROM order_csv_export_scope ownership JOIN `import-exports` job ON job.id=ownership.job_id
-                WHERE job.id=? AND ownership.tenant_id=? AND ownership.maison_id=? AND ownership.market_id=?
-                  AND ownership.selling_legal_entity_id=?
-                """, (row, index) -> {
-            String token = row.getString("artifact_token");
-            return new Job(row.getLong("id"), row.getString("status"), row.getObject("total_records", Integer.class),
-                    token == null ? null : UUID.fromString(token));
-        }, id, scope.tenantId().value(), scope.maisonId().value(), scope.marketId().value(),
-                scope.sellingLegalEntityId().value()).stream().findFirst();
+        return jdbc.query(JOB_COLUMNS + OWNED_JOBS + "AND ownership.job_id=?", MAP_JOB,
+                scope.tenantId().value(), scope.maisonId().value(), scope.marketId().value(),
+                scope.sellingLegalEntityId().value(), id).stream().findFirst();
+    }
+
+    @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW, isolation = Isolation.REPEATABLE_READ)
+    public Page<Job> list(TransactionScope scope, Pageable page) {
+        String tenant = scope.tenantId().value();
+        String maison = scope.maisonId().value();
+        String market = scope.marketId().value();
+        String seller = scope.sellingLegalEntityId().value();
+        var rows = jdbc.query(JOB_COLUMNS + OWNED_JOBS + "ORDER BY ownership.job_id DESC LIMIT ? OFFSET ?", MAP_JOB,
+                tenant, maison, market, seller, page.getPageSize(), page.getOffset());
+        long total = jdbc.queryForObject("SELECT COUNT(*) " + OWNED_JOBS, Long.class, tenant, maison, market, seller);
+        return new PageImpl<>(rows, page, total);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)

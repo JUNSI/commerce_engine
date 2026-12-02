@@ -7,6 +7,8 @@ import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.ownership.TransactionScope;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Profile;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -33,8 +35,16 @@ public class CommerceOrderExportJobs {
     }
 
     public Status status(Caller caller, TransactionScope scope, long id) {
-        var job = authorizedJob(caller, scope, id);
-        return new Status(job.id(), job.status(), job.rowCount());
+        return status(authorizedJob(caller, scope, id));
+    }
+
+    /** Pages only the jobs in one trusted seller scope, in descending admission order. */
+    public Page<Status> list(Caller caller, TransactionScope scope, int page, int size) {
+        CommerceOwnershipOperations.requireTenant(CommerceOwnershipOperations.requireServiceTenant(caller), scope);
+        if (page < 0 || size < 1 || size > 200) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST);
+        }
+        return jobs.list(scope, PageRequest.of(page, size)).map(CommerceOrderExportJobs::status);
     }
 
     public void download(Caller caller, TransactionScope scope, long id, OutputStream target) throws IOException {
@@ -50,6 +60,10 @@ public class CommerceOrderExportJobs {
     private OrderExportJobStore.Job authorizedJob(Caller caller, TransactionScope scope, long id) {
         CommerceOwnershipOperations.requireTenant(CommerceOwnershipOperations.requireServiceTenant(caller), scope);
         return jobs.find(scope, id).orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND));
+    }
+
+    private static Status status(OrderExportJobStore.Job job) {
+        return new Status(job.id(), job.status(), job.rowCount());
     }
 
     private OrderExportArtifacts requireStorage() {

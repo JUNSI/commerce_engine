@@ -465,6 +465,8 @@ class CommerceRuntimeStartupTest {
     void scopedExportJobsRecoverAfterStorageFailureAndWorkerRestart(@TempDir Path spool) throws Exception {
         var first = SELLING_SCOPE;
         var second = OTHER_TENANT_SCOPE;
+        var otherMaison = new TransactionScope(first.tenantId(), new MaisonId("export-other-maison"),
+                first.marketId(), first.sellingLegalEntityId());
         var signingKey = new RSAKeyGenerator(2048).keyID("export-fixture").generate();
         var keys = new JWKSet(signingKey.toPublicJWK());
         var identitySnapshot = new CommerceIdentitySource.Snapshot(List.of(
@@ -505,7 +507,7 @@ class CommerceRuntimeStartupTest {
         };
         String sharedNumber = "DURABLE-EXPORT-SHARED";
         var filter = new OrderReportFilter(sharedNumber, "DRAFT", null, null, null);
-        try (var api = start("commerce-api", () -> Optional.of(new SellingScopeAssignments.Snapshot(Set.of(first, second))),
+        try (var api = start("commerce-api", () -> Optional.of(new SellingScopeAssignments.Snapshot(Set.of(first, second, otherMaison))),
                 identity, artifacts)) {
             var verifier = api.getBean(CommerceIdentityVerifier.class);
             var serviceA = verifier.authenticate(signedIdentity(signingKey, "export-a", "service-a"), first.tenantId(), Kind.SERVICE);
@@ -574,6 +576,24 @@ class CommerceRuntimeStartupTest {
                 }
                 assertThat(jobs.status(serviceA, first, jobA).rowCount()).isEqualTo(1);
                 assertThat(jobs.status(serviceB, second, jobB).rowCount()).isEqualTo(1);
+                long jobOtherMaison = jobs.submit(serviceA, otherMaison, filter);
+                submitted.add(jobOtherMaison);
+                var firstPage = jobs.list(serviceA, first, 0, 2);
+                assertThat(firstPage.getTotalElements()).isEqualTo(3);
+                assertThat(firstPage.hasNext()).isTrue();
+                assertThat(firstPage.getContent()).extracting(CommerceOrderExportJobs.Status::state)
+                        .containsExactly("COMPLETED", "COMPLETED");
+                assertThat(jobs.list(serviceA, first, 1, 2).getContent())
+                        .extracting(CommerceOrderExportJobs.Status::id).containsExactly(jobA);
+                assertThat(jobs.list(serviceA, first, 2, 2).getContent()).isEmpty();
+                assertThat(jobs.list(serviceA, otherMaison, 0, 20).getContent())
+                        .containsExactly(new CommerceOrderExportJobs.Status(jobOtherMaison, "PENDING", null));
+                assertThat(jobs.list(serviceB, second, 0, 20).getContent())
+                        .containsExactly(new CommerceOrderExportJobs.Status(jobB, "COMPLETED", 1));
+                assertThatThrownBy(() -> jobs.list(serviceB, first, 0, 20))
+                        .isInstanceOfSatisfying(DcException.class, error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.FORBIDDEN));
+                assertThatThrownBy(() -> jobs.list(serviceA, first, 0, 201))
+                        .isInstanceOfSatisfying(DcException.class, error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.INVALID_REQUEST));
                 var csvA = new ByteArrayOutputStream();
                 var csvB = new ByteArrayOutputStream();
                 jobs.download(serviceA, first, jobA, csvA);

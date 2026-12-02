@@ -404,6 +404,13 @@ class ApplicationMigrationCompositionTest {
         }
         assertEquals(history, jdbc.queryForList("SELECT * FROM ce_schema_history WHERE CAST(version AS UNSIGNED)<=27 ORDER BY installed_rank"));
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM order_csv_export_scope", Integer.class));
+        assertEquals(List.of("tenant_id", "maison_id", "market_id", "selling_legal_entity_id", "job_id"),
+                jdbc.queryForList("""
+                        SELECT column_name FROM information_schema.statistics
+                        WHERE table_schema=DATABASE() AND table_name='order_csv_export_scope'
+                          AND index_name='idx_order_csv_scope_job'
+                        ORDER BY seq_in_index
+                        """, String.class));
         var invalidLink = assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
                 () -> jdbc.update("""
                         INSERT INTO order_csv_export_scope(job_id,tenant_id,maison_id,market_id,selling_legal_entity_id,filters)
