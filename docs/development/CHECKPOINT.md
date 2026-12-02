@@ -203,9 +203,14 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   Historical entries remain unclaimed. Real MySQL migration 25, configuration
   ORM 2, Management runtime 3 and Admin authentication 9 passed, zero failures,
   errors or skips (ce-p0-06/test-output-p0-06-management-draft-isolation.log).
-  Exact 8514d5b independently approved for the draft slice. Concurrent edits
-  and interruption during migration are outside this sequential verification.
-  Actual Management API routing and approved live assignment source remain open.
+  Exact 8514d5b independently approved for the draft slice. Concurrency
+  control 8f6c5b1 holds an uncommitted insert while a different tenant commits
+  the same key independently. The original tenant sees its draft after commit
+  and its competing same-key insertion rolls back on the database constraint.
+  Management runtime 4 passed with zero failures, errors or skips. The initial
+  combined run log is ce-p0-06/test-output-p0-06-ambient-control-management-race.log.
+  Actual Management API routing, approved live assignment source and migration
+  interruption validation remain open.
   Saga candidate 3068b0f pins a new instance to the authorized selling scope
   in the same transaction and requires that stored scope for list, detail and
   step reads. Old instances and steps are preserved, with no inferred tenant
@@ -221,8 +226,21 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   ce-p0-06, with overlapping unpublished P0-10 numbers. Preserve the first
   integrated chain and verify the second from its renumbered historical prefixes
   through actual affected application startup.
-  Search/export, cache/job and remaining request/runtime integration checks
-  are open.
+  Order reporting candidate 480afcb adds scoped MySQL search and staged CSV
+  output using the same tenant/Maison/market/seller predicates. Signed service
+  identity is required before selection or output. Same order/customer numbers
+  across tenants and unresolved history are covered. Independent review found
+  that an outer READ_COMMITTED transaction could weaken the export snapshot.
+  The actual negative control exported 102 rows instead of 101
+  (ce-p0-06/test-output-p0-06-order-reporting-ambient-negative.log). Candidate
+  be80309 suspends the outer transaction and streams one independent repeatable
+  read snapshot. The identical control now writes 101 rows across two batches.
+  Final Commerce 12 and Management 4 passed, zero failures, errors or skips
+  (ce-p0-06/test-output-p0-06-report-snapshot-management-final.log).
+  Independent review approved exact be80309 for the report slice. File staging
+  failure propagates before a count is returned. Actual export job and
+  download wiring remain open, as do
+  cache/job and additional request/runtime integration checks.
   Legacy Admin ImportExportController lists unscoped job metadata and marks an
   export complete from the submitted record count without generating the file.
   The Management runtime does not register this controller. Keep export
@@ -279,7 +297,10 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   asserts the named database rejection and absence of all transaction rows.
   Final Commerce/MySQL/Rabbit projection tests 12 passed, zero failures,
   errors or skips. See ce-p0-10/test-output/p0-10/order-projection-source-
-  {inbox-runtime,verified-caller,rollback-exact}.log. Exact review requested.
+  {inbox-runtime,verified-caller,rollback-exact}.log. Independent review
+  approved exact 8367575 for atomic source persistence and origin validation.
+  Restart evidence covers the worker application context. Rabbit evidence
+  covers unroutable returns and redelivery.
   Search materialization, real channel routing and recovery against an
   unavailable search sink remain open. Keep the existing normal task
   dependencies and do not infer a release or production connector mapping.
