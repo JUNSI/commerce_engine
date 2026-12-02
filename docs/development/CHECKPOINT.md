@@ -356,7 +356,25 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   durability-{controls,final}.log. Independent review approved exact afc94de
   for both durability corrections. A private queue created as classic by an
   earlier candidate requires a message-preserving migration before enablement.
-  Production route/authority, controlled replay after retry exhaustion and
+  Replay candidate c8691fd accepts a verified service identity with an
+  explicit deployment-supplied recovery grant and exact persisted seller
+  scope. It reconstructs only the original published order projection from
+  the Commerce Outbox and confirms delivery to the named private queue. The
+  stored publication receipt and original dead letter are preserved. The
+  API shares the existing publisher configuration and Worker still owns
+  scheduled relay. Initial real test reached retry exhaustion and exposed
+  missing API publisher confirmation wiring. It is preserved in
+  ce-p0-10/test-output/p0-10/order-search-controlled-replay-target.log.
+  After correction, Commerce startup 6 and real exhaustion/replay 1 passed,
+  zero failures/errors/skips. The live broker returned an ACK plus mandatory
+  return when the queue was absent. After restoration, the exact original ID
+  and bytes reached the index. Log order-search-controlled-replay-runtime.log.
+  Exact c8691fd passed independent review for the private replay command.
+  The combined run passed all 74 selected cases with zero failures, errors or
+  skips. Common-event 44 covers Inbox, Outbox and topology. Commerce 30 covers
+  real Search, source/role startup and architecture. Log
+  ce-p0-10/test-output/p0-10/order-search-controlled-replay-final.log.
+  The frozen management route, approved live grant/transport bindings and
   versioned integration remain open. Keep the existing task dependencies.
 
 - Re-ran the existing W1 OpenAPI lint with fail-on-warn on c9b9938.
