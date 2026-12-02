@@ -24,18 +24,21 @@ public final class CommerceIdentityVerifier {
         private final TenantId tenant;
         private final Kind kind;
         private final String issuer;
+        private final String audience;
         private final String subject;
 
-        private Caller(TenantId tenant, Kind kind, String issuer, String subject) {
+        private Caller(TenantId tenant, Kind kind, String issuer, String audience, String subject) {
             this.tenant = tenant;
             this.kind = kind;
             this.issuer = issuer;
+            this.audience = audience;
             this.subject = subject;
         }
 
         public TenantId tenant() { return tenant; }
         public Kind kind() { return kind; }
         public String issuer() { return issuer; }
+        public String audience() { return audience; }
         public String subject() { return subject; }
     }
 
@@ -83,7 +86,7 @@ public final class CommerceIdentityVerifier {
                 }
                 var status = verifier.status(binding, authorization, claims.getSubject());
                 if (status == CommerceIdentitySource.TokenStatus.ACTIVE) {
-                    return new Caller(binding.tenant(), binding.kind(), binding.issuer(), claims.getSubject());
+                    return new Caller(binding.tenant(), binding.kind(), binding.issuer(), binding.audience(), claims.getSubject());
                 }
                 if (status == CommerceIdentitySource.TokenStatus.REVOKED) {
                     throw new DcException(DcErrorCode.UNAUTHORIZED);

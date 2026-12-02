@@ -152,6 +152,7 @@ class CommerceRuntimeStartupTest {
             int port = ((ServletWebServerApplicationContext) api).getWebServer().getPort();
             assertThat(get(port, "/actuator/health").statusCode()).isEqualTo(200);
             assertThat(get(port, "/api/v1/orders").statusCode()).isEqualTo(404);
+            assertThat(get(port, exportMetadataPath("", SELLING_SCOPE)).statusCode()).isEqualTo(404);
             verifyOrderOwnership(api);
             verifyAuthorizedOwnershipOperations(api);
             verifyOutboxDelivery(api, worker);
@@ -471,10 +472,15 @@ class CommerceRuntimeStartupTest {
         var keys = new JWKSet(signingKey.toPublicJWK());
         var identitySnapshot = new CommerceIdentitySource.Snapshot(List.of(
                 new CommerceIdentitySource.Binding(first.tenantId(), Kind.SERVICE, GUEST_ISSUER, "export-a", keys),
-                new CommerceIdentitySource.Binding(second.tenantId(), Kind.SERVICE, GUEST_ISSUER, "export-b", keys)));
+                new CommerceIdentitySource.Binding(second.tenantId(), Kind.SERVICE, GUEST_ISSUER, "export-b", keys),
+                new CommerceIdentitySource.Binding(first.tenantId(), Kind.SERVICE, GUEST_ISSUER, "export-alt", keys),
+                new CommerceIdentitySource.Binding(first.tenantId(), Kind.CUSTOMER, GUEST_ISSUER, "export-customer", keys)));
+        var revoked = new AtomicBoolean(false);
         var identity = new CommerceIdentitySource() {
             @Override public Optional<Snapshot> activeSnapshot() { return Optional.of(identitySnapshot); }
-            @Override public TokenStatus status(Binding binding, String authorization, String subject) { return TokenStatus.ACTIVE; }
+            @Override public TokenStatus status(Binding binding, String authorization, String subject) {
+                return revoked.get() ? TokenStatus.REVOKED : TokenStatus.ACTIVE;
+            }
         };
         var failClose = new AtomicBoolean(true);
         var afterSeal = new AtomicReference<Runnable>();
@@ -507,11 +513,16 @@ class CommerceRuntimeStartupTest {
         };
         String sharedNumber = "DURABLE-EXPORT-SHARED";
         var filter = new OrderReportFilter(sharedNumber, "DRAFT", null, null, null);
+        var metadataSettings = new ArrayList<>(List.of("--ce.order-export.metadata.enabled=true"));
+        metadataSettings.addAll(exportMetadataGrant(0, first, "export-a", "service-a"));
+        metadataSettings.addAll(exportMetadataGrant(1, second, "export-b", "service-b"));
+        String firstBearer = signedIdentity(signingKey, "export-a", "service-a");
+        String secondBearer = signedIdentity(signingKey, "export-b", "service-b");
         try (var api = start("commerce-api", () -> Optional.of(new SellingScopeAssignments.Snapshot(Set.of(first, second, otherMaison))),
-                identity, artifacts)) {
+                identity, artifacts, null, metadataSettings.toArray(String[]::new))) {
             var verifier = api.getBean(CommerceIdentityVerifier.class);
-            var serviceA = verifier.authenticate(signedIdentity(signingKey, "export-a", "service-a"), first.tenantId(), Kind.SERVICE);
-            var serviceB = verifier.authenticate(signedIdentity(signingKey, "export-b", "service-b"), second.tenantId(), Kind.SERVICE);
+            var serviceA = verifier.authenticate(firstBearer, first.tenantId(), Kind.SERVICE);
+            var serviceB = verifier.authenticate(secondBearer, second.tenantId(), Kind.SERVICE);
             var orders = api.getBean(CommerceOwnershipOperations.class);
             var jobs = api.getBean(CommerceOrderExportJobs.class);
             var jdbc = api.getBean(JdbcTemplate.class);
@@ -594,6 +605,31 @@ class CommerceRuntimeStartupTest {
                         .isInstanceOfSatisfying(DcException.class, error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.FORBIDDEN));
                 assertThatThrownBy(() -> jobs.list(serviceA, first, 0, 201))
                         .isInstanceOfSatisfying(DcException.class, error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.INVALID_REQUEST));
+                int port = ((ServletWebServerApplicationContext) api).getWebServer().getPort();
+                String firstList = exportMetadataPath("", first);
+                var http = get(port, firstList + "&page=1&size=2", firstBearer);
+                var mapper = api.getBean(com.fasterxml.jackson.databind.ObjectMapper.class);
+                assertThat(http.statusCode()).isEqualTo(200);
+                assertThat(http.headers().firstValue("Cache-Control")).contains("no-store");
+                var page = mapper.readTree(http.body());
+                assertThat(page.path("total").asInt()).isEqualTo(3);
+                assertThat(page.path("data").size()).isEqualTo(1);
+                assertThat(page.path("data").get(0).path("id").asLong()).isEqualTo(jobA);
+                assertThat(http.body()).doesNotContain("artifact", "fileUrl", sharedNumber);
+                String firstJob = exportMetadataPath("/" + jobA, first);
+                assertThat(get(port, firstJob, firstBearer).statusCode()).isEqualTo(200);
+                assertThat(get(port, exportMetadataPath("/" + jobA, second), secondBearer).statusCode()).isEqualTo(404);
+                assertThat(get(port, firstJob, secondBearer).statusCode()).isEqualTo(401);
+                assertThat(get(port, firstList).statusCode()).isEqualTo(401);
+                assertThat(get(port, exportMetadataPath("", otherMaison), firstBearer).statusCode()).isEqualTo(403);
+                assertThat(get(port, firstList, signedIdentity(signingKey, "export-alt", "service-a")).statusCode()).isEqualTo(403);
+                assertThat(get(port, firstList, signedIdentity(signingKey, "export-a", "other-service")).statusCode()).isEqualTo(403);
+                assertThat(get(port, firstList, signedIdentity(signingKey, "export-customer", "service-a")).statusCode()).isEqualTo(401);
+                assertThat(get(port, firstList + "&size=201", firstBearer).statusCode()).isEqualTo(400);
+                assertThat(get(port, firstList.replace("&seller=shared-seller", ""), firstBearer).statusCode()).isEqualTo(400);
+                revoked.set(true);
+                assertThat(get(port, firstList, firstBearer).statusCode()).isEqualTo(401);
+                revoked.set(false);
                 var csvA = new ByteArrayOutputStream();
                 var csvB = new ByteArrayOutputStream();
                 jobs.download(serviceA, first, jobA, csvA);
@@ -612,6 +648,11 @@ class CommerceRuntimeStartupTest {
                 jdbc.update("DELETE FROM order_ownership WHERE order_no=?", sharedNumber);
                 jdbc.update("DELETE FROM orders WHERE order_no=?", sharedNumber);
             }
+        }
+        try (var api = start("commerce-api", null, identity, null, null, "--ce.order-export.metadata.enabled=true")) {
+            int port = ((ServletWebServerApplicationContext) api).getWebServer().getPort();
+            assertThat(get(port, exportMetadataPath("", first), firstBearer).statusCode()).isEqualTo(503);
+            assertThat(get(port, "/actuator/health").statusCode()).isEqualTo(200);
         }
     }
 
@@ -1070,7 +1111,8 @@ class CommerceRuntimeStartupTest {
     }
 
     private ConfigurableApplicationContext start(String role, SellingScopeAssignments assignments,
-            CommerceIdentitySource identities, OrderExportArtifacts artifacts, ThreadLocal<Boolean> loseCommitAcknowledgement) {
+            CommerceIdentitySource identities, OrderExportArtifacts artifacts, ThreadLocal<Boolean> loseCommitAcknowledgement,
+            String... overrides) {
         var application = CommerceRuntimeApplication.application();
         if (assignments != null) {
             application.addInitializers(context -> context.getBeanFactory().registerSingleton("testSellingScopeAssignments", assignments));
@@ -1102,7 +1144,7 @@ class CommerceRuntimeStartupTest {
                 }
             }));
         }
-        return application.run(
+        var args = new ArrayList<>(List.of(
                 "--CE_COMMERCE_ROLE=" + role, "--server.port=0", "--server.address=127.0.0.1",
                 "--spring.datasource.url=" + mysql.getJdbcUrl(),
                 "--spring.datasource.username=" + mysql.getUsername(),
@@ -1110,13 +1152,35 @@ class CommerceRuntimeStartupTest {
                 "--spring.rabbitmq.host=" + rabbit.getHost(),
                 "--spring.rabbitmq.port=" + rabbit.getAmqpPort(),
                 "--spring.rabbitmq.username=" + rabbit.getAdminUsername(),
-                "--spring.rabbitmq.password=" + rabbit.getAdminPassword());
+                "--spring.rabbitmq.password=" + rabbit.getAdminPassword()));
+        args.addAll(List.of(overrides));
+        return application.run(args.toArray(String[]::new));
     }
 
     private HttpResponse<String> get(int port, String path) throws Exception {
+        return get(port, path, null);
+    }
+
+    private HttpResponse<String> get(int port, String path, String authorization) throws Exception {
         var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
-                .timeout(Duration.ofSeconds(5)).GET().build();
-        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+                .timeout(Duration.ofSeconds(5)).GET();
+        if (authorization != null) {
+            request.header("Authorization", authorization);
+        }
+        return HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static String exportMetadataPath(String resource, TransactionScope scope) {
+        return "/internal/commerce/order-export-jobs" + resource + "?tenant=" + scope.tenantId().value()
+                + "&maison=" + scope.maisonId().value() + "&market=" + scope.marketId().value()
+                + "&seller=" + scope.sellingLegalEntityId().value();
+    }
+
+    private static List<String> exportMetadataGrant(int index, TransactionScope scope, String audience, String subject) {
+        String prefix = "--ce.order-export.metadata.grants[" + index + "].";
+        return List.of(prefix + "issuer=" + GUEST_ISSUER, prefix + "audience=" + audience, prefix + "subject=" + subject,
+                prefix + "tenant=" + scope.tenantId().value(), prefix + "maison=" + scope.maisonId().value(),
+                prefix + "market=" + scope.marketId().value(), prefix + "seller=" + scope.sellingLegalEntityId().value());
     }
 
     /** Exercise the normal application beans and owned DB/broker, including the writer's transaction proxy. */
