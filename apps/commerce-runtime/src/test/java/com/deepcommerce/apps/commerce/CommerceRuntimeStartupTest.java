@@ -476,7 +476,7 @@ class CommerceRuntimeStartupTest {
         };
         var failClose = new AtomicBoolean(true);
         var afterSeal = new AtomicReference<Runnable>();
-        var loseCommitAcknowledgement = new AtomicBoolean();
+        var loseCommitAcknowledgement = new ThreadLocal<Boolean>();
         var artifacts = new OrderExportArtifacts() {
             @Override
             public Writer create(UUID attempt) throws IOException {
@@ -1050,7 +1050,7 @@ class CommerceRuntimeStartupTest {
     }
 
     private ConfigurableApplicationContext start(String role, SellingScopeAssignments assignments,
-            CommerceIdentitySource identities, OrderExportArtifacts artifacts, AtomicBoolean loseCommitAcknowledgement) {
+            CommerceIdentitySource identities, OrderExportArtifacts artifacts, ThreadLocal<Boolean> loseCommitAcknowledgement) {
         var application = CommerceRuntimeApplication.application();
         if (assignments != null) {
             application.addInitializers(context -> context.getBeanFactory().registerSingleton("testSellingScopeAssignments", assignments));
@@ -1072,7 +1072,8 @@ class CommerceRuntimeStartupTest {
                     proxy.addAdvice((MethodInterceptor) invocation -> {
                         Object response = invocation.proceed();
                         if ("commit".equals(invocation.getMethod().getName())
-                                && loseCommitAcknowledgement.compareAndSet(true, false)) {
+                                && Boolean.TRUE.equals(loseCommitAcknowledgement.get())) {
+                            loseCommitAcknowledgement.remove();
                             throw new TransactionSystemException("Fixture commit acknowledgement lost");
                         }
                         return response;
