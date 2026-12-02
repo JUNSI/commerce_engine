@@ -16,6 +16,9 @@ public class CartOwnership {
     @Column(name = "cart_id", updatable = false)
     private Long cartId;
 
+    @Column(name = "cart_no", nullable = false, updatable = false, length = 32)
+    private String cartNo;
+
     @Column(name = "tenant_id", nullable = false, updatable = false, length = 64)
     private String tenantId;
 
@@ -37,12 +40,13 @@ public class CartOwnership {
     protected CartOwnership() {
     }
 
-    public CartOwnership(Long cartId, TransactionScope scope) {
-        this(cartId, scope, null);
+    public CartOwnership(Long cartId, String cartNo, TransactionScope scope) {
+        this(cartId, cartNo, scope, null);
     }
 
-    public CartOwnership(Long cartId, TransactionScope scope, byte[] guestOwnerKey) {
+    public CartOwnership(Long cartId, String cartNo, TransactionScope scope, byte[] guestOwnerKey) {
         this.cartId = Objects.requireNonNull(cartId, "cartId");
+        this.cartNo = Objects.requireNonNull(cartNo, "cartNo");
         tenantId = scope.tenantId().value();
         maisonId = scope.maisonId().value();
         marketId = scope.marketId().value();

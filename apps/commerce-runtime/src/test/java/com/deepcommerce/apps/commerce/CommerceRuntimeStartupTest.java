@@ -45,6 +45,8 @@ import org.springframework.boot.autoconfigure.domain.EntityScan;
 import org.springframework.boot.web.context.WebServerApplicationContext;
 import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
@@ -210,6 +212,92 @@ class CommerceRuntimeStartupTest {
                         .expirationTime(Date.from(Instant.now().plusSeconds(90))).build());
         jwt.sign(new RSASSASigner(signingKey));
         return "Bearer " + jwt.serialize();
+    }
+
+    @Test
+    void identicalTransactionNumbersRemainIndependentAcrossTenants() throws Exception {
+        var first = new TransactionScope(new TenantId("number-tenant-a"), SELLING_SCOPE.maisonId(),
+                SELLING_SCOPE.marketId(), SELLING_SCOPE.sellingLegalEntityId());
+        var second = new TransactionScope(new TenantId("number-tenant-b"), first.maisonId(),
+                first.marketId(), first.sellingLegalEntityId());
+        var otherMaison = new TransactionScope(first.tenantId(), new MaisonId("number-other-maison"),
+                first.marketId(), first.sellingLegalEntityId());
+        var signingKey = new RSAKeyGenerator(2048).keyID("runtime-number-fixture").generate();
+        var keys = new JWKSet(signingKey.toPublicJWK());
+        var snapshot = new CommerceIdentitySource.Snapshot(List.of(
+                new CommerceIdentitySource.Binding(first.tenantId(), Kind.SERVICE, GUEST_ISSUER, "number-a", keys),
+                new CommerceIdentitySource.Binding(second.tenantId(), Kind.SERVICE, GUEST_ISSUER, "number-b", keys),
+                new CommerceIdentitySource.Binding(first.tenantId(), Kind.CUSTOMER, GUEST_ISSUER, "number-customer", keys)));
+        var identity = new CommerceIdentitySource() {
+            @Override
+            public Optional<Snapshot> activeSnapshot() {
+                return Optional.of(snapshot);
+            }
+
+            @Override
+            public TokenStatus status(Binding binding, String authorization, String verifiedSubject) {
+                return TokenStatus.ACTIVE;
+            }
+        };
+        String sharedNumber = "SHARED-NUMBER-P006";
+        String extraNumber = "EXTRA-NUMBER-P006";
+        var page = PageRequest.of(0, 1, Sort.by("id"));
+        try (var api = start("commerce-api",
+                () -> Optional.of(new SellingScopeAssignments.Snapshot(Set.of(first, second, otherMaison))), identity)) {
+            var verifier = api.getBean(CommerceIdentityVerifier.class);
+            var serviceA = verifier.authenticate(signedIdentity(signingKey, "number-a", "service-a"), first.tenantId(), Kind.SERVICE);
+            var serviceB = verifier.authenticate(signedIdentity(signingKey, "number-b", "service-b"), second.tenantId(), Kind.SERVICE);
+            var customer = verifier.authenticate(signedIdentity(signingKey, "number-customer", "person-a"), first.tenantId(), Kind.CUSTOMER);
+            var operations = api.getBean(CommerceOwnershipOperations.class);
+            var jdbc = api.getBean(JdbcTemplate.class);
+            try {
+                var firstOrder = operations.saveNewOrderForService(serviceA, first, draftOrder(sharedNumber));
+                var secondOrder = operations.saveNewOrderForService(serviceB, second, draftOrder(sharedNumber));
+                var firstCart = operations.saveNewCartForService(serviceA, first, newCart(sharedNumber));
+                var secondCart = operations.saveNewCartForService(serviceB, second, newCart(sharedNumber));
+                operations.saveNewOrderForService(serviceA, first, draftOrder(extraNumber));
+                operations.saveNewCartForService(serviceA, first, newCart(extraNumber));
+                jdbc.update("INSERT INTO carts(cart_no) VALUES (?)", sharedNumber);
+                jdbc.update("INSERT INTO orders(order_no,channel,status,total_amount,currency) VALUES (?,'WEB','DRAFT',1,'CNY')",
+                        sharedNumber);
+
+                assertThat(operations.findOrderByNumber(serviceA, first, sharedNumber).getId()).isEqualTo(firstOrder.getId());
+                assertThat(operations.findOrderByNumber(serviceB, second, sharedNumber).getId()).isEqualTo(secondOrder.getId());
+                assertThat(operations.findCartByNumber(serviceA, first, sharedNumber).getId()).isEqualTo(firstCart.getId());
+                assertThat(operations.findCartByNumber(serviceB, second, sharedNumber).getId()).isEqualTo(secondCart.getId());
+                assertThat(operations.pageOrders(serviceA, first, page).getTotalElements()).isEqualTo(2);
+                assertThat(operations.pageCarts(serviceA, first, page).getTotalElements()).isEqualTo(2);
+                assertThat(operations.pageOrders(serviceB, second, page).getContent())
+                        .extracting(Order::getId).containsExactly(secondOrder.getId());
+                assertThat(operations.pageCarts(serviceB, second, page).getContent())
+                        .extracting(Cart::getId).containsExactly(secondCart.getId());
+                assertThatThrownBy(() -> operations.findOrderByNumber(serviceA, otherMaison, sharedNumber))
+                        .isInstanceOfSatisfying(DcException.class, e -> assertThat(e.getErrorCode()).isEqualTo(DcErrorCode.ORDER_NOT_FOUND));
+                assertThatThrownBy(() -> operations.findCartByNumber(serviceA, second, sharedNumber))
+                        .isInstanceOfSatisfying(DcException.class, e -> assertThat(e.getErrorCode()).isEqualTo(DcErrorCode.FORBIDDEN));
+                assertThatThrownBy(() -> operations.pageOrders(customer, first, page))
+                        .isInstanceOfSatisfying(DcException.class, e -> assertThat(e.getErrorCode()).isEqualTo(DcErrorCode.FORBIDDEN));
+                assertThatThrownBy(() -> operations.saveNewOrderForService(serviceA, otherMaison, draftOrder(sharedNumber)))
+                        .hasRootCauseInstanceOf(SQLIntegrityConstraintViolationException.class)
+                        .hasStackTraceContaining("uk_order_tenant_number");
+                assertThatThrownBy(() -> operations.saveNewCartForService(serviceA, first, newCart(sharedNumber)))
+                        .hasRootCauseInstanceOf(SQLIntegrityConstraintViolationException.class)
+                        .hasStackTraceContaining("uk_cart_tenant_number");
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM orders WHERE order_no=?", Integer.class, sharedNumber)).isEqualTo(3);
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM carts WHERE cart_no=?", Integer.class, sharedNumber)).isEqualTo(3);
+            } finally {
+                jdbc.update("DELETE FROM order_ownership WHERE order_no IN (?,?)", sharedNumber, extraNumber);
+                jdbc.update("DELETE FROM cart_ownership WHERE cart_no IN (?,?)", sharedNumber, extraNumber);
+                jdbc.update("DELETE FROM orders WHERE order_no IN (?,?)", sharedNumber, extraNumber);
+                jdbc.update("DELETE FROM carts WHERE cart_no IN (?,?)", sharedNumber, extraNumber);
+            }
+        }
+    }
+
+    private static Cart newCart(String number) {
+        var cart = new Cart();
+        cart.setCartNo(number);
+        return cart;
     }
 
     @Test
@@ -427,7 +515,7 @@ class CommerceRuntimeStartupTest {
             jdbc.update("INSERT INTO orders(id,order_no,channel,status,total_amount,currency) "
                     + "VALUES (981,'SCOPED-981','WEB','CONFIRMED',12.34,'CNY'),"
                     + "(982,'UNRESOLVED-982','WEB','CONFIRMED',45.67,'CNY')");
-            orders.save(new OrderOwnership(981L, scope));
+            orders.save(new OrderOwnership(981L, "SCOPED-981", scope));
             assertThat(orders.findOwnedOrder(981L, scope)).isPresent();
             for (var otherScope : otherScopes) {
                 assertThat(orders.findOwnedOrder(981L, otherScope)).as("query scope %s", otherScope).isEmpty();
@@ -435,11 +523,11 @@ class CommerceRuntimeStartupTest {
             assertThat(orders.findOwnedOrder(982L, scope)).isEmpty();
         });
         assertThatThrownBy(() -> transaction.executeWithoutResult(status ->
-                orders.save(new OrderOwnership(981L, otherTenant))))
+                orders.save(new OrderOwnership(981L, "SCOPED-981", otherTenant))))
                 .hasRootCauseInstanceOf(SQLIntegrityConstraintViolationException.class)
                 .hasStackTraceContaining("Duplicate entry");
         assertThatThrownBy(() -> transaction.executeWithoutResult(status ->
-                orders.save(new OrderOwnership(983L, scope))))
+                orders.save(new OrderOwnership(983L, "MISSING-983", scope))))
                 .hasRootCauseInstanceOf(SQLIntegrityConstraintViolationException.class)
                 .hasStackTraceContaining("fk_order_ownership_order");
         assertThat(orders.findOwnedOrder(981L, scope)).isPresent();
@@ -460,7 +548,7 @@ class CommerceRuntimeStartupTest {
             jdbc.update("INSERT INTO order_items(id,order_id,line_id,sku_id,qty,currency,stock_hold_id) VALUES "
                     + "(984,981,1,'FIRST-SKU',1,'CNY',NULL),(985,981,2,'SECOND-SKU',1,'CNY',NULL),"
                     + "(986,982,1,'LEGACY-SKU',1,'CNY','LEGACY-HOLD')");
-            carts.save(new CartOwnership(971L, scope));
+            carts.save(new CartOwnership(971L, "SCOPED-CART", scope));
             stock.save(new OrderLineStockSnapshot(984L, 981L, reserved));
             stock.save(new OrderLineStockSnapshot(985L, 981L, unreserved));
 
@@ -500,7 +588,7 @@ class CommerceRuntimeStartupTest {
                         .doesNotStartWith("com.deepcommerce.adapterframework"));
         var jdbc = context.getBean(JdbcTemplate.class);
         assertThat(jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class)).isEqualTo("commerce");
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class)).isEqualTo(25);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class)).isEqualTo(26);
         assertThat(context.getBean(RabbitAdmin.class).getQueueInfo("dlx.commerce")).isNotNull();
         assertThat(context.containsBean("orderController")).isFalse();
         assertThat(context.containsBean("schedulerEngine")).isFalse();

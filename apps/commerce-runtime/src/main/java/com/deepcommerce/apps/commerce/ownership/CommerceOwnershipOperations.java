@@ -19,6 +19,8 @@ import com.deepcommerce.platform.ownership.TransactionScope;
 import com.deepcommerce.platform.ownership.TransactionScope.TenantId;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Profile;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -60,6 +62,11 @@ public class CommerceOwnershipOperations {
     }
 
     @Transactional
+    public Order saveNewOrderForService(Caller caller, TransactionScope scope, Order order) {
+        return saveNewOrder(requireServiceTenant(caller), scope, order);
+    }
+
+    @Transactional
     public Order saveNewGuestOrder(Caller caller, TransactionScope scope, Order order) {
         byte[] guestKey = guestKey(caller, scope);
         requireAssignment(caller.tenant(), scope);
@@ -76,7 +83,7 @@ public class CommerceOwnershipOperations {
             throw new IllegalArgumentException("An ownership snapshot can only be written with a new order");
         }
         Order saved = orders.save(order);
-        orderOwnership.save(new OrderOwnership(saved.getId(), scope, guestKey));
+        orderOwnership.save(new OrderOwnership(saved.getId(), saved.getOrderNo(), scope, guestKey));
         return saved;
     }
 
@@ -87,6 +94,11 @@ public class CommerceOwnershipOperations {
         }
         requireAssignment(authenticatedTenant, scope);
         return persistNewCart(scope, cart, null);
+    }
+
+    @Transactional
+    public Cart saveNewCartForService(Caller caller, TransactionScope scope, Cart cart) {
+        return saveNewCart(requireServiceTenant(caller), scope, cart);
     }
 
     @Transactional
@@ -114,7 +126,7 @@ public class CommerceOwnershipOperations {
             throw new DcException(DcErrorCode.INVALID_REQUEST);
         }
         Cart saved = carts.save(cart);
-        cartOwnership.save(new CartOwnership(saved.getId(), scope, guestKey));
+        cartOwnership.save(new CartOwnership(saved.getId(), saved.getCartNo(), scope, guestKey));
         return saved;
     }
 
@@ -128,6 +140,39 @@ public class CommerceOwnershipOperations {
     public Order findGuestOrder(Caller caller, TransactionScope scope, long orderId) {
         return orderOwnership.findOwnedGuestOrder(orderId, scope, guestKey(caller, scope))
                 .orElseThrow(() -> new DcException(DcErrorCode.ORDER_NOT_FOUND));
+    }
+
+    @Transactional(readOnly = true)
+    public Order findOrderByNumber(Caller caller, TransactionScope scope, String number) {
+        requireAssignment(requireServiceTenant(caller), scope);
+        return orderOwnership.findOwnedOrderByNumber(number, scope)
+                .orElseThrow(() -> new DcException(DcErrorCode.ORDER_NOT_FOUND));
+    }
+
+    @Transactional(readOnly = true)
+    public Cart findCartByNumber(Caller caller, TransactionScope scope, String number) {
+        requireAssignment(requireServiceTenant(caller), scope);
+        return cartOwnership.findOwnedCartByNumber(number, scope)
+                .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND));
+    }
+
+    @Transactional(readOnly = true)
+    public Page<Order> pageOrders(Caller caller, TransactionScope scope, Pageable page) {
+        requireAssignment(requireServiceTenant(caller), scope);
+        return orderOwnership.pageOwnedOrders(scope, page);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<Cart> pageCarts(Caller caller, TransactionScope scope, Pageable page) {
+        requireAssignment(requireServiceTenant(caller), scope);
+        return cartOwnership.pageOwnedCarts(scope, page);
+    }
+
+    private static TenantId requireServiceTenant(Caller caller) {
+        if (caller == null || caller.kind() != Kind.SERVICE) {
+            throw new DcException(DcErrorCode.FORBIDDEN);
+        }
+        return caller.tenant();
     }
 
     private static byte[] guestKey(Caller caller, TransactionScope scope) {

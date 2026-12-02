@@ -117,7 +117,7 @@ class CommerceApplicationSchemaTest {
             assertEquals("commerce", jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class));
             assertEquals("application", jdbc.queryForObject("SELECT scope FROM ce_schema_owner", String.class));
             assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_owner", Integer.class));
-            assertEquals(25, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+            assertEquals(26, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
             var history = jdbc.queryForList("SELECT * FROM ce_schema_history ORDER BY installed_rank");
             composer.migrate(manifest.ownerForRole("commerce-worker"), dataSource);
             assertEquals(history, jdbc.queryForList("SELECT * FROM ce_schema_history ORDER BY installed_rank"));

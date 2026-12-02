@@ -17,7 +17,7 @@ public class Order extends AuditEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "order_no", nullable = false, unique = true)
+    @Column(name = "order_no", nullable = false, updatable = false, length = 32)
     private String orderNo;
 
     @Column(name = "external_order_number")

@@ -22,7 +22,7 @@ public class Cart extends AuditEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "cart_no", nullable = false, unique = true, length = 32)
+    @Column(name = "cart_no", nullable = false, updatable = false, length = 32)
     private String cartNo;
 
     @Column(name = "type", length = 24)

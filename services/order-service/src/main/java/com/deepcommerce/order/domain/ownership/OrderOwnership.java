@@ -16,6 +16,9 @@ public class OrderOwnership {
     @Column(name = "order_id", updatable = false)
     private Long orderId;
 
+    @Column(name = "order_no", nullable = false, updatable = false, length = 32)
+    private String orderNo;
+
     @Column(name = "tenant_id", length = 64, nullable = false, updatable = false)
     private String tenantId;
 
@@ -37,12 +40,13 @@ public class OrderOwnership {
     protected OrderOwnership() {
     }
 
-    public OrderOwnership(Long orderId, TransactionScope scope) {
-        this(orderId, scope, null);
+    public OrderOwnership(Long orderId, String orderNo, TransactionScope scope) {
+        this(orderId, orderNo, scope, null);
     }
 
-    public OrderOwnership(Long orderId, TransactionScope scope, byte[] guestOwnerKey) {
+    public OrderOwnership(Long orderId, String orderNo, TransactionScope scope, byte[] guestOwnerKey) {
         this.orderId = Objects.requireNonNull(orderId, "orderId");
+        this.orderNo = Objects.requireNonNull(orderNo, "orderNo");
         tenantId = scope.tenantId().value();
         maisonId = scope.maisonId().value();
         marketId = scope.marketId().value();
