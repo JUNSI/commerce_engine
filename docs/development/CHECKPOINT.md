@@ -246,6 +246,25 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   The Management runtime does not register this controller. Keep export
   acceptance open until the authorized data scope is bound to both the job
   and the source rows, and only confirm a completed artifact after creation.
+  Durable order CSV candidate aec2505 uses the existing Commerce import/export
+  job record and a V28 ownership table. Stored seller scope and typed filters
+  feed a new worker lease. The API checks scope before status/download and the
+  worker attaches an artifact only after storage close and a token-fenced DB
+  completion. Failed or replaced attempts keep their private handles separate.
+  The application storage port and worker cron require explicit deployment
+  binding. Frozen public routes and XLSX coverage remain open. Offline whole
+  Commerce test-compile, 4 role/architecture cases and canonical migration
+  filename validation passed. Exact production candidate aec2505 passed
+  independent static review. The reviewer approved test delta 6254e2a, including
+  a thread-scoped lost commit acknowledgement after real database commit.
+  Exact real V28 upgrade 1 plus Commerce runtime/role/architecture 13 passed,
+  zero failures, errors or skips. MySQL and temporary files verify admission
+  rollback, same-number exports, tenant-isolated download, failed file sealing,
+  worker restart, stale claim fencing and availability after commit
+  acknowledgement loss. Initial legacy Order mocks failed JDK attach inside
+  the sandbox. The authorized local retry passed 22 Order unit and MVC checks.
+  Logs ce-p0-06/test-output-p0-06-durable-export-
+  {runtime,fencing-compile,role-unit,legacy-order,legacy-order-agent}.log.
 - P0-10 candidate 06fbff9 in ce-p0-10 adds transactional dedupe by tenant,
   consumer and event; business state, monotonic aggregate cursor and consumed
   record commit or roll back together. Legacy tenant-null collisions for the
@@ -408,8 +427,10 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   persists the declared HTTP/gRPC channel before the first write and verifies
   the same channel and scoped Outbox fact in MySQL. Latest suite executed 24,
   23 passed and 1 failed. Duplicate requests with the same Idempotency-Key
-  committed two distinct orders. Keep P0-07 open; the legacy controller still
-  passes no key/hash into its write handler. This fixture does not establish
+  committed two distinct orders. Keep P0-07 open. The legacy controller still
+  passes no key/hash into its write handler, and its recorded overload looks
+  up the raw key globally. The P0-07 request path must use the approved
+  tenant/actor/operation key before accepting a write. This fixture does not establish
   production trust wiring or closure of other Order contexts. Independent
   review approved exact 89be481 for this slice; HTTP verification doesn't
   establish gRPC runtime behavior. Normal merge 98d1773 preserved the
