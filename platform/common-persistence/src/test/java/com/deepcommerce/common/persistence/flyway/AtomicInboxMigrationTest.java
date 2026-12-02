@@ -16,7 +16,7 @@ class AtomicInboxMigrationTest {
     @Container static final MySQLContainer<?> mysql = new MySQLContainer<>("mysql:8.0").withDatabaseName("inbox_migrations");
 
     @ParameterizedTest
-    @CsvSource({"commerce,24,25", "payment,5,6", "integration,4,5", "management,4,5", "order-service,2,3", "store-service,2,3"})
+    @CsvSource({"commerce,25,26", "payment,5,6", "integration,4,5", "management,4,5", "order-service,2,3", "store-service,2,3"})
     void supportedPrefixesKeepUnverifiableHistoryAndInstallOnlyExplicitTenantScopedKeys(String owner, int previous, int latest) throws Exception {
         var ds = new DriverManagerDataSource(mysql.getJdbcUrl(), mysql.getUsername(), mysql.getPassword());
         var jdbc = new JdbcTemplate(ds);

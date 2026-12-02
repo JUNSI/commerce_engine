@@ -28,6 +28,9 @@ public class CartOwnership {
     @Column(name = "selling_legal_entity_id", nullable = false, updatable = false, length = 64)
     private String sellingLegalEntityId;
 
+    @Column(name = "guest_owner_key", updatable = false, length = 32)
+    private byte[] guestOwnerKey;
+
     @Version
     private Long version;
 
@@ -35,10 +38,15 @@ public class CartOwnership {
     }
 
     public CartOwnership(Long cartId, TransactionScope scope) {
+        this(cartId, scope, null);
+    }
+
+    public CartOwnership(Long cartId, TransactionScope scope, byte[] guestOwnerKey) {
         this.cartId = Objects.requireNonNull(cartId, "cartId");
         tenantId = scope.tenantId().value();
         maisonId = scope.maisonId().value();
         marketId = scope.marketId().value();
         sellingLegalEntityId = scope.sellingLegalEntityId().value();
+        this.guestOwnerKey = guestOwnerKey == null ? null : guestOwnerKey.clone();
     }
 }

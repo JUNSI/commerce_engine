@@ -19,7 +19,7 @@ class ReliableOutboxMigrationTest {
             .withDatabaseName("outbox_migration_control");
 
     @ParameterizedTest
-    @CsvSource({"commerce,23,25", "payment,4,6", "integration,3,5", "management,3,5"})
+    @CsvSource({"commerce,23,26", "payment,4,6", "integration,3,5", "management,3,5"})
     void cleanUpgradeAndRestartPreserveOriginalFactsAndQuarantineUnknownContext(String owner, int previous, int latest) throws Exception {
         var ds = new DriverManagerDataSource(mysql.getJdbcUrl(), mysql.getUsername(), mysql.getPassword());
         var jdbc = new JdbcTemplate(ds);

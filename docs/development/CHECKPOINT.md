@@ -1,9 +1,7 @@
 # Commerce Engine execution checkpoint
 
-Updated 2026-12-01 Asia/Shanghai. Scope remains all P0-01 through P0-32.
-Native Goal last queried 2026-12-01 returned usageLimited. The user has
-authorized continued work in this chat; unattended native continuation awaits
-available capacity and native resume controls.
+Updated 2026-12-02 Asia/Shanghai. Scope remains all P0-01 through P0-32.
+Native Goal active at latest verification.
 Read AGENTS.md, EXECUTION.md and the current tasks.json entry. Continue from Git
 and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
 
@@ -24,7 +22,7 @@ and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
   No main/master merge, deployment, live PSP/OMS/SAP or real customer data.
 - Use per-command Git identity \`git -c user.name=Codex -c user.email=codex@local.invalid\`.
   Root alone writes the ledger. P0-01/02/03/04/09 integrated. W1 milestone
-  regression remains open. P0-05/08 in progress; P0-10 dependency-ready.
+  regression remains open. P0-05/08/10 in progress.
 
 ## Verified local environment
 
@@ -86,30 +84,88 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
 
 ## Pending checks and next work
 
-- P0-05 started in ce-p0-05. Candidate9d7179f replaces unused unverified
-  subject extraction with configured RS256 signature/issuer/audience/time
-  checks, wires the forwarder, bounds JWKS retrieval and refuses unknown or
-  revoked online identity status. Active validation requires an explicitly
-  configured audience and JWT ID. Independent review identified optional
-  username failing in the real controller response. Candidate36db800 corrects
-  serialization without inventing a username and adds the MVC regression.
-  Independent delta re-review approved. Final targeted16 passed with temporary
-  keys and controlled Redis responses, log test-output-p0-05-controller-verified.log.
-  Not integrated. Next bind verified identities to actual request authorization,
-  prove guest ownership and separate test IdP from production configuration.
-- P0-08 partial candidate d806b6b in ce-p0-08 under w1_closure_audit implements
-  typed outcomes/provenance, explicit registry dispatch, scoped workers, bounded
-  read retries and uncertain-mutation handling. Real loopback HTTP and executor
-  tests20 passed, zero failures/errors/skips, log
-  test-output/p0-08/typed-recycling-socket-test.log in that worktree. Recycles
-  idle scope capacity without evicting an admitted call. Legacy Map/String HTTP
-  callers and actual runtime/tenant-scoped provider wiring remain to verify.
-  Preserve legacy callers until explicit mappings exist; no live vendor calls.
-  Task stays in_progress, candidate remains on its own branch.
-- P0-10 Inbox is released by P0-09, pending: implement atomic tenant/consumer/
-  event uniqueness, stale-version refusal and search projections isolated from
-  transaction acceptance. Keep broader W1 regression open and continue the DAG.
+- P0-05 ce-p0-05 candidate b398a48 replaces Admin BFF authorization headers
+  with the existing forwarder verification response over an explicitly configured
+  endpoint. Review privileges come from server state and an exact read-only
+  permission list. Invalid identity/claims return 401, unavailable verifier
+  or status returns 503. Request context clears at completion and async handoff.
+  Identity endpoint, Keycloak issuer and JWKS are explicit HTTPS trust anchors;
+  test-only HTTP loopback requires the sole test profile. Forwarder requires
+  configured audience, JWT ID, known non-revoked state and exact mfa ACR when
+  required. Set ce.identity.admin-verifier-url, keycloak.jwks.url,
+  keycloak.expected.issuer and keycloak.expected.audience in reviewed deployment
+  config. No real IdP or credentials were used. Initial HTTP client failed the
+  401/503 distinction locally; JDK transport corrected it. Independent review
+  found invalid scope claims were classified as misconfiguration; b398a48
+  separates them and passed delta re-review. Final JWT/JWKS, actual MVC/loopback
+  and role suites27 passed0fail/error/skip (test-output-p0-05-invalid-scope.log).
+  Candidate 6ccfc38 adds signed Commerce customer, guest and service
+  callers with exact tenant and identity-kind bindings, independent issuer
+  and audience checks, and a required active token status. JWT and Commerce
+  verifier tests 10 passed with zero failures, errors or skips
+  (ce-p0-05/test-output-p0-05-commerce-identities.log). Independent delta
+  review passed this slice. Candidate c25650c persists a binary key from
+  the verified guest issuer and subject with the exact selling scope.
+  Real Commerce startup and MySQL prove own-only reads, refusal across guests
+  and scopes, refusal of unverified cart links and held stock, and no inferred
+  access to old guest rows. Independent draft review found unverified cart
+  line links; c25650c rejects them before write and the reviewer cleared the
+  correction. Guest runtime, IAM, role and two migration tests 20 passed
+  with zero failures, errors or skips (ce-p0-05/test-output-p0-05-guest-runtime.log).
+  P0-05 local secret gate found zero findings across history, index and source
+  candidates (.cache/p0-05-current-secret-gate.log). Exact c25650c delta
+  independently reviewed with no actionable findings. The deployment
+  trust-source adapter is being verified separately.
+  P0-05 and P0-10 test separate candidate Commerce V25 histories.
+  When one integrates, renumber the other unpublished migration to V26 and
+  reverify both prefixes and affected runtime checks before integration.
+  P0-06 owns broader empty-scope permissions and transaction isolation.
+- P0-08 ce-p0-08 candidate 92d1d2d wires the normal Integration runtime registry
+  with explicit tenant and connector bindings, rejects unknown/duplicate scopes
+  and test fixtures in production or mixed profiles. No fallback to legacy
+  vendor-only routing. Runtime MySQL/Rabbit startup, configured bean assembly
+  and adapter checks25 passed0fail/error/skip
+  (test-output/p0-08/typed-routing-runtime.log); independent review passed.
+  Candidate27900b4 adds real loopback receipt with dropped HTTP response:
+  one mutation, UNKNOWN, then successful read using original request reference
+  without knowing external ID. Final adapter suite21 passed0fail/error/skip
+  (test-output/p0-08/lost-http-response-correlation.log).
+  Provider operation contract must be explicitly mapped before an actual OMS
+  can be activated. For example frozen repository custom-oms.yaml and sap-oms.yaml
+  leave the protocol and idempotency/reconciliation details TODO. Do not infer
+  business success from vendor String or HTTP status. Legacy HTTP entry and
+  downstream business caller migration plus scoped coverage remain open.
+- P0-10 candidate 06fbff9 in ce-p0-10 adds transactional dedupe by tenant,
+  consumer and event; business state, monotonic aggregate cursor and consumed
+  record commit or roll back together. Legacy tenant-null collisions for the
+  same historical consumer and event require reconciliation; no inferred
+  owner. Commerce V25, Payment V6, Management/Integration V5 and bounded
+  Order/Store V3 preserve prior SQL and records. Final real MySQL Inbox tests
+  13 passed including concurrent independent processors and consumers.
+  Revised six owner migration tests passed; final affected schema/runtime
+  checks 55 passed. All zero failures, errors or skips in the corresponding
+  suites. Logs ce-p0-10/test-output/p0-10/{final-inbox-multi-instance,
+  final-owner-schema-runtime,owner-schema-runtime-fixed}.log. Earlier
+  full clean verify passed 148 with original coverage before the final
+  replay guard delta. Independent review of 06fbff9 found a P2
+  exact-key comparison issue involving trailing spaces in scoped keys.
+  Candidate bb26857 preserves distinct opaque Inbox IDs/subjects with
+  NO PAD scoped comparisons and requires a real string TenantId. The
+  original generated legacy event-ID comparison is preserved. Exact
+  delta independently approved. Real Inbox 15 and owner upgrades 6
+  passed with zero failures, errors or skips
+  (ce-p0-10/test-output/p0-10/inbox-exact-identifiers.log).
+  Keep producer authority, durable quarantine/replay and actual search
+  decoupling (AC3) open until verified.
 
+- Re-ran the existing W1 OpenAPI lint with fail-on-warn on c9b9938.
+  Current result is 1,735 warnings, zero errors, exit 1
+  (.cache/w1-current-spectral.json). The two remaining Money and paging
+  findings are the frozen Catalog Price schema (both fields optional) and
+  GET /api/v1/addresses (no page/size/sort). The legacy Catalog uses a
+  scalar price and legacy Address does not expose the contract's root GET.
+  Match contracts to verified supported behavior before editing the public
+  shapes. Keep the original failure, rules and threshold in force.
 
 - P0-09 candidate49f18ac implements immutable creation context, transaction-bound
   append, DB-time leases with token fencing, ACK-and-no-return completion and
@@ -195,13 +251,27 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   task; do not declare full HTTP contract acceptance from present test counts.
 
 
-- Current next W1 legacy diagnosis: OrderApplicationTests and
-  ContractValidationTest rely on absent Elasticsearch; OrderIntegrationTest uses
-  old duplicate Flyway paths and its by-order-no route is absent from the current
-  controller. Preserve true integration intent; do not mock business success,
-  disable migrations, weaken HTTP assertions or count H2 as canonical validation.
-  Fixing required infrastructure can reveal further existing behavior failures,
-  which need explicit task ownership under the approved plan.
+- W1 legacy OrderIntegrationTest candidate 89be481 uses real MySQL, RabbitMQ,
+  repository-pinned Elasticsearch 8.11.0 and the supported canonical Order
+  migration. The HTTP fixture uses the implemented ID route, asserts unchanged
+  order number and supplies explicit synthetic Outbox trust only in test scope.
+  With the obsolete Flyway path and test listener startup corrected, both
+  creates first failed on missing channel, and then correctly refused missing
+  trusted Outbox facts. Both original logs are retained. The candidate
+  persists the declared HTTP/gRPC channel before the first write and verifies
+  the same channel and scoped Outbox fact in MySQL. Latest suite executed 24,
+  23 passed and 1 failed. Duplicate requests with the same Idempotency-Key
+  committed two distinct orders. Keep P0-07 open; the legacy controller still
+  passes no key/hash into its write handler. This fixture does not establish
+  production trust wiring or closure of other Order contexts. Independent
+  review approved exact 89be481 for this slice; HTTP verification doesn't
+  establish gRPC runtime behavior. Normal merge 98d1773 preserved the
+  candidate. Postmerge scoped Order check 23 passed with zero failures,
+  errors or skips (.cache/w1-channel-merged-runtime.log); the separately
+  reproduced idempotency failure remains open. Harness 31 and ledger 32
+  passed. Original attempt logs in
+  ce-p0-02/test-output/p0-02/order-{canonical-search-http-retry,
+  channel-persistence,channel-synthetic-context}.log.
 
 
 - P0-04 closure evidence ledger committed3784cdd. P0-09 started from3784cdd in

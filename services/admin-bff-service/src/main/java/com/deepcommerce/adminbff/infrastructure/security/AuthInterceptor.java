@@ -2,52 +2,35 @@ package com.deepcommerce.adminbff.infrastructure.security;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import lombok.extern.slf4j.Slf4j;
+import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataAccessException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
-import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.servlet.AsyncHandlerInterceptor;
 
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.Set;
-import java.util.stream.Collectors;
+import java.time.format.DateTimeParseException;
 
-/**
- * Populates UserContext from gateway-injected identity headers.
- * Headers: X-User-Id, X-Roles, X-Store-Scope, X-Channel-Scope, X-Brand-Scope, X-Review-Mode, X-Review-Mode-Expiry
- */
-@Slf4j
 @Component
-public class AuthInterceptor implements HandlerInterceptor {
+@RequiredArgsConstructor
+public class AuthInterceptor implements AsyncHandlerInterceptor {
+    private final VerifiedAdminIdentityClient identities;
+    private final ReviewModeService reviewMode;
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
-        String userId = request.getHeader("X-User-Id");
-        if (userId == null || userId.isBlank()) {
-            // Allow health and public endpoints; protected endpoints will be rejected by PermissionInterceptor
-            UserContext.set(UserContext.builder().roles(Collections.emptySet()).build());
-            return true;
+        UserContext.clear();
+        var caller = identities.authenticate(request.getHeader(HttpHeaders.AUTHORIZATION));
+        if (caller.hasRole("security") || caller.hasRole("sys_admin")) {
+            try {
+                var status = reviewMode.getStatus(caller.getUserId());
+                caller.setReviewMode(status.active());
+                caller.setReviewModeExpiry(status.expiry());
+            } catch (DataAccessException | DateTimeParseException e) {
+                // Review privileges require current server-side state. Base roles remain verified.
+                caller.setReviewMode(false);
+            }
         }
-
-        Set<String> roles = parseSet(request.getHeader("X-Roles"));
-        Set<String> storeScope = parseSet(request.getHeader("X-Store-Scope"));
-        Set<String> channelScope = parseSet(request.getHeader("X-Channel-Scope"));
-        Set<String> brandScope = parseSet(request.getHeader("X-Brand-Scope"));
-        boolean reviewMode = "true".equalsIgnoreCase(request.getHeader("X-Review-Mode"));
-        String reviewExpiry = request.getHeader("X-Review-Mode-Expiry");
-
-        UserContext ctx = UserContext.builder()
-                .userId(userId)
-                .username(request.getHeader("X-Username"))
-                .roles(roles)
-                .storeScope(storeScope)
-                .channelScope(channelScope)
-                .brandScope(brandScope)
-                .reviewMode(reviewMode)
-                .reviewModeExpiry(reviewExpiry)
-                .build();
-
-        UserContext.set(ctx);
-        log.debug("UserContext set: userId={}, roles={}, reviewMode={}", userId, roles, reviewMode);
+        UserContext.set(caller);
         return true;
     }
 
@@ -56,11 +39,8 @@ public class AuthInterceptor implements HandlerInterceptor {
         UserContext.clear();
     }
 
-    private Set<String> parseSet(String header) {
-        if (header == null || header.isBlank()) return Collections.emptySet();
-        return Arrays.stream(header.split(","))
-                .map(String::trim)
-                .filter(s -> !s.isEmpty())
-                .collect(Collectors.toSet());
+    @Override
+    public void afterConcurrentHandlingStarted(HttpServletRequest request, HttpServletResponse response, Object handler) {
+        UserContext.clear();
     }
 }

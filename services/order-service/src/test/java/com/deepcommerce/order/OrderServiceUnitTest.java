@@ -56,10 +56,11 @@ class OrderServiceUnitTest {
     void shouldCreateOrderWithDraftStatus() {
         when(orderRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        Order order = orderService.createOrder(1L, new BigDecimal("100.00"), "CNY", Collections.emptyList());
+        Order order = orderService.createOrder(1L, new BigDecimal("100.00"), "CNY", "WEB", Collections.emptyList());
 
         assertThat(order.getOrderNo()).isNotNull().hasSize(16);
         assertThat(order.getStatus()).isEqualTo("DRAFT");
+        assertThat(order.getChannel()).isEqualTo("WEB");
         assertThat(order.getTotalAmount()).isEqualTo(new BigDecimal("100.00"));
         assertThat(order.getDraftOrder()).isTrue();
         verify(eventPublisher).publishOrderCreated(any());
@@ -77,7 +78,7 @@ class OrderServiceUnitTest {
         item.setSkuId("SKU001");
         item.setQty(2);
 
-        Order order = orderService.createOrder(1L, new BigDecimal("200.00"), "CNY", List.of(item));
+        Order order = orderService.createOrder(1L, new BigDecimal("200.00"), "CNY", "WEB", List.of(item));
 
         assertThat(order.getId()).isEqualTo(1L);
         verify(orderItemRepository).save(any(OrderItem.class));

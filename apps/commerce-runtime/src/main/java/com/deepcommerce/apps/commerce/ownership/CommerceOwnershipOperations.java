@@ -1,5 +1,7 @@
 package com.deepcommerce.apps.commerce.ownership;
 
+import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier.Caller;
+import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier.Kind;
 import com.deepcommerce.cart.domain.entity.Cart;
 import com.deepcommerce.cart.domain.ownership.CartOwnership;
 import com.deepcommerce.cart.domain.ownership.CartOwnershipRepository;
@@ -20,6 +22,10 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.nio.ByteBuffer;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 
 /** Commerce-owned persistence entry points for transactions with an authorized selling scope. */
 @Service
@@ -46,18 +52,56 @@ public class CommerceOwnershipOperations {
 
     @Transactional
     public Order saveNewOrder(TenantId authenticatedTenant, TransactionScope scope, Order order) {
+        if (Boolean.TRUE.equals(order.getGuest())) {
+            throw new DcException(DcErrorCode.FORBIDDEN);
+        }
         requireAssignment(authenticatedTenant, scope);
+        return persistNewOrder(scope, order, null);
+    }
+
+    @Transactional
+    public Order saveNewGuestOrder(Caller caller, TransactionScope scope, Order order) {
+        byte[] guestKey = guestKey(caller, scope);
+        requireAssignment(caller.tenant(), scope);
+        if (order.getCustomerId() != null || order.getCustomerExternalId() != null
+                || order.getPreviousOrderNumber() != null) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST);
+        }
+        order.setGuest(true);
+        return persistNewOrder(scope, order, guestKey);
+    }
+
+    private Order persistNewOrder(TransactionScope scope, Order order, byte[] guestKey) {
         if (order.getId() != null || order.getVersion() != null) {
             throw new IllegalArgumentException("An ownership snapshot can only be written with a new order");
         }
         Order saved = orders.save(order);
-        orderOwnership.save(new OrderOwnership(saved.getId(), scope));
+        orderOwnership.save(new OrderOwnership(saved.getId(), scope, guestKey));
         return saved;
     }
 
     @Transactional
     public Cart saveNewCart(TenantId authenticatedTenant, TransactionScope scope, Cart cart) {
+        if (Boolean.TRUE.equals(cart.getGuest())) {
+            throw new DcException(DcErrorCode.FORBIDDEN);
+        }
         requireAssignment(authenticatedTenant, scope);
+        return persistNewCart(scope, cart, null);
+    }
+
+    @Transactional
+    public Cart saveNewGuestCart(Caller caller, TransactionScope scope, Cart cart) {
+        byte[] guestKey = guestKey(caller, scope);
+        requireAssignment(caller.tenant(), scope);
+        if (cart.getCustomerId() != null || cart.getCustomerExternalId() != null
+                || cart.getMasterCartId() != null || cart.getPaymentId() != null) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST);
+        }
+        cart.setGuest(true);
+        return persistNewCart(scope, cart, guestKey);
+    }
+
+    private Cart persistNewCart(TransactionScope scope, Cart cart, byte[] guestKey) {
         if (cart.getId() != null || cart.getVersion() != null) {
             throw new IllegalArgumentException("An ownership snapshot can only be written with a new cart");
         }
@@ -65,9 +109,44 @@ public class CommerceOwnershipOperations {
                 || item.getId() != null || item.getVersion() != null || item.getCart() != cart)) {
             throw new IllegalArgumentException("Every new cart item must be new and belong to the submitted cart");
         }
+        if (guestKey != null && cart.getItems().stream().anyMatch(item -> item.getMasterCartLineId() != null
+                || item.getCheckoutCartLineId() != null || item.getStockHoldId() != null)) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST);
+        }
         Cart saved = carts.save(cart);
-        cartOwnership.save(new CartOwnership(saved.getId(), scope));
+        cartOwnership.save(new CartOwnership(saved.getId(), scope, guestKey));
         return saved;
+    }
+
+    @Transactional(readOnly = true)
+    public Cart findGuestCart(Caller caller, TransactionScope scope, long cartId) {
+        return cartOwnership.findOwnedGuestCart(cartId, scope, guestKey(caller, scope))
+                .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND));
+    }
+
+    @Transactional(readOnly = true)
+    public Order findGuestOrder(Caller caller, TransactionScope scope, long orderId) {
+        return orderOwnership.findOwnedGuestOrder(orderId, scope, guestKey(caller, scope))
+                .orElseThrow(() -> new DcException(DcErrorCode.ORDER_NOT_FOUND));
+    }
+
+    private static byte[] guestKey(Caller caller, TransactionScope scope) {
+        if (caller == null || caller.kind() != Kind.GUEST || scope == null
+                || !scope.tenantId().equals(caller.tenant())) {
+            throw new DcException(DcErrorCode.FORBIDDEN);
+        }
+        // Store an exact, issuer-qualified identifier without bearer tokens or raw subjects.
+        String issuer = caller.issuer();
+        String subject = caller.subject();
+        ByteBuffer principal = ByteBuffer.allocate(Integer.BYTES
+                + (issuer.length() + subject.length()) * Character.BYTES);
+        principal.putInt(issuer.length());
+        principal.asCharBuffer().put(issuer).put(subject);
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(principal.array());
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is required for guest ownership", e);
+        }
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
