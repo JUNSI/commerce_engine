@@ -104,10 +104,19 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   and audience checks, and a required active token status. JWT and Commerce
   verifier tests 10 passed with zero failures, errors or skips
   (ce-p0-05/test-output-p0-05-commerce-identities.log). Independent delta
-  review passed this slice. Guest Cart/Order committed ownership and upgrade
-  tests are staged in the isolated worktree and test-compile passed. Actual
-  runtime validation, independent review and deployment trust-source wiring
-  remain open. P0-05 and P0-10 test separate candidate Commerce V25 histories.
+  review passed this slice. Candidate c25650c persists a binary key from
+  the verified guest issuer and subject with the exact selling scope.
+  Real Commerce startup and MySQL prove own-only reads, refusal across guests
+  and scopes, refusal of unverified cart links and held stock, and no inferred
+  access to old guest rows. Independent draft review found unverified cart
+  line links; c25650c rejects them before write and the reviewer cleared the
+  correction. Guest runtime, IAM, role and two migration tests 20 passed
+  with zero failures, errors or skips (ce-p0-05/test-output-p0-05-guest-runtime.log).
+  P0-05 local secret gate found zero findings across history, index and source
+  candidates (.cache/p0-05-current-secret-gate.log). Exact c25650c delta
+  independently reviewed with no actionable findings. The deployment
+  trust-source adapter is being verified separately.
+  P0-05 and P0-10 test separate candidate Commerce V25 histories.
   When one integrates, renumber the other unpublished migration to V26 and
   reverify both prefixes and affected runtime checks before integration.
   P0-06 owns broader empty-scope permissions and transaction isolation.
@@ -126,13 +135,28 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   leave the protocol and idempotency/reconciliation details TODO. Do not infer
   business success from vendor String or HTTP status. Legacy HTTP entry and
   downstream business caller migration plus scoped coverage remain open.
-- P0-10 started in ce-p0-10 under outbox_execution, base4aba6e2. First slice
-  covers per-tenant/consumer/event dedupe, monotonic aggregate versions and
-  rollback under real MySQL. Owner versions reserved Commerce V25, Payment V6,
-  Management/Integration V5 as needed, bounded legacy V3 only for
-  compatibility. Retain prior unknown-provenance rows without tenant invention.
-  Root coordinates disposable Docker use. Keep P0-10 AC3 search decoupling and
-  broker replay verification open until actual flows are exercised.
+- P0-10 candidate 06fbff9 in ce-p0-10 adds transactional dedupe by tenant,
+  consumer and event; business state, monotonic aggregate cursor and consumed
+  record commit or roll back together. Legacy tenant-null collisions for the
+  same historical consumer and event require reconciliation; no inferred
+  owner. Commerce V25, Payment V6, Management/Integration V5 and bounded
+  Order/Store V3 preserve prior SQL and records. Final real MySQL Inbox tests
+  13 passed including concurrent independent processors and consumers.
+  Revised six owner migration tests passed; final affected schema/runtime
+  checks 55 passed. All zero failures, errors or skips in the corresponding
+  suites. Logs ce-p0-10/test-output/p0-10/{final-inbox-multi-instance,
+  final-owner-schema-runtime,owner-schema-runtime-fixed}.log. Earlier
+  full clean verify passed 148 with original coverage before the final
+  replay guard delta. Independent review of 06fbff9 found a P2
+  exact-key comparison issue involving trailing spaces in scoped keys.
+  Candidate bb26857 preserves distinct opaque Inbox IDs/subjects with
+  NO PAD scoped comparisons and requires a real string TenantId. The
+  original generated legacy event-ID comparison is preserved. Exact
+  delta independently approved. Real Inbox 15 and owner upgrades 6
+  passed with zero failures, errors or skips
+  (ce-p0-10/test-output/p0-10/inbox-exact-identifiers.log).
+  Keep producer authority, durable quarantine/replay and actual search
+  decoupling (AC3) open until verified.
 
 - Re-ran the existing W1 OpenAPI lint with fail-on-warn on c9b9938.
   Current result is 1,735 warnings, zero errors, exit 1
@@ -227,16 +251,23 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   task; do not declare full HTTP contract acceptance from present test counts.
 
 
-- Current next W1 legacy diagnosis: OrderApplicationTests and
-  ContractValidationTest rely on absent Elasticsearch; OrderIntegrationTest uses
-  old duplicate Flyway paths and its by-order-no route is absent from the current
-  controller and frozen Order OpenAPI. The legacy controller accepts
-  Idempotency-Key but calls the four-argument service overload, which passes a
-  null key and hash. The duplicate-order assertion is a separate P0-07
-  transaction path issue from the test startup failures. Preserve true integration intent; do not mock business success,
-  disable migrations, weaken HTTP assertions or count H2 as canonical validation.
-  Fixing required infrastructure can reveal further existing behavior failures,
-  which need explicit task ownership under the approved plan.
+- W1 legacy OrderIntegrationTest candidate 89be481 uses real MySQL, RabbitMQ,
+  repository-pinned Elasticsearch 8.11.0 and the supported canonical Order
+  migration. The HTTP fixture uses the implemented ID route, asserts unchanged
+  order number and supplies explicit synthetic Outbox trust only in test scope.
+  With the obsolete Flyway path and test listener startup corrected, both
+  creates first failed on missing channel, and then correctly refused missing
+  trusted Outbox facts. Both original logs are retained. The candidate
+  persists the declared HTTP/gRPC channel before the first write and verifies
+  the same channel and scoped Outbox fact in MySQL. Latest suite executed 24,
+  23 passed and 1 failed. Duplicate requests with the same Idempotency-Key
+  committed two distinct orders. Keep P0-07 open; the legacy controller still
+  passes no key/hash into its write handler. This fixture does not establish
+  production trust wiring or closure of other Order contexts. Independent
+  review approved exact 89be481 for this slice; HTTP verification doesn't
+  establish gRPC runtime behavior. Logs in
+  ce-p0-02/test-output/p0-02/order-{canonical-search-http-retry,
+  channel-persistence,channel-synthetic-context}.log.
 
 
 - P0-04 closure evidence ledger committed3784cdd. P0-09 started from3784cdd in
