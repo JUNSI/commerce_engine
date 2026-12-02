@@ -81,7 +81,7 @@ public final class CommerceIdentityVerifier {
                 if (tokenId == null || tokenId.isBlank()) {
                     throw new DcException(DcErrorCode.UNAUTHORIZED);
                 }
-                var status = verifier.status(binding, tokenId);
+                var status = verifier.status(binding, authorization, claims.getSubject());
                 if (status == CommerceIdentitySource.TokenStatus.ACTIVE) {
                     return new Caller(binding.tenant(), binding.kind(), binding.issuer(), claims.getSubject());
                 }

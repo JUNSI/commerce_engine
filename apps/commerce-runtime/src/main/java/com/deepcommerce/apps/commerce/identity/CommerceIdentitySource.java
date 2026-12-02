@@ -14,7 +14,8 @@ import static com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier.K
 public interface CommerceIdentitySource {
     Optional<Snapshot> activeSnapshot();
 
-    TokenStatus status(Binding binding, String tokenId);
+    /** Check the verified bearer against the same authority without logging or retaining it. */
+    TokenStatus status(Binding binding, String authorization, String verifiedSubject);
 
     enum TokenStatus {
         ACTIVE, REVOKED, UNAVAILABLE

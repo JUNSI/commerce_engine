@@ -3,6 +3,7 @@ package com.deepcommerce.apps.commerce.identity;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.ownership.TransactionScope.TenantId;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.RSASSASigner;
@@ -11,15 +12,25 @@ import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
+import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.core.env.Environment;
 import org.springframework.mock.env.MockEnvironment;
 
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier.Kind.*;
 import static com.deepcommerce.apps.commerce.identity.CommerceIdentitySource.TokenStatus.*;
@@ -84,12 +95,105 @@ class CommerceIdentityVerifierTest {
                         binding(OTHER_TENANT, SERVICE, "ce-guest"))));
     }
 
+    @Test
+    void configuredSourceRequiresSignedBearerBeforeItsOnlineCall(@TempDir Path temp) throws Exception {
+        record Reply(int status, String body) {}
+        String subject = "fixture-guest";
+        String valid = jwt(List.of("ce-guest"), subject, "fixture-id", Instant.now().plusSeconds(90));
+        String invalidAudience = jwt(List.of("ce-service"), subject, "fixture-id", Instant.now().plusSeconds(90));
+        var received = new AtomicReference<String>();
+        var calls = new AtomicInteger();
+        var redirects = new AtomicInteger();
+        var reply = new AtomicReference<>(new Reply(200, "{\"active\":true,\"sub\":\"fixture-guest\"}"));
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/auth/verify", exchange -> {
+            calls.incrementAndGet();
+            received.set(exchange.getRequestHeaders().getFirst("Authorization"));
+            var current = reply.get();
+            byte[] data = current.body().getBytes(StandardCharsets.UTF_8);
+            if (current.status() == 302) {
+                exchange.getResponseHeaders().set("Location", "/unexpected");
+            }
+            try (exchange) {
+                exchange.sendResponseHeaders(current.status(), data.length);
+                exchange.getResponseBody().write(data);
+            }
+        });
+        server.createContext("/unexpected", exchange -> {
+            redirects.incrementAndGet();
+            exchange.close();
+        });
+        server.start();
+        try {
+            var environment = new MockEnvironment();
+            environment.setActiveProfiles("test");
+            var endpoint = "http://127.0.0.1:" + server.getAddress().getPort() + "/auth/verify";
+            var authority = new CommerceIdentityConfiguration.Authority(TENANT.value(), GUEST,
+                    ISSUER, "ce-guest", publicKeys(temp), endpoint);
+            var source = new ConfiguredCommerceIdentitySource(List.of(authority), environment, new ObjectMapper());
+            var verifier = verifier(source, environment);
+            assertRefused(DcErrorCode.UNAUTHORIZED, () -> verifier.authenticate(invalidAudience, TENANT, GUEST));
+            assertRefused(DcErrorCode.UNAUTHORIZED, () -> verifier.authenticate(valid, OTHER_TENANT, GUEST));
+            assertEquals(0, calls.get());
+            assertEquals(subject, verifier.authenticate(valid, TENANT, GUEST).subject());
+            assertTrue(valid.equals(received.get()), "Only the verified authorization should be forwarded");
+
+            reply.set(new Reply(200, "{\"active\":true,\"sub\":\"unexpected-subject\"}"));
+            assertRefused(DcErrorCode.INTERNAL_ERROR, () -> verifier.authenticate(valid, TENANT, GUEST));
+            reply.set(new Reply(401, "{\"active\":false,\"error\":\"TOKEN_REVOKED\"}"));
+            assertRefused(DcErrorCode.UNAUTHORIZED, () -> verifier.authenticate(valid, TENANT, GUEST));
+            reply.set(new Reply(401, "{\"active\":false,\"error\":\"IDENTITY_UNAVAILABLE\"}"));
+            assertRefused(DcErrorCode.INTERNAL_ERROR, () -> verifier.authenticate(valid, TENANT, GUEST));
+            reply.set(new Reply(302, "{}"));
+            assertRefused(DcErrorCode.INTERNAL_ERROR, () -> verifier.authenticate(valid, TENANT, GUEST));
+            assertEquals(0, redirects.get());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void productionRoleOnlyEnablesExplicitHttpsAuthorities(@TempDir Path temp) throws Exception {
+        var runner = new ApplicationContextRunner().withUserConfiguration(CommerceIdentityConfiguration.class)
+                .withBean(ObjectMapper.class, ObjectMapper::new)
+                .withPropertyValues("ce.identity.commerce.authorities[0].tenant=" + TENANT.value(),
+                        "ce.identity.commerce.authorities[0].kind=GUEST",
+                        "ce.identity.commerce.authorities[0].issuer=" + ISSUER,
+                        "ce.identity.commerce.authorities[0].audience=ce-guest",
+                        "ce.identity.commerce.authorities[0].public-jwks-file=" + publicKeys(temp));
+        var api = runner.withInitializer(context -> context.getEnvironment().setActiveProfiles("commerce-api"));
+        api.run(context -> assertTrue(context.getBeansOfType(CommerceIdentitySource.class).isEmpty()));
+        api.withPropertyValues("ce.identity.commerce.enabled=true",
+                        "ce.identity.commerce.authorities[0].verifier-url=https://auth.example.invalid/auth/verify")
+                .run(context -> assertEquals(1, context.getBeansOfType(CommerceIdentitySource.class).size()));
+        var privateJwks = Files.writeString(temp.resolve("fixture-private-jwks.json"), new JWKSet(signer).toString(false));
+        api.withPropertyValues("ce.identity.commerce.enabled=true",
+                        "ce.identity.commerce.authorities[0].verifier-url=https://auth.example.invalid/auth/verify",
+                        "ce.identity.commerce.authorities[0].public-jwks-file=" + privateJwks)
+                .run(context -> assertNotNull(context.getStartupFailure()));
+        runner.withInitializer(context -> context.getEnvironment().setActiveProfiles("commerce-api", "test"))
+                .withPropertyValues("ce.identity.commerce.enabled=true",
+                        "ce.identity.commerce.authorities[0].verifier-url=http://127.0.0.1:1/auth/verify")
+                .run(context -> assertNotNull(context.getStartupFailure()));
+        runner.withInitializer(context -> context.getEnvironment().setActiveProfiles("commerce-worker"))
+                .withPropertyValues("ce.identity.commerce.enabled=true")
+                .run(context -> assertTrue(context.getBeansOfType(CommerceIdentitySource.class).isEmpty()));
+    }
+
+    private static Path publicKeys(Path directory) throws Exception {
+        return Files.writeString(directory.resolve("fixture-public-jwks.json"), new JWKSet(signer.toPublicJWK()).toString());
+    }
+
     private static CommerceIdentityVerifier verifier(CommerceIdentitySource source) {
+        return verifier(source, new MockEnvironment());
+    }
+
+    private static CommerceIdentityVerifier verifier(CommerceIdentitySource source, Environment environment) {
         var beans = new StaticListableBeanFactory();
         if (source != null) {
             beans.addBean("fixtureTrustSource", source);
         }
-        return new CommerceIdentityVerifier(beans.getBeanProvider(CommerceIdentitySource.class), new MockEnvironment());
+        return new CommerceIdentityVerifier(beans.getBeanProvider(CommerceIdentitySource.class), environment);
     }
 
     private static CommerceIdentitySource source(CommerceIdentitySource.TokenStatus status) {
@@ -102,9 +206,8 @@ class CommerceIdentityVerifierTest {
             }
 
             @Override
-            public TokenStatus status(Binding binding, String tokenId) {
+            public TokenStatus status(Binding binding, String authorization, String verifiedSubject) {
                 assertEquals(TENANT, binding.tenant());
-                assertEquals("fixture-id", tokenId);
                 return status;
             }
         };

@@ -131,7 +131,7 @@ class CommerceRuntimeStartupTest {
             }
 
             @Override
-            public TokenStatus status(Binding binding, String tokenId) {
+            public TokenStatus status(Binding binding, String authorization, String verifiedSubject) {
                 return TokenStatus.ACTIVE;
             }
         };
