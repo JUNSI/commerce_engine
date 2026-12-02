@@ -22,6 +22,8 @@ import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -105,6 +107,33 @@ class VerifiedAdminRequestTest {
                 .andExpect(content().string("verified-operator/approved-store/false/false"));
         assertEquals(1, verificationCalls.get());
         assertNull(UserContext.get());
+    }
+
+    @Test
+    void reusedRequestThreadCannotCarryPriorStoreScopeAcrossRequests() throws Exception {
+        var worker = Executors.newSingleThreadExecutor();
+        try {
+            worker.submit(() -> {
+                mvc.perform(get("/admin/api/v1/fixture").header("Authorization", AUTHORIZATION))
+                        .andExpect(status().isOk())
+                        .andExpect(content().string("verified-operator/approved-store/false/false"));
+                assertNull(UserContext.get());
+
+                verifierBody = ACTIVE.replace("approved-store", "other-approved-store");
+                mvc.perform(get("/admin/api/v1/fixture").header("Authorization", AUTHORIZATION))
+                        .andExpect(status().isOk())
+                        .andExpect(content().string("verified-operator/other-approved-store/false/false"));
+                assertNull(UserContext.get());
+
+                mvc.perform(get("/admin/api/v1/fixture").header("X-Store-Scope", "approved-store"))
+                        .andExpect(status().isUnauthorized());
+                assertNull(UserContext.get());
+                return null;
+            }).get(10, TimeUnit.SECONDS);
+            assertEquals(2, verificationCalls.get());
+        } finally {
+            worker.shutdownNow();
+        }
     }
 
     @Test
