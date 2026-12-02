@@ -148,6 +148,13 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   one mutation, UNKNOWN, then successful read using original request reference
   without knowing external ID. Final adapter suite21 passed0fail/error/skip
   (test-output/p0-08/lost-http-response-correlation.log).
+  Candidate 54d0390 classifies only HTTP 401/403 as credential or configuration
+  failures. Unmapped 409/429 preserve the original mutation's uncertainty or
+  make its result query unavailable without immediate retry. Existing bounded
+  5xx query recovery remains. Actual loopback and executor suites 22 passed,
+  zero failures, errors or skips (ce-p0-08/test-output/p0-08/unmapped-http-outcomes.log).
+  Independent review approved exact 54d0390 for transport classification and
+  the preceding lost-response fixture. Actual provider acceptance is open.
   Provider operation contract must be explicitly mapped before an actual OMS
   can be activated. For example frozen repository custom-oms.yaml and sap-oms.yaml
   leave the protocol and idempotency/reconciliation details TODO. Do not infer
@@ -188,12 +195,38 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   Admin MVC request thread for two approved scopes and an unauthenticated
   request, with no residual context. Admin targeted regression 15 passed
   (test-output-p0-06-request-thread-reuse.log).
-  Commerce V26 and Payment V6 are isolated draft numbers on ce-p0-06;
-  both overlap unpublished P0-10 numbers. Retain the first integrated
-  application chain and test the second migration with the next version,
-  both historical prefixes and actual affected application startup.
-  Management configuration and Saga boundaries, search/export, cache/job
-  and remaining request/runtime integration checks are open.
+  Management draft candidate 8514d5b adds explicit tenant and Maison ownership
+  to new config entries. The normal Management application verifies the Admin
+  identity, the existing configuration permission and the caller's explicit
+  tenant/Maison grant. Key uniqueness is scoped; creation writes the root and
+  ownership together, and update locks the row under the matching scope.
+  Historical entries remain unclaimed. Real MySQL migration 25, configuration
+  ORM 2, Management runtime 3 and Admin authentication 9 passed, zero failures,
+  errors or skips (ce-p0-06/test-output-p0-06-management-draft-isolation.log).
+  Exact 8514d5b independently approved for the draft slice. Concurrent edits
+  and interruption during migration are outside this sequential verification.
+  Actual Management API routing and approved live assignment source remain open.
+  Saga candidate 3068b0f pins a new instance to the authorized selling scope
+  in the same transaction and requires that stored scope for list, detail and
+  step reads. Old instances and steps are preserved, with no inferred tenant
+  from payloads. The Commerce API wires the persistence boundary; workflow
+  admission/execution remains P0-19. First run passed 31 migration and other
+  domain ORM cases before a Saga schema fixture's obsolete V23 table-list
+  assertion failed. The retained log is ce-p0-06/test-output-p0-06-saga-ownership.log.
+  It now checks the full V27 table inventory. Final Saga ORM 5 and actual
+  Commerce runtime/role/boundary 12 passed, zero failures, errors or skips
+  (ce-p0-06/test-output-p0-06-saga-runtime-retry.log). Exact review requested.
+  Commerce V26/V27, Payment V6 and Management V5 are isolated drafts on
+  ce-p0-06, with overlapping unpublished P0-10 numbers. Preserve the first
+  integrated chain and verify the second from its renumbered historical prefixes
+  through actual affected application startup.
+  Search/export, cache/job and remaining request/runtime integration checks
+  are open.
+  Legacy Admin ImportExportController lists unscoped job metadata and marks an
+  export complete from the submitted record count without generating the file.
+  The Management runtime does not register this controller. Keep export
+  acceptance open until the authorized data scope is bound to both the job
+  and the source rows, and only confirm a completed artifact after creation.
 - P0-10 candidate 06fbff9 in ce-p0-10 adds transactional dedupe by tenant,
   consumer and event; business state, monotonic aggregate cursor and consumed
   record commit or roll back together. Legacy tenant-null collisions for the
