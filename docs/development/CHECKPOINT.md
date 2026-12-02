@@ -22,8 +22,9 @@ and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
   No main/master merge, deployment, live PSP/OMS/SAP or real customer data.
 - Use per-command Git identity \`git -c user.name=Codex -c user.email=codex@local.invalid\`.
   Root alone writes the ledger. P0-01/02/03/04/05/09 integrated. W1 milestone
-  regression remains open. P0-08/10 in progress. P0-06 can start; its
-  integration releases P0-07 for the real checkout idempotency gap.
+  regression remains open. P0-06/08/10 in progress. Integrated evidence
+  b3b8b25 was verified on origin/dev-juli. P0-06 integration releases
+  P0-07 for the real checkout idempotency gap.
 
 ## Verified local environment
 
@@ -148,6 +149,21 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   leave the protocol and idempotency/reconciliation details TODO. Do not infer
   business success from vendor String or HTTP status. Legacy HTTP entry and
   downstream business caller migration plus scoped coverage remain open.
+- P0-06 started in ce-p0-06. First candidate d6b43a0 requires explicit
+  store/channel scope for both direct checks and list filtering. Missing
+  scope or row ownership is excluded; a Group admin role grants no implicit
+  business assignment. Scoped DataPermissionService, existing Admin
+  identity MVC and context checks 12 passed with zero failures, errors or
+  skips (ce-p0-06/test-output-p0-06-explicit-business-scope.log). Exact
+  first slice independently approved. Candidate 8b4a2b7 denies protected
+  handlers with missing or blank permission even for a wildcard role.
+  Review Mode declares the existing security permission and renders inactive
+  status without a null-map failure. Actual MVC + scope/context tests 14
+  passed with zero failures, errors or skips
+  (ce-p0-06/test-output-p0-06-default-deny.log). The undeclared legacy CRM
+  webhook is denied in this candidate pending a trusted Integration ingress
+  and explicit authorization. Exact delta review, tenant-scoped
+  queries/exports/writes, thread reuse and three-app checks remain open.
 - P0-10 candidate 06fbff9 in ce-p0-10 adds transactional dedupe by tenant,
   consumer and event; business state, monotonic aggregate cursor and consumed
   record commit or roll back together. Legacy tenant-null collisions for the
@@ -168,6 +184,13 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   delta independently approved. Real Inbox 15 and owner upgrades 6
   passed with zero failures, errors or skips
   (ce-p0-10/test-output/p0-10/inbox-exact-identifiers.log).
+  Normal task merge 4de88cd preserves bb26857 and integration 0d45d1e;
+  P0-05 Guest remains V25 and unpublished Inbox is V26 with unchanged
+  SQL semantics. Clean offline test-compile passed across 62 modules.
+  Combined real MySQL/Commerce checks 43 passed with zero failures, errors
+  or skips: composition 16, Inbox owner migration 6, Inbox 15, runtime 6.
+  Merge sequencing review requested. Log
+  ce-p0-10/test-output/p0-10/guest-inbox-4de88cd-combined-test.log.
   Keep producer authority, durable quarantine/replay and actual search
   decoupling (AC3) open until verified.
 
