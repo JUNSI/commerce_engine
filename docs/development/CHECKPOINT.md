@@ -25,6 +25,10 @@ and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
   regression remains open. P0-06/08/10 in progress. Integrated evidence
   b3b8b25 was verified on origin/dev-juli. P0-06 integration releases
   P0-07 for the real checkout idempotency gap.
+  Hosted Development harness 46782512650 passed for b3b8b25. Full CI
+  46782512741 failed Maven, dependency vulnerability, Spectral and passive
+  DAST. Secret, event schema, authorization and frontend/browser checks
+  passed. Docker build was skipped.
 
 ## Verified local environment
 
@@ -162,8 +166,9 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   passed with zero failures, errors or skips
   (ce-p0-06/test-output-p0-06-default-deny.log). The undeclared legacy CRM
   webhook is denied in this candidate pending a trusted Integration ingress
-  and explicit authorization. Exact delta review, tenant-scoped
-  queries/exports/writes, thread reuse and three-app checks remain open.
+  and explicit authorization. Exact 8b4a2b7 delta independently approved.
+  Tenant-scoped queries/exports/writes, thread reuse and three-app checks
+  remain open.
 - P0-10 candidate 06fbff9 in ce-p0-10 adds transactional dedupe by tenant,
   consumer and event; business state, monotonic aggregate cursor and consumed
   record commit or roll back together. Legacy tenant-null collisions for the
@@ -189,7 +194,7 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   SQL semantics. Clean offline test-compile passed across 62 modules.
   Combined real MySQL/Commerce checks 43 passed with zero failures, errors
   or skips: composition 16, Inbox owner migration 6, Inbox 15, runtime 6.
-  Merge sequencing review requested. Log
+  Exact merge sequencing independently approved. Log
   ce-p0-10/test-output/p0-10/guest-inbox-4de88cd-combined-test.log.
   Keep producer authority, durable quarantine/replay and actual search
   decoupling (AC3) open until verified.
