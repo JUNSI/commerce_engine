@@ -169,6 +169,31 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   and explicit authorization. Exact 8b4a2b7 delta independently approved.
   Tenant-scoped queries/exports/writes, thread reuse and three-app checks
   remain open.
+  Candidate e6b2927 adds tenant-local Cart and Order number uniqueness and
+  exact four-field persisted ownership for detail, list and new writes in
+  Commerce. MySQL migration/Commerce checks 24 passed; old Cart/Order
+  unit and MVC checks 34 passed. Payment/Refund d979eed similarly binds
+  numbers and tenant, with refund tenant pinned to the original payment.
+  Exact Payment migration, ORM and runtime 21 passed. Logs ce-p0-06/
+  test-output-p0-06-{commerce-owned-numbers,order-cart-compat,
+  payment-owned-numbers}.log. The first wider Cart ORM retry exposed the
+  obsolete global latest-schema key assertion. 8ca0c16 asserts the original
+  global key at V25, then the tenant-local duplicate/rollback in the latest
+  Cart fixture. It also resolves independent Commerce historical-read
+  coupling: signed service tenant and immutable four-part ownership are
+  sufficient for existing detail/list; only new writes need the active
+  selling assignment. Historical query and old ORM/category checks 12
+  passed (test-output-p0-06-history-read-fixed-regression.log). Exact
+  correction independently approved. d52ca02 verifies one reused
+  Admin MVC request thread for two approved scopes and an unauthenticated
+  request, with no residual context. Admin targeted regression 15 passed
+  (test-output-p0-06-request-thread-reuse.log).
+  Commerce V26 and Payment V6 are isolated draft numbers on ce-p0-06;
+  both overlap unpublished P0-10 numbers. Retain the first integrated
+  application chain and test the second migration with the next version,
+  both historical prefixes and actual affected application startup.
+  Management configuration and Saga boundaries, search/export, cache/job
+  and remaining request/runtime integration checks are open.
 - P0-10 candidate 06fbff9 in ce-p0-10 adds transactional dedupe by tenant,
   consumer and event; business state, monotonic aggregate cursor and consumed
   record commit or roll back together. Legacy tenant-null collisions for the
@@ -196,8 +221,19 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   or skips: composition 16, Inbox owner migration 6, Inbox 15, runtime 6.
   Exact merge sequencing independently approved. Log
   ce-p0-10/test-output/p0-10/guest-inbox-4de88cd-combined-test.log.
-  Keep producer authority, durable quarantine/replay and actual search
-  decoupling (AC3) open until verified.
+  Broker candidate 9f51383 exercised confirmed delayed retry, invalid-to-DLQ,
+  fixture-controlled replay with original bytes/ID, and retaining the
+  source when the handoff is unroutable. Real Rabbit/MySQL plus
+  envelope checks 31 passed (broker-ingress-mysql-rabbit.log). Independent
+  review found premature ACK when invoked in an ambient transaction and
+  dummy-only mandatory publisher validation. 7d91a79 refuses ambient
+  transaction delivery before any effect and checks mandatory on the exact
+  forwarded message. The actual broker controls retained the source on
+  ambient rollback and conditional non-mandatory routing. Exact suite 33
+  passed: Rabbit 10, Inbox 15, envelope 8
+  (test-output/p0-10/broker-ingress-ack-guards.log). Exact correction
+  independently approved. Production producer authority, consumer
+  routing and controlled replay plus actual search decoupling (AC3) are open.
 
 - Re-ran the existing W1 OpenAPI lint with fail-on-warn on c9b9938.
   Current result is 1,735 warnings, zero errors, exit 1
