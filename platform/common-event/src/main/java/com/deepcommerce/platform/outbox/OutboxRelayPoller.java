@@ -1,18 +1,13 @@
 package com.deepcommerce.platform.outbox;
 
 import com.deepcommerce.platform.cloudevents.CloudEventUtils;
-import io.cloudevents.core.provider.EventFormatProvider;
-import io.cloudevents.jackson.JsonFormat;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.Message;
-import org.springframework.amqp.core.MessageDeliveryMode;
 import org.springframework.amqp.core.MessageProperties;
-import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import java.time.Duration;
-import java.util.concurrent.TimeUnit;
 
 /** At-least-once delivery: an ACK followed by a crash may publish the same event again. */
 @Slf4j
@@ -52,21 +47,14 @@ public class OutboxRelayPoller {
         var event = claim.event();
         try {
             var cloudEvent = CloudEventUtils.fromOutbox(event);
-            byte[] payload = EventFormatProvider.getInstance().resolveFormat(JsonFormat.CONTENT_TYPE).serialize(cloudEvent);
-            var properties = new MessageProperties();
-            properties.setContentType(JsonFormat.CONTENT_TYPE);
-            properties.setDeliveryMode(MessageDeliveryMode.PERSISTENT);
-            properties.setMessageId(event.getEventId());
-            var correlation = new CorrelationData(claim.token());
-            rabbit.send("domain.events", event.getDestination() != null ? event.getDestination() : event.getEventType(),
-                    new Message(payload, properties), correlation);
-            // Spring completes this future only after populating a mandatory return, if any.
-            var confirm = correlation.getFuture().get(confirmTimeoutMs, TimeUnit.MILLISECONDS);
-            if (confirm.isAck() && correlation.getReturned() == null) {
+            var receipt = ConfirmedOutboxPublisher.publish(rabbit, "domain.events",
+                    event.getDestination() != null ? event.getDestination() : event.getEventType(),
+                    cloudEvent, claim.token(), Duration.ofMillis(confirmTimeoutMs));
+            if (receipt.routed()) {
                 if (!leases.complete(claim)) log.warn("Outbox lease expired before completion: {}", event.getEventId());
             } else {
                 log.warn("Outbox publication retained: id={} ack={} returned={}", event.getEventId(),
-                        confirm.isAck(), correlation.getReturned() != null);
+                        receipt.acknowledged(), receipt.returned());
             }
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();

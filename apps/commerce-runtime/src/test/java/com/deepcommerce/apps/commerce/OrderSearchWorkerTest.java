@@ -17,6 +17,8 @@ import com.deepcommerce.order.domain.ownership.OrderOwnershipRepository;
 import com.deepcommerce.order.domain.repository.OrderRepository;
 import com.deepcommerce.platform.cloudevents.CloudEventUtils;
 import com.deepcommerce.platform.consumer.*;
+import com.deepcommerce.platform.error.DcErrorCode;
+import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.outbox.*;
 import com.deepcommerce.platform.ownership.TransactionScope;
 import com.deepcommerce.platform.ownership.TransactionScope.*;
@@ -72,7 +74,10 @@ class OrderSearchWorkerTest {
             .withStartupTimeout(Duration.ofMinutes(2));
     private static final TransactionScope A = scope("search-tenant-A");
     private static final TransactionScope B = scope("search-tenant-B");
+    private static final TransactionScope OTHER_MAISON = new TransactionScope(A.tenantId(),
+            new MaisonId("search-other-maison"), A.marketId(), A.sellingLegalEntityId());
     private static final String ISSUER="https://order-search-fixture.example.invalid";
+    private static final String REPLAY_OPERATOR = "approved-search-recovery-fixture";
     private static RSAKey key;
     static RestClientTransport probeTransport;
     static ElasticsearchClient probe;
@@ -160,6 +165,74 @@ class OrderSearchWorkerTest {
         for(int level=1;level<=3;level++) assertThat(ready(admin,"retry."+OrderSearchWorkerConfiguration.RETRY_NAMESPACE+"."+level)).isZero();
         assertThat(worker.getBean(ElasticsearchOrderProjection.class).project(event(api,accepted.projectionEventId())))
                 .isEqualTo(ElasticsearchOrderProjection.Outcome.DUPLICATE);
+    }
+
+    @Test
+    void operatorReplaysOriginalEventAfterRealRetryExhaustion() throws Exception {
+        String retryPattern = "^retry\\." + OrderSearchWorkerConfiguration.RETRY_NAMESPACE + "\\.[123]$";
+        var policy = rabbit.execInContainer("rabbitmqctl", "set_policy", "-p", vhost, "--apply-to", "quorum_queues",
+                "fixture-short-retry", retryPattern, "{\"message-ttl\":1500}");
+        assertThat(policy.getExitCode()).as(policy.getStderr()).isZero();
+        var api = start(false, true);
+        var publisher = api.getBean(RabbitTemplate.class);
+        assertThat(publisher.getConnectionFactory().isPublisherConfirms()).isTrue();
+        assertThat(publisher.getConnectionFactory().isPublisherReturns()).isTrue();
+        var replay = api.getBean(OrderSearchReplayCommand.class);
+        var operator = caller(api, A.tenantId(), REPLAY_OPERATOR);
+        var accepted = accept(api, A);
+        String id = accepted.projectionEventId();
+        assertThatThrownBy(() -> replay.replay(operator, A, id))
+                .isInstanceOfSatisfying(DcException.class, failure -> assertThat(failure.getErrorCode()).isEqualTo(DcErrorCode.CONFLICT));
+        assertThatThrownBy(() -> replay.replay(caller(api, A.tenantId()), A, id))
+                .isInstanceOfSatisfying(DcException.class, failure -> assertThat(failure.getErrorCode()).isEqualTo(DcErrorCode.FORBIDDEN));
+        assertThatThrownBy(() -> replay.replay(caller(api, B.tenantId(), REPLAY_OPERATOR), B, id))
+                .isInstanceOfSatisfying(DcException.class, failure -> assertThat(failure.getErrorCode()).isEqualTo(DcErrorCode.NOT_FOUND));
+        assertThatThrownBy(() -> replay.replay(operator, OTHER_MAISON, id))
+                .isInstanceOfSatisfying(DcException.class, failure -> assertThat(failure.getErrorCode()).isEqualTo(DcErrorCode.NOT_FOUND));
+        assertThatThrownBy(() -> replay.replay(operator, A, id + " "))
+                .isInstanceOfSatisfying(DcException.class, failure -> assertThat(failure.getErrorCode()).isEqualTo(DcErrorCode.NOT_FOUND));
+        assertThatThrownBy(() -> new TransactionTemplate(api.getBean(PlatformTransactionManager.class))
+                .executeWithoutResult(status -> replay.replay(operator, A, id)))
+                .isInstanceOf(IllegalStateException.class);
+
+        search.getDockerClient().pauseContainerCmd(search.getContainerId()).exec();
+        paused = true;
+        var worker = start(true);
+        var admin = worker.getBean(RabbitAdmin.class);
+        String deadLetters = "dlx." + OrderSearchWorkerConfiguration.RETRY_NAMESPACE;
+        await(() -> ready(admin, deadLetters) == 1, 35);
+        await(() -> completed.get() >= 4, 10);
+        var published = api.getBean(OutboxEventRepository.class).findByEventId(id).orElseThrow().getProcessedAt();
+        assertThat(published).isNotNull();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM orders WHERE id=?", Integer.class, accepted.orderId())).isEqualTo(1);
+        refuseFacts.set(true);
+
+        stopConsumer(worker);
+        admin.deleteQueue(OrderSearchWorkerConfiguration.QUEUE);
+        assertThat(admin.getQueueInfo(OrderSearchWorkerConfiguration.QUEUE)).isNull();
+        assertThatThrownBy(() -> replay.replay(operator, A, id))
+                .isInstanceOfSatisfying(DcException.class, failure -> {
+                    assertThat(failure.getErrorCode()).isEqualTo(DcErrorCode.INTERNAL_ERROR);
+                    assertThat(failure.isRetryable()).isTrue();
+                });
+        assertThat(ready(admin, deadLetters)).isEqualTo(1);
+        search.getDockerClient().unpauseContainerCmd(search.getContainerId()).exec();
+        paused = false;
+        admin.initialize();
+        assertThat(admin.getQueueInfo(OrderSearchWorkerConfiguration.QUEUE)).isNotNull();
+        worker.getBean("orderSearchConsumer", SimpleMessageListenerContainer.class).start();
+
+        assertThat(replay.replay(operator, A, id)).isEqualTo(id);
+        await(() -> recoveringDocumentExists(A, accepted.orderId()), 25);
+        await(() -> completed.get() >= 5, 10);
+        assertThat(document(A, accepted.orderId()).get("projectionEventId").asText()).isEqualTo(id);
+        assertThat(deliveries).hasSize(5);
+        for (byte[] body : deliveries) {
+            assertThat(body).isEqualTo(deliveries.get(0));
+        }
+        assertThat(ready(admin, deadLetters)).isEqualTo(1);
+        assertThat(api.getBean(OutboxEventRepository.class).findByEventId(id).orElseThrow().getProcessedAt()).isEqualTo(published);
+        assertThat(factsCalled.get()).isEqualTo(1);
     }
 
     @Test
@@ -281,6 +354,12 @@ class OrderSearchWorkerTest {
         var api=start(false); var worker=start(true); stopConsumer(worker);
         var accepted=accept(api,A);
         var envelope=event(api,accepted.projectionEventId());
+        assertThatThrownBy(() -> api.getBean(OrderSearchReplayCommand.class)
+                .replay(caller(api, A.tenantId(), REPLAY_OPERATOR), A, accepted.projectionEventId()))
+                .isInstanceOfSatisfying(DcException.class, failure -> {
+                    assertThat(failure.getErrorCode()).isEqualTo(DcErrorCode.INTERNAL_ERROR);
+                    assertThat(failure.isRetryable()).isTrue();
+                });
         assertThatThrownBy(()->new TransactionTemplate(worker.getBean(PlatformTransactionManager.class)).executeWithoutResult(status->
                 worker.getBean(ElasticsearchOrderProjection.class).project(envelope)))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("outside database transactions");
@@ -288,6 +367,10 @@ class OrderSearchWorkerTest {
     }
 
     private ConfigurableApplicationContext start(boolean worker) {
+        return start(worker, false);
+    }
+
+    private ConfigurableApplicationContext start(boolean worker, boolean allowReplay) {
         var app=CommerceRuntimeApplication.application();
         app.addInitializers(context->{
             if (!worker) {
@@ -300,6 +383,11 @@ class OrderSearchWorkerTest {
                 });
                 context.getBeanFactory().registerSingleton("approvedSearchAssignments",(SellingScopeAssignments)()->
                         Optional.of(new SellingScopeAssignments.Snapshot(Set.of(A,B))));
+                if (allowReplay) {
+                    context.getBeanFactory().registerSingleton("approvedSearchReplay", (OrderSearchReplayAuthority) (actor, scope) ->
+                            ISSUER.equals(actor.issuer()) && REPLAY_OPERATOR.equals(actor.subject())
+                                    && Set.of(A, B, OTHER_MAISON).contains(scope));
+                }
                 context.getBeanFactory().registerSingleton("approvedSearchFacts",(OutboxCreationFactsProvider)(aggregate,id)->{
                     factsCalled.incrementAndGet();
                     if(refuseFacts.get())throw new IllegalStateException("Replay must use immutable stored facts");
@@ -339,8 +427,12 @@ class OrderSearchWorkerTest {
         return api.getBean(OrderAcceptanceCommand.class).acceptOrder(caller(api,scope.tenantId()),scope,order);
     }
     private CommerceIdentityVerifier.Caller caller(ConfigurableApplicationContext api,TenantId tenant){
+        return caller(api, tenant, "verified-search-fixture-service");
+    }
+
+    private CommerceIdentityVerifier.Caller caller(ConfigurableApplicationContext api, TenantId tenant, String subject) {
         var jwt=new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(),new JWTClaimsSet.Builder()
-                .issuer(ISSUER).audience(tenant.value()).subject("verified-search-fixture-service").jwtID(UUID.randomUUID().toString())
+                .issuer(ISSUER).audience(tenant.value()).subject(subject).jwtID(UUID.randomUUID().toString())
                 .expirationTime(Date.from(Instant.now().plusSeconds(120))).build());
         try{jwt.sign(new RSASSASigner(key));}catch(JOSEException failure){throw new AssertionError(failure);}
         return api.getBean(CommerceIdentityVerifier.class).authenticate("Bearer "+jwt.serialize(),tenant,Kind.SERVICE);

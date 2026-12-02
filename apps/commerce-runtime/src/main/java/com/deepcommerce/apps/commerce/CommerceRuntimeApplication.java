@@ -107,6 +107,7 @@ import java.util.Map;
 })
 @EnableJpaAuditing
 @Import({DatabaseInitializationDependencyConfigurer.class, RabbitDlxTopology.class, RetryDlxTopology.class,
+        com.deepcommerce.platform.config.RabbitEventConfig.class,
         com.deepcommerce.platform.consumer.InboxProcessor.class,
         com.deepcommerce.platform.outbox.OutboxWriter.class})
 public class CommerceRuntimeApplication {
