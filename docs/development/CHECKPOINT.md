@@ -265,7 +265,11 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   passes no key/hash into its write handler. This fixture does not establish
   production trust wiring or closure of other Order contexts. Independent
   review approved exact 89be481 for this slice; HTTP verification doesn't
-  establish gRPC runtime behavior. Logs in
+  establish gRPC runtime behavior. Normal merge 98d1773 preserved the
+  candidate. Postmerge scoped Order check 23 passed with zero failures,
+  errors or skips (.cache/w1-channel-merged-runtime.log); the separately
+  reproduced idempotency failure remains open. Harness 31 and ledger 32
+  passed. Original attempt logs in
   ce-p0-02/test-output/p0-02/order-{canonical-search-http-retry,
   channel-persistence,channel-synthetic-context}.log.
 
