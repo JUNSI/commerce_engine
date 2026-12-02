@@ -30,6 +30,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.ClassUtils;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -40,6 +42,10 @@ import java.nio.charset.StandardCharsets;
 import java.sql.SQLIntegrityConstraintViolationException;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -183,6 +189,65 @@ class ManagementRuntimeStartupTest extends AbstractIntegrationTest {
             GRANTS.set(Optional.of(APPROVED_GRANTS));
             jdbc.update("DELETE FROM config_entry_ownership WHERE config_key=?", key);
             jdbc.update("DELETE FROM config_entries WHERE config_key=?", key);
+        }
+    }
+
+    @Test
+    void matchingDraftKeysCompeteOnlyWithinTheSameTenant() throws Exception {
+        var drafts = context.getBean(ManagementConfigurationDrafts.class);
+        var jdbc = context.getBean(JdbcTemplate.class);
+        var transactions = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
+        var openInsert = new CountDownLatch(1);
+        var competingWrite = new CountDownLatch(1);
+        var finishFirst = new CountDownLatch(1);
+        var writerPool = Executors.newFixedThreadPool(3);
+        String key = "fixture.concurrent-draft";
+        try {
+            var first = writerPool.submit(() -> transactions.execute(status -> {
+                var saved = drafts.createDraft(ADMIN_A, OWNER_A, key, "tenant-a", null);
+                context.getBean(ConfigEntryRepository.class).flush();
+                openInsert.countDown();
+                await(finishFirst, "release of the first open insert");
+                return saved.getId();
+            }));
+            await(openInsert, "first draft flushed before commit");
+            var competing = writerPool.submit(() -> {
+                competingWrite.countDown();
+                return drafts.createDraft(ADMIN_A, OWNER_A, key, "duplicate-a", null);
+            });
+            await(competingWrite, "same-scope competing writer");
+            var independent = writerPool.submit(() -> drafts.createDraft(ADMIN_B, OWNER_B, key, "tenant-b", null));
+            var tenantB = independent.get(10, TimeUnit.SECONDS);
+            assertThat(drafts.findDraft(ADMIN_B, OWNER_B, key).getId()).isEqualTo(tenantB.getId());
+            assertThatThrownBy(() -> drafts.findDraft(ADMIN_A, OWNER_A, key))
+                    .isInstanceOfSatisfying(DcException.class, error ->
+                            assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.NOT_FOUND));
+            assertThat(competing.isDone()).isFalse();
+
+            finishFirst.countDown();
+            var tenantAId = first.get(10, TimeUnit.SECONDS);
+            assertThatThrownBy(() -> competing.get(10, TimeUnit.SECONDS))
+                    .isInstanceOf(ExecutionException.class)
+                    .hasRootCauseInstanceOf(SQLIntegrityConstraintViolationException.class)
+                    .hasStackTraceContaining("uk_config_draft_scope_key");
+            assertThat(drafts.findDraft(ADMIN_A, OWNER_A, key).getId()).isEqualTo(tenantAId);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM config_entries WHERE config_key=?", Integer.class, key))
+                    .isEqualTo(2);
+        } finally {
+            finishFirst.countDown();
+            writerPool.shutdownNow();
+            assertThat(writerPool.awaitTermination(15, TimeUnit.SECONDS)).isTrue();
+            jdbc.update("DELETE FROM config_entry_ownership WHERE config_key=?", key);
+            jdbc.update("DELETE FROM config_entries WHERE config_key=?", key);
+        }
+    }
+
+    private static void await(CountDownLatch latch, String checkpoint) {
+        try {
+            assertThat(latch.await(20, TimeUnit.SECONDS)).as(checkpoint).isTrue();
+        } catch (InterruptedException failure) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(checkpoint, failure);
         }
     }
 
