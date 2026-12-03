@@ -55,7 +55,7 @@ class OrderExportMetadataEndpoint {
         var scope = scope(tenant, maison, market, seller);
         var caller = authorize(authorization, scope);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(PageResult.of(jobs.list(caller, scope, page, size)));
+                .header("X-CE-Order-Export-Metadata", "v1").body(PageResult.of(jobs.list(caller, scope, page, size)));
     }
 
     @GetMapping("/{id}")
@@ -69,7 +69,8 @@ class OrderExportMetadataEndpoint {
         if (id <= 0) {
             throw new DcException(DcErrorCode.INVALID_REQUEST);
         }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(jobs.status(caller, scope, id));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).header("X-CE-Order-Export-Metadata", "v1")
+                .body(jobs.status(caller, scope, id));
     }
 
     private Caller authorize(String authorization, TransactionScope scope) {
@@ -98,6 +99,7 @@ class OrderExportMetadataEndpoint {
             case NOT_FOUND -> HttpStatus.NOT_FOUND;
             default -> failure.isRetryable() ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.INTERNAL_SERVER_ERROR;
         };
-        return ResponseEntity.status(status).cacheControl(CacheControl.noStore()).build();
+        return ResponseEntity.status(status).cacheControl(CacheControl.noStore())
+                .header("X-CE-Order-Export-Metadata", "v1").build();
     }
 }
