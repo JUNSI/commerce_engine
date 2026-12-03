@@ -166,11 +166,44 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   missing declared connector ID are preserved in the non-final log. Independent
   review approved exact 8b15895 for the registry delta with no added retry or
   dispatch; the controlled fixture establishes routing, not provider acceptance.
+  Candidate 0ac125d moves all configured typed dispatch through the Integration
+  registry's scoped executor. Each explicit tenant/connector binding supplies
+  a timeout, concurrency and query-attempt policy. Providers observe one
+  transport attempt at a time. The shared HTTP helper exposes single-attempt
+  methods for this path without allocating a second worker lane. The registry
+  validates the declared source, retains the original request correlation and
+  shuts down workers with the runtime. Legacy String dispatch remains available
+  to existing callers and is never selected as a typed fallback.
+  A timed-out mutation remains UNKNOWN. The timed-out provider retains its
+  permit until actual exit, even if it ignores cancellation. Another tenant
+  can complete through the same connector. Only scoped retryable queries may
+  be retried, and the executor rejects further retries after observing caller
+  timeout. Credential failures remain MISCONFIGURED. Worker trace and resilience
+  budget are copied from the caller and cleared after execution.
+  Adapter 22 and Integration 8 passed with zero failures/errors/skips
+  (.cache/p0-08-registry-bounded-routing.log). The final strengthened executor
+  suite passed 12/12, including cancelled query and malformed null observation
+  (.cache/p0-08-registry-bounded-routing-executor-final.log). Actual runtime
+  startup used local MySQL/RabbitMQ. The configured route test uses two tenant
+  bindings and a deliberately slow connector, and loopback HTTP verifies
+  tenant headers, trace/budget propagation and zero legacy dispatches.
+  Local rehearsal 8bd8e98 combines the candidate with integration baseline
+  419f4b8. Integration startup and scoped routing passed 8/8, zero failures,
+  errors or skips (.cache/p0-08-registry-bounded-composition.log).
+  Independent review approved exact candidate 0ac125d and rehearsal 8bd8e98.
+  The rehearsal tree is the automatic merge with no migration, deployment or
+  Commerce writer changes. No integration or task closure is recorded.
   Provider operation contract must be explicitly mapped before an actual OMS
   can be activated. For example frozen repository custom-oms.yaml and sap-oms.yaml
   leave the protocol and idempotency/reconciliation details TODO. Do not infer
   business success from vendor String or HTTP status. Legacy HTTP entry and
   downstream business caller migration plus scoped coverage remain open.
+  The legacy SagaStepExecutor still posts to Admin BFF AdapterProxyController.
+  That controller finds orders by unscoped order number and decides success
+  from the HTTP status class. Route the new CE caller through Integration
+  with a trusted tenant, stable request reference and typed outcomes before
+  treating the business path as verified. Do not turn a legacy 2xx into an
+  OMS acceptance or redeploy the legacy writer as the Integration role.
 - P0-06 started in ce-p0-06. First candidate d6b43a0 requires explicit
   store/channel scope for both direct checks and list filtering. Missing
   scope or row ownership is excluded; a Group admin role grants no implicit
