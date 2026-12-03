@@ -3,13 +3,14 @@ package com.deepcommerce.adapterframework.http;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.trace.TraceContext;
+import com.deepcommerce.adapterframework.operation.*;
+import jakarta.annotation.PreDestroy;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.github.resilience4j.retry.Retry;
 import io.github.resilience4j.retry.RetryRegistry;
 import io.github.resilience4j.timelimiter.TimeLimiter;
 import io.github.resilience4j.timelimiter.TimeLimiterRegistry;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -22,21 +23,119 @@ import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
+import java.util.function.Function;
+import org.springframework.web.reactive.function.client.WebClientRequestException;
 
 /**
  * Abstract HTTP adapter base class providing Resilience4j protection,
  * traceparent propagation, budget tracking, and message audit hooks.
  */
 @Slf4j
-@RequiredArgsConstructor
 public abstract class BaseHttpAdapter {
 
     private final WebClient webClient;
     private final CircuitBreakerRegistry cbRegistry;
     private final RetryRegistry retryRegistry;
     private final TimeLimiterRegistry tlRegistry;
+    private final ScopedOperationExecutor operationExecutor;
+
+    protected BaseHttpAdapter(WebClient webClient, CircuitBreakerRegistry cbRegistry,
+                              RetryRegistry retryRegistry, TimeLimiterRegistry tlRegistry) {
+        this(webClient, cbRegistry, retryRegistry, tlRegistry, new ScopedOperationExecutor());
+    }
+
+    protected BaseHttpAdapter(WebClient webClient, CircuitBreakerRegistry cbRegistry,
+                              RetryRegistry retryRegistry, TimeLimiterRegistry tlRegistry,
+                              ScopedOperationExecutor operationExecutor) {
+        this.webClient = webClient;
+        this.cbRegistry = cbRegistry;
+        this.retryRegistry = retryRegistry;
+        this.tlRegistry = tlRegistry;
+        this.operationExecutor = operationExecutor;
+    }
 
     protected abstract String adapterName();
+
+    /** New typed operations use scoped workers; legacy String operations are not business evidence. */
+    protected ExternalOperationResult executeOperation(OmsOperationRequest request, OperationSource source,
+                                                         Callable<ExternalObservation> operation) {
+        if (!adapterName().equals(request.scope().connectorId())) {
+            return new ExternalOperationResult(request, OperationStatus.MISCONFIGURED, null,
+                    java.time.Instant.now(), source, "CONNECTOR_SCOPE_MISMATCH");
+        }
+        return operationExecutor.execute(request, source, operation);
+    }
+
+    protected ExternalOperationResult postOperation(OmsOperationRequest request, String uri, Object body,
+                                                     Function<String, ExternalObservation> decode) {
+        return postOperation(request, OperationSource.REAL, uri, body, decode);
+    }
+
+    protected ExternalOperationResult postOperation(OmsOperationRequest request, OperationSource source, String uri, Object body,
+                                                     Function<String, ExternalObservation> decode) {
+        if (request.query()) throw new IllegalArgumentException("A query cannot use mutation transport");
+        return executeOperation(request, source, () -> postObservation(request, uri, body, decode));
+    }
+
+    protected ExternalOperationResult queryOperation(OmsOperationRequest request, String uri,
+                                                      Function<String, ExternalObservation> decode) {
+        return queryOperation(request, OperationSource.REAL, uri, decode);
+    }
+
+    protected ExternalOperationResult queryOperation(OmsOperationRequest request, OperationSource source, String uri,
+                                                      Function<String, ExternalObservation> decode) {
+        if (!request.query()) throw new IllegalArgumentException("Original-result query command required");
+        return executeOperation(request, source, () -> queryObservation(request, uri, decode));
+    }
+
+    /** Single transport attempts for providers registered with the runtime executor. */
+    protected ExternalObservation postObservation(OmsOperationRequest request, String uri, Object body,
+            Function<String, ExternalObservation> decode) {
+        if (request.query()) throw new IllegalArgumentException("A query cannot use mutation transport");
+        return typedResponse(webClient.post().uri(uri)
+                .headers(headers -> operationHeaders(headers, request)).bodyValue(body)
+                .exchangeToMono(response -> decodeResponse(response, decode)), false);
+    }
+
+    protected ExternalObservation queryObservation(OmsOperationRequest request, String uri,
+            Function<String, ExternalObservation> decode) {
+        if (!request.query()) throw new IllegalArgumentException("Original-result query command required");
+        return typedResponse(webClient.get().uri(uri)
+                .headers(headers -> operationHeaders(headers, request))
+                .exchangeToMono(response -> decodeResponse(response, decode)), true);
+    }
+
+    private void operationHeaders(HttpHeaders headers, OmsOperationRequest request) {
+        headers.addAll(defaultHeaders());
+        headers.set("X-Tenant-Id", request.scope().tenantId());
+        headers.set("X-Request-Id", request.requestReference());
+    }
+
+    private ExternalObservation typedResponse(Mono<ExternalObservation> response, boolean query) {
+        try {
+            return response.switchIfEmpty(Mono.error(new ConnectorFault(ConnectorFault.Kind.UNCERTAIN))).block();
+        } catch (WebClientRequestException failure) {
+            throw new ConnectorFault(query ? ConnectorFault.Kind.UNAVAILABLE : ConnectorFault.Kind.UNCERTAIN);
+        }
+    }
+
+    private Mono<ExternalObservation> decodeResponse(ClientResponse response, Function<String, ExternalObservation> decode) {
+        int status = response.statusCode().value();
+        if (status >= 200 && status < 300) return response.bodyToMono(String.class).map(decode);
+        ConnectorFault.Kind kind;
+        if (status == 401 || status == 403) {
+            kind = ConnectorFault.Kind.MISCONFIGURED;
+        } else if (status >= 500 && status < 600) {
+            kind = ConnectorFault.Kind.UNAVAILABLE;
+        } else {
+            // A conflict, rate limit or other unmapped response cannot settle the original operation.
+            kind = ConnectorFault.Kind.UNCERTAIN;
+        }
+        return response.releaseBody().then(Mono.error(new ConnectorFault(kind)));
+    }
+
+    @PreDestroy
+    public void closeOperationExecutor() { operationExecutor.close(); }
 
     protected String traceparent() {
         String traceId = TraceContext.getOrCreate();
