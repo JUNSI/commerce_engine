@@ -1171,7 +1171,7 @@ class CommerceRuntimeStartupTest {
                         .doesNotStartWith("com.deepcommerce.adapterframework"));
         var jdbc = context.getBean(JdbcTemplate.class);
         assertThat(jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class)).isEqualTo("commerce");
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class)).isEqualTo(30);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class)).isEqualTo(31);
         assertThat(context.getBean(RabbitAdmin.class).getQueueInfo("dlx.commerce")).isNotNull();
         assertThat(context.containsBean("orderController")).isFalse();
         assertThat(context.containsBean("schedulerEngine")).isFalse();

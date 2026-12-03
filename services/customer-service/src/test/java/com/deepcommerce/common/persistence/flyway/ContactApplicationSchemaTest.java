@@ -47,7 +47,7 @@ class ContactApplicationSchemaTest {
             for (String table : List.of("customers", "customer_addresses", "customer_consents", "customer_pii_records", "social_bindings", "addresss", "deliverys")) {
                 assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class));
             }
-            assertEquals(30,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+            assertEquals(31,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
             assertEquals(7, jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()"
                     + " AND TABLE_NAME IN ('customers','customer_addresses','customer_consents','customer_pii_records','social_bindings','addresss','deliverys')"
                     + " AND COLUMN_NAME='version' AND IS_NULLABLE='NO' AND COLUMN_DEFAULT='0' AND DATA_TYPE='bigint'", Integer.class));

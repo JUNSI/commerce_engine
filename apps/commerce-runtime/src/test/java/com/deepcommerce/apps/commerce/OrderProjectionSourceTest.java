@@ -45,16 +45,24 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.containers.RabbitMQContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.math.BigDecimal;
+import java.nio.file.Path;
+import java.nio.file.Files;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.*;
 import java.util.function.BooleanSupplier;
 import static org.assertj.core.api.Assertions.*;
@@ -69,9 +77,12 @@ class OrderProjectionSourceTest {
     private static final TenantId OTHER_TENANT = new TenantId("other-tenant");
     private static final String ISSUER = "https://projection-identity.example.invalid";
     private static final String RELEASE = "explicit-authorized-fixture-release";
+    private static final String RECEIPT_KEY = "01890abc-1234-7000-8000-000000000017";
+    private static final int POST_COMMIT_EXIT = 73;
     private static RSAKey signingKey;
     final AtomicReference<String> factMode = new AtomicReference<>("valid");
     final AtomicInteger factCalls = new AtomicInteger();
+    final AtomicReference<Set<TransactionScope>> assignments = new AtomicReference<>(Set.of(SCOPE));
     JdbcTemplate jdbc;
 
     @BeforeAll
@@ -83,6 +94,7 @@ class OrderProjectionSourceTest {
         jdbc = new JdbcTemplate(new DriverManagerDataSource(mysql.getJdbcUrl(), mysql.getUsername(), mysql.getPassword()));
         var tables = jdbc.queryForList("SHOW TABLES", String.class);
         if (tables.contains("orders")) {
+            jdbc.update("DELETE FROM scoped_command_receipt");
             jdbc.update("DELETE FROM outbox_events");
             jdbc.update("DELETE FROM order_ownership");
             jdbc.update("DELETE FROM orders");
@@ -194,6 +206,151 @@ class OrderProjectionSourceTest {
         }
     }
 
+    @Test void concurrentOrderCommandsReplayTheOriginalCompleteReceipt() throws Exception {
+        try (var api = start("commerce-api", 1)) {
+            var caller = serviceCaller(api);
+            var command = api.getBean(OrderAcceptanceCommand.class);
+            var ready = new CountDownLatch(100);
+            var release = new CountDownLatch(1);
+            var workers = Executors.newFixedThreadPool(100);
+            var requests = new ArrayList<Future<OrderAcceptanceCommand.AcceptedOrder>>();
+            OrderAcceptanceCommand.AcceptedOrder original;
+            try {
+                for (int i = 0; i < 100; i++) {
+                    requests.add(workers.submit(() -> {
+                        ready.countDown();
+                        if (!release.await(15, TimeUnit.SECONDS)) throw new IllegalStateException("Requests not released");
+                        return command.acceptOrderIdempotently(caller, SCOPE, RECEIPT_KEY, fixtureDigest(), OrderProjectionSourceTest::draft);
+                    }));
+                }
+                assertThat(ready.await(15, TimeUnit.SECONDS)).isTrue();
+                release.countDown();
+                original = requests.get(0).get(25, TimeUnit.SECONDS);
+                for (var request : requests) assertThat(request.get(25, TimeUnit.SECONDS)).isEqualTo(original);
+            } finally {
+                release.countDown();
+                workers.shutdownNow();
+                assertThat(workers.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
+            }
+            assertOnlyOneAcceptedOrder(original);
+            assertThat(factCalls.get()).isEqualTo(1);
+            byte[] changed = fixtureDigest();
+            changed[0]++;
+            assertThatThrownBy(() -> command.acceptOrderIdempotently(caller, SCOPE, RECEIPT_KEY, changed,
+                    () -> { throw new AssertionError("A conflict cannot obtain a draft"); }))
+                    .isInstanceOfSatisfying(DcException.class, error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.CONFLICT));
+            var otherMaison = new TransactionScope(SCOPE.tenantId(), new MaisonId("other-maison"), SCOPE.marketId(), SCOPE.sellingLegalEntityId());
+            assignments.set(Set.of(SCOPE, otherMaison));
+            assertThatThrownBy(() -> command.acceptOrderIdempotently(caller, otherMaison, RECEIPT_KEY, fixtureDigest(),
+                    () -> { throw new AssertionError("Another scope cannot obtain a draft or replay this receipt"); }))
+                    .isInstanceOfSatisfying(DcException.class, error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.CONFLICT));
+            assignments.set(Set.of());
+            assertThatThrownBy(() -> command.acceptOrderIdempotently(caller, SCOPE, RECEIPT_KEY, fixtureDigest(),
+                    () -> { throw new AssertionError("Revoked access cannot replay the receipt"); }))
+                    .isInstanceOfSatisfying(DcException.class, error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.FORBIDDEN));
+            assertOnlyOneAcceptedOrder(original);
+            var otherTenantScope = new TransactionScope(OTHER_TENANT, SCOPE.maisonId(), SCOPE.marketId(), SCOPE.sellingLegalEntityId());
+            assignments.set(Set.of(SCOPE, otherTenantScope));
+            var otherCaller = authenticate(api, OTHER_TENANT, Kind.SERVICE);
+            var otherOrder = command.acceptOrderIdempotently(otherCaller, otherTenantScope, RECEIPT_KEY, fixtureDigest(),
+                    OrderProjectionSourceTest::draft);
+            assertThat(otherOrder.orderId()).isNotEqualTo(original.orderId());
+            assertThat(otherOrder.projectionEventId()).isNotEqualTo(original.projectionEventId());
+            assertThat(tableCount("orders")).isEqualTo(2);
+            assertThat(tableCount("scoped_command_receipt")).isEqualTo(2);
+            assertThat(tableCount("outbox_events")).isEqualTo(2);
+        }
+    }
+
+    @Test void receiptWriteFailureRollsBackOrderOwnershipAndOutbox() {
+        try (var api = start("commerce-api", 1)) {
+            var caller = serviceCaller(api);
+            var command = api.getBean(OrderAcceptanceCommand.class);
+            jdbc.execute("ALTER TABLE scoped_command_receipt ADD CONSTRAINT reject_receipt_fixture CHECK(result_id IS NULL)");
+            try {
+                assertThatThrownBy(() -> command.acceptOrderIdempotently(caller, SCOPE, RECEIPT_KEY, fixtureDigest(),
+                        OrderProjectionSourceTest::draft))
+                        .isInstanceOf(DataAccessException.class).hasStackTraceContaining("reject_receipt_fixture");
+                assertThat(factCalls.get()).isEqualTo(1);
+                assertEmpty();
+                assertThat(tableCount("scoped_command_receipt")).isZero();
+            } finally {
+                jdbc.execute("ALTER TABLE scoped_command_receipt DROP CHECK reject_receipt_fixture");
+            }
+            var original = command.acceptOrderIdempotently(caller, SCOPE, RECEIPT_KEY, fixtureDigest(), OrderProjectionSourceTest::draft);
+            assertOnlyOneAcceptedOrder(original);
+        }
+    }
+
+    @Test void orderReceiptSurvivesProcessExitAfterCommitBeforeReturn(@org.junit.jupiter.api.io.TempDir Path tmp) throws Exception {
+        var capture = tmp.resolve("crash-fixture.log");
+        var commandLine = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-cp", System.getProperty("surefire.test.class.path", System.getProperty("java.class.path")),
+                CrashAfterCommitFixture.class.getName()));
+        commandLine.addAll(List.of(runtimeArguments("commerce-api")));
+        var process = new ProcessBuilder(commandLine).redirectErrorStream(true).redirectOutput(capture.toFile()).start();
+        try {
+            assertThat(process.waitFor(55, TimeUnit.SECONDS)).as("test Commerce process exited").isTrue();
+            assertThat(process.exitValue()).as("last fixture lines: %s", lastFixtureLines(capture)).isEqualTo(POST_COMMIT_EXIT);
+        } finally {
+            if (process.isAlive()) {
+                process.destroyForcibly();
+                process.waitFor(10, TimeUnit.SECONDS);
+            }
+        }
+        var original = jdbc.queryForObject("SELECT result_id, order_version, projection_event_id FROM scoped_command_receipt",
+                (row, n) -> new OrderAcceptanceCommand.AcceptedOrder(row.getLong(1), row.getLong(2), row.getString(3)));
+        assertThat(original).isNotNull();
+        assertOnlyOneAcceptedOrder(original);
+        jdbc.update("UPDATE orders SET version=version+1 WHERE id=?", original.orderId());
+        try (var api = start("commerce-api", 0)) {
+            var replay = api.getBean(OrderAcceptanceCommand.class).acceptOrderIdempotently(serviceCaller(api), SCOPE, RECEIPT_KEY,
+                    fixtureDigest(), () -> { throw new AssertionError("Replay must not obtain a draft"); });
+            assertThat(replay).isEqualTo(original);
+            assertOnlyOneAcceptedOrder(original);
+            assertThat(factCalls.get()).isZero();
+        }
+    }
+
+    public static class CrashAfterCommitFixture {
+        public static void main(String[] arguments) throws Exception {
+            generateFixtureKey();
+            var fixture = new OrderProjectionSourceTest();
+            try (var api = fixture.start("commerce-api", 1, arguments)) {
+                api.getBean(OrderAcceptanceCommand.class).acceptOrderIdempotently(serviceCaller(api), SCOPE, RECEIPT_KEY,
+                        fixtureDigest(), () -> {
+                            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                                @Override public void afterCommit() { Runtime.getRuntime().halt(POST_COMMIT_EXIT); }
+                            });
+                            return draft();
+                        });
+                throw new IllegalStateException("Receipt call returned before the expected process exit");
+            }
+        }
+    }
+
+    private static String lastFixtureLines(Path file) throws Exception {
+        var lines = Files.readAllLines(file);
+        return String.join("\n", lines.subList(Math.max(0, lines.size() - 18), lines.size()));
+    }
+
+    private static byte[] fixtureDigest() {
+        return java.util.HexFormat.of().parseHex("a4".repeat(32));
+    }
+
+    private int tableCount(String table) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class);
+    }
+
+    private void assertOnlyOneAcceptedOrder(OrderAcceptanceCommand.AcceptedOrder original) {
+        assertThat(tableCount("orders")).isEqualTo(1);
+        assertThat(tableCount("order_ownership")).isEqualTo(1);
+        assertThat(tableCount("outbox_events")).isEqualTo(1);
+        assertThat(tableCount("scoped_command_receipt")).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT event_id FROM outbox_events", String.class)).isEqualTo(original.projectionEventId());
+        assertThat(jdbc.queryForObject("SELECT result_id FROM scoped_command_receipt", Long.class)).isEqualTo(original.orderId());
+    }
+
     @Test void unassignedScopeAndUnverifiedGuestOrPaidInputAreRefused() {
         try (var api = start("commerce-api", 1)) {
             var command = api.getBean(OrderAcceptanceCommand.class);
@@ -233,6 +390,10 @@ class OrderProjectionSourceTest {
     }
 
     private ConfigurableApplicationContext start(String role, int providers) {
+        return start(role, providers, runtimeArguments(role));
+    }
+
+    private ConfigurableApplicationContext start(String role, int providers, String[] arguments) {
         var application = CommerceRuntimeApplication.application();
         if (role.equals("commerce-api")) application.addInitializers(context -> {
             var keys = new JWKSet(signingKey.toPublicJWK());
@@ -247,7 +408,7 @@ class OrderProjectionSourceTest {
                 }
             });
             context.getBeanFactory().registerSingleton("authorizedFixtureAssignments", (SellingScopeAssignments)
-                    () -> Optional.of(new SellingScopeAssignments.Snapshot(Set.of(SCOPE))));
+                    () -> Optional.of(new SellingScopeAssignments.Snapshot(assignments.get())));
             for (int index=0;index<providers;index++) {
                 context.getBeanFactory().registerSingleton("authorizedFixtureFacts"+index, (OutboxCreationFactsProvider) (aggregate, id) -> {
                     factCalls.incrementAndGet();
@@ -260,18 +421,24 @@ class OrderProjectionSourceTest {
                         case "missing-channel" -> null;
                         default -> saved.getChannel();
                     };
-                    return new OutboxCreationFacts(factMode.get().equals("tenant") ? OTHER_TENANT.value() : SCOPE.tenantId().value(),
+                    String pinnedTenant = context.getBeanFactory().getBean(JdbcTemplate.class).queryForObject(
+                            "SELECT tenant_id FROM order_ownership WHERE order_id=?", String.class, saved.getId());
+                    return new OutboxCreationFacts(factMode.get().equals("tenant") ? OTHER_TENANT.value() : pinnedTenant,
                             "commerce", saved.getVersion() + (factMode.get().equals("version") ? 1 : 0),
                             "explicit-fixture-origin-trace", RELEASE, null,
                             channel, null, saved.getOrderNo());
                 });
             }
         });
-        return application.run("--CE_COMMERCE_ROLE="+role, "--server.port=0", "--server.address=127.0.0.1",
+        return application.run(arguments);
+    }
+
+    private static String[] runtimeArguments(String role) {
+        return new String[]{"--CE_COMMERCE_ROLE="+role, "--server.port=0", "--server.address=127.0.0.1",
                 "--spring.datasource.url="+mysql.getJdbcUrl(), "--spring.datasource.username="+mysql.getUsername(),
                 "--spring.datasource.password="+mysql.getPassword(), "--spring.rabbitmq.host="+rabbit.getHost(),
                 "--spring.rabbitmq.port="+rabbit.getAmqpPort(), "--spring.rabbitmq.username="+rabbit.getAdminUsername(),
-                "--spring.rabbitmq.password="+rabbit.getAdminPassword(), "--spring.elasticsearch.uris=http://127.0.0.1:1");
+                "--spring.rabbitmq.password="+rabbit.getAdminPassword(), "--spring.elasticsearch.uris=http://127.0.0.1:1"};
     }
     private static Caller serviceCaller(ConfigurableApplicationContext context) {
         return authenticate(context, SCOPE.tenantId(), Kind.SERVICE);

@@ -3,6 +3,7 @@ package com.deepcommerce.apps.commerce.acceptance;
 import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier.Caller;
 import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier.Kind;
 import com.deepcommerce.apps.commerce.ownership.CommerceOwnershipOperations;
+import com.deepcommerce.apps.commerce.ownership.ScopedCommandReceipts;
 import com.deepcommerce.apps.commerce.projection.OrderSearchProjection;
 import com.deepcommerce.order.domain.entity.Order;
 import com.deepcommerce.order.domain.ownership.OrderOwnershipRepository;
@@ -20,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Objects;
+import java.util.function.Supplier;
 
 /** Focused CE acceptance port. Legacy HTTP/persistence paths retain their existing behavior.
  * This boundary accepts a draft plus a durable projection source, never a successful search operation. */
@@ -33,20 +35,36 @@ public class OrderAcceptanceCommand {
     private final ObjectProvider<OutboxCreationFactsProvider> factProviders;
     private final OutboxWriter outbox;
     private final ObjectMapper mapper;
+    private final ScopedCommandReceipts receipts;
 
     public OrderAcceptanceCommand(CommerceOwnershipOperations ownership, OrderRepository orders,
             OrderOwnershipRepository snapshots, ObjectProvider<OutboxCreationFactsProvider> factProviders,
-            OutboxWriter outbox, ObjectMapper mapper) {
+            OutboxWriter outbox, ObjectMapper mapper, ScopedCommandReceipts receipts) {
         this.ownership = ownership;
         this.orders = orders;
         this.snapshots = snapshots;
         this.factProviders = factProviders;
         this.outbox = outbox;
         this.mapper = mapper;
+        this.receipts = receipts;
     }
 
     @Transactional
     public AcceptedOrder acceptOrder(Caller caller, TransactionScope scope, Order submitted) {
+        return persist(caller, scope, submitted);
+    }
+
+    /** Replays the receipt before obtaining a draft or consulting mutable order or publication state. */
+    public AcceptedOrder acceptOrderIdempotently(Caller caller, TransactionScope scope, String key,
+            byte[] canonicalRequestDigest, Supplier<Order> authorizedDraft) {
+        var result = receipts.executeOrderAcceptance(caller, scope, key, canonicalRequestDigest, () -> {
+            var order = persist(caller, scope, authorizedDraft.get());
+            return new ScopedCommandReceipts.OrderResult(order.orderId(), order.version(), order.projectionEventId());
+        });
+        return new AcceptedOrder(result.orderId(), result.version(), result.projectionEventId());
+    }
+
+    private AcceptedOrder persist(Caller caller, TransactionScope scope, Order submitted) {
         if (caller == null || caller.kind() != Kind.SERVICE || scope == null
                 || !scope.tenantId().equals(caller.tenant())) {
             throw new DcException(DcErrorCode.FORBIDDEN);
