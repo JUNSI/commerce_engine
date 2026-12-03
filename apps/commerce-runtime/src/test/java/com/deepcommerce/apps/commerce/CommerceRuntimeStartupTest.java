@@ -106,6 +106,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -474,6 +475,8 @@ class CommerceRuntimeStartupTest {
                 new CommerceIdentitySource.Binding(first.tenantId(), Kind.SERVICE, GUEST_ISSUER, "export-a", keys),
                 new CommerceIdentitySource.Binding(second.tenantId(), Kind.SERVICE, GUEST_ISSUER, "export-b", keys),
                 new CommerceIdentitySource.Binding(first.tenantId(), Kind.SERVICE, GUEST_ISSUER, "export-alt", keys),
+                new CommerceIdentitySource.Binding(first.tenantId(), Kind.SERVICE, GUEST_ISSUER, "export-download-a", keys),
+                new CommerceIdentitySource.Binding(second.tenantId(), Kind.SERVICE, GUEST_ISSUER, "export-download-b", keys),
                 new CommerceIdentitySource.Binding(first.tenantId(), Kind.CUSTOMER, GUEST_ISSUER, "export-customer", keys)));
         var revoked = new AtomicBoolean(false);
         var identity = new CommerceIdentitySource() {
@@ -483,6 +486,9 @@ class CommerceRuntimeStartupTest {
             }
         };
         var failClose = new AtomicBoolean(true);
+        var failedDownload = new AtomicReference<String>();
+        var readCalls = new AtomicInteger();
+        var closedReads = new AtomicInteger();
         var afterSeal = new AtomicReference<Runnable>();
         var loseCommitAcknowledgement = new ThreadLocal<Boolean>();
         var artifacts = new OrderExportArtifacts() {
@@ -504,8 +510,27 @@ class CommerceRuntimeStartupTest {
                 };
             }
 
-            @Override public InputStream open(UUID attempt) throws IOException {
-                return Files.newInputStream(spool.resolve(attempt.toString()));
+            @Override public Download open(UUID attempt) throws IOException {
+                readCalls.incrementAndGet();
+                var file = spool.resolve(attempt.toString());
+                String failure = failedDownload.get();
+                if ("missing".equals(failure)) {
+                    throw new IOException("Fixture object unavailable");
+                }
+                long size = "midstream".equals(failure) ? 65536 : Files.size(file);
+                if ("short".equals(failure)) {
+                    size += 5;
+                } else if ("long".equals(failure)) {
+                    size -= 5;
+                }
+                InputStream contents = "midstream".equals(failure) ? new java.io.ByteArrayInputStream(new byte[32768])
+                        : Files.newInputStream(file);
+                return new Download(size, new java.io.FilterInputStream(contents) {
+                    @Override public void close() throws IOException {
+                        super.close();
+                        closedReads.incrementAndGet();
+                    }
+                });
             }
             @Override public void discard(UUID attempt) throws IOException {
                 Files.deleteIfExists(spool.resolve(attempt.toString()));
@@ -513,11 +538,15 @@ class CommerceRuntimeStartupTest {
         };
         String sharedNumber = "DURABLE-EXPORT-SHARED";
         var filter = new OrderReportFilter(sharedNumber, "DRAFT", null, null, null);
-        var metadataSettings = new ArrayList<>(List.of("--ce.order-export.metadata.enabled=true"));
-        metadataSettings.addAll(exportMetadataGrant(0, first, "export-a", "service-a"));
-        metadataSettings.addAll(exportMetadataGrant(1, second, "export-b", "service-b"));
+        var metadataSettings = new ArrayList<>(List.of("--ce.order-export.metadata.enabled=true", "--ce.order-export.download.enabled=true"));
+        metadataSettings.addAll(exportGrant("metadata", 0, first, "export-a", "service-a"));
+        metadataSettings.addAll(exportGrant("metadata", 1, second, "export-b", "service-b"));
+        metadataSettings.addAll(exportGrant("download", 0, first, "export-download-a", "download-a"));
+        metadataSettings.addAll(exportGrant("download", 1, second, "export-download-b", "download-b"));
         String firstBearer = signedIdentity(signingKey, "export-a", "service-a");
         String secondBearer = signedIdentity(signingKey, "export-b", "service-b");
+        String downloadBearerA = signedIdentity(signingKey, "export-download-a", "download-a");
+        String downloadBearerB = signedIdentity(signingKey, "export-download-b", "download-b");
         try (var api = start("commerce-api", () -> Optional.of(new SellingScopeAssignments.Snapshot(Set.of(first, second, otherMaison))),
                 identity, artifacts, null, metadataSettings.toArray(String[]::new))) {
             var verifier = api.getBean(CommerceIdentityVerifier.class);
@@ -549,6 +578,10 @@ class CommerceRuntimeStartupTest {
                 assertThat(jobs.status(serviceA, first, jobA).state()).isEqualTo("PENDING");
                 assertThatThrownBy(() -> jobs.download(serviceA, first, jobA, new ByteArrayOutputStream()))
                         .isInstanceOfSatisfying(DcException.class, error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.CONFLICT));
+                int port = ((ServletWebServerApplicationContext) api).getWebServer().getPort();
+                String downloadA = exportMetadataPath("/" + jobA + "/download", first);
+                assertThat(get(port, downloadA, downloadBearerA).statusCode()).isEqualTo(409);
+                assertThat(readCalls.get()).isZero();
 
                 try (var worker = start("commerce-worker", null, null, artifacts)) {
                     assertThat(worker.getBeansOfType(CommerceOrderExportJobs.class)).isEmpty();
@@ -605,7 +638,6 @@ class CommerceRuntimeStartupTest {
                         .isInstanceOfSatisfying(DcException.class, error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.FORBIDDEN));
                 assertThatThrownBy(() -> jobs.list(serviceA, first, 0, 201))
                         .isInstanceOfSatisfying(DcException.class, error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.INVALID_REQUEST));
-                int port = ((ServletWebServerApplicationContext) api).getWebServer().getPort();
                 String firstList = exportMetadataPath("", first);
                 var http = get(port, firstList + "&page=1&size=2", firstBearer);
                 var mapper = api.getBean(com.fasterxml.jackson.databind.ObjectMapper.class);
@@ -640,6 +672,33 @@ class CommerceRuntimeStartupTest {
                 assertThatThrownBy(() -> jobs.download(serviceB, second, jobA, unauthorized))
                         .isInstanceOfSatisfying(DcException.class, error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.NOT_FOUND));
                 assertThat(unauthorized.size()).isZero();
+                int beforeHttp = readCalls.get();
+                assertThat(get(port, downloadA, firstBearer).statusCode()).isEqualTo(403);
+                assertThat(get(port, exportMetadataPath("/" + jobA + "/download", second), downloadBearerB).statusCode()).isEqualTo(404);
+                assertThat(get(port, exportMetadataPath("/" + jobA + "/download", otherMaison), downloadBearerA).statusCode()).isEqualTo(403);
+                assertThat(readCalls.get()).isEqualTo(beforeHttp);
+                var download = get(port, downloadA, downloadBearerA);
+                assertThat(download.statusCode()).isEqualTo(200);
+                assertThat(download.body()).isEqualTo(csvA.toString(StandardCharsets.UTF_8));
+                assertThat(download.headers().firstValueAsLong("Content-Length")).hasValue(csvA.size());
+                assertThat(download.headers().firstValue("Cache-Control")).contains("no-store");
+                assertThat(download.headers().firstValue("X-CE-Order-Export-Download")).contains("v1");
+                var head = request(port, downloadA, downloadBearerA, "HEAD");
+                assertThat(head.statusCode()).isEqualTo(200);
+                assertThat(head.body()).isEmpty();
+                assertThat(head.headers().firstValueAsLong("Content-Length")).hasValue(csvA.size());
+                for (String fault : List.of("missing", "short", "long")) {
+                    failedDownload.set(fault);
+                    var response = get(port, downloadA, downloadBearerA);
+                    assertThat(response.statusCode()).as(fault).isEqualTo(503);
+                    assertThat(response.body()).isEmpty();
+                    assertThat(response.headers().firstValue("Content-Disposition")).isEmpty();
+                }
+                failedDownload.set("midstream");
+                assertThatThrownBy(() -> get(port, downloadA, downloadBearerA)).isInstanceOf(IOException.class);
+                assertThat(closedReads.get()).isEqualTo(readCalls.get() - 1);
+                failedDownload.set(null);
+                assertThat(get(port, downloadA, downloadBearerA).body()).isEqualTo(csvA.toString(StandardCharsets.UTF_8));
             } finally {
                 for (long id : submitted) {
                     jdbc.update("DELETE FROM order_csv_export_scope WHERE job_id=?", id);
@@ -652,6 +711,7 @@ class CommerceRuntimeStartupTest {
         try (var api = start("commerce-api", null, identity, null, null, "--ce.order-export.metadata.enabled=true")) {
             int port = ((ServletWebServerApplicationContext) api).getWebServer().getPort();
             assertThat(get(port, exportMetadataPath("", first), firstBearer).statusCode()).isEqualTo(503);
+            assertThat(get(port, exportMetadataPath("/1/download", first), downloadBearerA).statusCode()).isEqualTo(404);
             assertThat(get(port, "/actuator/health").statusCode()).isEqualTo(200);
         }
     }
@@ -1162,8 +1222,12 @@ class CommerceRuntimeStartupTest {
     }
 
     private HttpResponse<String> get(int port, String path, String authorization) throws Exception {
+        return request(port, path, authorization, "GET");
+    }
+
+    private HttpResponse<String> request(int port, String path, String authorization, String method) throws Exception {
         var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
-                .timeout(Duration.ofSeconds(5)).GET();
+                .timeout(Duration.ofSeconds(5)).method(method, HttpRequest.BodyPublishers.noBody());
         if (authorization != null) {
             request.header("Authorization", authorization);
         }
@@ -1176,8 +1240,8 @@ class CommerceRuntimeStartupTest {
                 + "&seller=" + scope.sellingLegalEntityId().value();
     }
 
-    private static List<String> exportMetadataGrant(int index, TransactionScope scope, String audience, String subject) {
-        String prefix = "--ce.order-export.metadata.grants[" + index + "].";
+    private static List<String> exportGrant(String capability, int index, TransactionScope scope, String audience, String subject) {
+        String prefix = "--ce.order-export." + capability + ".grants[" + index + "].";
         return List.of(prefix + "issuer=" + GUEST_ISSUER, prefix + "audience=" + audience, prefix + "subject=" + subject,
                 prefix + "tenant=" + scope.tenantId().value(), prefix + "maison=" + scope.maisonId().value(),
                 prefix + "market=" + scope.marketId().value(), prefix + "seller=" + scope.sellingLegalEntityId().value());
