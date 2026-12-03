@@ -418,6 +418,35 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   (ID, version, projection event ID) inside the same transaction as its
   order write and Outbox row. Keep public checkout and W1 duplicate-order
   acceptance open until the actual authorized request path is exercised.
+  Follow-up on ce-order-command-composition connects the order acceptance
+  command to the same receipt lock and persists its original ID, version
+  and projection event ID with the order, ownership and Outbox write.
+  Order replays still require the exact verified actor and an active
+  selling-scope assignment. The trusted caller supplies a canonical
+  digest and a lazy draft source. The key is checked before accessing that
+  source and the stored result does not use current order or Outbox state.
+  Additive Commerce V31 keeps V1–V30 SQL byte-identical and preserves V30
+  completed export receipts. The initial physical test proved MySQL rejected
+  an incomplete order result but expected a different Spring exception class.
+  Correction checks the actual MySQL error code and constraint name.
+  Preserve the initial failure log .cache/order-acceptance-receipt-first.log.
+  Exact candidate 5e5601f passed 72 selected tests with zero failures,
+  errors or skips: 27 migration, 18 owner schema and 27 Commerce
+  runtime/acceptance/architecture. Log .cache/order-acceptance-receipt-final.log.
+  100 concurrent same-key order requests return one receipt from one order,
+  ownership row and projection event. Changed content or a distinct assigned
+  Maison conflicts; a revoked assignment is refused and a separately
+  verified tenant can use the same key independently. A real constraint
+  failure during receipt completion rolls back the order, ownership and
+  Outbox row. A separate Commerce JVM exits in the transaction afterCommit
+  hook before its command returns. The restarted Commerce API returns the
+  original ID/version/event ID even after the durable order version moves
+  forward, without obtaining a new draft or querying Outbox creation facts.
+  Independent review approved exact 5e5601f for the scoped application
+  command, durability controls and additive V31.
+  This tests an actual Commerce command process exit, not the frozen HTTP
+  checkout route. Scope selection, trusted checkout draft/quote and HTTP
+  response wiring, UNKNOWN handling and the P0-06 prerequisite stay open.
 - P0-10 candidate 06fbff9 in ce-p0-10 adds transactional dedupe by tenant,
   consumer and event; business state, monotonic aggregate cursor and consumed
   record commit or roll back together. Legacy tenant-null collisions for the
