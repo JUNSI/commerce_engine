@@ -1,5 +1,8 @@
 package com.deepcommerce.platform.jwt;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -27,6 +30,34 @@ public final class IdentityVerificationHttpClient {
             .followRedirects(HttpClient.Redirect.NEVER).build();
 
     public record Response(int status, byte[] body) {
+    }
+
+    public enum TokenStatus { ACTIVE, REVOKED, UNAVAILABLE }
+
+    /** An online verifier confirms, but cannot replace, an already verified signed subject. */
+    public TokenStatus status(URI endpoint, String authorization, String verifiedSubject, ObjectMapper mapper) {
+        var response = verify(endpoint, authorization).orElse(null);
+        if (response == null || (response.status() != 200 && response.status() != 401)) {
+            return TokenStatus.UNAVAILABLE;
+        }
+        try {
+            var identity = mapper.reader().with(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY).readTree(response.body());
+            if (identity == null || !identity.isObject() || !identity.path("active").isBoolean()) {
+                return TokenStatus.UNAVAILABLE;
+            }
+            boolean active = identity.path("active").booleanValue();
+            if (response.status() == 200 && active && verifiedSubject.equals(identity.path("sub").textValue())) {
+                return TokenStatus.ACTIVE;
+            }
+            String reason = identity.path("error").textValue();
+            if (response.status() == 401 && !active && reason != null && !reason.isBlank()
+                    && !"IDENTITY_UNAVAILABLE".equals(reason) && !"IDENTITY_MISCONFIGURED".equals(reason)) {
+                return TokenStatus.REVOKED;
+            }
+        } catch (IOException failure) {
+            return TokenStatus.UNAVAILABLE;
+        }
+        return TokenStatus.UNAVAILABLE;
     }
 
     public Optional<Response> verify(URI endpoint, String authorization) {

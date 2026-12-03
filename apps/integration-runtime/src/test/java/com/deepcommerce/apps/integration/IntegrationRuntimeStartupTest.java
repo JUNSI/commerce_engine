@@ -20,6 +20,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.util.ClassUtils;
 
+import java.util.Map;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 @org.springframework.test.annotation.DirtiesContext(classMode = org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_CLASS)
@@ -47,6 +49,8 @@ class IntegrationRuntimeStartupTest extends AbstractIntegrationTest {
         var health = http.getForEntity("/actuator/health", String.class);
         assertThat(health.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(health.getBody()).contains("\"status\":\"UP\"");
+        assertThat(http.postForEntity("/internal/integration/oms/fixture/handoffs", Map.of("requestReference", "ref"), String.class)
+                .getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     }
 
     @Test
