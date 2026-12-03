@@ -9,6 +9,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -19,7 +20,7 @@ import java.util.Objects;
 @Service
 @Profile("commerce-api")
 public class CommerceOrderExportJobs {
-    public record Status(long id, String state, Integer rowCount, String jobNumber) {}
+    public record Status(long id, String state, Integer rowCount, String jobNumber, boolean downloadable) {}
 
     private final OrderExportJobStore jobs;
     private final ObjectProvider<OrderExportArtifacts> artifacts;
@@ -56,13 +57,21 @@ public class CommerceOrderExportJobs {
         return status(authorizedJob(caller, scope, id));
     }
 
+    Status statusByNumber(Caller caller, TransactionScope scope, String jobNumber) {
+        return status(authorizedJobByNumber(caller, scope, jobNumber));
+    }
+
     /** Pages only the jobs in one trusted seller scope, in descending admission order. */
     public Page<Status> list(Caller caller, TransactionScope scope, int page, int size) {
+        return list(caller, scope, page, size, Sort.unsorted());
+    }
+
+    Page<Status> list(Caller caller, TransactionScope scope, int page, int size, Sort sort) {
         CommerceOwnershipOperations.requireTenant(CommerceOwnershipOperations.requireServiceTenant(caller), scope);
         if (page < 0 || size < 1 || size > 200) {
             throw new DcException(DcErrorCode.INVALID_REQUEST);
         }
-        return jobs.list(scope, PageRequest.of(page, size)).map(CommerceOrderExportJobs::status);
+        return jobs.list(scope, PageRequest.of(page, size, sort)).map(CommerceOrderExportJobs::status);
     }
 
     public void download(Caller caller, TransactionScope scope, long id, OutputStream target) throws IOException {
@@ -76,12 +85,11 @@ public class CommerceOrderExportJobs {
     }
 
     OrderExportArtifacts.Download openDownloadByNumber(Caller caller, TransactionScope scope, String jobNumber) throws IOException {
-        CommerceOwnershipOperations.requireTenant(CommerceOwnershipOperations.requireServiceTenant(caller), scope);
-        return openCompleted(jobs.findByNumber(scope, jobNumber).orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND)));
+        return openCompleted(authorizedJobByNumber(caller, scope, jobNumber));
     }
 
     private OrderExportArtifacts.Download openCompleted(OrderExportJobStore.Job job) throws IOException {
-        if (!"COMPLETED".equals(job.status()) || job.artifact() == null) {
+        if (!downloadable(job)) {
             throw new DcException(DcErrorCode.CONFLICT);
         }
         return requireStorage().open(job.artifact());
@@ -92,8 +100,17 @@ public class CommerceOrderExportJobs {
         return jobs.find(scope, id).orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND));
     }
 
+    private OrderExportJobStore.Job authorizedJobByNumber(Caller caller, TransactionScope scope, String jobNumber) {
+        CommerceOwnershipOperations.requireTenant(CommerceOwnershipOperations.requireServiceTenant(caller), scope);
+        return jobs.findByNumber(scope, jobNumber).orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND));
+    }
+
     private static Status status(OrderExportJobStore.Job job) {
-        return new Status(job.id(), job.status(), job.rowCount(), job.jobNumber());
+        return new Status(job.id(), job.status(), job.rowCount(), job.jobNumber(), downloadable(job));
+    }
+
+    private static boolean downloadable(OrderExportJobStore.Job job) {
+        return "COMPLETED".equals(job.status()) && job.artifact() != null;
     }
 
     private OrderExportArtifacts requireStorage() {

@@ -86,7 +86,11 @@ class OrderExportJobStore {
         String maison = scope.maisonId().value();
         String market = scope.marketId().value();
         String seller = scope.sellingLegalEntityId().value();
-        var rows = jdbc.query(JOB_COLUMNS + OWNED_JOBS + "ORDER BY ownership.job_id DESC LIMIT ? OFFSET ?", MAP_JOB,
+        var createdAt = page.getSort().getOrderFor("createdAt");
+        String orderBy = createdAt == null ? "ORDER BY ownership.job_id DESC" : createdAt.isAscending()
+                ? "ORDER BY job.created_at ASC, ownership.job_id ASC"
+                : "ORDER BY job.created_at DESC, ownership.job_id DESC";
+        var rows = jdbc.query(JOB_COLUMNS + OWNED_JOBS + orderBy + " LIMIT ? OFFSET ?", MAP_JOB,
                 tenant, maison, market, seller, page.getPageSize(), page.getOffset());
         long total = jdbc.queryForObject("SELECT COUNT(*) " + OWNED_JOBS, Long.class, tenant, maison, market, seller);
         return new PageImpl<>(rows, page, total);

@@ -28,7 +28,7 @@ class ManagementOrderExportDownloadEndpoint {
         this.downloads = downloads;
     }
 
-    @GetMapping("/api/v1/exports/order-csv-{jobNumber:[0-9a-f]{32}}/download")
+    @GetMapping("/api/v1/exports/" + OrderExportTaskReference.PATH + "/download")
     void download(@RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @PathVariable("jobNumber") String jobNumber, HttpServletRequest request, HttpServletResponse response) throws IOException {
         if ("HEAD".equals(request.getMethod())) {
