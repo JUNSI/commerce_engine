@@ -2,9 +2,12 @@ package com.deepcommerce.apps.commerce.identity;
 
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
+import com.deepcommerce.platform.jwt.AdminActiveScope;
 import com.deepcommerce.platform.jwt.IdentityEndpoint;
 import com.deepcommerce.platform.jwt.JwtUtils;
+import com.deepcommerce.platform.ownership.TransactionScope;
 import com.deepcommerce.platform.ownership.TransactionScope.TenantId;
+import com.nimbusds.jwt.JWTClaimsSet;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Environment;
@@ -26,13 +29,15 @@ public final class CommerceIdentityVerifier {
         private final String issuer;
         private final String audience;
         private final String subject;
+        private final String exportOperator;
 
-        private Caller(TenantId tenant, Kind kind, String issuer, String audience, String subject) {
+        private Caller(TenantId tenant, Kind kind, String issuer, String audience, String subject, String exportOperator) {
             this.tenant = tenant;
             this.kind = kind;
             this.issuer = issuer;
             this.audience = audience;
             this.subject = subject;
+            this.exportOperator = exportOperator;
         }
 
         public TenantId tenant() { return tenant; }
@@ -40,6 +45,7 @@ public final class CommerceIdentityVerifier {
         public String issuer() { return issuer; }
         public String audience() { return audience; }
         public String subject() { return subject; }
+        public String exportOperator() { return exportOperator; }
     }
 
     private final ObjectProvider<CommerceIdentitySource> source;
@@ -51,6 +57,17 @@ public final class CommerceIdentityVerifier {
     }
 
     public Caller authenticate(String authorization, TenantId tenant, Kind requiredKind) {
+        if (tenant == null) {
+            throw new DcException(DcErrorCode.UNAUTHORIZED);
+        }
+        return verify(authorization, tenant, requiredKind, null);
+    }
+
+    public Caller authenticateExportSubmit(String authorization, TransactionScope scope) {
+        return verify(authorization, scope.tenantId(), Kind.SERVICE, scope);
+    }
+
+    private Caller verify(String authorization, TenantId tenant, Kind requiredKind, TransactionScope exportScope) {
         if (authorization == null || authorization.length() > 16_384
                 || !authorization.regionMatches(true, 0, "Bearer ", 0, 7)
                 || authorization.substring(7).isBlank()) {
@@ -86,7 +103,8 @@ public final class CommerceIdentityVerifier {
                 }
                 var status = verifier.status(binding, authorization, claims.getSubject());
                 if (status == CommerceIdentitySource.TokenStatus.ACTIVE) {
-                    return new Caller(binding.tenant(), binding.kind(), binding.issuer(), binding.audience(), claims.getSubject());
+                    String operator = exportScope == null ? null : exportOperator(claims, exportScope);
+                    return new Caller(binding.tenant(), binding.kind(), binding.issuer(), binding.audience(), claims.getSubject(), operator);
                 }
                 if (status == CommerceIdentitySource.TokenStatus.REVOKED) {
                     throw new DcException(DcErrorCode.UNAUTHORIZED);
@@ -97,6 +115,16 @@ public final class CommerceIdentityVerifier {
             }
         }
         throw new DcException(DcErrorCode.UNAUTHORIZED);
+    }
+
+    private static String exportOperator(JWTClaimsSet claims, TransactionScope scope) {
+        if (!(claims.getClaim("export_operator") instanceof String operator) || operator.isBlank()
+                || !operator.equals(operator.strip()) || operator.length() > 256
+                || operator.codePoints().anyMatch(Character::isISOControl)
+                || AdminActiveScope.decode(claims.getClaim("export_scope")).filter(scope::equals).isEmpty()) {
+            throw new DcException(DcErrorCode.FORBIDDEN);
+        }
+        return operator;
     }
 
     private static DcException unavailable() {

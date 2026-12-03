@@ -10,6 +10,7 @@ import com.deepcommerce.platform.ownership.TransactionScope.MarketId;
 import com.deepcommerce.platform.ownership.TransactionScope.TenantId;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -34,7 +35,7 @@ class OrderExportJobStore {
             """;
     private static final RowMapper<Job> MAP_JOB = (row, index) -> {
         String token = row.getString("artifact_token");
-        return new Job(row.getLong("id"), row.getString("job_no"), row.getString("status"), row.getObject("total_records", Integer.class),
+        return new Job(row.getLong("id"), row.getString("job_no"), publicStatus(row.getString("status")), row.getObject("total_records", Integer.class),
                 token == null ? null : UUID.fromString(token));
     };
 
@@ -58,7 +59,8 @@ class OrderExportJobStore {
         job.setJobName("Order CSV export");
         job.setJobType("EXPORT");
         job.setEntityType("orders");
-        job.setStatus("PENDING");
+        // Pre-projection workers recognize only PENDING/RUNNING and must never render custom columns.
+        job.setStatus(OrderReportFilter.DEFAULT_COLUMNS.equals(filter.columns()) ? "PENDING" : "CSV_PENDING_V2");
         long id = jobs.saveAndFlush(job).getId();
         jdbc.update("""
                 INSERT INTO order_csv_export_scope(job_id,tenant_id,maison_id,market_id,selling_legal_entity_id,filters)
@@ -102,7 +104,7 @@ class OrderExportJobStore {
         var claim = jdbc.query("""
                 SELECT ownership.* FROM order_csv_export_scope ownership
                 JOIN `import-exports` job ON job.id=ownership.job_id
-                WHERE ownership.artifact_token IS NULL AND job.status IN ('PENDING','RUNNING')
+                WHERE ownership.artifact_token IS NULL AND job.status IN ('PENDING','RUNNING','CSV_PENDING_V2','CSV_RUNNING_V2')
                   AND (ownership.lease_until IS NULL OR ownership.lease_until <= UTC_TIMESTAMP(3))
                 ORDER BY ownership.job_id LIMIT 1 FOR UPDATE SKIP LOCKED
                 """, (row, index) -> new Claim(row.getLong("job_id"),
@@ -115,7 +117,8 @@ class OrderExportJobStore {
                     WHERE job_id=?
                     """, token.toString(), Math.multiplyExact(lease.toMillis(), 1000), next.id());
             jdbc.update("""
-                    UPDATE `import-exports` SET status='RUNNING',started_at=COALESCE(started_at,UTC_TIMESTAMP(6)),
+                    UPDATE `import-exports` SET status=CASE WHEN status IN ('CSV_PENDING_V2','CSV_RUNNING_V2')
+                        THEN 'CSV_RUNNING_V2' ELSE 'RUNNING' END, started_at=COALESCE(started_at,UTC_TIMESTAMP(6)),
                     updated_at=UTC_TIMESTAMP(6),version=version+1 WHERE id=?
                     """, next.id());
         });
@@ -133,7 +136,8 @@ class OrderExportJobStore {
         }
         if (jdbc.update("""
                 UPDATE `import-exports` SET status='COMPLETED',file_name='orders.csv',total_records=?,success_records=?,
-                completed_at=UTC_TIMESTAMP(6),updated_at=UTC_TIMESTAMP(6),version=version+1 WHERE id=? AND status='RUNNING'
+                completed_at=UTC_TIMESTAMP(6),updated_at=UTC_TIMESTAMP(6),version=version+1
+                WHERE id=? AND status IN ('RUNNING','CSV_RUNNING_V2')
                 """, count, count, claim.id()) != 1) {
             throw new IllegalStateException("Claimed export job is no longer running");
         }
@@ -142,10 +146,22 @@ class OrderExportJobStore {
 
     private String encode(OrderReportFilter filter) {
         try {
-            return json.writeValueAsString(filter);
+            ObjectNode stored = json.valueToTree(filter);
+            if (OrderReportFilter.DEFAULT_COLUMNS.equals(filter.columns())) {
+                stored.remove("columns");
+            }
+            return json.writeValueAsString(stored);
         } catch (JsonProcessingException failure) {
             throw new IllegalStateException("Could not store order export filters", failure);
         }
+    }
+
+    private static String publicStatus(String status) {
+        return switch (status) {
+            case "CSV_PENDING_V2" -> "PENDING";
+            case "CSV_RUNNING_V2" -> "RUNNING";
+            default -> status;
+        };
     }
 
     private OrderReportFilter decode(String filter) {

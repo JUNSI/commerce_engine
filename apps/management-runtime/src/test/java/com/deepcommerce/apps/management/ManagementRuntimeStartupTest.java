@@ -40,6 +40,7 @@ import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLIntegrityConstraintViolationException;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
@@ -141,6 +142,8 @@ class ManagementRuntimeStartupTest extends AbstractIntegrationTest {
         assertThat(http.getForEntity("/api/v1/exports/order-csv-000000000000000000000000000000ab/download", String.class).getStatusCode())
                 .isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(http.getForEntity("/admin/api/v1/imports/exports/tasks?type=EXPORT", String.class).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(http.postForEntity("/admin/api/v1/exports", Map.of("entityType", "orders"), String.class).getStatusCode())
                 .isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(context.getBeanNamesForType(org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor.class))
                 .hasSize(1);

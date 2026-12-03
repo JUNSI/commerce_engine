@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
 import java.io.Writer;
+import java.util.HashSet;
 
 /** Scoped operational reads over the Commerce order records. */
 @Service
@@ -48,6 +49,7 @@ public class CommerceOrderReporting {
     static void authorize(Caller caller, TransactionScope scope, OrderReportFilter filter) {
         CommerceOwnershipOperations.requireTenant(CommerceOwnershipOperations.requireServiceTenant(caller), scope);
         if (filter == null || blank(filter.orderNumber()) || blank(filter.status())
+                || filter.columns().isEmpty() || new HashSet<>(filter.columns()).size() != filter.columns().size()
                 || (filter.customerId() != null && filter.customerId() <= 0)
                 || (filter.createdFrom() != null && filter.createdBefore() != null
                         && !filter.createdFrom().isBefore(filter.createdBefore()))) {
