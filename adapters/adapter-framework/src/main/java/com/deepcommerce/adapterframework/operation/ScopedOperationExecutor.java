@@ -99,9 +99,8 @@ public final class ScopedOperationExecutor implements AutoCloseable {
         }
         try {
             ExternalObservation observation = Objects.requireNonNull(future.get(lane.policy.timeout().toMillis(), TimeUnit.MILLISECONDS));
-            if (request.command() instanceof OmsCommand.QueryOriginal query && query.externalOperationId() != null
-                    && observation.externalOperationId() != null
-                    && !query.externalOperationId().equals(observation.externalOperationId())) {
+            if (request.command() instanceof OmsCommand.QueryOriginal query
+                    && query.conflictsWithExternalOperationId(observation.externalOperationId())) {
                 return result(request, source, OperationStatus.UNKNOWN, null, "ORIGINAL_OPERATION_MISMATCH");
             }
             return result(request, source, observation.status(), observation.externalOperationId(), observation.reasonCode());

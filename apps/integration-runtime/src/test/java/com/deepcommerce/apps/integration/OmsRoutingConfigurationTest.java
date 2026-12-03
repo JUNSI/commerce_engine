@@ -1,5 +1,6 @@
 package com.deepcommerce.apps.integration;
 
+import com.deepcommerce.adapterframework.operation.ConnectorFault;
 import com.deepcommerce.adapterframework.operation.ExternalOperationResult;
 import com.deepcommerce.adapterframework.operation.OmsCommand;
 import com.deepcommerce.adapterframework.operation.OmsConnectorBinding;
@@ -56,6 +57,57 @@ class OmsRoutingConfigurationTest {
                     assertThat(started.getStartupFailure())
                             .hasRootCauseMessage("Nonproduction OMS connector refused by runtime registry");
                 });
+    }
+
+    @Test
+    void connectorFailureDistinguishesAnUnconfirmedMutationFromAnUnavailableQuery() {
+        var adapter = mock(OmsAdapter.class);
+        when(adapter.vendor()).thenReturn(scope.connectorId());
+        when(adapter.source()).thenReturn(OperationSource.REAL);
+        var query = new OmsOperationRequest(scope, "query-reference",
+                new OmsCommand.QueryOriginal(request.requestReference(), null));
+        var deniedQuery = new OmsOperationRequest(scope, "denied-query",
+                new OmsCommand.QueryOriginal(request.requestReference(), null));
+        when(adapter.operate(request)).thenThrow(new ConnectorFault(ConnectorFault.Kind.UNAVAILABLE));
+        when(adapter.operate(query)).thenThrow(new ConnectorFault(ConnectorFault.Kind.UNAVAILABLE));
+        when(adapter.operate(deniedQuery)).thenThrow(new ConnectorFault(ConnectorFault.Kind.MISCONFIGURED));
+
+        context(adapter).run(started -> {
+            assertThat(started).hasNotFailed();
+            var registry = started.getBean(AdapterRegistry.class);
+            assertThat(registry.operateOms(scope.connectorId(), request).status()).isEqualTo(OperationStatus.UNKNOWN);
+            assertThat(registry.operateOms(scope.connectorId(), query).status()).isEqualTo(OperationStatus.UNAVAILABLE);
+            assertThat(registry.operateOms(scope.connectorId(), deniedQuery).status()).isEqualTo(OperationStatus.MISCONFIGURED);
+            verify(adapter).operate(request);
+            verify(adapter).operate(query);
+            verify(adapter).operate(deniedQuery);
+        });
+    }
+
+    @Test
+    void originalResultMustMatchTheKnownExternalOperationId() {
+        var adapter = mock(OmsAdapter.class);
+        when(adapter.vendor()).thenReturn(scope.connectorId());
+        when(adapter.source()).thenReturn(OperationSource.REAL);
+        var query = new OmsOperationRequest(scope, "query-reference",
+                new OmsCommand.QueryOriginal(request.requestReference(), "expected-external-id"));
+        when(adapter.operate(query)).thenReturn(
+                new ExternalOperationResult(query, OperationStatus.SUCCEEDED,
+                        "unrelated-external-id", Instant.EPOCH, OperationSource.REAL, "PROVIDER_RESULT"),
+                new ExternalOperationResult(query, OperationStatus.SUCCEEDED,
+                        "expected-external-id", Instant.EPOCH, OperationSource.REAL, "PROVIDER_RESULT"));
+
+        context(adapter).run(started -> {
+            assertThat(started).hasNotFailed();
+            var registry = started.getBean(AdapterRegistry.class);
+            var result = registry.operateOms(scope.connectorId(), query);
+            assertThat(result.status()).isEqualTo(OperationStatus.UNKNOWN);
+            assertThat(result.externalOperationId()).isNull();
+            assertThat(result.reasonCode()).isEqualTo("ORIGINAL_OPERATION_MISMATCH");
+            var confirmed = registry.operateOms(scope.connectorId(), query);
+            assertThat(confirmed.status()).isEqualTo(OperationStatus.SUCCEEDED);
+            assertThat(confirmed.externalOperationId()).isEqualTo("expected-external-id");
+        });
     }
 
     private ApplicationContextRunner context(OmsAdapter adapter) {

@@ -113,13 +113,21 @@ public class AdapterRegistry {
         try {
             result = adapter.operate(request);
         } catch (RuntimeException failure) {
-            OperationStatus status = failure instanceof ConnectorFault fault && fault.kind() == ConnectorFault.Kind.MISCONFIGURED
-                    ? OperationStatus.MISCONFIGURED : OperationStatus.UNKNOWN;
+            if (failure instanceof ConnectorFault fault && fault.kind() == ConnectorFault.Kind.MISCONFIGURED) {
+                return new ExternalOperationResult(request, OperationStatus.MISCONFIGURED, null, Instant.now(),
+                        source, "OMS_CONNECTOR_AUTH_OR_CONFIGURATION");
+            }
+            OperationStatus status = request.query() ? OperationStatus.UNAVAILABLE : OperationStatus.UNKNOWN;
             return new ExternalOperationResult(request, status, null, Instant.now(), source, "OMS_RESPONSE_UNCONFIRMED");
         }
         if (result == null || !request.equals(result.request()) || source != result.source()) {
             return new ExternalOperationResult(request, OperationStatus.UNKNOWN, null, Instant.now(), source,
                     "OMS_RESPONSE_CORRELATION_OR_SOURCE_MISMATCH");
+        }
+        if (request.command() instanceof OmsCommand.QueryOriginal query
+                && query.conflictsWithExternalOperationId(result.externalOperationId())) {
+            return new ExternalOperationResult(request, OperationStatus.UNKNOWN, null, Instant.now(), source,
+                    "ORIGINAL_OPERATION_MISMATCH");
         }
         return result;
     }
