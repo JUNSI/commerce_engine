@@ -2,10 +2,8 @@ package com.deepcommerce.order;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.http.*;
-import org.springframework.test.context.ActiveProfiles;
 
 import java.util.List;
 import java.util.Map;
@@ -22,9 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  *   <li>HTTP 状态码语义正确</li>
  * </ul>
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@ActiveProfiles("test")
-class ContractValidationTest {
+class ContractValidationTest extends LegacyOrderRuntimeFixture {
 
     @Autowired
     private TestRestTemplate rest;
@@ -41,8 +37,9 @@ class ContractValidationTest {
 
         ResponseEntity<Map> response = rest.postForEntity("/api/v1/orders", entity, Map.class);
 
-        // 当前实现可能返回 400 或 500（取决于全局异常处理）；契约要求是 400
-        assertThat(response.getStatusCode().value()).isIn(400, 500);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().get("code")).isEqualTo("400");
     }
 
     @Test
