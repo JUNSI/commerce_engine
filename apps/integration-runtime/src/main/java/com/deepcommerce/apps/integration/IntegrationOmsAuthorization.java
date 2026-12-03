@@ -90,6 +90,9 @@ class IntegrationOmsAuthorization {
             }
             var bindings = new HashMap<IssuerAudience, Authority>();
             for (var value : settings.authorities()) {
+                if (value == null) {
+                    throw new IllegalArgumentException("OMS caller authorities must be complete");
+                }
                 URI issuer = IdentityEndpoint.requireTrustedUri(required(value.issuer()), environment);
                 URI verifier = IdentityEndpoint.requireTrustedUri(required(value.verifierUrl()), environment);
                 var key = new IssuerAudience(issuer.toString(), required(value.audience()));
@@ -111,6 +114,9 @@ class IntegrationOmsAuthorization {
         }
         var grants = new HashMap<Grant, GrantProperties>();
         for (var value : entries) {
+            if (value == null) {
+                throw new IllegalArgumentException("OMS caller grants must be complete");
+            }
             var scope = new OperationScope(required(value.tenant()), required(value.connector()));
             if ((!value.handoff() && !value.query()) || grants.putIfAbsent(new Grant(required(value.subject()), scope), value) != null) {
                 throw new IllegalArgumentException("OMS caller grants must be unique and grant an operation");

@@ -33,6 +33,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -53,6 +54,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(classes = IntegrationRuntimeApplication.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         useMainMethod = SpringBootTest.UseMainMethod.ALWAYS)
 @ActiveProfiles("test")
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @Import(IntegrationOmsEndpointTest.FixtureConfiguration.class)
 class IntegrationOmsEndpointTest extends AbstractIntegrationTest {
     private static final String ISSUER = "https://ce-identity.fixture.invalid";
@@ -152,6 +154,8 @@ class IntegrationOmsEndpointTest extends AbstractIntegrationTest {
         String wrongSubject = token("foreign-service", TENANT, List.of(AUDIENCE), active("foreign-service"));
         String duplicateStatus = token("commerce-worker", TENANT, List.of(AUDIENCE),
                 new OnlineResponse(200, "{\"active\":false,\"active\":true,\"sub\":\"commerce-worker\"}"));
+        String trailingStatus = token("commerce-worker", TENANT, List.of(AUDIENCE),
+                new OnlineResponse(200, active("commerce-worker").body() + "{}"));
         String revoked = token("commerce-worker", TENANT, List.of(AUDIENCE), null);
         String offline = token("commerce-worker", TENANT, List.of(AUDIENCE), new OnlineResponse(503, "{}"));
         assertThat(post("/handoffs", null, HANDOFF, String.class).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
@@ -161,6 +165,7 @@ class IntegrationOmsEndpointTest extends AbstractIntegrationTest {
         assertThat(post("/handoffs", readOnly, HANDOFF, String.class).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(post("/handoffs", wrongSubject, HANDOFF, String.class).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(post("/handoffs", duplicateStatus, HANDOFF, String.class).getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(post("/handoffs", trailingStatus, HANDOFF, String.class).getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
         assertThat(post("/handoffs", offline, HANDOFF, String.class).getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
         assertThat(post("/handoffs", allowed, HANDOFF.replace("\"orderReference\"", "\"tenantId\""), String.class)
                 .getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);

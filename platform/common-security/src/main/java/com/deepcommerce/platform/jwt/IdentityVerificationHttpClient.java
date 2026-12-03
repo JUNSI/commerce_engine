@@ -1,6 +1,7 @@
 package com.deepcommerce.platform.jwt;
 
 import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
@@ -41,7 +42,9 @@ public final class IdentityVerificationHttpClient {
             return TokenStatus.UNAVAILABLE;
         }
         try {
-            var identity = mapper.reader().with(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY).readTree(response.body());
+            JsonNode identity = mapper.readerFor(JsonNode.class)
+                    .with(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY, DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                    .readValue(response.body());
             if (identity == null || !identity.isObject() || !identity.path("active").isBoolean()) {
                 return TokenStatus.UNAVAILABLE;
             }
