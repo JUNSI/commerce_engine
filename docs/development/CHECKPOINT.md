@@ -226,6 +226,48 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   Independent review approved the exact 0fa8c98 follow-up and verified both
   parent findings were resolved. This remains local groundwork for the new
   CE caller.
+  Local composition candidate f61eaa1 adds the Commerce OMS gateway. Before
+  acquiring credentials it loads the order by ID and exact persisted tenant,
+  Maison, market and seller ownership. The gateway refuses external I/O in
+  an active Commerce database transaction. Orders are referenced by their
+  stored number, and the original handoff reference is derived from the full
+  ownership, order ID, connector and caller-supplied durable workflow command
+  ID. Lookup derives that same reference instead of accepting an arbitrary
+  original request reference.
+  Commerce calls one fixed Integration origin and acquires separate operation
+  credentials. It waits for a bounded response without redirects or dispatch
+  retry. The versioned reply must match tenant, connector, current and
+  original references and any known external ID. An ambiguous handoff response
+  remains UNKNOWN. An unavailable lookup does not settle the original attempt.
+  Fixture/simulated results require an explicit isolated test profile and
+  opt-in. The absent origin leaves the capability unavailable. The shared
+  bounded HTTP body handler remains in the existing identity client too.
+  Common security 8, Commerce identity/ownership architecture 8, Integration
+  7 and cross-application OMS E2E 1 passed, zero failures/errors/skips
+  (.cache/p0-08-commerce-integration-caller.log). With both real local
+  applications, a relay drops the actual reply after the synthetic provider
+  receives the handoff once. Commerce queries the same original request
+  reference and refuses a reply whose correlation reference was changed.
+  Cross-tenant and cross-Maison orders and calls inside a transaction are
+  refused before HTTP.
+  The fixture runs in the existing opt-in ce-e2e reactor, with runtime
+  dependencies limited to test scope.
+  Test-only follow-up be01341 closes Commerce after the lost response and
+  restarts it on the same MySQL data before lookup. The test retains the
+  workflow command ID across application contexts; it does not recover a
+  persisted Saga command ID or restart the JVM. The new Commerce context
+  uses the same original reference; Integration still records one handoff.
+  The exact restarted two-application E2E passed 1/1, zero failures, errors
+  or skips (.cache/p0-08-commerce-integration-restart.log).
+  Independent review approved exact f61eaa1 and the test-only be01341 delta.
+  The local rehearsal 9f96f0c combines ca61345 (OMS) and 8714880 (order,
+  projection, and delegated export). The only manual resolution preserved
+  all three runtime dependencies in test scope in the opt-in E2E module.
+  Architecture 2, Integration startup 3, Management startup 4, and the two
+  actual OMS and export E2Es passed, zero failures/errors/skips.
+  Log .cache/p0-08-p0-06-cross-application-rehearsal.log. Independent review
+  approved the exact resolution and test classpath. No task or Wave
+  acceptance is claimed from this composition.
   Provider operation contract must be explicitly mapped before an actual OMS
   can be activated. For example frozen repository custom-oms.yaml and sap-oms.yaml
   leave the protocol and idempotency/reconciliation details TODO. Do not infer
