@@ -25,6 +25,14 @@ public class ManagementOrderExportMetadata {
 
     public Jobs list(String authorization, TransactionScope scope, int page, int size) {
         access.authorize(authorization, scope, REPORT_VIEW);
+        return readPage(scope, page, size);
+    }
+
+    public Jobs list(String authorization, int page, int size) {
+        return readPage(access.requireActiveScope(authorization, REPORT_VIEW), page, size);
+    }
+
+    private Jobs readPage(TransactionScope scope, int page, int size) {
         if (page < 0 || size < 1 || size > 200) {
             throw new DcException(DcErrorCode.INVALID_REQUEST);
         }
@@ -33,6 +41,14 @@ public class ManagementOrderExportMetadata {
 
     public Job detail(String authorization, TransactionScope scope, long id) {
         access.authorize(authorization, scope, REPORT_VIEW);
+        return readJob(scope, id);
+    }
+
+    public Job detail(String authorization, long id) {
+        return readJob(access.requireActiveScope(authorization, REPORT_VIEW), id);
+    }
+
+    private Job readJob(TransactionScope scope, long id) {
         if (id <= 0) {
             throw new DcException(DcErrorCode.INVALID_REQUEST);
         }

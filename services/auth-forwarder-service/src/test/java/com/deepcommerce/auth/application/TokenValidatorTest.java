@@ -7,6 +7,7 @@ import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
+import com.deepcommerce.platform.jwt.AdminActiveScope;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -18,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
@@ -100,6 +102,14 @@ class TokenValidatorTest {
             var malformedScope = new SignedJWT(header, claims.claim("acr", "mfa")
                     .claim("store_scope", List.of(true)).build());
             malformedScope.sign(new RSASSASigner(key));
+            String selectedClaim = "fixture-sales-scope";
+            var selection = Map.of("tenant", "tenant-a", "maison", "maison-a", "market", "CN", "seller", "seller-a");
+            var selected = new SignedJWT(header, claims.claim("store_scope", List.of())
+                    .claim(selectedClaim, selection).build());
+            selected.sign(new RSASSASigner(key));
+            var malformedSelection = new SignedJWT(header, claims.claim(selectedClaim,
+                    Map.of("tenant", "tenant-a", "maison", "maison-a", "market", "CN", "seller", 42)).build());
+            malformedSelection.sign(new RSASSASigner(key));
 
             var redis = mock(StringRedisTemplate.class);
             when(redis.hasKey("token:blacklist:fixture-id")).thenReturn(false);
@@ -117,6 +127,16 @@ class TokenValidatorTest {
             assertTrue(validator.validate(valid.serialize()).active());
             assertEquals("MFA_REQUIRED", validator.validate(insufficient.serialize()).error());
             assertEquals("INVALID_SCOPE_CLAIM", validator.validate(malformedScope.serialize()).error());
+            assertTrue(validator.validate(selected.serialize()).activeScope().isEmpty());
+            ReflectionTestUtils.setField(validator, "adminActiveScopeClaim", selectedClaim);
+            assertEquals(selection, AdminActiveScope.encode(validator.validate(selected.serialize()).activeScope().orElseThrow()));
+            assertTrue(validator.validate(valid.serialize()).activeScope().isEmpty());
+            assertTrue(validator.validate(malformedSelection.serialize()).active());
+            assertTrue(validator.validate(malformedSelection.serialize()).activeScope().isEmpty());
+            when(redis.hasKey("token:blacklist:fixture-id")).thenReturn(true);
+            var revoked = validator.validate(selected.serialize());
+            assertFalse(revoked.active());
+            assertTrue(revoked.activeScope().isEmpty());
             assertEquals(1, fetches.get());
         } finally {
             server.stop(0);

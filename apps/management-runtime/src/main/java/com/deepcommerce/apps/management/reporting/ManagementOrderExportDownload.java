@@ -11,6 +11,8 @@ import java.io.OutputStream;
 /** Management-side delegation for export file access. */
 @Service
 public class ManagementOrderExportDownload {
+    private static final String REPORT_EXPORT = "dc:report:export";
+
     @FunctionalInterface
     public interface Destination {
         /** Start delivery with the sealed byte count. The caller owns the returned stream. */
@@ -26,7 +28,15 @@ public class ManagementOrderExportDownload {
     }
 
     public void stream(String authorization, TransactionScope scope, long id, Destination destination) throws IOException {
-        access.authorize(authorization, scope, "dc:report:export");
+        access.authorize(authorization, scope, REPORT_EXPORT);
+        streamJob(scope, id, destination);
+    }
+
+    public void stream(String authorization, long id, Destination destination) throws IOException {
+        streamJob(access.requireActiveScope(authorization, REPORT_EXPORT), id, destination);
+    }
+
+    private void streamJob(TransactionScope scope, long id, Destination destination) throws IOException {
         if (id <= 0) {
             throw new DcException(DcErrorCode.INVALID_REQUEST);
         }

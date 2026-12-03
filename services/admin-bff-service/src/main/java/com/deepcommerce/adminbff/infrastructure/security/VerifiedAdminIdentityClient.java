@@ -1,7 +1,9 @@
 package com.deepcommerce.adminbff.infrastructure.security;
 
+import com.deepcommerce.platform.jwt.AdminActiveScope;
 import com.deepcommerce.platform.jwt.IdentityEndpoint;
 import com.deepcommerce.platform.jwt.IdentityVerificationHttpClient;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
@@ -13,6 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.io.IOException;
 import java.net.URI;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 
 @Component
@@ -42,7 +45,8 @@ public final class VerifiedAdminIdentityClient {
             throw unavailable();
         }
         try {
-            return decode(mapper.readTree(response.body()), response.status());
+            return decode(mapper.reader().with(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY)
+                    .readTree(response.body()), response.status());
         } catch (IOException failure) {
             throw unavailable();
         }
@@ -66,12 +70,15 @@ public final class VerifiedAdminIdentityClient {
         if (!subject.isTextual() || subject.textValue().isBlank()) {
             throw unavailable();
         }
+        var scope = result.path(AdminActiveScope.VERIFIED_FIELD);
         return UserContext.builder().userId(subject.textValue())
                 .username(result.path("username").textValue())
                 .roles(strings(result.path("roles")))
                 .storeScope(strings(result.path("store_scope")))
                 .channelScope(strings(result.path("channel_scope")))
                 .brandScope(strings(result.path("brand_scope")))
+                .activeTransactionScope(scope.isObject()
+                        ? AdminActiveScope.decode(mapper.convertValue(scope, Map.class)).orElse(null) : null)
                 .build();
     }
 

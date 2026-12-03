@@ -12,11 +12,13 @@ import com.deepcommerce.apps.management.reporting.ManagementOrderExportMetadata;
 import com.deepcommerce.apps.management.reporting.OrderExportReadAssignments;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
+import com.deepcommerce.platform.jwt.AdminActiveScope;
 import com.deepcommerce.platform.ownership.TransactionScope;
 import com.deepcommerce.platform.ownership.TransactionScope.MaisonId;
 import com.deepcommerce.platform.ownership.TransactionScope.MarketId;
 import com.deepcommerce.platform.ownership.TransactionScope.SellingLegalEntityId;
 import com.deepcommerce.platform.ownership.TransactionScope.TenantId;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.RSASSASigner;
@@ -47,7 +49,9 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -65,6 +69,9 @@ class OrderExportMetadataIntegrationTest {
     private static final TransactionScope B = scope("tenant-b", "shared-maison");
     private static final TransactionScope OTHER_MAISON = scope("tenant-a", "other-maison");
     private static final String OPERATOR_A = "Bearer operator-a-fixture";
+    private static final String OPERATOR_A_B = "Bearer operator-a-second-session-fixture";
+    private static final String NO_ACTIVE_SCOPE = "Bearer no-active-scope-fixture";
+    private static final String MALFORMED_ACTIVE_SCOPE = "Bearer malformed-active-scope-fixture";
     private static final String OPERATOR_B = "Bearer operator-b-fixture";
     private static final String GROUP = "Bearer group-fixture";
     private static final String CONFIG_ONLY = "Bearer config-fixture";
@@ -89,6 +96,7 @@ class OrderExportMetadataIntegrationTest {
                 new OrderExportReadAssignments.Grant("operator-b", B),
                 new OrderExportReadAssignments.Grant("config", A),
                 new OrderExportReadAssignments.Grant("report-view", A)))));
+        var initialAssignments = snapshots.get();
         var credentialCalls = new AtomicInteger();
         var credentials = new AtomicReference<CommerceExportServiceCredentials>(
                 scope -> Optional.of(A.equals(scope) ? bearerA : bearerB));
@@ -168,6 +176,30 @@ class OrderExportMetadataIntegrationTest {
                         .isInstanceOf(IOException.class);
                 assertThat(truncated.size()).isPositive().isLessThan(csvA.getBytes(StandardCharsets.UTF_8).length + 4096);
                 truncate.set(false);
+
+                assertThat(jobs.list(OPERATOR_A, 0, 5).data()).containsExactly(new ManagementOrderExportMetadata.Job(11, "COMPLETED", 8));
+                assertThat(jobs.detail(OPERATOR_B, 21).rowCount()).isEqualTo(21);
+                int beforeSelectionDenials = credentialCalls.get();
+                expect(DcErrorCode.FORBIDDEN, () -> jobs.list(NO_ACTIVE_SCOPE, 0, 5));
+                expect(DcErrorCode.FORBIDDEN, () -> jobs.list(MALFORMED_ACTIVE_SCOPE, 0, 5));
+                expect(DcErrorCode.FORBIDDEN, () -> jobs.list(OPERATOR_A_B, 0, 5));
+                expect(DcErrorCode.FORBIDDEN, () -> jobs.list(GROUP, 0, 5));
+                assertThat(credentialCalls.get()).isEqualTo(beforeSelectionDenials);
+                snapshots.set(Optional.of(new OrderExportReadAssignments.Snapshot(Set.of(
+                        new OrderExportReadAssignments.Grant("operator-a", A),
+                        new OrderExportReadAssignments.Grant("operator-a", B)))));
+                assertThat(jobs.list(OPERATOR_A_B, 0, 5).data()).containsExactly(new ManagementOrderExportMetadata.Job(21, "COMPLETED", 21));
+                assertThat(jobs.detail(OPERATOR_A, 11).rowCount()).isEqualTo(8);
+                expect(DcErrorCode.NOT_FOUND, () -> jobs.detail(OPERATOR_A_B, 11));
+                var secondSessionFile = new ByteArrayOutputStream();
+                files.stream(OPERATOR_A_B, 21, bytes -> secondSessionFile);
+                assertThat(secondSessionFile.toString(StandardCharsets.UTF_8)).isEqualTo(csvB);
+                snapshots.set(initialAssignments);
+                int beforeRevokedDownload = downloadCredentialCalls.get();
+                assertThatThrownBy(() -> files.stream(OPERATOR_A_B, 21, bytes -> {
+                    throw new AssertionError("Revoked session scope must not open a destination");
+                })).isInstanceOfSatisfying(DcException.class, failure -> assertThat(failure.getErrorCode()).isEqualTo(DcErrorCode.FORBIDDEN));
+                assertThat(downloadCredentialCalls.get()).isEqualTo(beforeRevokedDownload);
 
                 int delegated = credentialCalls.get();
                 expect(DcErrorCode.FORBIDDEN, () -> jobs.list(OPERATOR_A, B, 0, 1));
@@ -256,19 +288,33 @@ class OrderExportMetadataIntegrationTest {
 
     private static HttpServer startAdminVerifier() throws Exception {
         var verifier = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        var mapper = new ObjectMapper();
         verifier.createContext("/verify", exchange -> {
-            String[] identity = switch (String.valueOf(exchange.getRequestHeaders().getFirst("Authorization"))) {
-                case OPERATOR_A -> new String[]{"operator-a", "fin"};
+            String token = String.valueOf(exchange.getRequestHeaders().getFirst("Authorization"));
+            String[] identity = switch (token) {
+                case OPERATOR_A, OPERATOR_A_B, NO_ACTIVE_SCOPE, MALFORMED_ACTIVE_SCOPE -> new String[]{"operator-a", "fin"};
                 case OPERATOR_B -> new String[]{"operator-b", "fin"};
                 case GROUP -> new String[]{"group", "sys_admin"};
                 case CONFIG_ONLY -> new String[]{"config", "integrator"};
                 case VIEW_ONLY -> new String[]{"report-view", "fraud_analyst"};
                 default -> null;
             };
-            String body = identity == null ? "{\"active\":false,\"error\":\"INVALID_SIGNATURE\"}"
-                    : "{\"active\":true,\"sub\":\"%s\",\"roles\":[\"%s\"],\"store_scope\":[],\"channel_scope\":[],\"brand_scope\":[]}"
-                            .formatted(identity[0], identity[1]);
-            byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+            Map<String, Object> body = new HashMap<>();
+            if (identity == null) {
+                body.putAll(Map.of("active", false, "error", "INVALID_SIGNATURE"));
+            } else {
+                body.putAll(Map.of("active", true, "sub", identity[0], "roles", List.of(identity[1]),
+                        "store_scope", List.of(), "channel_scope", List.of(), "brand_scope", List.of()));
+                if (!NO_ACTIVE_SCOPE.equals(token)) {
+                    Object selection = switch (token) {
+                        case OPERATOR_B, OPERATOR_A_B -> AdminActiveScope.encode(B);
+                        case MALFORMED_ACTIVE_SCOPE -> Map.of("tenant", A.tenantId().value());
+                        default -> AdminActiveScope.encode(A);
+                    };
+                    body.put(AdminActiveScope.VERIFIED_FIELD, selection);
+                }
+            }
+            byte[] bytes = mapper.writeValueAsBytes(body);
             try (exchange) {
                 exchange.sendResponseHeaders(identity == null ? 401 : 200, bytes.length);
                 exchange.getResponseBody().write(bytes);

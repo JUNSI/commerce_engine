@@ -1,6 +1,7 @@
 package com.deepcommerce.apps.management.reporting;
 
 import com.deepcommerce.adminbff.infrastructure.security.VerifiedAdminIdentityClient;
+import com.deepcommerce.adminbff.infrastructure.security.UserContext;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.ownership.TransactionScope;
@@ -19,7 +20,17 @@ class ManagementOrderExportAccess {
     }
 
     void authorize(String authorization, TransactionScope scope, String permission) {
+        authorize(identities.authenticate(authorization), scope, permission);
+    }
+
+    TransactionScope requireActiveScope(String authorization, String permission) {
         var operator = identities.authenticate(authorization);
+        var scope = operator.getActiveTransactionScope();
+        authorize(operator, scope, permission);
+        return scope;
+    }
+
+    private void authorize(UserContext operator, TransactionScope scope, String permission) {
         if (scope == null || !operator.hasPermission(permission)) {
             throw new DcException(DcErrorCode.FORBIDDEN);
         }
