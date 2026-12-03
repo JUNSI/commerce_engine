@@ -102,51 +102,60 @@ class CommerceOmsIntegrationTest {
             var rewrite = new AtomicBoolean(false);
             var forwardedHandoffs = new AtomicInteger();
             var relay = startRelay(integrationPort, rewrite, forwardedHandoffs);
-            try (var commerce = startCommerce(relay.getAddress().getPort(), handoff, query)) {
-                var gateway = commerce.getBean(CommerceOmsGateway.class);
-                var ownership = commerce.getBean(CommerceOwnershipOperations.class);
-                var order = new Order();
-                order.setOrderNo(ORDER_NUMBER);
-                order.setChannel("WEB");
-                order.setStatus("CONFIRMED");
-                order.setTotalAmount(new BigDecimal("12.34"));
-                order.setCurrency("CNY");
-                long orderId = ownership.saveNewOrder(SCOPE.tenantId(), SCOPE, order).getId();
-                var command = new Command(SCOPE, orderId, CONNECTOR, UUID.randomUUID());
-                var wrongMaison = new TransactionScope(SCOPE.tenantId(), new MaisonId("other-maison"), SCOPE.marketId(), SCOPE.sellingLegalEntityId());
-                var wrongTenant = new TransactionScope(new TenantId("other-tenant"), SCOPE.maisonId(), SCOPE.marketId(), SCOPE.sellingLegalEntityId());
-                for (var scope : List.of(wrongMaison, wrongTenant)) {
-                    var refused = new Command(scope, orderId, CONNECTOR, command.workflowCommandId());
-                    assertThatThrownBy(() -> gateway.handoff(refused)).isInstanceOfSatisfying(DcException.class,
-                            error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.ORDER_NOT_FOUND));
-                    assertThatThrownBy(() -> gateway.queryOriginal(refused, UUID.randomUUID(), null)).isInstanceOfSatisfying(DcException.class,
-                            error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.ORDER_NOT_FOUND));
+            try {
+                Command command;
+                String originalReference;
+                try (var commerce = startCommerce(relay.getAddress().getPort(), handoff, query)) {
+                    var gateway = commerce.getBean(CommerceOmsGateway.class);
+                    var ownership = commerce.getBean(CommerceOwnershipOperations.class);
+                    var order = new Order();
+                    order.setOrderNo(ORDER_NUMBER);
+                    order.setChannel("WEB");
+                    order.setStatus("CONFIRMED");
+                    order.setTotalAmount(new BigDecimal("12.34"));
+                    order.setCurrency("CNY");
+                    long orderId = ownership.saveNewOrder(SCOPE.tenantId(), SCOPE, order).getId();
+                    command = new Command(SCOPE, orderId, CONNECTOR, UUID.randomUUID());
+                    var wrongMaison = new TransactionScope(SCOPE.tenantId(), new MaisonId("other-maison"), SCOPE.marketId(), SCOPE.sellingLegalEntityId());
+                    var wrongTenant = new TransactionScope(new TenantId("other-tenant"), SCOPE.maisonId(), SCOPE.marketId(), SCOPE.sellingLegalEntityId());
+                    for (var scope : List.of(wrongMaison, wrongTenant)) {
+                        var refused = new Command(scope, orderId, CONNECTOR, command.workflowCommandId());
+                        assertThatThrownBy(() -> gateway.handoff(refused)).isInstanceOfSatisfying(DcException.class,
+                                error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.ORDER_NOT_FOUND));
+                        assertThatThrownBy(() -> gateway.queryOriginal(refused, UUID.randomUUID(), null)).isInstanceOfSatisfying(DcException.class,
+                                error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.ORDER_NOT_FOUND));
+                    }
+                    var tx = new TransactionTemplate(commerce.getBean(PlatformTransactionManager.class));
+                    assertThatThrownBy(() -> tx.execute(status -> gateway.handoff(command))).isInstanceOf(IllegalStateException.class);
+                    assertThat(forwardedHandoffs.get()).isZero();
+
+                    var unknown = gateway.handoff(command);
+                    assertThat(unknown.status()).isEqualTo(Status.UNKNOWN);
+                    assertThat(unknown.externalOperationId()).isNull();
+                    assertThat(unknown.requestReference()).isEqualTo(accepted.get());
+                    assertThat(dispatched.get()).isOne();
+                    originalReference = unknown.requestReference();
                 }
-                var tx = new TransactionTemplate(commerce.getBean(PlatformTransactionManager.class));
-                assertThatThrownBy(() -> tx.execute(status -> gateway.handoff(command))).isInstanceOf(IllegalStateException.class);
-                assertThat(forwardedHandoffs.get()).isZero();
 
-                var unknown = gateway.handoff(command);
-                assertThat(unknown.status()).isEqualTo(Status.UNKNOWN);
-                assertThat(unknown.externalOperationId()).isNull();
-                assertThat(unknown.requestReference()).isEqualTo(accepted.get());
-                assertThat(dispatched.get()).isOne();
+                try (var restarted = startCommerce(relay.getAddress().getPort(), handoff, query)) {
+                    var gateway = restarted.getBean(CommerceOmsGateway.class);
+                    var recoveredCommand = new Command(SCOPE, command.orderId(), CONNECTOR, command.workflowCommandId());
+                    UUID queryId = UUID.randomUUID();
+                    var resolved = gateway.queryOriginal(recoveredCommand, queryId, null);
+                    assertThat(resolved.status()).isEqualTo(Status.SUCCEEDED);
+                    assertThat(resolved.source()).isEqualTo(CommerceOmsGateway.Source.FIXTURE);
+                    assertThat(resolved.originalRequestReference()).isEqualTo(originalReference);
+                    assertThat(resolved.requestReference()).isNotEqualTo(originalReference);
+                    assertThat(resolved.externalOperationId()).isEqualTo("fixture-external-id");
 
-                UUID queryId = UUID.randomUUID();
-                var resolved = gateway.queryOriginal(command, queryId, null);
-                assertThat(resolved.status()).isEqualTo(Status.SUCCEEDED);
-                assertThat(resolved.source()).isEqualTo(CommerceOmsGateway.Source.FIXTURE);
-                assertThat(resolved.originalRequestReference()).isEqualTo(unknown.requestReference());
-                assertThat(resolved.requestReference()).isNotEqualTo(unknown.requestReference());
-                assertThat(resolved.externalOperationId()).isEqualTo("fixture-external-id");
-
-                rewrite.set(true);
-                var mismatched = gateway.queryOriginal(command, queryId, resolved.externalOperationId());
-                assertThat(mismatched.status()).isEqualTo(Status.UNAVAILABLE);
-                assertThat(mismatched.externalOperationId()).isNull();
-                assertThat(originalQueries).containsExactly(unknown.requestReference(), unknown.requestReference());
-                assertThat(dispatched.get()).isOne();
-                assertThat(forwardedHandoffs.get()).isOne();
+                    rewrite.set(true);
+                    var mismatched = gateway.queryOriginal(recoveredCommand, queryId, resolved.externalOperationId());
+                    assertThat(mismatched.status()).isEqualTo(Status.UNAVAILABLE);
+                    assertThat(mismatched.externalOperationId()).isNull();
+                    assertThat(originalQueries).containsExactly(originalReference, originalReference);
+                    assertThat(dispatched.get()).isOne();
+                    assertThat(forwardedHandoffs.get()).isOne();
+                }
             } finally {
                 relay.stop(0);
             }
