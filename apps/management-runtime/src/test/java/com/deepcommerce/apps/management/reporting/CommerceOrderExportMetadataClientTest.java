@@ -12,9 +12,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.mock.env.MockEnvironment;
 
+import java.io.ByteArrayOutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -49,12 +52,71 @@ class CommerceOrderExportMetadataClientTest {
             assertThat(client.list(SCOPE, 0, 2).totalElements()).isZero();
             assertThat(uri.get()).isEqualTo("tenant=tenant%26maison%3Dinjected&maison=maison%2Bencoded&market=cn&seller=seller&page=0&size=2");
             assertThat(auth.get()).isEqualTo("Bearer service-fixture");
+            var disabledDownload = client(server, "test", "invalid");
+            assertThat(disabledDownload.list(SCOPE, 0, 2).totalElements()).isZero();
+            assertUnavailable(() -> downloadWithoutDestination(disabledDownload));
             payload.set("{\"data\":[],\"page\":0,\"size\":2,\"total\":1}");
             assertUnavailable(() -> client.list(SCOPE, 0, 2));
             payload.set("{\"id\":22,\"state\":\"COMPLETED\",\"rowCount\":5}");
             assertUnavailable(() -> client.detail(SCOPE, 21));
         } finally {
             server.stop(0);
+        }
+    }
+
+    @Test
+    void downloadUsesItsOwnCredentialAndRefusesEncodedOrIdleResponsesBeforeDelivery() throws Exception {
+        var auth = new AtomicReference<String>();
+        var mode = new AtomicReference<>("gzip");
+        var release = new CountDownLatch(1);
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext(JOB_PATH + "/22/download", exchange -> {
+            try (exchange) {
+                auth.set(exchange.getRequestHeaders().getFirst("Authorization"));
+                exchange.getResponseHeaders().set("X-CE-Order-Export-Download", "v1");
+                exchange.getResponseHeaders().set("Content-Type", "text/csv;charset=UTF-8");
+                switch (mode.get()) {
+                    case "gzip" -> exchange.getResponseHeaders().set("Content-Encoding", "gzip");
+                    case "idle" -> {
+                        try {
+                            release.await(6, TimeUnit.SECONDS);
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                        }
+                        return;
+                    }
+                    default -> { }
+                }
+                byte[] bytes = "order,amount\nfixture,12.34\n".getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(200, bytes.length);
+                exchange.getResponseBody().write(bytes);
+            }
+        });
+        server.start();
+        try {
+            var client = client(server, "test");
+            assertUnavailable(() -> downloadWithoutDestination(client));
+            assertThat(auth.get()).isEqualTo("Bearer download-fixture");
+            mode.set("valid");
+            var output = new ByteArrayOutputStream();
+            client.download(SCOPE, 22, bytes -> {
+                assertThat(bytes).isEqualTo("order,amount\nfixture,12.34\n".getBytes(StandardCharsets.UTF_8).length);
+                return output;
+            });
+            assertThat(output.toString(StandardCharsets.UTF_8)).isEqualTo("order,amount\nfixture,12.34\n");
+            mode.set("idle");
+            assertUnavailable(() -> downloadWithoutDestination(client));
+        } finally {
+            release.countDown();
+            server.stop(0);
+        }
+    }
+
+    private static void downloadWithoutDestination(CommerceOrderExportClient client) {
+        try {
+            client.download(SCOPE, 22, bytes -> { throw new AssertionError("Unavailable response opened a destination"); });
+        } catch (java.io.IOException failure) {
+            throw new AssertionError("Expected a failure before file delivery", failure);
         }
     }
 
@@ -87,13 +149,19 @@ class CommerceOrderExportMetadataClientTest {
         }
     }
 
-    private static CommerceOrderExportMetadataClient client(HttpServer server, String profile) {
+    private static CommerceOrderExportClient client(HttpServer server, String profile) {
+        return client(server, profile, "2s");
+    }
+
+    private static CommerceOrderExportClient client(HttpServer server, String profile, String idleTimeout) {
         var environment = new MockEnvironment();
         environment.setActiveProfiles(profile);
         var beans = new DefaultListableBeanFactory();
         beans.registerSingleton("credentials", (CommerceExportServiceCredentials) scope -> Optional.of("Bearer service-fixture"));
-        return new CommerceOrderExportMetadataClient("http://127.0.0.1:" + server.getAddress().getPort(), environment,
-                beans.getBeanProvider(CommerceExportServiceCredentials.class));
+        beans.registerSingleton("downloadCredentials", (CommerceExportDownloadCredentials) scope -> Optional.of("Bearer download-fixture"));
+        return new CommerceOrderExportClient("http://127.0.0.1:" + server.getAddress().getPort(), environment,
+                beans.getBeanProvider(CommerceExportServiceCredentials.class),
+                beans.getBeanProvider(CommerceExportDownloadCredentials.class), idleTimeout);
     }
 
     private static void assertUnavailable(Runnable operation) {

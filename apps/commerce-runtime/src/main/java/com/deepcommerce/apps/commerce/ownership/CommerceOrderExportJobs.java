@@ -66,13 +66,17 @@ public class CommerceOrderExportJobs {
     }
 
     public void download(Caller caller, TransactionScope scope, long id, OutputStream target) throws IOException {
+        try (var download = openDownload(caller, scope, id)) {
+            download.contents().transferTo(target);
+        }
+    }
+
+    OrderExportArtifacts.Download openDownload(Caller caller, TransactionScope scope, long id) throws IOException {
         var job = authorizedJob(caller, scope, id);
         if (!"COMPLETED".equals(job.status()) || job.artifact() == null) {
             throw new DcException(DcErrorCode.CONFLICT);
         }
-        try (var source = requireStorage().open(job.artifact())) {
-            source.transferTo(target);
-        }
+        return requireStorage().open(job.artifact());
     }
 
     private OrderExportJobStore.Job authorizedJob(Caller caller, TransactionScope scope, long id) {
