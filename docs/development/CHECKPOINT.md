@@ -445,14 +445,40 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   missing ownership coverage, and default disabled routing. The old numeric
   internal metadata route and download checks remain covered.
   Independent review approved exact ba20f2a for the scoped metadata slice.
-  An actual scoped import owner, mixed lists, other export owners and
-  idempotent submission remain open. Actual IAM scope-claim mapping, service
-  credentials and controlled OSS delivery binding are deployment inputs.
-  Submission must retain the verified operator in the receipt identity.
-  ScopedCommandReceipts currently keys the actor on issuer, audience, kind
-  and subject. Reusing a shared metadata credential for writes would collapse
-  different operators into one receipt namespace. Verify delegated operator
-  binding and separate submit authorization before exposing the write route.
+  Local composition candidate 8714880 wires the Data Center order CSV submit
+  at `/admin/api/v1/exports` to transactional command receipts. Management
+  verifies the operator's current full-scope assignment and report-export
+  permission before acquiring a capability-specific service credential. Commerce
+  checks its configured submit grant and the signed operator and exact four-part
+  scope before admission. The verified operator has its own receipt namespace
+  within the service principal. The original direct and checkout receipt keys
+  are preserved. A replay returns the original opaque order CSV task reference.
+  The receipt makes no claim that the asynchronous file already exists.
+  `ce.order-export.public-submit.enabled` in Management and
+  `ce.order-export.submit.enabled` in Commerce default off. The existing six
+  CSV fields are selectable in requested order. Selection is persisted with the
+  filter and included in the idempotency request identity. Custom-column jobs
+  use pending/running states excluded by pre-projection workers, so a mixed
+  rollout cannot silently substitute default columns. Public status semantics
+  and default-column persisted state, filter shape and receipt digest are
+  preserved. No SQL migration or frozen contract change.
+  Final Commerce runtime 10, identity 6, Management runtime 4 and actual
+  dual-app E2E 1 passed, zero failures/errors/skips
+  (.cache/p0-06-delegated-export-submit-final.log). The HTTP fixture verifies
+  same-operator concurrent replay, independent same-key peers, changed-filter
+  and column conflicts, tiered denial before writes, and truthful scoped
+  registration. A real Worker verifies selected columns and the old claim
+  predicate excludes both custom admission and active-lease paths. The initial
+  broad run (.cache/p0-06-delegated-export-submit.log) passed 49 checks,
+  including checkout/process replay, but the live edit of the E2E assertion
+  paired it with pre-mixed-version compiled code, and the new status count
+  failed. Recompilation and the final focused run verified the exact candidate.
+  Independent review approved exact 8714880 for the scoped submit and worker
+  compatibility slice, with checkout and direct receipt behavior preserved.
+  Scoped imports, mixed lists, other export owners and OSS delivery remain open.
+  Actual IAM scope-claim mapping and submit-token provisioning are deployment
+  inputs. The candidate depends on P0-07 groundwork and remains in the local
+  composition worktree.
   Keep P0-06 in progress.
 - P0-07 groundwork uses ce-p0-07/codex/p0-07, stacked on the independently
   reviewed P0-06 candidate 7b8d764 to test a real example command. The
