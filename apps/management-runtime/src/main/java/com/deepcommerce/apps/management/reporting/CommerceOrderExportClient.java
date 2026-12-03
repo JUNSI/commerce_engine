@@ -6,17 +6,20 @@ import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.jwt.IdentityEndpoint;
 import com.deepcommerce.platform.ownership.TransactionScope;
+import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.convert.DurationStyle;
 import org.springframework.core.env.Environment;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.reactive.JdkClientHttpConnector;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.util.UriComponentsBuilder;
+import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -97,6 +100,41 @@ class CommerceOrderExportClient {
         }
         return job;
     }
+
+    String submit(TransactionScope scope, String operator, String bearer, String key, JsonNode request) {
+        if (!validBearer(bearer)) {
+            throw unavailable();
+        }
+        URI uri = scopedUri(scope).pathSegment("submit").build(true).toUri();
+        try {
+            var receipt = http.post().uri(uri).contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                    .header(HttpHeaders.AUTHORIZATION, bearer).header("Idempotency-Key", key)
+                    .bodyValue(new Submission(operator, request))
+                    .exchangeToMono(response -> {
+                        if (!"v1".equals(response.headers().asHttpHeaders().getFirst("X-CE-Order-Export-Submit"))) {
+                            return Mono.error(unavailable());
+                        }
+                        return switch (response.statusCode().value()) {
+                            case 200 -> response.bodyToMono(SubmissionReceipt.class);
+                            case 400 -> Mono.error(new DcException(DcErrorCode.INVALID_REQUEST));
+                            case 409 -> Mono.error(new DcException(DcErrorCode.CONFLICT));
+                            case 422 -> Mono.error(new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY));
+                            default -> Mono.error(unavailable());
+                        };
+                    }).block(DEADLINE);
+            if (receipt == null) {
+                throw unavailable();
+            }
+            return OrderExportTaskReference.of(receipt.jobNumber());
+        } catch (DcException | ResponseStatusException expected) {
+            throw expected;
+        } catch (RuntimeException failure) {
+            throw unavailable();
+        }
+    }
+
+    private record Submission(String operator, JsonNode request) {}
+    private record SubmissionReceipt(String jobNumber) {}
 
     private <T> T read(URI uri, TransactionScope scope, Class<T> type, boolean detail) {
         var source = credentials.getIfUnique();

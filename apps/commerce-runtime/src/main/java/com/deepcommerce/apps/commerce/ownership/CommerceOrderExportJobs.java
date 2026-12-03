@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.HexFormat;
 import java.util.Objects;
 
 /** Application entry points for authorized order CSV job admission and download. */
@@ -46,6 +47,9 @@ public class CommerceOrderExportJobs {
                 scope.marketId().value(), scope.sellingLegalEntityId().value(), filter.orderNumber(), filter.status(),
                 Objects.toString(filter.customerId(), null), Objects.toString(filter.createdFrom(), null),
                 Objects.toString(filter.createdBefore(), null));
+        if (!OrderReportFilter.DEFAULT_COLUMNS.equals(filter.columns())) {
+            digest = ScopedCommandReceipts.digest("order-export-columns-v1", HexFormat.of().formatHex(digest), filter.columns().toString());
+        }
         return receipts.execute(caller, scope, ScopedCommandReceipts.Command.ORDER_EXPORT_SUBMIT, key, digest,
                 () -> {
                     requireStorage();

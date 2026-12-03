@@ -63,7 +63,9 @@ public class ScopedCommandReceipts {
 
     private Result run(Caller caller, TransactionScope scope, Command command, String key, byte[] request, Supplier<Result> work) {
         var tenant = scope.tenantId().value();
-        var actor = digest(caller.issuer(), caller.audience(), caller.kind().name(), caller.subject());
+        var actor = command == Command.ORDER_EXPORT_SUBMIT && caller.exportOperator() != null
+                ? digest(caller.issuer(), caller.audience(), caller.kind().name(), caller.subject(), "export-operator-v1", caller.exportOperator())
+                : digest(caller.issuer(), caller.audience(), caller.kind().name(), caller.subject());
         var operation = command.name();
         var requestKey = keyBytes(requestId(key));
         var claim = keyBytes(UUID.randomUUID());

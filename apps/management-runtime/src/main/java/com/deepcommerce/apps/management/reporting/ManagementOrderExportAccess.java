@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 /** Operator authorization shared by the separate metadata and download permissions. */
 @Component
 class ManagementOrderExportAccess {
+    record ActiveOperator(String subject, TransactionScope scope) {}
     private final VerifiedAdminIdentityClient identities;
     private final ObjectProvider<OrderExportReadAssignments> assignments;
 
@@ -24,10 +25,14 @@ class ManagementOrderExportAccess {
     }
 
     TransactionScope requireActiveScope(String authorization, String permission) {
+        return requireActiveOperator(authorization, permission).scope();
+    }
+
+    ActiveOperator requireActiveOperator(String authorization, String permission) {
         var operator = identities.authenticate(authorization);
         var scope = operator.getActiveTransactionScope();
         authorize(operator, scope, permission);
-        return scope;
+        return new ActiveOperator(operator.getUserId(), scope);
     }
 
     private void authorize(UserContext operator, TransactionScope scope, String permission) {

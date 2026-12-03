@@ -602,10 +602,18 @@ class CommerceRuntimeStartupTest {
                     jdbc.update("UPDATE order_csv_export_scope SET lease_until=TIMESTAMPADD(SECOND,-1,UTC_TIMESTAMP(3)) WHERE job_id=?", jobA);
                     assertThat(worker.processOne()).isTrue();
                     assertThat(worker.processOne()).isFalse();
-                    long fenced = jobs.submit(serviceA, first, filter);
+                    var columns = java.util.List.of(OrderReportFilter.Column.TOTAL_AMOUNT, OrderReportFilter.Column.ORDER_NUMBER);
+                    long fenced = jobs.submit(serviceA, first, new OrderReportFilter(sharedNumber, "DRAFT", null, null, null, columns));
                     submitted.add(fenced);
+                    assertThat(jdbc.queryForObject("SELECT status FROM `import-exports` WHERE id=?", String.class, fenced))
+                            .isEqualTo("CSV_PENDING_V2");
+                    assertThat(jobs.status(serviceA, first, fenced).state()).isEqualTo("PENDING");
                     verifyExpiredExportCannotReplaceCompletedArtifact(worker, jdbc, afterSeal, fenced);
                     assertThat(jobs.status(serviceA, first, fenced).state()).isEqualTo("COMPLETED");
+                    var selected = new ByteArrayOutputStream();
+                    jobs.download(serviceA, first, fenced, selected);
+                    assertThat(selected.toString(StandardCharsets.UTF_8))
+                            .isEqualTo("totalAmount,orderNumber\r\n12.34,\"" + sharedNumber + "\"\r\n");
                     long recoveredCommit = jobs.submit(serviceA, first, filter);
                     submitted.add(recoveredCommit);
                     afterSeal.set(() -> loseCommitAcknowledgement.set(true));
@@ -741,6 +749,13 @@ class CommerceRuntimeStartupTest {
         });
         try {
             assertThat(sealed.await(10, TimeUnit.SECONDS)).isTrue();
+            assertThat(jdbc.queryForObject("SELECT status FROM `import-exports` WHERE id=?", String.class, id))
+                    .isEqualTo("CSV_RUNNING_V2");
+            assertThat(jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM order_csv_export_scope scope
+                    JOIN `import-exports` job ON job.id=scope.job_id
+                    WHERE job.id=? AND scope.artifact_token IS NULL AND job.status IN ('PENDING','RUNNING')
+                    """, Integer.class, id)).isZero();
             jdbc.update("UPDATE order_csv_export_scope SET lease_until=TIMESTAMPADD(SECOND,-1,UTC_TIMESTAMP(3)) WHERE job_id=?", id);
             assertThat(worker.processOne()).isTrue();
         } finally {

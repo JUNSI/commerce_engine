@@ -7,6 +7,7 @@ import com.deepcommerce.apps.commerce.ownership.OrderExportArtifacts;
 import com.deepcommerce.apps.management.ManagementRuntimeApplication;
 import com.deepcommerce.apps.management.reporting.CommerceExportServiceCredentials;
 import com.deepcommerce.apps.management.reporting.CommerceExportDownloadCredentials;
+import com.deepcommerce.apps.management.reporting.CommerceExportSubmitCredentials;
 import com.deepcommerce.apps.management.reporting.ManagementOrderExportDownload;
 import com.deepcommerce.apps.management.reporting.ManagementOrderExportMetadata;
 import com.deepcommerce.apps.management.reporting.OrderExportReadAssignments;
@@ -77,6 +78,7 @@ class OrderExportMetadataIntegrationTest {
     private static final String NO_ACTIVE_SCOPE = "Bearer no-active-scope-fixture";
     private static final String MALFORMED_ACTIVE_SCOPE = "Bearer malformed-active-scope-fixture";
     private static final String OPERATOR_B = "Bearer operator-b-fixture";
+    private static final String OPERATOR_PEER = "Bearer operator-peer-fixture";
     private static final String GROUP = "Bearer group-fixture";
     private static final String CONFIG_ONLY = "Bearer config-fixture";
     private static final String VIEW_ONLY = "Bearer metadata-only-fixture";
@@ -95,8 +97,14 @@ class OrderExportMetadataIntegrationTest {
         String bearerB = sign(key, "export-b");
         String downloadA = sign(key, "export-download-a");
         String downloadB = sign(key, "export-download-b");
+        String submitA = sign(key, "export-submit-a", "operator-a", A);
+        String submitPeer = sign(key, "export-submit-a", "operator-peer", A);
+        String submitWrongScope = sign(key, "export-submit-a", "operator-a", OTHER_MAISON);
+        String submitWithoutOperator = sign(key, "export-submit-a");
+        String metadataAudienceWithOperator = sign(key, "export-a", "operator-a", A);
         var snapshots = new AtomicReference<>(Optional.of(new OrderExportReadAssignments.Snapshot(Set.of(
                 new OrderExportReadAssignments.Grant("operator-a", A),
+                new OrderExportReadAssignments.Grant("operator-peer", A),
                 new OrderExportReadAssignments.Grant("operator-b", B),
                 new OrderExportReadAssignments.Grant("config", A),
                 new OrderExportReadAssignments.Grant("report-view", A)))));
@@ -105,6 +113,8 @@ class OrderExportMetadataIntegrationTest {
         var credentials = new AtomicReference<CommerceExportServiceCredentials>(
                 scope -> Optional.of(A.equals(scope) ? bearerA : bearerB));
         var downloadCredentialCalls = new AtomicInteger();
+        var submitCredentialCalls = new AtomicInteger();
+        var submitOverride = new AtomicReference<String>();
         var downloadCredentials = new AtomicReference<CommerceExportDownloadCredentials>(
                 scope -> Optional.of(A.equals(scope) ? downloadA : downloadB));
         var truncate = new AtomicBoolean(false);
@@ -131,10 +141,19 @@ class OrderExportMetadataIntegrationTest {
                     downloadCredentialCalls.incrementAndGet();
                     return downloadCredentials.get().authorization(scope);
                 });
+                context.getBeanFactory().registerSingleton("orderExportSubmitCredentials", (CommerceExportSubmitCredentials) (operator, scope) -> {
+                    submitCredentialCalls.incrementAndGet();
+                    if (!A.equals(scope)) {
+                        return Optional.empty();
+                    }
+                    return Optional.ofNullable(submitOverride.get() == null
+                            ? "operator-peer".equals(operator) ? submitPeer : submitA : submitOverride.get());
+                });
             });
             try (var management = application.run(arguments(managementDb, "--spring.config.name=management-runtime",
                     "--spring.profiles.active=test",
                     "--ce.order-export.public-download.enabled=true",
+                    "--ce.order-export.public-submit.enabled=true",
                     "--ce.order-export.public-metadata.enabled=true",
                     "--ce.order-export.public-metadata.complete-export-scopes[0].tenant=" + A.tenantId().value(),
                     "--ce.order-export.public-metadata.complete-export-scopes[0].maison=" + A.maisonId().value(),
@@ -252,6 +271,8 @@ class OrderExportMetadataIntegrationTest {
                 }
                 truncate.set(false);
 
+                verifySubmission(jdbc, browser, port, submitCredentialCalls, submitOverride,
+                        List.of(bearerA, downloadA, submitPeer, submitWithoutOperator, submitWrongScope, metadataAudienceWithOperator));
                 int delegated = credentialCalls.get();
                 expect(DcErrorCode.FORBIDDEN, () -> jobs.list(OPERATOR_A, B, 0, 1));
                 expect(DcErrorCode.FORBIDDEN, () -> jobs.list(OPERATOR_A, OTHER_MAISON, 0, 1));
@@ -289,7 +310,8 @@ class OrderExportMetadataIntegrationTest {
                     new CommerceIdentitySource.Binding(A.tenantId(), Kind.SERVICE, ISSUER, "export-a", keys),
                     new CommerceIdentitySource.Binding(B.tenantId(), Kind.SERVICE, ISSUER, "export-b", keys),
                     new CommerceIdentitySource.Binding(A.tenantId(), Kind.SERVICE, ISSUER, "export-download-a", keys),
-                    new CommerceIdentitySource.Binding(B.tenantId(), Kind.SERVICE, ISSUER, "export-download-b", keys)));
+                    new CommerceIdentitySource.Binding(B.tenantId(), Kind.SERVICE, ISSUER, "export-download-b", keys),
+                    new CommerceIdentitySource.Binding(A.tenantId(), Kind.SERVICE, ISSUER, "export-submit-a", keys)));
             context.getBeanFactory().registerSingleton("serviceIdentityFixture", new CommerceIdentitySource() {
                 @Override public Optional<Snapshot> activeSnapshot() { return Optional.of(snapshot); }
                 @Override public TokenStatus status(Binding binding, String authorization, String subject) { return TokenStatus.ACTIVE; }
@@ -304,11 +326,12 @@ class OrderExportMetadataIntegrationTest {
             });
         });
         var settings = new ArrayList<>(List.of("--spring.config.name=commerce-runtime", "--CE_COMMERCE_ROLE=commerce-api",
-                "--ce.order-export.metadata.enabled=true", "--ce.order-export.download.enabled=true"));
+                "--ce.order-export.metadata.enabled=true", "--ce.order-export.download.enabled=true", "--ce.order-export.submit.enabled=true"));
         settings.addAll(grant("metadata", 0, A, "export-a"));
         settings.addAll(grant("metadata", 1, B, "export-b"));
         settings.addAll(grant("download", 0, A, "export-download-a"));
         settings.addAll(grant("download", 1, B, "export-download-b"));
+        settings.addAll(grant("submit", 0, A, "export-submit-a"));
         return (ServletWebServerApplicationContext) application.run(arguments(commerceDb, settings.toArray(String[]::new)));
     }
 
@@ -330,9 +353,17 @@ class OrderExportMetadataIntegrationTest {
     }
 
     private static String sign(RSAKey key, String audience) throws Exception {
+        return sign(key, audience, null, null);
+    }
+
+    private static String sign(RSAKey key, String audience, String operator, TransactionScope scope) throws Exception {
+        var claims = new JWTClaimsSet.Builder().issuer(ISSUER).audience(audience).subject("management-fixture")
+                .expirationTime(Date.from(Instant.now().plusSeconds(180))).jwtID(UUID.randomUUID().toString());
+        if (operator != null) {
+            claims.claim("export_operator", operator).claim("export_scope", AdminActiveScope.encode(scope));
+        }
         var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(),
-                new JWTClaimsSet.Builder().issuer(ISSUER).audience(audience).subject("management-fixture")
-                        .expirationTime(Date.from(Instant.now().plusSeconds(180))).jwtID(UUID.randomUUID().toString()).build());
+                claims.build());
         jwt.sign(new RSASSASigner(key));
         return "Bearer " + jwt.serialize();
     }
@@ -345,6 +376,7 @@ class OrderExportMetadataIntegrationTest {
             String[] identity = switch (token) {
                 case OPERATOR_A, OPERATOR_A_B, NO_ACTIVE_SCOPE, MALFORMED_ACTIVE_SCOPE -> new String[]{"operator-a", "fin"};
                 case OPERATOR_B -> new String[]{"operator-b", "fin"};
+                case OPERATOR_PEER -> new String[]{"operator-peer", "fin"};
                 case GROUP -> new String[]{"group", "sys_admin"};
                 case CONFIG_ONLY -> new String[]{"config", "integrator"};
                 case VIEW_ONLY -> new String[]{"report-view", "fraud_analyst"};
@@ -394,6 +426,67 @@ class OrderExportMetadataIntegrationTest {
 
     private static String jobNumber(long id) {
         return "%032x".formatted(id);
+    }
+
+    private static void verifySubmission(JdbcTemplate jdbc, HttpClient client, int port, AtomicInteger credentialCalls,
+            AtomicReference<String> override, List<String> invalidCredentials) throws Exception {
+        String key = "019b31ee-c000-7000-8000-000000000001";
+        String body = "{\"entityType\":\"orders\",\"filter\":{\"customerId\":12},\"columns\":[\"totalAmount\",\"orderNumber\"]}";
+        var mapper = new ObjectMapper();
+        var handler = HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8);
+        long before = jdbc.queryForObject("SELECT COUNT(*) FROM order_csv_export_scope", Long.class);
+        var first = client.sendAsync(submitRequest(port, OPERATOR_A, key, body), handler);
+        var retry = client.sendAsync(submitRequest(port, OPERATOR_A, key, body), handler);
+        var original = first.get(15, java.util.concurrent.TimeUnit.SECONDS);
+        var replay = retry.get(15, java.util.concurrent.TimeUnit.SECONDS);
+        assertThat(original.statusCode()).isEqualTo(200);
+        assertThat(replay.statusCode()).isEqualTo(200);
+        var job = mapper.readTree(original.body()).path("data");
+        assertThat(job.path("jobId").asText()).matches("order-csv-[0-9a-f]{32}");
+        assertThat(job.has("fileUrl")).isFalse();
+        assertThat(mapper.readTree(replay.body()).path("data")).isEqualTo(job);
+        assertThat(original.headers().firstValue("Cache-Control")).contains("no-store");
+        var peer = client.send(submitRequest(port, OPERATOR_PEER, key, body), handler);
+        assertThat(peer.statusCode()).isEqualTo(200);
+        assertThat(mapper.readTree(peer.body()).path("data").path("jobId").asText()).isNotEqualTo(job.path("jobId").asText());
+        assertThat(client.send(submitRequest(port, OPERATOR_A, key, body.replace("customerId\":12", "customerId\":13")), handler).statusCode()).isEqualTo(409);
+        assertThat(client.send(submitRequest(port, OPERATOR_A, key, body.replace("totalAmount", "currency")), handler).statusCode()).isEqualTo(409);
+        assertThat(client.send(submitRequest(port, OPERATOR_A, key, body.replace("orders", "customers")), handler).statusCode()).isEqualTo(422);
+        assertThat(client.send(submitRequest(port, OPERATOR_A, key, body.replace("totalAmount", "unknown")), handler).statusCode()).isEqualTo(400);
+        int delegated = credentialCalls.get();
+        assertThat(client.send(submitRequest(port, VIEW_ONLY, key, body), handler).statusCode()).isEqualTo(403);
+        assertThat(client.send(submitRequest(port, NO_ACTIVE_SCOPE, key, body), handler).statusCode()).isEqualTo(403);
+        assertThat(client.send(submitRequest(port, OPERATOR_A, null, body), handler).statusCode()).isEqualTo(400);
+        assertThat(client.send(submitRequest(port, OPERATOR_A, key, "{\"entityType\":\"orders\",\"entityType\":\"orders\"}"), handler).statusCode()).isEqualTo(400);
+        assertThat(credentialCalls.get()).isEqualTo(delegated);
+        String unused = "019b31ee-c000-7000-8000-000000000002";
+        for (String invalid : invalidCredentials) {
+            override.set(invalid);
+            assertThat(client.send(submitRequest(port, OPERATOR_A, unused, body), handler).statusCode()).isEqualTo(503);
+        }
+        override.set(null);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM order_csv_export_scope", Long.class)).isEqualTo(before + 2);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scoped_command_receipt WHERE command_name='ORDER_EXPORT_SUBMIT'", Long.class))
+                .isEqualTo(2L);
+        String stored = jdbc.queryForObject("""
+                SELECT scope.filters FROM order_csv_export_scope scope
+                JOIN `import-exports` job ON job.id=scope.job_id WHERE job.job_no=? AND scope.tenant_id=?
+                """, String.class, job.path("jobId").asText().substring("order-csv-".length()), A.tenantId().value());
+        assertThat(mapper.readTree(stored).path("columns").toString()).isEqualTo("[\"TOTAL_AMOUNT\",\"ORDER_NUMBER\"]");
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM order_csv_export_scope scope JOIN `import-exports` job ON job.id=scope.job_id
+                WHERE job.status='CSV_PENDING_V2' AND scope.tenant_id=?
+                """, Long.class, A.tenantId().value())).isEqualTo(2L);
+    }
+
+    private static HttpRequest submitRequest(int port, String token, String key, String body) {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/admin/api/v1/exports"))
+                .timeout(java.time.Duration.ofSeconds(12)).header("Authorization", token)
+                .header("Content-Type", "application/json").header("X-Channel", "ADMIN").header("X-Tenant", B.tenantId().value());
+        if (key != null) {
+            request.header("Idempotency-Key", key);
+        }
+        return request.POST(HttpRequest.BodyPublishers.ofString(body)).build();
     }
 
     private static void verifyTaskQueries(JdbcTemplate jdbc, HttpClient browser, int port, String orderA, String orderB,
