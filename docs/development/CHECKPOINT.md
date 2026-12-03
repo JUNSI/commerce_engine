@@ -345,6 +345,30 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   route requires the trusted scope selection used by the Management UI and
   disambiguated owner routing for both job types. Existing scoped order-export
   metadata and private delegation are independently usable for that wiring.
+  Candidate 2cdfe27 adds a default-off private Commerce download endpoint
+  under the existing order export job resource. Its own deployed grant
+  matches a verified service principal and all four business scope fields.
+  Metadata permissions alone cannot read a file. The job must be completed
+  in that scope before storage is opened. The storage port returns the
+  immutable sealed object stream and its exact byte count together.
+  The HTTP endpoint streams bounded blocks, sets no-store and exact
+  Content-Length, uses a fixed attachment name and always closes the stream.
+  Early corruption or unavailable storage returns a bodyless 503. A late
+  failure aborts the incomplete response, which the actual client detects.
+  Private HEAD carries the known length without sending content.
+  Runtime, identity and architecture 19 passed with no failures/errors/skips
+  (.cache/p0-06-export-private-download-first.log). The named real MySQL
+  export test uses physically sealed CSV files and covers pending jobs,
+  cross-tenant and cross-Maison no-open, metadata-only credentials, HEAD, missing
+  object, wrong size, committed truncation and successful retry. No schema
+  change. Later composition must update the separate P0-07 synthetic
+  receipt fixture's OrderExportArtifacts.open signature.
+  The same P0-06 commit passed Management startup/metadata client 6 and
+  the existing dual-application metadata E2E case, no failures/errors/skips
+  (.cache/p0-06-export-private-download-management-regression.log).
+  Independent review approved exact 2cdfe27 for the private download slice.
+  Management export authorization/relay and the OSS delivery binding are
+  still separate outstanding work.
 - P0-07 groundwork uses ce-p0-07/codex/p0-07, stacked on the independently
   reviewed P0-06 candidate 7b8d764 to test a real example command. The
   P0-06 integration prerequisite is unchanged. The Commerce V29 receipt is
