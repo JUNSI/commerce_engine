@@ -26,7 +26,7 @@ import java.util.UUID;
 
 @Repository
 class OrderExportJobStore {
-    private static final String JOB_COLUMNS = "SELECT job.id, job.status, job.total_records, ownership.artifact_token ";
+    private static final String JOB_COLUMNS = "SELECT job.id, job.job_no, job.status, job.total_records, ownership.artifact_token ";
     private static final String OWNED_JOBS = """
             FROM order_csv_export_scope ownership JOIN `import-exports` job ON job.id=ownership.job_id
             WHERE ownership.tenant_id=? AND ownership.maison_id=? AND ownership.market_id=?
@@ -34,11 +34,11 @@ class OrderExportJobStore {
             """;
     private static final RowMapper<Job> MAP_JOB = (row, index) -> {
         String token = row.getString("artifact_token");
-        return new Job(row.getLong("id"), row.getString("status"), row.getObject("total_records", Integer.class),
+        return new Job(row.getLong("id"), row.getString("job_no"), row.getString("status"), row.getObject("total_records", Integer.class),
                 token == null ? null : UUID.fromString(token));
     };
 
-    record Job(long id, String status, Integer rowCount, UUID artifact) {}
+    record Job(long id, String jobNumber, String status, Integer rowCount, UUID artifact) {}
     record Claim(long id, TransactionScope scope, OrderReportFilter filter, UUID token) {}
 
     private final ImportJobRepository jobs;
@@ -72,6 +72,12 @@ class OrderExportJobStore {
         return jdbc.query(JOB_COLUMNS + OWNED_JOBS + "AND ownership.job_id=?", MAP_JOB,
                 scope.tenantId().value(), scope.maisonId().value(), scope.marketId().value(),
                 scope.sellingLegalEntityId().value(), id).stream().findFirst();
+    }
+
+    public Optional<Job> findByNumber(TransactionScope scope, String jobNumber) {
+        return jdbc.query(JOB_COLUMNS + OWNED_JOBS + "AND job.job_no=? AND CAST(job.job_no AS BINARY)=CAST(? AS BINARY)", MAP_JOB,
+                scope.tenantId().value(), scope.maisonId().value(), scope.marketId().value(),
+                scope.sellingLegalEntityId().value(), jobNumber, jobNumber).stream().findFirst();
     }
 
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW, isolation = Isolation.REPEATABLE_READ)

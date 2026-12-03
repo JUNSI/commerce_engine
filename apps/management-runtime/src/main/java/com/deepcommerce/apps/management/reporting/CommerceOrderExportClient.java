@@ -113,16 +113,52 @@ class CommerceOrderExportClient {
     }
 
     void download(TransactionScope scope, long id, ManagementOrderExportDownload.Destination destination) throws IOException {
+        download(scope, scopedUri(scope).pathSegment(Long.toString(id), "download").build(true).toUri(), destination);
+    }
+
+    void downloadByNumber(TransactionScope scope, String jobNumber, ManagementOrderExportDownload.Destination destination) throws IOException {
+        download(scope, numberedDownloadUri(scope, jobNumber), destination);
+    }
+
+    long downloadSizeByNumber(TransactionScope scope, String jobNumber) {
         if (downloadIdleTimeout == null) {
             throw unavailable();
         }
-        URI uri = scopedUri(scope).pathSegment(Long.toString(id), "download").build(true).toUri();
+        URI uri = numberedDownloadUri(scope, jobNumber);
+        String bearer = downloadBearer(scope);
+        try {
+            Long size = http.head().uri(uri).accept(CSV).header(HttpHeaders.AUTHORIZATION, bearer)
+                    .exchangeToMono(response -> Mono.fromCallable(() -> downloadSize(response)))
+                    .block(downloadIdleTimeout);
+            if (size == null) {
+                throw unavailable();
+            }
+            return size;
+        } catch (DcException expected) {
+            throw expected;
+        } catch (RuntimeException failure) {
+            throw unavailable();
+        }
+    }
+
+    private URI numberedDownloadUri(TransactionScope scope, String jobNumber) {
+        return scopedUri(scope).pathSegment("by-job-number", jobNumber, "download").build(true).toUri();
+    }
+
+    private String downloadBearer(TransactionScope scope) {
         var source = downloadCredentials.getIfUnique();
         if (source == null) {
             throw unavailable();
         }
-        String bearer = source.authorization(scope).filter(CommerceOrderExportClient::validBearer)
+        return source.authorization(scope).filter(CommerceOrderExportClient::validBearer)
                 .orElseThrow(ManagementOrderExportAccess::unavailable);
+    }
+
+    private void download(TransactionScope scope, URI uri, ManagementOrderExportDownload.Destination destination) throws IOException {
+        if (downloadIdleTimeout == null) {
+            throw unavailable();
+        }
+        String bearer = downloadBearer(scope);
         boolean started = false;
         try (var response = http.get().uri(uri).accept(CSV).header(HttpHeaders.AUTHORIZATION, bearer)
                 .exchangeToFlux(CommerceOrderExportClient::downloadFrames)
@@ -184,25 +220,29 @@ class CommerceOrderExportClient {
     }
 
     private static Flux<DownloadFrame> downloadFrames(ClientResponse response) {
+        return Flux.<DownloadFrame>just(new DownloadStart(downloadSize(response)))
+                .concatWith(response.bodyToFlux(byte[].class).map(DownloadChunk::new));
+    }
+
+    private static long downloadSize(ClientResponse response) {
         var headers = response.headers().asHttpHeaders();
         if (!"v1".equals(headers.getFirst("X-CE-Order-Export-Download"))) {
-            return Flux.error(unavailable());
+            throw unavailable();
         }
         switch (response.statusCode().value()) {
-            case 404: return Flux.error(new DcException(DcErrorCode.NOT_FOUND));
-            case 409: return Flux.error(new DcException(DcErrorCode.CONFLICT));
+            case 404: throw new DcException(DcErrorCode.NOT_FOUND);
+            case 409: throw new DcException(DcErrorCode.CONFLICT);
             case 200: break;
-            default: return Flux.error(unavailable());
+            default: throw unavailable();
         }
         var type = headers.getContentType();
         long bytes = headers.getContentLength();
         String encoding = headers.getFirst(HttpHeaders.CONTENT_ENCODING);
         if (bytes < 0 || type == null || !CSV.includes(type) || !StandardCharsets.UTF_8.equals(type.getCharset())
                 || (encoding != null && !"identity".equalsIgnoreCase(encoding))) {
-            return Flux.error(unavailable());
+            throw unavailable();
         }
-        return Flux.<DownloadFrame>just(new DownloadStart(bytes))
-                .concatWith(response.bodyToFlux(byte[].class).map(DownloadChunk::new));
+        return bytes;
     }
 
     private UriComponentsBuilder scopedUri(TransactionScope scope) {

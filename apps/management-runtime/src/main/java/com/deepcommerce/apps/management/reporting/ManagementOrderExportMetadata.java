@@ -12,7 +12,7 @@ import java.util.List;
 public class ManagementOrderExportMetadata {
     private static final String REPORT_VIEW = "dc:report:view";
 
-    public record Job(long id, String state, Integer rowCount) {}
+    public record Job(long id, String state, Integer rowCount, String jobNumber) {}
     public record Jobs(List<Job> data, int page, int size, long totalElements, long totalPages) {}
 
     private final ManagementOrderExportAccess access;

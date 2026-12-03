@@ -18,7 +18,7 @@ import java.io.OutputStream;
 @Service
 @Profile("commerce-api")
 public class CommerceOrderExportJobs {
-    public record Status(long id, String state, Integer rowCount) {}
+    public record Status(long id, String state, Integer rowCount, String jobNumber) {}
 
     private final OrderExportJobStore jobs;
     private final ObjectProvider<OrderExportArtifacts> artifacts;
@@ -54,7 +54,15 @@ public class CommerceOrderExportJobs {
     }
 
     OrderExportArtifacts.Download openDownload(Caller caller, TransactionScope scope, long id) throws IOException {
-        var job = authorizedJob(caller, scope, id);
+        return openCompleted(authorizedJob(caller, scope, id));
+    }
+
+    OrderExportArtifacts.Download openDownloadByNumber(Caller caller, TransactionScope scope, String jobNumber) throws IOException {
+        CommerceOwnershipOperations.requireTenant(CommerceOwnershipOperations.requireServiceTenant(caller), scope);
+        return openCompleted(jobs.findByNumber(scope, jobNumber).orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND)));
+    }
+
+    private OrderExportArtifacts.Download openCompleted(OrderExportJobStore.Job job) throws IOException {
         if (!"COMPLETED".equals(job.status()) || job.artifact() == null) {
             throw new DcException(DcErrorCode.CONFLICT);
         }
@@ -67,7 +75,7 @@ public class CommerceOrderExportJobs {
     }
 
     private static Status status(OrderExportJobStore.Job job) {
-        return new Status(job.id(), job.status(), job.rowCount());
+        return new Status(job.id(), job.status(), job.rowCount(), job.jobNumber());
     }
 
     private OrderExportArtifacts requireStorage() {

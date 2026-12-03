@@ -36,6 +36,14 @@ public class ManagementOrderExportDownload {
         streamJob(access.requireActiveScope(authorization, REPORT_EXPORT), id, destination);
     }
 
+    void streamByNumber(String authorization, String jobNumber, Destination destination) throws IOException {
+        commerce.downloadByNumber(access.requireActiveScope(authorization, REPORT_EXPORT), jobNumber, destination);
+    }
+
+    long sizeByNumber(String authorization, String jobNumber) {
+        return commerce.downloadSizeByNumber(access.requireActiveScope(authorization, REPORT_EXPORT), jobNumber);
+    }
+
     private void streamJob(TransactionScope scope, long id, Destination destination) throws IOException {
         if (id <= 0) {
             throw new DcException(DcErrorCode.INVALID_REQUEST);
