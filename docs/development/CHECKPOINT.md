@@ -391,9 +391,40 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   MySQL, RabbitMQ and local sealed files exercise view-only denial, cross-scope
   refusal, wrong credential, successful CSV beyond 64 KiB and stream truncation.
   Independent review approved exact de2ce60 for the internal relay.
-  Public Management job listing/detail/download still need trusted active-scope
-  selection and owner routing. Actual identity credentials and controlled OSS
-  delivery binding are deployment inputs. Keep P0-06 in progress.
+  Candidate a1f6cf1 resolves the export scope from the verified Admin session.
+  The auth-forwarder reads the explicitly configured signed claim named by
+  `ce.identity.admin-active-scope-claim` after its existing token and online
+  revocation checks. Unconfigured, missing or malformed claims produce no
+  scope. The verified issuer response carries four exact business identifiers.
+  Management selects that scope per request and checks the current exact
+  assignment and existing view/export permission before delegating, with no
+  request-header or default scope selection. Existing explicit-scope service
+  entrypoints remain compatible. JWT 6, Admin 9, Auth 6, ownership architecture
+  2, Management/client 7 and dual-app E2E 1 passed, zero failures/errors/skips
+  (.cache/p0-06-verified-active-scope.log). The E2E case checks simultaneous
+  scope assignments for one principal's separate sessions, denial for missing,
+  malformed, unassigned or revoked scope, and no credential use on denial.
+  Independent review approved exact a1f6cf1 for the verified scope boundary.
+  Candidate 6fdc26b mounts the existing `/api/v1/exports/{id}/download` in
+  Management for Commerce-owned order CSVs only, off by default. The opaque
+  `order-csv-` reference uses the existing durable job number. Numeric legacy
+  IDs and other owner references do not route to Commerce. Commerce checks
+  the scoped job number exactly, preserves the numeric internal path and only
+  opens a completed file. Public GET streams the verified byte count with a
+  fixed attachment name and no-store. HEAD verifies the same permission and
+  remote length and sends no body. No schema or frozen contract change.
+  The runtime/architecture 11 and Management/client 7 checks passed with
+  zero failures/errors/skips in .cache/p0-06-order-reference-download.log.
+  The final dual-app E2E case passed in .cache/p0-06-order-reference-download-final.log.
+  Actual public HTTP covered the default-disabled route in Management startup,
+  enabled GET/HEAD, view-only and missing scope denial before credential use,
+  ignored request tenant header, cross-tenant/Maison 404, pending 409 and
+  rejection of numeric/uppercase references. Interrupted delivery sent a
+  valid partial CSV then raised an I/O error at the client.
+  Independent review approved exact 6fdc26b for the routed download slice.
+  Public aggregated listings/detail, other owners and idempotent submission
+  remain open. Actual IAM scope-claim mapping, service credentials and
+  controlled OSS delivery binding are deployment inputs. Keep P0-06 in progress.
 - P0-07 groundwork uses ce-p0-07/codex/p0-07, stacked on the independently
   reviewed P0-06 candidate 7b8d764 to test a real example command. The
   P0-06 integration prerequisite is unchanged. The Commerce V29 receipt is
@@ -535,6 +566,17 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   (.cache/p0-06-download-order-composition.log). Independent review approved
   the exact merge delta and confirmed preserved V31, idempotent admission
   and owned download paths. This remains a local rehearsal, not integration.
+  Follow-up local merge 35b32de adds the reviewed a1f6cf1 session scope. The
+  reviewed merge matches the automatic tree with unchanged Commerce command
+  and canonical migration paths. A fresh 38-case scoped run passed, zero
+  failures/errors/skips (.cache/p0-06-active-scope-order-composition.log).
+  Local merge 22541bb adds the routed download from 6fdc26b without manual
+  conflict resolution. Two targeted real-container checks passed with zero
+  failures/errors/skips: concurrent export admission with post-commit replay,
+  and the routed public HTTP download across both applications. Log
+  .cache/p0-06-owned-download-command-composition.log. Independent review
+  approved exact 22541bb with command/receipt and migration code preserved.
+  Public submission, owner aggregation and W1 legacy write cutover remain open.
 - P0-10 candidate 06fbff9 in ce-p0-10 adds transactional dedupe by tenant,
   consumer and event; business state, monotonic aggregate cursor and consumed
   record commit or roll back together. Legacy tenant-null collisions for the
