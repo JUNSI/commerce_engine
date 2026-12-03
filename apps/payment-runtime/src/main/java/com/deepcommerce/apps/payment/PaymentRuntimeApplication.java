@@ -56,6 +56,7 @@ import java.util.Map;
         DeadLetterRepository.class})
 @EnableJpaAuditing
 @Import({DatabaseInitializationDependencyConfigurer.class, RabbitDlxTopology.class, RetryDlxTopology.class,
+        com.deepcommerce.platform.consumer.InboxProcessor.class,
         com.deepcommerce.platform.outbox.OutboxWriter.class,
         com.deepcommerce.platform.config.OutboxRelayConfiguration.class})
 public class PaymentRuntimeApplication {

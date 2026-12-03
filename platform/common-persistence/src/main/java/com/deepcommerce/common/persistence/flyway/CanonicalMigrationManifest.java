@@ -7,6 +7,7 @@ import java.util.Set;
 public final class CanonicalMigrationManifest {
     public static final String OWNER = "store-service";
     static final String OUTBOX_MIGRATION_SCRIPT = "V2__reliable_outbox.sql";
+    static final String INBOX_MIGRATION_SCRIPT = "V3__atomic_inbox.sql";
     public static final String HISTORY_TABLE = "ce_schema_history";
     public static final String OWNERSHIP_TABLE = "ce_schema_owner";
     public static final int STORE_V1_CHECKSUM = -900773356;

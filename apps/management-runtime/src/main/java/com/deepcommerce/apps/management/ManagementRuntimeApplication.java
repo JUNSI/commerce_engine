@@ -80,6 +80,7 @@ import java.util.Map;
 @EnableJpaAuditing
 @Import({DatabaseInitializationDependencyConfigurer.class, RabbitDlxTopology.class, RetryDlxTopology.class,
         VerifiedAdminIdentityClient.class,
+        com.deepcommerce.platform.consumer.InboxProcessor.class,
         com.deepcommerce.platform.outbox.OutboxWriter.class,
         com.deepcommerce.platform.config.OutboxRelayConfiguration.class})
 public class ManagementRuntimeApplication {

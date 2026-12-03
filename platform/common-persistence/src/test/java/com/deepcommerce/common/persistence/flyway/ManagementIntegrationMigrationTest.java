@@ -79,7 +79,7 @@ class ManagementIntegrationMigrationTest {
     }
 
     private static int latestVersion(String application) {
-        return application.equals("management") ? 5 : 4;
+        return application.equals("management") ? 6 : 5;
     }
 
     @Test
@@ -119,7 +119,7 @@ class ManagementIntegrationMigrationTest {
         composer.migrate(application, dataSource);
         assertPreviousTables(before);
         assertEquals(history, jdbc.queryForList("SELECT * FROM ce_schema_history WHERE version IN ('1','2') ORDER BY installed_rank"));
-        var added = new java.util.HashSet<>(manifest.tablesAtVersion(application, 3));
+        var added = new java.util.HashSet<>(manifest.tablesAtVersion(application, latestVersion(application)));
         added.removeAll(manifest.tablesAtVersion(application, 2));
         for (String table : added) assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM `" + table + "`", Integer.class));
     }

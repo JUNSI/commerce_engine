@@ -8,8 +8,9 @@ import java.time.Instant;
 
 @Data
 @Entity
-@Table(name = "consumed_events", indexes = {
-        @Index(name = "idx_consumed_event_id", columnList = "eventId")
+@Table(name = "consumed_events", uniqueConstraints = @UniqueConstraint(
+        name = "uq_inbox_tenant_consumer_event", columnNames = {"tenant_id", "handler_name", "event_id"}), indexes = {
+        @Index(name = "idx_consumed_event_id", columnList = "event_id")
 })
 public class ConsumedEvent {
 
@@ -17,7 +18,7 @@ public class ConsumedEvent {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "event_id", nullable = false, length = 64, unique = true)
+    @Column(name = "event_id", nullable = false, length = 64)
     private String eventId;
 
     @Column(name = "event_type", nullable = false, length = 128)
@@ -25,6 +26,28 @@ public class ConsumedEvent {
 
     @Column(name = "handler_name", nullable = false, length = 128)
     private String handlerName;
+
+    /** Null only for preserved history whose tenant cannot be established. */
+    @Column(name = "tenant_id", length = 64)
+    private String tenantId;
+
+    @Column(name = "aggregate_source", length = 256)
+    private String aggregateSource;
+
+    @Column(name = "aggregate_id", length = 128)
+    private String aggregateId;
+
+    @Column(name = "aggregate_version")
+    private Long aggregateVersion;
+
+    @Column(name = "event_fingerprint", length = 64)
+    private String eventFingerprint;
+
+    @Column(name = "processing_token", length = 64)
+    private String processingToken;
+
+    @Column(name = "outcome", length = 16)
+    private String outcome;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

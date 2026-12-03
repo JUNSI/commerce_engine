@@ -19,7 +19,7 @@ class ReliableOutboxMigrationTest {
             .withDatabaseName("outbox_migration_control");
 
     @ParameterizedTest
-    @CsvSource({"commerce,23,24", "payment,4,5", "integration,3,4", "management,3,4"})
+    @CsvSource({"commerce,23,26", "payment,4,6", "integration,3,5", "management,3,5"})
     void cleanUpgradeAndRestartPreserveOriginalFactsAndQuarantineUnknownContext(String owner, int previous, int latest) throws Exception {
         var ds = new DriverManagerDataSource(mysql.getJdbcUrl(), mysql.getUsername(), mysql.getPassword());
         var jdbc = new JdbcTemplate(ds);
@@ -64,7 +64,7 @@ class ReliableOutboxMigrationTest {
         assertPendingEventPreserved(jdbc, legacy);
         assertEquals(history, jdbc.queryForMap("SELECT * FROM ce_schema_history WHERE version='1'"));
         var upgradedHistory = jdbc.queryForList("SELECT * FROM ce_schema_history ORDER BY installed_rank");
-        assertEquals(2, upgradedHistory.size());
+        assertEquals(3, upgradedHistory.size());
         strategy.migrate(config.load());
         assertEquals(upgradedHistory, jdbc.queryForList("SELECT * FROM ce_schema_history ORDER BY installed_rank"));
 

@@ -48,7 +48,7 @@ class CatalogApplicationSchemaTest {
             assertNotNull(emf.getObject().getMetamodel().entity(Product.class));
             assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM products", Integer.class));
             assertFalse(jdbc.queryForList("SHOW TABLES", String.class).contains("catalogs"));
-            assertEquals(29,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+            assertEquals(30,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
             assertEquals("commerce", jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class));
         } finally {
             emf.destroy();

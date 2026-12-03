@@ -36,7 +36,7 @@ class CanonicalStoreMigrationTest {
     void emptyInitializationAndRepeatedMigration() {
         migrate();
         assertEquals("store-service", jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class));
-        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+        assertEquals(3, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
         assertFalse(tables().contains("flyway_schema_history"));
         var history = jdbc.queryForList("SELECT * FROM ce_schema_history ORDER BY installed_rank");
         jdbc.update("INSERT INTO stores(id,status,name) VALUES(41,'ACTIVE','existing fixture')");
@@ -56,7 +56,7 @@ class CanonicalStoreMigrationTest {
         migrate();
         assertEquals(rows, jdbc.queryForList("SELECT id,status,created_at,updated_at FROM stores ORDER BY id"));
         assertEquals(history, jdbc.queryForList("SELECT * FROM flyway_schema_history ORDER BY installed_rank"));
-        assertEquals(3, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+        assertEquals(4, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
         migrate();
         assertEquals(rows, jdbc.queryForList("SELECT id,status,created_at,updated_at FROM stores ORDER BY id"));
         assertEquals(history, jdbc.queryForList("SELECT * FROM flyway_schema_history ORDER BY installed_rank"));
@@ -67,7 +67,7 @@ class CanonicalStoreMigrationTest {
         legacyV1();
         canonical().baseline(); // Simulates a crash after the guarded adoption marker, before V1.
         migrate();
-        assertEquals(3, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+        assertEquals(4, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
     }
 
     @Test

@@ -11,6 +11,8 @@ import java.util.List;
 
 @Repository
 public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> {
+    java.util.Optional<OutboxEvent> findByEventId(String eventId);
+
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     <S extends OutboxEvent> S save(S event);
