@@ -3,6 +3,8 @@ package com.deepcommerce.order.adapter.web;
 import com.deepcommerce.order.application.service.OrderService;
 import com.deepcommerce.order.domain.entity.Order;
 import com.deepcommerce.order.domain.entity.OrderItem;
+import com.deepcommerce.platform.error.DcErrorCode;
+import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.result.Result;
 import com.deepcommerce.platform.trace.TraceContext;
 import lombok.RequiredArgsConstructor;
@@ -11,6 +13,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
@@ -49,9 +52,18 @@ public class OrderController {
     }
 
     @GetMapping("/{id}")
-    public Result<Order> getOrder(@PathVariable Long id) {
-        Order order = orderService.getOrder(id);
-        return Result.ok(order, TraceContext.getOrCreate());
+    public ResponseEntity<?> getOrder(@PathVariable Long id) {
+        try {
+            Order order = orderService.getOrder(id);
+            return ResponseEntity.ok(Result.ok(order, TraceContext.getOrCreate()));
+        } catch (DcException failure) {
+            if (failure.getErrorCode() != DcErrorCode.ORDER_NOT_FOUND || failure.isRetryable()) {
+                throw failure;
+            }
+            var error = DcErrorCode.ORDER_NOT_FOUND;
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(com.deepcommerce.common.web.dto.Result.error(error.getCode(), error.getMessage()));
+        }
     }
 
     @GetMapping

@@ -1,5 +1,6 @@
 package com.deepcommerce.order;
 
+import com.deepcommerce.platform.error.DcErrorCode;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.client.TestRestTemplate;
@@ -48,6 +49,17 @@ class ContractValidationTest extends LegacyOrderRuntimeFixture {
         var order = requireResult(response, HttpStatus.OK);
         assertThat(order.get("id")).isEqualTo(created.get("id"));
         assertThat(order.get("orderNo")).isEqualTo(created.get("orderNo"));
+    }
+
+    @Test
+    void shouldReturnNotFoundForMissingOrder() {
+        var response = rest.getForEntity("/api/v1/orders/{id}", Map.class, Long.MAX_VALUE);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        var body = response.getBody();
+        assertThat(body).isNotNull();
+        assertThat(body.get("code")).isEqualTo(DcErrorCode.ORDER_NOT_FOUND.getCode());
+        assertThat(body.get("message")).isEqualTo(DcErrorCode.ORDER_NOT_FOUND.getMessage());
+        assertThat(body.get("timestamp")).isInstanceOf(Number.class);
     }
 
     @Test
