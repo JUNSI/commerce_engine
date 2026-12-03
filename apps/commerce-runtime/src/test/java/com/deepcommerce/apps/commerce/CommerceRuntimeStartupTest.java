@@ -104,6 +104,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -749,6 +750,110 @@ class CommerceRuntimeStartupTest {
     }
 
     @Test
+    void exportAdmissionReplaysOneCommittedJobUnderContentionAndLostResponse() throws Exception {
+        var key = new RSAKeyGenerator(2048).keyID("command-receipt-fixture").generate();
+        var keys = new JWKSet(key.toPublicJWK());
+        var snapshot = new CommerceIdentitySource.Snapshot(List.of(
+                new CommerceIdentitySource.Binding(SELLING_SCOPE.tenantId(), Kind.SERVICE, GUEST_ISSUER, "command-a", keys),
+                new CommerceIdentitySource.Binding(OTHER_TENANT_SCOPE.tenantId(), Kind.SERVICE, GUEST_ISSUER, "command-b", keys)));
+        var identity = new CommerceIdentitySource() {
+            @Override public Optional<Snapshot> activeSnapshot() { return Optional.of(snapshot); }
+            @Override public TokenStatus status(Binding binding, String authorization, String subject) { return TokenStatus.ACTIVE; }
+        };
+        var storage = new OrderExportArtifacts() {
+            @Override public Writer create(UUID attempt) { throw new AssertionError("Admission must not write a file"); }
+            @Override public InputStream open(UUID attempt) { throw new AssertionError("Admission must not read a file"); }
+            @Override public void discard(UUID attempt) { throw new AssertionError("Admission must not remove a file"); }
+        };
+        var loseCommitAcknowledgement = new ThreadLocal<Boolean>();
+        String requestKey = "01890abc-1234-7000-8000-000000000001";
+        String lostResponseKey = "01890abc-1234-7000-8000-000000000002";
+        String failedWriteKey = "01890abc-1234-7000-8000-000000000003";
+        var filter = new OrderReportFilter("command-receipt-fixture", "DRAFT", null, null, null);
+        try (var api = start("commerce-api", null, identity, storage, loseCommitAcknowledgement)) {
+            var verifier = api.getBean(CommerceIdentityVerifier.class);
+            var a = verifier.authenticate(signedIdentity(key, "command-a", "service"), SELLING_SCOPE.tenantId(), Kind.SERVICE);
+            var b = verifier.authenticate(signedIdentity(key, "command-b", "service"), OTHER_TENANT_SCOPE.tenantId(), Kind.SERVICE);
+            var otherActor = verifier.authenticate(signedIdentity(key, "command-a", "other-service"), SELLING_SCOPE.tenantId(), Kind.SERVICE);
+            var jobs = api.getBean(CommerceOrderExportJobs.class);
+            var jdbc = api.getBean(JdbcTemplate.class);
+            try {
+                jdbc.execute("ALTER TABLE order_csv_export_scope ADD CONSTRAINT fixture_reject_command_scope CHECK (job_id < 0)");
+                try {
+                    assertThatThrownBy(() -> jobs.submitIdempotently(a, SELLING_SCOPE, filter, failedWriteKey))
+                            .hasStackTraceContaining("fixture_reject_command_scope");
+                    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scoped_command_receipt", Integer.class)).isZero();
+                    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM `import-exports`", Integer.class)).isZero();
+                } finally {
+                    jdbc.execute("ALTER TABLE order_csv_export_scope DROP CHECK fixture_reject_command_scope");
+                }
+
+                var workers = Executors.newFixedThreadPool(100);
+                var ready = new CountDownLatch(100);
+                var run = new CountDownLatch(1);
+                var attempts = new ArrayList<java.util.concurrent.Future<Long>>();
+                long committed;
+                try {
+                    for (int i = 0; i < 100; i++) {
+                        attempts.add(workers.submit(() -> {
+                            ready.countDown();
+                            if (!run.await(15, TimeUnit.SECONDS)) {
+                                throw new IllegalStateException("Fixture did not release simultaneous requests");
+                            }
+                            return jobs.submitIdempotently(a, SELLING_SCOPE, filter, requestKey);
+                        }));
+                    }
+                    assertThat(ready.await(15, TimeUnit.SECONDS)).isTrue();
+                    run.countDown();
+                    committed = attempts.get(0).get(35, TimeUnit.SECONDS);
+                    for (var attempt : attempts) {
+                        assertThat(attempt.get(35, TimeUnit.SECONDS)).isEqualTo(committed);
+                    }
+                } finally {
+                    run.countDown();
+                    workers.shutdownNow();
+                    assertThat(workers.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
+                }
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scoped_command_receipt", Integer.class)).isEqualTo(1);
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM `import-exports`", Integer.class)).isEqualTo(1);
+                assertThat(jobs.submitIdempotently(a, SELLING_SCOPE, filter, requestKey.toUpperCase(java.util.Locale.ROOT)))
+                        .isEqualTo(committed);
+                assertThatThrownBy(() -> jobs.submitIdempotently(a, SELLING_SCOPE,
+                        new OrderReportFilter(filter.orderNumber(), "COMPLETED", null, null, null), requestKey))
+                        .isInstanceOfSatisfying(DcException.class, error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.CONFLICT));
+                assertThat(jobs.submitIdempotently(b, OTHER_TENANT_SCOPE, filter, requestKey)).isNotEqualTo(committed);
+                assertThat(jobs.submitIdempotently(otherActor, SELLING_SCOPE, filter, requestKey)).isNotEqualTo(committed);
+                assertThat(jobs.submitIdempotently(a, SELLING_SCOPE, filter, failedWriteKey)).isNotEqualTo(committed);
+                assertThatThrownBy(() -> jobs.submitIdempotently(a, SELLING_SCOPE, filter, "legacy-key"))
+                        .isInstanceOfSatisfying(DcException.class, error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.INVALID_REQUEST));
+
+                loseCommitAcknowledgement.set(true);
+                assertThatThrownBy(() -> jobs.submitIdempotently(a, SELLING_SCOPE, filter, lostResponseKey))
+                        .isInstanceOf(TransactionSystemException.class).hasMessage("Fixture commit acknowledgement lost");
+                long recorded = jdbc.queryForObject("SELECT MAX(id) FROM `import-exports`", Long.class);
+                try (var restarted = start("commerce-api", null, identity)) {
+                    assertThat(restarted.getBean(CommerceOrderExportJobs.class)
+                            .submitIdempotently(a, SELLING_SCOPE, filter, lostResponseKey)).isEqualTo(recorded);
+                }
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scoped_command_receipt", Integer.class)).isEqualTo(5);
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM `import-exports`", Integer.class)).isEqualTo(5);
+                assertThat(jdbc.update("UPDATE scoped_command_receipt SET result_id=NULL WHERE result_id=?", committed)).isEqualTo(1);
+                assertThatThrownBy(() -> jobs.submitIdempotently(a, SELLING_SCOPE, filter, requestKey))
+                        .isInstanceOfSatisfying(DcException.class, error -> {
+                            assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.INTERNAL_ERROR);
+                            assertThat(error.isRetryable()).isTrue();
+                        });
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM `import-exports`", Integer.class)).isEqualTo(5);
+            } finally {
+                loseCommitAcknowledgement.remove();
+                jdbc.update("DELETE FROM scoped_command_receipt");
+                jdbc.update("DELETE FROM order_csv_export_scope");
+                jdbc.update("DELETE FROM `import-exports`");
+            }
+        }
+    }
+
+    @Test
     void sagaLookupsAndStepsRequirePersistedSellingScope() throws Exception {
         var first = SELLING_SCOPE;
         var second = OTHER_TENANT_SCOPE;
@@ -1128,7 +1233,7 @@ class CommerceRuntimeStartupTest {
                         .doesNotStartWith("com.deepcommerce.adapterframework"));
         var jdbc = context.getBean(JdbcTemplate.class);
         assertThat(jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class)).isEqualTo("commerce");
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class)).isEqualTo(28);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class)).isEqualTo(29);
         assertThat(context.getBean(RabbitAdmin.class).getQueueInfo("dlx.commerce")).isNotNull();
         assertThat(context.containsBean("orderController")).isFalse();
         assertThat(context.containsBean("schedulerEngine")).isFalse();
@@ -1196,6 +1301,8 @@ class CommerceRuntimeStartupTest {
                     proxy.addAdvice((MethodInterceptor) invocation -> {
                         Object response = invocation.proceed();
                         if ("commit".equals(invocation.getMethod().getName())
+                                && invocation.getArguments()[0] instanceof org.springframework.transaction.TransactionStatus status
+                                && status.isNewTransaction()
                                 && Boolean.TRUE.equals(loseCommitAcknowledgement.get())) {
                             loseCommitAcknowledgement.remove();
                             throw new TransactionSystemException("Fixture commit acknowledgement lost");

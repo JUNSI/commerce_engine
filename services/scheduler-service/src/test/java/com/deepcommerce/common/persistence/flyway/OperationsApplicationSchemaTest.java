@@ -43,7 +43,7 @@ class OperationsApplicationSchemaTest {
     void resetAndMigrate() {
         dataSource = new DriverManagerDataSource(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
         jdbc = new JdbcTemplate(dataSource);
-        for (String dependent : List.of("order_csv_export_scope", "customer_addresses", "customer_consents", "social_bindings", "cart_items", "order_line_stock_snapshot", "cart_ownership", "order_ownership")) {
+        for (String dependent : List.of("scoped_command_receipt", "order_csv_export_scope", "customer_addresses", "customer_consents", "social_bindings", "cart_items", "order_line_stock_snapshot", "cart_ownership", "order_ownership")) {
             jdbc.execute("DROP TABLE IF EXISTS `" + dependent + "`");
         }
         for (String table : jdbc.queryForList("SHOW TABLES", String.class)) {
@@ -66,7 +66,7 @@ class OperationsApplicationSchemaTest {
                     "scheduled_jobs", "job_execution_records", "shedlock")) {
                 assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM `" + table + "`", Integer.class), table);
             }
-            assertEquals(28,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+            assertEquals(29,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
             assertEquals(5, jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.COLUMNS"
                     + " WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('care_tickets','retail-documents',"
                     + "'import-exports','scheduled_jobs','job_execution_records') AND COLUMN_NAME='version'"
