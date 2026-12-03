@@ -22,7 +22,7 @@ and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
   No main/master merge, deployment, live PSP/OMS/SAP or real customer data.
 - Use per-command Git identity \`git -c user.name=Codex -c user.email=codex@local.invalid\`.
   Root alone writes the ledger. P0-01/02/03/04/05/09 integrated. W1 milestone
-  regression remains open. P0-06/08/10 in progress. Integrated evidence
+  regression remains open. P0-06/07/08/10 in progress. Integrated evidence
   b3b8b25 was verified on origin/dev-juli. P0-06 integration releases
   P0-07 for the real checkout idempotency gap.
   Hosted Development harness 46782512650 passed for b3b8b25. Full CI
@@ -48,7 +48,7 @@ port binds. The guest setting is runtime-only and should be checked after a rebo
 
 | Slice | Local integration and evidence |
 |---|---|
-| Harness | 31 tests, 32-entry ledger and canonical filenames passed. Latest .cache/p0-06-export-metadata-harness.log. |
+| Harness | 31 tests, 32-entry ledger and canonical filenames passed. Latest .cache/p0-06-management-download-harness.log. |
 | Catalog, event contracts | Frontend deterministic catalog 0db3f2, CI afd6cc0, 8 node tests and drift/prod build. b05aa01 strict Ajv gate, 64 schemas and 12 real controls. |
 | Infrastructure | 66cdaac Failsafe default suite discovery and preserved coverage. 0215d35 adds HTTP random-port and real Rabbit credentials. Fresh clean verify3 ITs,0 skipped. .cache/http-fixture-verify.log. |
 | DLX and test profiles | 1fff093 merge c19a1b5/f5856b3. 15 service smoke files select existing test profiles. Reviewed one Topic DLX; queues, TTL and routes tested. Postmerge common-event18 + infrastructure3 pass0skip; 74/206 lines, original30% gate. .cache/dlx-merged-clean-verify.log. Old Direct exchange fails declaration with 406 and preserves queues/messages. |
@@ -155,6 +155,17 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   zero failures, errors or skips (ce-p0-08/test-output/p0-08/unmapped-http-outcomes.log).
   Independent review approved exact 54d0390 for transport classification and
   the preceding lost-response fixture. Actual provider acceptance is open.
+  Follow-up 8b15895 aligns the configured Integration registry with the
+  executor when the connector throws: an unconfirmed mutation stays UNKNOWN,
+  the failed original-result query is UNAVAILABLE and credential/configuration
+  failures stay MISCONFIGURED. The same external ID correlation check protects
+  registry results even if the adapter does not use the HTTP helper. A mismatched
+  ID is discarded and cannot turn the original operation into a success.
+  Final adapter 22 and Integration 7 passed, zero failures/errors/skips
+  (.cache/p0-08-typed-route-correlated-final.log). First run fixture failures for
+  missing declared connector ID are preserved in the non-final log. Independent
+  review approved exact 8b15895 for the registry delta with no added retry or
+  dispatch; the controlled fixture establishes routing, not provider acceptance.
   Provider operation contract must be explicitly mapped before an actual OMS
   can be activated. For example frozen repository custom-oms.yaml and sap-oms.yaml
   leave the protocol and idempotency/reconciliation details TODO. Do not infer
@@ -367,8 +378,22 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   the existing dual-application metadata E2E case, no failures/errors/skips
   (.cache/p0-06-export-private-download-management-regression.log).
   Independent review approved exact 2cdfe27 for the private download slice.
-  Management export authorization/relay and the OSS delivery binding are
-  still separate outstanding work.
+  Follow-up de2ce60 adds the internal Management download relay. It verifies
+  the operator's `dc:report:export` permission and current full-scope assignment
+  before acquiring a separate download credential. Metadata keeps its own
+  permission and credential. The relay validates the versioned CSV response
+  and exact byte count, streams with bounded buffering and reports interrupted
+  delivery as an I/O failure. Its download idle timeout defaults to 30 seconds
+  and is configurable; invalid values fail closed for downloads only.
+  Commerce startup/architecture 11 passed in the first reactor run. The final
+  exact candidate passed 8 Management/client/E2E checks, zero failures/errors/skips
+  (.cache/p0-06-management-download-{first,final}.log). Two real applications,
+  MySQL, RabbitMQ and local sealed files exercise view-only denial, cross-scope
+  refusal, wrong credential, successful CSV beyond 64 KiB and stream truncation.
+  Independent review approved exact de2ce60 for the internal relay.
+  Public Management job listing/detail/download still need trusted active-scope
+  selection and owner routing. Actual identity credentials and controlled OSS
+  delivery binding are deployment inputs. Keep P0-06 in progress.
 - P0-07 groundwork uses ce-p0-07/codex/p0-07, stacked on the independently
   reviewed P0-06 candidate 7b8d764 to test a real example command. The
   P0-06 integration prerequisite is unchanged. The Commerce V29 receipt is
@@ -502,6 +527,14 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   Production delegated authority and P0-11/12 cart/quote and full public
   checkout data, the legacy W1 route regression, P0-06 integration and
   external UNKNOWN handling still require completion.
+  Local rehearsal merge 375180f combines 0344d96 and de2ce60. The only manual
+  merge delta adapts the test storage return type while preserving the
+  admission must not open storage assertion. Commerce startup 10, order
+  projection and process replay 18, architecture 2, Management/client 7 and
+  dual-application export 1 passed with zero failures/errors/skips
+  (.cache/p0-06-download-order-composition.log). Independent review approved
+  the exact merge delta and confirmed preserved V31, idempotent admission
+  and owned download paths. This remains a local rehearsal, not integration.
 - P0-10 candidate 06fbff9 in ce-p0-10 adds transactional dedupe by tenant,
   consumer and event; business state, monotonic aggregate cursor and consumed
   record commit or roll back together. Legacy tenant-null collisions for the
@@ -739,6 +772,15 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   passed. Original attempt logs in
   ce-p0-02/test-output/p0-02/order-{canonical-search-http-retry,
   channel-persistence,channel-synthetic-context}.log.
+  W1 follow-up 44c968d reproves missing-header failures in real legacy Order.
+  Before the fix, missing Idempotency-Key and missing X-Channel both returned
+  500 through shared exception handling. The narrow handler returns the
+  frozen 400 envelope with code, message and timestamp. The real HTTP cases
+  assert that orders and Outbox row counts do not change. After the fix, both
+  cases pass and the wider four-suite run records 27 passed, one failure,
+  zero errors or skips. The sole failure remains the unchanged duplicate order
+  case. The full W1 gate is still open. Logs .cache/w1-order-required-headers-
+  {baseline,regression}.log. Candidate branch codex/w1-order-header-regression.
 
 
 - P0-04 closure evidence ledger committed3784cdd. P0-09 started from3784cdd in
