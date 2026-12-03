@@ -268,6 +268,19 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   Log .cache/p0-08-p0-06-cross-application-rehearsal.log. Independent review
   approved the exact resolution and test classpath. No task or Wave
   acceptance is claimed from this composition.
+  Test-only candidate b6a7ad3 adds wrong-market and wrong-seller controls
+  to the existing cross-tenant and cross-Maison refusals. Both operations
+  fail before dispatch for each mismatched dimension. A distinct synthetic
+  order exercises explicit REJECTED through both real running applications
+  with no external ID. The first order still has exactly one handoff.
+  The expanded dual-app E2E passed 1/1 with zero failures/errors/skips
+  (.cache/p0-08-commerce-rejection-e2e.log). Independent review approved
+  the exact test delta. Wider clean verify initially stopped in shared
+  persistence before reaching OMS modules
+  (.cache/p0-08-focused-module-clean-verify.log). After the reviewed V25
+  regression fix, local merge 7f7fa31 combines the tested candidates and
+  starts a fresh module clean verify recorded in
+  .cache/p0-08-focused-module-clean-verify-after-v25.log.
   Provider operation contract must be explicitly mapped before an actual OMS
   can be activated. For example frozen repository custom-oms.yaml and sap-oms.yaml
   leave the protocol and idempotency/reconciliation details TODO. Do not infer
@@ -997,6 +1010,16 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   the legacy write path with the authorized P0-07 Commerce command. Actual order
   draft and quote authority are P0-11/12; checked-in legacy deployment manifests
   still include order-service. No production cutover or synthetic business facts.
+  The module clean verify also exposed an integrated Outbox regression fixture
+  still counting 24 Commerce migrations after the P0-05 Guest V25 migration.
+  Exact test-only 03d6e0e updates the expected count to 25 and preserves the
+  V23 upgrade start, unchanged pre-upgrade history and rows, unknown-context
+  quarantine and restart checks. Independent review approved the change.
+  Fresh MySQL Common Persistence clean verify passed 98 cases (including all
+  six Outbox cases), zero failures/errors/skips, and the original coverage
+  gate passed (.cache/outbox-guest-migration-clean-verify.log). The exact
+  tested commit fast-forwarded into codex/ce-integration. W1 public checkout
+  regression remains open.
 
 
 - P0-04 closure evidence ledger committed3784cdd. P0-09 started from3784cdd in
