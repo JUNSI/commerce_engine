@@ -279,8 +279,12 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   persistence before reaching OMS modules
   (.cache/p0-08-focused-module-clean-verify.log). After the reviewed V25
   regression fix, local merge 7f7fa31 combines the tested candidates and
-  starts a fresh module clean verify recorded in
-  .cache/p0-08-focused-module-clean-verify-after-v25.log.
+  restores the shared persistence clean verify (98 cases and its coverage
+  gate). The reactor then stopped at legacy Order Service. Among 35 Order
+  cases, one duplicate-write assertion failed, and the application/contract
+  tests had five startup errors due to missing Elasticsearch. The new direct
+  Commerce and Integration modules were not reached by this full run.
+  Log .cache/p0-08-focused-module-clean-verify-after-v25.log.
   Provider operation contract must be explicitly mapped before an actual OMS
   can be activated. For example frozen repository custom-oms.yaml and sap-oms.yaml
   leave the protocol and idempotency/reconciliation details TODO. Do not infer
@@ -1020,6 +1024,24 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   gate passed (.cache/outbox-guest-migration-clean-verify.log). The exact
   tested commit fast-forwarded into codex/ce-integration. W1 public checkout
   regression remains open.
+  Legacy Order runtime fixture candidate 76d5fbc reuses the existing
+  disposable MySQL, RabbitMQ and Elasticsearch setup across startup,
+  HTTP contract and transaction tests, with context eviction between
+  classes. The exact candidate removes all five startup errors and executes
+  all nine cases. Seven passed, the duplicate write still failed, and the
+  supposed successful GET used a nonexistent hard-coded order ID and
+  received legacy 500 (.cache/w1-order-runtime-fixture-all.log).
+  Follow-up 91f375e creates its own order over HTTP for the positive GET
+  and requires actual success status, data, trace and matching order
+  identifiers. The nonexistent-ID 500 in the legacy read path stays
+  recorded. No production routes changed. Independent review approved
+  the exact fixture and assertion deltas. The final run executes all
+  nine cases: startup 1/1, legacy contract 4/4, and transaction regression
+  3/4. The only failure is the unchanged duplicate-order assertion.
+  Zero errors or skips (.cache/w1-order-runtime-fixture-final.log).
+  Fast-forwarded the test-only patch into codex/ce-integration with the
+  duplicate-order gate still failed. Resolve the authorized order write
+  path before reporting W1 or broad OMS-module acceptance.
 
 
 - P0-04 closure evidence ledger committed3784cdd. P0-09 started from3784cdd in
