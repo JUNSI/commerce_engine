@@ -1,19 +1,24 @@
 package com.deepcommerce.apps.integration;
 
 import com.deepcommerce.adapterframework.operation.ConnectorFault;
-import com.deepcommerce.adapterframework.operation.ExternalOperationResult;
+import com.deepcommerce.adapterframework.operation.ConnectorPolicy;
+import com.deepcommerce.adapterframework.operation.ExternalObservation;
 import com.deepcommerce.adapterframework.operation.OmsCommand;
 import com.deepcommerce.adapterframework.operation.OmsConnectorBinding;
+import com.deepcommerce.adapterframework.operation.OmsOperationConnector;
 import com.deepcommerce.adapterframework.operation.OmsOperationRequest;
 import com.deepcommerce.adapterframework.operation.OperationScope;
 import com.deepcommerce.adapterframework.operation.OperationSource;
 import com.deepcommerce.adapterframework.operation.OperationStatus;
 import com.deepcommerce.adapterframework.spi.AdapterRegistry;
-import com.deepcommerce.adapterframework.spi.OmsAdapter;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
-import java.time.Instant;
+import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
@@ -25,11 +30,11 @@ class OmsRoutingConfigurationTest {
 
     @Test
     void configuredFixtureIsOnlyRoutedForItsExactTenantInIsolatedTestConfig() {
-        var adapter = mock(OmsAdapter.class);
+        var adapter = mock(OmsOperationConnector.class);
         when(adapter.vendor()).thenReturn(scope.connectorId());
         when(adapter.source()).thenReturn(OperationSource.FIXTURE);
-        when(adapter.operate(request)).thenReturn(new ExternalOperationResult(request, OperationStatus.SUCCEEDED,
-                "synthetic-external-id", Instant.EPOCH, OperationSource.FIXTURE, "FIXTURE_RESULT"));
+        when(adapter.observe(request)).thenReturn(new ExternalObservation(OperationStatus.SUCCEEDED,
+                "synthetic-external-id", "FIXTURE_RESULT"));
 
         context(adapter).withPropertyValues("spring.profiles.active=test", "ce.adapters.allow-fixtures=true")
                 .run(started -> {
@@ -41,14 +46,14 @@ class OmsRoutingConfigurationTest {
                             request.requestReference(), request.command());
                     assertThat(registry.operateOms(scope.connectorId(), otherTenant).status())
                             .isEqualTo(OperationStatus.MISCONFIGURED);
-                    verify(adapter).operate(request);
-                    verify(adapter, never()).operate(otherTenant);
+                    verify(adapter).observe(request);
+                    verify(adapter, never()).observe(otherTenant);
                 });
     }
 
     @Test
     void fixtureBindingPreventsStartupWithProductionProfile() {
-        var adapter = mock(OmsAdapter.class);
+        var adapter = mock(OmsOperationConnector.class);
         when(adapter.vendor()).thenReturn(scope.connectorId());
         when(adapter.source()).thenReturn(OperationSource.FIXTURE);
         context(adapter).withPropertyValues("spring.profiles.active=test,production", "ce.adapters.allow-fixtures=true")
@@ -61,41 +66,39 @@ class OmsRoutingConfigurationTest {
 
     @Test
     void connectorFailureDistinguishesAnUnconfirmedMutationFromAnUnavailableQuery() {
-        var adapter = mock(OmsAdapter.class);
+        var adapter = mock(OmsOperationConnector.class);
         when(adapter.vendor()).thenReturn(scope.connectorId());
         when(adapter.source()).thenReturn(OperationSource.REAL);
         var query = new OmsOperationRequest(scope, "query-reference",
                 new OmsCommand.QueryOriginal(request.requestReference(), null));
         var deniedQuery = new OmsOperationRequest(scope, "denied-query",
                 new OmsCommand.QueryOriginal(request.requestReference(), null));
-        when(adapter.operate(request)).thenThrow(new ConnectorFault(ConnectorFault.Kind.UNAVAILABLE));
-        when(adapter.operate(query)).thenThrow(new ConnectorFault(ConnectorFault.Kind.UNAVAILABLE));
-        when(adapter.operate(deniedQuery)).thenThrow(new ConnectorFault(ConnectorFault.Kind.MISCONFIGURED));
+        when(adapter.observe(request)).thenThrow(new ConnectorFault(ConnectorFault.Kind.UNAVAILABLE));
+        when(adapter.observe(query)).thenThrow(new ConnectorFault(ConnectorFault.Kind.UNAVAILABLE));
+        when(adapter.observe(deniedQuery)).thenThrow(new ConnectorFault(ConnectorFault.Kind.MISCONFIGURED));
 
-        context(adapter).run(started -> {
+        context(new OmsConnectorBinding(scope, adapter, new ConnectorPolicy(Duration.ofSeconds(2), 1, 2))).run(started -> {
             assertThat(started).hasNotFailed();
             var registry = started.getBean(AdapterRegistry.class);
             assertThat(registry.operateOms(scope.connectorId(), request).status()).isEqualTo(OperationStatus.UNKNOWN);
             assertThat(registry.operateOms(scope.connectorId(), query).status()).isEqualTo(OperationStatus.UNAVAILABLE);
             assertThat(registry.operateOms(scope.connectorId(), deniedQuery).status()).isEqualTo(OperationStatus.MISCONFIGURED);
-            verify(adapter).operate(request);
-            verify(adapter).operate(query);
-            verify(adapter).operate(deniedQuery);
+            verify(adapter).observe(request);
+            verify(adapter, times(2)).observe(query);
+            verify(adapter).observe(deniedQuery);
         });
     }
 
     @Test
     void originalResultMustMatchTheKnownExternalOperationId() {
-        var adapter = mock(OmsAdapter.class);
+        var adapter = mock(OmsOperationConnector.class);
         when(adapter.vendor()).thenReturn(scope.connectorId());
         when(adapter.source()).thenReturn(OperationSource.REAL);
         var query = new OmsOperationRequest(scope, "query-reference",
                 new OmsCommand.QueryOriginal(request.requestReference(), "expected-external-id"));
-        when(adapter.operate(query)).thenReturn(
-                new ExternalOperationResult(query, OperationStatus.SUCCEEDED,
-                        "unrelated-external-id", Instant.EPOCH, OperationSource.REAL, "PROVIDER_RESULT"),
-                new ExternalOperationResult(query, OperationStatus.SUCCEEDED,
-                        "expected-external-id", Instant.EPOCH, OperationSource.REAL, "PROVIDER_RESULT"));
+        when(adapter.observe(query)).thenReturn(
+                new ExternalObservation(OperationStatus.SUCCEEDED, "unrelated-external-id", "PROVIDER_RESULT"),
+                new ExternalObservation(OperationStatus.SUCCEEDED, "expected-external-id", "PROVIDER_RESULT"));
 
         context(adapter).run(started -> {
             assertThat(started).hasNotFailed();
@@ -110,8 +113,66 @@ class OmsRoutingConfigurationTest {
         });
     }
 
-    private ApplicationContextRunner context(OmsAdapter adapter) {
+    @Test
+    void aTimedOutProviderKeepsItsPermitWithoutStarvingAnIndependentTenant() {
+        var otherScope = new OperationScope("other-tenant", scope.connectorId());
+        var otherRequest = new OmsOperationRequest(otherScope, request.requestReference(), request.command());
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var actualExit = new CountDownLatch(1);
+        var calls = new AtomicInteger();
+        var adapter = mock(OmsOperationConnector.class);
+        when(adapter.vendor()).thenReturn(scope.connectorId());
+        when(adapter.source()).thenReturn(OperationSource.REAL);
+        when(adapter.observe(request)).thenAnswer(invocation -> {
+            calls.incrementAndGet();
+            entered.countDown();
+            try {
+                for (;;) {
+                    try {
+                        if (release.await(5, TimeUnit.SECONDS)) {
+                            break;
+                        }
+                        throw new AssertionError("Fixture was not released");
+                    } catch (InterruptedException ignored) {
+                        // This fixture emulates a provider that does not stop on interruption.
+                    }
+                }
+                return new ExternalObservation(OperationStatus.SUCCEEDED, "late-external-id", "LATE_RESPONSE");
+            } finally {
+                actualExit.countDown();
+            }
+        });
+        when(adapter.observe(otherRequest)).thenReturn(new ExternalObservation(OperationStatus.SUCCEEDED,
+                "fast-external-id", "PROVIDER_RESULT"));
+
+        context(new OmsConnectorBinding(scope, adapter, new ConnectorPolicy(Duration.ofMillis(350), 1, 3)))
+                .withBean("otherOmsRoute", OmsConnectorBinding.class, () -> new OmsConnectorBinding(otherScope, adapter,
+                        new ConnectorPolicy(Duration.ofSeconds(2), 1, 1)))
+                .run(started -> {
+                    assertThat(started).hasNotFailed();
+                    var registry = started.getBean(AdapterRegistry.class);
+                    var pending = CompletableFuture.supplyAsync(() -> registry.operateOms(scope.connectorId(), request));
+                    try {
+                        assertThat(entered.await(3, TimeUnit.SECONDS)).isTrue();
+                        assertThat(pending.get(3, TimeUnit.SECONDS).status()).isEqualTo(OperationStatus.UNKNOWN);
+                        assertThat(actualExit.getCount()).isEqualTo(1);
+                        assertThat(registry.operateOms(scope.connectorId(), request).status()).isEqualTo(OperationStatus.UNAVAILABLE);
+                        assertThat(registry.operateOms(scope.connectorId(), otherRequest).externalOperationId()).isEqualTo("fast-external-id");
+                        assertThat(calls.get()).isOne();
+                    } finally {
+                        release.countDown();
+                        assertThat(actualExit.await(3, TimeUnit.SECONDS)).isTrue();
+                    }
+                });
+    }
+
+    private ApplicationContextRunner context(OmsOperationConnector adapter) {
+        return context(new OmsConnectorBinding(scope, adapter));
+    }
+
+    private ApplicationContextRunner context(OmsConnectorBinding binding) {
         return new ApplicationContextRunner().withUserConfiguration(OmsRoutingConfiguration.class)
-                .withBean(OmsConnectorBinding.class, () -> new OmsConnectorBinding(scope, adapter));
+                .withBean("configuredOmsRoute", OmsConnectorBinding.class, () -> binding);
     }
 }

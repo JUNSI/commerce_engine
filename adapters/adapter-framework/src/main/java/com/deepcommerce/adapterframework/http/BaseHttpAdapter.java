@@ -74,9 +74,7 @@ public abstract class BaseHttpAdapter {
     protected ExternalOperationResult postOperation(OmsOperationRequest request, OperationSource source, String uri, Object body,
                                                      Function<String, ExternalObservation> decode) {
         if (request.query()) throw new IllegalArgumentException("A query cannot use mutation transport");
-        return executeOperation(request, source, () -> typedResponse(webClient.post().uri(uri)
-                .headers(headers -> operationHeaders(headers, request)).bodyValue(body)
-                .exchangeToMono(response -> decodeResponse(response, decode)), false));
+        return executeOperation(request, source, () -> postObservation(request, uri, body, decode));
     }
 
     protected ExternalOperationResult queryOperation(OmsOperationRequest request, String uri,
@@ -87,9 +85,24 @@ public abstract class BaseHttpAdapter {
     protected ExternalOperationResult queryOperation(OmsOperationRequest request, OperationSource source, String uri,
                                                       Function<String, ExternalObservation> decode) {
         if (!request.query()) throw new IllegalArgumentException("Original-result query command required");
-        return executeOperation(request, source, () -> typedResponse(webClient.get().uri(uri)
+        return executeOperation(request, source, () -> queryObservation(request, uri, decode));
+    }
+
+    /** Single transport attempts for providers registered with the runtime executor. */
+    protected ExternalObservation postObservation(OmsOperationRequest request, String uri, Object body,
+            Function<String, ExternalObservation> decode) {
+        if (request.query()) throw new IllegalArgumentException("A query cannot use mutation transport");
+        return typedResponse(webClient.post().uri(uri)
+                .headers(headers -> operationHeaders(headers, request)).bodyValue(body)
+                .exchangeToMono(response -> decodeResponse(response, decode)), false);
+    }
+
+    protected ExternalObservation queryObservation(OmsOperationRequest request, String uri,
+            Function<String, ExternalObservation> decode) {
+        if (!request.query()) throw new IllegalArgumentException("Original-result query command required");
+        return typedResponse(webClient.get().uri(uri)
                 .headers(headers -> operationHeaders(headers, request))
-                .exchangeToMono(response -> decodeResponse(response, decode)), true));
+                .exchangeToMono(response -> decodeResponse(response, decode)), true);
     }
 
     private void operationHeaders(HttpHeaders headers, OmsOperationRequest request) {

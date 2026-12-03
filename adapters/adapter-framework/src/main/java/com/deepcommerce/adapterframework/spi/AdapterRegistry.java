@@ -5,6 +5,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.StandardEnvironment;
 import com.deepcommerce.adapterframework.operation.*;
+import jakarta.annotation.PreDestroy;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Objects;
 
@@ -14,13 +16,20 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Component
-public class AdapterRegistry {
+public class AdapterRegistry implements AutoCloseable {
     private final Environment environment;
+    private final ScopedOperationExecutor typedOperations;
     public AdapterRegistry() { this(new StandardEnvironment()); }
 
     @Autowired
-    public AdapterRegistry(Environment environment) { this.environment = environment; }
-    private final Map<OperationScope, OmsAdapter> typedOmsAdapters = new ConcurrentHashMap<>();
+    public AdapterRegistry(Environment environment) {
+        this.environment = environment;
+        typedOperations = new ScopedOperationExecutor(scope -> typedOmsAdapters.get(scope).policy(),
+                Clock.systemUTC(), 64, environment);
+    }
+
+    private record TypedOmsRoute(OmsOperationConnector connector, OperationSource source, ConnectorPolicy policy) {}
+    private final Map<OperationScope, TypedOmsRoute> typedOmsAdapters = new ConcurrentHashMap<>();
     private final Map<String, OmsAdapter> omsAdapters = new ConcurrentHashMap<>();
     private final Map<String, PayAdapter> payAdapters = new ConcurrentHashMap<>();
     private final Map<String, LogiAdapter> logiAdapters = new ConcurrentHashMap<>();
@@ -28,7 +37,7 @@ public class AdapterRegistry {
     private final Map<String, AdapterInfo> adapterInfos = new ConcurrentHashMap<>();
 
     public void registerOms(OmsAdapter adapter) {
-        requireAllowedSource(adapter);
+        requireAllowedSource(adapter.source());
         omsAdapters.put(adapter.vendor(), adapter);
         adapterInfos.put(adapter.vendor(), AdapterInfo.builder()
                 .vendor(adapter.vendor())
@@ -87,14 +96,16 @@ public class AdapterRegistry {
     }
 
     public void registerTypedOms(OmsConnectorBinding binding) {
-        requireAllowedSource(binding.adapter());
-        if (typedOmsAdapters.putIfAbsent(binding.scope(), binding.adapter()) != null) {
+        OperationSource source = binding.adapter().source();
+        requireAllowedSource(source);
+        var route = new TypedOmsRoute(binding.adapter(), source, binding.policy());
+        if (typedOmsAdapters.putIfAbsent(binding.scope(), route) != null) {
             throw new IllegalStateException("More than one OMS provider bound to the same tenant and connector");
         }
     }
 
-    private void requireAllowedSource(OmsAdapter adapter) {
-        if (adapter.source() == null || !ConnectorSourceGuard.allowed(adapter.source(), environment)) {
+    private void requireAllowedSource(OperationSource source) {
+        if (source == null || !ConnectorSourceGuard.allowed(source, environment)) {
             throw new IllegalStateException("Nonproduction OMS connector refused by runtime registry");
         }
     }
@@ -102,34 +113,18 @@ public class AdapterRegistry {
     /** Ordinary configured typed dispatch; never falls back to the legacy String contract. */
     public ExternalOperationResult operateOms(String vendor, OmsOperationRequest request) {
         Objects.requireNonNull(request, "Typed request required");
-        OmsAdapter adapter = typedOmsAdapters.get(request.scope());
-        OperationSource source = adapter == null ? OperationSource.REAL : adapter.source();
-        if (!Objects.equals(vendor, request.scope().connectorId()) || adapter == null
-                || source == null || !ConnectorSourceGuard.allowed(source, environment)) {
+        var route = typedOmsAdapters.get(request.scope());
+        if (!Objects.equals(vendor, request.scope().connectorId()) || route == null) {
             return new ExternalOperationResult(request, OperationStatus.MISCONFIGURED, null, Instant.now(),
-                    source == null ? OperationSource.REAL : source, "OMS_CONNECTOR_NOT_CONFIGURED_FOR_SCOPE");
+                    route == null ? OperationSource.REAL : route.source(), "OMS_CONNECTOR_NOT_CONFIGURED_FOR_SCOPE");
         }
-        ExternalOperationResult result;
-        try {
-            result = adapter.operate(request);
-        } catch (RuntimeException failure) {
-            if (failure instanceof ConnectorFault fault && fault.kind() == ConnectorFault.Kind.MISCONFIGURED) {
-                return new ExternalOperationResult(request, OperationStatus.MISCONFIGURED, null, Instant.now(),
-                        source, "OMS_CONNECTOR_AUTH_OR_CONFIGURATION");
-            }
-            OperationStatus status = request.query() ? OperationStatus.UNAVAILABLE : OperationStatus.UNKNOWN;
-            return new ExternalOperationResult(request, status, null, Instant.now(), source, "OMS_RESPONSE_UNCONFIRMED");
-        }
-        if (result == null || !request.equals(result.request()) || source != result.source()) {
-            return new ExternalOperationResult(request, OperationStatus.UNKNOWN, null, Instant.now(), source,
-                    "OMS_RESPONSE_CORRELATION_OR_SOURCE_MISMATCH");
-        }
-        if (request.command() instanceof OmsCommand.QueryOriginal query
-                && query.conflictsWithExternalOperationId(result.externalOperationId())) {
-            return new ExternalOperationResult(request, OperationStatus.UNKNOWN, null, Instant.now(), source,
-                    "ORIGINAL_OPERATION_MISMATCH");
-        }
-        return result;
+        return typedOperations.execute(request, route.source(), () -> route.connector().observe(request));
+    }
+
+    @Override
+    @PreDestroy
+    public void close() {
+        typedOperations.close();
     }
 
     public List<String> listOmsVendors() {

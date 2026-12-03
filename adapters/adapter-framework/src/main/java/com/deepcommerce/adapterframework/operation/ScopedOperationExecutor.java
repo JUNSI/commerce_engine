@@ -1,5 +1,6 @@
 package com.deepcommerce.adapterframework.operation;
 
+import com.deepcommerce.adapterframework.http.ResilienceBudget;
 import java.time.Clock;
 import java.util.HashMap;
 import java.util.Map;
@@ -7,6 +8,7 @@ import java.util.Objects;
 import java.util.concurrent.*;
 import java.util.function.Function;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.slf4j.MDC;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.StandardEnvironment;
 
@@ -76,16 +78,30 @@ public final class ScopedOperationExecutor implements AutoCloseable {
         int attempts = request.query() ? lane.policy.queryAttempts() : 1;
         // A permit remains occupied until the actual task exits, even if cancellation is ignored.
         var started = new AtomicBoolean();
+        var cancelled = new AtomicBoolean();
+        var context = MDC.getCopyOfContextMap();
+        int budget = ResilienceBudget.getRemaining();
         var future = new FutureTask<ExternalObservation>(() -> {
             started.set(true);
             try {
+                if (context == null) {
+                    MDC.clear();
+                } else {
+                    MDC.setContextMap(context);
+                }
+                ResilienceBudget.init(budget);
                 for (int attempt = 0; ; attempt++) {
-                    try { return operation.call(); }
+                    try { return Objects.requireNonNull(operation.call()); }
                     catch (ConnectorFault fault) {
-                        if (!request.query() || fault.kind() != ConnectorFault.Kind.UNAVAILABLE || attempt + 1 >= attempts) throw fault;
+                        if (cancelled.get() || !request.query() || fault.kind() != ConnectorFault.Kind.UNAVAILABLE
+                                || attempt + 1 >= attempts) throw fault;
                     }
                 }
-            } finally { lane.permits.release(); }
+            } finally {
+                MDC.clear();
+                ResilienceBudget.clear();
+                lane.permits.release();
+            }
         }) {
             @Override public void run() {
                 try { super.run(); } finally { if (!started.get()) lane.permits.release(); }
@@ -98,16 +114,18 @@ public final class ScopedOperationExecutor implements AutoCloseable {
             return result(request, source, OperationStatus.UNAVAILABLE, null, "CONNECTOR_BUSY_NOT_DISPATCHED");
         }
         try {
-            ExternalObservation observation = Objects.requireNonNull(future.get(lane.policy.timeout().toMillis(), TimeUnit.MILLISECONDS));
+            ExternalObservation observation = future.get(lane.policy.timeout().toMillis(), TimeUnit.MILLISECONDS);
             if (request.command() instanceof OmsCommand.QueryOriginal query
                     && query.conflictsWithExternalOperationId(observation.externalOperationId())) {
                 return result(request, source, OperationStatus.UNKNOWN, null, "ORIGINAL_OPERATION_MISMATCH");
             }
             return result(request, source, observation.status(), observation.externalOperationId(), observation.reasonCode());
         } catch (TimeoutException ex) {
+            cancelled.set(true);
             future.cancel(true);
             return uncertain(request, source, "CONNECTOR_TIMEOUT");
         } catch (InterruptedException ex) {
+            cancelled.set(true);
             future.cancel(true);
             Thread.currentThread().interrupt();
             return uncertain(request, source, "CALLER_INTERRUPTED");

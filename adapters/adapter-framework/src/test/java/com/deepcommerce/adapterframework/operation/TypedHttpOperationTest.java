@@ -1,6 +1,8 @@
 package com.deepcommerce.adapterframework.operation;
 
 import com.deepcommerce.adapterframework.http.BaseHttpAdapter;
+import com.deepcommerce.adapterframework.http.ResilienceBudget;
+import com.deepcommerce.platform.trace.TraceContext;
 import com.sun.net.httpserver.HttpServer;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.github.resilience4j.retry.RetryRegistry;
@@ -33,6 +35,10 @@ class TypedHttpOperationTest {
         ExternalOperationResult send(OmsOperationRequest request, String path, Function<String, ExternalObservation> decode) {
             return postOperation(request, OperationSource.FIXTURE, path, request.command(), decode);
         }
+        ExternalObservation sendOnce(OmsOperationRequest request, String path) {
+            return postObservation(request, path, request.command(),
+                    body -> new ExternalObservation(OperationStatus.SUCCEEDED, body, "SYNTHETIC_ACCEPTANCE"));
+        }
         ExternalOperationResult query(String path) {
             return queryOperation(ScopedOperationExecutorTest.query("tenant-a", "oms-a", "synthetic-external-1"),
                     OperationSource.FIXTURE, path, body -> new ExternalObservation(OperationStatus.SUCCEEDED, body, "QUERY_ORIGINAL"));
@@ -51,30 +57,43 @@ class TypedHttpOperationTest {
     @Test
     void configuredRegistryRoutesTypedHttpWithExactTenantAndRequestAndNeverUsesLegacyDispatch() throws Exception {
         var calls = new AtomicInteger();
+        var outboundTrace = new AtomicReference<String>();
+        var outboundBudget = new AtomicReference<String>();
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/typed", exchange -> {
             calls.incrementAndGet();
+            outboundTrace.set(exchange.getRequestHeaders().getFirst("traceparent"));
+            outboundBudget.set(exchange.getRequestHeaders().getFirst("X-Budget-Remaining"));
             byte[] body = (exchange.getRequestHeaders().getFirst("X-Tenant-Id") + "-external").getBytes(StandardCharsets.UTF_8);
             exchange.sendResponseHeaders(200, body.length); exchange.getResponseBody().write(body); exchange.close();
         });
         server.start();
-        try (var client = new FixtureClient(server.getAddress().getPort())) {
-            var registry = new AdapterRegistry(ScopedOperationExecutorTest.fixtureEnvironment());
-            var configured = new ConnectorSourceGuardTest.ReferenceOnlyAdapter(OperationSource.FIXTURE) {
+        try (var client = new FixtureClient(server.getAddress().getPort());
+             var registry = new AdapterRegistry(ScopedOperationExecutorTest.fixtureEnvironment())) {
+            var legacy = new ConnectorSourceGuardTest.ReferenceOnlyAdapter(OperationSource.FIXTURE) {
                 @Override public String vendor() { return "oms-a"; }
-                @Override public ExternalOperationResult operate(OmsOperationRequest request) {
-                    return client.send(request, "/typed", body -> new ExternalObservation(OperationStatus.SUCCEEDED, body, "SYNTHETIC_ACCEPTANCE"));
+            };
+            var configured = new OmsOperationConnector() {
+                @Override public String vendor() { return "oms-a"; }
+                @Override public OperationSource source() { return OperationSource.FIXTURE; }
+                @Override public ExternalObservation observe(OmsOperationRequest request) {
+                    return client.sendOnce(request, "/typed");
                 }
             };
-            registry.registerOms(configured);
+            registry.registerOms(legacy);
             for (String tenant : new String[]{"tenant-a", "tenant-b"}) {
                 var request = ScopedOperationExecutorTest.mutation(tenant, "oms-a");
                 registry.registerTypedOms(new OmsConnectorBinding(request.scope(), configured));
+                String trace = "tenant-a".equals(tenant) ? "a".repeat(32) : "b".repeat(32);
+                TraceContext.setTraceId(trace);
+                ResilienceBudget.init("tenant-a".equals(tenant) ? 1 : 2);
                 var result = registry.operateOms("oms-a", request);
                 assertEquals(OperationStatus.SUCCEEDED, result.status());
                 assertEquals(request, result.request());
                 assertEquals(tenant + "-external", result.externalOperationId());
                 assertEquals(OperationSource.FIXTURE, result.source());
+                assertTrue(outboundTrace.get().startsWith("00-" + trace + "-"));
+                assertEquals(Integer.toString(ResilienceBudget.getRemaining()), outboundBudget.get());
             }
             assertEquals(OperationStatus.MISCONFIGURED, registry.operateOms("other-oms", ScopedOperationExecutorTest.mutation("tenant-a", "oms-a")).status());
             var unconfigured = ScopedOperationExecutorTest.mutation("not-configured", "oms-a");
@@ -82,8 +101,12 @@ class TypedHttpOperationTest {
             assertThrows(IllegalStateException.class, () -> registry.registerTypedOms(
                     new OmsConnectorBinding(new OperationScope("tenant-a", "oms-a"), configured)));
             assertEquals(2, calls.get());
-            assertEquals(0, configured.legacyCalls.get());
-        } finally { server.stop(0); }
+            assertEquals(0, legacy.legacyCalls.get());
+        } finally {
+            TraceContext.clear();
+            ResilienceBudget.clear();
+            server.stop(0);
+        }
     }
 
     @Test

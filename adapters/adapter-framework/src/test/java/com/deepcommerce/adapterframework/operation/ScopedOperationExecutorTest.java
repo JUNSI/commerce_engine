@@ -190,13 +190,15 @@ class ScopedOperationExecutorTest {
     void activeScopeCannotBeRecycledButNextTenantCanReplaceItAfterActualExit() throws Exception {
         var release = new CountDownLatch(1);
         var exited = new CountDownLatch(1);
-        try (var executor = new ScopedOperationExecutor(scope -> new ConnectorPolicy(Duration.ofMillis(50), 1, 1), CLOCK, 1, fixtureEnvironment())) {
-            assertEquals(OperationStatus.UNKNOWN, executor.execute(mutation("tenant-a", "oms-a"), OperationSource.SIMULATED, () -> {
+        var attempts = new AtomicInteger();
+        try (var executor = new ScopedOperationExecutor(scope -> new ConnectorPolicy(Duration.ofMillis(150), 1, 3), CLOCK, 1, fixtureEnvironment())) {
+            assertEquals(OperationStatus.UNAVAILABLE, executor.execute(query("tenant-a", "oms-a", null), OperationSource.SIMULATED, () -> {
+                attempts.incrementAndGet();
                 while (release.getCount() > 0) {
                     try { release.await(); } catch (InterruptedException ignored) { /* Noncooperative external client. */ }
                 }
                 exited.countDown();
-                return success();
+                throw new ConnectorFault(ConnectorFault.Kind.UNAVAILABLE);
             }).status());
             assertEquals(OperationStatus.UNAVAILABLE, executor.execute(mutation("tenant-b", "oms-a"), OperationSource.SIMULATED, ScopedOperationExecutorTest::success).status());
             release.countDown();
@@ -209,6 +211,7 @@ class ScopedOperationExecutorTest {
                 Thread.sleep(1);
             } while (System.nanoTime() < deadline);
             assertEquals(OperationStatus.SUCCEEDED, replacement.status());
+            assertEquals(1, attempts.get(), "A query cannot start another attempt after its caller times out");
         } finally { release.countDown(); }
     }
 
@@ -233,6 +236,8 @@ class ScopedOperationExecutorTest {
             assertEquals(OperationStatus.UNKNOWN, executor.execute(query("tenant-a", "oms-a", "other-original-id"), OperationSource.SIMULATED, ScopedOperationExecutorTest::success).status());
             assertEquals(OperationStatus.UNKNOWN, executor.execute(mutation("tenant-a", "oms-a"), OperationSource.SIMULATED,
                     () -> new ExternalObservation(OperationStatus.SUCCEEDED, null, "BAD_PROVIDER_RESPONSE")).status());
+            assertEquals(OperationStatus.UNKNOWN, executor.execute(mutation("tenant-a", "oms-a"), OperationSource.SIMULATED,
+                    () -> null).status());
         }
     }
 }
