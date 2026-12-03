@@ -386,6 +386,38 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   version and projection event ID. Reuse this accepted-order boundary
   when coordinating branch integration and verify the original result can
   be replayed through the real request path.
+  The frozen POST /api/v1/orders requires cartId and shippingAddress. The
+  older controller instead accepts caller-supplied customer and amount
+  fields, so its body cannot supply the production command or trusted
+  request digest. P0-07 owns the transaction/transport receipt and P0-11/12
+  own the cart lineage, trusted quote and final typed checkout behavior.
+  Rehearsal worktree ce-order-command-composition combines local candidates
+  15346c7 (including P0-06 base 7b8d764) and 6d15d79. Resolved 12 files.
+  Keep the verified P0-06 and P0-07 SQL prefix unchanged, and move the
+  unpublished P0-10 Inbox SQL to Commerce V30, Payment V7 and Management
+  V6 for this combination. Integration V5 remains unchanged. Compare each
+  relocated file byte-for-byte and run strict physical prefix upgrades.
+  This worktree is an isolated composition rehearsal, with task integration
+  and the public checkout acceptance gates still open.
+  Local merge 1c01730 retains both original parent commits. All 44 earlier
+  owner SQL files and the four Inbox SQL bodies were byte-identical. The
+  composed revision passed 103 focused cases: 58 physical migration, 5
+  Commerce ORM schema, 9 Payment, 24 Commerce runtime/projection/architecture,
+  2 Integration, 4 Management and 1 dual-application E2E, with zero
+  failures/errors/skips (.cache/order-command-composition-first.log).
+  The same revision then passed all 9 real Search Worker tests and all 3
+  replay configuration tests, zero failures/errors/skips
+  (.cache/order-command-composition-search.log). Tests include recovery
+  after a Search outage, restoration of RabbitMQ retry routing, controlled
+  replay after retry exhaustion, and independent order availability when
+  replay grants are invalid. Independent review approved exact 1c01730 for
+  conflict resolution, role wiring and migration composition.
+  This verified compatibility of the receipt and accepted-order boundary in
+  one application, including their separate runtime tests. The real order
+  command still needs to persist and replay its whole original result
+  (ID, version, projection event ID) inside the same transaction as its
+  order write and Outbox row. Keep public checkout and W1 duplicate-order
+  acceptance open until the actual authorized request path is exercised.
 - P0-10 candidate 06fbff9 in ce-p0-10 adds transactional dedupe by tenant,
   consumer and event; business state, monotonic aggregate cursor and consumed
   record commit or roll back together. Legacy tenant-null collisions for the
