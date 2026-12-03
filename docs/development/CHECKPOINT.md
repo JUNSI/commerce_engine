@@ -193,6 +193,39 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   Independent review approved exact candidate 0ac125d and rehearsal 8bd8e98.
   The rehearsal tree is the automatic merge with no migration, deployment or
   Commerce writer changes. No integration or task closure is recorded.
+  Local composition candidate 8f24f10 adds the default-off Integration HTTP
+  handoff and original-result lookup under `/internal/integration/oms/{connector}`.
+  `ce.oms.internal.enabled` requires explicit authority and operation grants.
+  The configured issuer, dedicated audience and public JWKS verify the signed
+  service token. The signed `tenant_id`, exact subject and connector determine
+  the allowed operation. An online verifier must confirm the same subject.
+  Tenant request headers and unrecognized body properties do not grant scope.
+  Handoff and query permission are configured independently. Missing identity
+  or grants fail before provider dispatch; verifier outage returns 503.
+  A bounded JSON request carries reference data, not order contents. A valid
+  provider call returns typed status, source, observation time and correlation
+  through the versioned internal response. HTTP 200 is transport success and
+  does not settle an UNKNOWN. The real Integration HTTP fixture records one
+  synthetic mutation, loses its reply, then recovers the same external ID by
+  querying the original reference without redispatch. Other controls verify
+  signed cross-tenant and read-only denials, revoked and unavailable identity,
+  strict JSON shape, duplicate verifier fields, and default disabled routing.
+  The public key loader and online subject check are shared with the existing
+  Commerce identity source. Common security 8, adapter loopback 7, Commerce
+  identity 6 and Integration 10 passed, zero failures/errors/skips
+  (.cache/p0-08-verified-internal-oms.log). Both Integration startup tests use
+  the existing disposable MySQL and RabbitMQ environment.
+  Follow-up 0fa8c98 rejects additional JSON after the verifier response and
+  invalid null authority or grant entries. The parent review identified both
+  cases before approval. Targeted shared verifier 2, Commerce identity 6 and
+  Integration HTTP 2 passed (.cache/p0-08-verified-internal-oms-final.log).
+  In the single-suite run Surefire delayed fork exit because scheduled work
+  outlived the container. The endpoint test now closes its Spring context at
+  class completion. The exact final real HTTP 2/2 passed with a clean fork
+  exit and zero failures/errors/skips (.cache/p0-08-verified-internal-oms-cleanup.log).
+  Independent review approved the exact 0fa8c98 follow-up and verified both
+  parent findings were resolved. This remains local groundwork for the new
+  CE caller.
   Provider operation contract must be explicitly mapped before an actual OMS
   can be activated. For example frozen repository custom-oms.yaml and sap-oms.yaml
   leave the protocol and idempotency/reconciliation details TODO. Do not infer
