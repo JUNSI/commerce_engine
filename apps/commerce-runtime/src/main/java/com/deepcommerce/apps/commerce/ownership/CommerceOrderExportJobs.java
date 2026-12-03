@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.Objects;
 
 /** Application entry points for authorized order CSV job admission and download. */
 @Service
@@ -22,16 +23,33 @@ public class CommerceOrderExportJobs {
 
     private final OrderExportJobStore jobs;
     private final ObjectProvider<OrderExportArtifacts> artifacts;
+    private final ScopedCommandReceipts receipts;
 
-    CommerceOrderExportJobs(OrderExportJobStore jobs, ObjectProvider<OrderExportArtifacts> artifacts) {
+    CommerceOrderExportJobs(OrderExportJobStore jobs, ObjectProvider<OrderExportArtifacts> artifacts,
+            ScopedCommandReceipts receipts) {
         this.jobs = jobs;
         this.artifacts = artifacts;
+        this.receipts = receipts;
     }
 
     public long submit(Caller caller, TransactionScope scope, OrderReportFilter filter) {
         CommerceOrderReporting.authorize(caller, scope, filter);
         requireStorage();
         return jobs.submit(scope, filter);
+    }
+
+    /** Admission for a caller whose export permission and requested scope have been verified. */
+    public long submitIdempotently(Caller caller, TransactionScope scope, OrderReportFilter filter, String key) {
+        CommerceOrderReporting.authorize(caller, scope, filter);
+        var digest = ScopedCommandReceipts.digest("order-csv-export-v1", scope.maisonId().value(),
+                scope.marketId().value(), scope.sellingLegalEntityId().value(), filter.orderNumber(), filter.status(),
+                Objects.toString(filter.customerId(), null), Objects.toString(filter.createdFrom(), null),
+                Objects.toString(filter.createdBefore(), null));
+        return receipts.execute(caller, scope, ScopedCommandReceipts.Command.ORDER_EXPORT_SUBMIT, key, digest,
+                () -> {
+                    requireStorage();
+                    return jobs.submit(scope, filter);
+                });
     }
 
     public Status status(Caller caller, TransactionScope scope, long id) {
