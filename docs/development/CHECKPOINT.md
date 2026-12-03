@@ -166,11 +166,119 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   missing declared connector ID are preserved in the non-final log. Independent
   review approved exact 8b15895 for the registry delta with no added retry or
   dispatch; the controlled fixture establishes routing, not provider acceptance.
+  Candidate 0ac125d moves all configured typed dispatch through the Integration
+  registry's scoped executor. Each explicit tenant/connector binding supplies
+  a timeout, concurrency and query-attempt policy. Providers observe one
+  transport attempt at a time. The shared HTTP helper exposes single-attempt
+  methods for this path without allocating a second worker lane. The registry
+  validates the declared source, retains the original request correlation and
+  shuts down workers with the runtime. Legacy String dispatch remains available
+  to existing callers and is never selected as a typed fallback.
+  A timed-out mutation remains UNKNOWN. The timed-out provider retains its
+  permit until actual exit, even if it ignores cancellation. Another tenant
+  can complete through the same connector. Only scoped retryable queries may
+  be retried, and the executor rejects further retries after observing caller
+  timeout. Credential failures remain MISCONFIGURED. Worker trace and resilience
+  budget are copied from the caller and cleared after execution.
+  Adapter 22 and Integration 8 passed with zero failures/errors/skips
+  (.cache/p0-08-registry-bounded-routing.log). The final strengthened executor
+  suite passed 12/12, including cancelled query and malformed null observation
+  (.cache/p0-08-registry-bounded-routing-executor-final.log). Actual runtime
+  startup used local MySQL/RabbitMQ. The configured route test uses two tenant
+  bindings and a deliberately slow connector, and loopback HTTP verifies
+  tenant headers, trace/budget propagation and zero legacy dispatches.
+  Local rehearsal 8bd8e98 combines the candidate with integration baseline
+  419f4b8. Integration startup and scoped routing passed 8/8, zero failures,
+  errors or skips (.cache/p0-08-registry-bounded-composition.log).
+  Independent review approved exact candidate 0ac125d and rehearsal 8bd8e98.
+  The rehearsal tree is the automatic merge with no migration, deployment or
+  Commerce writer changes. No integration or task closure is recorded.
+  Local composition candidate 8f24f10 adds the default-off Integration HTTP
+  handoff and original-result lookup under `/internal/integration/oms/{connector}`.
+  `ce.oms.internal.enabled` requires explicit authority and operation grants.
+  The configured issuer, dedicated audience and public JWKS verify the signed
+  service token. The signed `tenant_id`, exact subject and connector determine
+  the allowed operation. An online verifier must confirm the same subject.
+  Tenant request headers and unrecognized body properties do not grant scope.
+  Handoff and query permission are configured independently. Missing identity
+  or grants fail before provider dispatch; verifier outage returns 503.
+  A bounded JSON request carries reference data, not order contents. A valid
+  provider call returns typed status, source, observation time and correlation
+  through the versioned internal response. HTTP 200 is transport success and
+  does not settle an UNKNOWN. The real Integration HTTP fixture records one
+  synthetic mutation, loses its reply, then recovers the same external ID by
+  querying the original reference without redispatch. Other controls verify
+  signed cross-tenant and read-only denials, revoked and unavailable identity,
+  strict JSON shape, duplicate verifier fields, and default disabled routing.
+  The public key loader and online subject check are shared with the existing
+  Commerce identity source. Common security 8, adapter loopback 7, Commerce
+  identity 6 and Integration 10 passed, zero failures/errors/skips
+  (.cache/p0-08-verified-internal-oms.log). Both Integration startup tests use
+  the existing disposable MySQL and RabbitMQ environment.
+  Follow-up 0fa8c98 rejects additional JSON after the verifier response and
+  invalid null authority or grant entries. The parent review identified both
+  cases before approval. Targeted shared verifier 2, Commerce identity 6 and
+  Integration HTTP 2 passed (.cache/p0-08-verified-internal-oms-final.log).
+  In the single-suite run Surefire delayed fork exit because scheduled work
+  outlived the container. The endpoint test now closes its Spring context at
+  class completion. The exact final real HTTP 2/2 passed with a clean fork
+  exit and zero failures/errors/skips (.cache/p0-08-verified-internal-oms-cleanup.log).
+  Independent review approved the exact 0fa8c98 follow-up and verified both
+  parent findings were resolved. This remains local groundwork for the new
+  CE caller.
+  Local composition candidate f61eaa1 adds the Commerce OMS gateway. Before
+  acquiring credentials it loads the order by ID and exact persisted tenant,
+  Maison, market and seller ownership. The gateway refuses external I/O in
+  an active Commerce database transaction. Orders are referenced by their
+  stored number, and the original handoff reference is derived from the full
+  ownership, order ID, connector and caller-supplied durable workflow command
+  ID. Lookup derives that same reference instead of accepting an arbitrary
+  original request reference.
+  Commerce calls one fixed Integration origin and acquires separate operation
+  credentials. It waits for a bounded response without redirects or dispatch
+  retry. The versioned reply must match tenant, connector, current and
+  original references and any known external ID. An ambiguous handoff response
+  remains UNKNOWN. An unavailable lookup does not settle the original attempt.
+  Fixture/simulated results require an explicit isolated test profile and
+  opt-in. The absent origin leaves the capability unavailable. The shared
+  bounded HTTP body handler remains in the existing identity client too.
+  Common security 8, Commerce identity/ownership architecture 8, Integration
+  7 and cross-application OMS E2E 1 passed, zero failures/errors/skips
+  (.cache/p0-08-commerce-integration-caller.log). With both real local
+  applications, a relay drops the actual reply after the synthetic provider
+  receives the handoff once. Commerce queries the same original request
+  reference and refuses a reply whose correlation reference was changed.
+  Cross-tenant and cross-Maison orders and calls inside a transaction are
+  refused before HTTP.
+  The fixture runs in the existing opt-in ce-e2e reactor, with runtime
+  dependencies limited to test scope.
+  Test-only follow-up be01341 closes Commerce after the lost response and
+  restarts it on the same MySQL data before lookup. The test retains the
+  workflow command ID across application contexts; it does not recover a
+  persisted Saga command ID or restart the JVM. The new Commerce context
+  uses the same original reference; Integration still records one handoff.
+  The exact restarted two-application E2E passed 1/1, zero failures, errors
+  or skips (.cache/p0-08-commerce-integration-restart.log).
+  Independent review approved exact f61eaa1 and the test-only be01341 delta.
+  The local rehearsal 9f96f0c combines ca61345 (OMS) and 8714880 (order,
+  projection, and delegated export). The only manual resolution preserved
+  all three runtime dependencies in test scope in the opt-in E2E module.
+  Architecture 2, Integration startup 3, Management startup 4, and the two
+  actual OMS and export E2Es passed, zero failures/errors/skips.
+  Log .cache/p0-08-p0-06-cross-application-rehearsal.log. Independent review
+  approved the exact resolution and test classpath. No task or Wave
+  acceptance is claimed from this composition.
   Provider operation contract must be explicitly mapped before an actual OMS
   can be activated. For example frozen repository custom-oms.yaml and sap-oms.yaml
   leave the protocol and idempotency/reconciliation details TODO. Do not infer
   business success from vendor String or HTTP status. Legacy HTTP entry and
   downstream business caller migration plus scoped coverage remain open.
+  The legacy SagaStepExecutor still posts to Admin BFF AdapterProxyController.
+  That controller finds orders by unscoped order number and decides success
+  from the HTTP status class. Route the new CE caller through Integration
+  with a trusted tenant, stable request reference and typed outcomes before
+  treating the business path as verified. Do not turn a legacy 2xx into an
+  OMS acceptance or redeploy the legacy writer as the Integration role.
 - P0-06 started in ce-p0-06. First candidate d6b43a0 requires explicit
   store/channel scope for both direct checks and list filtering. Missing
   scope or row ownership is excluded; a Group admin role grants no implicit
