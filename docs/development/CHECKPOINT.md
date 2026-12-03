@@ -305,7 +305,7 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   delegation. The repo has no deployed Management service credential source
   for this call. Continue with an injectable approved credential role and
   local synthetic integration, and keep actual deployment acceptance open.
-  WIP candidate 7b8d764 adds Management report-view authorization and
+  Candidate 7b8d764 adds Management report-view authorization and
   request-time exact operator assignment before asking for a distinct service
   bearer. The HTTP client uses a configured protected origin, encoded scope,
   no redirects and a bounded response. Commerce provides a private version
@@ -324,15 +324,19 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   .cache/p0-06-export-management-offline-package.log. The four independent
   architecture and grant tests passed without network
   (.cache/p0-06-export-management-no-network.log).
-  Automatic approval did not execute the container rerun because workspace
-  credits were exhausted. A regular run also confirmed the sandbox refuses a
-  loopback bind; keep .cache/p0-06-export-management-static-tests.log.
-  After approved socket access returns, re-run Commerce and isolated Management
-  startup, architecture and CommerceOrderExportMetadataClientTest, then
-  run -Pce-e2e -pl e2e-tests -am -Dtest=OrderExportMetadataIntegrationTest
-  -Dsurefire.failIfNoSpecifiedTests=false test on this exact candidate.
-  The earlier combined pass cannot certify the final test separation or JDK
-  transport. Keep the task in progress.
+  An initial approval failure due to workspace credits delayed runtime
+  verification. The subsequent authorized -Pce-e2e -pl e2e-tests -am run on
+  exact 7b8d764 passed Commerce 19, isolated Management and HTTP client 6,
+  and dual-application E2E 1, all with zero failures, errors or skips
+  (.cache/p0-06-export-management-final.log). Both original isolated Management
+  failures now pass. E2E uses two real owner databases, RabbitMQ, signed
+  synthetic service credentials, and actual HTTP between the applications.
+  It verifies independent scope rejection, absence of delegation on
+  operator denial, owner-specific 404 and retryable downstream unavailability.
+  Independent static review approved exact 7b8d764 for this slice. The
+  public route still needs trusted scope selection and routing across job
+  types. Production assignment and credential bindings, idempotent export
+  admission, and private download remain open. Keep the task in progress.
 - P0-10 candidate 06fbff9 in ce-p0-10 adds transactional dedupe by tenant,
   consumer and event; business state, monotonic aggregate cursor and consumed
   record commit or roll back together. Legacy tenant-null collisions for the
