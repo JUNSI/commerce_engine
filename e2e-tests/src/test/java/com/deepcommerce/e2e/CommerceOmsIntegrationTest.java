@@ -80,6 +80,7 @@ class CommerceOmsIntegrationTest {
     private static final String AUDIENCE = "integration-oms-fixture";
     private static final String CONNECTOR = "local-oms";
     private static final String ORDER_NUMBER = "fixture-oms-owned-order";
+    private static final String REJECTED_ORDER_NUMBER = "fixture-oms-rejected-order";
     private static final TransactionScope SCOPE = new TransactionScope(new TenantId("tenant-a"), new MaisonId("maison-a"),
             new MarketId("cn"), new SellingLegalEntityId("seller-a"));
 
@@ -108,17 +109,13 @@ class CommerceOmsIntegrationTest {
                 try (var commerce = startCommerce(relay.getAddress().getPort(), handoff, query)) {
                     var gateway = commerce.getBean(CommerceOmsGateway.class);
                     var ownership = commerce.getBean(CommerceOwnershipOperations.class);
-                    var order = new Order();
-                    order.setOrderNo(ORDER_NUMBER);
-                    order.setChannel("WEB");
-                    order.setStatus("CONFIRMED");
-                    order.setTotalAmount(new BigDecimal("12.34"));
-                    order.setCurrency("CNY");
-                    long orderId = ownership.saveNewOrder(SCOPE.tenantId(), SCOPE, order).getId();
+                    long orderId = createOrder(ownership, ORDER_NUMBER);
                     command = new Command(SCOPE, orderId, CONNECTOR, UUID.randomUUID());
                     var wrongMaison = new TransactionScope(SCOPE.tenantId(), new MaisonId("other-maison"), SCOPE.marketId(), SCOPE.sellingLegalEntityId());
                     var wrongTenant = new TransactionScope(new TenantId("other-tenant"), SCOPE.maisonId(), SCOPE.marketId(), SCOPE.sellingLegalEntityId());
-                    for (var scope : List.of(wrongMaison, wrongTenant)) {
+                    var wrongMarket = new TransactionScope(SCOPE.tenantId(), SCOPE.maisonId(), new MarketId("other-market"), SCOPE.sellingLegalEntityId());
+                    var wrongSeller = new TransactionScope(SCOPE.tenantId(), SCOPE.maisonId(), SCOPE.marketId(), new SellingLegalEntityId("other-seller"));
+                    for (var scope : List.of(wrongMaison, wrongTenant, wrongMarket, wrongSeller)) {
                         var refused = new Command(scope, orderId, CONNECTOR, command.workflowCommandId());
                         assertThatThrownBy(() -> gateway.handoff(refused)).isInstanceOfSatisfying(DcException.class,
                                 error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.ORDER_NOT_FOUND));
@@ -155,6 +152,19 @@ class CommerceOmsIntegrationTest {
                     assertThat(originalQueries).containsExactly(originalReference, originalReference);
                     assertThat(dispatched.get()).isOne();
                     assertThat(forwardedHandoffs.get()).isOne();
+
+                    rewrite.set(false);
+                    long rejectedId = createOrder(restarted.getBean(CommerceOwnershipOperations.class), REJECTED_ORDER_NUMBER);
+                    var rejected = gateway.handoff(new Command(SCOPE, rejectedId, CONNECTOR, UUID.randomUUID()));
+                    assertThat(rejected.status()).isEqualTo(Status.REJECTED);
+                    assertThat(rejected.source()).isEqualTo(CommerceOmsGateway.Source.FIXTURE);
+                    assertThat(rejected.reasonCode()).isEqualTo("FIXTURE_REJECTED");
+                    assertThat(rejected.externalOperationId()).isNull();
+                    assertThat(rejected.requestReference()).isNotEqualTo(originalReference);
+                    assertThat(dispatched.get()).isEqualTo(2);
+                    assertThat(forwardedHandoffs.get()).isEqualTo(2);
+                    assertThat(accepted.get()).isEqualTo(originalReference);
+                    assertThat(originalQueries).containsExactly(originalReference, originalReference);
                 }
             } finally {
                 relay.stop(0);
@@ -162,6 +172,16 @@ class CommerceOmsIntegrationTest {
         } finally {
             fixture.stop(0);
         }
+    }
+
+    private static long createOrder(CommerceOwnershipOperations ownership, String number) {
+        var order = new Order();
+        order.setOrderNo(number);
+        order.setChannel("WEB");
+        order.setStatus("CONFIRMED");
+        order.setTotalAmount(new BigDecimal("12.34"));
+        order.setCurrency("CNY");
+        return ownership.saveNewOrder(SCOPE.tenantId(), SCOPE, order).getId();
     }
 
     private static ConfigurableApplicationContext startIntegration(Path jwks, int verifierPort, AtomicInteger dispatched,
@@ -173,8 +193,11 @@ class CommerceOmsIntegrationTest {
                     @Override public OperationSource source() { return OperationSource.FIXTURE; }
                     @Override public ExternalObservation observe(OmsOperationRequest request) {
                         if (request.command() instanceof OmsCommand.Handoff command) {
-                            assertThat(command.orderReference()).isEqualTo(ORDER_NUMBER);
                             dispatched.incrementAndGet();
+                            if (REJECTED_ORDER_NUMBER.equals(command.orderReference())) {
+                                return new ExternalObservation(OperationStatus.REJECTED, null, "FIXTURE_REJECTED");
+                            }
+                            assertThat(command.orderReference()).isEqualTo(ORDER_NUMBER);
                             accepted.set(request.requestReference());
                         } else {
                             var original = (OmsCommand.QueryOriginal) request.command();
@@ -244,8 +267,7 @@ class CommerceOmsIntegrationTest {
                         .header("Content-Type", "application/json").timeout(Duration.ofSeconds(5))
                         .POST(HttpRequest.BodyPublishers.ofByteArray(exchange.getRequestBody().readAllBytes())).build();
                 var response = client.send(request, HttpResponse.BodyHandlers.ofByteArray());
-                if (path.endsWith("/handoffs")) {
-                    handoffs.incrementAndGet();
+                if (path.endsWith("/handoffs") && handoffs.incrementAndGet() == 1) {
                     return;
                 }
                 byte[] body = response.body();
