@@ -7,18 +7,12 @@ import org.springframework.http.*;
 
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * R1-109: 运行时契约校验 — controller 请求/响应 vs OpenAPI 集成测试.
- *
- * <p>验证点：
- * <ul>
- *   <li>写接口强制 Idempotency-Key + X-Channel</li>
- *   <li>响应为 Result 信封（code/message/data/traceId/timestamp）</li>
- *   <li>HTTP 状态码语义正确</li>
- * </ul>
+ * HTTP regression for the existing legacy Order routes and their Result envelope.
  */
 class ContractValidationTest extends LegacyOrderRuntimeFixture {
 
@@ -44,50 +38,44 @@ class ContractValidationTest extends LegacyOrderRuntimeFixture {
 
     @Test
     void shouldReturnResultEnvelopeOnSuccess() {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        headers.set("X-Channel", "WEB");
-        headers.set("Idempotency-Key", "550e8400-e29b-41d4-a716-446655440001");
-        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(
-                Map.of("customerId", 1, "amount", "100.00", "currency", "CNY", "items", List.of()),
-                headers);
-
-        ResponseEntity<Map> response = rest.postForEntity("/api/v1/orders", entity, Map.class);
-
-        // 订单创建可能因 DB 约束失败，但结构必须正确
-        Map body = response.getBody();
-        if (body != null && body.containsKey("code")) {
-            assertThat(body).containsKey("code");
-            assertThat(body).containsKey("message");
-            assertThat(body).containsKey("data");
-            assertThat(body).containsKey("traceId");
-            assertThat(body).containsKey("timestamp");
-        }
+        assertThat(createOrder().get("id")).isInstanceOf(Number.class);
     }
 
     @Test
     void shouldReturnResultEnvelopeForGetOrder() {
-        ResponseEntity<Map> response = rest.getForEntity("/api/v1/orders/1", Map.class);
-        Map body = response.getBody();
-        if (body != null && body.containsKey("code")) {
-            assertThat(body).containsKey("code");
-            assertThat(body).containsKey("message");
-            assertThat(body).containsKey("data");
-            assertThat(body).containsKey("traceId");
-            assertThat(body).containsKey("timestamp");
-        }
+        var created = createOrder();
+        var response = rest.getForEntity("/api/v1/orders/{id}", Map.class, created.get("id"));
+        var order = requireResult(response, HttpStatus.OK);
+        assertThat(order.get("id")).isEqualTo(created.get("id"));
+        assertThat(order.get("orderNo")).isEqualTo(created.get("orderNo"));
     }
 
     @Test
     void shouldReturnResultEnvelopeForListOrders() {
         ResponseEntity<Map> response = rest.getForEntity("/api/v1/orders?page=0&size=10", Map.class);
+        assertThat(requireResult(response, HttpStatus.OK).get("content")).isInstanceOf(List.class);
+    }
+
+    private Map<?, ?> createOrder() {
+        var headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.set("X-Channel", "WEB");
+        headers.set("Idempotency-Key", UUID.randomUUID().toString());
+        var request = new HttpEntity<>(
+                Map.of("customerId", 1, "amount", "100.00", "currency", "CNY", "items", List.of()), headers);
+        return requireResult(rest.postForEntity("/api/v1/orders", request, Map.class), HttpStatus.CREATED);
+    }
+
+    private static Map<?, ?> requireResult(ResponseEntity<Map> response, HttpStatus status) {
+        assertThat(response.getStatusCode()).isEqualTo(status);
         Map body = response.getBody();
-        if (body != null && body.containsKey("code")) {
-            assertThat(body).containsKey("code");
+        assertThat(body).isNotNull().containsKeys("data", "traceId");
+        assertThat(body.get("traceId")).isInstanceOf(String.class).asString().isNotBlank();
+        if (body.containsKey("code")) {
             assertThat(body).containsKey("message");
-            assertThat(body).containsKey("data");
-            assertThat(body).containsKey("traceId");
             assertThat(body).containsKey("timestamp");
         }
+        assertThat(body.get("data")).isInstanceOf(Map.class);
+        return (Map<?, ?>) body.get("data");
     }
 }
