@@ -6,6 +6,8 @@ import com.deepcommerce.platform.outbox.OutboxCreationFacts;
 import com.deepcommerce.platform.outbox.OutboxCreationFactsProvider;
 import com.deepcommerce.platform.trace.TraceContext;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.client.TestRestTemplate;
@@ -153,5 +155,29 @@ class OrderIntegrationTest extends AbstractIntegrationTest {
         String orderNo2 = (String) ((Map) response2.getBody().get("data")).get("orderNo");
 
         assertThat(orderNo1).isEqualTo(orderNo2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Idempotency-Key", "X-Channel"})
+    void shouldRejectMissingOrderHeaderBeforeWrite(String missingHeader) {
+        var headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.set("Idempotency-Key", UUID.randomUUID().toString());
+        headers.set("X-Channel", "WEB");
+        headers.remove(missingHeader);
+        var request = new HttpEntity<>(Map.of(
+                "customerId", 1, "amount", 100.00, "currency", "CNY", "items", java.util.List.of()), headers);
+        var ordersBefore = jdbc.queryForObject("SELECT COUNT(*) FROM orders", Long.class);
+        var outboxBefore = jdbc.queryForObject("SELECT COUNT(*) FROM outbox_events", Long.class);
+
+        var response = restTemplate.postForEntity("/api/v1/orders", request, Map.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().get("code")).isEqualTo("400");
+        assertThat(response.getBody().get("message")).isInstanceOf(String.class).asString().contains(missingHeader);
+        assertThat(response.getBody().get("timestamp")).isInstanceOf(Number.class);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM orders", Long.class)).isEqualTo(ordersBefore);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM outbox_events", Long.class)).isEqualTo(outboxBefore);
     }
 }
