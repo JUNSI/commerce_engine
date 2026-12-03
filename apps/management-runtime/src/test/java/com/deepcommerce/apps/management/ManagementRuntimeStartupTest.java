@@ -138,6 +138,8 @@ class ManagementRuntimeStartupTest extends AbstractIntegrationTest {
         assertThat(health.getBody()).contains("\"status\":\"UP\"");
         assertThat(http.getForEntity("/admin/api/v1/orders", String.class).getStatusCode())
                 .isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(http.getForEntity("/api/v1/exports/order-csv-000000000000000000000000000000ab/download", String.class).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(context.getBeanNamesForType(org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor.class))
                 .hasSize(1);
     }

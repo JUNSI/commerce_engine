@@ -43,6 +43,10 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.Writer;
 import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -130,6 +134,7 @@ class OrderExportMetadataIntegrationTest {
             });
             try (var management = application.run(arguments(managementDb, "--spring.config.name=management-runtime",
                     "--spring.profiles.active=test",
+                    "--ce.order-export.public-download.enabled=true",
                     "--ce.identity.admin-verifier-url=http://127.0.0.1:" + verifier.getAddress().getPort() + "/verify",
                     "--ce.order-export.commerce-origin=http://127.0.0.1:" + commercePort))) {
                 var jobs = management.getBean(ManagementOrderExportMetadata.class);
@@ -137,7 +142,7 @@ class OrderExportMetadataIntegrationTest {
                         .queryForObject("SELECT owner FROM ce_schema_owner", String.class)).isEqualTo("management");
                 assertThat(jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class)).isEqualTo("commerce");
                 var page = jobs.list(OPERATOR_A, A, 0, 1);
-                assertThat(page.data()).containsExactly(new ManagementOrderExportMetadata.Job(11, "COMPLETED", 8));
+                assertThat(page.data()).containsExactly(new ManagementOrderExportMetadata.Job(11, "COMPLETED", 8, jobNumber(11)));
                 assertThat(page.totalElements()).isEqualTo(1);
                 assertThat(page.totalPages()).isEqualTo(1);
                 assertThat(jobs.list(OPERATOR_A, A, 1, 1).data()).isEmpty();
@@ -177,7 +182,7 @@ class OrderExportMetadataIntegrationTest {
                 assertThat(truncated.size()).isPositive().isLessThan(csvA.getBytes(StandardCharsets.UTF_8).length + 4096);
                 truncate.set(false);
 
-                assertThat(jobs.list(OPERATOR_A, 0, 5).data()).containsExactly(new ManagementOrderExportMetadata.Job(11, "COMPLETED", 8));
+                assertThat(jobs.list(OPERATOR_A, 0, 5).data()).containsExactly(new ManagementOrderExportMetadata.Job(11, "COMPLETED", 8, jobNumber(11)));
                 assertThat(jobs.detail(OPERATOR_B, 21).rowCount()).isEqualTo(21);
                 int beforeSelectionDenials = credentialCalls.get();
                 expect(DcErrorCode.FORBIDDEN, () -> jobs.list(NO_ACTIVE_SCOPE, 0, 5));
@@ -188,7 +193,7 @@ class OrderExportMetadataIntegrationTest {
                 snapshots.set(Optional.of(new OrderExportReadAssignments.Snapshot(Set.of(
                         new OrderExportReadAssignments.Grant("operator-a", A),
                         new OrderExportReadAssignments.Grant("operator-a", B)))));
-                assertThat(jobs.list(OPERATOR_A_B, 0, 5).data()).containsExactly(new ManagementOrderExportMetadata.Job(21, "COMPLETED", 21));
+                assertThat(jobs.list(OPERATOR_A_B, 0, 5).data()).containsExactly(new ManagementOrderExportMetadata.Job(21, "COMPLETED", 21, jobNumber(21)));
                 assertThat(jobs.detail(OPERATOR_A, 11).rowCount()).isEqualTo(8);
                 expect(DcErrorCode.NOT_FOUND, () -> jobs.detail(OPERATOR_A_B, 11));
                 var secondSessionFile = new ByteArrayOutputStream();
@@ -200,6 +205,46 @@ class OrderExportMetadataIntegrationTest {
                     throw new AssertionError("Revoked session scope must not open a destination");
                 })).isInstanceOfSatisfying(DcException.class, failure -> assertThat(failure.getErrorCode()).isEqualTo(DcErrorCode.FORBIDDEN));
                 assertThat(downloadCredentialCalls.get()).isEqualTo(beforeRevokedDownload);
+
+                int port = ((ServletWebServerApplicationContext) management).getWebServer().getPort();
+                var browser = HttpClient.newHttpClient();
+                String orderA = "order-csv-" + page.data().get(0).jobNumber();
+                String orderB = "order-csv-" + jobNumber(21);
+                var publicFile = download(browser, port, "GET", orderA, OPERATOR_A);
+                assertThat(publicFile.statusCode()).isEqualTo(200);
+                assertThat(publicFile.body()).isEqualTo(csvA);
+                assertThat(publicFile.headers().firstValue("Content-Disposition")).contains("attachment; filename=\"orders.csv\"");
+                assertThat(publicFile.headers().firstValue("Cache-Control")).contains("no-store");
+                assertThat(publicFile.headers().firstValue("Content-Type")).contains("application/octet-stream");
+                assertThat(publicFile.headers().firstValue("X-CE-Order-Export-Download")).isEmpty();
+                var head = download(browser, port, "HEAD", orderA, OPERATOR_A);
+                assertThat(head.statusCode()).isEqualTo(200);
+                assertThat(head.body()).isEmpty();
+                assertThat(head.headers().firstValueAsLong("Content-Length")).hasValue(csvA.getBytes(StandardCharsets.UTF_8).length);
+                var publicB = download(browser, port, "GET", orderB, OPERATOR_B);
+                assertThat(publicB.statusCode()).isEqualTo(200);
+                assertThat(publicB.body()).isEqualTo(csvB);
+                assertThat(download(browser, port, "GET", orderB, OPERATOR_A).statusCode()).isEqualTo(404);
+                assertThat(download(browser, port, "GET", "order-csv-" + jobNumber(31), OPERATOR_A).statusCode()).isEqualTo(404);
+                seedJob(jdbc, 41, A, 0);
+                jdbc.update("UPDATE `import-exports` SET status='PENDING' WHERE id=41");
+                assertThat(download(browser, port, "GET", "order-csv-" + jobNumber(41), OPERATOR_A).statusCode()).isEqualTo(409);
+                int beforePublicDenials = downloadCredentialCalls.get();
+                assertThat(download(browser, port, "GET", orderA, VIEW_ONLY).statusCode()).isEqualTo(403);
+                assertThat(download(browser, port, "GET", orderA, NO_ACTIVE_SCOPE).statusCode()).isEqualTo(403);
+                assertThat(download(browser, port, "GET", orderA, null).statusCode()).isEqualTo(401);
+                assertThat(download(browser, port, "GET", "11", OPERATOR_A).statusCode()).isEqualTo(404);
+                assertThat(download(browser, port, "GET", "order-csv-" + jobNumber(11).toUpperCase(java.util.Locale.ROOT), OPERATOR_A)
+                        .statusCode()).isEqualTo(404);
+                assertThat(downloadCredentialCalls.get()).isEqualTo(beforePublicDenials);
+                truncate.set(true);
+                var interrupted = browser.send(downloadRequest(port, "GET", orderA, OPERATOR_A), HttpResponse.BodyHandlers.ofInputStream());
+                assertThat(interrupted.statusCode()).isEqualTo(200);
+                try (var in = interrupted.body()) {
+                    assertThat(new String(in.readNBytes(64), StandardCharsets.UTF_8)).startsWith("Order,Amount\nfixture-a,");
+                    assertThatThrownBy(in::readAllBytes).isInstanceOf(IOException.class);
+                }
+                truncate.set(false);
 
                 int delegated = credentialCalls.get();
                 expect(DcErrorCode.FORBIDDEN, () -> jobs.list(OPERATOR_A, B, 0, 1));
@@ -334,11 +379,29 @@ class OrderExportMetadataIntegrationTest {
                 INSERT INTO `import-exports`(id, job_no, job_name, job_type, entity_type, status, file_format,
                     success_records, failed_records, total_records)
                 VALUES (?, ?, 'Synthetic export', 'EXPORT', 'orders', 'COMPLETED', 'csv', ?, 0, ?)
-                """, id, "fixture-export-" + id, rows, rows);
+                """, id, jobNumber(id), rows, rows);
         jdbc.update("""
                 INSERT INTO order_csv_export_scope(job_id,tenant_id,maison_id,market_id,selling_legal_entity_id,filters)
                 VALUES (?,?,?,?,?,'{}')
                 """, id, scope.tenantId().value(), scope.maisonId().value(), scope.marketId().value(), scope.sellingLegalEntityId().value());
+    }
+
+    private static String jobNumber(long id) {
+        return "%032x".formatted(id);
+    }
+
+    private static HttpResponse<String> download(HttpClient client, int port, String method, String reference, String bearer) throws Exception {
+        return client.send(downloadRequest(port, method, reference, bearer), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+    }
+
+    private static HttpRequest downloadRequest(int port, String method, String reference, String bearer) {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1/exports/" + reference + "/download"))
+                .method(method, HttpRequest.BodyPublishers.noBody()).timeout(java.time.Duration.ofSeconds(12));
+        request.header("X-Tenant", B.tenantId().value());
+        if (bearer != null) {
+            request.header("Authorization", bearer);
+        }
+        return request.build();
     }
 
     private static void seedArtifact(JdbcTemplate jdbc, Path spool, long id, String csv) throws IOException {

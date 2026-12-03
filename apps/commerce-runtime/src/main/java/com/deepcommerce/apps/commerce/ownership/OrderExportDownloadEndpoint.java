@@ -46,11 +46,14 @@ class OrderExportDownloadEndpoint {
         this.grants = ServiceScopeGrants.load(environment, SETTINGS);
     }
 
-    @GetMapping("/internal/commerce/order-export-jobs/{id}/download")
+    @GetMapping({"/internal/commerce/order-export-jobs/{id}/download",
+            "/internal/commerce/order-export-jobs/by-job-number/{jobNumber:[0-9a-f]{32}}/download"})
     void download(@RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @RequestParam("tenant") String tenant, @RequestParam("maison") String maison,
             @RequestParam("market") String market, @RequestParam("seller") String seller,
-            @PathVariable("id") long id, HttpServletRequest request, HttpServletResponse response) throws IOException {
+            @PathVariable(name = "id", required = false) Long id,
+            @PathVariable(name = "jobNumber", required = false) String jobNumber,
+            HttpServletRequest request, HttpServletResponse response) throws IOException {
         TransactionScope scope;
         try {
             scope = new TransactionScope(new TenantId(tenant), new MaisonId(maison), new MarketId(market),
@@ -62,10 +65,11 @@ class OrderExportDownloadEndpoint {
         if (!grants.allows(caller, scope)) {
             throw new DcException(DcErrorCode.FORBIDDEN);
         }
-        if (id <= 0) {
+        if (id != null && id <= 0) {
             throw new DcException(DcErrorCode.INVALID_REQUEST);
         }
-        try (var artifact = jobs.openDownload(caller, scope, id)) {
+        try (var artifact = jobNumber == null ? jobs.openDownload(caller, scope, id)
+                : jobs.openDownloadByNumber(caller, scope, jobNumber)) {
             response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
             response.setHeader(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"orders.csv\"");
             response.setHeader("X-Content-Type-Options", "nosniff");
