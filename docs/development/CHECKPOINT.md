@@ -447,6 +447,37 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   This tests an actual Commerce command process exit, not the frozen HTTP
   checkout route. Scope selection, trusted checkout draft/quote and HTTP
   response wiring, UNKNOWN handling and the P0-06 prerequisite stay open.
+  Follow-up 0344d96 mounts POST /api/v1/orders in the Commerce API when
+  ce.checkout.http.enabled is explicitly set. It chooses the tenant from the
+  unique verified SERVICE binding, requires delegated cart/channel/scope
+  authorization per request, and performs a scoped Cart read only on new
+  admission before the trusted draft source runs in the local transaction.
+  The input binds the frozen request fields, rejects duplicate JSON keys
+  and malformed shapes, and normalizes field order and numeric representations
+  for the receipt digest. Extra client amount fields never enter the draft
+  authority. The HTTP result maps the stored order ID and version to the
+  OrderEnvelope, leaving the internal projection identifier in the receipt.
+  HTTP is disabled by default and returns unavailable if enabled without a
+  unique authority. The test uses an explicitly synthetic authorized draft
+  and quote, not live pricing. The first test compilation exposed a String
+  cart customer number versus Long order fixture mismatch, corrected in the
+  fixture (.cache/checkout-http-receipt-first.log).
+  No production change after the 35-pass runtime, identity, acceptance and
+  architecture run (.cache/checkout-http-receipt-final.log). The final
+  18-case OrderProjectionSource run adds actual HTTP post-commit process
+  termination (.cache/checkout-http-process-replay.log). Across the two
+  runs, 36 distinct selected cases passed with zero failures/errors/skips.
+  Real HTTP rejects unauthenticated and cross-scope calls, uses the owning
+  case of a duplicated cart number, preserves the trusted fixture amount
+  and returns the original 201 for equivalent JSON. When the first HTTP
+  server halts after MySQL commit, the client loses its connection. A newly
+  started server returns the durable ID and original version with one
+  order, one receipt and one Outbox row, without rebuilding a draft.
+  Independent review of exact 0344d96 approved the transport and synthetic
+  authority slice after the initially interrupted review was resumed.
+  Production delegated authority and P0-11/12 cart/quote and full public
+  checkout data, the legacy W1 route regression, P0-06 integration and
+  external UNKNOWN handling still require completion.
 - P0-10 candidate 06fbff9 in ce-p0-10 adds transactional dedupe by tenant,
   consumer and event; business state, monotonic aggregate cursor and consumed
   record commit or roll back together. Legacy tenant-null collisions for the
