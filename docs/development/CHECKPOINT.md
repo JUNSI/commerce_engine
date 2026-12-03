@@ -422,9 +422,38 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   rejection of numeric/uppercase references. Interrupted delivery sent a
   valid partial CSV then raised an I/O error at the client.
   Independent review approved exact 6fdc26b for the routed download slice.
-  Public aggregated listings/detail, other owners and idempotent submission
-  remain open. Actual IAM scope-claim mapping, service credentials and
-  controlled OSS delivery binding are deployment inputs. Keep P0-06 in progress.
+  Candidate ba20f2a mounts the frozen Data Center task list and the
+  Commerce order CSV detail under `/admin/api/v1/imports/exports/tasks`.
+  Both use the verified active scope and report-view permission, and require
+  the contract's ADMIN channel. Order detail uses the same opaque reference
+  as download and returns the standard Result envelope. The EXPORT list
+  is enabled only for scopes explicitly configured as fully covered by the
+  order CSV owner in `ce.order-export.public-metadata.complete-export-scopes`.
+  For incomplete export scope coverage, IMPORT or omitted type, return 503
+  without asking for credentials or returning a partial list. The public
+  routes default off through `ce.order-export.public-metadata.enabled`.
+  The list returns the standard page envelope, applies actual creation-time
+  sorting with a deterministic ID tie-breaker and derives counts from the same
+  scoped snapshot. Published download paths use opaque IDs and are omitted
+  for unfinished jobs or a disabled download capability. No storage handles,
+  database IDs or filters are serialized to the public API.
+  Commerce startup and ownership 11, Management startup and client 7 and
+  dual-app HTTP E2E 1 passed, zero failures/errors/skips
+  (.cache/p0-06-public-task-metadata.log). Verified asc/desc ordering across
+  divergent timestamps and IDs, pagination counts, completed/pending links,
+  cross-tenant/Maison denial, no delegation on refusal, channel validation,
+  missing ownership coverage, and default disabled routing. The old numeric
+  internal metadata route and download checks remain covered.
+  Independent review approved exact ba20f2a for the scoped metadata slice.
+  An actual scoped import owner, mixed lists, other export owners and
+  idempotent submission remain open. Actual IAM scope-claim mapping, service
+  credentials and controlled OSS delivery binding are deployment inputs.
+  Submission must retain the verified operator in the receipt identity.
+  ScopedCommandReceipts currently keys the actor on issuer, audience, kind
+  and subject. Reusing a shared metadata credential for writes would collapse
+  different operators into one receipt namespace. Verify delegated operator
+  binding and separate submit authorization before exposing the write route.
+  Keep P0-06 in progress.
 - P0-07 groundwork uses ce-p0-07/codex/p0-07, stacked on the independently
   reviewed P0-06 candidate 7b8d764 to test a real example command. The
   P0-06 integration prerequisite is unchanged. The Commerce V29 receipt is
@@ -577,6 +606,11 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   .cache/p0-06-owned-download-command-composition.log. Independent review
   approved exact 22541bb with command/receipt and migration code preserved.
   Public submission, owner aggregation and W1 legacy write cutover remain open.
+  Local merge 14658fa adds ba20f2a without manual conflict resolution.
+  Concurrent admission with post-commit replay and the dual-app HTTP task
+  query/download E2E both passed, zero failures/errors/skips
+  (.cache/p0-06-metadata-command-composition.log). Independent review approved
+  the exact local combination with the write command and migration preserved.
 - P0-10 candidate 06fbff9 in ce-p0-10 adds transactional dedupe by tenant,
   consumer and event; business state, monotonic aggregate cursor and consumed
   record commit or roll back together. Legacy tenant-null collisions for the
