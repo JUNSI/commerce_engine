@@ -224,8 +224,9 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   approved exact 3068b0f for Saga persistence and scope boundaries.
   Commerce V26/V27/V28, Payment V6 and Management V5 are isolated drafts on
   ce-p0-06. The checked P0-10 tip overlaps Commerce V26, Payment V6 and
-  Management V5. If P0-06 lands first, the next P0-10 slots are Commerce V29,
-  Payment V7 and Management V6. Integration V5 has no conflict. Preserve the
+  Management V5. After P0-06, the next slots are Commerce V29,
+  Payment V7 and Management V6. Coordinate the Commerce slot with P0-07
+  before integration. Integration V5 has no conflict. Preserve the
   first integrated chain and verify the second from its renumbered historical
   prefixes through actual affected application startup.
   Order reporting candidate 480afcb adds scoped MySQL search and staged CSV
@@ -337,6 +338,54 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   public route still needs trusted scope selection and routing across job
   types. Production assignment and credential bindings, idempotent export
   admission, and private download remain open. Keep the task in progress.
+  The existing list route accepts EXPORT, IMPORT or an omitted job type,
+  with standard sorting/paging, and detail takes an opaque string ID. It has
+  no trusted active-scope selection input. Do not derive a scope from a
+  guessed default, an unverified header, or global access. Connecting the
+  route requires the trusted scope selection used by the Management UI and
+  disambiguated owner routing for both job types. Existing scoped order-export
+  metadata and private delegation are independently usable for that wiring.
+- P0-07 groundwork uses ce-p0-07/codex/p0-07, stacked on the independently
+  reviewed P0-06 candidate 7b8d764 to test a real example command. The
+  P0-06 integration prerequisite is unchanged. The Commerce V29 receipt is
+  branch-local and unpublished. P0-10 also tentatively targets Commerce V29.
+  Preserve whichever is integrated first and assign the second unpublished
+  migration the next free Commerce version before prefix verification.
+  The first migration run failed because the new table was absent from the
+  manifest's strict table inventory and fixture reset lists
+  (.cache/p0-07-local-receipt-runtime.log). The corrected rerun passed all
+  20 composition controls and the Cart/Catalog/Contact/Engagement/Operations
+  schema suites. It exposed the Saga ORM fixture's still-explicit V28 table
+  inventory; that assertion now requires the real V29 schema. Preserve
+  .cache/p0-07-local-receipt-final.log.
+  Candidate 15346c7 keys the Commerce local-command receipt by exact tenant,
+  verified issuer/audience/kind/subject, operation and UUIDv7 key. The
+  versioned request digest covers the full selling scope and typed filters.
+  The receipt and real export admission share one database transaction.
+  MySQL verifies 100 simultaneous requests create one job/receipt, case
+  variants of the UUID replay the original ID, payload changes conflict,
+  tenant and service-subject keys are independent, and failed admission
+  rolls back the receipt. A lost acknowledgement after actual commit
+  replays the job on a restarted API without an artifact binding. An
+  incomplete stored receipt refuses re-execution. Only the local immutable
+  job ID is replayed by this slice.
+  Targeted verification is 50 passing cases across the two corrected logs:
+  20 migration composition, 13 other legacy application schema cases,
+  5 Saga schema and 12 Commerce runtime/architecture. The final two suites
+  are in .cache/p0-07-local-receipt-saga-runtime.log. The first 33 results
+  precede the test-only Saga assertion correction. No failures, errors or
+  skips in the named accepted suites. Independent review approved exact
+  15346c7 for the local command receipt and additive migration.
+  The actual checkout HTTP command still needs the verified tenant/actor
+  and request digest before applying the receipt. The old Order handler
+  calls Search synchronously and its optional raw key is global. Keep that
+  actual W1 regression open. Real checkout process termination, unified
+  legacy aspects and external UNKNOWN handling remain open.
+  The existing P0-10 OrderAcceptanceCommand (8367575) already atomically
+  writes the owned order and its projection event, returning order ID,
+  version and projection event ID. Reuse this accepted-order boundary
+  when coordinating branch integration and verify the original result can
+  be replayed through the real request path.
 - P0-10 candidate 06fbff9 in ce-p0-10 adds transactional dedupe by tenant,
   consumer and event; business state, monotonic aggregate cursor and consumed
   record commit or roll back together. Legacy tenant-null collisions for the
