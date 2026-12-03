@@ -1,15 +1,19 @@
 package com.deepcommerce.apps.commerce;
 
 import com.deepcommerce.apps.commerce.acceptance.OrderAcceptanceCommand;
+import com.deepcommerce.apps.commerce.acceptance.CheckoutAdmissionAuthority;
+import com.deepcommerce.apps.commerce.acceptance.CheckoutOrderInput;
 import com.deepcommerce.apps.commerce.identity.CommerceIdentitySource;
 import com.deepcommerce.apps.commerce.identity.CommerceIdentitySource.TokenStatus;
 import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier;
 import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier.Caller;
 import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier.Kind;
 import com.deepcommerce.apps.commerce.ownership.SellingScopeAssignments;
+import com.deepcommerce.apps.commerce.ownership.CommerceOwnershipOperations;
 import com.deepcommerce.apps.commerce.projection.OrderSearchProjection;
 import com.deepcommerce.apps.commerce.projection.OrderSearchProjectionReader;
 import com.deepcommerce.order.domain.entity.Order;
+import com.deepcommerce.cart.domain.entity.Cart;
 import com.deepcommerce.order.domain.repository.OrderRepository;
 import com.deepcommerce.order.domain.search.OrderSearchRepository;
 import com.deepcommerce.platform.cloudevents.CloudEventUtils;
@@ -40,6 +44,7 @@ import org.springframework.amqp.core.*;
 import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -53,8 +58,14 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.math.BigDecimal;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.file.Path;
 import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
@@ -312,6 +323,220 @@ class OrderProjectionSourceTest {
         }
     }
 
+    @Test void checkoutHttpAuthenticatesAndReplaysTheSameTrustedOrder() throws Exception {
+        var delegated = new AtomicBoolean(true);
+        var quoted = new AtomicInteger();
+        var foreignScope = new TransactionScope(OTHER_TENANT, SCOPE.maisonId(), SCOPE.marketId(), SCOPE.sellingLegalEntityId());
+        assignments.set(Set.of(SCOPE, foreignScope));
+        var source = new CheckoutAdmissionAuthority() {
+            @Override public TransactionScope authorize(Caller caller, CheckoutOrderInput input) {
+                if (!delegated.get() || !SCOPE.tenantId().equals(caller.tenant())) {
+                    throw new DcException(DcErrorCode.FORBIDDEN);
+                }
+                return SCOPE;
+            }
+
+            @Override public Order prepareDraft(Caller caller, TransactionScope scope, Cart cart, CheckoutOrderInput input) {
+                assertThat(quoted.incrementAndGet()).isEqualTo(1);
+                assertThat(cart.getCustomerId()).isEqualTo("71");
+                assertThat(input.shippingAddress().city()).isEqualTo("Fixture City");
+                assertThat(input.draft()).isTrue();
+                var order = draft();
+                order.setCustomerId(Long.valueOf(cart.getCustomerId()));
+                return order;
+            }
+        };
+        try (var api = startCheckout(source)) {
+            var commerce = api.getBean(CommerceOwnershipOperations.class);
+            commerce.saveNewCartForService(serviceCaller(api), SCOPE, checkoutCart("checkout-owned", 71));
+            commerce.saveNewCartForService(authenticate(api, OTHER_TENANT, Kind.SERVICE), foreignScope, checkoutCart("checkout-owned", 72));
+            commerce.saveNewCartForService(authenticate(api, OTHER_TENANT, Kind.SERVICE), foreignScope, checkoutCart("checkout-foreign", 73));
+            try {
+                String body = """
+                        {"cartId":"checkout-owned","shippingAddress":{"city":"Fixture City","latitude":12.30},
+                         "draft":true,"corporateFields":{"b":2.0,"a":{"flag":true}},"amount":0.01}
+                        """;
+                var client = HttpClient.newHttpClient();
+                String authorization = bearer(SCOPE.tenantId(), Kind.SERVICE);
+                assertThat(postCheckout(client, api, null, RECEIPT_KEY, "WEB", body).statusCode()).isEqualTo(401);
+                assertThat(postCheckout(client, api, bearer(SCOPE.tenantId(), Kind.CUSTOMER), RECEIPT_KEY, "WEB", body).statusCode()).isEqualTo(401);
+                assertThat(postCheckout(client, api, bearer(OTHER_TENANT, Kind.SERVICE), RECEIPT_KEY, "WEB", body).statusCode()).isEqualTo(403);
+                assertThat(postCheckout(client, api, authorization, RECEIPT_KEY, "MOBILE", body).statusCode()).isEqualTo(400);
+                assertThat(postCheckout(client, api, authorization, null, "WEB", body).statusCode()).isEqualTo(400);
+                assertThat(postCheckout(client, api, authorization, RECEIPT_KEY, "WEB", "{\"cartId\":\"checkout-owned\"}").statusCode()).isEqualTo(400);
+                assertThat(postCheckout(client, api, authorization, RECEIPT_KEY, "WEB",
+                        body.replace("\"draft\":true", "\"draft\":true,\"draft\":false")).statusCode()).isEqualTo(400);
+                assertThat(postCheckout(client, api, authorization, RECEIPT_KEY, "WEB",
+                        body.replace("checkout-owned", "checkout-foreign")).statusCode()).isEqualTo(422);
+                assertThat(quoted.get()).isZero();
+                assertEmpty();
+                assertThat(tableCount("scoped_command_receipt")).isZero();
+
+                var first = postCheckout(client, api, authorization, RECEIPT_KEY, "WEB", body);
+                assertThat(first.statusCode()).isEqualTo(201);
+                assertThat(first.headers().firstValue("Cache-Control")).contains("no-store");
+                var payload = api.getBean(com.fasterxml.jackson.databind.ObjectMapper.class).readTree(first.body()).path("data");
+                assertThat(payload.path("orderId").asLong()).isPositive();
+                assertThat(payload.path("version").asLong()).isZero();
+                assertThat(payload.has("projectionEventId")).isFalse();
+                assertThat(jdbc.queryForObject("SELECT total_amount FROM orders", BigDecimal.class)).isEqualByComparingTo("12.34");
+                assertThat(jdbc.queryForObject("SELECT customer_id FROM orders", Long.class)).isEqualTo(71L);
+                factMode.set("do-not-requery");
+                jdbc.update("UPDATE orders SET version=version+1");
+                var replay = postCheckout(client, api, authorization, RECEIPT_KEY, "WEB", """
+                        {"corporateFields":{"a":{"flag":true},"b":2},"draft":true,"shippingAddress":{"latitude":12.3,
+                         "city":"Fixture City"},"cartId":"checkout-owned","amount":700.00}
+                        """);
+                assertThat(replay.statusCode()).isEqualTo(201);
+                assertThat(replay.body()).isEqualTo(first.body());
+                assertThat(postCheckout(client, api, authorization, RECEIPT_KEY, "WEB", body.replace("Fixture City", "Changed"))
+                        .statusCode()).isEqualTo(409);
+                assertThat(postCheckout(client, api, authorization, RECEIPT_KEY, "CRC", body).statusCode()).isEqualTo(409);
+                delegated.set(false);
+                assertThat(postCheckout(client, api, authorization, RECEIPT_KEY, "WEB", body).statusCode()).isEqualTo(403);
+                assertThat(quoted.get()).isEqualTo(1);
+                assertThat(factCalls.get()).isEqualTo(1);
+                assertThat(tableCount("orders")).isEqualTo(1);
+                assertThat(tableCount("outbox_events")).isEqualTo(1);
+                assertThat(tableCount("scoped_command_receipt")).isEqualTo(1);
+            } finally {
+                jdbc.update("DELETE FROM cart_ownership");
+                jdbc.update("DELETE FROM carts");
+            }
+        }
+    }
+
+    @Test void checkoutHttpRemainsClosedByDefaultAndUnavailableWithoutAnAuthority() throws Exception {
+        String body = "{\"cartId\":\"fixture\",\"shippingAddress\":{}}";
+        var client = HttpClient.newHttpClient();
+        String authorization = bearer(SCOPE.tenantId(), Kind.SERVICE);
+        try (var disabled = start("commerce-api", 1)) {
+            assertThat(postCheckout(client, disabled, authorization, RECEIPT_KEY, "WEB", body).statusCode()).isEqualTo(404);
+        }
+        try (var enabled = startCheckout(null)) {
+            assertThat(postCheckout(client, enabled, authorization, RECEIPT_KEY, "WEB", body).statusCode()).isEqualTo(503);
+            assertEmpty();
+            assertThat(tableCount("scoped_command_receipt")).isZero();
+        }
+    }
+
+    @Test void checkoutHttpRecoversWhenItsServerDiesAfterCommit(@org.junit.jupiter.api.io.TempDir Path tmp) throws Exception {
+        var ready = tmp.resolve("checkout-ready");
+        var capture = tmp.resolve("checkout-server.log");
+        var commandLine = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-cp", System.getProperty("surefire.test.class.path", System.getProperty("java.class.path")),
+                CheckoutHttpCrashFixture.class.getName(), ready.toString()));
+        commandLine.addAll(List.of(runtimeArguments("commerce-api")));
+        commandLine.add("--ce.checkout.http.enabled=true");
+        var process = new ProcessBuilder(commandLine).redirectErrorStream(true).redirectOutput(capture.toFile()).start();
+        String body = "{\"cartId\":\"checkout-crash\",\"shippingAddress\":{\"city\":\"Fixture\"},\"draft\":true}";
+        try {
+            long deadline = System.nanoTime() + Duration.ofSeconds(45).toNanos();
+            while (process.isAlive() && !Files.exists(ready) && System.nanoTime() < deadline) {
+                Thread.sleep(25);
+            }
+            assertThat(ready).as("last fixture lines: %s", lastFixtureLines(capture)).exists();
+            var endpoint = Files.readAllLines(ready);
+            assertThatThrownBy(() -> postCheckout(HttpClient.newHttpClient(), Integer.parseInt(endpoint.get(0)),
+                    endpoint.get(1), RECEIPT_KEY, "WEB", body)).isInstanceOf(IOException.class);
+            assertThat(process.waitFor(12, TimeUnit.SECONDS)).isTrue();
+            assertThat(process.exitValue()).as("last fixture lines: %s", lastFixtureLines(capture)).isEqualTo(POST_COMMIT_EXIT);
+            var original = jdbc.queryForObject("SELECT result_id, order_version, projection_event_id FROM scoped_command_receipt",
+                    (row, n) -> new OrderAcceptanceCommand.AcceptedOrder(row.getLong(1), row.getLong(2), row.getString(3)));
+            assertThat(original).isNotNull();
+            assertOnlyOneAcceptedOrder(original);
+            jdbc.update("UPDATE orders SET version=version+1 WHERE id=?", original.orderId());
+            factMode.set("do-not-requery");
+            try (var api = startCheckout(crashCheckoutAuthority(false))) {
+                var replay = postCheckout(HttpClient.newHttpClient(), api, bearer(SCOPE.tenantId(), Kind.SERVICE),
+                        RECEIPT_KEY, "WEB", body);
+                assertThat(replay.statusCode()).isEqualTo(201);
+                var output = api.getBean(com.fasterxml.jackson.databind.ObjectMapper.class).readTree(replay.body()).path("data");
+                assertThat(output.path("orderId").asLong()).isEqualTo(original.orderId());
+                assertThat(output.path("version").asLong()).isEqualTo(original.version());
+                assertOnlyOneAcceptedOrder(original);
+                assertThat(factCalls.get()).isZero();
+            }
+        } finally {
+            if (process.isAlive()) {
+                process.destroyForcibly();
+                process.waitFor(10, TimeUnit.SECONDS);
+            }
+            if (jdbc.queryForList("SHOW TABLES", String.class).contains("carts")) {
+                jdbc.update("DELETE FROM cart_ownership");
+                jdbc.update("DELETE FROM carts");
+            }
+        }
+    }
+
+    public static class CheckoutHttpCrashFixture {
+        public static void main(String[] args) throws Exception {
+            generateFixtureKey();
+            var fixture = new OrderProjectionSourceTest();
+            Path ready = Path.of(args[0]);
+            try (var api = fixture.start("commerce-api", 1, Arrays.copyOfRange(args, 1, args.length), crashCheckoutAuthority(true))) {
+                api.getBean(CommerceOwnershipOperations.class).saveNewCartForService(serviceCaller(api), SCOPE,
+                        checkoutCart("checkout-crash", 81L));
+                int port = ((ServletWebServerApplicationContext) api).getWebServer().getPort();
+                Path staged = ready.resolveSibling("checkout-ready.tmp");
+                Files.writeString(staged, port + "\n" + bearer(SCOPE.tenantId(), Kind.SERVICE) + "\n");
+                Files.move(staged, ready, StandardCopyOption.ATOMIC_MOVE);
+                new CountDownLatch(1).await();
+            }
+        }
+    }
+
+    private static CheckoutAdmissionAuthority crashCheckoutAuthority(boolean exitAfterCommit) {
+        return new CheckoutAdmissionAuthority() {
+            @Override public TransactionScope authorize(Caller caller, CheckoutOrderInput input) {
+                if (!SCOPE.tenantId().equals(caller.tenant()) || !"checkout-crash".equals(input.cartId())) {
+                    throw new DcException(DcErrorCode.FORBIDDEN);
+                }
+                return SCOPE;
+            }
+
+            @Override public Order prepareDraft(Caller caller, TransactionScope scope, Cart cart, CheckoutOrderInput input) {
+                if (!exitAfterCommit) throw new AssertionError("HTTP replay must not obtain a new draft");
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override public void afterCommit() { Runtime.getRuntime().halt(POST_COMMIT_EXIT); }
+                });
+                return draft();
+            }
+        };
+    }
+
+    private ConfigurableApplicationContext startCheckout(CheckoutAdmissionAuthority source) {
+        var args = new ArrayList<>(List.of(runtimeArguments("commerce-api")));
+        args.add("--ce.checkout.http.enabled=true");
+        return start("commerce-api", 1, args.toArray(String[]::new), source);
+    }
+
+    private static HttpResponse<String> postCheckout(HttpClient client, ConfigurableApplicationContext context,
+            String authorization, String key, String channel, String body) throws Exception {
+        int port = ((ServletWebServerApplicationContext) context).getWebServer().getPort();
+        return postCheckout(client, port, authorization, key, channel, body);
+    }
+
+    private static HttpResponse<String> postCheckout(HttpClient client, int port,
+            String authorization, String key, String channel, String body) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1/orders"))
+                .timeout(Duration.ofSeconds(8)).header("Content-Type", "application/json").header("X-Channel", channel)
+                .POST(HttpRequest.BodyPublishers.ofString(body));
+        if (authorization != null) request.header("Authorization", authorization);
+        if (key != null) request.header("Idempotency-Key", key);
+        return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static Cart checkoutCart(String number, long customer) {
+        var cart = new Cart();
+        cart.setCartNo(number);
+        cart.setType("Checkout");
+        cart.setChannel("WEB");
+        cart.setCurrency("CNY");
+        cart.setCustomerId(Long.toString(customer));
+        return cart;
+    }
+
     public static class CrashAfterCommitFixture {
         public static void main(String[] arguments) throws Exception {
             generateFixtureKey();
@@ -394,6 +619,10 @@ class OrderProjectionSourceTest {
     }
 
     private ConfigurableApplicationContext start(String role, int providers, String[] arguments) {
+        return start(role, providers, arguments, null);
+    }
+
+    private ConfigurableApplicationContext start(String role, int providers, String[] arguments, CheckoutAdmissionAuthority checkout) {
         var application = CommerceRuntimeApplication.application();
         if (role.equals("commerce-api")) application.addInitializers(context -> {
             var keys = new JWKSet(signingKey.toPublicJWK());
@@ -409,6 +638,7 @@ class OrderProjectionSourceTest {
             });
             context.getBeanFactory().registerSingleton("authorizedFixtureAssignments", (SellingScopeAssignments)
                     () -> Optional.of(new SellingScopeAssignments.Snapshot(assignments.get())));
+            if (checkout != null) context.getBeanFactory().registerSingleton("trustedCheckoutFixture", checkout);
             for (int index=0;index<providers;index++) {
                 context.getBeanFactory().registerSingleton("authorizedFixtureFacts"+index, (OutboxCreationFactsProvider) (aggregate, id) -> {
                     factCalls.incrementAndGet();
@@ -449,6 +679,10 @@ class OrderProjectionSourceTest {
     }
 
     private static Caller authenticate(ConfigurableApplicationContext context, TenantId tenant, Kind kind) {
+        return context.getBean(CommerceIdentityVerifier.class).authenticate(bearer(tenant, kind), tenant, kind);
+    }
+
+    private static String bearer(TenantId tenant, Kind kind) {
         var token = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(signingKey.getKeyID()).build(),
                 new JWTClaimsSet.Builder().issuer(ISSUER).audience(audience(tenant, kind)).subject("projection-fixture")
                         .jwtID(UUID.randomUUID().toString()).expirationTime(Date.from(Instant.now().plusSeconds(90))).build());
@@ -457,7 +691,7 @@ class OrderProjectionSourceTest {
         } catch (JOSEException failure) {
             throw new AssertionError("Could not sign fixture identity", failure);
         }
-        return context.getBean(CommerceIdentityVerifier.class).authenticate("Bearer " + token.serialize(), tenant, kind);
+        return "Bearer " + token.serialize();
     }
 
     private static Order draft() {

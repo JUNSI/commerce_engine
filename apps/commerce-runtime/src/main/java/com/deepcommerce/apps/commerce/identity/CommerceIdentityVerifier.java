@@ -51,6 +51,18 @@ public final class CommerceIdentityVerifier {
     }
 
     public Caller authenticate(String authorization, TenantId tenant, Kind requiredKind) {
+        if (tenant == null) {
+            throw new DcException(DcErrorCode.UNAUTHORIZED);
+        }
+        return verify(authorization, tenant, requiredKind);
+    }
+
+    /** Selects the tenant only from the single verified service binding. */
+    public Caller authenticateService(String authorization) {
+        return verify(authorization, null, Kind.SERVICE);
+    }
+
+    private Caller verify(String authorization, TenantId requestedTenant, Kind requiredKind) {
         if (authorization == null || authorization.length() > 16_384
                 || !authorization.regionMatches(true, 0, "Bearer ", 0, 7)
                 || authorization.substring(7).isBlank()) {
@@ -62,7 +74,7 @@ public final class CommerceIdentityVerifier {
         }
         var snapshot = verifier.activeSnapshot().orElseThrow(CommerceIdentityVerifier::unavailable);
         for (var binding : snapshot.bindings()) {
-            if (!binding.tenant().equals(tenant) || binding.kind() != requiredKind) {
+            if (binding.kind() != requiredKind || (requestedTenant != null && !binding.tenant().equals(requestedTenant))) {
                 continue;
             }
             try {

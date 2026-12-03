@@ -115,7 +115,7 @@ public class ScopedCommandReceipts {
         }
     }
 
-    static byte[] digest(String... parts) {
+    public static byte[] digest(String... parts) {
         try {
             var digest = MessageDigest.getInstance("SHA-256");
             var length = ByteBuffer.allocate(Integer.BYTES);
