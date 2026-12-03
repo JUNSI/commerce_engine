@@ -57,7 +57,15 @@ class CommerceOrderExportClient {
     }
 
     Jobs list(TransactionScope scope, int page, int size) {
-        URI uri = scopedUri(scope).queryParam("page", page).queryParam("size", size).build(true).toUri();
+        return list(scope, page, size, null);
+    }
+
+    Jobs list(TransactionScope scope, int page, int size, String sort) {
+        var request = scopedUri(scope).queryParam("page", page).queryParam("size", size);
+        if (sort != null) {
+            request.queryParam("sort", sort);
+        }
+        URI uri = request.build(true).toUri();
         var reply = read(uri, scope, PrivatePage.class, false);
         if (reply.data() == null || reply.data().size() > size || reply.page() == null || reply.page() != page
                 || reply.size() == null || reply.size() != size || reply.total() == null || reply.total() < 0) {
@@ -76,6 +84,15 @@ class CommerceOrderExportClient {
     Job detail(TransactionScope scope, long id) {
         Job job = validatedJob(read(scopedUri(scope).pathSegment(Long.toString(id)).build(true).toUri(), scope, Job.class, true));
         if (job.id() != id) {
+            throw unavailable();
+        }
+        return job;
+    }
+
+    Job detailByNumber(TransactionScope scope, String jobNumber) {
+        URI uri = scopedUri(scope).pathSegment("by-job-number", jobNumber).build(true).toUri();
+        Job job = validatedJob(read(uri, scope, Job.class, true));
+        if (!jobNumber.equals(job.jobNumber())) {
             throw unavailable();
         }
         return job;

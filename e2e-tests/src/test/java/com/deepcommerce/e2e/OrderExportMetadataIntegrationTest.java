@@ -135,6 +135,11 @@ class OrderExportMetadataIntegrationTest {
             try (var management = application.run(arguments(managementDb, "--spring.config.name=management-runtime",
                     "--spring.profiles.active=test",
                     "--ce.order-export.public-download.enabled=true",
+                    "--ce.order-export.public-metadata.enabled=true",
+                    "--ce.order-export.public-metadata.complete-export-scopes[0].tenant=" + A.tenantId().value(),
+                    "--ce.order-export.public-metadata.complete-export-scopes[0].maison=" + A.maisonId().value(),
+                    "--ce.order-export.public-metadata.complete-export-scopes[0].market=" + A.marketId().value(),
+                    "--ce.order-export.public-metadata.complete-export-scopes[0].seller=" + A.sellingLegalEntityId().value(),
                     "--ce.identity.admin-verifier-url=http://127.0.0.1:" + verifier.getAddress().getPort() + "/verify",
                     "--ce.order-export.commerce-origin=http://127.0.0.1:" + commercePort))) {
                 var jobs = management.getBean(ManagementOrderExportMetadata.class);
@@ -142,7 +147,7 @@ class OrderExportMetadataIntegrationTest {
                         .queryForObject("SELECT owner FROM ce_schema_owner", String.class)).isEqualTo("management");
                 assertThat(jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class)).isEqualTo("commerce");
                 var page = jobs.list(OPERATOR_A, A, 0, 1);
-                assertThat(page.data()).containsExactly(new ManagementOrderExportMetadata.Job(11, "COMPLETED", 8, jobNumber(11)));
+                assertThat(page.data()).containsExactly(new ManagementOrderExportMetadata.Job(11, "COMPLETED", 8, jobNumber(11), true));
                 assertThat(page.totalElements()).isEqualTo(1);
                 assertThat(page.totalPages()).isEqualTo(1);
                 assertThat(jobs.list(OPERATOR_A, A, 1, 1).data()).isEmpty();
@@ -182,7 +187,7 @@ class OrderExportMetadataIntegrationTest {
                 assertThat(truncated.size()).isPositive().isLessThan(csvA.getBytes(StandardCharsets.UTF_8).length + 4096);
                 truncate.set(false);
 
-                assertThat(jobs.list(OPERATOR_A, 0, 5).data()).containsExactly(new ManagementOrderExportMetadata.Job(11, "COMPLETED", 8, jobNumber(11)));
+                assertThat(jobs.list(OPERATOR_A, 0, 5).data()).containsExactly(new ManagementOrderExportMetadata.Job(11, "COMPLETED", 8, jobNumber(11), true));
                 assertThat(jobs.detail(OPERATOR_B, 21).rowCount()).isEqualTo(21);
                 int beforeSelectionDenials = credentialCalls.get();
                 expect(DcErrorCode.FORBIDDEN, () -> jobs.list(NO_ACTIVE_SCOPE, 0, 5));
@@ -193,7 +198,7 @@ class OrderExportMetadataIntegrationTest {
                 snapshots.set(Optional.of(new OrderExportReadAssignments.Snapshot(Set.of(
                         new OrderExportReadAssignments.Grant("operator-a", A),
                         new OrderExportReadAssignments.Grant("operator-a", B)))));
-                assertThat(jobs.list(OPERATOR_A_B, 0, 5).data()).containsExactly(new ManagementOrderExportMetadata.Job(21, "COMPLETED", 21, jobNumber(21)));
+                assertThat(jobs.list(OPERATOR_A_B, 0, 5).data()).containsExactly(new ManagementOrderExportMetadata.Job(21, "COMPLETED", 21, jobNumber(21), true));
                 assertThat(jobs.detail(OPERATOR_A, 11).rowCount()).isEqualTo(8);
                 expect(DcErrorCode.NOT_FOUND, () -> jobs.detail(OPERATOR_A_B, 11));
                 var secondSessionFile = new ByteArrayOutputStream();
@@ -229,6 +234,7 @@ class OrderExportMetadataIntegrationTest {
                 seedJob(jdbc, 41, A, 0);
                 jdbc.update("UPDATE `import-exports` SET status='PENDING' WHERE id=41");
                 assertThat(download(browser, port, "GET", "order-csv-" + jobNumber(41), OPERATOR_A).statusCode()).isEqualTo(409);
+                verifyTaskQueries(jdbc, browser, port, orderA, orderB, credentialCalls);
                 int beforePublicDenials = downloadCredentialCalls.get();
                 assertThat(download(browser, port, "GET", orderA, VIEW_ONLY).statusCode()).isEqualTo(403);
                 assertThat(download(browser, port, "GET", orderA, NO_ACTIVE_SCOPE).statusCode()).isEqualTo(403);
@@ -388,6 +394,66 @@ class OrderExportMetadataIntegrationTest {
 
     private static String jobNumber(long id) {
         return "%032x".formatted(id);
+    }
+
+    private static void verifyTaskQueries(JdbcTemplate jdbc, HttpClient browser, int port, String orderA, String orderB,
+            AtomicInteger credentialCalls) throws Exception {
+        var mapper = new ObjectMapper();
+        String pending = "order-csv-" + jobNumber(41);
+        jdbc.update("UPDATE `import-exports` SET created_at='2021-01-01 00:00:00' WHERE id=41");
+        jdbc.update("UPDATE `import-exports` SET created_at='2021-02-01 00:00:00' WHERE id=11");
+        var latest = taskQuery(browser, port, "?type=EXPORT&page=0&size=1", VIEW_ONLY, "ADMIN");
+        assertThat(latest.statusCode()).isEqualTo(200);
+        assertThat(latest.headers().firstValue("Cache-Control")).contains("no-store");
+        var page = mapper.readTree(latest.body());
+        assertThat(page.path("totalElements").asInt()).isEqualTo(2);
+        assertThat(page.path("totalPages").asInt()).isEqualTo(2);
+        assertThat(page.path("size").asInt()).isEqualTo(1);
+        assertThat(page.path("data").get(0).path("jobId").asText()).isEqualTo(orderA);
+        var ascending = taskQuery(browser, port, "?type=EXPORT&page=0&size=1&sort=createdAt,asc", OPERATOR_A, "ADMIN");
+        assertThat(ascending.statusCode()).isEqualTo(200);
+        var pendingTask = mapper.readTree(ascending.body()).path("data").get(0);
+        assertThat(pendingTask.path("jobId").asText()).isEqualTo(pending);
+        assertThat(pendingTask.path("status").asText()).isEqualTo("pending");
+        assertThat(pendingTask.has("fileUrl")).isFalse();
+        var secondPage = taskQuery(browser, port, "?type=EXPORT&page=1&size=1", OPERATOR_A, "ADMIN");
+        assertThat(secondPage.statusCode()).isEqualTo(200);
+        assertThat(mapper.readTree(secondPage.body()).path("data").get(0).path("jobId").asText()).isEqualTo(pending);
+        var detail = taskQuery(browser, port, "/" + orderA, VIEW_ONLY, "ADMIN");
+        assertThat(detail.statusCode()).isEqualTo(200);
+        assertThat(detail.body()).doesNotContain("artifact", "jobNumber", "tenant-a");
+        var result = mapper.readTree(detail.body());
+        assertThat(result.path("code").asText()).isEqualTo("200");
+        assertThat(result.path("timestamp").asLong()).isPositive();
+        assertThat(result.path("data").path("totalRecords").asInt()).isEqualTo(8);
+        assertThat(result.path("data").path("fileUrl").asText()).isEqualTo("/api/v1/exports/" + orderA + "/download");
+        assertThat(taskQuery(browser, port, "/" + orderB, OPERATOR_A, "ADMIN").statusCode()).isEqualTo(404);
+        assertThat(taskQuery(browser, port, "/" + orderB, OPERATOR_B, "ADMIN").statusCode()).isEqualTo(200);
+        assertThat(taskQuery(browser, port, "/order-csv-" + jobNumber(31), OPERATOR_A, "ADMIN").statusCode()).isEqualTo(404);
+        int delegated = credentialCalls.get();
+        assertThat(taskQuery(browser, port, "?type=EXPORT", OPERATOR_B, "ADMIN").statusCode()).isEqualTo(503);
+        assertThat(taskQuery(browser, port, "?type=IMPORT", OPERATOR_A, "ADMIN").statusCode()).isEqualTo(503);
+        assertThat(taskQuery(browser, port, "", OPERATOR_A, "ADMIN").statusCode()).isEqualTo(503);
+        assertThat(taskQuery(browser, port, "?type=EXPORT&sort=other,asc", OPERATOR_A, "ADMIN").statusCode()).isEqualTo(400);
+        assertThat(taskQuery(browser, port, "?type=EXPORT&size=201", OPERATOR_A, "ADMIN").statusCode()).isEqualTo(400);
+        assertThat(taskQuery(browser, port, "/" + orderA, NO_ACTIVE_SCOPE, "ADMIN").statusCode()).isEqualTo(403);
+        assertThat(taskQuery(browser, port, "/" + orderA, null, "ADMIN").statusCode()).isEqualTo(401);
+        assertThat(taskQuery(browser, port, "/" + orderA, OPERATOR_A, "WEB").statusCode()).isEqualTo(400);
+        assertThat(taskQuery(browser, port, "/" + orderA, OPERATOR_A, null).statusCode()).isEqualTo(400);
+        assertThat(taskQuery(browser, port, "/11", OPERATOR_A, "ADMIN").statusCode()).isEqualTo(404);
+        assertThat(credentialCalls.get()).isEqualTo(delegated);
+    }
+
+    private static HttpResponse<String> taskQuery(HttpClient client, int port, String suffix, String bearer, String channel) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/admin/api/v1/imports/exports/tasks" + suffix))
+                .GET().timeout(java.time.Duration.ofSeconds(10)).header("X-Tenant", B.tenantId().value());
+        if (bearer != null) {
+            request.header("Authorization", bearer);
+        }
+        if (channel != null) {
+            request.header("X-Channel", channel);
+        }
+        return client.send(request.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
     }
 
     private static HttpResponse<String> download(HttpClient client, int port, String method, String reference, String bearer) throws Exception {

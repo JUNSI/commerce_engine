@@ -632,10 +632,10 @@ class CommerceRuntimeStartupTest {
                 assertThat(jobs.list(serviceA, first, 2, 2).getContent()).isEmpty();
                 assertThat(jobs.list(serviceA, otherMaison, 0, 20).getContent())
                         .containsExactly(new CommerceOrderExportJobs.Status(jobOtherMaison, "PENDING", null,
-                                jdbc.queryForObject("SELECT job_no FROM `import-exports` WHERE id=?", String.class, jobOtherMaison)));
+                                jdbc.queryForObject("SELECT job_no FROM `import-exports` WHERE id=?", String.class, jobOtherMaison), false));
                 assertThat(jobs.list(serviceB, second, 0, 20).getContent())
                         .containsExactly(new CommerceOrderExportJobs.Status(jobB, "COMPLETED", 1,
-                                jdbc.queryForObject("SELECT job_no FROM `import-exports` WHERE id=?", String.class, jobB)));
+                                jdbc.queryForObject("SELECT job_no FROM `import-exports` WHERE id=?", String.class, jobB), true));
                 assertThatThrownBy(() -> jobs.list(serviceB, first, 0, 20))
                         .isInstanceOfSatisfying(DcException.class, error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.FORBIDDEN));
                 assertThatThrownBy(() -> jobs.list(serviceA, first, 0, 201))

@@ -15,6 +15,7 @@ import com.deepcommerce.platform.ownership.TransactionScope.TenantId;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Environment;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -51,11 +52,12 @@ class OrderExportMetadataEndpoint {
             @RequestParam("tenant") String tenant, @RequestParam("maison") String maison,
             @RequestParam("market") String market, @RequestParam("seller") String seller,
             @RequestParam(name = "page", defaultValue = "0") int page,
-            @RequestParam(name = "size", defaultValue = "20") int size) {
+            @RequestParam(name = "size", defaultValue = "20") int size,
+            @RequestParam(name = "sort", required = false) String sort) {
         var scope = scope(tenant, maison, market, seller);
         var caller = authorize(authorization, scope);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .header("X-CE-Order-Export-Metadata", "v1").body(PageResult.of(jobs.list(caller, scope, page, size)));
+                .header("X-CE-Order-Export-Metadata", "v1").body(PageResult.of(jobs.list(caller, scope, page, size, sort(sort))));
     }
 
     @GetMapping("/{id}")
@@ -69,8 +71,32 @@ class OrderExportMetadataEndpoint {
         if (id <= 0) {
             throw new DcException(DcErrorCode.INVALID_REQUEST);
         }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).header("X-CE-Order-Export-Metadata", "v1")
-                .body(jobs.status(caller, scope, id));
+        return detailResponse(jobs.status(caller, scope, id));
+    }
+
+    @GetMapping("/by-job-number/{jobNumber:[0-9a-f]{32}}")
+    ResponseEntity<CommerceOrderExportJobs.Status> detailByNumber(
+            @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @RequestParam("tenant") String tenant, @RequestParam("maison") String maison,
+            @RequestParam("market") String market, @RequestParam("seller") String seller,
+            @PathVariable("jobNumber") String jobNumber) {
+        var scope = scope(tenant, maison, market, seller);
+        return detailResponse(jobs.statusByNumber(authorize(authorization, scope), scope, jobNumber));
+    }
+
+    private static Sort sort(String value) {
+        if (value == null) {
+            return Sort.unsorted();
+        }
+        return switch (value) {
+            case "createdAt,asc" -> Sort.by(Sort.Direction.ASC, "createdAt");
+            case "createdAt,desc" -> Sort.by(Sort.Direction.DESC, "createdAt");
+            default -> throw new DcException(DcErrorCode.INVALID_REQUEST);
+        };
+    }
+
+    private static ResponseEntity<CommerceOrderExportJobs.Status> detailResponse(CommerceOrderExportJobs.Status status) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).header("X-CE-Order-Export-Metadata", "v1").body(status);
     }
 
     private Caller authorize(String authorization, TransactionScope scope) {
