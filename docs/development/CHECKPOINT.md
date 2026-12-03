@@ -772,15 +772,21 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   passed. Original attempt logs in
   ce-p0-02/test-output/p0-02/order-{canonical-search-http-retry,
   channel-persistence,channel-synthetic-context}.log.
-  W1 follow-up 44c968d reproves missing-header failures in real legacy Order.
+  W1 follow-up 44c968d reproduces missing-header failures in real legacy Order.
   Before the fix, missing Idempotency-Key and missing X-Channel both returned
   500 through shared exception handling. The narrow handler returns the
   frozen 400 envelope with code, message and timestamp. The real HTTP cases
   assert that orders and Outbox row counts do not change. After the fix, both
   cases pass and the wider four-suite run records 27 passed, one failure,
   zero errors or skips. The sole failure remains the unchanged duplicate order
-  case. The full W1 gate is still open. Logs .cache/w1-order-required-headers-
-  {baseline,regression}.log. Candidate branch codex/w1-order-header-regression.
+  case. Independent review approved the exact header patch. Dedicated candidate
+  checks passed 2/2. Integration merge fd5d598 preserved the exact code, and
+  postmerge real HTTP and MVC checks passed 4/4 without errors or skips.
+  Logs .cache/w1-order-required-headers-{baseline,regression,verified,integrated}.log.
+  The full W1 gate is still open. Keep the failing duplicate test while replacing
+  the legacy write path with the authorized P0-07 Commerce command. Actual order
+  draft and quote authority are P0-11/12; checked-in legacy deployment manifests
+  still include order-service. No production cutover or synthetic business facts.
 
 
 - P0-04 closure evidence ledger committed3784cdd. P0-09 started from3784cdd in
