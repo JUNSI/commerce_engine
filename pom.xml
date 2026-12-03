@@ -419,6 +419,12 @@
 
     <profiles>
         <profile>
+            <id>ce-e2e</id>
+            <modules>
+                <module>e2e-tests</module>
+            </modules>
+        </profile>
+        <profile>
             <id>native</id>
             <build>
                 <pluginManagement>

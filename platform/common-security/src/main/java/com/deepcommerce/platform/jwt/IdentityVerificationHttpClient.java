@@ -1,5 +1,6 @@
 package com.deepcommerce.platform.jwt;
 
+import com.deepcommerce.platform.http.BoundedResponseBody;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -8,17 +9,10 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.nio.ByteBuffer;
 import java.time.Duration;
-import java.util.Arrays;
-import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.Flow;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
@@ -72,7 +66,7 @@ public final class IdentityVerificationHttpClient {
         } catch (IllegalArgumentException invalid) {
             return Optional.empty();
         }
-        var exchange = client.sendAsync(request, ignored -> new BoundedBody());
+        var exchange = client.sendAsync(request, ignored -> new BoundedResponseBody(MAX_RESPONSE_BYTES));
         try {
             var response = exchange.get(DEADLINE.toMillis(), TimeUnit.MILLISECONDS);
             return Optional.of(new Response(response.statusCode(), response.body()));
@@ -88,46 +82,4 @@ public final class IdentityVerificationHttpClient {
         }
     }
 
-    private static final class BoundedBody implements HttpResponse.BodySubscriber<byte[]> {
-        private final CompletableFuture<byte[]> body = new CompletableFuture<>();
-        private final byte[] bytes = new byte[MAX_RESPONSE_BYTES];
-        private Flow.Subscription subscription;
-        private int size;
-
-        @Override
-        public CompletionStage<byte[]> getBody() {
-            return body;
-        }
-
-        @Override
-        public void onSubscribe(Flow.Subscription subscription) {
-            this.subscription = subscription;
-            subscription.request(1);
-        }
-
-        @Override
-        public void onNext(List<ByteBuffer> chunks) {
-            for (ByteBuffer chunk : chunks) {
-                int length = chunk.remaining();
-                if (length > bytes.length - size) {
-                    body.completeExceptionally(new IOException("Identity response exceeds size limit"));
-                    subscription.cancel();
-                    return;
-                }
-                chunk.get(bytes, size, length);
-                size += length;
-            }
-            subscription.request(1);
-        }
-
-        @Override
-        public void onError(Throwable failure) {
-            body.completeExceptionally(failure);
-        }
-
-        @Override
-        public void onComplete() {
-            body.complete(Arrays.copyOf(bytes, size));
-        }
-    }
 }
