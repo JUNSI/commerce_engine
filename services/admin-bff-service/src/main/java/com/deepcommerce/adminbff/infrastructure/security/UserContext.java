@@ -1,5 +1,6 @@
 package com.deepcommerce.adminbff.infrastructure.security;
 
+import com.deepcommerce.platform.ownership.TransactionScope;
 import lombok.Builder;
 import lombok.Data;
 
@@ -17,6 +18,7 @@ public class UserContext {
     private Set<String> storeScope;
     private Set<String> channelScope;
     private Set<String> brandScope;
+    private TransactionScope activeTransactionScope;
     private boolean reviewMode;
     private String reviewModeExpiry;
 

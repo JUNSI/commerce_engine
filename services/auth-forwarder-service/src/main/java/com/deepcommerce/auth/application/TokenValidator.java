@@ -1,8 +1,10 @@
 package com.deepcommerce.auth.application;
 
 import com.nimbusds.jose.jwk.JWKSet;
+import com.deepcommerce.platform.jwt.AdminActiveScope;
 import com.deepcommerce.platform.jwt.IdentityEndpoint;
 import com.deepcommerce.platform.jwt.JwtUtils;
+import com.deepcommerce.platform.ownership.TransactionScope;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -10,6 +12,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import java.net.HttpURLConnection;
 import java.nio.charset.StandardCharsets;
@@ -41,6 +44,9 @@ public class TokenValidator {
 
     @Value("${auth.mfa.required:true}")
     private boolean mfaRequired;
+
+    @Value("${ce.identity.admin-active-scope-claim:}")
+    private String adminActiveScopeClaim;
 
     private volatile JWKSet jwkSet;
     private volatile long jwkSetLoadedAt;
@@ -104,7 +110,9 @@ public class TokenValidator {
                     roles,
                     storeScope,
                     channelScope,
-                    brandScope
+                    brandScope,
+                    StringUtils.hasText(adminActiveScopeClaim)
+                            ? AdminActiveScope.decode(claims.getClaim(adminActiveScopeClaim)) : Optional.empty()
             );
 
         } catch (JwtUtils.InvalidToken e) {
@@ -178,13 +186,20 @@ public class TokenValidator {
     }
 
     public record ValidationResult(boolean active, String sub, String username, List<String> roles,
-                                    String error, Set<String> storeScope, Set<String> channelScope, Set<String> brandScope) {
+                                    String error, Set<String> storeScope, Set<String> channelScope, Set<String> brandScope,
+                                    Optional<TransactionScope> activeScope) {
         public static ValidationResult ok(String sub, String username, List<String> roles,
                                           Set<String> storeScope, Set<String> channelScope, Set<String> brandScope) {
-            return new ValidationResult(true, sub, username, roles, null, storeScope, channelScope, brandScope);
+            return ok(sub, username, roles, storeScope, channelScope, brandScope, Optional.empty());
+        }
+
+        public static ValidationResult ok(String sub, String username, List<String> roles,
+                                          Set<String> storeScope, Set<String> channelScope, Set<String> brandScope,
+                                          Optional<TransactionScope> activeScope) {
+            return new ValidationResult(true, sub, username, roles, null, storeScope, channelScope, brandScope, activeScope);
         }
         public static ValidationResult fail(String error) {
-            return new ValidationResult(false, null, null, List.of(), error, Set.of(), Set.of(), Set.of());
+            return new ValidationResult(false, null, null, List.of(), error, Set.of(), Set.of(), Set.of(), Optional.empty());
         }
     }
 }
