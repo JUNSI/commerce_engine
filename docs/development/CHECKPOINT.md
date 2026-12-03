@@ -1,6 +1,6 @@
 # Commerce Engine execution checkpoint
 
-Updated 2026-12-02 Asia/Shanghai. Scope remains all P0-01 through P0-32.
+Updated 2026-12-03 Asia/Shanghai. Scope remains all P0-01 through P0-32.
 Native Goal active at latest verification.
 Read AGENTS.md, EXECUTION.md and the current tasks.json entry. Continue from Git
 and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
@@ -22,8 +22,13 @@ and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
   No main/master merge, deployment, live PSP/OMS/SAP or real customer data.
 - Use per-command Git identity \`git -c user.name=Codex -c user.email=codex@local.invalid\`.
   Root alone writes the ledger. P0-01/02/03/04/05/09 integrated. W1 milestone
-  regression remains open. P0-08/10 in progress. P0-06 can start; its
-  integration releases P0-07 for the real checkout idempotency gap.
+  regression remains open. P0-06/07/08/10 in progress. Integrated evidence
+  b3b8b25 was verified on origin/dev-juli. P0-06 integration releases
+  P0-07 for the real checkout idempotency gap.
+  Hosted Development harness 46782512650 passed for b3b8b25. Full CI
+  46782512741 failed Maven, dependency vulnerability, Spectral and passive
+  DAST. Secret, event schema, authorization and frontend/browser checks
+  passed. Docker build was skipped.
 
 ## Verified local environment
 
@@ -43,7 +48,7 @@ port binds. The guest setting is runtime-only and should be checked after a rebo
 
 | Slice | Local integration and evidence |
 |---|---|
-| Harness | 31 tests, 32-entry ledger, canonical filenames and Git ancestry passed. Latest .cache/w1-next-workstreams-harness.log. |
+| Harness | 31 tests, 32-entry ledger and canonical filenames passed. Latest .cache/p0-06-management-download-harness.log. |
 | Catalog, event contracts | Frontend deterministic catalog 0db3f2, CI afd6cc0, 8 node tests and drift/prod build. b05aa01 strict Ajv gate, 64 schemas and 12 real controls. |
 | Infrastructure | 66cdaac Failsafe default suite discovery and preserved coverage. 0215d35 adds HTTP random-port and real Rabbit credentials. Fresh clean verify3 ITs,0 skipped. .cache/http-fixture-verify.log. |
 | DLX and test profiles | 1fff093 merge c19a1b5/f5856b3. 15 service smoke files select existing test profiles. Reviewed one Topic DLX; queues, TTL and routes tested. Postmerge common-event18 + infrastructure3 pass0skip; 74/206 lines, original30% gate. .cache/dlx-merged-clean-verify.log. Old Direct exchange fails declaration with 406 and preserves queues/messages. |
@@ -143,11 +148,620 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   one mutation, UNKNOWN, then successful read using original request reference
   without knowing external ID. Final adapter suite21 passed0fail/error/skip
   (test-output/p0-08/lost-http-response-correlation.log).
+  Candidate 54d0390 classifies only HTTP 401/403 as credential or configuration
+  failures. Unmapped 409/429 preserve the original mutation's uncertainty or
+  make its result query unavailable without immediate retry. Existing bounded
+  5xx query recovery remains. Actual loopback and executor suites 22 passed,
+  zero failures, errors or skips (ce-p0-08/test-output/p0-08/unmapped-http-outcomes.log).
+  Independent review approved exact 54d0390 for transport classification and
+  the preceding lost-response fixture. Actual provider acceptance is open.
+  Follow-up 8b15895 aligns the configured Integration registry with the
+  executor when the connector throws: an unconfirmed mutation stays UNKNOWN,
+  the failed original-result query is UNAVAILABLE and credential/configuration
+  failures stay MISCONFIGURED. The same external ID correlation check protects
+  registry results even if the adapter does not use the HTTP helper. A mismatched
+  ID is discarded and cannot turn the original operation into a success.
+  Final adapter 22 and Integration 7 passed, zero failures/errors/skips
+  (.cache/p0-08-typed-route-correlated-final.log). First run fixture failures for
+  missing declared connector ID are preserved in the non-final log. Independent
+  review approved exact 8b15895 for the registry delta with no added retry or
+  dispatch; the controlled fixture establishes routing, not provider acceptance.
+  Candidate 0ac125d moves all configured typed dispatch through the Integration
+  registry's scoped executor. Each explicit tenant/connector binding supplies
+  a timeout, concurrency and query-attempt policy. Providers observe one
+  transport attempt at a time. The shared HTTP helper exposes single-attempt
+  methods for this path without allocating a second worker lane. The registry
+  validates the declared source, retains the original request correlation and
+  shuts down workers with the runtime. Legacy String dispatch remains available
+  to existing callers and is never selected as a typed fallback.
+  A timed-out mutation remains UNKNOWN. The timed-out provider retains its
+  permit until actual exit, even if it ignores cancellation. Another tenant
+  can complete through the same connector. Only scoped retryable queries may
+  be retried, and the executor rejects further retries after observing caller
+  timeout. Credential failures remain MISCONFIGURED. Worker trace and resilience
+  budget are copied from the caller and cleared after execution.
+  Adapter 22 and Integration 8 passed with zero failures/errors/skips
+  (.cache/p0-08-registry-bounded-routing.log). The final strengthened executor
+  suite passed 12/12, including cancelled query and malformed null observation
+  (.cache/p0-08-registry-bounded-routing-executor-final.log). Actual runtime
+  startup used local MySQL/RabbitMQ. The configured route test uses two tenant
+  bindings and a deliberately slow connector, and loopback HTTP verifies
+  tenant headers, trace/budget propagation and zero legacy dispatches.
+  Local rehearsal 8bd8e98 combines the candidate with integration baseline
+  419f4b8. Integration startup and scoped routing passed 8/8, zero failures,
+  errors or skips (.cache/p0-08-registry-bounded-composition.log).
+  Independent review approved exact candidate 0ac125d and rehearsal 8bd8e98.
+  The rehearsal tree is the automatic merge with no migration, deployment or
+  Commerce writer changes. No integration or task closure is recorded.
+  Local composition candidate 8f24f10 adds the default-off Integration HTTP
+  handoff and original-result lookup under `/internal/integration/oms/{connector}`.
+  `ce.oms.internal.enabled` requires explicit authority and operation grants.
+  The configured issuer, dedicated audience and public JWKS verify the signed
+  service token. The signed `tenant_id`, exact subject and connector determine
+  the allowed operation. An online verifier must confirm the same subject.
+  Tenant request headers and unrecognized body properties do not grant scope.
+  Handoff and query permission are configured independently. Missing identity
+  or grants fail before provider dispatch; verifier outage returns 503.
+  A bounded JSON request carries reference data, not order contents. A valid
+  provider call returns typed status, source, observation time and correlation
+  through the versioned internal response. HTTP 200 is transport success and
+  does not settle an UNKNOWN. The real Integration HTTP fixture records one
+  synthetic mutation, loses its reply, then recovers the same external ID by
+  querying the original reference without redispatch. Other controls verify
+  signed cross-tenant and read-only denials, revoked and unavailable identity,
+  strict JSON shape, duplicate verifier fields, and default disabled routing.
+  The public key loader and online subject check are shared with the existing
+  Commerce identity source. Common security 8, adapter loopback 7, Commerce
+  identity 6 and Integration 10 passed, zero failures/errors/skips
+  (.cache/p0-08-verified-internal-oms.log). Both Integration startup tests use
+  the existing disposable MySQL and RabbitMQ environment.
+  Follow-up 0fa8c98 rejects additional JSON after the verifier response and
+  invalid null authority or grant entries. The parent review identified both
+  cases before approval. Targeted shared verifier 2, Commerce identity 6 and
+  Integration HTTP 2 passed (.cache/p0-08-verified-internal-oms-final.log).
+  In the single-suite run Surefire delayed fork exit because scheduled work
+  outlived the container. The endpoint test now closes its Spring context at
+  class completion. The exact final real HTTP 2/2 passed with a clean fork
+  exit and zero failures/errors/skips (.cache/p0-08-verified-internal-oms-cleanup.log).
+  Independent review approved the exact 0fa8c98 follow-up and verified both
+  parent findings were resolved. This remains local groundwork for the new
+  CE caller.
+  Local composition candidate f61eaa1 adds the Commerce OMS gateway. Before
+  acquiring credentials it loads the order by ID and exact persisted tenant,
+  Maison, market and seller ownership. The gateway refuses external I/O in
+  an active Commerce database transaction. Orders are referenced by their
+  stored number, and the original handoff reference is derived from the full
+  ownership, order ID, connector and caller-supplied durable workflow command
+  ID. Lookup derives that same reference instead of accepting an arbitrary
+  original request reference.
+  Commerce calls one fixed Integration origin and acquires separate operation
+  credentials. It waits for a bounded response without redirects or dispatch
+  retry. The versioned reply must match tenant, connector, current and
+  original references and any known external ID. An ambiguous handoff response
+  remains UNKNOWN. An unavailable lookup does not settle the original attempt.
+  Fixture/simulated results require an explicit isolated test profile and
+  opt-in. The absent origin leaves the capability unavailable. The shared
+  bounded HTTP body handler remains in the existing identity client too.
+  Common security 8, Commerce identity/ownership architecture 8, Integration
+  7 and cross-application OMS E2E 1 passed, zero failures/errors/skips
+  (.cache/p0-08-commerce-integration-caller.log). With both real local
+  applications, a relay drops the actual reply after the synthetic provider
+  receives the handoff once. Commerce queries the same original request
+  reference and refuses a reply whose correlation reference was changed.
+  Cross-tenant and cross-Maison orders and calls inside a transaction are
+  refused before HTTP.
+  The fixture runs in the existing opt-in ce-e2e reactor, with runtime
+  dependencies limited to test scope.
+  Test-only follow-up be01341 closes Commerce after the lost response and
+  restarts it on the same MySQL data before lookup. The test retains the
+  workflow command ID across application contexts; it does not recover a
+  persisted Saga command ID or restart the JVM. The new Commerce context
+  uses the same original reference; Integration still records one handoff.
+  The exact restarted two-application E2E passed 1/1, zero failures, errors
+  or skips (.cache/p0-08-commerce-integration-restart.log).
+  Independent review approved exact f61eaa1 and the test-only be01341 delta.
+  The local rehearsal 9f96f0c combines ca61345 (OMS) and 8714880 (order,
+  projection, and delegated export). The only manual resolution preserved
+  all three runtime dependencies in test scope in the opt-in E2E module.
+  Architecture 2, Integration startup 3, Management startup 4, and the two
+  actual OMS and export E2Es passed, zero failures/errors/skips.
+  Log .cache/p0-08-p0-06-cross-application-rehearsal.log. Independent review
+  approved the exact resolution and test classpath. No task or Wave
+  acceptance is claimed from this composition.
+  Test-only candidate b6a7ad3 adds wrong-market and wrong-seller controls
+  to the existing cross-tenant and cross-Maison refusals. Both operations
+  fail before dispatch for each mismatched dimension. A distinct synthetic
+  order exercises explicit REJECTED through both real running applications
+  with no external ID. The first order still has exactly one handoff.
+  The expanded dual-app E2E passed 1/1 with zero failures/errors/skips
+  (.cache/p0-08-commerce-rejection-e2e.log). Independent review approved
+  the exact test delta. Wider clean verify initially stopped in shared
+  persistence before reaching OMS modules
+  (.cache/p0-08-focused-module-clean-verify.log). After the reviewed V25
+  regression fix, local merge 7f7fa31 combines the tested candidates and
+  restores the shared persistence clean verify (98 cases and its coverage
+  gate). The reactor then stopped at legacy Order Service. Among 35 Order
+  cases, one duplicate-write assertion failed, and the application/contract
+  tests had five startup errors due to missing Elasticsearch. The new direct
+  Commerce and Integration modules were not reached by this full run.
+  Log .cache/p0-08-focused-module-clean-verify-after-v25.log.
   Provider operation contract must be explicitly mapped before an actual OMS
   can be activated. For example frozen repository custom-oms.yaml and sap-oms.yaml
   leave the protocol and idempotency/reconciliation details TODO. Do not infer
   business success from vendor String or HTTP status. Legacy HTTP entry and
   downstream business caller migration plus scoped coverage remain open.
+  The legacy SagaStepExecutor still posts to Admin BFF AdapterProxyController.
+  That controller finds orders by unscoped order number and decides success
+  from the HTTP status class. Route the new CE caller through Integration
+  with a trusted tenant, stable request reference and typed outcomes before
+  treating the business path as verified. Do not turn a legacy 2xx into an
+  OMS acceptance or redeploy the legacy writer as the Integration role.
+- P0-06 started in ce-p0-06. First candidate d6b43a0 requires explicit
+  store/channel scope for both direct checks and list filtering. Missing
+  scope or row ownership is excluded; a Group admin role grants no implicit
+  business assignment. Scoped DataPermissionService, existing Admin
+  identity MVC and context checks 12 passed with zero failures, errors or
+  skips (ce-p0-06/test-output-p0-06-explicit-business-scope.log). Exact
+  first slice independently approved. Candidate 8b4a2b7 denies protected
+  handlers with missing or blank permission even for a wildcard role.
+  Review Mode declares the existing security permission and renders inactive
+  status without a null-map failure. Actual MVC + scope/context tests 14
+  passed with zero failures, errors or skips
+  (ce-p0-06/test-output-p0-06-default-deny.log). The undeclared legacy CRM
+  webhook is denied in this candidate pending a trusted Integration ingress
+  and explicit authorization. Exact 8b4a2b7 delta independently approved.
+  Tenant-scoped queries/exports/writes, thread reuse and three-app checks
+  remain open.
+  Candidate e6b2927 adds tenant-local Cart and Order number uniqueness and
+  exact four-field persisted ownership for detail, list and new writes in
+  Commerce. MySQL migration/Commerce checks 24 passed; old Cart/Order
+  unit and MVC checks 34 passed. Payment/Refund d979eed similarly binds
+  numbers and tenant, with refund tenant pinned to the original payment.
+  Exact Payment migration, ORM and runtime 21 passed. Logs ce-p0-06/
+  test-output-p0-06-{commerce-owned-numbers,order-cart-compat,
+  payment-owned-numbers}.log. The first wider Cart ORM retry exposed the
+  obsolete global latest-schema key assertion. 8ca0c16 asserts the original
+  global key at V25, then the tenant-local duplicate/rollback in the latest
+  Cart fixture. It also resolves independent Commerce historical-read
+  coupling: signed service tenant and immutable four-part ownership are
+  sufficient for existing detail/list; only new writes need the active
+  selling assignment. Historical query and old ORM/category checks 12
+  passed (test-output-p0-06-history-read-fixed-regression.log). Exact
+  correction independently approved. d52ca02 verifies one reused
+  Admin MVC request thread for two approved scopes and an unauthenticated
+  request, with no residual context. Admin targeted regression 15 passed
+  (test-output-p0-06-request-thread-reuse.log).
+  Management draft candidate 8514d5b adds explicit tenant and Maison ownership
+  to new config entries. The normal Management application verifies the Admin
+  identity, the existing configuration permission and the caller's explicit
+  tenant/Maison grant. Key uniqueness is scoped; creation writes the root and
+  ownership together, and update locks the row under the matching scope.
+  Historical entries remain unclaimed. Real MySQL migration 25, configuration
+  ORM 2, Management runtime 3 and Admin authentication 9 passed, zero failures,
+  errors or skips (ce-p0-06/test-output-p0-06-management-draft-isolation.log).
+  Exact 8514d5b independently approved for the draft slice. Concurrency
+  control 8f6c5b1 holds an uncommitted insert while a different tenant commits
+  the same key independently. The original tenant sees its draft after commit
+  and its competing same-key insertion rolls back on the database constraint.
+  Management runtime 4 passed with zero failures, errors or skips. The initial
+  combined run log is ce-p0-06/test-output-p0-06-ambient-control-management-race.log.
+  Actual Management API routing, approved live assignment source and migration
+  interruption validation remain open.
+  Saga candidate 3068b0f pins a new instance to the authorized selling scope
+  in the same transaction and requires that stored scope for list, detail and
+  step reads. Old instances and steps are preserved, with no inferred tenant
+  from payloads. The Commerce API wires the persistence boundary; workflow
+  admission/execution remains P0-19. First run passed 31 migration and other
+  domain ORM cases before a Saga schema fixture's obsolete V23 table-list
+  assertion failed. The retained log is ce-p0-06/test-output-p0-06-saga-ownership.log.
+  It now checks the full V27 table inventory. Final Saga ORM 5 and actual
+  Commerce runtime/role/boundary 12 passed, zero failures, errors or skips
+  (ce-p0-06/test-output-p0-06-saga-runtime-retry.log). Independent review
+  approved exact 3068b0f for Saga persistence and scope boundaries.
+  Commerce V26/V27/V28, Payment V6 and Management V5 are isolated drafts on
+  ce-p0-06. The checked P0-10 tip overlaps Commerce V26, Payment V6 and
+  Management V5. After P0-06, the next slots are Commerce V29,
+  Payment V7 and Management V6. Coordinate the Commerce slot with P0-07
+  before integration. Integration V5 has no conflict. Preserve the
+  first integrated chain and verify the second from its renumbered historical
+  prefixes through actual affected application startup.
+  Order reporting candidate 480afcb adds scoped MySQL search and staged CSV
+  output using the same tenant/Maison/market/seller predicates. Signed service
+  identity is required before selection or output. Same order/customer numbers
+  across tenants and unresolved history are covered. Independent review found
+  that an outer READ_COMMITTED transaction could weaken the export snapshot.
+  The actual negative control exported 102 rows instead of 101
+  (ce-p0-06/test-output-p0-06-order-reporting-ambient-negative.log). Candidate
+  be80309 suspends the outer transaction and streams one independent repeatable
+  read snapshot. The identical control now writes 101 rows across two batches.
+  Final Commerce 12 and Management 4 passed, zero failures, errors or skips
+  (ce-p0-06/test-output-p0-06-report-snapshot-management-final.log).
+  Independent review approved exact be80309 for the report slice. File staging
+  failure propagates before a count is returned. Actual export job and
+  download wiring remain open, as do
+  cache/job and additional request/runtime integration checks.
+  Legacy Admin ImportExportController lists unscoped job metadata and marks an
+  export complete from the submitted record count without generating the file.
+  The Management runtime does not register this controller. Keep export
+  acceptance open until the authorized data scope is bound to both the job
+  and the source rows, and only confirm a completed artifact after creation.
+  Durable order CSV candidate aec2505 uses the existing Commerce import/export
+  job record and a V28 ownership table. Stored seller scope and typed filters
+  feed a new worker lease. The API checks scope before status/download and the
+  worker attaches an artifact only after storage close and a token-fenced DB
+  completion. Failed or replaced attempts keep their private handles separate.
+  The application storage port and worker cron require explicit deployment
+  binding. Frozen public routes and XLSX coverage remain open. Offline whole
+  Commerce test-compile, 4 role/architecture cases and canonical migration
+  filename validation passed. Exact production candidate aec2505 passed
+  independent static review. The reviewer approved test delta 6254e2a, including
+  a thread-scoped lost commit acknowledgement after real database commit.
+  Exact real V28 upgrade 1 plus Commerce runtime/role/architecture 13 passed,
+  zero failures, errors or skips. MySQL and temporary files verify admission
+  rollback, same-number exports, tenant-isolated download, failed file sealing,
+  worker restart, stale claim fencing and availability after commit
+  acknowledgement loss. Initial legacy Order mocks failed JDK attach inside
+  the sandbox. The authorized local retry passed 22 Order unit and MVC checks.
+  Logs ce-p0-06/test-output-p0-06-durable-export-
+  {runtime,fencing-compile,role-unit,legacy-order,legacy-order-agent}.log.
+  Exact V28 migration and ORM regression passed 37 against real MySQL
+  (19 composition and 18 across Cart, Catalog, Contact, Engagement,
+  Operations and Saga). No failures, errors or skips. Log
+  ce-p0-06/test-output-p0-06-durable-export-migration-regression.log.
+  Candidate 028a474 pages order-export jobs inside Commerce using the same
+  four persisted scope predicates as detail. The scoped total and descending
+  job-ID page share one repeatable-read snapshot. Max page size is 200 and
+  artifact handles are absent from returned metadata. The composite index is
+  in branch-local, unintegrated Commerce V28. Actual MySQL composition 19 and
+  Commerce API/Worker runtime 9 passed, zero failures, errors or skips.
+  The registered tests verify V27 upgrade preserves legacy records and creates
+  the exact index, and show total/page isolation across two tenants and two
+  Maisons in one tenant while existing CSV recovery/download still works.
+  Log .cache/p0-06-owned-export-job-pages.log. Independent review approved
+  exact 028a474 for the internal list and branch-local index. Public
+  Management entrypoints still require a trusted operator-to-scope binding,
+  safe idempotent admission and a configured private download/OSS path.
+  Keep P0-06 in progress.
+  Candidate 7928b64 adds Commerce API-only GET list/detail at
+  /internal/commerce/order-export-jobs. The default is disabled. The enabled
+  capability requires an exact verified SERVICE issuer/audience/subject and
+  tenant/Maison/market/seller grant configured through
+  ce.order-export.metadata.grants. Missing or invalid grants leave Commerce
+  started and fail the metadata request as unavailable. Metadata is no-store
+  and has no artifact handle, filter or download link. The public Management
+  contract is unchanged. Actual random-port HTTP with real MySQL and RabbitMQ
+  validates scoped page and detail, rejected invalid/cross-scope/revoked
+  identities, enabled-but-unconfigured 503, and default-disabled 404.
+  Commerce runtime 9, grant controls 2 and identity verifier 6 passed with
+  zero failures, errors or skips. Log .cache/p0-06-export-metadata-http.log.
+  Architecture and role checks 4 passed with no failures, errors or skips
+  (.cache/p0-06-export-metadata-architecture.log). Independent review
+  approved exact 7928b64 for the private Commerce metadata slice.
+  The next integration boundary is Management's verified report-view role
+  and explicit operator-to-selling-scope assignment before private Commerce
+  delegation. The repo has no deployed Management service credential source
+  for this call. Continue with an injectable approved credential role and
+  local synthetic integration, and keep actual deployment acceptance open.
+  Candidate 7b8d764 adds Management report-view authorization and
+  request-time exact operator assignment before asking for a distinct service
+  bearer. The HTTP client uses a configured protected origin, encoded scope,
+  no redirects and a bounded response. Commerce provides a private version
+  signal so an unopened route cannot be interpreted as a missing business
+  record. Public routes and production credential/assignment sources remain
+  open. The first runtime pass verified one synthetic dual-application test
+  against separate MySQL databases and real HTTP. It also exposed two failures
+  in the existing Management isolation suite: the added Commerce test
+  classpath made OrderRepository visible and enabled Elasticsearch health.
+  Preserve the failed log .cache/p0-06-management-export-integration.log.
+  The test was moved to the existing e2e-tests module with the opt-in
+  ce-e2e profile, removing the cross-application dependency from Management.
+  The new candidate's clean offline package passed for all 38 selected reactor
+  projects, including E2E test compilation. The Management executable archive
+  excludes Commerce, Order, Payment and E2E artifacts. Package-only log
+  .cache/p0-06-export-management-offline-package.log. The four independent
+  architecture and grant tests passed without network
+  (.cache/p0-06-export-management-no-network.log).
+  An initial approval failure due to workspace credits delayed runtime
+  verification. The subsequent authorized -Pce-e2e -pl e2e-tests -am run on
+  exact 7b8d764 passed Commerce 19, isolated Management and HTTP client 6,
+  and dual-application E2E 1, all with zero failures, errors or skips
+  (.cache/p0-06-export-management-final.log). Both original isolated Management
+  failures now pass. E2E uses two real owner databases, RabbitMQ, signed
+  synthetic service credentials, and actual HTTP between the applications.
+  It verifies independent scope rejection, absence of delegation on
+  operator denial, owner-specific 404 and retryable downstream unavailability.
+  Independent static review approved exact 7b8d764 for this slice. The
+  public route still needs trusted scope selection and routing across job
+  types. Production assignment and credential bindings, idempotent export
+  admission, and private download remain open. Keep the task in progress.
+  The existing list route accepts EXPORT, IMPORT or an omitted job type,
+  with standard sorting/paging, and detail takes an opaque string ID. It has
+  no trusted active-scope selection input. Do not derive a scope from a
+  guessed default, an unverified header, or global access. Connecting the
+  route requires the trusted scope selection used by the Management UI and
+  disambiguated owner routing for both job types. Existing scoped order-export
+  metadata and private delegation are independently usable for that wiring.
+  Candidate 2cdfe27 adds a default-off private Commerce download endpoint
+  under the existing order export job resource. Its own deployed grant
+  matches a verified service principal and all four business scope fields.
+  Metadata permissions alone cannot read a file. The job must be completed
+  in that scope before storage is opened. The storage port returns the
+  immutable sealed object stream and its exact byte count together.
+  The HTTP endpoint streams bounded blocks, sets no-store and exact
+  Content-Length, uses a fixed attachment name and always closes the stream.
+  Early corruption or unavailable storage returns a bodyless 503. A late
+  failure aborts the incomplete response, which the actual client detects.
+  Private HEAD carries the known length without sending content.
+  Runtime, identity and architecture 19 passed with no failures/errors/skips
+  (.cache/p0-06-export-private-download-first.log). The named real MySQL
+  export test uses physically sealed CSV files and covers pending jobs,
+  cross-tenant and cross-Maison no-open, metadata-only credentials, HEAD, missing
+  object, wrong size, committed truncation and successful retry. No schema
+  change. Later composition must update the separate P0-07 synthetic
+  receipt fixture's OrderExportArtifacts.open signature.
+  The same P0-06 commit passed Management startup/metadata client 6 and
+  the existing dual-application metadata E2E case, no failures/errors/skips
+  (.cache/p0-06-export-private-download-management-regression.log).
+  Independent review approved exact 2cdfe27 for the private download slice.
+  Follow-up de2ce60 adds the internal Management download relay. It verifies
+  the operator's `dc:report:export` permission and current full-scope assignment
+  before acquiring a separate download credential. Metadata keeps its own
+  permission and credential. The relay validates the versioned CSV response
+  and exact byte count, streams with bounded buffering and reports interrupted
+  delivery as an I/O failure. Its download idle timeout defaults to 30 seconds
+  and is configurable; invalid values fail closed for downloads only.
+  Commerce startup/architecture 11 passed in the first reactor run. The final
+  exact candidate passed 8 Management/client/E2E checks, zero failures/errors/skips
+  (.cache/p0-06-management-download-{first,final}.log). Two real applications,
+  MySQL, RabbitMQ and local sealed files exercise view-only denial, cross-scope
+  refusal, wrong credential, successful CSV beyond 64 KiB and stream truncation.
+  Independent review approved exact de2ce60 for the internal relay.
+  Candidate a1f6cf1 resolves the export scope from the verified Admin session.
+  The auth-forwarder reads the explicitly configured signed claim named by
+  `ce.identity.admin-active-scope-claim` after its existing token and online
+  revocation checks. Unconfigured, missing or malformed claims produce no
+  scope. The verified issuer response carries four exact business identifiers.
+  Management selects that scope per request and checks the current exact
+  assignment and existing view/export permission before delegating, with no
+  request-header or default scope selection. Existing explicit-scope service
+  entrypoints remain compatible. JWT 6, Admin 9, Auth 6, ownership architecture
+  2, Management/client 7 and dual-app E2E 1 passed, zero failures/errors/skips
+  (.cache/p0-06-verified-active-scope.log). The E2E case checks simultaneous
+  scope assignments for one principal's separate sessions, denial for missing,
+  malformed, unassigned or revoked scope, and no credential use on denial.
+  Independent review approved exact a1f6cf1 for the verified scope boundary.
+  Candidate 6fdc26b mounts the existing `/api/v1/exports/{id}/download` in
+  Management for Commerce-owned order CSVs only, off by default. The opaque
+  `order-csv-` reference uses the existing durable job number. Numeric legacy
+  IDs and other owner references do not route to Commerce. Commerce checks
+  the scoped job number exactly, preserves the numeric internal path and only
+  opens a completed file. Public GET streams the verified byte count with a
+  fixed attachment name and no-store. HEAD verifies the same permission and
+  remote length and sends no body. No schema or frozen contract change.
+  The runtime/architecture 11 and Management/client 7 checks passed with
+  zero failures/errors/skips in .cache/p0-06-order-reference-download.log.
+  The final dual-app E2E case passed in .cache/p0-06-order-reference-download-final.log.
+  Actual public HTTP covered the default-disabled route in Management startup,
+  enabled GET/HEAD, view-only and missing scope denial before credential use,
+  ignored request tenant header, cross-tenant/Maison 404, pending 409 and
+  rejection of numeric/uppercase references. Interrupted delivery sent a
+  valid partial CSV then raised an I/O error at the client.
+  Independent review approved exact 6fdc26b for the routed download slice.
+  Candidate ba20f2a mounts the frozen Data Center task list and the
+  Commerce order CSV detail under `/admin/api/v1/imports/exports/tasks`.
+  Both use the verified active scope and report-view permission, and require
+  the contract's ADMIN channel. Order detail uses the same opaque reference
+  as download and returns the standard Result envelope. The EXPORT list
+  is enabled only for scopes explicitly configured as fully covered by the
+  order CSV owner in `ce.order-export.public-metadata.complete-export-scopes`.
+  For incomplete export scope coverage, IMPORT or omitted type, return 503
+  without asking for credentials or returning a partial list. The public
+  routes default off through `ce.order-export.public-metadata.enabled`.
+  The list returns the standard page envelope, applies actual creation-time
+  sorting with a deterministic ID tie-breaker and derives counts from the same
+  scoped snapshot. Published download paths use opaque IDs and are omitted
+  for unfinished jobs or a disabled download capability. No storage handles,
+  database IDs or filters are serialized to the public API.
+  Commerce startup and ownership 11, Management startup and client 7 and
+  dual-app HTTP E2E 1 passed, zero failures/errors/skips
+  (.cache/p0-06-public-task-metadata.log). Verified asc/desc ordering across
+  divergent timestamps and IDs, pagination counts, completed/pending links,
+  cross-tenant/Maison denial, no delegation on refusal, channel validation,
+  missing ownership coverage, and default disabled routing. The old numeric
+  internal metadata route and download checks remain covered.
+  Independent review approved exact ba20f2a for the scoped metadata slice.
+  Local composition candidate 8714880 wires the Data Center order CSV submit
+  at `/admin/api/v1/exports` to transactional command receipts. Management
+  verifies the operator's current full-scope assignment and report-export
+  permission before acquiring a capability-specific service credential. Commerce
+  checks its configured submit grant and the signed operator and exact four-part
+  scope before admission. The verified operator has its own receipt namespace
+  within the service principal. The original direct and checkout receipt keys
+  are preserved. A replay returns the original opaque order CSV task reference.
+  The receipt makes no claim that the asynchronous file already exists.
+  `ce.order-export.public-submit.enabled` in Management and
+  `ce.order-export.submit.enabled` in Commerce default off. The existing six
+  CSV fields are selectable in requested order. Selection is persisted with the
+  filter and included in the idempotency request identity. Custom-column jobs
+  use pending/running states excluded by pre-projection workers, so a mixed
+  rollout cannot silently substitute default columns. Public status semantics
+  and default-column persisted state, filter shape and receipt digest are
+  preserved. No SQL migration or frozen contract change.
+  Final Commerce runtime 10, identity 6, Management runtime 4 and actual
+  dual-app E2E 1 passed, zero failures/errors/skips
+  (.cache/p0-06-delegated-export-submit-final.log). The HTTP fixture verifies
+  same-operator concurrent replay, independent same-key peers, changed-filter
+  and column conflicts, tiered denial before writes, and truthful scoped
+  registration. A real Worker verifies selected columns and the old claim
+  predicate excludes both custom admission and active-lease paths. The initial
+  broad run (.cache/p0-06-delegated-export-submit.log) passed 49 checks,
+  including checkout/process replay, but the live edit of the E2E assertion
+  paired it with pre-mixed-version compiled code, and the new status count
+  failed. Recompilation and the final focused run verified the exact candidate.
+  Independent review approved exact 8714880 for the scoped submit and worker
+  compatibility slice, with checkout and direct receipt behavior preserved.
+  Scoped imports, mixed lists, other export owners and OSS delivery remain open.
+  Actual IAM scope-claim mapping and submit-token provisioning are deployment
+  inputs. The candidate depends on P0-07 groundwork and remains in the local
+  composition worktree.
+  Keep P0-06 in progress.
+- P0-07 groundwork uses ce-p0-07/codex/p0-07, stacked on the independently
+  reviewed P0-06 candidate 7b8d764 to test a real example command. The
+  P0-06 integration prerequisite is unchanged. The Commerce V29 receipt is
+  branch-local and unpublished. P0-10 also tentatively targets Commerce V29.
+  Preserve whichever is integrated first and assign the second unpublished
+  migration the next free Commerce version before prefix verification.
+  The first migration run failed because the new table was absent from the
+  manifest's strict table inventory and fixture reset lists
+  (.cache/p0-07-local-receipt-runtime.log). The corrected rerun passed all
+  20 composition controls and the Cart/Catalog/Contact/Engagement/Operations
+  schema suites. It exposed the Saga ORM fixture's still-explicit V28 table
+  inventory; that assertion now requires the real V29 schema. Preserve
+  .cache/p0-07-local-receipt-final.log.
+  Candidate 15346c7 keys the Commerce local-command receipt by exact tenant,
+  verified issuer/audience/kind/subject, operation and UUIDv7 key. The
+  versioned request digest covers the full selling scope and typed filters.
+  The receipt and real export admission share one database transaction.
+  MySQL verifies 100 simultaneous requests create one job/receipt, case
+  variants of the UUID replay the original ID, payload changes conflict,
+  tenant and service-subject keys are independent, and failed admission
+  rolls back the receipt. A lost acknowledgement after actual commit
+  replays the job on a restarted API without an artifact binding. An
+  incomplete stored receipt refuses re-execution. Only the local immutable
+  job ID is replayed by this slice.
+  Targeted verification is 50 passing cases across the two corrected logs:
+  20 migration composition, 13 other legacy application schema cases,
+  5 Saga schema and 12 Commerce runtime/architecture. The final two suites
+  are in .cache/p0-07-local-receipt-saga-runtime.log. The first 33 results
+  precede the test-only Saga assertion correction. No failures, errors or
+  skips in the named accepted suites. Independent review approved exact
+  15346c7 for the local command receipt and additive migration.
+  The actual checkout HTTP command still needs the verified tenant/actor
+  and request digest before applying the receipt. The old Order handler
+  calls Search synchronously and its optional raw key is global. Keep that
+  actual W1 regression open. Real checkout process termination, unified
+  legacy aspects and external UNKNOWN handling remain open.
+  The existing P0-10 OrderAcceptanceCommand (8367575) already atomically
+  writes the owned order and its projection event, returning order ID,
+  version and projection event ID. Reuse this accepted-order boundary
+  when coordinating branch integration and verify the original result can
+  be replayed through the real request path.
+  The frozen POST /api/v1/orders requires cartId and shippingAddress. The
+  older controller instead accepts caller-supplied customer and amount
+  fields, so its body cannot supply the production command or trusted
+  request digest. P0-07 owns the transaction/transport receipt and P0-11/12
+  own the cart lineage, trusted quote and final typed checkout behavior.
+  Rehearsal worktree ce-order-command-composition combines local candidates
+  15346c7 (including P0-06 base 7b8d764) and 6d15d79. Resolved 12 files.
+  Keep the verified P0-06 and P0-07 SQL prefix unchanged, and move the
+  unpublished P0-10 Inbox SQL to Commerce V30, Payment V7 and Management
+  V6 for this combination. Integration V5 remains unchanged. Compare each
+  relocated file byte-for-byte and run strict physical prefix upgrades.
+  This worktree is an isolated composition rehearsal, with task integration
+  and the public checkout acceptance gates still open.
+  Local merge 1c01730 retains both original parent commits. All 44 earlier
+  owner SQL files and the four Inbox SQL bodies were byte-identical. The
+  composed revision passed 103 focused cases: 58 physical migration, 5
+  Commerce ORM schema, 9 Payment, 24 Commerce runtime/projection/architecture,
+  2 Integration, 4 Management and 1 dual-application E2E, with zero
+  failures/errors/skips (.cache/order-command-composition-first.log).
+  The same revision then passed all 9 real Search Worker tests and all 3
+  replay configuration tests, zero failures/errors/skips
+  (.cache/order-command-composition-search.log). Tests include recovery
+  after a Search outage, restoration of RabbitMQ retry routing, controlled
+  replay after retry exhaustion, and independent order availability when
+  replay grants are invalid. Independent review approved exact 1c01730 for
+  conflict resolution, role wiring and migration composition.
+  This verified compatibility of the receipt and accepted-order boundary in
+  one application, including their separate runtime tests. The real order
+  command still needs to persist and replay its whole original result
+  (ID, version, projection event ID) inside the same transaction as its
+  order write and Outbox row. Keep public checkout and W1 duplicate-order
+  acceptance open until the actual authorized request path is exercised.
+  Follow-up on ce-order-command-composition connects the order acceptance
+  command to the same receipt lock and persists its original ID, version
+  and projection event ID with the order, ownership and Outbox write.
+  Order replays still require the exact verified actor and an active
+  selling-scope assignment. The trusted caller supplies a canonical
+  digest and a lazy draft source. The key is checked before accessing that
+  source and the stored result does not use current order or Outbox state.
+  Additive Commerce V31 keeps V1–V30 SQL byte-identical and preserves V30
+  completed export receipts. The initial physical test proved MySQL rejected
+  an incomplete order result but expected a different Spring exception class.
+  Correction checks the actual MySQL error code and constraint name.
+  Preserve the initial failure log .cache/order-acceptance-receipt-first.log.
+  Exact candidate 5e5601f passed 72 selected tests with zero failures,
+  errors or skips: 27 migration, 18 owner schema and 27 Commerce
+  runtime/acceptance/architecture. Log .cache/order-acceptance-receipt-final.log.
+  100 concurrent same-key order requests return one receipt from one order,
+  ownership row and projection event. Changed content or a distinct assigned
+  Maison conflicts; a revoked assignment is refused and a separately
+  verified tenant can use the same key independently. A real constraint
+  failure during receipt completion rolls back the order, ownership and
+  Outbox row. A separate Commerce JVM exits in the transaction afterCommit
+  hook before its command returns. The restarted Commerce API returns the
+  original ID/version/event ID even after the durable order version moves
+  forward, without obtaining a new draft or querying Outbox creation facts.
+  Independent review approved exact 5e5601f for the scoped application
+  command, durability controls and additive V31.
+  This tests an actual Commerce command process exit, not the frozen HTTP
+  checkout route. Scope selection, trusted checkout draft/quote and HTTP
+  response wiring, UNKNOWN handling and the P0-06 prerequisite stay open.
+  Follow-up 0344d96 mounts POST /api/v1/orders in the Commerce API when
+  ce.checkout.http.enabled is explicitly set. It chooses the tenant from the
+  unique verified SERVICE binding, requires delegated cart/channel/scope
+  authorization per request, and performs a scoped Cart read only on new
+  admission before the trusted draft source runs in the local transaction.
+  The input binds the frozen request fields, rejects duplicate JSON keys
+  and malformed shapes, and normalizes field order and numeric representations
+  for the receipt digest. Extra client amount fields never enter the draft
+  authority. The HTTP result maps the stored order ID and version to the
+  OrderEnvelope, leaving the internal projection identifier in the receipt.
+  HTTP is disabled by default and returns unavailable if enabled without a
+  unique authority. The test uses an explicitly synthetic authorized draft
+  and quote, not live pricing. The first test compilation exposed a String
+  cart customer number versus Long order fixture mismatch, corrected in the
+  fixture (.cache/checkout-http-receipt-first.log).
+  No production change after the 35-pass runtime, identity, acceptance and
+  architecture run (.cache/checkout-http-receipt-final.log). The final
+  18-case OrderProjectionSource run adds actual HTTP post-commit process
+  termination (.cache/checkout-http-process-replay.log). Across the two
+  runs, 36 distinct selected cases passed with zero failures/errors/skips.
+  Real HTTP rejects unauthenticated and cross-scope calls, uses the owning
+  case of a duplicated cart number, preserves the trusted fixture amount
+  and returns the original 201 for equivalent JSON. When the first HTTP
+  server halts after MySQL commit, the client loses its connection. A newly
+  started server returns the durable ID and original version with one
+  order, one receipt and one Outbox row, without rebuilding a draft.
+  Independent review of exact 0344d96 approved the transport and synthetic
+  authority slice after the initially interrupted review was resumed.
+  Production delegated authority and P0-11/12 cart/quote and full public
+  checkout data, the legacy W1 route regression, P0-06 integration and
+  external UNKNOWN handling still require completion.
+  Local rehearsal merge 375180f combines 0344d96 and de2ce60. The only manual
+  merge delta adapts the test storage return type while preserving the
+  admission must not open storage assertion. Commerce startup 10, order
+  projection and process replay 18, architecture 2, Management/client 7 and
+  dual-application export 1 passed with zero failures/errors/skips
+  (.cache/p0-06-download-order-composition.log). Independent review approved
+  the exact merge delta and confirmed preserved V31, idempotent admission
+  and owned download paths. This remains a local rehearsal, not integration.
+  Follow-up local merge 35b32de adds the reviewed a1f6cf1 session scope. The
+  reviewed merge matches the automatic tree with unchanged Commerce command
+  and canonical migration paths. A fresh 38-case scoped run passed, zero
+  failures/errors/skips (.cache/p0-06-active-scope-order-composition.log).
+  Local merge 22541bb adds the routed download from 6fdc26b without manual
+  conflict resolution. Two targeted real-container checks passed with zero
+  failures/errors/skips: concurrent export admission with post-commit replay,
+  and the routed public HTTP download across both applications. Log
+  .cache/p0-06-owned-download-command-composition.log. Independent review
+  approved exact 22541bb with command/receipt and migration code preserved.
+  Public submission, owner aggregation and W1 legacy write cutover remain open.
+  Local merge 14658fa adds ba20f2a without manual conflict resolution.
+  Concurrent admission with post-commit replay and the dual-app HTTP task
+  query/download E2E both passed, zero failures/errors/skips
+  (.cache/p0-06-metadata-command-composition.log). Independent review approved
+  the exact local combination with the write command and migration preserved.
 - P0-10 candidate 06fbff9 in ce-p0-10 adds transactional dedupe by tenant,
   consumer and event; business state, monotonic aggregate cursor and consumed
   record commit or roll back together. Legacy tenant-null collisions for the
@@ -168,8 +782,106 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   delta independently approved. Real Inbox 15 and owner upgrades 6
   passed with zero failures, errors or skips
   (ce-p0-10/test-output/p0-10/inbox-exact-identifiers.log).
-  Keep producer authority, durable quarantine/replay and actual search
-  decoupling (AC3) open until verified.
+  Normal task merge 4de88cd preserves bb26857 and integration 0d45d1e;
+  P0-05 Guest remains V25 and unpublished Inbox is V26 with unchanged
+  SQL semantics. Clean offline test-compile passed across 62 modules.
+  Combined real MySQL/Commerce checks 43 passed with zero failures, errors
+  or skips: composition 16, Inbox owner migration 6, Inbox 15, runtime 6.
+  Exact merge sequencing independently approved. Log
+  ce-p0-10/test-output/p0-10/guest-inbox-4de88cd-combined-test.log.
+  Broker candidate 9f51383 exercised confirmed delayed retry, invalid-to-DLQ,
+  fixture-controlled replay with original bytes/ID, and retaining the
+  source when the handoff is unroutable. Real Rabbit/MySQL plus
+  envelope checks 31 passed (broker-ingress-mysql-rabbit.log). Independent
+  review found premature ACK when invoked in an ambient transaction and
+  dummy-only mandatory publisher validation. 7d91a79 refuses ambient
+  transaction delivery before any effect and checks mandatory on the exact
+  forwarded message. The actual broker controls retained the source on
+  ambient rollback and conditional non-mandatory routing. Exact suite 33
+  passed: Rabbit 10, Inbox 15, envelope 8
+  (test-output/p0-10/broker-ingress-ack-guards.log). Exact correction
+  independently approved. Production producer authority, consumer
+  routing and controlled replay plus actual search decoupling (AC3) are open.
+  Source candidate 8367575 uses verified Commerce service identity and the
+  approved selling scope to persist a new order and its private projection
+  source together. The worker checks the exact event ID, origin envelope,
+  stored payload and current order ownership before using the snapshot.
+  The first run passed Inbox MySQL 15 and Rabbit 10; its projection fixture
+  exceeded the existing 32-character order number. The next run reached
+  the intended MySQL check failure and exposed an overly specific Spring
+  exception assertion. Both failure logs are retained. The final test
+  asserts the named database rejection and absence of all transaction rows.
+  Final Commerce/MySQL/Rabbit projection tests 12 passed, zero failures,
+  errors or skips. See ce-p0-10/test-output/p0-10/order-projection-source-
+  {inbox-runtime,verified-caller,rollback-exact}.log. Independent review
+  approved exact 8367575 for atomic source persistence and origin validation.
+  Restart evidence covers the worker application context. Rabbit evidence
+  covers unroutable returns and redelivery.
+  Search candidate 06f9cba adds opt-in Commerce Worker materialization and
+  a private confirmed Rabbit route. Existing Inbox handlers retain their
+  local atomic commit barrier. Search applies exact external versions to
+  tenant-qualified document IDs and verifies conflict receipts against durable
+  Outbox provenance. Earlier real runs exposed JSON numeric node differences
+  and HTTP 409 wrapping in the pinned client. The combined run passed 56
+  source/Inbox/Outbox/topology cases. Its outage probe escaped a transient
+  shard 503 during recovery. The corrected bounded test continued waiting
+  for the actual document and original private delivery. The exact final
+  Search run passed 6 real Elasticsearch/MySQL/Rabbit cases. Logs under
+  ce-p0-10/test-output/p0-10 are order-search-worker-real-first.log,
+  order-search-worker-real-canonical.log, order-search-final-combined-real.log
+  and order-search-worker-shard-recovery.log. Independent review held 06f9cba
+  for classic TTL/DLX forwarding during target unavailability and for
+  accepting a pre-existing Elasticsearch index with asynchronous translog.
+  Correction afc94de uses quorum at-least-once dead lettering only for the
+  private Search retry queues. Elasticsearch creation explicitly requests
+  request translog durability and materialization checks the effective value
+  on an existing index. A real RabbitMQ 3.12 outage control removes the retry
+  target binding and observes the expired message still retained by the
+  quorum queue. After rebinding, the original bytes/ID produce the document
+  and the retry queue drains. The real Elasticsearch control switches a
+  compatible index to async, confirms rejection with prior data preserved,
+  and verifies a successful write after restoring request durability.
+  Initial fixture failed on an unavailable CLI field and a transient shard
+  probe. Final Search 7 and both baseline topology suites 6 passed, zero
+  failures/errors/skips. Logs ce-p0-10/test-output/p0-10/order-search-
+  durability-{controls,final}.log. Independent review approved exact afc94de
+  for both durability corrections. A private queue created as classic by an
+  earlier candidate requires a message-preserving migration before enablement.
+  Replay candidate c8691fd accepts a verified service identity with an
+  explicit deployment-supplied recovery grant and exact persisted seller
+  scope. It reconstructs only the original published order projection from
+  the Commerce Outbox and confirms delivery to the named private queue. The
+  stored publication receipt and original dead letter are preserved. The
+  API shares the existing publisher configuration and Worker still owns
+  scheduled relay. Initial real test reached retry exhaustion and exposed
+  missing API publisher confirmation wiring. It is preserved in
+  ce-p0-10/test-output/p0-10/order-search-controlled-replay-target.log.
+  After correction, Commerce startup 6 and real exhaustion/replay 1 passed,
+  zero failures/errors/skips. The live broker returned an ACK plus mandatory
+  return when the queue was absent. After restoration, the exact original ID
+  and bytes reached the index. Log order-search-controlled-replay-runtime.log.
+  Exact c8691fd passed independent review for the private replay command.
+  The combined run passed all 74 selected cases with zero failures, errors or
+  skips. Common-event 44 covers Inbox, Outbox and topology. Commerce 30 covers
+  real Search, source/role startup and architecture. Log
+  ce-p0-10/test-output/p0-10/order-search-controlled-replay-final.log.
+  Candidate 6d15d79 wires an opt-in Commerce API grant table from configuration.
+  The verifier returns the audience from the one matching trusted binding.
+  A replay grant matches issuer, audience, service subject and the full
+  tenant/Maison/market/seller scope. Missing or invalid optional grants make
+  replay unavailable without preventing order acceptance. Commerce startup 6,
+  verifier 6, grant configuration 3 and real RabbitMQ/MySQL/Elasticsearch 2
+  passed, zero failures, errors or skips. The real runs refuse another valid
+  audience for the same issuer and principal and confirm an order persists
+  when configured replay has no grants. Log ce-p0-10/test-output/p0-10/
+  order-search-configured-replay-final.log. Independent review approved
+  exact 6d15d79 for this internal configuration and recovery slice.
+  The frozen management route requires an authorized queue mutation permission
+  and the approved Idempotency-Key semantics. The existing ic:queue:view
+  permission covers listing. Keep public replay disabled until the permission,
+  P0-07 request idempotency and safe service delegation/transport are wired.
+  Actual deployment grant assignments and versioned integration remain open.
+  Keep the existing task dependencies.
 
 - Re-ran the existing W1 OpenAPI lint with fail-on-warn on c9b9938.
   Current result is 1,735 warnings, zero errors, exit 1
@@ -274,8 +986,10 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   persists the declared HTTP/gRPC channel before the first write and verifies
   the same channel and scoped Outbox fact in MySQL. Latest suite executed 24,
   23 passed and 1 failed. Duplicate requests with the same Idempotency-Key
-  committed two distinct orders. Keep P0-07 open; the legacy controller still
-  passes no key/hash into its write handler. This fixture does not establish
+  committed two distinct orders. Keep P0-07 open. The legacy controller still
+  passes no key/hash into its write handler, and its recorded overload looks
+  up the raw key globally. The P0-07 request path must use the approved
+  tenant/actor/operation key before accepting a write. This fixture does not establish
   production trust wiring or closure of other Order contexts. Independent
   review approved exact 89be481 for this slice; HTTP verification doesn't
   establish gRPC runtime behavior. Normal merge 98d1773 preserved the
@@ -285,6 +999,49 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   passed. Original attempt logs in
   ce-p0-02/test-output/p0-02/order-{canonical-search-http-retry,
   channel-persistence,channel-synthetic-context}.log.
+  W1 follow-up 44c968d reproduces missing-header failures in real legacy Order.
+  Before the fix, missing Idempotency-Key and missing X-Channel both returned
+  500 through shared exception handling. The narrow handler returns the
+  frozen 400 envelope with code, message and timestamp. The real HTTP cases
+  assert that orders and Outbox row counts do not change. After the fix, both
+  cases pass and the wider four-suite run records 27 passed, one failure,
+  zero errors or skips. The sole failure remains the unchanged duplicate order
+  case. Independent review approved the exact header patch. Dedicated candidate
+  checks passed 2/2. Integration merge fd5d598 preserved the exact code, and
+  postmerge real HTTP and MVC checks passed 4/4 without errors or skips.
+  Logs .cache/w1-order-required-headers-{baseline,regression,verified,integrated}.log.
+  The full W1 gate is still open. Keep the failing duplicate test while replacing
+  the legacy write path with the authorized P0-07 Commerce command. Actual order
+  draft and quote authority are P0-11/12; checked-in legacy deployment manifests
+  still include order-service. No production cutover or synthetic business facts.
+  The module clean verify also exposed an integrated Outbox regression fixture
+  still counting 24 Commerce migrations after the P0-05 Guest V25 migration.
+  Exact test-only 03d6e0e updates the expected count to 25 and preserves the
+  V23 upgrade start, unchanged pre-upgrade history and rows, unknown-context
+  quarantine and restart checks. Independent review approved the change.
+  Fresh MySQL Common Persistence clean verify passed 98 cases (including all
+  six Outbox cases), zero failures/errors/skips, and the original coverage
+  gate passed (.cache/outbox-guest-migration-clean-verify.log). The exact
+  tested commit fast-forwarded into codex/ce-integration. W1 public checkout
+  regression remains open.
+  Legacy Order runtime fixture candidate 76d5fbc reuses the existing
+  disposable MySQL, RabbitMQ and Elasticsearch setup across startup,
+  HTTP contract and transaction tests, with context eviction between
+  classes. The exact candidate removes all five startup errors and executes
+  all nine cases. Seven passed, the duplicate write still failed, and the
+  supposed successful GET used a nonexistent hard-coded order ID and
+  received legacy 500 (.cache/w1-order-runtime-fixture-all.log).
+  Follow-up 91f375e creates its own order over HTTP for the positive GET
+  and requires actual success status, data, trace and matching order
+  identifiers. The nonexistent-ID 500 in the legacy read path stays
+  recorded. No production routes changed. Independent review approved
+  the exact fixture and assertion deltas. The final run executes all
+  nine cases: startup 1/1, legacy contract 4/4, and transaction regression
+  3/4. The only failure is the unchanged duplicate-order assertion.
+  Zero errors or skips (.cache/w1-order-runtime-fixture-final.log).
+  Fast-forwarded the test-only patch into codex/ce-integration with the
+  duplicate-order gate still failed. Resolve the authorized order write
+  path before reporting W1 or broad OMS-module acceptance.
 
 
 - P0-04 closure evidence ledger committed3784cdd. P0-09 started from3784cdd in
