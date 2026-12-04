@@ -21,8 +21,8 @@ and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
   passed; Docker builds skipped after Maven failure. Preserve actual gates.
   No main/master merge, deployment, live PSP/OMS/SAP or real customer data.
 - Use per-command Git identity \`git -c user.name=Codex -c user.email=codex@local.invalid\`.
-  Root alone writes the ledger. P0-01/02/03/04/05/09 integrated. W1 milestone
-  regression remains open. P0-06/07/08/10 in progress. Integrated evidence
+  Root alone writes the ledger. P0-01/02/03/04/05/08/09 integrated. W1 milestone
+  regression remains open. P0-06/07/10 in progress. Integrated evidence
   b3b8b25 was verified on origin/dev-juli. P0-06 integration releases
   P0-07 for the real checkout idempotency gap.
   Hosted Development harness 46782512650 passed for b3b8b25. Full CI
@@ -285,6 +285,21 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   tests had five startup errors due to missing Elasticsearch. The new direct
   Commerce and Integration modules were not reached by this full run.
   Log .cache/p0-08-focused-module-clean-verify-after-v25.log.
+  Standalone module verification initially exposed legacy adapter startup
+  using H2 for MySQL SQL, then missing an application name for the broker
+  topology. Test-only 8fd0dd8/54d9ff0 bind the existing disposable MySQL
+  and RabbitMQ fixture with an explicit test application name and verify
+  the migrated audit table. Independent review approved both test deltas.
+  The normal merge 102929c on the current W1 baseline passed fresh
+  clean verify of Common Security 14, Adapter Framework 25, Commerce 16
+  and Integration 10. All four original coverage gates passed, and the
+  actual two-application E2E passed 1/1 with no failures/errors/skips.
+  Local scans found zero secrets. Logs
+  .cache/p0-08-gate-integration-{clean-verify,e2e,secrets}.log.
+  Independent review approved the exact automatic merge. It fast-forwarded
+  to codex/ce-integration, closing P0-08's three documented criteria.
+  The module gates use packaged dependencies from the same reviewed code
+  and leave the separately failing full-reactor W1 gate visible.
   Provider operation contract must be explicitly mapped before an actual OMS
   can be activated. For example frozen repository custom-oms.yaml and sap-oms.yaml
   leave the protocol and idempotency/reconciliation details TODO. Do not infer
@@ -602,8 +617,25 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   compatibility slice, with checkout and direct receipt behavior preserved.
   Scoped imports, mixed lists, other export owners and OSS delivery remain open.
   Actual IAM scope-claim mapping and submit-token provisioning are deployment
-  inputs. The candidate depends on P0-07 groundwork and remains in the local
-  composition worktree.
+  inputs. The original 8714880 remains in the mixed local composition.
+  Independent P0-06 candidate 4bc05df on codex/p0-06-admission keeps
+  the reviewed 15346c7 scoped export receipt and the same V29 SQL,
+  without requiring checkout admission or Inbox migrations. Merge d228dcb
+  brings the common receipt over with no manual changes. Port 417513a applies
+  the export-only route using the existing explicit requested tenant in the
+  verifier and the existing Download fixture signature. The verified payment
+  owner remains at V6, Integration at V4 and Management at V5. Update the
+  existing Outbox regression to the exact owner counts; the old history
+  prefixes and quarantine assertions remain in force. Independent review
+  approved the scope and exact port. Across the independent candidate,
+  real MySQL migration 26, Commerce ORM 5, Payment runtime 9, Commerce
+  runtime and ownership 12, Management runtime 4 and the actual export E2E
+  1 passed (57 distinct cases), zero failures/errors/skips. The combined
+  HTTP test still exercises independent operators, exact seller scope,
+  durable same-key replay and selected export columns. Log
+  .cache/p0-06-independent-admission.log. This releases the export
+  regression from the mixed candidate; remaining P0-06 acceptance and
+  integration checks still apply.
   Keep P0-06 in progress.
 - P0-07 groundwork uses ce-p0-07/codex/p0-07, stacked on the independently
   reviewed P0-06 candidate 7b8d764 to test a real example command. The
@@ -1042,6 +1074,14 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   Fast-forwarded the test-only patch into codex/ce-integration with the
   duplicate-order gate still failed. Resolve the authorized order write
   path before reporting W1 or broad OMS-module acceptance.
+  Exact 01d02a5 closes the independent legacy missing-order read issue.
+  Confirmed ORDER_NOT_FOUND now returns 404 and the stable domain error
+  envelope; successful reads and unrelated exception handling are
+  preserved. Real HTTP contract 5 and MVC 2 passed, zero
+  failures/errors/skips (.cache/w1-missing-order-http.log). Independent
+  review approved the exact candidate, which fast-forwarded to
+  codex/ce-integration. This changes only the read and leaves the
+  duplicate-write acceptance gate open.
 
 
 - P0-04 closure evidence ledger committed3784cdd. P0-09 started from3784cdd in

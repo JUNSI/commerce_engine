@@ -1,6 +1,11 @@
 package com.deepcommerce.apps.integration;
 
 import com.deepcommerce.adapterframework.audit.domain.repository.MessageAuditRepository;
+import com.deepcommerce.adapterframework.operation.OmsCommand;
+import com.deepcommerce.adapterframework.operation.OmsOperationRequest;
+import com.deepcommerce.adapterframework.operation.OperationScope;
+import com.deepcommerce.adapterframework.operation.OperationStatus;
+import com.deepcommerce.adapterframework.spi.AdapterRegistry;
 import com.deepcommerce.adapterframework.reconciliation.domain.repository.DiscrepancyRepository;
 import com.deepcommerce.adapterframework.reconciliation.domain.repository.ReconciliationTaskRepository;
 import com.deepcommerce.platform.AbstractIntegrationTest;
@@ -14,6 +19,8 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.util.ClassUtils;
+
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -42,6 +49,8 @@ class IntegrationRuntimeStartupTest extends AbstractIntegrationTest {
         var health = http.getForEntity("/actuator/health", String.class);
         assertThat(health.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(health.getBody()).contains("\"status\":\"UP\"");
+        assertThat(http.postForEntity("/internal/integration/oms/fixture/handoffs", Map.of("requestReference", "ref"), String.class)
+                .getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     }
 
     @Test
@@ -51,7 +60,6 @@ class IntegrationRuntimeStartupTest extends AbstractIntegrationTest {
                 "paymentRepository",
                 "configEntryRepository",
                 "fieldMappingRepository",
-                "adapterRegistry",
                 "omsCallbackController"
         }) {
             assertThat(context.containsBean(bean)).as("bean %s", bean).isFalse();
@@ -65,6 +73,16 @@ class IntegrationRuntimeStartupTest extends AbstractIntegrationTest {
             assertThat(ClassUtils.isPresent(repository, getClass().getClassLoader()))
                     .as("class %s", repository).isFalse();
         }
+    }
+
+    @Test
+    void unconfiguredRuntimeConnectorRefusesDispatch() {
+        var registry = context.getBean(AdapterRegistry.class);
+        var request = new OmsOperationRequest(new OperationScope("fixture", "not-configured"),
+                "fixture-request", new OmsCommand.Handoff("fixture-order"));
+        var result = registry.operateOms("not-configured", request);
+        assertThat(result.status()).isEqualTo(OperationStatus.MISCONFIGURED);
+        assertThat(result.externalOperationId()).isNull();
     }
 
     /** Exercise the normal application beans and owned DB/broker, including the writer's transaction proxy. */

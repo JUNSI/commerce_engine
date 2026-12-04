@@ -764,11 +764,78 @@
           "criterion": "真实/cache/fixture/simulated来源明确，生产禁止误装模拟器"
         }
       ],
-      "status": "in_progress",
+      "status": "integrated",
       "owner": "/root/w1_closure_audit",
-      "worktree": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/ce-p0-08",
+      "worktree": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/ce-p0-08-gate-integration",
       "blocker": null,
-      "evidence": null
+      "evidence": {
+        "implementation_commit": "0ac125dfe4c6f0c5ca7910e3e22415d786946ccf",
+        "verified_commit": "102929cd173c9fbcbea984f6c895b5b7fcfc5a53",
+        "checks": [
+          {
+            "id": "oms-module-clean-verify",
+            "kind": "test",
+            "command": "source ../commerce_engine-harness/scripts/local-env.sh && ./mvnw -o -s ../commerce_engine-harness/.cache/maven-central-settings.xml -B -ntp -Dapi.version=1.44 -Dmaven.repo.local=../commerce_engine-harness/.cache/m2-p0-08-validation -pl platform/common-security,adapters/adapter-framework,apps/integration-runtime,apps/commerce-runtime clean verify",
+            "cwd": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/ce-p0-08-gate-integration",
+            "result": "pass",
+            "exit_code": 0,
+            "executed": 65,
+            "summary": "Exact merge, verified local artifacts from candidate and merged Order baseline. All tests in security14, adapter25, Commerce16 and Integration10 pass with all four original coverage gates and no failures, errors or skips. Wider legacy reactor remains red in W1.",
+            "report": ".cache/p0-08-gate-integration-clean-verify.log"
+          },
+          {
+            "id": "oms-cross-application",
+            "kind": "test",
+            "command": "source ../commerce_engine-harness/scripts/local-env.sh && ./mvnw -o -s ../commerce_engine-harness/.cache/maven-central-settings.xml -B -ntp -Dapi.version=1.44 -Dmaven.repo.local=../commerce_engine-harness/.cache/m2-p0-08-validation -Pce-e2e -pl platform/common-security,adapters/adapter-framework,apps/integration-runtime,apps/commerce-runtime,e2e-tests -Dtest=CommerceOmsIntegrationTest -Dsurefire.failIfNoSpecifiedTests=false test",
+            "cwd": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/ce-p0-08-gate-integration",
+            "result": "pass",
+            "exit_code": 0,
+            "executed": 1,
+            "summary": "Commerce and Integration exercise real HTTP, MySQL and RabbitMQ with an explicitly synthetic OMS. Check all four ownership dimensions, actual response loss, same reference after Commerce context restart, no redispatch, invalid correlation refusal and explicit provider rejection. The test retains the workflow ID.",
+            "report": ".cache/p0-08-gate-integration-e2e.log"
+          }
+        ],
+        "acceptance_results": {
+          "P0-08-AC1": {
+            "summary": "The typed result distinguishes all five statuses and retains request correlation, external operation ID, time and source. Real HTTP verifies explicit rejection and recovery by original reference after the accepting connector's response is lost.",
+            "checks": ["oms-module-clean-verify", "oms-cross-application"]
+          },
+          "P0-08-AC2": {
+            "summary": "Connector credential failure stays MISCONFIGURED without retry. Tenant and connector lanes isolate deadline and capacity, including a provider that ignores cancellation. Only classified transient original queries get bounded retries.",
+            "checks": ["oms-module-clean-verify"]
+          },
+          "P0-08-AC3": {
+            "summary": "Real and cache retain their declared provenance. Fixture and simulated sources require the explicit test context and opt-in. Normal production and mixed-profile registration refuse fixture wiring.",
+            "checks": ["oms-module-clean-verify", "oms-cross-application"]
+          }
+        },
+        "review": {
+          "kind": "independent",
+          "reviewer": "/root/frontend_baseline",
+          "result": "pass",
+          "revision": "102929cd173c9fbcbea984f6c895b5b7fcfc5a53",
+          "summary": "Independent review approved exact automatic merge and the constituent bounded connector, authenticated transport, Commerce caller, restart and fixture test deltas. Merge retains reviewed gates, authorization and deployment boundaries. Provider activation and durable Saga actions remain separate."
+        },
+        "integration_commit": "102929cd173c9fbcbea984f6c895b5b7fcfc5a53",
+        "integration_checks": [
+          {
+            "revision": "102929cd173c9fbcbea984f6c895b5b7fcfc5a53",
+            "cwd": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/ce-p0-08-gate-integration",
+            "result": "pass",
+            "exit_code": 0,
+            "command": "source ../commerce_engine-harness/scripts/local-env.sh && ./mvnw -o -s ../commerce_engine-harness/.cache/maven-central-settings.xml -B -ntp -Dapi.version=1.44 -Dmaven.repo.local=../commerce_engine-harness/.cache/m2-p0-08-validation -pl platform/common-security,adapters/adapter-framework,apps/integration-runtime,apps/commerce-runtime clean verify",
+            "summary": "65 module cases plus one actual cross-application E2E passed, zero failures/errors/skips. All four local module coverage checks passed. Exact proven tree fast-forwarded into codex/ce-integration."
+          },
+          {
+            "revision": "102929cd173c9fbcbea984f6c895b5b7fcfc5a53",
+            "cwd": "/Users/juli/.codex/.chatgpt-projects/g-p-676518fd9d888191896a77662e68cdc7/ce-p0-08-gate-integration",
+            "result": "pass",
+            "exit_code": 0,
+            "command": "python3 scripts/scan_secrets.py",
+            "summary": "Zero findings across Git history, index and candidate paths. Report .cache/p0-08-gate-integration-secrets.log."
+          }
+        ]
+      }
     },
     {
       "id": "P0-09",
