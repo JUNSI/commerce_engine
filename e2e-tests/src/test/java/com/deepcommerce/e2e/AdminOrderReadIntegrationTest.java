@@ -1,0 +1,275 @@
+package com.deepcommerce.e2e;
+
+import com.deepcommerce.apps.commerce.CommerceRuntimeApplication;
+import com.deepcommerce.apps.commerce.identity.CommerceIdentitySource;
+import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier.Kind;
+import com.deepcommerce.apps.management.ManagementRuntimeApplication;
+import com.deepcommerce.apps.management.orders.AdminOrderReadAssignments;
+import com.deepcommerce.apps.management.orders.CommerceOrderReadCredentials;
+import com.deepcommerce.common.web.dto.OrderReadViews;
+import com.deepcommerce.platform.jwt.AdminActiveScope;
+import com.deepcommerce.platform.ownership.TransactionScope;
+import com.deepcommerce.platform.ownership.TransactionScope.MaisonId;
+import com.deepcommerce.platform.ownership.TransactionScope.MarketId;
+import com.deepcommerce.platform.ownership.TransactionScope.SellingLegalEntityId;
+import com.deepcommerce.platform.ownership.TransactionScope.TenantId;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.RSASSASigner;
+import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.RSAKey;
+import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
+import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.testcontainers.containers.MySQLContainer;
+import org.testcontainers.containers.RabbitMQContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@Testcontainers
+class AdminOrderReadIntegrationTest {
+    private static final String ISSUER = "https://management-orders.fixture.invalid";
+    private static final String ADMIN = "/admin/api/v1/orders";
+    private static final String FROZEN = "/api/v1/admin/orders";
+    private static final String SHARED_NUMBER = "fixture-order+A";
+    private static final TransactionScope A = scope("tenant-a", "maison-a", "cn", "seller-a");
+    private static final TransactionScope B = scope("tenant-b", "maison-a", "cn", "seller-a");
+    private static final TransactionScope OTHER_MAISON = scope("tenant-a", "maison-b", "cn", "seller-a");
+    private static final TransactionScope OTHER_MARKET = scope("tenant-a", "maison-a", "hk", "seller-a");
+    private static final TransactionScope OTHER_SELLER = scope("tenant-a", "maison-a", "cn", "seller-b");
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    @Container static final MySQLContainer<?> commerceDb = new MySQLContainer<>("mysql:8.0").withDatabaseName("admin_order_commerce");
+    @Container static final MySQLContainer<?> managementDb = new MySQLContainer<>("mysql:8.0").withDatabaseName("admin_order_management");
+    @Container static final RabbitMQContainer broker = new RabbitMQContainer("rabbitmq:3.12-alpine");
+
+    @Test
+    void ordersAreFilteredInsideCommerceBeforeManagementPaginationAndDetail() throws Exception {
+        var key = new RSAKeyGenerator(2048).keyID("order-read-fixture").generate();
+        String forA = serviceToken(key, "orders-a");
+        String forB = serviceToken(key, "orders-b");
+        var delegations = new AtomicInteger();
+        var verifier = startAdminVerifier();
+        try (var commerce = startCommerce(key)) {
+            seedOrders(commerce.getBean(JdbcTemplate.class));
+            var application = new SpringApplication(ManagementRuntimeApplication.class);
+            application.addInitializers(context -> {
+                context.getBeanFactory().registerSingleton("orderReadAssignments", (AdminOrderReadAssignments) (subject, owner) ->
+                        Optional.of("operator-a".equals(subject) && A.equals(owner)
+                                || "operator-b".equals(subject) && B.equals(owner)));
+                context.getBeanFactory().registerSingleton("orderReadCredentials", (CommerceOrderReadCredentials) owner -> {
+                    delegations.incrementAndGet();
+                    return Optional.of(A.equals(owner) ? forA : forB);
+                });
+            });
+            try (var management = (ServletWebServerApplicationContext) application.run(arguments(managementDb,
+                    "--spring.config.name=management-runtime", "--spring.profiles.active=test",
+                    "--ce.admin-order-read.enabled=true", "--ce.admin-order-read.commerce-origin=" + origin(commerce),
+                    "--ce.identity.admin-verifier-url=http://127.0.0.1:" + verifier.getAddress().getPort() + "/verify"))) {
+                var page = successful(get(management, ADMIN + "?size=1&tenant=tenant-b&channels=RETAIL", "operator-a"));
+                assertThat(page.path("total").asLong()).isEqualTo(2);
+                assertThat(page.path("hasNext").asBoolean()).isTrue();
+                assertThat(page.path("data").get(0).path("id").asLong()).isEqualTo(12);
+                var second = successful(get(management, ADMIN + "?size=1&page=1", "operator-a"));
+                assertThat(second.path("data").get(0).path("id").asLong()).isEqualTo(11);
+                assertThat(second.path("hasNext").asBoolean()).isFalse();
+                var exact = successful(get(management, FROZEN + "?orderNumber=fixture-order%2BA&search=order%2BA"
+                        + "&customerId=101&startDate=2026-02-02&endDate=2026-02-02&status=CONFIRMED", "operator-a"));
+                assertThat(exact.path("total").asLong()).isOne();
+                assertThat(exact.path("size").asInt()).isEqualTo(20);
+                assertThat(exact.path("data").get(0).path("orderNo").asText()).isEqualTo(SHARED_NUMBER);
+                assertThat(successful(get(management, ADMIN, "operator-a")).path("size").asInt()).isEqualTo(10);
+                var sameNumber = successful(get(management, FROZEN + "?orderNumber=fixture-order%2BA", "operator-b"));
+                assertThat(sameNumber.path("total").asLong()).isOne();
+                assertThat(sameNumber.path("data").get(0).path("id").asLong()).isEqualTo(21);
+
+                var detail = successful(get(management, ADMIN + "/11", "operator-a"));
+                assertThat(detail.path("customerId").asLong()).isEqualTo(101);
+                assertThat(detail.path("items").get(0).path("sku").asText()).isEqualTo("fixture-own-item");
+                assertThat(detail.path("history").get(0).path("reason").asText()).isEqualTo("fixture-own-history");
+                assertThat(detail.has("scope")).isFalse();
+                for (long id : List.of(13L, 14L, 15L, 16L, 21L, 22L, 23L, 24L, 99L)) {
+                    assertThat(get(management, FROZEN + "/" + id, "operator-a").statusCode()).isEqualTo(404);
+                }
+                assertThat(get(management, ADMIN + "/11", "operator-b").statusCode()).isEqualTo(404);
+
+                int before = delegations.get();
+                for (String denied : List.of("unassigned", "group", "no-scope", "no-channel")) {
+                    assertThat(get(management, ADMIN, denied).statusCode()).isEqualTo(403);
+                }
+                assertThat(get(management, ADMIN, "unknown").statusCode()).isEqualTo(401);
+                assertThat(get(management, ADMIN + "?size=101", "operator-a").statusCode()).isEqualTo(400);
+                assertThat(delegations.get()).isEqualTo(before);
+
+                var privateUri = OrderReadViews.INTERNAL_PATH + "/11?tenant=tenant-a&maison=maison-a&market=cn&seller=seller-a&channels=WEB";
+                assertThat(getBearer(commerce, privateUri, forB).statusCode()).isEqualTo(401);
+                assertThat(getBearer(commerce, privateUri.replace("maison=maison-a", "maison=maison-b"), forA).statusCode())
+                        .isEqualTo(403);
+                assertThat(getBearer(commerce, privateUri.replace("&channels=WEB", ""), forA).statusCode()).isEqualTo(403);
+                assertThat(get(management, ADMIN + "/11/actions", "operator-a").statusCode()).isEqualTo(404);
+                commerce.close();
+                assertThat(get(management, ADMIN, "operator-a").statusCode()).isEqualTo(503);
+            }
+        } finally {
+            verifier.stop(0);
+        }
+    }
+
+    private static void seedOrders(JdbcTemplate jdbc) {
+        seed(jdbc, 11, SHARED_NUMBER, A, "WEB", false);
+        seed(jdbc, 12, "fixture-own-second", A, "WEB", false);
+        seed(jdbc, 13, "fixture-other-channel", A, "RETAIL", false);
+        seed(jdbc, 14, "fixture-case-channel", A, "web", false);
+        seed(jdbc, 15, "fixture-deleted", A, "WEB", true);
+        seed(jdbc, 16, "fixture-unclaimed", null, "WEB", false);
+        seed(jdbc, 21, SHARED_NUMBER, B, "WEB", false);
+        seed(jdbc, 22, "fixture-other-maison", OTHER_MAISON, "WEB", false);
+        seed(jdbc, 23, "fixture-other-market", OTHER_MARKET, "WEB", false);
+        seed(jdbc, 24, "fixture-other-seller", OTHER_SELLER, "WEB", false);
+        jdbc.update("""
+                INSERT INTO order_items(order_id,line_id,sku_id,qty,currency) VALUES
+                (11,1,'fixture-own-item',1,'CNY'),(21,1,'fixture-other-item',1,'CNY')
+                """);
+        jdbc.update("""
+                INSERT INTO order_status_history(order_id,from_status,to_status,change_reason) VALUES
+                (11,'DRAFT','CONFIRMED','fixture-own-history'),(21,'DRAFT','CONFIRMED','fixture-other-history')
+                """);
+    }
+
+    private static void seed(JdbcTemplate jdbc, long id, String number, TransactionScope scope, String channel, boolean deleted) {
+        jdbc.update("""
+                INSERT INTO orders(id,order_no,channel,status,customer_id,total_amount,currency,created_at,is_deleted)
+                VALUES (?,?,?,'CONFIRMED',101,15.00,'CNY','2026-02-02 12:30:00',?)
+                """, id, number, channel, deleted);
+        if (scope != null) {
+            jdbc.update("""
+                    INSERT INTO order_ownership(order_id,order_no,tenant_id,maison_id,market_id,selling_legal_entity_id,version)
+                    VALUES (?,?,?,?,?,?,0)
+                    """, id, number, scope.tenantId().value(), scope.maisonId().value(),
+                    scope.marketId().value(), scope.sellingLegalEntityId().value());
+        }
+    }
+
+    private static ServletWebServerApplicationContext startCommerce(RSAKey key) {
+        var application = new SpringApplication(CommerceRuntimeApplication.class);
+        application.addInitializers(context -> {
+            var keys = new JWKSet(key.toPublicJWK());
+            var bindings = new CommerceIdentitySource.Snapshot(List.of(
+                    new CommerceIdentitySource.Binding(A.tenantId(), Kind.SERVICE, ISSUER, "orders-a", keys),
+                    new CommerceIdentitySource.Binding(B.tenantId(), Kind.SERVICE, ISSUER, "orders-b", keys)));
+            context.getBeanFactory().registerSingleton("identityFixture", new CommerceIdentitySource() {
+                @Override public Optional<Snapshot> activeSnapshot() { return Optional.of(bindings); }
+                @Override public TokenStatus status(Binding binding, String authorization, String subject) { return TokenStatus.ACTIVE; }
+            });
+        });
+        var settings = new ArrayList<>(List.of("--spring.config.name=commerce-runtime", "--CE_COMMERCE_ROLE=commerce-api",
+                "--ce.admin-order-read.enabled=true"));
+        settings.addAll(grant(0, A, "orders-a"));
+        settings.addAll(grant(1, B, "orders-b"));
+        return (ServletWebServerApplicationContext) application.run(arguments(commerceDb, settings.toArray(String[]::new)));
+    }
+
+    private static List<String> grant(int index, TransactionScope scope, String audience) {
+        String prefix = "--ce.admin-order-read.grants[" + index + "].";
+        return List.of(prefix + "issuer=" + ISSUER, prefix + "subject=management-orders", prefix + "audience=" + audience,
+                prefix + "tenant=" + scope.tenantId().value(), prefix + "maison=" + scope.maisonId().value(),
+                prefix + "market=" + scope.marketId().value(), prefix + "seller=" + scope.sellingLegalEntityId().value());
+    }
+
+    private static HttpServer startAdminVerifier() throws IOException {
+        var verifier = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        verifier.createContext("/verify", exchange -> {
+            try {
+                String token = String.valueOf(exchange.getRequestHeaders().getFirst("Authorization"));
+                boolean recognized = token.startsWith("Bearer ") && !token.equals("Bearer unknown");
+                String subject = recognized ? token.substring(7) : "";
+                var identity = new LinkedHashMap<String, Object>();
+                identity.put("active", recognized);
+                if (recognized) {
+                    identity.put("sub", subject);
+                    identity.put("roles", List.of("group".equals(subject) ? "sys_admin" : "ops"));
+                    identity.put("channel_scope", "no-channel".equals(subject) ? List.of() : List.of("WEB"));
+                    identity.put("store_scope", List.of());
+                    identity.put("brand_scope", List.of());
+                    if (!"no-scope".equals(subject)) {
+                        identity.put(AdminActiveScope.VERIFIED_FIELD, AdminActiveScope.encode("operator-b".equals(subject) ? B : A));
+                    }
+                }
+                byte[] body = MAPPER.writeValueAsBytes(identity);
+                exchange.sendResponseHeaders(recognized ? 200 : 401, body.length);
+                exchange.getResponseBody().write(body);
+            } finally {
+                exchange.close();
+            }
+        });
+        verifier.start();
+        return verifier;
+    }
+
+    private static String serviceToken(RSAKey key, String audience) throws Exception {
+        var claims = new JWTClaimsSet.Builder().issuer(ISSUER).audience(audience).subject("management-orders")
+                .expirationTime(Date.from(Instant.now().plusSeconds(180))).jwtID(UUID.randomUUID().toString()).build();
+        var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(), claims);
+        jwt.sign(new RSASSASigner(key));
+        return "Bearer " + jwt.serialize();
+    }
+
+    private static TransactionScope scope(String tenant, String maison, String market, String seller) {
+        return new TransactionScope(new TenantId(tenant), new MaisonId(maison), new MarketId(market), new SellingLegalEntityId(seller));
+    }
+
+    private static String[] arguments(MySQLContainer<?> db, String... extra) {
+        var arguments = new ArrayList<>(List.of("--server.port=0", "--server.address=127.0.0.1",
+                "--spring.datasource.url=" + db.getJdbcUrl(), "--spring.datasource.username=" + db.getUsername(),
+                "--spring.datasource.password=" + db.getPassword(), "--spring.rabbitmq.host=" + broker.getHost(),
+                "--spring.rabbitmq.port=" + broker.getAmqpPort(), "--spring.rabbitmq.username=" + broker.getAdminUsername(),
+                "--spring.rabbitmq.password=" + broker.getAdminPassword()));
+        arguments.addAll(List.of(extra));
+        return arguments.toArray(String[]::new);
+    }
+
+    private static String origin(ServletWebServerApplicationContext app) {
+        return "http://127.0.0.1:" + app.getWebServer().getPort();
+    }
+
+    private static HttpResponse<String> get(ServletWebServerApplicationContext app, String path, String subject) throws Exception {
+        return getBearer(app, path, "Bearer " + subject);
+    }
+
+    private static HttpResponse<String> getBearer(ServletWebServerApplicationContext app, String path, String bearer) throws Exception {
+        return HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create(origin(app) + path))
+                .timeout(Duration.ofSeconds(12)).header("Authorization", bearer).GET().build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static JsonNode successful(HttpResponse<String> response) throws IOException {
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
+        return MAPPER.readTree(response.body()).required("data");
+    }
+}
