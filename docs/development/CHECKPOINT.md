@@ -663,6 +663,43 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   sessions and responses; backend authorization and tenant isolation require
   their own acceptance evidence. The independently approved exact browser
   patch fast-forwarded into codex/ce-integration.
+  Admin order-read candidate c1b5255 wires the existing Management list and
+  detail routes to Commerce as order owner. Both sides default disabled.
+  Management verifies the current operator, order-view permission, exact
+  selling assignment and channels before requesting an order-read service
+  credential. Commerce validates a separate service grant, selects orders
+  with all four persisted ownership fields and applies channel exactness in
+  the database before counts, paging and detail. The detail's order, items
+  and status history share a read-only snapshot. Unclaimed, deleted and
+  out-of-scope orders stay hidden. The initial 17 real-runtime, architecture
+  and E2E checks passed (.cache/p0-06-admin-order-first.log); independent
+  review identified missing ADMIN header enforcement and pagination/sort
+  compatibility.
+  Candidate 0474759 narrows read grants by any verified store restrictions,
+  using exact case-sensitive predicates. Synthetic separate operator roles,
+  scope and store/channel denials, owner regression and three E2Es passed
+  (22 checks). Log .cache/p0-06-admin-order-store-controls.log.
+  Follow-up 1aff3ca requires ADMIN on both public aliases, sends it from the
+  console, accepts a page size through 200 and validates createdAt sorting.
+  It serves the contract page fields on the canonical route while the
+  console retains its legacy envelope and default page size. No new
+  production database dependency crosses the application boundary.
+  Final backend checks pass 17 (Commerce 10, architecture 2, Management 4,
+  actual admin-order E2E 1), zero failures/errors/skips. The E2E verifies
+  missing and wrong ADMIN channels and unsupported paging/sorting are
+  refused before delegation, bidirectional date ordering with a stable
+  ID tie-breaker, correct tenant-scoped totals and fail-closed outage.
+  Log .cache/p0-06-admin-order-contract-final.log. Test-only b840c3c
+  proves actual console list and detail requests carry ADMIN in Chromium.
+  Browser smoke 22 and both JUnit suite checks passed; catalog 8, drift,
+  production build and local secret scan passed. Logs
+  .cache/p0-06-admin-order-console-{build,smoke}.log and
+  .cache/p0-06-admin-order-contract-secrets-retry.log. Independent review
+  approved the exact store, contract and browser candidate deltas.
+  The candidate is a Commerce-owned read slice. OC aggregation of Payment,
+  logistics and Saga, ES projection wiring, actual IAM grants and the
+  legacy route cutover remain separate evidence. Candidate b840c3c
+  is retained in codex/p0-06-admin-order-contract.
   Keep P0-06 in progress.
 - P0-07 groundwork uses ce-p0-07/codex/p0-07, stacked on the independently
   reviewed P0-06 candidate 7b8d764 to test a real example command. The
