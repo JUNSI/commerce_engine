@@ -1,5 +1,5 @@
-import axios from 'axios'
-import { getToken, getUserId, getUserRoles, renewToken, shouldRenewToken, updateLastActivity, clearAuth } from './auth'
+import axios, { CanceledError, type InternalAxiosRequestConfig } from 'axios'
+import { clearAuth, getRequestSession, getSessionRevision, updateLastActivity } from './auth'
 
 const API_BASE = (import.meta as any).env?.VITE_API_BASE || 'http://localhost:8104'
 
@@ -11,14 +11,15 @@ const api = axios.create({
   },
 })
 
+const requestSessions = new WeakMap<InternalAxiosRequestConfig, number>()
+
+function belongsToCurrentSession(config: InternalAxiosRequestConfig): boolean {
+  return requestSessions.get(config) === getSessionRevision()
+}
+
 api.interceptors.request.use((config) => {
   updateLastActivity()
-  if (shouldRenewToken(getToken())) {
-    renewToken()
-  }
-  const token = getToken()
-  const userId = getUserId()
-  const roles = getUserRoles()
+  const { token, userId, roles, revision } = getRequestSession()
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
   }
@@ -28,11 +29,13 @@ api.interceptors.request.use((config) => {
   if (roles.length > 0) {
     config.headers['X-Roles'] = roles.join(',')
   }
+  requestSessions.set(config, revision)
   return config
-})
+}, error => { throw error }, { synchronous: true })
 
 api.interceptors.response.use(
   (response) => {
+    if (!belongsToCurrentSession(response.config)) throw new CanceledError('Admin session changed')
     const data = response.data as any
     if (data && data.code === '200' && data.data !== undefined) {
       return data.data as any
@@ -43,7 +46,11 @@ api.interceptors.response.use(
     return data as any
   },
   (error) => {
-    if (error.response?.status === 401 || error.response?.status === 403) {
+    if (axios.isAxiosError(error) && error.config && !belongsToCurrentSession(error.config)) {
+      return Promise.reject(new CanceledError('Admin session changed'))
+    }
+    if (axios.isAxiosError(error) && error.config
+        && (error.response?.status === 401 || error.response?.status === 403)) {
       clearAuth()
       window.location.href = '/login'
     }

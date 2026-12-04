@@ -1,6 +1,6 @@
 # Commerce Engine execution checkpoint
 
-Updated 2026-12-03 Asia/Shanghai. Scope remains all P0-01 through P0-32.
+Updated 2026-12-04 Asia/Shanghai. Scope remains all P0-01 through P0-32.
 Native Goal active at latest verification.
 Read AGENTS.md, EXECUTION.md and the current tasks.json entry. Continue from Git
 and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
@@ -636,6 +636,33 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   .cache/p0-06-independent-admission.log. This releases the export
   regression from the mixed candidate; remaining P0-06 acceptance and
   integration checks still apply.
+  Candidate rehearsal 4469daf combines the independent admission branch
+  with the integrated P0-08 baseline 48dd701. The one E2E POM conflict
+  preserves Commerce, Integration and Management as test-only dependencies.
+  Commerce startup and ownership 12, Integration startup 3, Management
+  startup 4 and the actual OMS and export E2Es 2 passed (21 total), zero
+  failures/errors/skips. Log .cache/p0-06-current-baseline-rehearsal.log.
+  Independent review approved the exact merge resolution. This verifies
+  joint execution in the current baseline. P0-06 scope
+  remains open. The legacy Admin order detail still loads by raw ID,
+  and its list relies on post-query legacy channel filtering. The new
+  Management runtime does not register that controller.
+  Browser session isolation 0d90557 gives each observed authentication
+  session a fresh query client and application state. Credentials and request
+  revision come from the same snapshot. Cross-tab replacements and sign-out
+  discard the original cached work. Late success or denial from the original
+  session cannot populate the replacement session or clear its credentials.
+  The original code retained the old row in the same-operator test; candidate
+  224b155 accepted a late successful response when credentials changed while
+  marking the request. Both controls fail on their respective old revisions
+  and pass at 0d90557. Logs .cache/p0-06-session-cache-negative.log and
+  .cache/p0-06-session-overlap-negative.log. Exact Chromium smoke suite 21,
+  including both controls and 11 setup cases, passed. Production build,
+  contract drift and catalog tests 8 passed. Logs
+  .cache/p0-06-session-cache-{build,final}.log. Browser controls use synthetic
+  sessions and responses; backend authorization and tenant isolation require
+  their own acceptance evidence. The independently approved exact browser
+  patch fast-forwarded into codex/ce-integration.
   Keep P0-06 in progress.
 - P0-07 groundwork uses ce-p0-07/codex/p0-07, stacked on the independently
   reviewed P0-06 candidate 7b8d764 to test a real example command. The
