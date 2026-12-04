@@ -88,12 +88,6 @@ function AppLayout() {
             prev.includes(source) ? prev : [...prev, source]
           )
         }
-        if (error.response?.status === 401) {
-          localStorage.removeItem('access_token')
-          localStorage.removeItem('user_roles')
-          localStorage.removeItem('user_id')
-          window.location.href = '/login'
-        }
         return Promise.reject(error)
       }
     )

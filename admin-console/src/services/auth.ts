@@ -2,6 +2,38 @@ const TOKEN_KEY = 'access_token'
 const ROLES_KEY = 'user_roles'
 const USER_ID_KEY = 'user_id'
 const LAST_ACTIVITY_KEY = 'last_activity'
+const SESSION_KEYS = [TOKEN_KEY, ROLES_KEY, USER_ID_KEY]
+const sessionListeners = new Set<() => void>()
+let observedSession: (string | null)[] | undefined
+let sessionRevision = 0
+
+export function getSessionRevision(): number {
+  const current = SESSION_KEYS.map(key => localStorage.getItem(key))
+  if (observedSession && current.some((value, index) => value !== observedSession?.[index])) {
+    sessionRevision++
+  }
+  observedSession = current
+  return sessionRevision
+}
+
+function notifySessionChanged(): void {
+  getSessionRevision()
+  sessionListeners.forEach(listener => listener())
+}
+
+export function subscribeToSession(listener: () => void): () => void {
+  const storageChanged = (event: StorageEvent) => {
+    if (event.storageArea === localStorage && (event.key === null || SESSION_KEYS.includes(event.key))) {
+      notifySessionChanged()
+    }
+  }
+  sessionListeners.add(listener)
+  window.addEventListener('storage', storageChanged)
+  return () => {
+    sessionListeners.delete(listener)
+    window.removeEventListener('storage', storageChanged)
+  }
+}
 
 /** Token TTL in ms (30 minutes) */
 const TOKEN_TTL_MS = 30 * 60 * 1000
@@ -50,11 +82,14 @@ export function shouldRenewToken(token: string | null): boolean {
 }
 
 export function renewToken(): string | null {
+  getSessionRevision()
   const current = localStorage.getItem(TOKEN_KEY)
   const payload = parseToken(current)
   if (!payload) return null
   const newToken = createToken(payload.sub, payload.roles)
   localStorage.setItem(TOKEN_KEY, newToken)
+  // Demo renewal keeps the same principal and permissions in this tab.
+  if (observedSession) observedSession[0] = newToken
   return newToken
 }
 
@@ -76,17 +111,21 @@ export function getUserRoles(): string[] {
 }
 
 export function clearAuth(): void {
+  getSessionRevision()
   localStorage.removeItem(TOKEN_KEY)
   localStorage.removeItem(ROLES_KEY)
   localStorage.removeItem(USER_ID_KEY)
   localStorage.removeItem(LAST_ACTIVITY_KEY)
+  notifySessionChanged()
 }
 
 export function setAuth(token: string, roles: string[], userId: string): void {
+  getSessionRevision()
   localStorage.setItem(TOKEN_KEY, token)
   localStorage.setItem(ROLES_KEY, JSON.stringify(roles))
   localStorage.setItem(USER_ID_KEY, userId)
   updateLastActivity()
+  notifySessionChanged()
 }
 
 export function updateLastActivity(): void {
