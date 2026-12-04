@@ -82,3 +82,41 @@ test('a credential change in another tab replaces cached work and ignores a late
     releaseWork()
   }
 })
+
+test('a request keeps the session identity captured with its bearer', async ({ page }) => {
+  let sentAuthorization: string | undefined
+  await page.route('**/admin/api/v1/session-overlap-fixture', async route => {
+    sentAuthorization = route.request().headers().authorization
+    await route.fulfill({ status: 401, json: { code: '401' } })
+  })
+  await page.goto('/login')
+
+  const result = await page.evaluate(async () => {
+    const path = '/src/services/api.ts'
+    const { default: api } = await import(path)
+    localStorage.setItem('access_token', 'fixture-first-session')
+    localStorage.setItem('user_roles', '["ops"]')
+    localStorage.setItem('user_id', 'fixture-operator')
+    const getItem = Storage.prototype.getItem
+    Storage.prototype.getItem = function(key: string) {
+      const value = getItem.call(this, key)
+      // Apply the replacement after the bearer has been read and before dispatch.
+      if (this === localStorage && key === 'user_roles') {
+        Storage.prototype.getItem = getItem
+        localStorage.setItem('access_token', 'fixture-replacement-session')
+      }
+      return value
+    }
+    try {
+      await api.get('/admin/api/v1/session-overlap-fixture')
+      return { outcome: 'success', token: localStorage.getItem('access_token') }
+    } catch (failure: unknown) {
+      const outcome = failure instanceof Error ? failure.name : 'unknown'
+      return { outcome, token: localStorage.getItem('access_token') }
+    } finally {
+      Storage.prototype.getItem = getItem
+    }
+  })
+  expect(sentAuthorization).toBe('Bearer fixture-first-session')
+  expect(result).toEqual({ outcome: 'CanceledError', token: 'fixture-replacement-session' })
+})

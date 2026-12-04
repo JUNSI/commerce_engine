@@ -4,16 +4,30 @@ const USER_ID_KEY = 'user_id'
 const LAST_ACTIVITY_KEY = 'last_activity'
 const SESSION_KEYS = [TOKEN_KEY, ROLES_KEY, USER_ID_KEY]
 const sessionListeners = new Set<() => void>()
-let observedSession: (string | null)[] | undefined
+interface StoredSession {
+  token: string | null
+  rawRoles: string | null
+  userId: string | null
+}
+let observedSession: StoredSession | undefined
 let sessionRevision = 0
 
-export function getSessionRevision(): number {
-  const current = SESSION_KEYS.map(key => localStorage.getItem(key))
-  if (observedSession && current.some((value, index) => value !== observedSession?.[index])) {
+function observeSession(): StoredSession & { revision: number } {
+  const current = {
+    token: localStorage.getItem(TOKEN_KEY),
+    rawRoles: localStorage.getItem(ROLES_KEY),
+    userId: localStorage.getItem(USER_ID_KEY),
+  }
+  if (observedSession && (current.token !== observedSession.token
+      || current.rawRoles !== observedSession.rawRoles || current.userId !== observedSession.userId)) {
     sessionRevision++
   }
   observedSession = current
-  return sessionRevision
+  return { ...current, revision: sessionRevision }
+}
+
+export function getSessionRevision(): number {
+  return observeSession().revision
 }
 
 function notifySessionChanged(): void {
@@ -75,22 +89,22 @@ export function isTokenExpired(token: string | null): boolean {
   return Date.now() >= payload.exp
 }
 
-export function shouldRenewToken(token: string | null): boolean {
-  const payload = parseToken(token)
-  if (!payload) return true
-  return payload.exp - Date.now() <= RENEW_THRESHOLD_MS
-}
-
-export function renewToken(): string | null {
-  getSessionRevision()
-  const current = localStorage.getItem(TOKEN_KEY)
-  const payload = parseToken(current)
-  if (!payload) return null
-  const newToken = createToken(payload.sub, payload.roles)
-  localStorage.setItem(TOKEN_KEY, newToken)
-  // Demo renewal keeps the same principal and permissions in this tab.
-  if (observedSession) observedSession[0] = newToken
-  return newToken
+export function getRequestSession() {
+  let session = observeSession()
+  const payload = parseToken(session.token)
+  if (payload && payload.exp - Date.now() <= RENEW_THRESHOLD_MS) {
+    const latest = observeSession()
+    if (latest.revision === session.revision) {
+      const token = createToken(payload.sub, payload.roles)
+      localStorage.setItem(TOKEN_KEY, token)
+      // Demo renewal keeps the same principal and permissions in this tab.
+      session = { ...latest, token }
+      observedSession = session
+    } else {
+      session = latest
+    }
+  }
+  return { token: session.token, userId: session.userId, roles: parseRoles(session.rawRoles), revision: session.revision }
 }
 
 export function getToken(): string | null {
@@ -102,9 +116,13 @@ export function getUserId(): string | null {
 }
 
 export function getUserRoles(): string[] {
+  return parseRoles(localStorage.getItem(ROLES_KEY))
+}
+
+function parseRoles(value: string | null): string[] {
   try {
-    const stored = localStorage.getItem(ROLES_KEY)
-    return stored ? JSON.parse(stored) : []
+    const roles: unknown = value ? JSON.parse(value) : []
+    return Array.isArray(roles) ? roles.filter((role): role is string => typeof role === 'string') : []
   } catch {
     return []
   }

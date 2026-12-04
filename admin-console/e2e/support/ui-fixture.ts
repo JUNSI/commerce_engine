@@ -12,7 +12,7 @@ export const authState = (role: string) => fileURLToPath(new URL(`../../.cache/p
 // MFA verification, masking on the server, or an actual approval transition.
 export const test = base.extend<{ uiOnlyBackend: void }>({
   uiOnlyBackend: [async ({ context }, use, testInfo) => {
-    testInfo.annotations.push({ type: 'coverage', description: 'UI only; built-in demo login; backend requests receive synthetic 503 responses' })
+    testInfo.annotations.push({ type: 'coverage', description: 'UI only; built-in demo login; default backend responses are synthetic 503s' })
     await context.addInitScript(() => localStorage.setItem('i18nextLng', 'en'))
     const mutations: string[] = []
     await context.route('**/admin/api/**', async route => {

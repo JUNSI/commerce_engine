@@ -1,5 +1,5 @@
 import axios, { CanceledError, type InternalAxiosRequestConfig } from 'axios'
-import { getSessionRevision, getToken, getUserId, getUserRoles, renewToken, shouldRenewToken, updateLastActivity, clearAuth } from './auth'
+import { clearAuth, getRequestSession, getSessionRevision, updateLastActivity } from './auth'
 
 const API_BASE = (import.meta as any).env?.VITE_API_BASE || 'http://localhost:8104'
 
@@ -19,12 +19,7 @@ function belongsToCurrentSession(config: InternalAxiosRequestConfig): boolean {
 
 api.interceptors.request.use((config) => {
   updateLastActivity()
-  if (shouldRenewToken(getToken())) {
-    renewToken()
-  }
-  const token = getToken()
-  const userId = getUserId()
-  const roles = getUserRoles()
+  const { token, userId, roles, revision } = getRequestSession()
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
   }
@@ -34,9 +29,9 @@ api.interceptors.request.use((config) => {
   if (roles.length > 0) {
     config.headers['X-Roles'] = roles.join(',')
   }
-  requestSessions.set(config, getSessionRevision())
+  requestSessions.set(config, revision)
   return config
-}, undefined, { synchronous: true })
+}, error => { throw error }, { synchronous: true })
 
 api.interceptors.response.use(
   (response) => {
