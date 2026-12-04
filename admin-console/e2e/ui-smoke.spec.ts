@@ -123,3 +123,22 @@ test('a request keeps the session identity captured with its bearer', async ({ p
   expect(sentAuthorization).toBe(`Bearer ${firstToken}`)
   expect(result).toEqual({ outcome: 'CanceledError', token: 'fixture-replacement-session' })
 })
+
+test('order list and detail requests identify the admin channel', async ({ page }) => {
+  const channels: (string | undefined)[] = []
+  await page.route('**/admin/api/v1/orders**', async route => {
+    const channel = route.request().headers()['x-channel']
+    channels.push(channel)
+    const status = channel === 'ADMIN' ? 200 : 400
+    await route.fulfill({ status, json: { code: String(status), data: {} } })
+  })
+  await demoLogin(page, 'ops')
+
+  await page.evaluate(async () => {
+    const path = '/src/services/api.ts'
+    const { orderApi } = await import(path)
+    await orderApi.list({ page: 0, size: 10 })
+    await orderApi.get(123)
+  })
+  expect(channels).toEqual(['ADMIN', 'ADMIN'])
+})
