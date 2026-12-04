@@ -59,6 +59,7 @@ class CommerceAdminOrderReadClient {
         values.put("customerId", filter.customerId());
         values.put("startDate", filter.startDate());
         values.put("endDate", filter.endDate());
+        values.put("sort", filter.sort());
         var result = read(scope, null, values, PAGE);
         long offset = (long) filter.page() * filter.size();
         long remaining = result.getTotal() - offset;

@@ -83,10 +83,11 @@ class CommerceAdminOrderReadEndpoint {
             @RequestParam(name = "startDate", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
             @RequestParam(name = "endDate", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
             @RequestParam(name = "page", defaultValue = "0") int page,
-            @RequestParam(name = "size", defaultValue = "20") int size) {
+            @RequestParam(name = "size", defaultValue = "20") int size,
+            @RequestParam(name = "sort", required = false) String sort) {
         var scope = authorize(authorization, access);
         return response(HttpStatus.OK).body(new Owned<>(scope, reads.list(scope, access.channels(), access.stores(),
-                new Filter(status, search, orderNumber, customerId, startDate, endDate, page, size))));
+                new Filter(status, search, orderNumber, customerId, startDate, endDate, page, size, sort))));
     }
 
     @GetMapping("/{id}")

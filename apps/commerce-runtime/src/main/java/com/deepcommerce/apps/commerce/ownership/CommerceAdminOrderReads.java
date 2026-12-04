@@ -65,8 +65,8 @@ class CommerceAdminOrderReads {
                 .addValue("limit", filter.size()).addValue("offset", offset);
         var where = scopedOrders(stores) + LIST_FILTERS;
         long total = jdbc.queryForObject("SELECT COUNT(*) " + where, parameters, Long.class);
-        var data = jdbc.query(ORDER_COLUMNS + where
-                + " ORDER BY o.created_at DESC, o.id DESC LIMIT :limit OFFSET :offset", parameters, SUMMARY);
+        String ordering = filter.oldestFirst() ? " ORDER BY o.created_at ASC, o.id ASC" : " ORDER BY o.created_at DESC, o.id DESC";
+        var data = jdbc.query(ORDER_COLUMNS + where + ordering + " LIMIT :limit OFFSET :offset", parameters, SUMMARY);
         return new PageResult<>(data, total, filter.page(), filter.size(), offset + data.size() < total);
     }
 

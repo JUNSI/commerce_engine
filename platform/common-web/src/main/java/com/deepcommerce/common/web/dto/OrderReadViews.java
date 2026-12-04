@@ -16,9 +16,9 @@ public final class OrderReadViews {
     private OrderReadViews() {}
 
     public record Filter(String status, String search, String orderNumber, Long customerId,
-                         LocalDate startDate, LocalDate endDate, int page, int size) {
+                         LocalDate startDate, LocalDate endDate, int page, int size, String sort) {
         public Filter {
-            if (page < 0 || size < 1 || size > 100 || (customerId != null && customerId <= 0)
+            if (page < 0 || size < 1 || size > 200 || (customerId != null && customerId <= 0)
                     || (startDate != null && (startDate.getYear() < 1000 || startDate.getYear() > 9999))
                     || (endDate != null && (endDate.getYear() < 1000 || endDate.getYear() >= 9999))
                     || (startDate != null && endDate != null && startDate.isAfter(endDate))) {
@@ -27,6 +27,14 @@ public final class OrderReadViews {
             status = optional(status, 24);
             search = optional(search, 100);
             orderNumber = optional(orderNumber, 32);
+            sort = sort == null ? "createdAt,desc" : sort;
+            if (!sort.equals("createdAt,asc") && !sort.equals("createdAt,desc")) {
+                throw new IllegalArgumentException("Unsupported order sort");
+            }
+        }
+
+        public boolean oldestFirst() {
+            return sort.equals("createdAt,asc");
         }
     }
 

@@ -88,9 +88,9 @@ function cleanParams(params?: Record<string, any>) {
 
 export const orderApi = {
   list: (params?: { page?: number; size?: number; status?: string; search?: string }): Promise<PageResult<Order>> =>
-    api.get('/admin/api/v1/orders', { params: cleanParams(params) }),
+    api.get('/admin/api/v1/orders', { params: cleanParams(params), headers: { 'X-Channel': 'ADMIN' } }),
   get: (id: number): Promise<Order> =>
-    api.get(`/admin/api/v1/orders/${id}`),
+    api.get(`/admin/api/v1/orders/${id}`, { headers: { 'X-Channel': 'ADMIN' } }),
   confirm: (id: number): Promise<any> =>
     api.post(`/admin/api/v1/orders/${id}/confirm`),
   cancel: (id: number, reason: string): Promise<any> =>

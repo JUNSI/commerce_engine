@@ -25,6 +25,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
+import java.util.List;
 
 @RestController
 @ConditionalOnProperty(prefix = "ce.admin-order-read", name = "enabled", havingValue = "true")
@@ -37,35 +38,53 @@ class ManagementAdminOrderEndpoint {
 
     record Query(String status, String search, String orderNumber, Long customerId,
                  @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
-                 @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate, Integer page, Integer size) {
+                 @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate, Integer page, Integer size, String sort) {
         Filter filter(int defaultSize) {
             return new Filter(status, search, orderNumber, customerId, startDate, endDate,
-                    page == null ? 0 : page, size == null ? defaultSize : size);
+                    page == null ? 0 : page, size == null ? defaultSize : size, sort);
         }
     }
 
+    record OrderPage(List<Summary> data, int page, int size, long totalElements, long totalPages) {}
+
     @GetMapping("/api/v1/admin/orders")
-    ResponseEntity<Result<PageResult<Summary>>> list(
+    ResponseEntity<OrderPage> list(
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @RequestHeader(name = "X-Channel", required = false) String channel,
             @ModelAttribute Query query) {
-        return ok(orders.list(authorization, query.filter(20)));
+        requireAdminChannel(channel);
+        var result = orders.list(authorization, query.filter(20));
+        long total = result.getTotal();
+        long pages = total / result.getSize() + (total % result.getSize() == 0 ? 0 : 1);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new OrderPage(
+                result.getData(), result.getPage(), result.getSize(), total, pages));
     }
 
     @GetMapping("/admin/api/v1/orders")
     ResponseEntity<Result<PageResult<Summary>>> listForConsole(
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @RequestHeader(name = "X-Channel", required = false) String channel,
             @ModelAttribute Query query) {
+        requireAdminChannel(channel);
         return ok(orders.list(authorization, query.filter(10)));
     }
 
     @GetMapping({"/api/v1/admin/orders/{id}", "/admin/api/v1/orders/{id}"})
     ResponseEntity<Result<Detail>> detail(
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @RequestHeader(name = "X-Channel", required = false) String channel,
             @PathVariable("id") long id) {
+        requireAdminChannel(channel);
         if (id <= 0) {
             throw new IllegalArgumentException("An order ID must be positive");
         }
         return ok(orders.detail(authorization, id));
+    }
+
+    private static void requireAdminChannel(String channel) {
+        if (!"ADMIN".equals(channel)) {
+            throw new IllegalArgumentException("An admin request must identify its channel");
+        }
     }
 
     @ExceptionHandler(DcException.class)

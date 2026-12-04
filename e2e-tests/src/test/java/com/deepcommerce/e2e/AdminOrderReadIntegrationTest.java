@@ -45,7 +45,6 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -93,20 +92,26 @@ class AdminOrderReadIntegrationTest {
                     "--ce.admin-order-read.enabled=true", "--ce.admin-order-read.commerce-origin=" + origin(commerce),
                     "--ce.identity.admin-verifier-url=http://127.0.0.1:" + verifier.getAddress().getPort() + "/verify"))) {
                 var page = successful(get(management, ADMIN + "?size=1&tenant=tenant-b&channels=RETAIL", "operator-a"));
-                assertThat(page.path("total").asLong()).isEqualTo(2);
+                assertThat(page.path("total").asLong()).isEqualTo(3);
                 assertThat(page.path("hasNext").asBoolean()).isTrue();
-                assertThat(page.path("data").get(0).path("id").asLong()).isEqualTo(12);
-                var second = successful(get(management, ADMIN + "?size=1&page=1", "operator-a"));
-                assertThat(second.path("data").get(0).path("id").asLong()).isEqualTo(11);
-                assertThat(second.path("hasNext").asBoolean()).isFalse();
-                var exact = successful(get(management, FROZEN + "?orderNumber=fixture-order%2BA&search=order%2BA"
+                assertThat(page.path("data").get(0).path("id").asLong()).isEqualTo(10);
+                var last = successful(get(management, ADMIN + "?size=1&page=2", "operator-a"));
+                assertThat(last.path("data").get(0).path("id").asLong()).isEqualTo(11);
+                assertThat(last.path("hasNext").asBoolean()).isFalse();
+                var exact = successfulBody(get(management, FROZEN + "?orderNumber=fixture-order%2BA&search=order%2BA"
                         + "&customerId=101&startDate=2026-02-02&endDate=2026-02-02&status=CONFIRMED", "operator-a"));
-                assertThat(exact.path("total").asLong()).isOne();
+                assertThat(exact.path("totalElements").asLong()).isOne();
+                assertThat(exact.path("totalPages").asLong()).isOne();
                 assertThat(exact.path("size").asInt()).isEqualTo(20);
                 assertThat(exact.path("data").get(0).path("orderNo").asText()).isEqualTo(SHARED_NUMBER);
                 assertThat(successful(get(management, ADMIN, "operator-a")).path("size").asInt()).isEqualTo(10);
-                var sameNumber = successful(get(management, FROZEN + "?orderNumber=fixture-order%2BA", "operator-b"));
-                assertThat(sameNumber.path("total").asLong()).isOne();
+                var asc = successfulBody(get(management, FROZEN + "?size=200&sort=createdAt,asc", "operator-a"));
+                assertThat(asc.path("size").asInt()).isEqualTo(200);
+                assertThat(asc.path("data")).extracting(row -> row.path("id").asLong()).containsExactly(11L, 12L, 10L);
+                var desc = successfulBody(get(management, FROZEN + "?sort=createdAt,desc", "operator-a"));
+                assertThat(desc.path("data")).extracting(row -> row.path("id").asLong()).containsExactly(10L, 12L, 11L);
+                var sameNumber = successfulBody(get(management, FROZEN + "?orderNumber=fixture-order%2BA", "operator-b"));
+                assertThat(sameNumber.path("totalElements").asLong()).isOne();
                 assertThat(sameNumber.path("data").get(0).path("id").asLong()).isEqualTo(21);
 
                 var detail = successful(get(management, ADMIN + "/11", "operator-a"));
@@ -129,7 +134,12 @@ class AdminOrderReadIntegrationTest {
                     assertThat(get(management, ADMIN, denied).statusCode()).isEqualTo(403);
                 }
                 assertThat(get(management, ADMIN, "unknown").statusCode()).isEqualTo(401);
-                assertThat(get(management, ADMIN + "?size=101", "operator-a").statusCode()).isEqualTo(400);
+                for (String path : List.of(ADMIN, ADMIN + "/11", FROZEN, FROZEN + "/11")) {
+                    assertThat(getBearer(management, path, "Bearer operator-a", null).statusCode()).isEqualTo(400);
+                    assertThat(getBearer(management, path, "Bearer operator-a", "WEB").statusCode()).isEqualTo(400);
+                }
+                assertThat(get(management, ADMIN + "?size=201", "operator-a").statusCode()).isEqualTo(400);
+                assertThat(get(management, FROZEN + "?sort=id,desc", "operator-a").statusCode()).isEqualTo(400);
                 assertThat(delegations.get()).isEqualTo(before);
 
                 var privateUri = OrderReadViews.INTERNAL_PATH + "/11?tenant=tenant-a&maison=maison-a&market=cn&seller=seller-a&channels=WEB";
@@ -147,6 +157,7 @@ class AdminOrderReadIntegrationTest {
     }
 
     private static void seedOrders(JdbcTemplate jdbc) {
+        seed(jdbc, 10, "fixture-own-newer", A, "WEB", false);
         seed(jdbc, 11, SHARED_NUMBER, A, "WEB", false);
         seed(jdbc, 12, "fixture-own-second", A, "WEB", false);
         seed(jdbc, 13, "fixture-other-channel", A, "RETAIL", false);
@@ -159,6 +170,7 @@ class AdminOrderReadIntegrationTest {
         seed(jdbc, 24, "fixture-other-seller", OTHER_SELLER, "WEB", false);
         jdbc.update("UPDATE orders SET store_code='fixture-store-a' WHERE id=11");
         jdbc.update("UPDATE orders SET store_code='fixture-Store-a' WHERE id=12");
+        jdbc.update("UPDATE orders SET created_at='2026-02-03 12:30:00' WHERE id=10");
         jdbc.update("""
                 INSERT INTO order_items(order_id,line_id,sku_id,qty,currency) VALUES
                 (11,1,'fixture-own-item',1,'CNY'),(21,1,'fixture-other-item',1,'CNY')
@@ -270,17 +282,30 @@ class AdminOrderReadIntegrationTest {
     }
 
     private static HttpResponse<String> get(ServletWebServerApplicationContext app, String path, String subject) throws Exception {
-        return getBearer(app, path, "Bearer " + subject);
+        return getBearer(app, path, "Bearer " + subject, "ADMIN");
     }
 
     private static HttpResponse<String> getBearer(ServletWebServerApplicationContext app, String path, String bearer) throws Exception {
-        return HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create(origin(app) + path))
-                .timeout(Duration.ofSeconds(12)).header("Authorization", bearer).GET().build(), HttpResponse.BodyHandlers.ofString());
+        return getBearer(app, path, bearer, null);
+    }
+
+    private static HttpResponse<String> getBearer(ServletWebServerApplicationContext app, String path, String bearer,
+            String channel) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create(origin(app) + path)).timeout(Duration.ofSeconds(12))
+                .header("Authorization", bearer);
+        if (channel != null) {
+            request.header("X-Channel", channel);
+        }
+        return HttpClient.newHttpClient().send(request.GET().build(), HttpResponse.BodyHandlers.ofString());
     }
 
     private static JsonNode successful(HttpResponse<String> response) throws IOException {
+        return successfulBody(response).required("data");
+    }
+
+    private static JsonNode successfulBody(HttpResponse<String> response) throws IOException {
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
         assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
-        return MAPPER.readTree(response.body()).required("data");
+        return MAPPER.readTree(response.body());
     }
 }
