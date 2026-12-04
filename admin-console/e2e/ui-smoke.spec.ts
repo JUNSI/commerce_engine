@@ -84,17 +84,20 @@ test('a credential change in another tab replaces cached work and ignores a late
 })
 
 test('a request keeps the session identity captured with its bearer', async ({ page }) => {
+  const firstToken = btoa(JSON.stringify({
+    sub: 'fixture-operator', roles: ['ops'], iat: Date.now(), exp: Date.now() + 30 * 60 * 1000,
+  }))
   let sentAuthorization: string | undefined
   await page.route('**/admin/api/v1/session-overlap-fixture', async route => {
     sentAuthorization = route.request().headers().authorization
-    await route.fulfill({ status: 401, json: { code: '401' } })
+    await route.fulfill({ json: { scope: 'fixture-first-session' } })
   })
   await page.goto('/login')
 
-  const result = await page.evaluate(async () => {
+  const result = await page.evaluate(async firstBearer => {
     const path = '/src/services/api.ts'
     const { default: api } = await import(path)
-    localStorage.setItem('access_token', 'fixture-first-session')
+    localStorage.setItem('access_token', firstBearer)
     localStorage.setItem('user_roles', '["ops"]')
     localStorage.setItem('user_id', 'fixture-operator')
     const getItem = Storage.prototype.getItem
@@ -116,7 +119,7 @@ test('a request keeps the session identity captured with its bearer', async ({ p
     } finally {
       Storage.prototype.getItem = getItem
     }
-  })
-  expect(sentAuthorization).toBe('Bearer fixture-first-session')
+  }, firstToken)
+  expect(sentAuthorization).toBe(`Bearer ${firstToken}`)
   expect(result).toEqual({ outcome: 'CanceledError', token: 'fixture-replacement-session' })
 })
