@@ -56,23 +56,24 @@ class CommerceAdminOrderReads {
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public PageResult<Summary> list(TransactionScope scope, Set<String> channels, Filter filter) {
+    public PageResult<Summary> list(TransactionScope scope, Set<String> channels, Set<String> stores, Filter filter) {
         long offset = (long) filter.page() * filter.size();
-        var parameters = scope(scope, channels).addValue("status", filter.status()).addValue("search", filter.search())
+        var parameters = scope(scope, channels, stores).addValue("status", filter.status()).addValue("search", filter.search())
                 .addValue("orderNumber", filter.orderNumber()).addValue("customerId", filter.customerId())
                 .addValue("createdFrom", filter.startDate() == null ? null : filter.startDate().atStartOfDay())
                 .addValue("createdBefore", filter.endDate() == null ? null : filter.endDate().plusDays(1).atStartOfDay())
                 .addValue("limit", filter.size()).addValue("offset", offset);
-        long total = jdbc.queryForObject("SELECT COUNT(*) " + SCOPED_ORDERS + LIST_FILTERS, parameters, Long.class);
-        var data = jdbc.query(ORDER_COLUMNS + SCOPED_ORDERS + LIST_FILTERS
+        var where = scopedOrders(stores) + LIST_FILTERS;
+        long total = jdbc.queryForObject("SELECT COUNT(*) " + where, parameters, Long.class);
+        var data = jdbc.query(ORDER_COLUMNS + where
                 + " ORDER BY o.created_at DESC, o.id DESC LIMIT :limit OFFSET :offset", parameters, SUMMARY);
         return new PageResult<>(data, total, filter.page(), filter.size(), offset + data.size() < total);
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public Detail detail(TransactionScope scope, Set<String> channels, long id) {
-        var parameters = scope(scope, channels).addValue("id", id);
-        var result = jdbc.query(ORDER_COLUMNS.stripTrailing() + ", o.risk_decision " + SCOPED_ORDERS
+    public Detail detail(TransactionScope scope, Set<String> channels, Set<String> stores, long id) {
+        var parameters = scope(scope, channels, stores).addValue("id", id);
+        var result = jdbc.query(ORDER_COLUMNS.stripTrailing() + ", o.risk_decision " + scopedOrders(stores)
                 + " AND o.id = :id", parameters, (row, index) ->
                 new OrderHeader(SUMMARY.mapRow(row, index), row.getString("risk_decision")));
         if (result.isEmpty()) {
@@ -95,10 +96,15 @@ class CommerceAdminOrderReads {
                 order.currency(), order.channel(), order.createdAt(), header.riskDecision(), items, history);
     }
 
-    private static MapSqlParameterSource scope(TransactionScope scope, Set<String> channels) {
+    private static String scopedOrders(Set<String> stores) {
+        return stores.isEmpty() ? SCOPED_ORDERS : SCOPED_ORDERS + " AND CAST(o.store_code AS BINARY) IN (:stores)\n";
+    }
+
+    private static MapSqlParameterSource scope(TransactionScope scope, Set<String> channels, Set<String> stores) {
         return new MapSqlParameterSource().addValue("tenant", scope.tenantId().value())
                 .addValue("maison", scope.maisonId().value()).addValue("market", scope.marketId().value())
-                .addValue("seller", scope.sellingLegalEntityId().value()).addValue("channels", channels);
+                .addValue("seller", scope.sellingLegalEntityId().value())
+                .addValue("channels", channels).addValue("stores", stores);
     }
 
     private static String dateTime(ResultSet row) throws SQLException {

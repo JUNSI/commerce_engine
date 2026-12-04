@@ -81,7 +81,7 @@ class AdminOrderReadIntegrationTest {
             var application = new SpringApplication(ManagementRuntimeApplication.class);
             application.addInitializers(context -> {
                 context.getBeanFactory().registerSingleton("orderReadAssignments", (AdminOrderReadAssignments) (subject, owner) ->
-                        Optional.of("operator-a".equals(subject) && A.equals(owner)
+                        Optional.of(List.of("operator-a", "store-operator", "no-permission").contains(subject) && A.equals(owner)
                                 || "operator-b".equals(subject) && B.equals(owner)));
                 context.getBeanFactory().registerSingleton("orderReadCredentials", (CommerceOrderReadCredentials) owner -> {
                     delegations.incrementAndGet();
@@ -118,9 +118,14 @@ class AdminOrderReadIntegrationTest {
                     assertThat(get(management, FROZEN + "/" + id, "operator-a").statusCode()).isEqualTo(404);
                 }
                 assertThat(get(management, ADMIN + "/11", "operator-b").statusCode()).isEqualTo(404);
+                var storePage = successful(get(management, ADMIN + "?stores=fixture-Store-a", "store-operator"));
+                assertThat(storePage.path("total").asLong()).isOne();
+                assertThat(storePage.path("data").get(0).path("id").asLong()).isEqualTo(11);
+                assertThat(get(management, ADMIN + "/11", "store-operator").statusCode()).isEqualTo(200);
+                assertThat(get(management, ADMIN + "/12", "store-operator").statusCode()).isEqualTo(404);
 
                 int before = delegations.get();
-                for (String denied : List.of("unassigned", "group", "no-scope", "no-channel")) {
+                for (String denied : List.of("unassigned", "group", "no-scope", "no-channel", "no-permission")) {
                     assertThat(get(management, ADMIN, denied).statusCode()).isEqualTo(403);
                 }
                 assertThat(get(management, ADMIN, "unknown").statusCode()).isEqualTo(401);
@@ -152,6 +157,8 @@ class AdminOrderReadIntegrationTest {
         seed(jdbc, 22, "fixture-other-maison", OTHER_MAISON, "WEB", false);
         seed(jdbc, 23, "fixture-other-market", OTHER_MARKET, "WEB", false);
         seed(jdbc, 24, "fixture-other-seller", OTHER_SELLER, "WEB", false);
+        jdbc.update("UPDATE orders SET store_code='fixture-store-a' WHERE id=11");
+        jdbc.update("UPDATE orders SET store_code='fixture-Store-a' WHERE id=12");
         jdbc.update("""
                 INSERT INTO order_items(order_id,line_id,sku_id,qty,currency) VALUES
                 (11,1,'fixture-own-item',1,'CNY'),(21,1,'fixture-other-item',1,'CNY')
@@ -213,9 +220,13 @@ class AdminOrderReadIntegrationTest {
                 identity.put("active", recognized);
                 if (recognized) {
                     identity.put("sub", subject);
-                    identity.put("roles", List.of("group".equals(subject) ? "sys_admin" : "ops"));
+                    identity.put("roles", List.of(switch (subject) {
+                        case "group" -> "sys_admin";
+                        case "no-permission" -> "integrator";
+                        default -> "ops";
+                    }));
                     identity.put("channel_scope", "no-channel".equals(subject) ? List.of() : List.of("WEB"));
-                    identity.put("store_scope", List.of());
+                    identity.put("store_scope", "store-operator".equals(subject) ? List.of("fixture-store-a") : List.of());
                     identity.put("brand_scope", List.of());
                     if (!"no-scope".equals(subject)) {
                         identity.put(AdminActiveScope.VERIFIED_FIELD, AdminActiveScope.encode("operator-b".equals(subject) ? B : A));

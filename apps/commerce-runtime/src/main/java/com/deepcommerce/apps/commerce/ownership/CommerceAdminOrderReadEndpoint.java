@@ -56,7 +56,13 @@ class CommerceAdminOrderReadEndpoint {
         this.grants = ServiceScopeGrants.load(environment, SETTINGS);
     }
 
-    record Access(String tenant, String maison, String market, String seller, Set<String> channels) {
+    record Access(String tenant, String maison, String market, String seller, Set<String> channels, Set<String> stores) {
+        Access {
+            if (stores == null) {
+                stores = Set.of();
+            }
+        }
+
         TransactionScope scope() {
             if (tenant == null || maison == null || market == null || seller == null) {
                 throw new DcException(DcErrorCode.FORBIDDEN);
@@ -79,7 +85,7 @@ class CommerceAdminOrderReadEndpoint {
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "20") int size) {
         var scope = authorize(authorization, access);
-        return response(HttpStatus.OK).body(new Owned<>(scope, reads.list(scope, access.channels(),
+        return response(HttpStatus.OK).body(new Owned<>(scope, reads.list(scope, access.channels(), access.stores(),
                 new Filter(status, search, orderNumber, customerId, startDate, endDate, page, size))));
     }
 
@@ -91,13 +97,14 @@ class CommerceAdminOrderReadEndpoint {
         if (id <= 0) {
             throw new DcException(DcErrorCode.INVALID_REQUEST);
         }
-        return response(HttpStatus.OK).body(new Owned<>(scope, reads.detail(scope, access.channels(), id)));
+        return response(HttpStatus.OK).body(new Owned<>(scope, reads.detail(scope, access.channels(), access.stores(), id)));
     }
 
     private TransactionScope authorize(String authorization, Access access) {
         var scope = access.scope();
         var caller = identities.authenticate(authorization, scope.tenantId(), Kind.SERVICE);
-        if (!grants.allows(caller, scope) || !OrderReadViews.hasBoundedChannels(access.channels())) {
+        if (!grants.allows(caller, scope) || !OrderReadViews.hasBoundedChannels(access.channels())
+                || !OrderReadViews.hasBoundedStores(access.stores())) {
             throw new DcException(DcErrorCode.FORBIDDEN);
         }
         return scope;

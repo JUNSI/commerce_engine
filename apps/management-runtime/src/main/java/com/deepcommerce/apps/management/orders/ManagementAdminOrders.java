@@ -39,7 +39,9 @@ class ManagementAdminOrders {
         var principal = identities.authenticate(authorization);
         var scope = principal.getActiveTransactionScope();
         var channels = principal.getChannelScope();
-        if (scope == null || !principal.hasPermission("oc:order:view") || !OrderReadViews.hasBoundedChannels(channels)) {
+        var stores = principal.getStoreScope();
+        if (scope == null || !principal.hasPermission("oc:order:view") || !OrderReadViews.hasBoundedChannels(channels)
+                || !OrderReadViews.hasBoundedStores(stores)) {
             throw new DcException(DcErrorCode.FORBIDDEN);
         }
         var source = assignments.getIfUnique();
@@ -49,12 +51,12 @@ class ManagementAdminOrders {
         if (!source.allows(principal.getUserId(), scope).orElseThrow(ManagementAdminOrders::unavailable)) {
             throw new DcException(DcErrorCode.FORBIDDEN);
         }
-        return new Scope(scope, channels);
+        return new Scope(scope, channels, stores);
     }
 
     static DcException unavailable() {
         return new DcException(DcErrorCode.INTERNAL_ERROR, true);
     }
 
-    record Scope(TransactionScope ownership, Set<String> channels) {}
+    record Scope(TransactionScope ownership, Set<String> channels, Set<String> stores) {}
 }

@@ -49,6 +49,12 @@ public final class OrderReadViews {
                 && channels.stream().allMatch(channel -> channel != null && channel.matches("[A-Za-z0-9_-]{1,16}"));
     }
 
+    public static boolean hasBoundedStores(Set<String> stores) {
+        return stores != null && stores.size() <= 64 && stores.stream().allMatch(store -> store != null
+                && !store.isBlank() && store.equals(store.strip()) && store.codePointCount(0, store.length()) <= 32
+                && !store.contains(",") && store.codePoints().noneMatch(Character::isISOControl));
+    }
+
     private static String optional(String value, int maxLength) {
         if (value == null || value.isBlank()) {
             return null;

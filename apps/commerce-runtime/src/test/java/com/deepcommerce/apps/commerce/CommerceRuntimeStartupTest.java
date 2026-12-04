@@ -154,6 +154,7 @@ class CommerceRuntimeStartupTest {
             int port = ((ServletWebServerApplicationContext) api).getWebServer().getPort();
             assertThat(get(port, "/actuator/health").statusCode()).isEqualTo(200);
             assertThat(get(port, "/api/v1/orders").statusCode()).isEqualTo(404);
+            assertThat(get(port, "/internal/commerce/admin-orders").statusCode()).isEqualTo(404);
             assertThat(get(port, exportMetadataPath("", SELLING_SCOPE)).statusCode()).isEqualTo(404);
             verifyOrderOwnership(api);
             verifyAuthorizedOwnershipOperations(api);

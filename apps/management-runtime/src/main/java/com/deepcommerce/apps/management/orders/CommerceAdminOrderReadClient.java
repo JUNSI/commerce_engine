@@ -129,6 +129,9 @@ class CommerceAdminOrderReadClient {
         params.put("market", owner.marketId().value());
         params.put("seller", owner.sellingLegalEntityId().value());
         params.put("channels", String.join(",", scope.channels().stream().sorted().toList()));
+        if (!scope.stores().isEmpty()) {
+            params.put("stores", String.join(",", scope.stores().stream().sorted().toList()));
+        }
         params.entrySet().removeIf(entry -> entry.getValue() == null);
         params.forEach((name, value) -> builder.queryParam(name, "{" + name + "}"));
         return builder.encode().buildAndExpand(params).toUri();
