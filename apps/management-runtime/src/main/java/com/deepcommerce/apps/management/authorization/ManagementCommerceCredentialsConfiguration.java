@@ -1,6 +1,7 @@
 package com.deepcommerce.apps.management.authorization;
 
 import com.deepcommerce.apps.management.orders.CommerceOrderReadCredentials;
+import com.deepcommerce.apps.management.orders.PaymentOrderReadCredentials;
 import com.deepcommerce.apps.management.reporting.CommerceExportDownloadCredentials;
 import com.deepcommerce.apps.management.reporting.CommerceExportServiceCredentials;
 import com.deepcommerce.platform.ownership.TransactionScope;
@@ -33,11 +34,18 @@ class ManagementCommerceCredentialsConfiguration {
     private static final String READ = PREFIX + "order-read";
     private static final String METADATA = PREFIX + "export-metadata";
     private static final String DOWNLOAD = PREFIX + "export-download";
+    private static final String PAYMENT_READ = "ce.management.payment-credentials.order-read";
 
     @Bean
     @ConditionalOnProperty(prefix = READ, name = "enabled", havingValue = "true")
     CommerceOrderReadCredentials mountedOrderReadCredentials(Environment environment) {
         return load(environment, READ)::authorization;
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = PAYMENT_READ, name = "enabled", havingValue = "true")
+    PaymentOrderReadCredentials mountedPaymentOrderReadCredentials(Environment environment) {
+        return load(environment, PAYMENT_READ)::authorization;
     }
 
     @Bean

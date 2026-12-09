@@ -9,6 +9,7 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 import java.util.Optional;
+import java.util.List;
 
 public interface PaymentOwnershipRepository extends Repository<PaymentOwnership, Long> {
     String SCOPED_PAYMENTS = """
@@ -40,6 +41,11 @@ public interface PaymentOwnershipRepository extends Repository<PaymentOwnership,
     @Query(SCOPED_PAYMENTS)
     Page<Payment> pageOwnedPayments(@Param("tenantId") String tenantId, @Param("maisonId") String maisonId,
             @Param("marketId") String marketId, @Param("sellingLegalEntityId") String sellingLegalEntityId, Pageable page);
+
+    @Query(SCOPED_PAYMENTS + " and p.orderId = :orderId and collate(p.orderNo as utf8mb4_0900_bin) = :orderNumber order by p.id")
+    List<Payment> readOrderPayments(@Param("orderId") long orderId, @Param("orderNumber") String orderNumber,
+            @Param("tenantId") String tenantId, @Param("maisonId") String maisonId, @Param("marketId") String marketId,
+            @Param("sellingLegalEntityId") String sellingLegalEntityId, Pageable limit);
 
     default Optional<PaymentOwnership> findOwnedPayment(long paymentId, TransactionScope scope) {
         return findByPaymentIdAndTenantIdAndMaisonIdAndMarketIdAndSellingLegalEntityId(paymentId,

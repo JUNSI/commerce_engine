@@ -1,6 +1,5 @@
 package com.deepcommerce.apps.management.orders;
 
-import com.deepcommerce.common.web.dto.OrderReadViews.Detail;
 import com.deepcommerce.common.web.dto.OrderReadViews.Filter;
 import com.deepcommerce.common.web.dto.OrderReadViews.Summary;
 import com.deepcommerce.common.web.dto.PageResult;
@@ -70,7 +69,7 @@ class ManagementAdminOrderEndpoint {
     }
 
     @GetMapping({"/api/v1/admin/orders/{id}", "/admin/api/v1/orders/{id}"})
-    ResponseEntity<Result<Detail>> detail(
+    ResponseEntity<Result<ManagementAdminOrders.OrderDetail>> detail(
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @RequestHeader(name = "X-Channel", required = false) String channel,
             @PathVariable("id") long id) {

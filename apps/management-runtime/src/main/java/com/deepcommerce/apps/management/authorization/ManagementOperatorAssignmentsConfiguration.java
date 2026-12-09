@@ -2,6 +2,7 @@ package com.deepcommerce.apps.management.authorization;
 
 import com.deepcommerce.apps.management.configuration.ConfigurationDraftAssignments;
 import com.deepcommerce.apps.management.orders.AdminOrderReadAssignments;
+import com.deepcommerce.apps.management.orders.AdminOrderPaymentAccess;
 import com.deepcommerce.apps.management.reporting.OrderExportReadAssignments;
 import com.deepcommerce.configuration.domain.ownership.ConfigurationDraftScope;
 import com.deepcommerce.platform.ownership.TransactionScope;
@@ -34,6 +35,7 @@ class ManagementOperatorAssignmentsConfiguration {
     private static final String PREFIX = "ce.management.operator-assignments.";
     private static final String DRAFTS = PREFIX + "drafts";
     private static final String ORDER_READ = PREFIX + "order-read";
+    private static final String ORDER_PAYMENT = PREFIX + "order-payment";
     private static final String ORDER_EXPORT = PREFIX + "order-export";
 
     @Bean
@@ -48,6 +50,13 @@ class ManagementOperatorAssignmentsConfiguration {
     @ConditionalOnProperty(prefix = ORDER_READ, name = "enabled", havingValue = "true")
     AdminOrderReadAssignments deployedOrderReadAssignments(Environment environment) {
         var assignments = load(environment, ORDER_READ, SellingScopeGrant.class, SellingScopeGrant::assignment);
+        return (subject, scope) -> assignments.map(grants -> grants.contains(new OperatorScope(subject, scope)));
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = ORDER_PAYMENT, name = "enabled", havingValue = "true")
+    AdminOrderPaymentAccess deployedOrderPaymentAssignments(Environment environment) {
+        var assignments = load(environment, ORDER_PAYMENT, SellingScopeGrant.class, SellingScopeGrant::assignment);
         return (subject, scope) -> assignments.map(grants -> grants.contains(new OperatorScope(subject, scope)));
     }
 

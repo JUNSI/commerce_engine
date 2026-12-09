@@ -9,6 +9,7 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 import java.util.Optional;
+import java.util.List;
 
 public interface RefundOwnershipRepository extends Repository<RefundOwnership, Long> {
     String SCOPED_REFUNDS = """
@@ -41,6 +42,11 @@ public interface RefundOwnershipRepository extends Repository<RefundOwnership, L
     @Query(SCOPED_REFUNDS)
     Page<Refund> pageOwnedRefunds(@Param("tenantId") String tenantId, @Param("maisonId") String maisonId,
             @Param("marketId") String marketId, @Param("sellingLegalEntityId") String sellingLegalEntityId, Pageable page);
+
+    @Query(SCOPED_REFUNDS + " and payment.paymentId in :paymentIds order by r.id")
+    List<Refund> readOrderRefunds(@Param("paymentIds") List<Long> paymentIds, @Param("tenantId") String tenantId,
+            @Param("maisonId") String maisonId, @Param("marketId") String marketId,
+            @Param("sellingLegalEntityId") String sellingLegalEntityId, Pageable limit);
 
     default Optional<PaymentMerchantId> findOriginalMerchant(long refundId, TransactionScope scope) {
         return findOriginalPayment(refundId, scope.tenantId().value(), scope.maisonId().value(),

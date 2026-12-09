@@ -4,6 +4,7 @@ import com.deepcommerce.apps.commerce.CommerceRuntimeApplication;
 import com.deepcommerce.apps.commerce.identity.CommerceIdentitySource;
 import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier.Kind;
 import com.deepcommerce.apps.management.ManagementRuntimeApplication;
+import com.deepcommerce.apps.payment.PaymentRuntimeApplication;
 import com.deepcommerce.common.web.dto.OrderReadViews;
 import com.deepcommerce.platform.jwt.AdminActiveScope;
 import com.deepcommerce.platform.ownership.TransactionScope;
@@ -61,6 +62,11 @@ class AdminOrderReadIntegrationTest {
     private static final String ORDER_ASSIGNMENTS = "--ce.management.operator-assignments.order-read";
     private static final String DRAFT_ASSIGNMENTS = "--ce.management.operator-assignments.drafts";
     private static final String CREDENTIALS = "--ce.management.commerce-credentials.order-read";
+    private static final String PAYMENT_ASSIGNMENTS = "--ce.management.operator-assignments.order-payment";
+    private static final String PAYMENT_CREDENTIALS = "--ce.management.payment-credentials.order-read";
+    private static final String PAYMENT_INBOUND = "--ce.payment.internal-read";
+    private static final String PAYMENT_AUDIENCE = "payment-order-read";
+    private static final String PAYMENT_SUBJECT = "management-payment-orders";
     private static final String SHARED_NUMBER = "fixture-order+A";
     private static final TransactionScope A = scope("tenant-a", "maison-a", "cn", "seller-a");
     private static final TransactionScope B = scope("tenant-b", "maison-a", "cn", "seller-a");
@@ -71,6 +77,7 @@ class AdminOrderReadIntegrationTest {
 
     @Container static final MySQLContainer<?> commerceDb = new MySQLContainer<>("mysql:8.0").withDatabaseName("admin_order_commerce");
     @Container static final MySQLContainer<?> managementDb = new MySQLContainer<>("mysql:8.0").withDatabaseName("admin_order_management");
+    @Container static final MySQLContainer<?> paymentDb = new MySQLContainer<>("mysql:8.0").withDatabaseName("admin_order_payment");
     @Container static final RabbitMQContainer broker = new RabbitMQContainer("rabbitmq:3.12-alpine");
 
     @Test
@@ -80,26 +87,39 @@ class AdminOrderReadIntegrationTest {
         String forB = serviceToken(key, "orders-b");
         Path tokenA = Files.writeString(credentials.resolve("tenant-a.jwt"), forA.substring("Bearer ".length()));
         Path tokenB = Files.writeString(credentials.resolve("tenant-b.jwt"), forB.substring("Bearer ".length()));
+        Path publicKeys = Files.writeString(credentials.resolve("payment-public.jwks"), new JWKSet(key.toPublicJWK()).toString());
+        Path paymentA = Files.writeString(credentials.resolve("payment-a.jwt"), paymentToken(key, A));
+        Path paymentB = Files.writeString(credentials.resolve("payment-b.jwt"), paymentToken(key, B));
         var delegations = new AtomicInteger();
-        var verifier = startAdminVerifier();
-        try (var commerce = startCommerce(key, delegations)) {
+        var paymentReads = new AtomicInteger();
+        var verifier = startAdminVerifier(paymentReads);
+        try (var commerce = startCommerce(key, delegations); var payment = startPayment(publicKeys, verifier)) {
             seedOrders(commerce.getBean(JdbcTemplate.class));
+            seedPayments(payment.getBean(JdbcTemplate.class));
             var application = new SpringApplication(ManagementRuntimeApplication.class);
             var managementSettings = new ArrayList<>(List.of(
                     "--spring.config.name=management-runtime", "--spring.profiles.active=test",
                     "--ce.admin-order-read.enabled=true", "--ce.admin-order-read.commerce-origin=" + origin(commerce),
+                    "--ce.admin-order-payment.enabled=true", "--ce.admin-order-payment.payment-origin=" + origin(payment),
+                    PAYMENT_ASSIGNMENTS + ".enabled=true", PAYMENT_CREDENTIALS + ".enabled=true",
                     "--ce.configuration-drafts.http.enabled=true", ORDER_ASSIGNMENTS + ".enabled=true",
                     DRAFT_ASSIGNMENTS + ".enabled=true", CREDENTIALS + ".enabled=true",
                     DRAFT_ASSIGNMENTS + ".grants[0].subject=draft-author",
                     DRAFT_ASSIGNMENTS + ".grants[0].tenant=" + A.tenantId().value(),
                     DRAFT_ASSIGNMENTS + ".grants[0].maison=" + A.maisonId().value(),
                     "--ce.identity.admin-verifier-url=http://127.0.0.1:" + verifier.getAddress().getPort() + "/verify"));
-            managementSettings.addAll(operatorGrant(0, A, "operator-a"));
-            managementSettings.addAll(operatorGrant(1, A, "store-operator"));
-            managementSettings.addAll(operatorGrant(2, A, "no-permission"));
-            managementSettings.addAll(operatorGrant(3, B, "operator-b"));
-            managementSettings.addAll(credentialBinding(0, A, tokenA));
-            managementSettings.addAll(credentialBinding(1, B, tokenB));
+            managementSettings.addAll(operatorGrant(ORDER_ASSIGNMENTS, 0, A, "operator-a"));
+            managementSettings.addAll(operatorGrant(ORDER_ASSIGNMENTS, 1, A, "store-operator"));
+            managementSettings.addAll(operatorGrant(ORDER_ASSIGNMENTS, 2, A, "no-permission"));
+            managementSettings.addAll(operatorGrant(ORDER_ASSIGNMENTS, 3, B, "operator-b"));
+            managementSettings.addAll(operatorGrant(ORDER_ASSIGNMENTS, 4, A, "no-payment-role"));
+            managementSettings.addAll(operatorGrant(PAYMENT_ASSIGNMENTS, 0, A, "operator-a"));
+            managementSettings.addAll(operatorGrant(PAYMENT_ASSIGNMENTS, 1, B, "operator-b"));
+            managementSettings.addAll(operatorGrant(PAYMENT_ASSIGNMENTS, 2, A, "no-payment-role"));
+            managementSettings.addAll(credentialBinding(CREDENTIALS, 0, A, tokenA));
+            managementSettings.addAll(credentialBinding(CREDENTIALS, 1, B, tokenB));
+            managementSettings.addAll(credentialBinding(PAYMENT_CREDENTIALS, 0, A, paymentA));
+            managementSettings.addAll(credentialBinding(PAYMENT_CREDENTIALS, 1, B, paymentB));
             try (var management = (ServletWebServerApplicationContext) application.run(
                     arguments(managementDb, managementSettings.toArray(String[]::new)))) {
                 var page = successful(get(management, ADMIN + "?size=1&tenant=tenant-b&channels=RETAIL", "operator-a"));
@@ -130,6 +150,18 @@ class AdminOrderReadIntegrationTest {
                 assertThat(detail.path("items").get(0).path("sku").asText()).isEqualTo("fixture-own-item");
                 assertThat(detail.path("history").get(0).path("reason").asText()).isEqualTo("fixture-own-history");
                 assertThat(detail.has("scope")).isFalse();
+                var paymentSection = detail.required("payment");
+                assertThat(paymentSection.path("status").asText()).isEqualTo("AVAILABLE");
+                assertThat(paymentSection.path("payments")).extracting(row -> row.path("id").asLong()).containsExactly(101L);
+                assertThat(paymentSection.path("refunds")).extracting(row -> row.path("id").asLong()).containsExactly(201L);
+                assertThat(paymentSection.toString()).doesNotContain("fixture-private-psp", "scope");
+                var tenantB = successful(get(management, FROZEN + "/21", "operator-b")).required("payment");
+                assertThat(tenantB.path("payments")).extracting(row -> row.path("id").asLong()).containsExactly(102L);
+                assertThat(tenantB.path("refunds")).extracting(row -> row.path("id").asLong()).containsExactly(202L);
+                var empty = successful(get(management, FROZEN + "/10", "operator-a")).required("payment");
+                assertThat(empty.path("status").asText()).isEqualTo("AVAILABLE");
+                assertThat(empty.required("payments").size()).isZero();
+                int beforePaymentDenials = paymentReads.get();
                 for (long id : List.of(13L, 14L, 15L, 16L, 21L, 22L, 23L, 24L, 99L)) {
                     assertThat(get(management, FROZEN + "/" + id, "operator-a").statusCode()).isEqualTo(404);
                 }
@@ -137,8 +169,10 @@ class AdminOrderReadIntegrationTest {
                 var storePage = successful(get(management, ADMIN + "?stores=fixture-Store-a", "store-operator"));
                 assertThat(storePage.path("total").asLong()).isOne();
                 assertThat(storePage.path("data").get(0).path("id").asLong()).isEqualTo(11);
-                assertThat(get(management, ADMIN + "/11", "store-operator").statusCode()).isEqualTo(200);
+                assertThat(successful(get(management, ADMIN + "/11", "store-operator")).has("payment")).isFalse();
+                assertThat(successful(get(management, ADMIN + "/11", "no-payment-role")).has("payment")).isFalse();
                 assertThat(get(management, ADMIN + "/12", "store-operator").statusCode()).isEqualTo(404);
+                assertThat(paymentReads.get()).isEqualTo(beforePaymentDenials);
 
                 int before = delegations.get();
                 for (String denied : List.of("unassigned", "group", "no-scope", "no-channel", "no-permission")) {
@@ -172,6 +206,11 @@ class AdminOrderReadIntegrationTest {
                         .isEqualTo(403);
                 assertThat(getBearer(commerce, privateUri.replace("&channels=WEB", ""), forA).statusCode()).isEqualTo(403);
                 assertThat(get(management, ADMIN + "/11/actions", "operator-a").statusCode()).isEqualTo(404);
+                payment.close();
+                var degraded = successful(get(management, FROZEN + "/11", "operator-a"));
+                assertThat(degraded.path("orderNo").asText()).isEqualTo(SHARED_NUMBER);
+                assertThat(degraded.path("payment").path("status").asText()).isEqualTo("UNAVAILABLE");
+                assertThat(degraded.path("payment").has("payments")).isFalse();
                 commerce.close();
                 assertThat(get(management, ADMIN, "operator-a").statusCode()).isEqualTo(503);
             }
@@ -219,6 +258,47 @@ class AdminOrderReadIntegrationTest {
         }
     }
 
+    private static void seedPayments(JdbcTemplate jdbc) {
+        seedPayment(jdbc, 101, "shared-payment", 11L, SHARED_NUMBER, A);
+        seedPayment(jdbc, 102, "shared-payment", 21L, SHARED_NUMBER, B);
+        seedPayment(jdbc, 103, "foreign-scope", 11L, SHARED_NUMBER, B);
+        seedPayment(jdbc, 104, "wrong-id", 99L, SHARED_NUMBER, A);
+        seedPayment(jdbc, 105, "wrong-number-case", 11L, "FIXTURE-ORDER+A", A);
+        seedPayment(jdbc, 106, "number-only", null, SHARED_NUMBER, A);
+        seedPayment(jdbc, 107, "no-ownership", 11L, SHARED_NUMBER, null);
+    }
+
+    private static void seedPayment(JdbcTemplate jdbc, long id, String number, Long orderId, String orderNumber, TransactionScope scope) {
+        jdbc.update("""
+                INSERT INTO payments(id,payment_no,order_id,order_no,amount,currency,status,pbl_token)
+                VALUES (?,?,?,?,15.00,'CNY','CAPTURED','fixture-private-psp')
+                """, id, number, orderId, orderNumber);
+        long refundId = id + 100;
+        String refundNo = "refund-" + number;
+        jdbc.update("INSERT INTO refunds(id,payment_id,refund_no,amount,currency,status) VALUES (?,?,?,1.00,'CNY','PENDING')",
+                refundId, id, refundNo);
+        if (scope != null) {
+            jdbc.update("""
+                    INSERT INTO payment_ownership(payment_id,payment_no,tenant_id,maison_id,market_id,selling_legal_entity_id,merchant_id,version)
+                    VALUES (?,?,?,?,?,?,'fixture-shared-merchant',0)
+                    """, id, number, scope.tenantId().value(), scope.maisonId().value(), scope.marketId().value(), scope.sellingLegalEntityId().value());
+            jdbc.update("INSERT INTO refund_ownership(refund_id,original_payment_id,refund_no,tenant_id,version) VALUES (?,?,?,?,0)",
+                    refundId, id, refundNo, scope.tenantId().value());
+        }
+    }
+
+    private static ServletWebServerApplicationContext startPayment(Path keys, HttpServer verifier) {
+        var settings = new ArrayList<>(List.of("--spring.config.name=payment-runtime", "--spring.profiles.active=test",
+                PAYMENT_INBOUND + ".enabled=true", PAYMENT_INBOUND + ".authority.issuer=" + ISSUER,
+                PAYMENT_INBOUND + ".authority.audience=" + PAYMENT_AUDIENCE,
+                PAYMENT_INBOUND + ".authority.public-jwks-file=" + keys,
+                PAYMENT_INBOUND + ".authority.verifier-url=http://127.0.0.1:" + verifier.getAddress().getPort() + "/payment-verify"));
+        settings.addAll(operatorGrant(PAYMENT_INBOUND, 0, A, PAYMENT_SUBJECT));
+        settings.addAll(operatorGrant(PAYMENT_INBOUND, 1, B, PAYMENT_SUBJECT));
+        return (ServletWebServerApplicationContext) new SpringApplication(PaymentRuntimeApplication.class)
+                .run(arguments(paymentDb, settings.toArray(String[]::new)));
+    }
+
     private static ServletWebServerApplicationContext startCommerce(RSAKey key, AtomicInteger delegations) {
         var application = new SpringApplication(CommerceRuntimeApplication.class);
         application.addInitializers(context -> {
@@ -248,22 +328,30 @@ class AdminOrderReadIntegrationTest {
                 prefix + "market=" + scope.marketId().value(), prefix + "seller=" + scope.sellingLegalEntityId().value());
     }
 
-    private static List<String> operatorGrant(int index, TransactionScope scope, String subject) {
-        String prefix = ORDER_ASSIGNMENTS + ".grants[" + index + "].";
+    private static List<String> operatorGrant(String capability, int index, TransactionScope scope, String subject) {
+        String prefix = capability + ".grants[" + index + "].";
         return List.of(prefix + "subject=" + subject, prefix + "tenant=" + scope.tenantId().value(),
                 prefix + "maison=" + scope.maisonId().value(), prefix + "market=" + scope.marketId().value(),
                 prefix + "seller=" + scope.sellingLegalEntityId().value());
     }
 
-    private static List<String> credentialBinding(int index, TransactionScope scope, Path file) {
-        String prefix = CREDENTIALS + ".bindings[" + index + "].";
+    private static List<String> credentialBinding(String capability, int index, TransactionScope scope, Path file) {
+        String prefix = capability + ".bindings[" + index + "].";
         return List.of(prefix + "tenant=" + scope.tenantId().value(), prefix + "maison=" + scope.maisonId().value(),
                 prefix + "market=" + scope.marketId().value(), prefix + "seller=" + scope.sellingLegalEntityId().value(),
                 prefix + "token-file=" + file);
     }
 
-    private static HttpServer startAdminVerifier() throws IOException {
+    private static HttpServer startAdminVerifier(AtomicInteger paymentReads) throws IOException {
         var verifier = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        verifier.createContext("/payment-verify", exchange -> {
+            paymentReads.incrementAndGet();
+            byte[] body = MAPPER.writeValueAsBytes(java.util.Map.of("active", true, "sub", PAYMENT_SUBJECT));
+            try (exchange) {
+                exchange.sendResponseHeaders(200, body.length);
+                exchange.getResponseBody().write(body);
+            }
+        });
         verifier.createContext("/verify", exchange -> {
             try {
                 String token = String.valueOf(exchange.getRequestHeaders().getFirst("Authorization"));
@@ -276,6 +364,7 @@ class AdminOrderReadIntegrationTest {
                     identity.put("roles", List.of(switch (subject) {
                         case "group", "draft-author" -> "sys_admin";
                         case "no-permission" -> "integrator";
+                        case "no-payment-role" -> "cs_ext";
                         default -> "ops";
                     }));
                     identity.put("channel_scope", "no-channel".equals(subject) ? List.of() : List.of("WEB"));
@@ -302,6 +391,15 @@ class AdminOrderReadIntegrationTest {
         var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(), claims);
         jwt.sign(new RSASSASigner(key));
         return "Bearer " + jwt.serialize();
+    }
+
+    private static String paymentToken(RSAKey key, TransactionScope scope) throws Exception {
+        var claims = new JWTClaimsSet.Builder().issuer(ISSUER).audience(PAYMENT_AUDIENCE).subject(PAYMENT_SUBJECT)
+                .claim("tenant_id", scope.tenantId().value()).expirationTime(Date.from(Instant.now().plusSeconds(180)))
+                .jwtID(UUID.randomUUID().toString()).build();
+        var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(), claims);
+        jwt.sign(new RSASSASigner(key));
+        return jwt.serialize();
     }
 
     private static TransactionScope scope(String tenant, String maison, String market, String seller) {
