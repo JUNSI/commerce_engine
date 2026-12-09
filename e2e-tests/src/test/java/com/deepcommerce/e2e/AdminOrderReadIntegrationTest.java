@@ -4,7 +4,6 @@ import com.deepcommerce.apps.commerce.CommerceRuntimeApplication;
 import com.deepcommerce.apps.commerce.identity.CommerceIdentitySource;
 import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier.Kind;
 import com.deepcommerce.apps.management.ManagementRuntimeApplication;
-import com.deepcommerce.apps.management.orders.AdminOrderReadAssignments;
 import com.deepcommerce.apps.management.orders.CommerceOrderReadCredentials;
 import com.deepcommerce.common.web.dto.OrderReadViews;
 import com.deepcommerce.platform.jwt.AdminActiveScope;
@@ -56,6 +55,9 @@ class AdminOrderReadIntegrationTest {
     private static final String ISSUER = "https://management-orders.fixture.invalid";
     private static final String ADMIN = "/admin/api/v1/orders";
     private static final String FROZEN = "/api/v1/admin/orders";
+    private static final String DRAFTS = "/internal/management/configuration-drafts";
+    private static final String ORDER_ASSIGNMENTS = "--ce.management.operator-assignments.order-read";
+    private static final String DRAFT_ASSIGNMENTS = "--ce.management.operator-assignments.drafts";
     private static final String SHARED_NUMBER = "fixture-order+A";
     private static final TransactionScope A = scope("tenant-a", "maison-a", "cn", "seller-a");
     private static final TransactionScope B = scope("tenant-b", "maison-a", "cn", "seller-a");
@@ -79,18 +81,26 @@ class AdminOrderReadIntegrationTest {
             seedOrders(commerce.getBean(JdbcTemplate.class));
             var application = new SpringApplication(ManagementRuntimeApplication.class);
             application.addInitializers(context -> {
-                context.getBeanFactory().registerSingleton("orderReadAssignments", (AdminOrderReadAssignments) (subject, owner) ->
-                        Optional.of(List.of("operator-a", "store-operator", "no-permission").contains(subject) && A.equals(owner)
-                                || "operator-b".equals(subject) && B.equals(owner)));
                 context.getBeanFactory().registerSingleton("orderReadCredentials", (CommerceOrderReadCredentials) owner -> {
                     delegations.incrementAndGet();
                     return Optional.of(A.equals(owner) ? forA : forB);
                 });
             });
-            try (var management = (ServletWebServerApplicationContext) application.run(arguments(managementDb,
+            var managementSettings = new ArrayList<>(List.of(
                     "--spring.config.name=management-runtime", "--spring.profiles.active=test",
                     "--ce.admin-order-read.enabled=true", "--ce.admin-order-read.commerce-origin=" + origin(commerce),
-                    "--ce.identity.admin-verifier-url=http://127.0.0.1:" + verifier.getAddress().getPort() + "/verify"))) {
+                    "--ce.configuration-drafts.http.enabled=true", ORDER_ASSIGNMENTS + ".enabled=true",
+                    DRAFT_ASSIGNMENTS + ".enabled=true",
+                    DRAFT_ASSIGNMENTS + ".grants[0].subject=draft-author",
+                    DRAFT_ASSIGNMENTS + ".grants[0].tenant=" + A.tenantId().value(),
+                    DRAFT_ASSIGNMENTS + ".grants[0].maison=" + A.maisonId().value(),
+                    "--ce.identity.admin-verifier-url=http://127.0.0.1:" + verifier.getAddress().getPort() + "/verify"));
+            managementSettings.addAll(operatorGrant(0, A, "operator-a"));
+            managementSettings.addAll(operatorGrant(1, A, "store-operator"));
+            managementSettings.addAll(operatorGrant(2, A, "no-permission"));
+            managementSettings.addAll(operatorGrant(3, B, "operator-b"));
+            try (var management = (ServletWebServerApplicationContext) application.run(
+                    arguments(managementDb, managementSettings.toArray(String[]::new)))) {
                 var page = successful(get(management, ADMIN + "?size=1&tenant=tenant-b&channels=RETAIL", "operator-a"));
                 assertThat(page.path("total").asLong()).isEqualTo(3);
                 assertThat(page.path("hasNext").asBoolean()).isTrue();
@@ -134,6 +144,9 @@ class AdminOrderReadIntegrationTest {
                     assertThat(get(management, ADMIN, denied).statusCode()).isEqualTo(403);
                 }
                 assertThat(get(management, ADMIN, "unknown").statusCode()).isEqualTo(401);
+                assertThat(get(management, ADMIN, "draft-author").statusCode()).isEqualTo(403);
+                assertThat(get(management, DRAFTS, "group").statusCode()).isEqualTo(403);
+                assertThat(successful(get(management, DRAFTS, "draft-author")).path("total").asLong()).isZero();
                 for (String path : List.of(ADMIN, ADMIN + "/11", FROZEN, FROZEN + "/11")) {
                     assertThat(getBearer(management, path, "Bearer operator-a", null).statusCode()).isEqualTo(400);
                     assertThat(getBearer(management, path, "Bearer operator-a", "WEB").statusCode()).isEqualTo(400);
@@ -221,6 +234,13 @@ class AdminOrderReadIntegrationTest {
                 prefix + "market=" + scope.marketId().value(), prefix + "seller=" + scope.sellingLegalEntityId().value());
     }
 
+    private static List<String> operatorGrant(int index, TransactionScope scope, String subject) {
+        String prefix = ORDER_ASSIGNMENTS + ".grants[" + index + "].";
+        return List.of(prefix + "subject=" + subject, prefix + "tenant=" + scope.tenantId().value(),
+                prefix + "maison=" + scope.maisonId().value(), prefix + "market=" + scope.marketId().value(),
+                prefix + "seller=" + scope.sellingLegalEntityId().value());
+    }
+
     private static HttpServer startAdminVerifier() throws IOException {
         var verifier = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         verifier.createContext("/verify", exchange -> {
@@ -233,7 +253,7 @@ class AdminOrderReadIntegrationTest {
                 if (recognized) {
                     identity.put("sub", subject);
                     identity.put("roles", List.of(switch (subject) {
-                        case "group" -> "sys_admin";
+                        case "group", "draft-author" -> "sys_admin";
                         case "no-permission" -> "integrator";
                         default -> "ops";
                     }));
