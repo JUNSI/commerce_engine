@@ -814,6 +814,47 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   are synthetic local fixtures. Continue consumer-side authorization and
   order-detail composition in Management, and keep actual Payment identity
   provisioning and protected write paths open.
+  Order/payment composition candidate 5277638 in codex/p0-06-order-payment-detail
+  implements the payment portion of OC-ORD-02. Management obtains the scoped
+  Commerce order before requesting payments. An operator needs both
+  `oc:payment:view` and a separate exact `order-payment` assignment. The
+  optional section uses `ce.admin-order-payment.enabled` and `payment-origin`
+  plus opt-in `ce.management.payment-credentials.order-read` file bindings.
+  Configure `ce.payment.internal-read.grants[n].order-only=true` for the
+  receiving service grant. It grants only the order association route;
+  standalone read grants retain their original list/detail access.
+  Payment matches the immutable scope and both the Commerce ID and exact
+  order number. Number-only or unclaimed rows remain outside the association.
+  Refunds follow the selected original Payment rows. The bounded response
+  and returned association are checked before serialization. Unavailable
+  Payment retains the core order with `payment.status=UNAVAILABLE` for an
+  authorized operator, and a disabled or unauthorized section is omitted.
+  Initial Payment owner regression passed 11. First combined run passed
+  Payment schema 5, Payment runtime 11 and Management source checks 10. Its
+  Management RabbitMQ container failed to report startup within 60 seconds,
+  so it did not reach E2E. Log .cache/p0-06-order-payment-detail-first.log.
+  Rerun b61b3bb passed Payment schema 5, Payment runtime 11, Management 15
+  and export E2E 1. The real order/payment call exposed a Spring Data JPQL
+  rewrite error when executing the collation expression. Log
+  .cache/p0-06-order-payment-detail-final.log. The parameterized MySQL query
+  executed in e69371e but the cross-entity repository return conversion failed
+  (.cache/p0-06-order-payment-detail-mysql.log). Candidate 5277638 maps the
+  explicitly selected fields with Payment's JDBC template in the same
+  read-only transaction. Exact collation, owner/order predicates, SQL limit
+  and the original refund association stay enforced. The E2E asserts the
+  Payment owner response directly before exercising Management composition.
+  Independent review approved exact 5277638d395eb9f5c04167e36d25ae240b44f284.
+  The three-application E2E passed with no failures, errors or skips in
+  .cache/p0-06-order-payment-detail-jdbc.log. It verifies exact owner rows,
+  cross-tenant same numbers and duplicate order links, case-sensitive number,
+  missing owner and number-only filtering, opposite capability denial,
+  non-null paid timestamp, empty success, and 201-row and stopped-Payment
+  degradation while retaining the core order. The candidate's secret scan
+  reports zero findings (.cache/p0-06-order-payment-detail-secrets-final.log).
+  Exact candidate Payment runtime regression also passed 11 with no failures,
+  errors or skips (.cache/p0-06-order-payment-owner-verified.log).
+  Payment commands, actual IAM enrollment, legacy number-only reconciliation,
+  and the logistics/Saga parts of OC-ORD-02 remain open.
   Keep P0-06 in progress.
 - P0-07 groundwork uses ce-p0-07/codex/p0-07, stacked on the independently
   reviewed P0-06 candidate 7b8d764 to test a real example command. The
