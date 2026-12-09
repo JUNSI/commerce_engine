@@ -900,8 +900,27 @@ class CommerceRuntimeStartupTest {
             var operations = api.getBean(CommerceSagaOwnershipOperations.class);
             var jdbc = api.getBean(JdbcTemplate.class);
             try {
-                var firstSaga = operations.saveNewInstance(serviceA, first, newSaga("P006-SAGA-A"));
+                long orderId = 88310L;
+                jdbc.update("INSERT INTO orders(id,order_no,channel,status,total_amount,currency) VALUES (?,'P006-SAGA-ORDER','WEB','DRAFT',12.00,'CNY')", orderId);
+                jdbc.update("""
+                        INSERT INTO order_ownership(order_id,order_no,tenant_id,maison_id,market_id,selling_legal_entity_id,version)
+                        VALUES (?,'P006-SAGA-ORDER',?,?,?,?,0)
+                        """, orderId, first.tenantId().value(), first.maisonId().value(), first.marketId().value(), first.sellingLegalEntityId().value());
+                var firstSaga = operations.saveNewOrderInstance(serviceA, first, orderId, newSaga("P006-SAGA-A"));
                 var secondSaga = operations.saveNewInstance(serviceB, second, newSaga("P006-SAGA-B"));
+                assertThat(jdbc.queryForObject("SELECT order_id FROM order_saga_link WHERE saga_instance_id=?", Long.class,
+                        firstSaga.getId())).isEqualTo(orderId);
+                assertThatThrownBy(() -> operations.saveNewOrderInstance(serviceB, second, orderId, newSaga("P006-SAGA-FOREIGN")))
+                        .isInstanceOfSatisfying(DcException.class, e -> assertThat(e.getErrorCode()).isEqualTo(DcErrorCode.ORDER_NOT_FOUND));
+                var tx = new TransactionTemplate(api.getBean(PlatformTransactionManager.class));
+                tx.executeWithoutResult(status -> {
+                    var candidate = operations.saveNewOrderInstance(serviceA, first, orderId, newSaga("P006-SAGA-ROLLBACK"));
+                    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM order_saga_link WHERE saga_instance_id=?", Integer.class,
+                            candidate.getId())).isOne();
+                    status.setRollbackOnly();
+                });
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM order_saga_link WHERE order_id=?", Integer.class, orderId)).isOne();
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM saga_instances WHERE saga_key IN ('P006-SAGA-ROLLBACK','P006-SAGA-FOREIGN')", Integer.class)).isZero();
                 jdbc.update("INSERT INTO saga_instances(saga_key,saga_type,status,payload) VALUES (?,?,?,?)",
                         "P006-SAGA-LEGACY", "TEST", "PENDING", "{\"tenant\":\"tenant-a\"}");
                 long unownedId = jdbc.queryForObject(
@@ -940,9 +959,12 @@ class CommerceRuntimeStartupTest {
                         });
             } finally {
                 String fixtureIds = "SELECT id FROM saga_instances WHERE saga_key LIKE 'P006-SAGA-%'";
+                jdbc.update("DELETE FROM order_saga_link WHERE saga_instance_id IN (" + fixtureIds + ")");
                 jdbc.update("DELETE FROM saga_steps WHERE saga_instance_id IN (" + fixtureIds + ")");
                 jdbc.update("DELETE FROM saga_instance_ownership WHERE saga_instance_id IN (" + fixtureIds + ")");
                 jdbc.update("DELETE FROM saga_instances WHERE saga_key LIKE 'P006-SAGA-%'");
+                jdbc.update("DELETE FROM order_ownership WHERE order_id=88310");
+                jdbc.update("DELETE FROM orders WHERE id=88310");
             }
         }
     }
@@ -1249,7 +1271,7 @@ class CommerceRuntimeStartupTest {
                         .doesNotStartWith("com.deepcommerce.adapterframework"));
         var jdbc = context.getBean(JdbcTemplate.class);
         assertThat(jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class)).isEqualTo("commerce");
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class)).isEqualTo(31);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class)).isEqualTo(32);
         assertThat(context.getBean(RabbitAdmin.class).getQueueInfo("dlx.commerce")).isNotNull();
         assertThat(context.containsBean("orderController")).isFalse();
         assertThat(context.containsBean("schedulerEngine")).isFalse();

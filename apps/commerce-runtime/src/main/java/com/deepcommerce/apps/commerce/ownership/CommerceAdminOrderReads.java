@@ -9,6 +9,7 @@ import com.deepcommerce.common.web.dto.PageResult;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.ownership.TransactionScope;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -50,9 +51,14 @@ class CommerceAdminOrderReads {
             row.getObject("customer_id", Long.class), row.getBigDecimal("total_amount"),
             row.getString("currency"), row.getString("channel"), dateTime(row));
     private final NamedParameterJdbcTemplate jdbc;
+    private final CommerceOrderSagaReads sagas;
+    private final boolean sagaEnabled;
 
-    CommerceAdminOrderReads(NamedParameterJdbcTemplate jdbc) {
+    CommerceAdminOrderReads(NamedParameterJdbcTemplate jdbc, CommerceOrderSagaReads sagas,
+                            @Value("${ce.admin-order-read.saga-enabled:false}") boolean sagaEnabled) {
         this.jdbc = jdbc;
+        this.sagas = sagas;
+        this.sagaEnabled = sagaEnabled;
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -93,7 +99,8 @@ class CommerceAdminOrderReads {
                 row.getString("to_status"), row.getString("changed_by"), row.getString("change_reason"), dateTime(row)));
         var order = header.order();
         return new Detail(order.id(), order.orderNo(), order.status(), order.customerId(), order.totalAmount(),
-                order.currency(), order.channel(), order.createdAt(), header.riskDecision(), items, history);
+                order.currency(), order.channel(), order.createdAt(), header.riskDecision(), items, history,
+                sagaEnabled ? sagas.read(parameters) : null);
     }
 
     private static String scopedOrders(Set<String> stores) {

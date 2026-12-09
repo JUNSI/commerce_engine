@@ -96,6 +96,7 @@ class AdminOrderReadIntegrationTest {
         var verifier = startAdminVerifier(paymentReads);
         try (var commerce = startCommerce(key, delegations); var payment = startPayment(publicKeys, verifier)) {
             seedOrders(commerce.getBean(JdbcTemplate.class));
+            seedSagas(commerce.getBean(JdbcTemplate.class));
             seedPayments(payment.getBean(JdbcTemplate.class));
             var ownerSnapshot = successfulBody(getBearer(payment, OrderPaymentViews.INTERNAL_PATH
                     + "/11?tenant=tenant-a&maison=maison-a&market=cn&seller=seller-a&orderNumber=fixture-order%2BA",
@@ -156,16 +157,27 @@ class AdminOrderReadIntegrationTest {
                 assertThat(detail.path("items").get(0).path("sku").asText()).isEqualTo("fixture-own-item");
                 assertThat(detail.path("history").get(0).path("reason").asText()).isEqualTo("fixture-own-history");
                 assertThat(detail.has("scope")).isFalse();
+                assertThat(detail.path("saga").path("status").asText()).isEqualTo("AVAILABLE");
+                var workflows = detail.path("saga").path("workflows");
+                assertThat(workflows).extracting(row -> row.path("id").asLong()).containsExactly(301L);
+                assertThat(workflows.get(0).path("steps")).extracting(row -> row.path("name").asText())
+                        .containsExactly("check-stock", "await-payment");
+                assertThat(workflows.toString()).doesNotContain("private-fixture", "saga_key", "error_message");
                 var paymentSection = detail.required("payment");
                 assertThat(paymentSection.path("status").asText()).isEqualTo("AVAILABLE");
                 assertThat(paymentSection.path("payments")).extracting(row -> row.path("id").asLong()).containsExactly(101L);
                 assertThat(paymentSection.path("refunds")).extracting(row -> row.path("id").asLong()).containsExactly(201L);
                 assertThat(paymentSection.path("payments").get(0).path("paidAt").asText()).startsWith("2026-02-02T12:30");
                 assertThat(paymentSection.toString()).doesNotContain("fixture-private-psp", "scope");
-                var tenantB = successful(get(management, FROZEN + "/21", "operator-b")).required("payment");
+                var detailB = successful(get(management, FROZEN + "/21", "operator-b"));
+                assertThat(detailB.path("saga").path("workflows")).extracting(row -> row.path("id").asLong()).containsExactly(302L);
+                var tenantB = detailB.required("payment");
                 assertThat(tenantB.path("payments")).extracting(row -> row.path("id").asLong()).containsExactly(102L);
                 assertThat(tenantB.path("refunds")).extracting(row -> row.path("id").asLong()).containsExactly(202L);
-                var empty = successful(get(management, FROZEN + "/10", "operator-a")).required("payment");
+                var emptyOrder = successful(get(management, FROZEN + "/10", "operator-a"));
+                assertThat(emptyOrder.path("saga").path("status").asText()).isEqualTo("AVAILABLE");
+                assertThat(emptyOrder.path("saga").required("workflows").size()).isZero();
+                var empty = emptyOrder.required("payment");
                 assertThat(empty.path("status").asText()).isEqualTo("AVAILABLE");
                 assertThat(empty.required("payments").size()).isZero();
                 var paymentJdbc = payment.getBean(JdbcTemplate.class);
@@ -175,6 +187,10 @@ class AdminOrderReadIntegrationTest {
                 var bounded = successful(get(management, FROZEN + "/10", "operator-a")).required("payment");
                 assertThat(bounded.path("status").asText()).isEqualTo("UNAVAILABLE");
                 assertThat(bounded.has("payments")).isFalse();
+                var tooManySteps = successful(get(management, FROZEN + "/12", "operator-a"));
+                assertThat(tooManySteps.path("id").asLong()).isEqualTo(12L);
+                assertThat(tooManySteps.path("saga").path("status").asText()).isEqualTo("UNAVAILABLE");
+                assertThat(tooManySteps.path("saga").has("workflows")).isFalse();
                 int beforePaymentDenials = paymentReads.get();
                 assertThat(getBearer(payment, "/internal/payment/payments?tenant=tenant-a&maison=maison-a&market=cn&seller=seller-a",
                         "Bearer " + Files.readString(paymentA)).statusCode()).isEqualTo(403);
@@ -284,6 +300,40 @@ class AdminOrderReadIntegrationTest {
         seedPayment(jdbc, 107, "no-ownership", 11L, SHARED_NUMBER, null);
     }
 
+    private static void seedSagas(JdbcTemplate jdbc) {
+        seedSaga(jdbc, 301, A, 11L);
+        seedSaga(jdbc, 302, B, 21L);
+        seedSaga(jdbc, 303, null, null);
+        seedSaga(jdbc, 304, A, 12L);
+        seedSaga(jdbc, 305, A, null);
+        jdbc.update("""
+                INSERT INTO saga_steps(id,saga_instance_id,step_index,step_name,status,error_message)
+                VALUES (7001,301,1,'await-payment','PENDING','private-fixture-error'),
+                       (7002,301,0,'check-stock','COMPLETED',NULL),
+                       (7003,302,0,'neighbor-only','PENDING',NULL),
+                       (7004,303,0,'legacy-only','PENDING',NULL),
+                       (7005,305,0,'unlinked-only','PENDING',NULL)
+                """);
+        var overflowSteps = new ArrayList<Object[]>();
+        for (int index = 0; index <= 200; index++) {
+            overflowSteps.add(new Object[]{304, index, "fixture-step-" + index});
+        }
+        jdbc.batchUpdate("INSERT INTO saga_steps(saga_instance_id,step_index,step_name) VALUES (?,?,?)", overflowSteps);
+    }
+
+    private static void seedSaga(JdbcTemplate jdbc, long id, TransactionScope scope, Long orderId) {
+        jdbc.update("INSERT INTO saga_instances(id,saga_key,saga_type,status,payload) VALUES (?,?,'CHECKOUT','PENDING',?)",
+                id, "private-fixture-key-" + id, "{\"orderId\":11,\"private-fixture\":true}");
+        if (scope != null) {
+            jdbc.update("INSERT INTO saga_instance_ownership VALUES (?,?,?,?,?,0)", id, scope.tenantId().value(),
+                    scope.maisonId().value(), scope.marketId().value(), scope.sellingLegalEntityId().value());
+        }
+        if (orderId != null) {
+            jdbc.update("INSERT INTO order_saga_link VALUES (?,?,?,?,?,?)", id, orderId, scope.tenantId().value(),
+                    scope.maisonId().value(), scope.marketId().value(), scope.sellingLegalEntityId().value());
+        }
+    }
+
     private static void seedPayment(JdbcTemplate jdbc, long id, String number, Long orderId, String orderNumber, TransactionScope scope) {
         jdbc.update("""
                 INSERT INTO payments(id,payment_no,order_id,order_no,amount,currency,status,paid_at,pbl_token)
@@ -333,7 +383,7 @@ class AdminOrderReadIntegrationTest {
             });
         });
         var settings = new ArrayList<>(List.of("--spring.config.name=commerce-runtime", "--CE_COMMERCE_ROLE=commerce-api",
-                "--ce.admin-order-read.enabled=true"));
+                "--ce.admin-order-read.enabled=true", "--ce.admin-order-read.saga-enabled=true"));
         settings.addAll(grant(0, A, "orders-a"));
         settings.addAll(grant(1, B, "orders-b"));
         return (ServletWebServerApplicationContext) application.run(arguments(commerceDb, settings.toArray(String[]::new)));
