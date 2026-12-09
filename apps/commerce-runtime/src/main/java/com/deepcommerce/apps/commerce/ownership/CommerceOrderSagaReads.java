@@ -32,13 +32,14 @@ class CommerceOrderSagaReads {
     SagaTrace read(MapSqlParameterSource scope) {
         try {
             var instances = jdbc.query("""
-                    SELECT s.id, s.saga_type, s.status
+                    SELECT s.id, s.saga_type, s.status, s.dry_run
                     FROM order_saga_link link JOIN saga_instances s ON s.id = link.saga_instance_id
                     WHERE link.order_id = :id AND link.tenant_id = :tenant AND link.maison_id = :maison
                       AND link.market_id = :market AND link.selling_legal_entity_id = :seller
                     ORDER BY s.id LIMIT :workflowLimit
                     """, scope.addValue("workflowLimit", MAX_WORKFLOWS + 1),
-                    (row, index) -> new Instance(row.getLong("id"), row.getString("saga_type"), row.getString("status")));
+                    (row, index) -> new Instance(row.getLong("id"), row.getString("saga_type"), row.getString("status"),
+                            row.getObject("dry_run", Boolean.class)));
             if (instances.isEmpty()) {
                 return new SagaTrace(SagaAvailability.AVAILABLE, List.of());
             }
@@ -60,7 +61,8 @@ class CommerceOrderSagaReads {
             var byInstance = steps.stream().collect(Collectors.groupingBy(ScopedStep::instanceId,
                     Collectors.mapping(ScopedStep::step, Collectors.toList())));
             return new SagaTrace(SagaAvailability.AVAILABLE, instances.stream().map(instance -> new Workflow(
-                    instance.id(), instance.type(), instance.status(), byInstance.getOrDefault(instance.id(), List.of()))).toList());
+                    instance.id(), instance.type(), instance.status(), instance.dryRun(),
+                    byInstance.getOrDefault(instance.id(), List.of()))).toList());
         } catch (DataAccessException unavailable) {
             return UNAVAILABLE;
         }
@@ -71,6 +73,6 @@ class CommerceOrderSagaReads {
         return value == null ? null : value.toString();
     }
 
-    private record Instance(long id, String type, String status) {}
+    private record Instance(long id, String type, String status, Boolean dryRun) {}
     private record ScopedStep(long instanceId, WorkflowStep step) {}
 }

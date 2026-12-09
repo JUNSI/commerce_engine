@@ -3,6 +3,7 @@ ALTER TABLE order_ownership ADD UNIQUE KEY uk_order_id_selling_scope
     (order_id, tenant_id, maison_id, market_id, selling_legal_entity_id);
 ALTER TABLE saga_instance_ownership ADD UNIQUE KEY uk_saga_id_selling_scope
     (saga_instance_id, tenant_id, maison_id, market_id, selling_legal_entity_id);
+ALTER TABLE saga_steps ADD KEY idx_saga_step_trace (saga_instance_id, step_index, id);
 
 CREATE TABLE order_saga_link (
     saga_instance_id BIGINT NOT NULL,

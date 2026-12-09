@@ -402,6 +402,11 @@ class ApplicationMigrationCompositionTest {
         before.forEach((table, rows) -> assertEquals(rows, jdbc.queryForList("SELECT * FROM `" + table + "`"), table));
         assertEquals(history, jdbc.queryForList("SELECT * FROM ce_schema_history WHERE CAST(version AS UNSIGNED)<=31 ORDER BY installed_rank"));
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM order_saga_link", Integer.class));
+        assertEquals(List.of("saga_instance_id", "step_index", "id"), jdbc.queryForList("""
+                SELECT column_name FROM information_schema.statistics
+                WHERE table_schema=DATABASE() AND table_name='saga_steps' AND index_name='idx_saga_step_trace'
+                ORDER BY seq_in_index
+                """, String.class));
         String insert = "INSERT INTO order_saga_link VALUES (?,?,'tenant-a',?,'cn','seller')";
         assertTrue(assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
                 () -> jdbc.update(insert, 3001, 2001, "a")).getMessage().contains("fk_order_saga_instance_scope"));

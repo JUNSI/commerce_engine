@@ -160,6 +160,7 @@ class AdminOrderReadIntegrationTest {
                 assertThat(detail.path("saga").path("status").asText()).isEqualTo("AVAILABLE");
                 var workflows = detail.path("saga").path("workflows");
                 assertThat(workflows).extracting(row -> row.path("id").asLong()).containsExactly(301L);
+                assertThat(workflows.get(0).required("dryRun").asBoolean(true)).isFalse();
                 assertThat(workflows.get(0).path("steps")).extracting(row -> row.path("name").asText())
                         .containsExactly("check-stock", "await-payment");
                 assertThat(workflows.toString()).doesNotContain("private-fixture", "saga_key", "error_message");
@@ -171,6 +172,7 @@ class AdminOrderReadIntegrationTest {
                 assertThat(paymentSection.toString()).doesNotContain("fixture-private-psp", "scope");
                 var detailB = successful(get(management, FROZEN + "/21", "operator-b"));
                 assertThat(detailB.path("saga").path("workflows")).extracting(row -> row.path("id").asLong()).containsExactly(302L);
+                assertThat(detailB.path("saga").path("workflows").get(0).required("dryRun").asBoolean()).isTrue();
                 var tenantB = detailB.required("payment");
                 assertThat(tenantB.path("payments")).extracting(row -> row.path("id").asLong()).containsExactly(102L);
                 assertThat(tenantB.path("refunds")).extracting(row -> row.path("id").asLong()).containsExactly(202L);
@@ -191,6 +193,7 @@ class AdminOrderReadIntegrationTest {
                 assertThat(tooManySteps.path("id").asLong()).isEqualTo(12L);
                 assertThat(tooManySteps.path("saga").path("status").asText()).isEqualTo("UNAVAILABLE");
                 assertThat(tooManySteps.path("saga").has("workflows")).isFalse();
+                assertSagaLookupFailureKeepsOrder(management, commerce.getBean(JdbcTemplate.class));
                 int beforePaymentDenials = paymentReads.get();
                 assertThat(getBearer(payment, "/internal/payment/payments?tenant=tenant-a&maison=maison-a&market=cn&seller=seller-a",
                         "Bearer " + Files.readString(paymentA)).statusCode()).isEqualTo(403);
@@ -306,6 +309,7 @@ class AdminOrderReadIntegrationTest {
         seedSaga(jdbc, 303, null, null);
         seedSaga(jdbc, 304, A, 12L);
         seedSaga(jdbc, 305, A, null);
+        jdbc.update("UPDATE saga_instances SET dry_run=CASE WHEN id=302 THEN 1 ELSE 0 END");
         jdbc.update("""
                 INSERT INTO saga_steps(id,saga_instance_id,step_index,step_name,status,error_message)
                 VALUES (7001,301,1,'await-payment','PENDING','private-fixture-error'),
@@ -319,6 +323,20 @@ class AdminOrderReadIntegrationTest {
             overflowSteps.add(new Object[]{304, index, "fixture-step-" + index});
         }
         jdbc.batchUpdate("INSERT INTO saga_steps(saga_instance_id,step_index,step_name) VALUES (?,?,?)", overflowSteps);
+    }
+
+    private static void assertSagaLookupFailureKeepsOrder(ServletWebServerApplicationContext management, JdbcTemplate jdbc) throws Exception {
+        jdbc.execute("RENAME TABLE order_saga_link TO order_saga_link_fixture_hidden");
+        try {
+            var order = successful(get(management, FROZEN + "/11", "operator-a"));
+            assertThat(order.path("id").asLong()).isEqualTo(11L);
+            assertThat(order.path("saga").path("status").asText()).isEqualTo("UNAVAILABLE");
+            assertThat(order.path("saga").has("workflows")).isFalse();
+        } finally {
+            jdbc.execute("RENAME TABLE order_saga_link_fixture_hidden TO order_saga_link");
+        }
+        var restored = successful(get(management, FROZEN + "/11", "operator-a"));
+        assertThat(restored.path("saga").path("workflows")).extracting(row -> row.path("id").asLong()).containsExactly(301L);
     }
 
     private static void seedSaga(JdbcTemplate jdbc, long id, TransactionScope scope, Long orderId) {

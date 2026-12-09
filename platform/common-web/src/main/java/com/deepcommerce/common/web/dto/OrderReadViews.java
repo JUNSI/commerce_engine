@@ -54,7 +54,7 @@ public final class OrderReadViews {
 
     public enum SagaAvailability { AVAILABLE, UNAVAILABLE }
 
-    public record Workflow(long id, String type, String status, List<WorkflowStep> steps) {}
+    public record Workflow(long id, String type, String status, Boolean dryRun, List<WorkflowStep> steps) {}
 
     public record WorkflowStep(long id, int index, String name, String status, Boolean compensated,
                                String startedAt, String completedAt) {}
