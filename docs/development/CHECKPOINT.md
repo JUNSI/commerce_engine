@@ -1,6 +1,6 @@
 # Commerce Engine execution checkpoint
 
-Updated 2026-12-04 Asia/Shanghai. Scope remains all P0-01 through P0-32.
+Updated 2026-12-09 Asia/Shanghai. Scope remains all P0-01 through P0-32.
 Native Goal active at latest verification.
 Read AGENTS.md, EXECUTION.md and the current tasks.json entry. Continue from Git
 and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
@@ -700,6 +700,24 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   logistics and Saga, ES projection wiring, actual IAM grants and the
   legacy route cutover remain separate evidence. Candidate b840c3c
   is retained in codex/p0-06-admin-order-contract.
+  Management candidate 018079b in codex/p0-06-configuration-draft-http
+  adds a default-disabled internal draft API with list, detail, create and
+  version-checked update. It derives tenant and Maison from the verified
+  active operator session and requires exact draft assignment and role
+  permission. The existing schema version column is used under a row lock.
+  Duplicate scoped keys and stale updates return 409. The local JDK17 run
+  passed 18 checks with zero failures, errors or skips (Admin authorization
+  11, configuration schema 2, real MySQL/RabbitMQ Management runtime 5).
+  The HTTP check covers three owner scopes, historical unclaimed data,
+  view-only roles, malformed versions, unchanged effective configuration
+  routing, and concurrent writes with one persisted winner at version 1.
+  Log .cache/p0-06-configuration-draft-final.log. Independent review approved
+  exact 018079b9b88b79921bb3a7fb1bef9748c7c74cba for this internal slice.
+  The test verifier and draft grants use loopback fixture identities. Keep
+  the route disabled until authoritative assignments are wired. Public
+  effective configuration and D-07 validation, approval, release and rollback
+  remain separate work. Continue the protected entrypoint checks and verify
+  the candidate composition before requesting the P0-06 integration gate.
   Keep P0-06 in progress.
 - P0-07 groundwork uses ce-p0-07/codex/p0-07, stacked on the independently
   reviewed P0-06 candidate 7b8d764 to test a real example command. The
