@@ -855,6 +855,34 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   errors or skips (.cache/p0-06-order-payment-owner-verified.log).
   Payment commands, actual IAM enrollment, legacy number-only reconciliation,
   and the logistics/Saga parts of OC-ORD-02 remain open.
+  Order/Saga candidate 30ab29e in codex/p0-06-order-saga-detail adds Commerce
+  V32 with composite foreign keys to both existing owners. A Saga can belong
+  to only one order, and both owners must have the exact same selling scope.
+  No historical links are inferred. The internal `saveNewOrderInstance` port
+  requires verified service scope, confirms the owned order, and commits the
+  Saga, owner snapshot and order link together. Actual checkout workflow
+  admission remains a separate task.
+  `ce.admin-order-read.saga-enabled=true` opts into the Saga part of
+  OC-ORD-02 after the existing Commerce order owner/channel/store check.
+  The snapshot includes workflow/step status, timing and the dry-run flag, with no raw
+  runtime payload, lock data or step error message. The bounded query runs
+  within the original order read transaction. The Saga section reports
+  unavailable when the projection exceeds its capacity or its data cannot be
+  read. V32 indexes the step lookup by instance and step order. The initial
+  reviewed c4beb03 passed 57 checks (28 physical migrations, 18 owner schema,
+  10 Commerce runtime and 1 three-application E2E) without failures, errors
+  or skips. Log .cache/p0-06-order-saga-detail-first.log. The follow-up keeps
+  V1–V31 unchanged and adds to the same unpublished V32.
+  Independent review approved exact 30ab29e04d9c72930dec0093277d987b2cf72b18.
+  The exact follow-up passed V31 prefix upgrade, linked-Saga admission and
+  rollback, and three-application HTTP with zero failures, errors or skips.
+  The fixture verifies real versus dry-run traces, excludes ambiguous links
+  and raw execution fields, and temporarily removes the projection table
+  from the disposable database. The main order stays available while its
+  Saga section is unavailable and the section recovers after restoration.
+  Logs .cache/p0-06-order-saga-detail-final.log and
+  .cache/p0-06-order-saga-detail-secrets-final.log (zero findings).
+  Keep actual workflow admission, legacy reconciliation and logistics open.
   Keep P0-06 in progress.
 - P0-07 groundwork uses ce-p0-07/codex/p0-07, stacked on the independently
   reviewed P0-06 candidate 7b8d764 to test a real example command. The
