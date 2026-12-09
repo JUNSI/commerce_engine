@@ -5,8 +5,6 @@ import com.deepcommerce.apps.commerce.identity.CommerceIdentitySource;
 import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier.Kind;
 import com.deepcommerce.apps.commerce.ownership.OrderExportArtifacts;
 import com.deepcommerce.apps.management.ManagementRuntimeApplication;
-import com.deepcommerce.apps.management.reporting.CommerceExportServiceCredentials;
-import com.deepcommerce.apps.management.reporting.CommerceExportDownloadCredentials;
 import com.deepcommerce.apps.management.reporting.CommerceExportSubmitCredentials;
 import com.deepcommerce.apps.management.reporting.ManagementOrderExportDownload;
 import com.deepcommerce.apps.management.reporting.ManagementOrderExportMetadata;
@@ -110,16 +108,17 @@ class OrderExportMetadataIntegrationTest {
                 new OrderExportReadAssignments.Grant("report-view", A)))));
         var initialAssignments = snapshots.get();
         var credentialCalls = new AtomicInteger();
-        var credentials = new AtomicReference<CommerceExportServiceCredentials>(
-                scope -> Optional.of(A.equals(scope) ? bearerA : bearerB));
         var downloadCredentialCalls = new AtomicInteger();
         var submitCredentialCalls = new AtomicInteger();
         var submitOverride = new AtomicReference<String>();
-        var downloadCredentials = new AtomicReference<CommerceExportDownloadCredentials>(
-                scope -> Optional.of(A.equals(scope) ? downloadA : downloadB));
+        Path mounted = Files.createDirectory(spool.resolve("credentials"));
+        Path metadataAFile = writeToken(mounted.resolve("metadata-a.jwt"), bearerA);
+        Path metadataBFile = writeToken(mounted.resolve("metadata-b.jwt"), bearerB);
+        Path downloadAFile = writeToken(mounted.resolve("download-a.jwt"), downloadA);
+        Path downloadBFile = writeToken(mounted.resolve("download-b.jwt"), downloadB);
         var truncate = new AtomicBoolean(false);
         HttpServer verifier = startAdminVerifier();
-        try (var commerce = startCommerce(key, spool, truncate)) {
+        try (var commerce = startCommerce(key, spool, truncate, credentialCalls, downloadCredentialCalls)) {
             int commercePort = ((ServletWebServerApplicationContext) commerce).getWebServer().getPort();
             var jdbc = commerce.getBean(JdbcTemplate.class);
             seedJob(jdbc, 11, A, 8);
@@ -133,14 +132,6 @@ class OrderExportMetadataIntegrationTest {
             application.addInitializers(context -> {
                 context.getBeanFactory().registerSingleton("orderExportAssignments",
                         (OrderExportReadAssignments) snapshots::get);
-                context.getBeanFactory().registerSingleton("orderExportCredentials", (CommerceExportServiceCredentials) scope -> {
-                    credentialCalls.incrementAndGet();
-                    return credentials.get().authorization(scope);
-                });
-                context.getBeanFactory().registerSingleton("orderExportDownloadCredentials", (CommerceExportDownloadCredentials) scope -> {
-                    downloadCredentialCalls.incrementAndGet();
-                    return downloadCredentials.get().authorization(scope);
-                });
                 context.getBeanFactory().registerSingleton("orderExportSubmitCredentials", (CommerceExportSubmitCredentials) (operator, scope) -> {
                     submitCredentialCalls.incrementAndGet();
                     if (!A.equals(scope)) {
@@ -150,17 +141,25 @@ class OrderExportMetadataIntegrationTest {
                             ? "operator-peer".equals(operator) ? submitPeer : submitA : submitOverride.get());
                 });
             });
-            try (var management = application.run(arguments(managementDb, "--spring.config.name=management-runtime",
+            var settings = new ArrayList<>(List.of("--spring.config.name=management-runtime",
                     "--spring.profiles.active=test",
                     "--ce.order-export.public-download.enabled=true",
                     "--ce.order-export.public-submit.enabled=true",
                     "--ce.order-export.public-metadata.enabled=true",
+                    "--ce.management.commerce-credentials.export-metadata.enabled=true",
+                    "--ce.management.commerce-credentials.export-download.enabled=true",
                     "--ce.order-export.public-metadata.complete-export-scopes[0].tenant=" + A.tenantId().value(),
                     "--ce.order-export.public-metadata.complete-export-scopes[0].maison=" + A.maisonId().value(),
                     "--ce.order-export.public-metadata.complete-export-scopes[0].market=" + A.marketId().value(),
                     "--ce.order-export.public-metadata.complete-export-scopes[0].seller=" + A.sellingLegalEntityId().value(),
                     "--ce.identity.admin-verifier-url=http://127.0.0.1:" + verifier.getAddress().getPort() + "/verify",
-                    "--ce.order-export.commerce-origin=http://127.0.0.1:" + commercePort))) {
+                    "--ce.order-export.commerce-origin=http://127.0.0.1:" + commercePort));
+            settings.addAll(credentialBinding("metadata", 0, A, metadataAFile));
+            settings.addAll(credentialBinding("metadata", 1, B, metadataBFile));
+            settings.addAll(credentialBinding("metadata", 2, OTHER_MAISON, metadataAFile));
+            settings.addAll(credentialBinding("download", 0, A, downloadAFile));
+            settings.addAll(credentialBinding("download", 1, B, downloadBFile));
+            try (var management = application.run(arguments(managementDb, settings.toArray(String[]::new)))) {
                 var jobs = management.getBean(ManagementOrderExportMetadata.class);
                 assertThat(management.getBean(JdbcTemplate.class)
                         .queryForObject("SELECT owner FROM ce_schema_owner", String.class)).isEqualTo("management");
@@ -185,11 +184,11 @@ class OrderExportMetadataIntegrationTest {
                 assertThatThrownBy(() -> files.stream(OPERATOR_A, A, 21, bytes -> {
                     throw new AssertionError("Missing scoped job must not open a destination");
                 })).isInstanceOfSatisfying(DcException.class, failure -> assertThat(failure.getErrorCode()).isEqualTo(DcErrorCode.NOT_FOUND));
-                downloadCredentials.set(scope -> Optional.of(bearerA));
+                writeToken(downloadAFile, bearerA);
                 assertThatThrownBy(() -> files.stream(OPERATOR_A, A, 11, bytes -> {
                     throw new AssertionError("Metadata service credential must not open a destination");
                 })).isInstanceOfSatisfying(DcException.class, failure -> assertThat(failure.isRetryable()).isTrue());
-                downloadCredentials.set(scope -> Optional.of(A.equals(scope) ? downloadA : downloadB));
+                writeToken(downloadAFile, downloadA);
                 var receivedA = new ByteArrayOutputStream();
                 files.stream(OPERATOR_A, A, 11, bytes -> {
                     assertThat(bytes).isEqualTo(csvA.getBytes(StandardCharsets.UTF_8).length);
@@ -289,11 +288,12 @@ class OrderExportMetadataIntegrationTest {
                         new OrderExportReadAssignments.Grant("operator-a", OTHER_MAISON)))));
                 // Commerce independently denies further scopes, even if assigned at Management.
                 expectUnavailable(() -> jobs.list(OPERATOR_A, OTHER_MAISON, 0, 1));
-                credentials.set(scope -> Optional.empty());
+                Files.delete(metadataAFile);
                 expectUnavailable(() -> jobs.list(OPERATOR_A, A, 0, 1));
-                credentials.set(scope -> Optional.of(bearerB));
+                writeToken(metadataAFile, bearerB);
                 expectUnavailable(() -> jobs.list(OPERATOR_A, A, 0, 1));
-                credentials.set(scope -> Optional.of(bearerA));
+                writeToken(metadataAFile, bearerA);
+                assertThat(jobs.detail(OPERATOR_A, A, 11).rowCount()).isEqualTo(8);
                 commerce.close();
                 expectUnavailable(() -> jobs.detail(OPERATOR_A, A, 11));
             }
@@ -302,7 +302,8 @@ class OrderExportMetadataIntegrationTest {
         }
     }
 
-    private static ServletWebServerApplicationContext startCommerce(RSAKey key, Path spool, AtomicBoolean truncate) {
+    private static ServletWebServerApplicationContext startCommerce(RSAKey key, Path spool, AtomicBoolean truncate,
+            AtomicInteger metadataRequests, AtomicInteger downloadRequests) {
         var application = new SpringApplication(CommerceRuntimeApplication.class);
         application.addInitializers(context -> {
             var keys = new JWKSet(key.toPublicJWK());
@@ -314,7 +315,14 @@ class OrderExportMetadataIntegrationTest {
                     new CommerceIdentitySource.Binding(A.tenantId(), Kind.SERVICE, ISSUER, "export-submit-a", keys)));
             context.getBeanFactory().registerSingleton("serviceIdentityFixture", new CommerceIdentitySource() {
                 @Override public Optional<Snapshot> activeSnapshot() { return Optional.of(snapshot); }
-                @Override public TokenStatus status(Binding binding, String authorization, String subject) { return TokenStatus.ACTIVE; }
+                @Override public TokenStatus status(Binding binding, String authorization, String subject) {
+                    switch (binding.audience()) {
+                        case "export-a", "export-b" -> metadataRequests.incrementAndGet();
+                        case "export-download-a", "export-download-b" -> downloadRequests.incrementAndGet();
+                        default -> { }
+                    }
+                    return TokenStatus.ACTIVE;
+                }
             });
             context.getBeanFactory().registerSingleton("artifactFixture", new OrderExportArtifacts() {
                 @Override public Writer create(UUID attempt) { throw new AssertionError("Fixture uses sealed files"); }
@@ -333,6 +341,17 @@ class OrderExportMetadataIntegrationTest {
         settings.addAll(grant("download", 1, B, "export-download-b"));
         settings.addAll(grant("submit", 0, A, "export-submit-a"));
         return (ServletWebServerApplicationContext) application.run(arguments(commerceDb, settings.toArray(String[]::new)));
+    }
+
+    private static Path writeToken(Path file, String bearer) throws IOException {
+        return Files.writeString(file, bearer.substring("Bearer ".length()));
+    }
+
+    private static List<String> credentialBinding(String capability, int index, TransactionScope scope, Path file) {
+        String prefix = "--ce.management.commerce-credentials.export-" + capability + ".bindings[" + index + "].";
+        return List.of(prefix + "tenant=" + scope.tenantId().value(), prefix + "maison=" + scope.maisonId().value(),
+                prefix + "market=" + scope.marketId().value(), prefix + "seller=" + scope.sellingLegalEntityId().value(),
+                prefix + "token-file=" + file);
     }
 
     private static String[] arguments(MySQLContainer<?> db, String... extra) {

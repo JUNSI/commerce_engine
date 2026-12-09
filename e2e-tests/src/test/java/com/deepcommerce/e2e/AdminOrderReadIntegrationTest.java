@@ -4,7 +4,6 @@ import com.deepcommerce.apps.commerce.CommerceRuntimeApplication;
 import com.deepcommerce.apps.commerce.identity.CommerceIdentitySource;
 import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier.Kind;
 import com.deepcommerce.apps.management.ManagementRuntimeApplication;
-import com.deepcommerce.apps.management.orders.CommerceOrderReadCredentials;
 import com.deepcommerce.common.web.dto.OrderReadViews;
 import com.deepcommerce.platform.jwt.AdminActiveScope;
 import com.deepcommerce.platform.ownership.TransactionScope;
@@ -24,6 +23,7 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -38,6 +38,8 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -58,6 +60,7 @@ class AdminOrderReadIntegrationTest {
     private static final String DRAFTS = "/internal/management/configuration-drafts";
     private static final String ORDER_ASSIGNMENTS = "--ce.management.operator-assignments.order-read";
     private static final String DRAFT_ASSIGNMENTS = "--ce.management.operator-assignments.drafts";
+    private static final String CREDENTIALS = "--ce.management.commerce-credentials.order-read";
     private static final String SHARED_NUMBER = "fixture-order+A";
     private static final TransactionScope A = scope("tenant-a", "maison-a", "cn", "seller-a");
     private static final TransactionScope B = scope("tenant-b", "maison-a", "cn", "seller-a");
@@ -71,26 +74,22 @@ class AdminOrderReadIntegrationTest {
     @Container static final RabbitMQContainer broker = new RabbitMQContainer("rabbitmq:3.12-alpine");
 
     @Test
-    void ordersAreFilteredInsideCommerceBeforeManagementPaginationAndDetail() throws Exception {
+    void ordersAreFilteredInsideCommerceBeforeManagementPaginationAndDetail(@TempDir Path credentials) throws Exception {
         var key = new RSAKeyGenerator(2048).keyID("order-read-fixture").generate();
         String forA = serviceToken(key, "orders-a");
         String forB = serviceToken(key, "orders-b");
+        Path tokenA = Files.writeString(credentials.resolve("tenant-a.jwt"), forA.substring("Bearer ".length()));
+        Path tokenB = Files.writeString(credentials.resolve("tenant-b.jwt"), forB.substring("Bearer ".length()));
         var delegations = new AtomicInteger();
         var verifier = startAdminVerifier();
-        try (var commerce = startCommerce(key)) {
+        try (var commerce = startCommerce(key, delegations)) {
             seedOrders(commerce.getBean(JdbcTemplate.class));
             var application = new SpringApplication(ManagementRuntimeApplication.class);
-            application.addInitializers(context -> {
-                context.getBeanFactory().registerSingleton("orderReadCredentials", (CommerceOrderReadCredentials) owner -> {
-                    delegations.incrementAndGet();
-                    return Optional.of(A.equals(owner) ? forA : forB);
-                });
-            });
             var managementSettings = new ArrayList<>(List.of(
                     "--spring.config.name=management-runtime", "--spring.profiles.active=test",
                     "--ce.admin-order-read.enabled=true", "--ce.admin-order-read.commerce-origin=" + origin(commerce),
                     "--ce.configuration-drafts.http.enabled=true", ORDER_ASSIGNMENTS + ".enabled=true",
-                    DRAFT_ASSIGNMENTS + ".enabled=true",
+                    DRAFT_ASSIGNMENTS + ".enabled=true", CREDENTIALS + ".enabled=true",
                     DRAFT_ASSIGNMENTS + ".grants[0].subject=draft-author",
                     DRAFT_ASSIGNMENTS + ".grants[0].tenant=" + A.tenantId().value(),
                     DRAFT_ASSIGNMENTS + ".grants[0].maison=" + A.maisonId().value(),
@@ -99,6 +98,8 @@ class AdminOrderReadIntegrationTest {
             managementSettings.addAll(operatorGrant(1, A, "store-operator"));
             managementSettings.addAll(operatorGrant(2, A, "no-permission"));
             managementSettings.addAll(operatorGrant(3, B, "operator-b"));
+            managementSettings.addAll(credentialBinding(0, A, tokenA));
+            managementSettings.addAll(credentialBinding(1, B, tokenB));
             try (var management = (ServletWebServerApplicationContext) application.run(
                     arguments(managementDb, managementSettings.toArray(String[]::new)))) {
                 var page = successful(get(management, ADMIN + "?size=1&tenant=tenant-b&channels=RETAIL", "operator-a"));
@@ -155,6 +156,16 @@ class AdminOrderReadIntegrationTest {
                 assertThat(get(management, FROZEN + "?sort=id,desc", "operator-a").statusCode()).isEqualTo(400);
                 assertThat(delegations.get()).isEqualTo(before);
 
+                Files.delete(tokenA);
+                assertThat(get(management, ADMIN, "operator-a").statusCode()).isEqualTo(503);
+                assertThat(delegations.get()).isEqualTo(before);
+                assertThat(get(management, ADMIN, "operator-b").statusCode()).isEqualTo(200);
+                Files.writeString(tokenA, forB.substring("Bearer ".length()));
+                assertThat(get(management, ADMIN, "operator-a").statusCode()).isEqualTo(503);
+                String rotated = serviceToken(key, "orders-a");
+                Files.writeString(tokenA, rotated.substring("Bearer ".length()));
+                assertThat(get(management, ADMIN, "operator-a").statusCode()).isEqualTo(200);
+
                 var privateUri = OrderReadViews.INTERNAL_PATH + "/11?tenant=tenant-a&maison=maison-a&market=cn&seller=seller-a&channels=WEB";
                 assertThat(getBearer(commerce, privateUri, forB).statusCode()).isEqualTo(401);
                 assertThat(getBearer(commerce, privateUri.replace("maison=maison-a", "maison=maison-b"), forA).statusCode())
@@ -208,7 +219,7 @@ class AdminOrderReadIntegrationTest {
         }
     }
 
-    private static ServletWebServerApplicationContext startCommerce(RSAKey key) {
+    private static ServletWebServerApplicationContext startCommerce(RSAKey key, AtomicInteger delegations) {
         var application = new SpringApplication(CommerceRuntimeApplication.class);
         application.addInitializers(context -> {
             var keys = new JWKSet(key.toPublicJWK());
@@ -217,7 +228,10 @@ class AdminOrderReadIntegrationTest {
                     new CommerceIdentitySource.Binding(B.tenantId(), Kind.SERVICE, ISSUER, "orders-b", keys)));
             context.getBeanFactory().registerSingleton("identityFixture", new CommerceIdentitySource() {
                 @Override public Optional<Snapshot> activeSnapshot() { return Optional.of(bindings); }
-                @Override public TokenStatus status(Binding binding, String authorization, String subject) { return TokenStatus.ACTIVE; }
+                @Override public TokenStatus status(Binding binding, String authorization, String subject) {
+                    delegations.incrementAndGet();
+                    return TokenStatus.ACTIVE;
+                }
             });
         });
         var settings = new ArrayList<>(List.of("--spring.config.name=commerce-runtime", "--CE_COMMERCE_ROLE=commerce-api",
@@ -239,6 +253,13 @@ class AdminOrderReadIntegrationTest {
         return List.of(prefix + "subject=" + subject, prefix + "tenant=" + scope.tenantId().value(),
                 prefix + "maison=" + scope.maisonId().value(), prefix + "market=" + scope.marketId().value(),
                 prefix + "seller=" + scope.sellingLegalEntityId().value());
+    }
+
+    private static List<String> credentialBinding(int index, TransactionScope scope, Path file) {
+        String prefix = CREDENTIALS + ".bindings[" + index + "].";
+        return List.of(prefix + "tenant=" + scope.tenantId().value(), prefix + "maison=" + scope.maisonId().value(),
+                prefix + "market=" + scope.marketId().value(), prefix + "seller=" + scope.sellingLegalEntityId().value(),
+                prefix + "token-file=" + file);
     }
 
     private static HttpServer startAdminVerifier() throws IOException {
