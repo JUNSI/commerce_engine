@@ -63,11 +63,16 @@ public final class CommerceIdentityVerifier {
         return verify(authorization, tenant, requiredKind, null);
     }
 
+    /** Selects the tenant only from the single verified service binding. */
+    public Caller authenticateService(String authorization) {
+        return verify(authorization, null, Kind.SERVICE, null);
+    }
+
     public Caller authenticateExportSubmit(String authorization, TransactionScope scope) {
         return verify(authorization, scope.tenantId(), Kind.SERVICE, scope);
     }
 
-    private Caller verify(String authorization, TenantId tenant, Kind requiredKind, TransactionScope exportScope) {
+    private Caller verify(String authorization, TenantId requestedTenant, Kind requiredKind, TransactionScope exportScope) {
         if (authorization == null || authorization.length() > 16_384
                 || !authorization.regionMatches(true, 0, "Bearer ", 0, 7)
                 || authorization.substring(7).isBlank()) {
@@ -79,7 +84,7 @@ public final class CommerceIdentityVerifier {
         }
         var snapshot = verifier.activeSnapshot().orElseThrow(CommerceIdentityVerifier::unavailable);
         for (var binding : snapshot.bindings()) {
-            if (!binding.tenant().equals(tenant) || binding.kind() != requiredKind) {
+            if (binding.kind() != requiredKind || (requestedTenant != null && !binding.tenant().equals(requestedTenant))) {
                 continue;
             }
             try {

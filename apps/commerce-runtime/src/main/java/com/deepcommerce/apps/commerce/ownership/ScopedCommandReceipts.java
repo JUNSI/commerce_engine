@@ -12,29 +12,56 @@ import org.springframework.transaction.annotation.Transactional;
 import java.nio.ByteBuffer;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.UUID;
 import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 
-/** Receipts for local Commerce writes that return an immutable resource ID. */
+/** Receipts for local Commerce writes and their immutable results. */
 @Component
 @Profile("commerce-api")
-class ScopedCommandReceipts {
-    enum Command { ORDER_EXPORT_SUBMIT }
+public class ScopedCommandReceipts {
+    enum Command { ORDER_EXPORT_SUBMIT, ORDER_ACCEPT }
+
+    public record OrderResult(long orderId, long version, String projectionEventId) {}
 
     private static final String KEY_PREDICATE = """
             WHERE tenant_id=? AND actor_digest=? AND command_name=? AND request_key=?
             """;
 
     private final JdbcTemplate jdbc;
+    private final CommerceOwnershipOperations ownership;
 
-    ScopedCommandReceipts(JdbcTemplate jdbc) {
+    ScopedCommandReceipts(JdbcTemplate jdbc, CommerceOwnershipOperations ownership) {
         this.jdbc = jdbc;
+        this.ownership = ownership;
     }
 
     /** The work must participate in this transaction and contain only Commerce database writes. */
     @Transactional
     public long execute(Caller caller, TransactionScope scope, Command command, String key, byte[] request, LongSupplier work) {
         CommerceOwnershipOperations.requireTenant(CommerceOwnershipOperations.requireServiceTenant(caller), scope);
+        return run(caller, scope, command, key, request, () -> new Result(work.getAsLong(), null, null)).id();
+    }
+
+    /** The request digest is from the authorized typed checkout command. Order and Outbox writes join this transaction. */
+    @Transactional
+    public OrderResult executeOrderAcceptance(Caller caller, TransactionScope scope, String key,
+            byte[] requestDigest, Supplier<OrderResult> work) {
+        ownership.requireAssignment(CommerceOwnershipOperations.requireServiceTenant(caller), scope);
+        if (requestDigest == null || requestDigest.length != 32) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST);
+        }
+        byte[] scopedRequest = digest("order-accept-v1", scope.maisonId().value(), scope.marketId().value(),
+                scope.sellingLegalEntityId().value(), HexFormat.of().formatHex(requestDigest));
+        var result = run(caller, scope, Command.ORDER_ACCEPT, key, scopedRequest, () -> {
+            var accepted = work.get();
+            return new Result(accepted.orderId(), accepted.version(), accepted.projectionEventId());
+        });
+        return new OrderResult(result.id(), result.version(), result.eventId());
+    }
+
+    private Result run(Caller caller, TransactionScope scope, Command command, String key, byte[] request, Supplier<Result> work) {
         var tenant = scope.tenantId().value();
         var actor = command == Command.ORDER_EXPORT_SUBMIT && caller.exportOperator() != null
                 ? digest(caller.issuer(), caller.audience(), caller.kind().name(), caller.subject(), "export-operator-v1", caller.exportOperator())
@@ -49,34 +76,48 @@ class ScopedCommandReceipts {
                 ON DUPLICATE KEY UPDATE command_name=command_name
                 """, tenant, actor, operation, requestKey, request, claim);
         var receipt = jdbc.queryForObject("""
-                SELECT request_digest, claim_id, result_id FROM scoped_command_receipt
+                SELECT request_digest, claim_id, result_id, order_version, projection_event_id FROM scoped_command_receipt
                 """ + KEY_PREDICATE + "FOR UPDATE",
                 (row, index) -> new Receipt(row.getBytes("request_digest"), row.getBytes("claim_id"),
-                        row.getObject("result_id", Long.class)), tenant, actor, operation, requestKey);
+                        new Result(row.getObject("result_id", Long.class), row.getObject("order_version", Long.class),
+                                row.getString("projection_event_id"))), tenant, actor, operation, requestKey);
         if (receipt == null) {
             throw unavailable();
         }
         if (!MessageDigest.isEqual(receipt.request(), request)) {
             throw new DcException(DcErrorCode.CONFLICT);
         }
-        if (receipt.result() != null) {
+        if (receipt.result().id() != null) {
+            validateResult(command, receipt.result());
             return receipt.result();
         }
         if (!MessageDigest.isEqual(receipt.claim(), claim)) {
             throw unavailable();
         }
-        long result = work.getAsLong();
-        if (result <= 0 || jdbc.update("UPDATE scoped_command_receipt SET result_id=? " + KEY_PREDICATE
+        Result result = work.get();
+        validateResult(command, result);
+        if (jdbc.update("UPDATE scoped_command_receipt SET result_id=?, order_version=?, projection_event_id=? " + KEY_PREDICATE
                         + "AND claim_id=? AND result_id IS NULL",
-                result, tenant, actor, operation, requestKey, claim) != 1) {
+                result.id(), result.version(), result.eventId(), tenant, actor, operation, requestKey, claim) != 1) {
             throw unavailable();
         }
         return result;
     }
 
-    private record Receipt(byte[] request, byte[] claim, Long result) {}
+    private record Result(Long id, Long version, String eventId) {}
+    private record Receipt(byte[] request, byte[] claim, Result result) {}
 
-    static byte[] digest(String... parts) {
+    private static void validateResult(Command command, Result result) {
+        if (result.id() == null || result.id() <= 0) {
+            throw unavailable();
+        }
+        if (command == Command.ORDER_ACCEPT && (result.version() == null || result.version() < 0
+                || result.eventId() == null || result.eventId().isBlank() || result.eventId().length() > 64)) {
+            throw unavailable();
+        }
+    }
+
+    public static byte[] digest(String... parts) {
         try {
             var digest = MessageDigest.getInstance("SHA-256");
             var length = ByteBuffer.allocate(Integer.BYTES);

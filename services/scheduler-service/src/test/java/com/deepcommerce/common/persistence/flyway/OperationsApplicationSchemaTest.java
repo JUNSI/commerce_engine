@@ -66,7 +66,7 @@ class OperationsApplicationSchemaTest {
                     "scheduled_jobs", "job_execution_records", "shedlock")) {
                 assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM `" + table + "`", Integer.class), table);
             }
-            assertEquals(29,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+            assertEquals(31,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
             assertEquals(5, jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.COLUMNS"
                     + " WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('care_tickets','retail-documents',"
                     + "'import-exports','scheduled_jobs','job_execution_records') AND COLUMN_NAME='version'"

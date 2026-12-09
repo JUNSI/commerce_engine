@@ -7,7 +7,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 
-import java.util.HashMap;
 import java.util.Map;
 
 /**
@@ -45,17 +44,17 @@ public class RetryDlxTopology {
 
     @Bean
     public Queue retryQueue1() {
-        return delayQueue(retryQueueName(1), RETRY_1_TTL_MS, retryRoutingKey(1));
+        return retryQueueFor(serviceName, 1);
     }
 
     @Bean
     public Queue retryQueue2() {
-        return delayQueue(retryQueueName(2), RETRY_2_TTL_MS, retryRoutingKey(2));
+        return retryQueueFor(serviceName, 2);
     }
 
     @Bean
     public Queue retryQueue3() {
-        return delayQueue(retryQueueName(3), RETRY_3_TTL_MS, retryRoutingKey(3));
+        return retryQueueFor(serviceName, 3);
     }
 
     @Bean
@@ -68,20 +67,28 @@ public class RetryDlxTopology {
         return BindingBuilder.bind(dlqQueue()).to(exchange).with(dlqRoutingKey());
     }
 
-    private Queue delayQueue(String name, long ttlMs, String dlxRoutingKey) {
-        Map<String, Object> args = new HashMap<>();
-        args.put("x-message-ttl", ttlMs);
-        args.put("x-dead-letter-exchange", DOMAIN_EVENTS_EXCHANGE);
-        args.put("x-dead-letter-routing-key", dlxRoutingKey);
-        return QueueBuilder.durable(name).withArguments(args).build();
+    /** Reuse the exact existing delay mechanism with an explicit consumer-specific routing namespace. */
+    public static Queue retryQueueFor(String namespace, int level) {
+        return retryQueueBuilder(namespace, level).build();
     }
 
-    private String retryQueueName(int level) {
-        return "retry." + serviceName + "." + level;
+    /** The source retains expired messages until the target confirms delivery. */
+    public static Queue quorumRetryQueueFor(String namespace, int level) {
+        return retryQueueBuilder(namespace, level).quorum()
+                .withArgument("x-overflow", "reject-publish")
+                .withArgument("x-dead-letter-strategy", "at-least-once")
+                .build();
     }
 
-    private String retryRoutingKey(int level) {
-        return serviceName + ".retry." + level;
+    private static QueueBuilder retryQueueBuilder(String namespace, int level) {
+        if (namespace == null || !namespace.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,127}")) {
+            throw new IllegalArgumentException("Canonical retry namespace required");
+        }
+        long ttl = switch (level) { case 1 -> RETRY_1_TTL_MS; case 2 -> RETRY_2_TTL_MS; case 3 -> RETRY_3_TTL_MS;
+            default -> throw new IllegalArgumentException("Retry level must be 1..3"); };
+        return QueueBuilder.durable("retry." + namespace + "." + level).withArguments(Map.of(
+                "x-message-ttl", ttl, "x-dead-letter-exchange", DOMAIN_EVENTS_EXCHANGE,
+                "x-dead-letter-routing-key", namespace + ".retry." + level));
     }
 
     private String dlqName() {
