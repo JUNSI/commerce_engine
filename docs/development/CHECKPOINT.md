@@ -718,6 +718,30 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   effective configuration and D-07 validation, approval, release and rollback
   remain separate work. Continue the protected entrypoint checks and verify
   the candidate composition before requesting the P0-06 integration gate.
+  Local rehearsal 369f17c in codex/p0-06-order-configuration-composition
+  merges reviewed draft/admin-read candidate 018079b and the earlier
+  checkout/export/Inbox rehearsal 8714880. The shared identity verifier
+  matches the checkout parent. Its SQL is byte-identical to 8714880 and
+  all 53 SQL files in 018079b retain their bytes. Independent review
+  approved the exact merge. The first runtime run passed 65 physical
+  migration, 25 Inbox and 2 Integration schema checks. Two Payment schema
+  assertions still counted the prior chain despite MySQL applying V7.
+  Test-only 8d62e9b updates the exact Payment V7 and Management V6 migration
+  counts and retains the earlier upgrade prefixes and data/history checks.
+  Independent review approved exact 8d62e9b57d72a2edbfc87beef30c3f01fcc44b9.
+  Preserve .cache/p0-06-order-configuration-composition-runtime.log.
+  Corrected rerun passed 84 cases without failures, errors or skips
+  (12 application schemas, 9 Payment, 45 Commerce, 10 Integration,
+  5 Management and 3 cross-application HTTP scenarios). The admin order
+  and export calls retain tenant isolation, and the fixture OMS flow
+  resolves a lost response by querying the original operation without
+  dispatching it again. The checkout fixture also replays the original
+  order after a real post-commit process exit. Commands use the local JDK17,
+  disposable MySQL/RabbitMQ/Elasticsearch and Maven profile ce-e2e.
+  Log .cache/p0-06-order-configuration-composition-final.log. Keep this
+  composition local. Verify the remaining protected paths and deployment
+  grants before P0-06 integration. Trusted checkout inputs and cutover
+  of the legacy Order write path still block the W1 regression gate.
   Keep P0-06 in progress.
 - P0-07 groundwork uses ce-p0-07/codex/p0-07, stacked on the independently
   reviewed P0-06 candidate 7b8d764 to test a real example command. The
