@@ -742,6 +742,29 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   composition local. Verify the remaining protected paths and deployment
   grants before P0-06 integration. Trusted checkout inputs and cutover
   of the legacy Order write path still block the W1 regression gate.
+  Management candidate 84e8d4e in codex/p0-06-management-operator-assignments
+  supplies exact deployment grants for the existing draft, order-read
+  and order-export authorization ports. Use
+  `ce.management.operator-assignments.<capability>.enabled=true` to select
+  a deployment source separately for `drafts`, `order-read` or `order-export`.
+  Under that prefix, each `grants[n]` requires `subject`, `tenant` and
+  `maison`. Order capabilities also require `market` and `seller`. Entries
+  use the online admin verifier's exact subject from its single configured
+  issuer. Role permissions, active scope and existing downstream grant checks
+  still run on each request. The configured snapshot loads at startup;
+  coordinate assignment replacement with a verifier authority change and
+  restart to apply updates. Route flags and service credentials are separate.
+  Missing, malformed or duplicate rows make that capability's source
+  unavailable without granting partial access. Independent review approved
+  exact 84e8d4e6983193b2119d9170f424840a31f7ffc7. The JDK17/container run
+  passed 22 tests without failures, errors or skips (9 Admin identity, 6
+  assignment bindings, 5 Management startup/runtime, 2 two-application
+  HTTP tests). Order and draft HTTP use configured grants and real MySQL;
+  cross-capability reuse and an unassigned sys_admin are refused. Export
+  exercises the existing dynamic test source plus the deployment binder
+  in the dedicated binding tests. Log
+  .cache/p0-06-management-operator-assignments-first.log. Actual IAM and
+  credentials, grant rollout and the remaining protected paths stay open.
   Keep P0-06 in progress.
 - P0-07 groundwork uses ce-p0-07/codex/p0-07, stacked on the independently
   reviewed P0-06 candidate 7b8d764 to test a real example command. The
