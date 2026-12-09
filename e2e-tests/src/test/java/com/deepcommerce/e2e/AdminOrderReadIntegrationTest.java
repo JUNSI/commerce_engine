@@ -97,6 +97,11 @@ class AdminOrderReadIntegrationTest {
         try (var commerce = startCommerce(key, delegations); var payment = startPayment(publicKeys, verifier)) {
             seedOrders(commerce.getBean(JdbcTemplate.class));
             seedPayments(payment.getBean(JdbcTemplate.class));
+            var ownerSnapshot = successfulBody(getBearer(payment, OrderPaymentViews.INTERNAL_PATH
+                    + "/11?tenant=tenant-a&maison=maison-a&market=cn&seller=seller-a&orderNumber=fixture-order%2BA",
+                    "Bearer " + Files.readString(paymentA)));
+            assertThat(ownerSnapshot.path("payments")).extracting(row -> row.path("id").asLong()).containsExactly(101L);
+            assertThat(ownerSnapshot.path("refunds")).extracting(row -> row.path("id").asLong()).containsExactly(201L);
             var application = new SpringApplication(ManagementRuntimeApplication.class);
             var managementSettings = new ArrayList<>(List.of(
                     "--spring.config.name=management-runtime", "--spring.profiles.active=test",

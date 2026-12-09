@@ -31,7 +31,7 @@ class PaymentOrderReads {
         var maison = scope.maisonId().value();
         var market = scope.marketId().value();
         var seller = scope.sellingLegalEntityId().value();
-        var paymentRows = payments.readOrderPayments(orderId, orderNumber, tenant, maison, market, seller, LIMIT);
+        var paymentRows = payments.readOrderPayments(orderId, orderNumber, tenant, maison, market, seller, LIMIT.getPageSize());
         requireBounded(paymentRows);
         var refundRows = paymentRows.isEmpty() ? List.<Refund>of() : refunds.readOrderRefunds(
                 paymentRows.stream().map(Payment::getId).toList(), tenant, maison, market, seller, LIMIT);

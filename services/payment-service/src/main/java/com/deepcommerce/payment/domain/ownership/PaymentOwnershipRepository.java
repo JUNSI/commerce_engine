@@ -42,13 +42,17 @@ public interface PaymentOwnershipRepository extends Repository<PaymentOwnership,
     Page<Payment> pageOwnedPayments(@Param("tenantId") String tenantId, @Param("maisonId") String maisonId,
             @Param("marketId") String marketId, @Param("sellingLegalEntityId") String sellingLegalEntityId, Pageable page);
 
-    @Query(SCOPED_PAYMENTS + """
-            and p.orderId = :orderId and p.orderNo = :orderNumber
-            and collate(p.orderNo as utf8mb4_0900_bin) = :orderNumber order by p.id
-            """)
+    @Query(value = """
+            SELECT p.* FROM payments p JOIN payment_ownership owned ON p.id = owned.payment_id
+            WHERE owned.tenant_id = :tenantId AND owned.maison_id = :maisonId
+              AND owned.market_id = :marketId AND owned.selling_legal_entity_id = :sellingLegalEntityId
+              AND p.order_id = :orderId AND p.order_no = :orderNumber
+              AND p.order_no COLLATE utf8mb4_0900_bin = :orderNumber
+            ORDER BY p.id LIMIT :limit
+            """, nativeQuery = true)
     List<Payment> readOrderPayments(@Param("orderId") long orderId, @Param("orderNumber") String orderNumber,
             @Param("tenantId") String tenantId, @Param("maisonId") String maisonId, @Param("marketId") String marketId,
-            @Param("sellingLegalEntityId") String sellingLegalEntityId, Pageable limit);
+            @Param("sellingLegalEntityId") String sellingLegalEntityId, @Param("limit") int limit);
 
     default Optional<PaymentOwnership> findOwnedPayment(long paymentId, TransactionScope scope) {
         return findByPaymentIdAndTenantIdAndMaisonIdAndMarketIdAndSellingLegalEntityId(paymentId,
