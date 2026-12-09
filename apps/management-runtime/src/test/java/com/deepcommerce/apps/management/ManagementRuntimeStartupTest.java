@@ -7,6 +7,12 @@ import com.deepcommerce.apps.management.configuration.ConfigurationDraftAssignme
 import com.deepcommerce.apps.management.configuration.ManagementConfigurationDrafts;
 import com.deepcommerce.configuration.domain.ownership.ConfigurationDraftScope;
 import com.deepcommerce.configuration.domain.repository.ConfigEntryRepository;
+import com.deepcommerce.platform.jwt.AdminActiveScope;
+import com.deepcommerce.platform.ownership.TransactionScope;
+import com.deepcommerce.platform.ownership.TransactionScope.MarketId;
+import com.deepcommerce.platform.ownership.TransactionScope.SellingLegalEntityId;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.deepcommerce.platform.AbstractIntegrationTest;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
@@ -25,7 +31,12 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -43,7 +54,9 @@ import java.sql.SQLIntegrityConstraintViolationException;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -54,7 +67,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @org.springframework.test.annotation.DirtiesContext(classMode = org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(classes = ManagementRuntimeApplication.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        useMainMethod = SpringBootTest.UseMainMethod.ALWAYS)
+        useMainMethod = SpringBootTest.UseMainMethod.ALWAYS, properties = "ce.configuration-drafts.http.enabled=true")
 @ActiveProfiles("test")
 @Import(ManagementRuntimeStartupTest.DraftAssignmentsFixture.class)
 class ManagementRuntimeStartupTest extends AbstractIntegrationTest {
@@ -62,12 +75,18 @@ class ManagementRuntimeStartupTest extends AbstractIntegrationTest {
             new ConfigurationDraftScope(new TenantId("fixture-tenant-a"), new MaisonId("shared-maison"));
     private static final ConfigurationDraftScope OWNER_B =
             new ConfigurationDraftScope(new TenantId("fixture-tenant-b"), OWNER_A.maison());
+    private static final ConfigurationDraftScope OTHER_MAISON =
+            new ConfigurationDraftScope(OWNER_A.tenant(), new MaisonId("other-maison"));
     private static final String ADMIN_A = "Bearer management-admin-a-fixture";
     private static final String ADMIN_B = "Bearer management-admin-b-fixture";
+    private static final String ADMIN_OTHER_MAISON = "Bearer management-admin-other-maison-fixture";
+    private static final String NO_ACTIVE_SCOPE = "Bearer management-no-active-scope-fixture";
     private static final String GROUP = "Bearer management-group-fixture";
     private static final String AUDITOR = "Bearer management-auditor-fixture";
+    private static final String DRAFTS = "/internal/management/configuration-drafts";
     private static final ConfigurationDraftAssignments.Snapshot APPROVED_GRANTS = new ConfigurationDraftAssignments.Snapshot(
-            Set.of(new Grant("editor-a", OWNER_A), new Grant("editor-b", OWNER_B), new Grant("auditor-a", OWNER_A)));
+            Set.of(new Grant("editor-a", OWNER_A), new Grant("editor-b", OWNER_B),
+                    new Grant("editor-a", OTHER_MAISON), new Grant("auditor-a", OWNER_A)));
     private static final AtomicReference<Optional<ConfigurationDraftAssignments.Snapshot>> GRANTS =
             new AtomicReference<>(Optional.of(APPROVED_GRANTS));
     private static HttpServer verifier;
@@ -78,23 +97,35 @@ class ManagementRuntimeStartupTest extends AbstractIntegrationTest {
     @Autowired
     TestRestTemplate http;
 
+    @Autowired
+    ObjectMapper mapper;
+
     @DynamicPropertySource
     static void configureVerifier(DynamicPropertyRegistry registry) {
         try {
             verifier = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
             verifier.createContext("/auth/verify", exchange -> {
-                record Identity(String subject, String role) {}
+                record Identity(String subject, String role, ConfigurationDraftScope scope) {}
                 Identity identity = switch (String.valueOf(exchange.getRequestHeaders().getFirst("Authorization"))) {
-                    case ADMIN_A -> new Identity("editor-a", "sys_admin");
-                    case ADMIN_B -> new Identity("editor-b", "integrator");
-                    case GROUP -> new Identity("group-admin", "sys_admin");
-                    case AUDITOR -> new Identity("auditor-a", "auditor");
+                    case ADMIN_A -> new Identity("editor-a", "sys_admin", OWNER_A);
+                    case ADMIN_B -> new Identity("editor-b", "integrator", OWNER_B);
+                    case ADMIN_OTHER_MAISON -> new Identity("editor-a", "sys_admin", OTHER_MAISON);
+                    case NO_ACTIVE_SCOPE -> new Identity("editor-a", "sys_admin", null);
+                    case GROUP -> new Identity("group-admin", "sys_admin", OWNER_A);
+                    case AUDITOR -> new Identity("auditor-a", "auditor", OWNER_A);
                     default -> null;
                 };
                 String body = identity == null ? "{\"active\":false,\"error\":\"INVALID_SIGNATURE\"}"
                         : "{\"active\":true,\"sub\":\"%s\",\"roles\":[\"%s\"],\"store_scope\":[],\"channel_scope\":[],\"brand_scope\":[]}"
                                 .formatted(identity.subject(), identity.role());
-                byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+                var codec = new ObjectMapper();
+                var response = (com.fasterxml.jackson.databind.node.ObjectNode) codec.readTree(body);
+                if (identity != null && identity.scope() != null) {
+                    var scope = new TransactionScope(identity.scope().tenant(), identity.scope().maison(),
+                            new MarketId("fixture-market"), new SellingLegalEntityId("fixture-seller"));
+                    response.set(AdminActiveScope.VERIFIED_FIELD, codec.valueToTree(AdminActiveScope.encode(scope)));
+                }
+                byte[] bytes = codec.writeValueAsBytes(response);
                 try (exchange) {
                     exchange.sendResponseHeaders(identity == null ? 401 : 200, bytes.length);
                     exchange.getResponseBody().write(bytes);
@@ -153,7 +184,7 @@ class ManagementRuntimeStartupTest extends AbstractIntegrationTest {
     void configurationDraftsRequireBothVerifiedAuthorityAndExactTenantMaisonGrant() {
         var drafts = context.getBean(ManagementConfigurationDrafts.class);
         var jdbc = context.getBean(JdbcTemplate.class);
-        var otherMaison = new ConfigurationDraftScope(OWNER_A.tenant(), new MaisonId("other-maison"));
+        var unassignedMaison = new ConfigurationDraftScope(OWNER_A.tenant(), new MaisonId("unassigned-maison"));
         String key = "fixture.shared-draft";
         try {
             var first = drafts.createDraft(ADMIN_A, OWNER_A, key, "draft-a", "notes-a");
@@ -165,7 +196,7 @@ class ManagementRuntimeStartupTest extends AbstractIntegrationTest {
 
             assertThatThrownBy(() -> drafts.findDraft(ADMIN_A, OWNER_B, key))
                     .isInstanceOfSatisfying(DcException.class, e -> assertThat(e.getErrorCode()).isEqualTo(DcErrorCode.FORBIDDEN));
-            assertThatThrownBy(() -> drafts.findDraft(ADMIN_A, otherMaison, key))
+            assertThatThrownBy(() -> drafts.findDraft(ADMIN_A, unassignedMaison, key))
                     .isInstanceOfSatisfying(DcException.class, e -> assertThat(e.getErrorCode()).isEqualTo(DcErrorCode.FORBIDDEN));
             assertThatThrownBy(() -> drafts.findDraft(GROUP, OWNER_A, key))
                     .isInstanceOfSatisfying(DcException.class, e -> assertThat(e.getErrorCode()).isEqualTo(DcErrorCode.FORBIDDEN));
@@ -197,6 +228,110 @@ class ManagementRuntimeStartupTest extends AbstractIntegrationTest {
             jdbc.update("DELETE FROM config_entry_ownership WHERE config_key=?", key);
             jdbc.update("DELETE FROM config_entries WHERE config_key=?", key);
         }
+    }
+
+    @Test
+    void draftHttpUsesVerifiedActiveScopeAndRejectsStaleWrites() throws Exception {
+        String key = "fixture.http-draft";
+        var jdbc = context.getBean(JdbcTemplate.class);
+        var writers = Executors.newFixedThreadPool(2);
+        try {
+            var a = draftData(draftRequest(HttpMethod.POST, "", ADMIN_A, "ADMIN", draftJson(key, "draft-a")), 201);
+            var b = draftData(draftRequest(HttpMethod.POST, "", ADMIN_B, "ADMIN", draftJson(key, "draft-b")), 201);
+            var other = draftData(draftRequest(HttpMethod.POST, "", ADMIN_OTHER_MAISON, "ADMIN",
+                    draftJson(key, "draft-other-maison")), 201);
+            assertThat(a.path("version").asLong(-1)).isZero();
+            assertThat(a.path("id").asLong()).isNotEqualTo(b.path("id").asLong()).isNotEqualTo(other.path("id").asLong());
+            jdbc.update("INSERT INTO config_entries(config_key,config_value,scope) VALUES(?, 'historical', 'TENANT')", key);
+            long historical = jdbc.queryForObject("SELECT id FROM config_entries WHERE config_key=? AND config_value='historical'", Long.class, key);
+            String own = "/" + a.path("id").asLong();
+            String foreign = "/" + b.path("id").asLong();
+            String neighboring = "/" + other.path("id").asLong();
+
+            var page = draftData(draftRequest(HttpMethod.GET, "?tenant=fixture-tenant-b&maison=other-maison&size=1",
+                    ADMIN_A, "ADMIN", null), 200);
+            assertThat(page.path("total").asLong()).isOne();
+            assertThat(page.path("data").get(0).path("value").asText()).isEqualTo("draft-a");
+            assertThat(draftData(draftRequest(HttpMethod.GET, own, AUDITOR, "ADMIN", null), 200).path("value").asText())
+                    .isEqualTo("draft-a");
+            for (String id : List.of(foreign, neighboring, "/" + historical)) {
+                assertThat(draftRequest(HttpMethod.GET, id, ADMIN_A, "ADMIN", null).getStatusCode().value()).isEqualTo(404);
+                assertThat(draftRequest(HttpMethod.PUT, id, ADMIN_A, "ADMIN", updateJson(0, "refused"))
+                        .getStatusCode().value()).isEqualTo(404);
+            }
+            for (String denied : List.of(GROUP, NO_ACTIVE_SCOPE)) {
+                assertThat(draftRequest(HttpMethod.GET, "", denied, "ADMIN", null).getStatusCode().value()).isEqualTo(403);
+            }
+            assertThat(draftRequest(HttpMethod.GET, "", "Bearer unknown", "ADMIN", null).getStatusCode().value()).isEqualTo(401);
+            assertThat(draftRequest(HttpMethod.GET, "", ADMIN_A, null, null).getStatusCode().value()).isEqualTo(400);
+            assertThat(draftRequest(HttpMethod.PUT, own, AUDITOR, "ADMIN", updateJson(0, "refused"))
+                    .getStatusCode().value()).isEqualTo(403);
+            assertThat(draftRequest(HttpMethod.POST, "", ADMIN_A, "ADMIN", draftJson(key, "duplicate"))
+                    .getStatusCode().value()).isEqualTo(409);
+            assertThat(draftRequest(HttpMethod.PUT, own, ADMIN_A, "ADMIN",
+                    "{\"expectedVersion\":0,\"value\":\"refused\",\"scope\":\"GROUP\"}")
+                    .getStatusCode().value()).isEqualTo(400);
+            assertThat(draftRequest(HttpMethod.PUT, own, ADMIN_A, "ADMIN",
+                    "{\"expectedVersion\":0,\"value\":\"first\",\"value\":\"second\"}")
+                    .getStatusCode().value()).isEqualTo(400);
+            for (String invalidVersion : List.of("0.5", "\"0\"", "null", "-1", "9223372036854775808")) {
+                assertThat(draftRequest(HttpMethod.PUT, own, ADMIN_A, "ADMIN",
+                        "{\"expectedVersion\":%s,\"value\":\"refused\"}".formatted(invalidVersion))
+                        .getStatusCode().value()).isEqualTo(400);
+            }
+
+            var start = new CyclicBarrier(2);
+            var first = writers.submit(() -> {
+                start.await(10, TimeUnit.SECONDS);
+                return draftRequest(HttpMethod.PUT, own, ADMIN_A, "ADMIN", updateJson(0, "first"));
+            });
+            var second = writers.submit(() -> {
+                start.await(10, TimeUnit.SECONDS);
+                return draftRequest(HttpMethod.PUT, own, ADMIN_A, "ADMIN", updateJson(0, "second"));
+            });
+            var firstReply = first.get(15, TimeUnit.SECONDS);
+            var secondReply = second.get(15, TimeUnit.SECONDS);
+            assertThat(List.of(firstReply.getStatusCode().value(), secondReply.getStatusCode().value()))
+                    .containsExactlyInAnyOrder(200, 409);
+            var winner = draftData(firstReply.getStatusCode().value() == 200 ? firstReply : secondReply, 200);
+            assertThat(winner.path("version").asLong(-1)).isEqualTo(1);
+            assertThat(draftData(draftRequest(HttpMethod.GET, own, ADMIN_A, "ADMIN", null), 200)).isEqualTo(winner);
+            assertThat(draftData(draftRequest(HttpMethod.GET, foreign, ADMIN_B, "ADMIN", null), 200)).isEqualTo(b);
+            assertThat(draftData(draftRequest(HttpMethod.GET, neighboring, ADMIN_OTHER_MAISON, "ADMIN", null), 200)).isEqualTo(other);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM config_entries WHERE config_key=?", Long.class, key)).isEqualTo(4);
+            assertThat(http.getForEntity("/admin/api/v1/sc/configs", String.class).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        } finally {
+            writers.shutdownNow();
+            assertThat(writers.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
+            jdbc.update("DELETE FROM config_entry_ownership WHERE config_key=?", key);
+            jdbc.update("DELETE FROM config_entries WHERE config_key=?", key);
+        }
+    }
+
+    private ResponseEntity<String> draftRequest(HttpMethod method, String suffix, String bearer, String channel, String body) {
+        var headers = new HttpHeaders();
+        headers.set(HttpHeaders.AUTHORIZATION, bearer);
+        if (channel != null) {
+            headers.set("X-Channel", channel);
+        }
+        if (body != null) {
+            headers.setContentType(MediaType.APPLICATION_JSON);
+        }
+        return http.exchange(DRAFTS + suffix, method, new HttpEntity<>(body, headers), String.class);
+    }
+
+    private JsonNode draftData(ResponseEntity<String> response, int status) throws IOException {
+        assertThat(response.getStatusCode().value()).as(response.getBody()).isEqualTo(status);
+        assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store");
+        return mapper.readTree(response.getBody()).required("data");
+    }
+
+    private static String draftJson(String key, String value) {
+        return "{\"key\":\"%s\",\"value\":\"%s\"}".formatted(key, value);
+    }
+
+    private static String updateJson(long version, String value) {
+        return "{\"expectedVersion\":%d,\"value\":\"%s\"}".formatted(version, value);
     }
 
     @Test
@@ -300,7 +435,7 @@ class ManagementRuntimeStartupTest extends AbstractIntegrationTest {
             var message = rabbit.receive(queue, 5000);
             assertThat(message).isNotNull();
             assertThat(message.getMessageProperties().getMessageId()).isEqualTo(event.getEventId());
-            assertThat(new String(message.getBody(), java.nio.charset.StandardCharsets.UTF_8))
+            assertThat(new String(message.getBody(), StandardCharsets.UTF_8))
                     .contains("runtime-fixture-tenant", "runtime-origin-trace", "synthetic-approved-release");
             assertThat(writerContext.getBean(com.deepcommerce.platform.outbox.OutboxEventRepository.class)
                     .findById(event.getId()).orElseThrow().getProcessedAt()).isNotNull();

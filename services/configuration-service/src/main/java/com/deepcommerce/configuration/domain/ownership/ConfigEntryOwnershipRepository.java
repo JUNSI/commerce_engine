@@ -24,6 +24,10 @@ public interface ConfigEntryOwnershipRepository extends Repository<ConfigEntryOw
     Optional<ConfigEntry> findDraft(@Param("tenant") String tenant, @Param("maison") String maison,
                                   @Param("configKey") String configKey);
 
+    @Query(SCOPED_DRAFTS + " and draft.id = :entryId")
+    Optional<ConfigEntry> findDraftById(@Param("tenant") String tenant, @Param("maison") String maison,
+                                      @Param("entryId") long entryId);
+
     @Query(SCOPED_DRAFTS)
     Page<ConfigEntry> pageDrafts(@Param("tenant") String tenant, @Param("maison") String maison, Pageable page);
 
