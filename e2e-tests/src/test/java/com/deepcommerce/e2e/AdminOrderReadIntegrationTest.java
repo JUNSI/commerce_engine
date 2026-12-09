@@ -6,6 +6,7 @@ import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier.Kind;
 import com.deepcommerce.apps.management.ManagementRuntimeApplication;
 import com.deepcommerce.apps.payment.PaymentRuntimeApplication;
 import com.deepcommerce.common.web.dto.OrderReadViews;
+import com.deepcommerce.common.web.dto.OrderPaymentViews;
 import com.deepcommerce.platform.jwt.AdminActiveScope;
 import com.deepcommerce.platform.ownership.TransactionScope;
 import com.deepcommerce.platform.ownership.TransactionScope.MaisonId;
@@ -154,6 +155,7 @@ class AdminOrderReadIntegrationTest {
                 assertThat(paymentSection.path("status").asText()).isEqualTo("AVAILABLE");
                 assertThat(paymentSection.path("payments")).extracting(row -> row.path("id").asLong()).containsExactly(101L);
                 assertThat(paymentSection.path("refunds")).extracting(row -> row.path("id").asLong()).containsExactly(201L);
+                assertThat(paymentSection.path("payments").get(0).path("paidAt").asText()).startsWith("2026-02-02T12:30");
                 assertThat(paymentSection.toString()).doesNotContain("fixture-private-psp", "scope");
                 var tenantB = successful(get(management, FROZEN + "/21", "operator-b")).required("payment");
                 assertThat(tenantB.path("payments")).extracting(row -> row.path("id").asLong()).containsExactly(102L);
@@ -161,7 +163,16 @@ class AdminOrderReadIntegrationTest {
                 var empty = successful(get(management, FROZEN + "/10", "operator-a")).required("payment");
                 assertThat(empty.path("status").asText()).isEqualTo("AVAILABLE");
                 assertThat(empty.required("payments").size()).isZero();
+                var paymentJdbc = payment.getBean(JdbcTemplate.class);
+                for (int offset = 0; offset <= OrderPaymentViews.MAX_ROWS; offset++) {
+                    seedPayment(paymentJdbc, 1000L + offset, "bulk-payment-" + offset, 10L, "fixture-own-newer", A);
+                }
+                var bounded = successful(get(management, FROZEN + "/10", "operator-a")).required("payment");
+                assertThat(bounded.path("status").asText()).isEqualTo("UNAVAILABLE");
+                assertThat(bounded.has("payments")).isFalse();
                 int beforePaymentDenials = paymentReads.get();
+                assertThat(getBearer(payment, "/internal/payment/payments?tenant=tenant-a&maison=maison-a&market=cn&seller=seller-a",
+                        "Bearer " + Files.readString(paymentA)).statusCode()).isEqualTo(403);
                 for (long id : List.of(13L, 14L, 15L, 16L, 21L, 22L, 23L, 24L, 99L)) {
                     assertThat(get(management, FROZEN + "/" + id, "operator-a").statusCode()).isEqualTo(404);
                 }
@@ -270,8 +281,8 @@ class AdminOrderReadIntegrationTest {
 
     private static void seedPayment(JdbcTemplate jdbc, long id, String number, Long orderId, String orderNumber, TransactionScope scope) {
         jdbc.update("""
-                INSERT INTO payments(id,payment_no,order_id,order_no,amount,currency,status,pbl_token)
-                VALUES (?,?,?,?,15.00,'CNY','CAPTURED','fixture-private-psp')
+                INSERT INTO payments(id,payment_no,order_id,order_no,amount,currency,status,paid_at,pbl_token)
+                VALUES (?,?,?,?,15.00,'CNY','CAPTURED','2026-02-02 12:30:00','fixture-private-psp')
                 """, id, number, orderId, orderNumber);
         long refundId = id + 100;
         String refundNo = "refund-" + number;
@@ -295,6 +306,8 @@ class AdminOrderReadIntegrationTest {
                 PAYMENT_INBOUND + ".authority.verifier-url=http://127.0.0.1:" + verifier.getAddress().getPort() + "/payment-verify"));
         settings.addAll(operatorGrant(PAYMENT_INBOUND, 0, A, PAYMENT_SUBJECT));
         settings.addAll(operatorGrant(PAYMENT_INBOUND, 1, B, PAYMENT_SUBJECT));
+        settings.add(PAYMENT_INBOUND + ".grants[0].order-only=true");
+        settings.add(PAYMENT_INBOUND + ".grants[1].order-only=true");
         return (ServletWebServerApplicationContext) new SpringApplication(PaymentRuntimeApplication.class)
                 .run(arguments(paymentDb, settings.toArray(String[]::new)));
     }

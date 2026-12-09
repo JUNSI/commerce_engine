@@ -433,6 +433,8 @@ class PaymentRuntimeStartupTest {
                 assertThat(get(port, INTERNAL_READ + "/refunds" + scopeQuery(otherMarket), tokenA).statusCode()).isEqualTo(403);
                 assertThat(get(port, INTERNAL_READ + "/payments?tenant=tenant-a", tokenA).statusCode()).isEqualTo(400);
                 assertThat(get(port, INTERNAL_READ + "/payments" + queryA + "&tenant=tenant-b", tokenA).statusCode()).isEqualTo(400);
+                assertThat(get(port, INTERNAL_READ + "/order-payments/11" + queryA + "&orderNumber=fixture", tokenA)
+                        .statusCode()).isEqualTo(403);
                 assertThat(verifierCalls.get()).isZero();
 
                 var p1 = readJson(mapper, get(port, INTERNAL_READ + "/payments" + queryA + "&size=1", tokenA));

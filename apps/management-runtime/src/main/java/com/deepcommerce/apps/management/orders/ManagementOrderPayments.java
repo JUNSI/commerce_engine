@@ -51,8 +51,7 @@ class ManagementOrderPayments {
     }
 
     Section read(String subject, TransactionScope scope, Detail order) {
-        var access = assignments.getIfUnique();
-        if (access == null || !access.allows(subject, scope).orElse(false)) {
+        if (!permitted(subject, scope)) {
             return null;
         }
         if (origin == null || order.orderNo() == null || order.orderNo().isBlank()) {
@@ -73,6 +72,15 @@ class ManagementOrderPayments {
             return valid(snapshot, scope, order) ? new Section(Status.AVAILABLE, snapshot.payments(), snapshot.refunds()) : UNAVAILABLE;
         } catch (RuntimeException failure) {
             return UNAVAILABLE;
+        }
+    }
+
+    private boolean permitted(String subject, TransactionScope scope) {
+        try {
+            var access = assignments.getIfUnique();
+            return access != null && access.allows(subject, scope).orElse(false);
+        } catch (RuntimeException unavailable) {
+            return false;
         }
     }
 

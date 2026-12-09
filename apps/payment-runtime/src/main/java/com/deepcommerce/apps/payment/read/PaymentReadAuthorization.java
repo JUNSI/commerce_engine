@@ -33,6 +33,8 @@ import java.util.Set;
 @Component
 @ConditionalOnProperty(prefix = PaymentReadAuthorization.PREFIX, name = "enabled", havingValue = "true")
 class PaymentReadAuthorization {
+    enum Surface { STANDALONE, ORDER }
+
     static final String PREFIX = "ce.payment.internal-read";
     private final Authority authority;
     private final ObjectMapper mapper;
@@ -43,7 +45,7 @@ class PaymentReadAuthorization {
         this.mapper = mapper;
     }
 
-    void require(String authorization, TransactionScope scope) {
+    void require(String authorization, TransactionScope scope, Surface surface) {
         if (authorization == null || authorization.length() > 16_384
                 || !authorization.regionMatches(true, 0, "Bearer ", 0, 7) || authorization.substring(7).isBlank()) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
@@ -61,7 +63,7 @@ class PaymentReadAuthorization {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         }
         if (!scope.tenantId().value().equals(claims.getClaim("tenant_id"))
-                || !authority.grants().contains(new ScopeGrant(claims.getSubject(), scope))) {
+                || !authority.grants().contains(new ScopeGrant(claims.getSubject(), scope, surface))) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
         switch (online.status(authority.verifier(), authorization, claims.getSubject(), mapper)) {
@@ -100,14 +102,15 @@ class PaymentReadAuthorization {
 
     record AuthoritySettings(String issuer, String audience, String verifierUrl, Path publicJwksFile) {}
 
-    record GrantSettings(String subject, String tenant, String maison, String market, String seller) {
+    record GrantSettings(String subject, String tenant, String maison, String market, String seller, boolean orderOnly) {
         ScopeGrant grant() {
             return new ScopeGrant(identifier(subject), new TransactionScope(new TenantId(identifier(tenant)),
-                    new MaisonId(identifier(maison)), new MarketId(identifier(market)), new SellingLegalEntityId(identifier(seller))));
+                    new MaisonId(identifier(maison)), new MarketId(identifier(market)), new SellingLegalEntityId(identifier(seller))),
+                    orderOnly ? Surface.ORDER : Surface.STANDALONE);
         }
     }
 
-    private record ScopeGrant(String subject, TransactionScope scope) {}
+    private record ScopeGrant(String subject, TransactionScope scope, Surface surface) {}
     private record Authority(String issuer, String audience, URI verifier, JWKSet keys, Set<ScopeGrant> grants) {}
 
     private static boolean validIdentifier(String value) {

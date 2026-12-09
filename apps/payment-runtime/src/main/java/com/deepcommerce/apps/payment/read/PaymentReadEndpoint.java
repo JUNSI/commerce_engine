@@ -29,6 +29,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import static com.deepcommerce.apps.payment.read.PaymentReadAuthorization.identifier;
+import static com.deepcommerce.apps.payment.read.PaymentReadAuthorization.Surface.ORDER;
+import static com.deepcommerce.apps.payment.read.PaymentReadAuthorization.Surface.STANDALONE;
 
 /** Private projections over the original Payment owner records. */
 @RestController
@@ -49,7 +51,7 @@ class PaymentReadEndpoint {
     ResponseEntity<OrderPaymentViews.Snapshot> forOrder(
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @RequestParam MultiValueMap<String, String> parameters, @PathVariable("orderId") long orderId) {
-        var scope = authorize(authorization, parameters);
+        var scope = authorize(authorization, parameters, ORDER);
         var numbers = parameters.get("orderNumber");
         if (orderId <= 0 || numbers == null || numbers.size() != 1) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
@@ -64,7 +66,7 @@ class PaymentReadEndpoint {
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @RequestParam MultiValueMap<String, String> parameters, @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "20") int size) {
-        var scope = authorize(authorization, parameters);
+        var scope = authorize(authorization, parameters, STANDALONE);
         var result = payments.pagePayments(scope.tenantId(), scope, page(page, size));
         return response(PageResult.of(result.map(PaymentOrderReads::payment)));
     }
@@ -72,7 +74,7 @@ class PaymentReadEndpoint {
     @GetMapping("/payments/by-number")
     ResponseEntity<OrderPaymentViews.Payment> payment(@RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @RequestParam MultiValueMap<String, String> parameters, @RequestParam(name = "number") String number) {
-        var scope = authorize(authorization, parameters);
+        var scope = authorize(authorization, parameters, STANDALONE);
         return response(PaymentOrderReads.payment(payments.findPaymentByNumber(scope.tenantId(), scope, number(number))));
     }
 
@@ -81,7 +83,7 @@ class PaymentReadEndpoint {
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @RequestParam MultiValueMap<String, String> parameters, @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "20") int size) {
-        var scope = authorize(authorization, parameters);
+        var scope = authorize(authorization, parameters, STANDALONE);
         var result = payments.pageRefunds(scope.tenantId(), scope, page(page, size));
         return response(PageResult.of(result.map(PaymentOrderReads::refund)));
     }
@@ -89,11 +91,12 @@ class PaymentReadEndpoint {
     @GetMapping("/refunds/by-number")
     ResponseEntity<OrderPaymentViews.Refund> refund(@RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @RequestParam MultiValueMap<String, String> parameters, @RequestParam(name = "number") String number) {
-        var scope = authorize(authorization, parameters);
+        var scope = authorize(authorization, parameters, STANDALONE);
         return response(PaymentOrderReads.refund(payments.findRefundByNumber(scope.tenantId(), scope, number(number))));
     }
 
-    private TransactionScope authorize(String authorization, MultiValueMap<String, String> parameters) {
+    private TransactionScope authorize(String authorization, MultiValueMap<String, String> parameters,
+                                       PaymentReadAuthorization.Surface surface) {
         TransactionScope scope;
         try {
             scope = new TransactionScope(new TenantId(scopeValue(parameters, "tenant")),
@@ -102,7 +105,7 @@ class PaymentReadEndpoint {
         } catch (IllegalArgumentException invalid) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-        identities.require(authorization, scope);
+        identities.require(authorization, scope, surface);
         return scope;
     }
 
