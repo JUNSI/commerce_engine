@@ -789,6 +789,31 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   and scope isolation. Log .cache/p0-06-management-commerce-credentials-first.log.
   Actual deployment token issuance/rotation, the submit delegation source,
   and the remaining protected entrypoints are still open.
+  Payment read candidate bd29599 in codex/p0-06-payment-scoped-read adds
+  private, default-off payment/refund list and by-number reads to Payment.
+  `ce.payment.internal-read.enabled=true` opts in. Configure a dedicated
+  service audience with `authority.issuer`, `authority.audience`,
+  `authority.verifier-url`, `authority.public-jwks-file` and explicit
+  `grants[n]` entries with `subject`, `tenant`, `maison`, `market`, `seller`.
+  Payment loads authority, public JWKS and grants at startup.
+  Payment checks the signature and single audience, then the signed
+  `tenant_id`, exact scope grant and the active subject online. Queries use
+  the existing owner repositories and original payment ownership for refunds.
+  Payloads omit PSP references, merchant configuration and pay-by-link
+  tokens. This candidate keeps the public payment contract outside the
+  private read routes. Management aggregation and payment commands have
+  separate entrypoint acceptance.
+  Local JDK17 verification passed 25 cases without failures, errors or
+  skips (7 Payment migrations, 2 online verification transport, 5 Payment
+  schema, 11 Payment runtime). Real MySQL/RabbitMQ HTTP exercises duplicate
+  business numbers across tenants with a shared merchant, pagination counts,
+  neighbor-scope and unowned row refusal, and default-off, missing authority,
+  wrong/multiple audiences, revocation and verifier outage. Log
+  .cache/p0-06-payment-scoped-read-first.log. Independent review approved
+  exact bd29599cb53b21ea9281e868f0c0f30f1c66831e. The verifier and credentials
+  are synthetic local fixtures. Continue consumer-side authorization and
+  order-detail composition in Management, and keep actual Payment identity
+  provisioning and protected write paths open.
   Keep P0-06 in progress.
 - P0-07 groundwork uses ce-p0-07/codex/p0-07, stacked on the independently
   reviewed P0-06 candidate 7b8d764 to test a real example command. The
