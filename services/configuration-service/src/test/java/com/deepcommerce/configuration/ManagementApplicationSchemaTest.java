@@ -73,7 +73,7 @@ class ManagementApplicationSchemaTest {
         var stepsBefore = jdbc.queryForList("SELECT * FROM approval_steps");
         var historyBefore = jdbc.queryForList("SELECT * FROM ce_schema_history ORDER BY installed_rank");
 
-        assertEquals(3, migrations("latest").migrate().migrationsExecuted);
+        assertEquals(4, migrations("latest").migrate().migrationsExecuted);
         assertEquals(0, migrations("latest").migrate().migrationsExecuted);
         assertEquals(approvalBefore, jdbc.queryForList("SELECT * FROM approval_instances"));
         assertEquals(stepsBefore, jdbc.queryForList("SELECT * FROM approval_steps"));
@@ -94,7 +94,7 @@ class ManagementApplicationSchemaTest {
 
     @Test
     void actualConfigurationApprovalAndAuditEntitiesValidateAndPersist() {
-        assertEquals(5, migrations("latest").migrate().migrationsExecuted);
+        assertEquals(6, migrations("latest").migrate().migrationsExecuted);
         var factory = new LocalContainerEntityManagerFactoryBean();
         factory.setDataSource(dataSource);
         factory.setPackagesToScan("com.deepcommerce.configuration.domain.entity", "com.deepcommerce.adminbff.domain.audit",
