@@ -765,6 +765,30 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   in the dedicated binding tests. Log
   .cache/p0-06-management-operator-assignments-first.log. Actual IAM and
   credentials, grant rollout and the remaining protected paths stay open.
+  Credential candidate d0d2123 in codex/p0-06-management-commerce-credentials
+  supplies the existing order-read, export-metadata and export-download
+  credential ports from opt-in deployment files. Set
+  `ce.management.commerce-credentials.<capability>.enabled=true` for each
+  selected source. Each `bindings[n]` requires `tenant`, `maison`, `market`,
+  `seller` and an absolute `token-file` path. The platform must mount a
+  read-only file with a currently valid compact signed service JWT issued
+  for the appropriate Commerce service grant. Replace file contents or the
+  projected symlink atomically when rotating the token. Binding changes
+  require restart. File removal, invalid content and expiry stop access
+  for that exact scope. Commerce still verifies issuer, audience, subject,
+  token status and the capability grant. Operator-bound submit tokens
+  require a separate trusted delegation source. No routes are enabled by
+  selecting a credential source.
+  Independent review approved exact d0d2123f6f21d39e99f82e8e9f10795033d47fcf.
+  The JDK17 run passed 23 tests with zero failures, errors or skips (6
+  Commerce identity, 15 Management, 2 real cross-application scenarios).
+  MySQL/RabbitMQ HTTP verification passed order reads and export metadata
+  and downloads with distinct mounted fixture JWTs, wrong-tenant and wrong-
+  capability tokens, missing files and restoration on rotation. Dedicated
+  binding checks cover malformed and expired files, atomic symlink replacement
+  and scope isolation. Log .cache/p0-06-management-commerce-credentials-first.log.
+  Actual deployment token issuance/rotation, the submit delegation source,
+  and the remaining protected entrypoints are still open.
   Keep P0-06 in progress.
 - P0-07 groundwork uses ce-p0-07/codex/p0-07, stacked on the independently
   reviewed P0-06 candidate 7b8d764 to test a real example command. The
