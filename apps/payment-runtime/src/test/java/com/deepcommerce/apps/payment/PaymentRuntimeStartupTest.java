@@ -26,10 +26,22 @@ import com.deepcommerce.platform.ownership.TransactionScope.MaisonId;
 import com.deepcommerce.platform.ownership.TransactionScope.MarketId;
 import com.deepcommerce.platform.ownership.TransactionScope.SellingLegalEntityId;
 import com.deepcommerce.platform.ownership.TransactionScope.TenantId;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mongodb.client.MongoClient;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.RSASSASigner;
+import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.RSAKey;
+import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
 import com.rabbitmq.client.ConnectionFactory;
+import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
 import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -46,15 +58,23 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.math.BigDecimal;
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.SQLIntegrityConstraintViolationException;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -62,6 +82,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Testcontainers
 class PaymentRuntimeStartupTest {
+    private static final String INTERNAL_READ = "/internal/payment";
+    private static final String READ_SETTINGS = "--ce.payment.internal-read";
+    private static final String READ_ISSUER = "https://payment-read.fixture.invalid";
+    private static final String READ_AUDIENCE = "payment-read";
+    private static final String READ_SUBJECT = "synthetic-payment-reader";
+
     @Container
     static final MySQLContainer<?> mysql = new MySQLContainer<>("mysql:8.0")
             .withDatabaseName("payment_runtime_control");
@@ -116,6 +142,7 @@ class PaymentRuntimeStartupTest {
                 int port = ((ServletWebServerApplicationContext) context).getWebServer().getPort();
                 assertThat(get(port, "/actuator/health").statusCode()).isEqualTo(200);
                 assertThat(get(port, "/api/v1/payments").statusCode()).isEqualTo(404);
+                assertThat(get(port, INTERNAL_READ + "/payments").statusCode()).isEqualTo(404);
                 assertThat(get(port, "/callbacks/wechat/notify").statusCode()).isEqualTo(404);
             }
         }
@@ -341,6 +368,150 @@ class PaymentRuntimeStartupTest {
         }
     }
 
+    @Test
+    void actualPaymentAndRefundReadsRequireExactVerifiedScopeAndKeepOwnerDataPrivate(@TempDir Path temp) throws Exception {
+        var scopeA = new TransactionScope(new TenantId("tenant-a"), new MaisonId("maison"),
+                new MarketId("market"), new SellingLegalEntityId("seller"));
+        var scopeB = new TransactionScope(new TenantId("tenant-b"), scopeA.maisonId(), scopeA.marketId(), scopeA.sellingLegalEntityId());
+        var otherMarket = new TransactionScope(scopeA.tenantId(), scopeA.maisonId(), new MarketId("other-market"), scopeA.sellingLegalEntityId());
+        var merchant = new PaymentMerchantId("fixture-shared-merchant");
+        var approved = new PaymentMerchantAssignments.Snapshot(Set.of(
+                new Assignment(scopeA, merchant), new Assignment(scopeB, merchant), new Assignment(otherMarket, merchant)));
+        var key = new RSAKeyGenerator(2048).keyID("payment-read-fixture").generate();
+        Path keys = Files.writeString(temp.resolve("public-jwks.json"), new JWKSet(key.toPublicJWK()).toString());
+        String tokenA = readToken(key, scopeA.tenantId(), List.of(READ_AUDIENCE));
+        String tokenB = readToken(key, scopeB.tenantId(), List.of(READ_AUDIENCE));
+        var verifierCalls = new AtomicInteger();
+        var verifierStatus = new AtomicInteger(200);
+        var verifier = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        verifier.createContext("/verify", exchange -> {
+            verifierCalls.incrementAndGet();
+            int status = verifierStatus.get();
+            byte[] body = (status == 200 ? "{\"active\":true,\"sub\":\"" + READ_SUBJECT + "\"}"
+                    : "{\"active\":false,\"error\":\"TOKEN_REVOKED\"}").getBytes(StandardCharsets.UTF_8);
+            try (exchange) {
+                exchange.sendResponseHeaders(status, body.length);
+                exchange.getResponseBody().write(body);
+            }
+        });
+        verifier.start();
+        var settings = new ArrayList<>(List.of("--spring.profiles.active=test", READ_SETTINGS + ".enabled=true",
+                READ_SETTINGS + ".authority.issuer=" + READ_ISSUER, READ_SETTINGS + ".authority.audience=" + READ_AUDIENCE,
+                READ_SETTINGS + ".authority.verifier-url=http://127.0.0.1:" + verifier.getAddress().getPort() + "/verify",
+                READ_SETTINGS + ".authority.public-jwks-file=" + keys));
+        settings.addAll(readGrant(0, scopeA));
+        settings.addAll(readGrant(1, scopeB));
+        try (var context = start(() -> Optional.of(approved), settings.toArray(String[]::new))) {
+            var operations = context.getBean(PaymentOwnershipOperations.class);
+            var jdbc = context.getBean(JdbcTemplate.class);
+            var mapper = context.getBean(ObjectMapper.class);
+            try {
+                var first = payment("HTTP-SHARED-PAY");
+                first.setPblToken("fixture-private-pbl");
+                first.setThirdPartyTradeNo("fixture-private-psp-trade");
+                first.setMetadata("fixture-private-metadata");
+                var a = operations.saveNewPayment(scopeA.tenantId(), scopeA, merchant, first);
+                var b = operations.saveNewPayment(scopeB.tenantId(), scopeB, merchant, payment("HTTP-SHARED-PAY"));
+                var neighbor = operations.saveNewPayment(otherMarket.tenantId(), otherMarket, merchant, payment("HTTP-OTHER-MARKET"));
+                var second = operations.saveNewPayment(scopeA.tenantId(), scopeA, merchant, payment("HTTP-SECOND-PAY"));
+                var refundA = operations.saveNewRefund(scopeA.tenantId(), scopeA, refund(a.getId(), "HTTP-SHARED-REFUND"));
+                var refundB = operations.saveNewRefund(scopeB.tenantId(), scopeB, refund(b.getId(), "HTTP-SHARED-REFUND"));
+                operations.saveNewRefund(otherMarket.tenantId(), otherMarket, refund(neighbor.getId(), "HTTP-OTHER-REFUND"));
+                var unowned = context.getBean(PaymentRepository.class).save(payment("HTTP-UNOWNED-PAY"));
+                context.getBean(RefundRepository.class).save(refund(unowned.getId(), "HTTP-UNOWNED-REFUND"));
+                int port = ((ServletWebServerApplicationContext) context).getWebServer().getPort();
+                String queryA = scopeQuery(scopeA);
+                String queryB = scopeQuery(scopeB);
+
+                assertThat(get(port, INTERNAL_READ + "/payments" + queryA).statusCode()).isEqualTo(401);
+                assertThat(get(port, INTERNAL_READ + "/payments" + queryA, "Bearer malformed").statusCode()).isEqualTo(401);
+                assertThat(get(port, INTERNAL_READ + "/payments" + queryA,
+                        readToken(key, scopeA.tenantId(), List.of(READ_AUDIENCE, "extra"))).statusCode()).isEqualTo(401);
+                assertThat(get(port, INTERNAL_READ + "/payments" + queryA,
+                        readToken(key, scopeA.tenantId(), List.of("other-audience"))).statusCode()).isEqualTo(401);
+                assertThat(get(port, INTERNAL_READ + "/payments" + queryB, tokenA).statusCode()).isEqualTo(403);
+                assertThat(get(port, INTERNAL_READ + "/refunds" + scopeQuery(otherMarket), tokenA).statusCode()).isEqualTo(403);
+                assertThat(get(port, INTERNAL_READ + "/payments?tenant=tenant-a", tokenA).statusCode()).isEqualTo(400);
+                assertThat(get(port, INTERNAL_READ + "/payments" + queryA + "&tenant=tenant-b", tokenA).statusCode()).isEqualTo(400);
+                assertThat(verifierCalls.get()).isZero();
+
+                var p1 = readJson(mapper, get(port, INTERNAL_READ + "/payments" + queryA + "&size=1", tokenA));
+                assertThat(p1.path("total").asLong()).isEqualTo(2);
+                assertThat(p1.path("hasNext").asBoolean()).isTrue();
+                assertThat(p1.path("data").get(0).path("id").asLong()).isEqualTo(a.getId());
+                var p2 = readJson(mapper, get(port, INTERNAL_READ + "/payments" + queryA + "&size=1&page=1", tokenA));
+                assertThat(p2.path("data").get(0).path("id").asLong()).isEqualTo(second.getId());
+                assertThat(p2.path("hasNext").asBoolean()).isFalse();
+                var paymentA = readJson(mapper, get(port, INTERNAL_READ + "/payments/by-number" + queryA + "&number=HTTP-SHARED-PAY", tokenA));
+                var paymentB = readJson(mapper, get(port, INTERNAL_READ + "/payments/by-number" + queryB + "&number=HTTP-SHARED-PAY", tokenB));
+                assertThat(paymentA.path("id").asLong()).isEqualTo(a.getId());
+                assertThat(paymentB.path("id").asLong()).isEqualTo(b.getId());
+                assertThat(paymentA.toString()).doesNotContain("fixture-private", "merchant", "idempotency");
+                var refundPage = readJson(mapper, get(port, INTERNAL_READ + "/refunds" + queryA, tokenA));
+                assertThat(refundPage.path("total").asLong()).isOne();
+                assertThat(refundPage.path("data").get(0).path("id").asLong()).isEqualTo(refundA.getId());
+                var refundDetail = readJson(mapper, get(port, INTERNAL_READ + "/refunds/by-number" + queryB + "&number=HTTP-SHARED-REFUND", tokenB));
+                assertThat(refundDetail.path("id").asLong()).isEqualTo(refundB.getId());
+                assertThat(refundDetail.path("paymentId").asLong()).isEqualTo(b.getId());
+                for (String route : List.of("/payments/by-number", "/refunds/by-number")) {
+                    String suffix = route.startsWith("/payments") ? "PAY" : "REFUND";
+                    for (String number : List.of("HTTP-UNOWNED-" + suffix, "HTTP-OTHER-" + (suffix.equals("PAY") ? "MARKET" : suffix))) {
+                        assertThat(get(port, INTERNAL_READ + route + queryA + "&number=" + number, tokenA).statusCode()).isEqualTo(404);
+                    }
+                }
+                assertThat(get(port, INTERNAL_READ + "/payments" + queryA + "&size=201", tokenA).statusCode()).isEqualTo(400);
+                assertThat(get(port, "/api/v1/payments", tokenA).statusCode()).isEqualTo(404);
+                verifierStatus.set(401);
+                assertThat(get(port, INTERNAL_READ + "/payments" + queryA, tokenA).statusCode()).isEqualTo(401);
+                verifierStatus.set(503);
+                assertThat(get(port, INTERNAL_READ + "/refunds" + queryA, tokenA).statusCode()).isEqualTo(503);
+            } finally {
+                jdbc.update("DELETE FROM refund_ownership WHERE refund_no LIKE 'HTTP-%'");
+                jdbc.update("DELETE FROM refunds WHERE refund_no LIKE 'HTTP-%'");
+                jdbc.update("DELETE FROM payment_ownership WHERE payment_no LIKE 'HTTP-%'");
+                jdbc.update("DELETE FROM payments WHERE payment_no LIKE 'HTTP-%'");
+            }
+        } finally {
+            verifier.stop(0);
+        }
+    }
+
+    @Test
+    void enabledPaymentReadsFailClosedWithoutConfiguredAuthority() throws Exception {
+        try (var context = start(null, READ_SETTINGS + ".enabled=true")) {
+            int port = ((ServletWebServerApplicationContext) context).getWebServer().getPort();
+            assertThat(get(port, INTERNAL_READ + "/payments?tenant=aa&maison=bb&market=cc&seller=dd", "Bearer fixture")
+                    .statusCode()).isEqualTo(503);
+        }
+    }
+
+    private static List<String> readGrant(int index, TransactionScope scope) {
+        String prefix = READ_SETTINGS + ".grants[" + index + "].";
+        return List.of(prefix + "subject=" + READ_SUBJECT, prefix + "tenant=" + scope.tenantId().value(),
+                prefix + "maison=" + scope.maisonId().value(), prefix + "market=" + scope.marketId().value(),
+                prefix + "seller=" + scope.sellingLegalEntityId().value());
+    }
+
+    private static String scopeQuery(TransactionScope scope) {
+        return "?tenant=%s&maison=%s&market=%s&seller=%s".formatted(scope.tenantId().value(), scope.maisonId().value(),
+                scope.marketId().value(), scope.sellingLegalEntityId().value());
+    }
+
+    private static String readToken(RSAKey key, TenantId tenant, List<String> audiences) throws Exception {
+        var claims = new JWTClaimsSet.Builder().issuer(READ_ISSUER).subject(READ_SUBJECT).audience(audiences)
+                .claim("tenant_id", tenant.value()).jwtID(UUID.randomUUID().toString())
+                .expirationTime(Date.from(Instant.now().plusSeconds(180))).build();
+        var token = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(), claims);
+        token.sign(new RSASSASigner(key));
+        return "Bearer " + token.serialize();
+    }
+
+    private static JsonNode readJson(ObjectMapper mapper, HttpResponse<String> response) throws Exception {
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
+        return mapper.readTree(response.body());
+    }
+
     private Refund refund(long originalPayment, String number) {
         var refund = new Refund();
         refund.setRefundNo(number);
@@ -410,13 +581,13 @@ class PaymentRuntimeStartupTest {
         return start(null);
     }
 
-    private ConfigurableApplicationContext start(PaymentMerchantAssignments assignments) {
+    private ConfigurableApplicationContext start(PaymentMerchantAssignments assignments, String... extra) {
         var application = PaymentRuntimeApplication.application();
         if (assignments != null) {
             application.addInitializers(context -> context.getBeanFactory().registerSingleton(
                     "testApprovedPaymentMerchantAssignments", assignments));
         }
-        return application.run(
+        var settings = new ArrayList<>(List.of(
                 "--server.port=0", "--server.address=127.0.0.1",
                 "--spring.datasource.url=" + mysql.getJdbcUrl(),
                 "--spring.datasource.username=" + mysql.getUsername(),
@@ -425,7 +596,9 @@ class PaymentRuntimeStartupTest {
                 "--spring.rabbitmq.port=" + rabbit.getAmqpPort(),
                 "--spring.rabbitmq.username=" + rabbit.getAdminUsername(),
                 "--spring.rabbitmq.password=" + rabbit.getAdminPassword(),
-                "--spring.rabbitmq.virtual-host=" + virtualHost);
+                "--spring.rabbitmq.virtual-host=" + virtualHost));
+        settings.addAll(List.of(extra));
+        return application.run(settings.toArray(String[]::new));
     }
 
     private ConnectionFactory broker() {
@@ -439,9 +612,16 @@ class PaymentRuntimeStartupTest {
     }
 
     private HttpResponse<String> get(int port, String path) throws Exception {
+        return get(port, path, null);
+    }
+
+    private HttpResponse<String> get(int port, String path, String bearer) throws Exception {
         var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
-                .timeout(java.time.Duration.ofSeconds(5)).GET().build();
-        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+                .timeout(java.time.Duration.ofSeconds(5));
+        if (bearer != null) {
+            request.header("Authorization", bearer);
+        }
+        return HttpClient.newHttpClient().send(request.GET().build(), HttpResponse.BodyHandlers.ofString());
     }
 
     /** Exercise the normal application beans and owned DB/broker, including the writer's transaction proxy. */

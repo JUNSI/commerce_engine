@@ -1,0 +1,155 @@
+package com.deepcommerce.apps.payment.read;
+
+import com.deepcommerce.apps.payment.ownership.PaymentOwnershipOperations;
+import com.deepcommerce.common.web.dto.PageResult;
+import com.deepcommerce.payment.domain.entity.Payment;
+import com.deepcommerce.payment.domain.entity.Refund;
+import com.deepcommerce.platform.error.DcErrorCode;
+import com.deepcommerce.platform.error.DcException;
+import com.deepcommerce.platform.ownership.TransactionScope;
+import com.deepcommerce.platform.ownership.TransactionScope.MaisonId;
+import com.deepcommerce.platform.ownership.TransactionScope.MarketId;
+import com.deepcommerce.platform.ownership.TransactionScope.SellingLegalEntityId;
+import com.deepcommerce.platform.ownership.TransactionScope.TenantId;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ResponseEntity;
+import org.springframework.util.MultiValueMap;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+
+import static com.deepcommerce.apps.payment.read.PaymentReadAuthorization.identifier;
+
+/** Private projections over the original Payment owner records. */
+@RestController
+@RequestMapping("/internal/payment")
+@ConditionalOnProperty(prefix = PaymentReadAuthorization.PREFIX, name = "enabled", havingValue = "true")
+class PaymentReadEndpoint {
+    private final PaymentReadAuthorization identities;
+    private final PaymentOwnershipOperations payments;
+
+    PaymentReadEndpoint(PaymentReadAuthorization identities, PaymentOwnershipOperations payments) {
+        this.identities = identities;
+        this.payments = payments;
+    }
+
+    @GetMapping("/payments")
+    ResponseEntity<PageResult<PaymentView>> payments(
+            @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @RequestParam MultiValueMap<String, String> parameters, @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "20") int size) {
+        var scope = authorize(authorization, parameters);
+        var result = payments.pagePayments(scope.tenantId(), scope, page(page, size));
+        return response(PageResult.of(result.map(PaymentView::from)));
+    }
+
+    @GetMapping("/payments/by-number")
+    ResponseEntity<PaymentView> payment(@RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @RequestParam MultiValueMap<String, String> parameters, @RequestParam(name = "number") String number) {
+        var scope = authorize(authorization, parameters);
+        return response(PaymentView.from(payments.findPaymentByNumber(scope.tenantId(), scope, number(number))));
+    }
+
+    @GetMapping("/refunds")
+    ResponseEntity<PageResult<RefundView>> refunds(
+            @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @RequestParam MultiValueMap<String, String> parameters, @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "20") int size) {
+        var scope = authorize(authorization, parameters);
+        var result = payments.pageRefunds(scope.tenantId(), scope, page(page, size));
+        return response(PageResult.of(result.map(RefundView::from)));
+    }
+
+    @GetMapping("/refunds/by-number")
+    ResponseEntity<RefundView> refund(@RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @RequestParam MultiValueMap<String, String> parameters, @RequestParam(name = "number") String number) {
+        var scope = authorize(authorization, parameters);
+        return response(RefundView.from(payments.findRefundByNumber(scope.tenantId(), scope, number(number))));
+    }
+
+    private TransactionScope authorize(String authorization, MultiValueMap<String, String> parameters) {
+        TransactionScope scope;
+        try {
+            scope = new TransactionScope(new TenantId(scopeValue(parameters, "tenant")),
+                    new MaisonId(scopeValue(parameters, "maison")), new MarketId(scopeValue(parameters, "market")),
+                    new SellingLegalEntityId(scopeValue(parameters, "seller")));
+        } catch (IllegalArgumentException invalid) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        identities.require(authorization, scope);
+        return scope;
+    }
+
+    private static String scopeValue(MultiValueMap<String, String> parameters, String field) {
+        var values = parameters.get(field);
+        return identifier(values != null && values.size() == 1 ? values.get(0) : null);
+    }
+
+    private static PageRequest page(int page, int size) {
+        if (page < 0 || size < 1 || size > 200 || (long) page * size > Integer.MAX_VALUE) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        return PageRequest.of(page, size, Sort.by("id"));
+    }
+
+    private static String number(String number) {
+        if (number.isBlank() || number.codePointCount(0, number.length()) > 255
+                || number.codePoints().anyMatch(Character::isISOControl)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        return number;
+    }
+
+    private static <T> ResponseEntity<T> response(T body) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    ResponseEntity<Void> rejected(ResponseStatusException failure) {
+        return error(failure.getStatusCode());
+    }
+
+    @ExceptionHandler(DcException.class)
+    ResponseEntity<Void> rejected(DcException failure) {
+        if (failure.getErrorCode() == DcErrorCode.PAYMENT_NOT_FOUND || failure.getErrorCode() == DcErrorCode.NOT_FOUND) {
+            return error(HttpStatus.NOT_FOUND);
+        }
+        if (failure.getErrorCode() == DcErrorCode.FORBIDDEN) {
+            return error(HttpStatus.FORBIDDEN);
+        }
+        return error(failure.isRetryable() ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.INTERNAL_SERVER_ERROR);
+    }
+
+    private static ResponseEntity<Void> error(HttpStatusCode status) {
+        return ResponseEntity.status(status).cacheControl(CacheControl.noStore()).build();
+    }
+
+    record PaymentView(Long id, String paymentNumber, Long orderId, String orderNumber, BigDecimal amount, String currency,
+                       String status, LocalDateTime paidAt) {
+        static PaymentView from(Payment row) {
+            return new PaymentView(row.getId(), row.getPaymentNo(), row.getOrderId(), row.getOrderNo(), row.getAmount(),
+                    row.getCurrency(), row.getStatus(), row.getPaidAt());
+        }
+    }
+
+    record RefundView(Long id, String refundNumber, Long paymentId, BigDecimal amount, String currency, String status,
+                      LocalDateTime refundedAt) {
+        static RefundView from(Refund row) {
+            return new RefundView(row.getId(), row.getRefundNo(), row.getPaymentId(), row.getAmount(), row.getCurrency(),
+                    row.getStatus(), row.getRefundedAt());
+        }
+    }
+}
