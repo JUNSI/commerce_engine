@@ -1,0 +1,166 @@
+package com.deepcommerce.apps.commerce.acceptance;
+
+import com.deepcommerce.platform.error.DcErrorCode;
+import com.deepcommerce.platform.error.DcException;
+import com.deepcommerce.platform.ownership.TransactionScope;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import org.springframework.context.annotation.Profile;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.RoundingMode;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+/** Persists and resolves quote facts inside the already-authorized Commerce checkout transaction. */
+@Component
+@Profile("commerce-api")
+@Transactional(propagation = Propagation.MANDATORY)
+class CheckoutQuoteStore {
+    private final NamedParameterJdbcTemplate jdbc;
+    private final ObjectMapper mapper;
+
+    @PersistenceContext
+    private EntityManager entities;
+
+    CheckoutQuoteStore(NamedParameterJdbcTemplate jdbc, ObjectMapper mapper) {
+        this.jdbc = jdbc;
+        this.mapper = mapper;
+    }
+
+    UUID capture(TransactionScope scope, QuoteSnapshot quote) {
+        var owner = scope(scope, quote.cartId());
+        var cart = lockCheckout(owner);
+        requireCurrentCart(cart, quote);
+        UUID id = UUID.randomUUID();
+        int written = jdbc.update("""
+                INSERT INTO checkout_quote_snapshot (quote_id, cart_id, tenant_id, maison_id, market_id,
+                    selling_legal_entity_id, cart_version, currency, price_source, price_version, rounding_mode,
+                    created_at, expires_at, total_amount, breakdown)
+                SELECT :id, :cart, :tenant, :maison, :market, :seller, :cartVersion, :currency, :priceSource,
+                    :priceVersion, :roundingMode, UTC_TIMESTAMP(6), :expires, :total, :breakdown
+                WHERE :expires > UTC_TIMESTAMP(6)
+                """, owner.addValue("id", id.toString()).addValue("cartVersion", quote.cartVersion())
+                .addValue("currency", quote.currency()).addValue("priceSource", quote.priceSource())
+                .addValue("priceVersion", quote.priceVersion()).addValue("roundingMode", quote.roundingMode().name())
+                .addValue("expires", LocalDateTime.ofInstant(quote.expiresAt(), ZoneOffset.UTC))
+                .addValue("total", quote.total()).addValue("breakdown", encode(new Breakdown(quote.lines(), quote.adjustments()))));
+        if (written == 0) {
+            throw new DcException(DcErrorCode.CONFLICT, "Checkout quote expired");
+        }
+        return id;
+    }
+
+    QuoteSnapshot resolve(TransactionScope scope, long cartId, UUID quoteId) {
+        var owner = scope(scope, cartId);
+        var cart = lockCheckout(owner);
+        var found = jdbc.query("""
+                SELECT cart_version, currency, price_source, price_version, rounding_mode, expires_at,
+                    total_amount, breakdown, expires_at > UTC_TIMESTAMP(6) AS fresh
+                FROM checkout_quote_snapshot
+                WHERE quote_id = :id AND cart_id = :cart AND tenant_id = :tenant AND maison_id = :maison
+                    AND market_id = :market AND selling_legal_entity_id = :seller
+                FOR UPDATE
+                """, owner.addValue("id", quoteId.toString()), (row, n) -> {
+            if (!row.getBoolean("fresh")) {
+                throw new DcException(DcErrorCode.CONFLICT, "Checkout quote expired");
+            }
+            try {
+                var breakdown = mapper.readValue(row.getString("breakdown"), Breakdown.class);
+                var parsed = new QuoteSnapshot(cartId, row.getLong("cart_version"), row.getString("currency"),
+                        row.getString("price_source"), row.getString("price_version"),
+                        RoundingMode.valueOf(row.getString("rounding_mode")),
+                        row.getObject("expires_at", LocalDateTime.class).toInstant(ZoneOffset.UTC),
+                        breakdown.lines(), breakdown.adjustments());
+                if (parsed.total().compareTo(row.getBigDecimal("total_amount")) == 0) {
+                    return parsed;
+                }
+            } catch (JsonProcessingException | IllegalArgumentException | NullPointerException invalid) {
+                throw new IllegalStateException("Invalid persisted checkout quote", invalid);
+            }
+            throw new IllegalStateException("Checkout quote total does not match its breakdown");
+        });
+        if (found.isEmpty()) {
+            throw new DcException(DcErrorCode.NOT_FOUND);
+        }
+        var quote = found.get(0);
+        requireCurrentCart(cart, quote);
+        return quote;
+    }
+
+    private CartFacts lockCheckout(MapSqlParameterSource owner) {
+        entities.flush();
+        var carts = jdbc.query("""
+                SELECT c.version, c.currency, c.type, c.cart_status, c.master_cart_id
+                FROM cart_ownership owned JOIN carts c ON c.id = owned.cart_id
+                WHERE c.id = :cart AND owned.tenant_id = :tenant AND owned.maison_id = :maison
+                    AND owned.market_id = :market AND owned.selling_legal_entity_id = :seller
+                FOR UPDATE
+                """, owner, (row, n) -> {
+            if (!"Checkout".equals(row.getString("type")) || !"InPreparation".equals(row.getString("cart_status"))
+                    || row.getString("master_cart_id") == null) {
+                throw changed();
+            }
+            return new CartHeader(row.getLong("version"), row.getString("currency"));
+        });
+        if (carts.isEmpty()) {
+            throw new DcException(DcErrorCode.NOT_FOUND);
+        }
+        var current = jdbc.query("""
+                SELECT item.id, item.version, item.qty, item.sku_id, item.line_status, lineage.quantity
+                FROM cart_items item LEFT JOIN checkout_cart_lineage lineage ON lineage.checkout_line_id = item.id
+                WHERE item.cart_id = :cart ORDER BY item.id FOR UPDATE
+                """, owner, (row, n) -> new LineFacts(row.getLong("id"), row.getLong("version"), row.getString("sku_id"),
+                row.getObject("qty", Integer.class), row.getObject("quantity", Integer.class), row.getString("line_status")));
+        return new CartFacts(carts.get(0), current);
+    }
+
+    private static void requireCurrentCart(CartFacts cart, QuoteSnapshot quote) {
+        if (cart.header().version() != quote.cartVersion() || !quote.currency().equals(cart.header().currency())
+                || cart.lines().size() != quote.lines().size()) {
+            throw changed();
+        }
+        var quoted = quote.lines().stream().collect(Collectors.toMap(QuoteSnapshot.Line::cartLineId, line -> line));
+        for (var line : cart.lines()) {
+            var expected = quoted.get(line.id());
+            if (expected == null || expected.cartLineVersion() != line.version()
+                    || !expected.sku().equals(line.sku()) || !Objects.equals(expected.quantity(), line.quantity())
+                    || !Objects.equals(line.quantity(), line.allocated()) || !"Open".equals(line.status())) {
+                throw changed();
+            }
+        }
+    }
+
+    private String encode(Breakdown breakdown) {
+        try {
+            return mapper.writeValueAsString(breakdown);
+        } catch (JsonProcessingException failure) {
+            throw new IllegalStateException("Could not persist checkout quote", failure);
+        }
+    }
+
+    private static MapSqlParameterSource scope(TransactionScope scope, long cartId) {
+        return new MapSqlParameterSource("cart", cartId).addValue("tenant", scope.tenantId().value())
+                .addValue("maison", scope.maisonId().value()).addValue("market", scope.marketId().value())
+                .addValue("seller", scope.sellingLegalEntityId().value());
+    }
+
+    private static DcException changed() {
+        return new DcException(DcErrorCode.CONFLICT, "Checkout changed and requires a new quote");
+    }
+
+    private record CartHeader(long version, String currency) {}
+    private record CartFacts(CartHeader header, List<LineFacts> lines) {}
+    private record LineFacts(long id, long version, String sku, Integer quantity, Integer allocated, String status) {}
+    private record Breakdown(List<QuoteSnapshot.Line> lines, List<QuoteSnapshot.Adjustment> adjustments) {}
+}

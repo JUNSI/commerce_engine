@@ -35,7 +35,7 @@ class CartApplicationSchemaTest {
         dataSource = new DriverManagerDataSource(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
         jdbc = new JdbcTemplate(dataSource);
         // Drop dependent tables before their Cart and Order ownership parents.
-        for (String dependent : List.of("checkout_cart_lineage", "order_logistics_observation", "order_saga_link", "scoped_command_receipt", "order_csv_export_scope", "customer_addresses", "customer_consents", "social_bindings", "cart_items", "order_line_stock_snapshot", "cart_ownership", "order_ownership")) {
+        for (String dependent : List.of("checkout_quote_snapshot", "checkout_cart_lineage", "order_logistics_observation", "order_saga_link", "scoped_command_receipt", "order_csv_export_scope", "customer_addresses", "customer_consents", "social_bindings", "cart_items", "order_line_stock_snapshot", "cart_ownership", "order_ownership")) {
             jdbc.execute("DROP TABLE IF EXISTS `" + dependent + "`");
         }
         for (String table : jdbc.queryForList("SHOW TABLES", String.class)) jdbc.execute("DROP TABLE `" + table.replace("`", "``") + "`");
@@ -52,7 +52,7 @@ class CartApplicationSchemaTest {
             assertNotNull(emf.getObject().getMetamodel().entity(CartItem.class));
             assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM carts", Integer.class));
             assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM cart_items", Integer.class));
-            assertEquals(34,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+            assertEquals(35,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
         } finally { emf.destroy(); }
     }
 
