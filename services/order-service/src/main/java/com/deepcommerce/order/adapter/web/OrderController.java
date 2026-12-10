@@ -77,9 +77,25 @@ public class OrderController {
     }
 
     @PostMapping("/{id}/confirm")
-    public Result<Order> confirmOrder(@PathVariable Long id) {
-        Order order = orderService.confirmOrder(id);
-        return Result.ok(order, TraceContext.getOrCreate());
+    public ResponseEntity<?> confirmOrder(@PathVariable Long id) {
+        final OrderService.Confirmation result;
+        try {
+            result = orderService.confirmOrder(id);
+        } catch (DcException failure) {
+            if (failure.getErrorCode() == DcErrorCode.DOWNSTREAM_ERROR && failure.isRetryable()) {
+                return confirmationError(HttpStatus.SERVICE_UNAVAILABLE, DcErrorCode.DOWNSTREAM_ERROR);
+            }
+            throw failure;
+        }
+        return switch (result.outcome()) {
+            case CONFIRMED -> ResponseEntity.ok(Result.ok(result.order(), TraceContext.getOrCreate()));
+            case REJECTED -> confirmationError(HttpStatus.UNPROCESSABLE_ENTITY, DcErrorCode.DETECTION_RISK_REJECT);
+            case REVIEW_REQUIRED -> confirmationError(HttpStatus.UNPROCESSABLE_ENTITY, DcErrorCode.DETECTION_RISK_REVIEW);
+        };
+    }
+
+    private static ResponseEntity<?> confirmationError(HttpStatus status, DcErrorCode code) {
+        return ResponseEntity.status(status).body(com.deepcommerce.common.web.dto.Result.error(code.getCode(), code.getMessage()));
     }
 
     @PostMapping("/{id}/cancel")

@@ -23,6 +23,7 @@ public enum DcErrorCode {
     INVENTORY_RESERVE_FAILED("DC-INV-002", "Inventory reservation failed"),
     COMPLIANCE_CHECK_FAILED("DC-CMP-001", "Compliance check failed"),
     DETECTION_RISK_REJECT("DC-DET-001", "Risk check rejected"),
+    DETECTION_RISK_REVIEW("DC-DET-002", "Risk review required"),
     DOWNSTREAM_ERROR("DC-ADP-001", "Downstream adapter error");
 
     private final String code;

@@ -14,6 +14,7 @@ import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -37,6 +38,7 @@ public class OrderService {
     private final OrderEventPublisher eventPublisher;
     private final RiskCheckClient riskCheckClient;
     private final OrderSearchEventListener searchEventListener;
+    private final ApplicationEventPublisher applicationEvents;
 
     /**
      * Create order with idempotency support (R2-503).
@@ -116,25 +118,43 @@ public class OrderService {
         return orderRepository.findAll(pageable);
     }
 
-    public Order confirmOrder(Long id) {
+    public enum ConfirmationOutcome { CONFIRMED, REJECTED, REVIEW_REQUIRED }
+    public record Confirmation(Order order, ConfirmationOutcome outcome) {}
+
+    public Confirmation confirmOrder(Long id) {
         Order order = getOrder(id);
-        // Risk check before confirmation
-        com.deepcommerce.detection.v1.Detection.RiskCheckResponse riskResp =
-                riskCheckClient.checkRisk(order.getOrderNo(), order.getCustomerId(), order.getChannel());
-        order.setRiskDecision(riskResp.getDecision());
-        if ("REJECT".equalsIgnoreCase(riskResp.getDecision())) {
+        if (OrderStatusEnum.CANCELLED.name().equals(order.getStatus()) && "REJECT".equals(order.getRiskDecision())) {
+            return new Confirmation(order, ConfirmationOutcome.REJECTED);
+        }
+        if (!OrderStatusEnum.DRAFT.name().equals(order.getStatus())) {
+            throw new DcException(DcErrorCode.INVALID_STATE_TRANSITION);
+        }
+        var risk = riskCheckClient.checkRisk(order.getOrderNo(), order.getCustomerId(), order.getChannel());
+        String decision = risk.getDecision();
+        if ("REJECT".equalsIgnoreCase(decision)) {
+            order.setRiskDecision("REJECT");
             stateMachine.transition(order, OrderStatusEnum.CANCELLED);
             Order saved = orderRepository.save(order);
-            searchEventListener.syncToElasticsearch(saved);
-            eventPublisher.publishOrderCancelled(saved.getOrderNo(), "Risk rejected: " + riskResp.getReasonsList());
-            throw new DcException(DcErrorCode.DETECTION_RISK_REJECT, "Order rejected by risk check: " + riskResp.getReasonsList());
+            eventPublisher.publishOrderCancelled(saved.getOrderNo(), "Risk rejected");
+            applicationEvents.publishEvent(saved);
+            return new Confirmation(saved, ConfirmationOutcome.REJECTED);
         }
+        if ("REVIEW".equalsIgnoreCase(decision)) {
+            order.setRiskDecision("REVIEW");
+            Order saved = orderRepository.save(order);
+            applicationEvents.publishEvent(saved);
+            return new Confirmation(saved, ConfirmationOutcome.REVIEW_REQUIRED);
+        }
+        if (!"PASS".equalsIgnoreCase(decision)) {
+            throw new DcException(DcErrorCode.DOWNSTREAM_ERROR, true);
+        }
+        order.setRiskDecision("PASS");
         stateMachine.transition(order, OrderStatusEnum.CONFIRMED);
         order.setDraftOrder(false);
         Order saved = orderRepository.save(order);
-        searchEventListener.syncToElasticsearch(saved);
         eventPublisher.publishOrderConfirmed(saved.getOrderNo());
-        return saved;
+        applicationEvents.publishEvent(saved);
+        return new Confirmation(saved, ConfirmationOutcome.CONFIRMED);
     }
 
     public Order cancelOrder(Long id, String reason) {

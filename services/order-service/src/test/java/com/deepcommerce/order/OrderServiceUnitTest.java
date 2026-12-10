@@ -37,6 +37,7 @@ class OrderServiceUnitTest {
     @Mock private OrderEventPublisher eventPublisher;
     @Mock private RiskCheckClient riskCheckClient;
     @Mock private OrderSearchEventListener searchEventListener;
+    @Mock private org.springframework.context.ApplicationEventPublisher applicationEvents;
 
     @InjectMocks
     private OrderService orderService;
@@ -94,10 +95,11 @@ class OrderServiceUnitTest {
         when(orderRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         mockRiskCheck("PASS", "LOW");
 
-        Order result = orderService.confirmOrder(1L);
+        var result = orderService.confirmOrder(1L);
 
         verify(stateMachine).transition(order, OrderStatusEnum.CONFIRMED);
-        assertThat(result.getDraftOrder()).isFalse();
+        assertThat(result.order().getDraftOrder()).isFalse();
+        assertThat(result.outcome()).isEqualTo(OrderService.ConfirmationOutcome.CONFIRMED);
         verify(eventPublisher).publishOrderConfirmed(any());
     }
 
@@ -109,9 +111,9 @@ class OrderServiceUnitTest {
         when(orderRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         mockRiskCheck("REJECT", "FRAUD");
 
-        assertThatThrownBy(() -> orderService.confirmOrder(1L))
-                .isInstanceOf(DcException.class)
-                .hasMessageContaining("risk check");
+        var result = orderService.confirmOrder(1L);
+        assertThat(result.outcome()).isEqualTo(OrderService.ConfirmationOutcome.REJECTED);
+        assertThat(result.order().getRiskDecision()).isEqualTo("REJECT");
 
         verify(stateMachine).transition(order, OrderStatusEnum.CANCELLED);
         verify(eventPublisher).publishOrderCancelled(any(), any());

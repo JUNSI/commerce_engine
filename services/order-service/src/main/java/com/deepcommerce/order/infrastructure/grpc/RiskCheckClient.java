@@ -2,6 +2,8 @@ package com.deepcommerce.order.infrastructure.grpc;
 
 import com.deepcommerce.detection.v1.Detection;
 import com.deepcommerce.detection.v1.RiskServiceGrpc;
+import com.deepcommerce.platform.error.DcErrorCode;
+import com.deepcommerce.platform.error.DcException;
 import io.grpc.StatusRuntimeException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,12 +30,7 @@ public class RiskCheckClient {
             return response;
         } catch (StatusRuntimeException e) {
             log.error("Risk check RPC failed for order {}: {}", orderNo, e.getStatus());
-            // fail-safe: return REVIEW on error
-            return Detection.RiskCheckResponse.newBuilder()
-                    .setDecision("REVIEW")
-                    .setRiskScore(50)
-                    .addReasons("RPC_ERROR: " + e.getMessage())
-                    .build();
+            throw new DcException(DcErrorCode.DOWNSTREAM_ERROR, true);
         }
     }
 }

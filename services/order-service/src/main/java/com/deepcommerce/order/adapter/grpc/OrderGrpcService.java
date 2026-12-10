@@ -1,6 +1,8 @@
 package com.deepcommerce.order.adapter.grpc;
 
 import com.deepcommerce.order.application.service.OrderService;
+import com.deepcommerce.platform.error.DcErrorCode;
+import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.order.domain.entity.Order;
 import com.deepcommerce.order.domain.repository.OrderRepository;
 import com.deepcommerce.proto.order.*;
@@ -59,10 +61,21 @@ public class OrderGrpcService extends OrderServiceGrpc.OrderServiceImplBase {
         try {
             Order order = orderRepository.findByOrderNo(request.getOrderId())
                     .orElseThrow(() -> new RuntimeException("Order not found: " + request.getOrderId()));
-            Order saved = orderService.confirmOrder(order.getId());
-            responseObserver.onNext(toResponse(saved));
+            var result = orderService.confirmOrder(order.getId());
+            if (result.outcome() != OrderService.ConfirmationOutcome.CONFIRMED) {
+                var error = result.outcome() == OrderService.ConfirmationOutcome.REJECTED
+                        ? DcErrorCode.DETECTION_RISK_REJECT : DcErrorCode.DETECTION_RISK_REVIEW;
+                responseObserver.onError(io.grpc.Status.FAILED_PRECONDITION.withDescription(error.getCode()).asRuntimeException());
+                return;
+            }
+            responseObserver.onNext(toResponse(result.order()));
             responseObserver.onCompleted();
         } catch (Exception e) {
+            if (e instanceof DcException failure && failure.getErrorCode() == DcErrorCode.DOWNSTREAM_ERROR
+                    && failure.isRetryable()) {
+                responseObserver.onError(io.grpc.Status.UNAVAILABLE.withDescription(failure.getErrorCode().getCode()).asRuntimeException());
+                return;
+            }
             log.error("Failed to confirm order {}", request.getOrderId(), e);
             responseObserver.onError(io.grpc.Status.INTERNAL.withDescription(e.getMessage()).asRuntimeException());
         }

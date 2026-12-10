@@ -58,9 +58,19 @@ paths:
         '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
         '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
         '409': {$ref: '_common.yaml#/components/responses/Conflict'}
-        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+        '422':
+          description: 风控拒绝（DC-DET-001）或需要复核（DC-DET-002），订单未确认。
+          content:
+            application/json:
+              schema:
+                $ref: '_common.yaml#/components/schemas/Error'
         '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
-        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+        '503':
+          description: 风控服务未提供可用决定（DC-ADP-001），可重试确认。
+          content:
+            application/json:
+              schema:
+                $ref: '_common.yaml#/components/schemas/Error'
   /api/v1/orders/{id}/ecom-decision:
     post:
       operationId: ecomDecision
