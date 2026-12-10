@@ -1,0 +1,57 @@
+name: order-edit
+type: order-edit
+trigger: [order.edit.requested]
+key: orderId
+description: Order staged edit workflow with manager approval
+steps:
+  - name: ValidateEditEligibility
+    type: sync
+    service: order-service
+    action: orderedit.Validate
+    wait: rpc-response
+    timeout: 3s
+    retry: 0
+    on_result:
+      ELIGIBLE: next
+      INELIGIBLE: compensate-all
+    notes: Check if order can be edited based on fulfillment status
+  - name: CreateStagedEdit
+    type: sync
+    service: order-service
+    action: orderedit.Create
+    wait: rpc-response
+    timeout: 5s
+    retry: 1
+    compensation: orderedit.Delete
+    notes: Create staged edit with actions and comment
+  - name: PreviewEditImpact
+    type: sync
+    service: order-service
+    action: orderedit.Preview
+    wait: rpc-response
+    timeout: 3s
+    retry: 0
+    notes: Preview price and inventory impact of staged changes
+  - name: AwaitManagerApproval
+    type: async
+    action: wait
+    wait: edit.approved
+    timeout: 48h
+    timeout_action: auto-discard
+    notes: Wait for manager approval if edit exceeds threshold
+  - name: ApplyEdit
+    type: sync
+    service: order-service
+    action: orderedit.Apply
+    wait: rpc-response
+    timeout: 5s
+    retry: 1
+    compensation: orderedit.Rollback
+    notes: Apply staged actions to original order
+  - name: SyncToOms
+    type: async
+    action: publish(order.edit.sync)
+    wait: oms.edit.synced
+    timeout: 30s
+    retry: 3
+    notes: Sync edited order to OMS

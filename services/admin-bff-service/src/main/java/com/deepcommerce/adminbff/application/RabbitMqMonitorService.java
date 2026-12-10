@@ -7,11 +7,11 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 /**
  * RabbitMQ queue monitoring service.
  * Probes predefined core queues for message count and consumer count.
+ * Also probes DLQ (Dead Letter Queue) variants.
  */
 @Slf4j
 @Service
@@ -26,6 +26,19 @@ public class RabbitMqMonitorService {
             "notification.send",
             "approval.requested",
             "care.ticket.created"
+    );
+
+    private static final List<String> DLQ_PATTERNS = List.of(
+            "order.created.dlq",
+            "payment.callback.dlq",
+            "inventory.sync.dlq",
+            "notification.send.dlq",
+            "approval.requested.dlq",
+            "care.ticket.created.dlq",
+            "dlx.order.created",
+            "dlx.payment.callback",
+            "dlx.inventory.sync",
+            "dead.letter.queue"
     );
 
     public RabbitMqMonitorService(ObjectProvider<RabbitTemplate> rabbitTemplateProvider) {
@@ -59,5 +72,36 @@ public class RabbitMqMonitorService {
         return result;
     }
 
+    /**
+     * Probe real DLQ queues. If none exist, returns an empty list.
+     * Callers should fall back to synthetic DLQ data based on failed call logs.
+     */
+    public List<DlqInfo> probeDlqQueues() {
+        List<DlqInfo> result = new ArrayList<>();
+        if (rabbitTemplate == null) {
+            return result;
+        }
+        for (String queueName : DLQ_PATTERNS) {
+            try {
+                var declareOk = rabbitTemplate.execute(channel -> channel.queueDeclarePassive(queueName));
+                if (declareOk != null && declareOk.getMessageCount() > 0) {
+                    result.add(new DlqInfo(
+                            queueName,
+                            declareOk.getMessageCount(),
+                            "ACTIVE",
+                            "RabbitMQ DLX",
+                            null
+                    ));
+                }
+            } catch (Exception e) {
+                // DLQ queue does not exist, which is expected if not configured
+                log.debug("DLQ queue {} not found: {}", queueName, e.getMessage());
+            }
+        }
+        return result;
+    }
+
     public record QueueInfo(String name, int messages, int consumers, String status) {}
+
+    public record DlqInfo(String queue, int messageCount, String status, String source, String lastError) {}
 }

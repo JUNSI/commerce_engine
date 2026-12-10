@@ -17,26 +17,21 @@ import {
   Plug,
   Activity,
   FileText,
-  Monitor,
   Receipt,
-  AlertOctagon,
   Package,
   Users,
   Tag,
   HeadphonesIcon,
   Store,
   Lock,
-  ToggleLeft,
   BookOpen,
   ShieldCheck,
-  Download,
   BarChart3,
   Globe,
   Play,
   Server,
   Languages,
   ClipboardCheck,
-  GitBranch,
   Search,
   RotateCcw,
   ShieldAlert,
@@ -44,7 +39,6 @@ import {
   Sun,
   X,
   User,
-  Workflow,
 } from 'lucide-react'
 import { useTheme } from '@/hooks/useTheme'
 
@@ -77,8 +71,6 @@ export default function AppMenu({ mobileOpen, onMobileClose }: { mobileOpen?: bo
   const roles = useRolePermissions()
   const username = useUsername()
   const { isDark, toggleTheme } = useTheme()
-  const [userMenuOpen, setUserMenuOpen] = useState(false)
-
   const allMenuData = [
     { to: '/dashboard', label: t('menu.dashboard'), icon: LayoutDashboard },
     {
@@ -88,16 +80,22 @@ export default function AppMenu({ mobileOpen, onMobileClose }: { mobileOpen?: bo
       requiredPermission: 'oc:order:view',
       children: [
         { to: '/oc/orders', label: t('menu.orderMgmt'), icon: ShoppingBag, requiredPermission: 'oc:order:view' },
+        // Risk review merged into Trading Mgmt (trading domain unification)
+        // { to: '/oc/risk-review', label: t('menu.riskReview'), icon: ShieldAlert, requiredPermission: 'oc:order:view' },
         { to: '/oc/products', label: t('menu.productMgmt'), icon: Package, requiredPermission: 'oc:order:view' },
         { to: '/oc/customers', label: t('menu.customerMgmt'), icon: Users, requiredPermission: 'oc:customer:view' },
         { to: '/oc/campaigns', label: t('menu.campaignMgmt'), icon: Tag, requiredPermission: 'oc:order:view' },
         { to: '/oc/aftersales', label: t('menu.afterSalesMgmt'), icon: HeadphonesIcon, requiredPermission: 'oc:care:view' },
+        // Return & Refund merged into AfterSales Mgmt (aftersales domain unification)
+        // { to: '/oc/returns', label: t('menu.returnRefundMgmt'), icon: HeadphonesIcon, requiredPermission: 'oc:care:view' },
         { to: '/oc/stores', label: t('menu.storeMgmt'), icon: Store, requiredPermission: 'oc:order:view' },
         { to: '/oc/payments', label: t('menu.paymentMgmt'), icon: Receipt, requiredPermission: 'oc:payment:view' },
-        { to: '/oc/reconciliation', label: t('menu.reconciliation'), icon: Receipt, requiredPermission: 'oc:payment:handle' },
-        { to: '/oc/discrepancy', label: t('menu.discrepancy'), icon: AlertOctagon, requiredPermission: 'oc:payment:handle' },
-        { to: '/oc/inventory', label: t('menu.inventoryMgmt'), icon: Boxes, requiredPermission: 'oc:inventory:view' },
-        { to: '/oc/reservations', label: t('menu.reservationMgmt'), icon: Lock, requiredPermission: 'oc:inventory:view' },
+        // Reconciliation & Discrepancy merged into Payment Mgmt (payment domain unification)
+        // { to: '/oc/reconciliation', label: t('menu.reconciliation'), icon: Receipt, requiredPermission: 'oc:payment:handle' },
+        // { to: '/oc/discrepancy', label: t('menu.discrepancy'), icon: AlertOctagon, requiredPermission: 'oc:payment:handle' },
+        // Inventory & Reservation merged into Product Mgmt (product domain unification)
+        // { to: '/oc/inventory', label: t('menu.inventoryMgmt'), icon: Boxes, requiredPermission: 'oc:inventory:view' },
+        // { to: '/oc/reservations', label: t('menu.reservationMgmt'), icon: Lock, requiredPermission: 'oc:inventory:view' },
         { to: '/oc/risk-review', label: t('menu.riskReview'), icon: ShieldAlert, requiredPermission: 'oc:order:view' },
       ],
     },
@@ -124,15 +122,12 @@ export default function AppMenu({ mobileOpen, onMobileClose }: { mobileOpen?: bo
       requiredPermission: 'sc:config:view',
       children: [
         { to: '/sc/services', label: t('menu.serviceRegistry'), icon: Server, requiredPermission: 'sc:config:view' },
-        { to: '/sc/flags', label: t('menu.featureFlag'), icon: ToggleLeft, requiredPermission: 'sc:config:view' },
-        { to: '/sc/configs', label: t('menu.configCenter'), icon: Settings, requiredPermission: 'sc:config:view' },
+        { to: '/sc/configmgmt', label: t('menu.configMgmt'), icon: Settings, requiredPermission: 'sc:config:view' },
         { to: '/sc/compliance', label: t('menu.complianceRules'), icon: ShieldCheck, requiredPermission: 'sc:config:view' },
         { to: '/sc/referentials', label: t('menu.referentialMgmt'), icon: BookOpen, requiredPermission: 'sc:config:view' },
         { to: '/sc/audit', label: t('menu.auditLogs'), icon: FileText, requiredPermission: 'sc:audit:view' },
-        { to: '/sc/importexport', label: t('menu.importExport'), icon: Download, requiredPermission: 'sc:config:view' },
         { to: '/sc/approvals', label: t('menu.approvalMgmt'), icon: ClipboardCheck, requiredPermission: 'oc:order:intercept' },
         { to: '/sc/permissions', label: t('menu.permissionMgmt'), icon: Lock, requiredPermission: 'sc:role:view' },
-        { to: '/sc/saga-management', label: t('menu.sagaManagement'), icon: Workflow, requiredPermission: 'sc:config:view' },
       ],
     },
     {
@@ -153,12 +148,8 @@ export default function AppMenu({ mobileOpen, onMobileClose }: { mobileOpen?: bo
       requiredPermission: 'av:view',
       children: [
         { to: '/av/trace', label: t('menu.avTrace'), icon: Search, requiredPermission: 'av:view' },
-        { to: '/av/graph', label: t('menu.avGraph'), icon: GitBranch, requiredPermission: 'av:view' },
+        { to: '/av/waterfall', label: t('menu.avWaterfall'), icon: BarChart3, requiredPermission: 'av:view' },
         { to: '/av/replay', label: t('menu.avReplay'), icon: RotateCcw, requiredPermission: 'av:view' },
-        { to: '/av/adapters', label: t('menu.avAdapters'), icon: Plug, requiredPermission: 'av:view' },
-        { to: '/av/degradation', label: t('menu.avDegradation'), icon: ShieldAlert, requiredPermission: 'av:view' },
-        { to: '/av/theater', label: t('menu.avTheater'), icon: Monitor, requiredPermission: 'av:view' },
-        { to: '/av/scripts', label: t('menu.avScripts'), icon: Play, requiredPermission: 'av:view' },
       ],
     },
     {
@@ -249,6 +240,24 @@ export default function AppMenu({ mobileOpen, onMobileClose }: { mobileOpen?: bo
               <p className="text-[10px] text-slate-400 uppercase tracking-wider">Admin Console</p>
             </div>
           </div>
+          {/* Theme & Lang toggles under title */}
+          <div className="flex items-center gap-2 mt-3">
+            <button
+              onClick={toggleTheme}
+              className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-slate-50 dark:bg-slate-800 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
+              title={isDark ? t('menu.lightMode') : t('menu.darkMode')}
+            >
+              {isDark ? <Sun className="w-4 h-4 flex-shrink-0" /> : <Moon className="w-4 h-4 flex-shrink-0" />}
+              <span className="text-xs">{isDark ? t('menu.lightModeShort') : t('menu.darkModeShort')}</span>
+            </button>
+            <button
+              onClick={toggleLang}
+              className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-slate-50 dark:bg-slate-800 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
+            >
+              <Languages className="w-4 h-4 flex-shrink-0" />
+              <span className="text-xs">{i18n.language === 'zh' ? 'EN' : '中文'}</span>
+            </button>
+          </div>
         </div>
 
         {/* Nav Links */}
@@ -324,64 +333,27 @@ export default function AppMenu({ mobileOpen, onMobileClose }: { mobileOpen?: bo
 
         {/* User Section */}
         <div className="px-4 py-3 border-t border-slate-100 dark:border-slate-700">
-          <button
-            onClick={() => setUserMenuOpen(!userMenuOpen)}
-            className="w-full flex items-center gap-3 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors px-2 py-2"
-          >
+          <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-full bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center text-sm font-bold text-primary-700 dark:text-primary-400 flex-shrink-0">
               {username ? username.slice(0, 2).toUpperCase() : <User className="w-4 h-4" />}
             </div>
-            <div className="flex-1 text-left min-w-0">
+            <div className="flex-1 min-w-0">
               <div className="text-sm font-medium text-slate-800 dark:text-slate-100 truncate">{username || t('menu.guest')}</div>
               <div className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium mt-0.5 ${roleColorClass}`}>
                 {primaryRole}
               </div>
             </div>
-            <ChevronDown className={`w-4 h-4 text-slate-400 flex-shrink-0 transition-transform ${userMenuOpen ? 'rotate-180' : ''}`} />
-          </button>
-
-          {userMenuOpen && (
-            <div className="mt-1 px-2 space-y-1">
-              {roles.length > 1 && (
-                <div className="flex flex-wrap gap-1 py-1">
-                  {roles.slice(1).map(role => (
-                    <span key={role} className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
-                      {role}
-                    </span>
-                  ))}
-                </div>
-              )}
-              <button
-                onClick={handleLogout}
-                className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
-              >
-                <LogOut className="w-4 h-4 flex-shrink-0" />
-                <span>{t('menu.logout')}</span>
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Bottom Actions */}
-        <div className="px-4 py-3 border-t border-slate-100 dark:border-slate-700">
-          <div className="flex items-center gap-2">
             <button
-              onClick={toggleTheme}
-              className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-slate-50 dark:bg-slate-800 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
-              title={isDark ? t('menu.lightMode') : t('menu.darkMode')}
+              onClick={handleLogout}
+              className="flex items-center justify-center w-9 h-9 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-rose-600 dark:hover:text-rose-400 transition-colors flex-shrink-0"
+              title={t('menu.logout')}
             >
-              {isDark ? <Sun className="w-4 h-4 flex-shrink-0" /> : <Moon className="w-4 h-4 flex-shrink-0" />}
-              <span className="text-xs">{isDark ? t('menu.lightModeShort') : t('menu.darkModeShort')}</span>
-            </button>
-            <button
-              onClick={toggleLang}
-              className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-slate-50 dark:bg-slate-800 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
-            >
-              <Languages className="w-4 h-4 flex-shrink-0" />
-              <span className="text-xs">{i18n.language === 'zh' ? 'EN' : '中文'}</span>
+              <LogOut className="w-4 h-4" />
             </button>
           </div>
         </div>
+
+        {/* Bottom Actions removed — moved under logo */}
       </nav>
     </>
   )

@@ -8,6 +8,7 @@ public interface CrmSyncRecordRepository extends JpaRepository<CrmSyncRecord, Lo
     List<CrmSyncRecord> findByVendorOrderByCreatedAtDesc(String vendor);
     List<CrmSyncRecord> findByVendorAndStatusOrderByCreatedAtDesc(String vendor, String status);
     List<CrmSyncRecord> findByCustomerIdOrderByCreatedAtDesc(String customerId);
+    List<CrmSyncRecord> findBySkuOrderByCreatedAtDesc(String sku);
     List<CrmSyncRecord> findTop20ByVendorOrderByCreatedAtDesc(String vendor);
     long countByVendorAndStatus(String vendor, String status);
 }

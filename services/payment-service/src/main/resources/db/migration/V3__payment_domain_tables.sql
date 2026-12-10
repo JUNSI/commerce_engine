@@ -48,11 +48,11 @@ CREATE TABLE IF NOT EXISTS payment_rules (
 
 -- R1-204: Align payments entity columns
 ALTER TABLE payments
-    ADD COLUMN IF NOT EXISTS order_id BIGINT,
-    ADD COLUMN IF NOT EXISTS third_party_trade_no VARCHAR(64),
-    ADD COLUMN IF NOT EXISTS expiry_date DATETIME(3),
-    ADD COLUMN IF NOT EXISTS capture_type VARCHAR(16),
-    ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(64),
-    ADD COLUMN IF NOT EXISTS antifraud_score INT,
-    ADD COLUMN IF NOT EXISTS antifraud_decision VARCHAR(16),
+    ADD COLUMN order_id BIGINT,
+    ADD COLUMN third_party_trade_no VARCHAR(64),
+    ADD COLUMN expiry_date DATETIME(3),
+    ADD COLUMN capture_type VARCHAR(16),
+    ADD COLUMN idempotency_key VARCHAR(64),
+    ADD COLUMN antifraud_score INT,
+    ADD COLUMN antifraud_decision VARCHAR(16),
     ADD UNIQUE KEY uk_idempotency_key (idempotency_key);

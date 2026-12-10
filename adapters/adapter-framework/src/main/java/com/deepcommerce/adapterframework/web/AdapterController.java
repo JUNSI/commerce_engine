@@ -84,6 +84,31 @@ public class AdapterController {
         return Map.of("status", adapter.health(), "provider", provider);
     }
 
+    @GetMapping("/crm")
+    public List<String> listCrmVendors() {
+        return registry.listCrmVendors();
+    }
+
+    @PostMapping("/crm/{vendor}/syncContact")
+    public Map<String, String> syncContact(@PathVariable String vendor, @RequestBody Map<String, Object> request) {
+        CrmAdapter adapter = registry.getCrm(vendor);
+        if (adapter == null) {
+            return Map.of("error", "Vendor not found: " + vendor);
+        }
+        String customerId = (String) request.get("customerId");
+        String result = adapter.syncContact(customerId, request);
+        return Map.of("vendor", vendor, "result", result);
+    }
+
+    @GetMapping("/crm/{vendor}/health")
+    public Map<String, String> crmHealth(@PathVariable String vendor) {
+        CrmAdapter adapter = registry.getCrm(vendor);
+        if (adapter == null) {
+            return Map.of("status", "DOWN", "vendor", vendor, "reason", "Not registered");
+        }
+        return Map.of("status", adapter.health(), "vendor", vendor);
+    }
+
     @GetMapping("/logi")
     public List<String> listLogiProviders() {
         return registry.listLogiProviders();

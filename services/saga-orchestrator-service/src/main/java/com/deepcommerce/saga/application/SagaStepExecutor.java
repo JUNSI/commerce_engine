@@ -1,6 +1,7 @@
 package com.deepcommerce.saga.application;
 
-import com.deepcommerce.compliance.v1.Compliance;
+import com.deepcommerce.proto.compliance.ComplianceCheckRequest;
+import com.deepcommerce.proto.compliance.ComplianceCheckResponse;
 import com.deepcommerce.detection.v1.Detection;
 import com.deepcommerce.proto.inventory.InventoryResponse;
 import com.deepcommerce.proto.inventory.ReserveRequest;
@@ -131,6 +132,12 @@ public class SagaStepExecutor {
                 compensator.compensate(instance, stepIndex);
                 log.info("Saga {} step {} triggered compensate-all", instance.getSagaKey(), step.getStepName());
             }
+            case "fallback" -> {
+                step.setStatus("FALLBACK");
+                instance.setStatus(SagaStatus.FALLBACK.name());
+                executeFallback(instance, step);
+                log.info("Saga {} step {} triggered fallback action {}", instance.getSagaKey(), step.getStepName(), step.getFallbackAction());
+            }
             default -> step.setStatus("SUCCESS");
         }
     }
@@ -145,6 +152,38 @@ public class SagaStepExecutor {
         } catch (Exception e) {
             log.warn("Failed to parse onResult mapping: {}", json);
             return null;
+        }
+    }
+
+    private void executeFallback(SagaInstance instance, SagaStep step) {
+        if (step.getFallbackAction() == null || step.getFallbackAction().isBlank()) {
+            log.warn("Saga {} step {} has no fallback action configured", instance.getSagaKey(), step.getStepName());
+            return;
+        }
+        try {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> fallback = objectMapper.readValue(step.getFallbackAction(), Map.class);
+            String type = (String) fallback.get("type");
+            if ("CREATE_PRESALE_ORDER".equals(type)) {
+                // Update saga context to indicate pre-sale fallback
+                Map<String, Object> ctx = instance.getContext() != null ? objectMapper.readValue(instance.getContext(), Map.class) : new HashMap<>();
+                ctx.put("fallbackType", "PRE_SALE");
+                ctx.put("fallbackReason", step.getStepName() + " failed, fallback to pre-sale");
+                instance.setContext(objectMapper.writeValueAsString(ctx));
+                sagaInstanceRepository.save(instance);
+                log.info("Saga {} fallback to PRE_SALE order", instance.getSagaKey());
+            } else if ("CREATE_PENDING_ORDER".equals(type)) {
+                Map<String, Object> ctx = instance.getContext() != null ? objectMapper.readValue(instance.getContext(), Map.class) : new HashMap<>();
+                ctx.put("fallbackType", "PENDING");
+                ctx.put("fallbackReason", step.getStepName() + " failed, fallback to pending order");
+                instance.setContext(objectMapper.writeValueAsString(ctx));
+                sagaInstanceRepository.save(instance);
+                log.info("Saga {} fallback to PENDING order", instance.getSagaKey());
+            } else {
+                log.warn("Unknown fallback type: {} for saga {}", type, instance.getSagaKey());
+            }
+        } catch (Exception e) {
+            log.error("Failed to execute fallback for saga {}: {}", instance.getSagaKey(), e.getMessage());
         }
     }
 
@@ -423,8 +462,8 @@ public class SagaStepExecutor {
     }
 
     private StepResult executeComplianceAction(SagaInstance instance, SagaStep step) {
-        Compliance.ComplianceCheckResponse resp = grpcClients.compliance().complianceCheck(
-                Compliance.ComplianceCheckRequest.newBuilder()
+        ComplianceCheckResponse resp = grpcClients.compliance().complianceCheck(
+                ComplianceCheckRequest.newBuilder()
                         .setOrderId(instance.getSagaKey())
                         .build());
         log.info("Compliance check for saga {}: passed={}", instance.getSagaKey(), resp.getPassed());
@@ -447,7 +486,7 @@ public class SagaStepExecutor {
         return switch (step.getActionType()) {
             case "CheckExchangeEligibility", "validateExchange" -> {
                 var resp = grpcClients.care().checkExchangeEligibility(
-                        com.deepcommerce.care.v1.EligibilityRequest.newBuilder()
+                        com.deepcommerce.proto.care.EligibilityRequest.newBuilder()
                                 .setOrderId(instance.getSagaKey())
                                 .build());
                 log.info("Care eligibility for saga {}: eligible={}", instance.getSagaKey(), resp.getEligible());

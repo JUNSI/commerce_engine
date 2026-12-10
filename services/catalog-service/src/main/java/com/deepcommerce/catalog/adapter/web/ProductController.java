@@ -61,6 +61,11 @@ public class ProductController {
         return Result.ok(TraceContext.getOrCreate());
     }
 
+    @GetMapping
+    public Result<List<Product>> list() {
+        return Result.ok(service.findAll(), TraceContext.getOrCreate());
+    }
+
     @GetMapping("/search")
     public Result<List<ProductDocument>> search(
             @RequestParam(name = "name", required = false) String name,

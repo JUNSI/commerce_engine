@@ -74,6 +74,29 @@ public class CampaignService {
         if (update.getChannel() != null) campaign.setChannel(update.getChannel());
         if (update.getPriority() != null) campaign.setPriority(update.getPriority());
         if (update.getStatus() != null) campaign.setStatus(update.getStatus());
+        if (update.getPreSale() != null) campaign.setPreSale(update.getPreSale());
+        if (update.getDepositType() != null) campaign.setDepositType(update.getDepositType());
+        if (update.getDepositValue() != null) campaign.setDepositValue(update.getDepositValue());
+        if (update.getDepositDueDays() != null) campaign.setDepositDueDays(update.getDepositDueDays());
+        if (update.getFinalPaymentDueDays() != null) campaign.setFinalPaymentDueDays(update.getFinalPaymentDueDays());
+        if (update.getEligibilityRules() != null) campaign.setEligibilityRules(update.getEligibilityRules());
+        if (update.getApplicableBoutiques() != null) campaign.setApplicableBoutiques(update.getApplicableBoutiques());
+        if (update.getReviewStatus() != null) campaign.setReviewStatus(update.getReviewStatus());
+        // CMS fields
+        if (update.getCoverImage() != null) campaign.setCoverImage(update.getCoverImage());
+        if (update.getShareTitle() != null) campaign.setShareTitle(update.getShareTitle());
+        if (update.getShareImage() != null) campaign.setShareImage(update.getShareImage());
+        if (update.getShareDesc() != null) campaign.setShareDesc(update.getShareDesc());
+        if (update.getTags() != null) campaign.setTags(update.getTags());
+        if (update.getSortOrder() != null) campaign.setSortOrder(update.getSortOrder());
+        if (update.getFeatured() != null) campaign.setFeatured(update.getFeatured());
+        if (update.getDisplayStatus() != null) campaign.setDisplayStatus(update.getDisplayStatus());
+        if (update.getViewCount() != null) campaign.setViewCount(update.getViewCount());
+        if (update.getEnrollCount() != null) campaign.setEnrollCount(update.getEnrollCount());
+        if (update.getEnrollmentType() != null) campaign.setEnrollmentType(update.getEnrollmentType());
+        if (update.getEnrollmentStartAt() != null) campaign.setEnrollmentStartAt(update.getEnrollmentStartAt());
+        if (update.getEnrollmentEndAt() != null) campaign.setEnrollmentEndAt(update.getEnrollmentEndAt());
+        if (update.getCmsPageUrl() != null) campaign.setCmsPageUrl(update.getCmsPageUrl());
         return repository.save(campaign);
     }
 
@@ -89,6 +112,42 @@ public class CampaignService {
         Campaign campaign = findById(id);
         campaign.setUsageCount(campaign.getUsageCount() + 1);
         return repository.save(campaign);
+    }
+
+    @Transactional
+    public Campaign publish(Long id) {
+        Campaign campaign = findById(id);
+        if (!"DRAFT".equals(campaign.getReviewStatus())) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "Only DRAFT campaigns can be published");
+        }
+        campaign.setReviewStatus("PUBLISHED");
+        return repository.save(campaign);
+    }
+
+    public List<Campaign> findApplicableCampaigns(String channel, String boutiqueCode,
+                                                   String customerSegment, List<String> skus) {
+        return findActiveCampaigns().stream()
+                .filter(c -> "PUBLISHED".equals(c.getReviewStatus()))
+                .filter(c -> c.getChannel() == null || "ALL".equals(c.getChannel()) || c.getChannel().equals(channel))
+                .filter(c -> {
+                    if (c.getApplicableBoutiques() == null || c.getApplicableBoutiques().isBlank()) return true;
+                    List<String> boutiques = List.of(c.getApplicableBoutiques().split(","));
+                    return boutiqueCode == null || boutiques.contains(boutiqueCode);
+                })
+                .filter(c -> c.getCustomerSegments() == null || c.getCustomerSegments().contains(customerSegment))
+                .filter(c -> {
+                    if (c.getApplicableSkus() == null || c.getApplicableSkus().isBlank()) return true;
+                    List<String> applicable = List.of(c.getApplicableSkus().split(","));
+                    return skus == null || skus.stream().anyMatch(applicable::contains);
+                })
+                .toList();
+    }
+
+    public List<Campaign> findPreSaleCampaigns() {
+        return findActiveCampaigns().stream()
+                .filter(c -> Boolean.TRUE.equals(c.getPreSale()))
+                .filter(c -> "PUBLISHED".equals(c.getReviewStatus()))
+                .toList();
     }
 
     public BigDecimal calculateDiscount(Long campaignId, BigDecimal orderAmount) {
@@ -135,5 +194,38 @@ public class CampaignService {
                             .compareTo(calculateDiscount(b.getId(), orderAmount));
                 })
                 .orElse(null);
+    }
+
+    // ===== Public-facing CMS methods =====
+
+    public List<Campaign> findFeaturedCampaigns() {
+        return repository.findByDisplayStatusAndFeaturedTrueAndStatusOrderBySortOrderDesc("VISIBLE", "ACTIVE");
+    }
+
+    public List<Campaign> findPublicCampaigns(String status) {
+        LocalDateTime now = LocalDateTime.now();
+        if ("UPCOMING".equals(status)) {
+            return repository.findByDisplayStatusAndStatusAndStartAtGreaterThanOrderByStartAtAsc("VISIBLE", "ACTIVE", now);
+        } else if ("EXPIRED".equals(status)) {
+            return repository.findByDisplayStatusAndStatusAndEndAtGreaterThanEqualOrderBySortOrderDesc("VISIBLE", "ACTIVE", now);
+        }
+        // ACTIVE: currently running and visible
+        return repository.findByDisplayStatusAndStatusAndEndAtGreaterThanEqualOrderBySortOrderDesc("VISIBLE", "ACTIVE", now).stream()
+                .filter(c -> !c.getStartAt().isAfter(now))
+                .toList();
+    }
+
+    @Transactional
+    public Campaign incrementViewCount(Long id) {
+        Campaign campaign = findById(id);
+        campaign.setViewCount(campaign.getViewCount() + 1);
+        return repository.save(campaign);
+    }
+
+    @Transactional
+    public Campaign incrementEnrollCount(Long id) {
+        Campaign campaign = findById(id);
+        campaign.setEnrollCount(campaign.getEnrollCount() + 1);
+        return repository.save(campaign);
     }
 }

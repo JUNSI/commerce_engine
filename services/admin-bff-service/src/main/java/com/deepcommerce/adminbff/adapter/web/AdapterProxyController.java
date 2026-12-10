@@ -4,6 +4,9 @@ import com.deepcommerce.adminbff.application.AuditService;
 import com.deepcommerce.adminbff.domain.adapter.*;
 import com.deepcommerce.adminbff.domain.entity.OrderEntity;
 import com.deepcommerce.adminbff.domain.entity.OrderRepository;
+import com.deepcommerce.adminbff.infrastructure.client.CareTicketAdminClient;
+import com.deepcommerce.adminbff.infrastructure.client.CustomerAdminClient;
+import com.deepcommerce.adminbff.infrastructure.client.OrderAdminClient;
 import com.deepcommerce.adminbff.infrastructure.security.UserContext;
 import com.deepcommerce.common.web.dto.PageResult;
 import com.deepcommerce.platform.result.Result;
@@ -48,6 +51,9 @@ public class AdapterProxyController {
     private final AuditService auditService;
     private final FieldMappingTransformer fieldMappingTransformer;
     private final ObjectMapper objectMapper;
+    private final CareTicketAdminClient careTicketAdminClient;
+    private final CustomerAdminClient customerAdminClient;
+    private final OrderAdminClient orderAdminClient;
 
     private String msg(String code, Object... args) {
         return messageSource.getMessage(code, args, LocaleContextHolder.getLocale());
@@ -541,18 +547,199 @@ public class AdapterProxyController {
     @RequirePermission("oc:order:view")
     @GetMapping("/after-sales")
     public Result<Map<String, Object>> listAfterSales(@RequestParam(defaultValue = "0") int page,
-                                                       @RequestParam(defaultValue = "10") int size) {
-        log.warn("After-sales endpoint not yet implemented - returning empty");
-        return Result.ok(Map.of("data", List.of(), "total", 0, "page", page, "size", size), TraceContext.getOrCreate());
+                                                       @RequestParam(defaultValue = "10") int size,
+                                                       @RequestParam(required = false) String status,
+                                                       @RequestParam(required = false) String search) {
+        var response = careTicketAdminClient.listCareTickets(page, size, status, search);
+        List<Map<String, Object>> data = response.getTicketsList().stream()
+                .map(t -> {
+                    Map<String, Object> map = new HashMap<>();
+                    map.put("id", t.getId());
+                    map.put("ticketNo", t.getTicketNo());
+                    map.put("orderNo", t.getOrderNo());
+                    map.put("customerId", t.getCustomerId());
+                    map.put("type", t.getType());
+                    map.put("status", t.getStatus());
+                    map.put("priority", t.getPriority());
+                    map.put("subject", t.getSubject());
+                    map.put("description", t.getDescription());
+                    map.put("assignedTo", t.getAssignedTo());
+                    map.put("createdAt", t.getCreatedAt());
+                    map.put("updatedAt", t.getUpdatedAt());
+                    map.put("syncState", t.getSyncState());
+                    map.put("syncDiffs", t.getSyncDiffsList().stream().map(d -> Map.<String, Object>of(
+                            "field", d.getField(),
+                            "crmValue", d.getCrmValue(),
+                            "ceValue", d.getCeValue(),
+                            "severity", d.getSeverity()
+                    )).collect(Collectors.toList()));
+                    return map;
+                })
+                .collect(Collectors.toList());
+        Map<String, Object> result = new HashMap<>();
+        result.put("data", data);
+        result.put("total", response.getTotal());
+        result.put("page", response.getPage());
+        result.put("size", response.getSize());
+        return Result.ok(result, TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("oc:care:handle")
+    @PutMapping("/after-sales/{id}")
+    public Result<Map<String, Object>> updateAfterSales(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+        com.deepcommerce.proto.care.CareTicket entity = careTicketAdminClient.getCareTicket(id);
+        if (entity == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.careTicket.notFound"));
+        }
+        String status = body.get("status") instanceof String s ? s : entity.getStatus();
+        String assignedTo = body.get("assignedTo") instanceof String s ? s : entity.getAssignedTo();
+        com.deepcommerce.proto.care.UpdateCareTicketRequest req = com.deepcommerce.proto.care.UpdateCareTicketRequest.newBuilder()
+                .setId(id)
+                .setTicketNo(entity.getTicketNo())
+                .setOrderNo(entity.getOrderNo())
+                .setCustomerId(entity.getCustomerId())
+                .setType(entity.getType())
+                .setStatus(status)
+                .setPriority(entity.getPriority())
+                .setSubject(entity.getSubject())
+                .setDescription(entity.getDescription())
+                .setAssignedTo(assignedTo)
+                .build();
+        com.deepcommerce.proto.care.CareTicket updated = careTicketAdminClient.updateCareTicket(req);
+        Map<String, Object> map = new HashMap<>();
+        map.put("id", updated.getId());
+        map.put("ticketNo", updated.getTicketNo());
+        map.put("status", updated.getStatus());
+        map.put("assignedTo", updated.getAssignedTo());
+        return Result.ok(map, TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("oc:care:handle")
+    @PostMapping("/after-sales/batch-update-status")
+    public Result<List<Map<String, Object>>> batchUpdateAfterSalesStatus(@RequestBody Map<String, Object> request) {
+        @SuppressWarnings("unchecked")
+        List<Integer> idInts = (List<Integer>) request.get("ids");
+        String status = (String) request.get("status");
+        List<Long> ids = idInts.stream().map(Integer::longValue).toList();
+        var updated = careTicketAdminClient.bulkUpdateCareTicketStatus(ids, status);
+        List<Map<String, Object>> results = updated.stream().map(t -> {
+            Map<String, Object> map = new HashMap<>();
+            map.put("id", t.getId());
+            map.put("ticketNo", t.getTicketNo());
+            map.put("status", t.getStatus());
+            map.put("assignedTo", t.getAssignedTo());
+            return map;
+        }).collect(Collectors.toList());
+        return Result.ok(results, TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("oc:care:handle")
+    @PostMapping("/after-sales")
+    public Result<Map<String, Object>> createAfterSales(@RequestBody Map<String, Object> body) {
+        com.deepcommerce.proto.care.CreateCareTicketRequest.Builder builder = com.deepcommerce.proto.care.CreateCareTicketRequest.newBuilder();
+        if (body.get("ticketNo") instanceof String s) builder.setTicketNo(s);
+        if (body.get("orderNo") instanceof String s) builder.setOrderNo(s);
+        if (body.get("customerId") instanceof String s) builder.setCustomerId(s);
+        if (body.get("type") instanceof String s) builder.setType(s);
+        if (body.get("status") instanceof String s) builder.setStatus(s);
+        if (body.get("priority") instanceof String s) builder.setPriority(s);
+        if (body.get("subject") instanceof String s) builder.setSubject(s);
+        if (body.get("description") instanceof String s) builder.setDescription(s);
+        if (body.get("assignedTo") instanceof String s) builder.setAssignedTo(s);
+        com.deepcommerce.proto.care.CareTicket created = careTicketAdminClient.createCareTicket(builder.build());
+        Map<String, Object> map = new HashMap<>();
+        map.put("id", created.getId());
+        map.put("ticketNo", created.getTicketNo());
+        map.put("status", created.getStatus());
+        return Result.ok(map, TraceContext.getOrCreate());
     }
 
     @RequirePermission("oc:order:view")
-    @GetMapping("/reservations")
-    public Result<PageResult<Map<String, Object>>> listReservations(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
-        log.warn("Reservations endpoint not yet implemented - returning empty");
-        return Result.ok(paginate(List.of(), page, size), TraceContext.getOrCreate());
+    @GetMapping("/after-sales/{id}/comments")
+    public Result<List<Map<String, Object>>> listAfterSalesComments(@PathVariable Long id) {
+        var comments = careTicketAdminClient.listCareTicketComments(id);
+        List<Map<String, Object>> results = comments.stream().map(c -> {
+            Map<String, Object> map = new HashMap<>();
+            map.put("id", c.getId());
+            map.put("ticketId", c.getTicketId());
+            map.put("author", c.getAuthor());
+            map.put("content", c.getContent());
+            map.put("createdAt", c.getCreatedAt());
+            return map;
+        }).collect(Collectors.toList());
+        return Result.ok(results, TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("oc:care:handle")
+    @PostMapping("/after-sales/{id}/comments")
+    public Result<Map<String, Object>> addAfterSalesComment(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+        String author = body.get("author") instanceof String s ? s : (UserContext.get() != null ? UserContext.get().getUsername() : "system");
+        String content = body.get("content") instanceof String s ? s : "";
+        var comment = careTicketAdminClient.addCareTicketComment(id, author, content);
+        Map<String, Object> map = new HashMap<>();
+        map.put("id", comment.getId());
+        map.put("ticketId", comment.getTicketId());
+        map.put("author", comment.getAuthor());
+        map.put("content", comment.getContent());
+        map.put("createdAt", comment.getCreatedAt());
+        return Result.ok(map, TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("oc:order:view")
+    @GetMapping("/after-sales/{id}/customer-360")
+    public Result<Map<String, Object>> getCustomer360(@PathVariable Long id) {
+        var ticket = careTicketAdminClient.getCareTicket(id);
+        if (ticket == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.careTicket.notFound"));
+        }
+        String customerNo = ticket.getCustomerId();
+        var customer = customerAdminClient.getCustomerByCustomerNo(customerNo);
+        if (customer == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.customer.notFound"));
+        }
+        var orders = orderAdminClient.listOrdersAdmin(0, 100, "", String.valueOf(customer.getId()), "");
+        int orderCount = orders.size();
+        double totalSpent = orders.stream().mapToDouble(o -> {
+            try { return Double.parseDouble(o.getTotalAmount()); } catch (Exception e) { return 0.0; }
+        }).sum();
+        String lastOrderAt = orders.stream()
+                .filter(o -> o.getCreatedAt() != null && !o.getCreatedAt().isEmpty())
+                .max(java.util.Comparator.comparing(com.deepcommerce.proto.order.OrderAdminResponse::getCreatedAt))
+                .map(com.deepcommerce.proto.order.OrderAdminResponse::getCreatedAt)
+                .orElse(null);
+        String lastOrderStatus = orders.stream()
+                .filter(o -> o.getStatus() != null && !o.getStatus().isEmpty())
+                .max(java.util.Comparator.comparing(com.deepcommerce.proto.order.OrderAdminResponse::getCreatedAt))
+                .map(com.deepcommerce.proto.order.OrderAdminResponse::getStatus)
+                .orElse(null);
+        Map<String, Object> customerMap = new HashMap<>();
+        customerMap.put("id", customer.getId());
+        customerMap.put("customerNo", customer.getCustomerNo());
+        customerMap.put("name", customer.getName());
+        customerMap.put("phone", customer.getPhone());
+        customerMap.put("email", customer.getEmail());
+        customerMap.put("tier", customer.getTier());
+        customerMap.put("status", customer.getStatus());
+        customerMap.put("createdAt", customer.getCreatedAt());
+        Map<String, Object> orderStats = new HashMap<>();
+        orderStats.put("count", orderCount);
+        orderStats.put("totalSpent", totalSpent);
+        orderStats.put("lastOrderAt", lastOrderAt);
+        orderStats.put("lastOrderStatus", lastOrderStatus);
+        List<Map<String, Object>> recentOrders = orders.stream().limit(5).map(o -> {
+            Map<String, Object> m = new HashMap<>();
+            m.put("orderNo", o.getOrderNo());
+            m.put("status", o.getStatus());
+            m.put("totalAmount", o.getTotalAmount());
+            m.put("currency", o.getCurrency());
+            m.put("createdAt", o.getCreatedAt());
+            return m;
+        }).collect(Collectors.toList());
+        Map<String, Object> result = new HashMap<>();
+        result.put("customer", customerMap);
+        result.put("orderStats", orderStats);
+        result.put("recentOrders", recentOrders);
+        return Result.ok(result, TraceContext.getOrCreate());
     }
 
     @RequirePermission("ic:adp:view")
@@ -739,14 +926,10 @@ public class AdapterProxyController {
 
     // ========== OMS Handoff (real order push) ==========
 
-    @RequirePermission("ic:adp:edit")
-    @PostMapping("/adapters/{vendor}/handoff")
-    @Transactional
-    public Result<Map<String, Object>> handoffOrder(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
-        String orderNo = (String) body.get("orderNo");
-        if (orderNo == null || orderNo.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg("error.orderNo.required"));
-        }
+    /**
+     * Internal reusable handoff logic. Called by both the handoff endpoint and sync retry.
+     */
+    private HandoffResult performHandoff(String vendor, String orderNo) {
         Adapter adapter = adapterRepository.findByVendor(vendor)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.adapter.notFound", vendor)));
         String baseUrl = adapter.getEndpointUrl();
@@ -754,7 +937,6 @@ public class AdapterProxyController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg("error.crm.endpointNotConfigured"));
         }
 
-        // Load order data and build CE source map
         OrderEntity order = orderRepository.findByOrderNo(orderNo)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.order.notFoundByNo", orderNo)));
         Map<String, Object> sourceMap = new LinkedHashMap<>();
@@ -766,13 +948,11 @@ public class AdapterProxyController {
         sourceMap.put("channel", order.getChannel());
         sourceMap.put("createdAt", order.getCreatedAt() != null ? order.getCreatedAt().toString() : null);
 
-        // Load field mappings
         List<FieldMapping> mappings = fieldMappingRepository.findByVendor(vendor).stream()
                 .filter(fm -> Boolean.TRUE.equals(fm.getActive()))
                 .sorted(Comparator.comparingInt(fm -> fm.getSortOrder() != null ? fm.getSortOrder() : 0))
                 .collect(Collectors.toList());
 
-        // Transform CE -> OMS
         Map<String, Object> targetMap = fieldMappingTransformer.transform(sourceMap, mappings);
         String requestBody;
         try {
@@ -781,7 +961,6 @@ public class AdapterProxyController {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, msg("error.serializeOrderFailed"));
         }
 
-        // Determine endpoint from interface contract (prefer "handoff" interface)
         String path = "/orders/handoff";
         String method = "POST";
         List<AdapterInterface> ifaces = adapterInterfaceRepository.findByAdapterVendor(vendor);
@@ -830,26 +1009,40 @@ public class AdapterProxyController {
         callLog.setCreatedAt(LocalDateTime.now());
         callLogRepository.save(callLog);
 
-        // Record sync record
+        return new HandoffResult(success, statusCode, duration, responseBody, !mappings.isEmpty());
+    }
+
+    private record HandoffResult(boolean success, int statusCode, long durationMs, String responseBody, boolean mappingApplied) {}
+
+    @RequirePermission("ic:adp:edit")
+    @PostMapping("/adapters/{vendor}/handoff")
+    @Transactional
+    public Result<Map<String, Object>> handoffOrder(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
+        String orderNo = (String) body.get("orderNo");
+        if (orderNo == null || orderNo.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg("error.orderNo.required"));
+        }
+        HandoffResult result = performHandoff(vendor, orderNo);
+
         OmsSyncRecord syncRecord = new OmsSyncRecord();
         syncRecord.setVendor(vendor);
         syncRecord.setOrderNo(orderNo);
         syncRecord.setSyncType("ORDER_PUSH");
-        syncRecord.setStatus(success ? "SUCCESS" : "FAILED");
-        syncRecord.setErrorMessage(success ? null : responseBody);
+        syncRecord.setStatus(result.success() ? "SUCCESS" : "FAILED");
+        syncRecord.setErrorMessage(result.success() ? null : result.responseBody());
         syncRecord.setRetryCount(0);
         omsSyncRecordRepository.save(syncRecord);
 
-        Map<String, Object> result = new HashMap<>();
-        result.put("success", success);
-        result.put("statusCode", statusCode);
-        result.put("durationMs", duration);
-        result.put("orderNo", orderNo);
-        result.put("vendor", vendor);
-        result.put("responseBody", responseBody.length() > 2000 ? responseBody.substring(0, 2000) : responseBody);
-        result.put("mappingApplied", !mappings.isEmpty());
-        result.put("syncRecordId", syncRecord.getId());
-        return Result.ok(result, TraceContext.getOrCreate());
+        Map<String, Object> resp = new HashMap<>();
+        resp.put("success", result.success());
+        resp.put("statusCode", result.statusCode());
+        resp.put("durationMs", result.durationMs());
+        resp.put("orderNo", orderNo);
+        resp.put("vendor", vendor);
+        resp.put("responseBody", result.responseBody().length() > 2000 ? result.responseBody().substring(0, 2000) : result.responseBody());
+        resp.put("mappingApplied", result.mappingApplied());
+        resp.put("syncRecordId", syncRecord.getId());
+        return Result.ok(resp, TraceContext.getOrCreate());
     }
 
     // ========== OMS Cancel (compensation) ==========
@@ -948,16 +1141,33 @@ public class AdapterProxyController {
 
     @RequirePermission("ic:adp:edit")
     @PostMapping("/adapters/{vendor}/sync-retry/{id}")
+    @Transactional
     public Result<Map<String, Object>> retrySyncRecord(@PathVariable String vendor, @PathVariable Long id) {
         OmsSyncRecord record = omsSyncRecordRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.crm.syncRecordNotFound")));
         if (!record.getVendor().equals(vendor)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg("error.crm.vendorMismatch"));
         }
-        record.setStatus("PENDING");
         record.setRetryCount(record.getRetryCount() != null ? record.getRetryCount() + 1 : 1);
-        record.setErrorMessage(null);
         record.setUpdatedAt(LocalDateTime.now());
+
+        // Real re-push for ORDER_PUSH sync records
+        if ("ORDER_PUSH".equals(record.getSyncType()) && record.getOrderNo() != null) {
+            try {
+                HandoffResult handoff = performHandoff(vendor, record.getOrderNo());
+                record.setStatus(handoff.success() ? "SUCCESS" : "FAILED");
+                record.setErrorMessage(handoff.success() ? null : handoff.responseBody());
+            } catch (Exception e) {
+                log.warn("Sync retry handoff failed for vendor {} record {}: {}", vendor, id, e.getMessage());
+                record.setStatus("FAILED");
+                record.setErrorMessage(e.getMessage());
+            }
+        } else {
+            // For other sync types, reset to PENDING (awaiting background processing)
+            record.setStatus("PENDING");
+            record.setErrorMessage(null);
+        }
+
         omsSyncRecordRepository.save(record);
         return Result.ok(toSyncRecordMap(record), TraceContext.getOrCreate());
     }

@@ -43,7 +43,7 @@ public class CustomerService {
 
     @Transactional
     public Customer createCustomer(String email, String mobile, String password,
-                                    String name, List<Map<String, Object>> addresses,
+                                    String name, String tier, List<Map<String, Object>> addresses,
                                     List<Map<String, Object>> consents) {
         Customer customer = new Customer();
         customer.setCustomerNo("CUST" + UUID.randomUUID().toString().replace("-", "").substring(0, 14).toUpperCase());
@@ -53,7 +53,7 @@ public class CustomerService {
         customer.setMobileEncrypted(piiEncryptor.encrypt(mobile));
         customer.setPasswordHash(password != null ? hashPassword(password) : null);
         customer.setName(name);
-        customer.setTier("STANDARD");
+        customer.setTier(tier != null ? tier : "STANDARD");
         customer.setStatus("ACTIVE");
         customer.setPreferredLanguage("zh-CN");
         Customer saved = customerRepository.save(customer);

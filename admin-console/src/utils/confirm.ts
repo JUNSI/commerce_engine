@@ -1,4 +1,5 @@
 import { Modal } from 'antd'
+import React from 'react'
 
 export function confirmDialog({
   title,
@@ -9,15 +10,15 @@ export function confirmDialog({
   okButtonProps,
 }: {
   title: string
-  content: string
-  onOk: () => void
+  content: string | React.ReactNode
+  onOk: () => void | boolean
   okText?: string
   cancelText?: string
   okButtonProps?: { danger?: boolean }
 }) {
   Modal.confirm({
     title,
-    content,
+    content: content as any,
     okText,
     cancelText,
     onOk,

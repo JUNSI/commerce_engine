@@ -9,10 +9,38 @@ spring:
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
     port: ${RABBITMQ_PORT:5672}
+  amqp:
+    deserialization:
+      trust:
+        all: true
   data:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6382}
+
+grpc:
+  client:
+    order-service:
+      address: static://${ORDER_SERVICE_HOST:localhost}:${ORDER_SERVICE_GRPC_PORT:19081}
+      negotiation-type: plaintext
+    payment-service:
+      address: static://${PAYMENT_SERVICE_HOST:localhost}:${PAYMENT_SERVICE_GRPC_PORT:19082}
+      negotiation-type: plaintext
+    inventory-service:
+      address: static://${INVENTORY_SERVICE_HOST:localhost}:${INVENTORY_SERVICE_GRPC_PORT:19083}
+      negotiation-type: plaintext
+    cart-service:
+      address: static://${CART_SERVICE_HOST:localhost}:${CART_SERVICE_GRPC_PORT:19084}
+      negotiation-type: plaintext
+    compliance-service:
+      address: static://${COMPLIANCE_SERVICE_HOST:localhost}:${COMPLIANCE_SERVICE_GRPC_PORT:19089}
+      negotiation-type: plaintext
+    detection-service:
+      address: static://${DETECTION_SERVICE_HOST:localhost}:${DETECTION_SERVICE_GRPC_PORT:19090}
+      negotiation-type: plaintext
+    care-service:
+      address: static://${CARE_SERVICE_HOST:localhost}:${CARE_SERVICE_GRPC_PORT:19091}
+      negotiation-type: plaintext
 
 logging:
   level:

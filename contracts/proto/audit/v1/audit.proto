@@ -1,0 +1,62 @@
+syntax = "proto3";
+package com.deepcommerce.proto.audit;
+
+option java_multiple_files = true;
+option java_package = "com.deepcommerce.proto.audit";
+
+service AuditAdminService {
+  rpc ListAuditLogs(ListAuditLogsRequest) returns (ListAuditLogsResponse);
+  rpc GetAuditLog(GetAuditLogRequest) returns (AuditLog);
+  rpc CreateAuditLog(CreateAuditLogRequest) returns (AuditLog);
+}
+
+message AuditLog {
+  int64 id = 1;
+  string entity_type = 2;
+  string entity_id = 3;
+  string action = 4;
+  string operator = 5;
+  string operator_id = 6;
+  string before_snapshot = 7;
+  string after_snapshot = 8;
+  string ip_address = 9;
+  string user_agent = 10;
+  string request_path = 11;
+  string trace_id = 12;
+  string result = 13;
+  string created_at = 14;
+}
+
+message ListAuditLogsRequest {
+  int32 page = 1;
+  int32 size = 2;
+  string entity_type = 3;
+  string entity_id = 4;
+  string operator = 5;
+}
+
+message ListAuditLogsResponse {
+  repeated AuditLog logs = 1;
+  int32 total = 2;
+  int32 page = 3;
+  int32 size = 4;
+}
+
+message GetAuditLogRequest {
+  int64 id = 1;
+}
+
+message CreateAuditLogRequest {
+  string entity_type = 1;
+  string entity_id = 2;
+  string action = 3;
+  string operator = 4;
+  string operator_id = 5;
+  string before_snapshot = 6;
+  string after_snapshot = 7;
+  string ip_address = 8;
+  string user_agent = 9;
+  string request_path = 10;
+  string trace_id = 11;
+  string result = 12;
+}

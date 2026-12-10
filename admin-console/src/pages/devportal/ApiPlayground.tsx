@@ -2,8 +2,22 @@ import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Send } from 'lucide-react'
 import type { ApiGroup, ApiEndpoint } from '@/data/apiData'
+import { proxyApi } from '@/services/api'
 import Button from '@/components/ui/Button'
 import Card from '@/components/ui/Card'
+
+const PROXY_SERVICES = new Set([
+  'order', 'payment', 'inventory', 'cart', 'catalog', 'customer', 'saga-orchestrator'
+])
+
+function extractPath(url: string): string {
+  try {
+    const u = new URL(url)
+    return u.pathname + u.search
+  } catch {
+    return url.startsWith('/') ? url : '/' + url
+  }
+}
 
 interface PlaygroundProps {
   group?: ApiGroup
@@ -53,6 +67,8 @@ export default function ApiPlayground({ group, endpoint }: PlaygroundProps) {
     setStatus('')
 
     try {
+      const serviceId = group?.serviceId || group?.id || ''
+      const path = extractPath(url)
       const headerMap: Record<string, string> = {}
       headers.split('\n').forEach((line) => {
         const idx = line.indexOf(':')
@@ -61,24 +77,39 @@ export default function ApiPlayground({ group, endpoint }: PlaygroundProps) {
         }
       })
 
-      const options: RequestInit = {
-        method,
-        headers: headerMap,
-      }
-
-      if (method !== 'GET' && method !== 'DELETE' && body.trim()) {
-        options.body = body
-      }
-
-      const res = await fetch(url, options)
-      const text = await res.text()
-
-      setStatus(`${res.status} ${res.statusText}`)
-      try {
-        const json = JSON.parse(text)
-        setResponse(JSON.stringify(json, null, 2))
-      } catch {
-        setResponse(text)
+      if (serviceId && PROXY_SERVICES.has(serviceId)) {
+        const result = await proxyApi.call(
+          serviceId,
+          method,
+          path,
+          headerMap,
+          body.trim() || undefined
+        )
+        setStatus(`${result.status}`)
+        try {
+          const json = JSON.parse(result.body)
+          setResponse(JSON.stringify(json, null, 2))
+        } catch {
+          setResponse(result.body)
+        }
+      } else {
+        // Fallback to direct fetch for admin-bff or unknown services
+        const options: RequestInit = {
+          method,
+          headers: headerMap,
+        }
+        if (method !== 'GET' && method !== 'DELETE' && body.trim()) {
+          options.body = body
+        }
+        const res = await fetch(url, options)
+        const text = await res.text()
+        setStatus(`${res.status} ${res.statusText}`)
+        try {
+          const json = JSON.parse(text)
+          setResponse(JSON.stringify(json, null, 2))
+        } catch {
+          setResponse(text)
+        }
       }
     } catch (err: any) {
       setError(err.message || 'Request failed')

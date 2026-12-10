@@ -130,11 +130,28 @@ export function definitionToFlow(def: SagaDefinition): { nodes: SagaFlowNode[]; 
   const nodes: SagaFlowNode[] = []
   const edges: SagaFlowEdge[] = []
 
+  // 1. 按步骤首次出现的 service 顺序确定列顺序（垂直泳道布局）
+  const serviceOrder: string[] = []
+  def.steps.forEach(step => {
+    const svc = step.service || 'system'
+    if (!serviceOrder.includes(svc)) serviceOrder.push(svc)
+  })
+
+  const COLUMN_WIDTH = NODE_WIDTH + NODE_GAP_X + 40
+  const serviceXMap = new Map<string, number>()
+  serviceOrder.forEach((svc, idx) => {
+    serviceXMap.set(svc, idx * COLUMN_WIDTH + 40)
+  })
+
+  // 2. 在每个服务列内，按步骤出现的顺序纵向排列
+  const serviceYCursor = new Map<string, number>()
+  serviceOrder.forEach(svc => serviceYCursor.set(svc, 60))
+
   def.steps.forEach((step, idx) => {
-    const col = idx % 3
-    const row = Math.floor(idx / 3)
-    const x = col * (NODE_WIDTH + NODE_GAP_X) + 40
-    const y = row * (NODE_HEIGHT + NODE_GAP_Y) + 40
+    const svc = step.service || 'system'
+    const x = serviceXMap.get(svc)!
+    const y = serviceYCursor.get(svc)!
+    serviceYCursor.set(svc, y + NODE_HEIGHT + NODE_GAP_Y)
 
     const flowType = step.type === 'start'
       ? 'sagaStart'

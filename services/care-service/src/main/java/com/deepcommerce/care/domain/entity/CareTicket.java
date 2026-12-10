@@ -26,4 +26,10 @@ public class CareTicket extends AuditEntity {
     private String evidenceUrls;
     private String returnReason;
     private String refundStatus;
+
+    @Column(name = "sync_state")
+    private String syncState;
+
+    @Column(name = "sync_diffs", columnDefinition = "json")
+    private String syncDiffs;
 }

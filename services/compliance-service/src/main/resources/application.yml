@@ -2,6 +2,12 @@ server:
   port: 8089
 
 spring:
+  cloud:
+    consul:
+      enabled: false
+      discovery:
+        enabled: false
+        register: false
   flyway:
     enabled: true
     baseline-on-migrate: true

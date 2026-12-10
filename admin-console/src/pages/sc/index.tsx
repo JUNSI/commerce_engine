@@ -6,7 +6,7 @@ import { Plus, Pencil, Trash2, CheckCircle, XCircle, Send, History, ArrowRight, 
 import { usePermission } from '@/hooks/usePermission'
 import { getUserRoles } from '@/services/permissions'
 import {
-  featureFlagApi, configEntryApi, complianceRuleApi, referentialApi, approvalApi, auditApi, roleApi, permissionApi, importExportApi
+  featureFlagApi, configEntryApi, complianceRuleApi, referentialApi, approvalApi, auditApi, roleApi, permissionApi
 } from '@/services/api'
 import { toast } from '@/utils/toast'
 import { confirmDialog } from '@/utils/confirm'
@@ -21,6 +21,39 @@ import Input from '@/components/ui/Input'
 import Select from '@/components/ui/Select'
 import TextArea from '@/components/ui/TextArea'
 import ServiceRegistryTab from './ServiceRegistryTab'
+
+function ConfigManagementTab() {
+  const { t } = useTranslation()
+  const [subTab, setSubTab] = useState<'flags' | 'configs'>('flags')
+  return (
+    <div className="space-y-6">
+      <div className="flex gap-1 border-b border-slate-200 dark:border-slate-700">
+        <button
+          onClick={() => setSubTab('flags')}
+          className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+            subTab === 'flags'
+              ? 'border-primary-500 text-primary-700 dark:text-primary-400'
+              : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
+          }`}
+        >
+          {t('sc.featureFlagsTitle')}
+        </button>
+        <button
+          onClick={() => setSubTab('configs')}
+          className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+            subTab === 'configs'
+              ? 'border-primary-500 text-primary-700 dark:text-primary-400'
+              : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
+          }`}
+        >
+          {t('sc.configEntriesTitle')}
+        </button>
+      </div>
+      {subTab === 'flags' && <FeatureFlagTab />}
+      {subTab === 'configs' && <ConfigCenterTab />}
+    </div>
+  )
+}
 
 function FeatureFlagTab() {
   const { t } = useTranslation()
@@ -354,7 +387,7 @@ function AuditLogTab() {
                 { value: 'ROLE', label: 'Role' },
                 { value: 'PERMISSION', label: 'Permission' },
                 { value: 'ROLE_PERMISSION', label: 'Role Permission' },
-                { value: 'ADAPTER', label: 'Adapter' },
+                { value: 'ADAPTER', label: 'Access' },
                 { value: 'WORK_ITEM', label: 'Work Item' },
                 { value: 'APPROVAL', label: 'Approval' },
                 { value: 'ORDER', label: 'Order' },
@@ -406,158 +439,6 @@ function AuditLogTab() {
         />
       </Card>
     </div>
-  )
-}
-
-function ImportExportTab() {
-  const { t } = useTranslation()
-  const qc = useQueryClient()
-  const canEdit = usePermission('sc:config:edit')
-  const [jobTypeFilter, setJobTypeFilter] = useState('')
-  const [page, setPage] = useState(0)
-  const [size] = useState(10)
-  const { data, isLoading } = useQuery({ queryKey: ['importExportJobs', jobTypeFilter, page, size], queryFn: () => importExportApi.list(jobTypeFilter || undefined, { page, size }) })
-
-  const [importModal, setImportModal] = useState(false)
-  const [exportModal, setExportModal] = useState(false)
-  const [importForm, setImportForm] = useState({ entityType: 'PRODUCT', name: '' })
-  const [exportForm, setExportForm] = useState({ entityType: 'PRODUCT', name: '', recordCount: 0 })
-  const [uploadJobId, setUploadJobId] = useState<number | null>(null)
-  const [file, setFile] = useState<File | null>(null)
-
-  const createImportMut = useMutation({ mutationFn: importExportApi.createImport, onSuccess: (res) => { setUploadJobId(res.id); toast.success(t('common.importJobCreated')) } })
-  const uploadMut = useMutation({ mutationFn: ({ id, file }: { id: number; file: File }) => importExportApi.uploadFile(id, file), onSuccess: () => { qc.invalidateQueries({ queryKey: ['importExportJobs'] }); setUploadJobId(null); setFile(null); setImportModal(false); toast.success(t('common.fileUploaded')) } })
-  const createExportMut = useMutation({ mutationFn: importExportApi.createExport, onSuccess: () => { qc.invalidateQueries({ queryKey: ['importExportJobs'] }); setExportModal(false); toast.success(t('common.exportJobCreated')) } })
-  const deleteMut = useMutation({ mutationFn: importExportApi.delete, onSuccess: () => qc.invalidateQueries({ queryKey: ['importExportJobs'] }) })
-
-  const downloadTemplate = async (entityType: string) => {
-    const csv = await importExportApi.getTemplate(entityType)
-    const blob = new Blob([csv], { type: 'text/csv' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `${entityType.toLowerCase()}_template.csv`
-    a.click()
-    URL.revokeObjectURL(url)
-  }
-
-  const handleImport = () => {
-    if (!importForm.name) return
-    createImportMut.mutate(importForm)
-  }
-
-  const handleUpload = () => {
-    if (!uploadJobId || !file) return
-    uploadMut.mutate({ id: uploadJobId, file })
-  }
-
-  const handleExport = () => {
-    if (!exportForm.name) return
-    createExportMut.mutate(exportForm)
-  }
-
-  const jobs = data?.data || []
-
-  return (
-    <>
-      <Card title={t('sc.importExportJobsTitle')} extra={
-        canEdit ? <div className="flex items-center gap-2">
-          <Button size="sm" variant="secondary" onClick={() => setImportModal(true)}><Download className="w-3.5 h-3.5 mr-1" />Import</Button>
-          <Button size="sm" variant="secondary" onClick={() => setExportModal(true)}><Download className="w-3.5 h-3.5 mr-1" />Export</Button>
-        </div> : undefined
-      }>
-        <div className="mb-4">
-          <Select value={jobTypeFilter} onChange={v => setJobTypeFilter(v)} options={[
-            { value: '', label: 'All Types' },
-            { value: 'IMPORT', label: 'Import' },
-            { value: 'EXPORT', label: 'Export' },
-          ]} />
-        </div>
-        <DataTable
-          columns={[
-            { title: t('oc.id'), dataIndex: 'id', key: 'id' },
-            { title: t('sc.type'), dataIndex: 'jobType', key: 'jobType', render: (t: string) => <Badge tone={t === 'IMPORT' ? 'info' : 'success'}>{t}</Badge> },
-            { title: t('sc.name'), dataIndex: 'name', key: 'name' },
-            { title: 'Entity', dataIndex: 'entityType', key: 'entityType', render: (v: string) => <Badge tone="default">{v}</Badge> },
-            { title: t('sc.status'), dataIndex: 'status', key: 'status', render: (s: string) => <Badge tone={s === 'COMPLETED' ? 'success' : s === 'RUNNING' ? 'info' : s === 'PENDING' ? 'warning' : 'danger'}>{s}</Badge> },
-            { title: 'Total', dataIndex: 'totalRecords', key: 'totalRecords' },
-            { title: 'Success', dataIndex: 'successRecords', key: 'successRecords', render: (v: number) => <span className="text-emerald-600">{v}</span> },
-            { title: 'Fail', dataIndex: 'failRecords', key: 'failRecords', render: (v: number) => v > 0 ? <span className="text-red-600">{v}</span> : <span>0</span> },
-            { title: t('sc.created'), dataIndex: 'createdAt', key: 'createdAt', render: (v: string) => v ? new Date(v).toLocaleString() : '-' },
-            { title: t('sc.completed'), dataIndex: 'completedAt', key: 'completedAt', render: (v: string) => v ? new Date(v).toLocaleString() : '-' },
-            {
-              title: t('sc.actions'), key: 'actions', render: (_: any, row: any) => canEdit ? (
-                <Button size="sm" variant="ghost" className="text-red-600 hover:text-red-700 hover:bg-red-50" onClick={() => confirmDialog({ title: t('common.deleteConfirmTitle'), content: t('common.confirmDelete'), onOk: () => deleteMut.mutate(row.id), okButtonProps: { danger: true } })}><Trash2 className="w-3.5 h-3.5" /></Button>
-              ) : null
-            },
-          ]}
-          dataSource={jobs}
-          rowKey="id"
-          loading={isLoading}
-          pagination={{ current: page + 1, pageSize: size, total: data?.total || 0, onChange: (p) => setPage(p - 1) }}
-        />
-      </Card>
-
-      {/* Import Modal */}
-      <Modal open={importModal} title={t('sc.createImportJob')} onClose={() => { setImportModal(false); setUploadJobId(null); setFile(null) }} footer={
-        <div className="flex justify-end gap-2">
-          <Button size="sm" variant="secondary" onClick={() => { setImportModal(false); setUploadJobId(null); setFile(null) }}>{t('common.cancel')}</Button>
-          {!uploadJobId ? (
-            <Button size="sm" onClick={handleImport} disabled={createImportMut.isPending}>{t('common.next')}</Button>
-          ) : (
-            <Button size="sm" onClick={handleUpload} disabled={!file || uploadMut.isPending}>{uploadMut.isPending ? t('common.loading') : t('common.submit')}</Button>
-          )}
-        </div>
-      }>
-        <div className="space-y-3">
-          {!uploadJobId ? (
-            <>
-              <Select label={t('sc.entityType')} value={importForm.entityType} onChange={v => setImportForm({ ...importForm, entityType: v })} options={[
-                { value: 'PRODUCT', label: 'Product' },
-                { value: 'STORE', label: 'Store' },
-                { value: 'CUSTOMER', label: 'Customer' },
-                { value: 'REFERENTIAL', label: 'Referential' },
-              ]} />
-              <Input label={t('sc.jobName')} value={importForm.name} onChange={e => setImportForm({ ...importForm, name: e.target.value })} placeholder={t('sc.jobNamePlaceholder')} />
-              <button onClick={() => downloadTemplate(importForm.entityType)} className="text-xs text-primary-600 hover:text-primary-700 font-medium flex items-center gap-1">
-                <Download className="w-3 h-3" />{t('common.download')} CSV Template
-              </button>
-            </>
-          ) : (
-            <>
-              <p className="text-sm text-slate-600">{t('common.uploadCsvFile')}</p>
-              <input
-                type="file"
-                accept=".csv"
-                onChange={(e) => setFile(e.target.files?.[0] || null)}
-                className="block w-full text-sm text-slate-600 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-primary-50 file:text-primary-700 hover:file:bg-primary-100"
-              />
-              {file && <p className="text-xs text-slate-500">{t('common.selected')}: {file.name} ({(file.size / 1024).toFixed(1)} KB)</p>}
-            </>
-          )}
-        </div>
-      </Modal>
-
-      {/* Export Modal */}
-      <Modal open={exportModal} title={t('sc.createExportJob')} onClose={() => setExportModal(false)} footer={
-        <div className="flex justify-end gap-2">
-          <Button size="sm" variant="secondary" onClick={() => setExportModal(false)}>{t('common.cancel')}</Button>
-          <Button size="sm" onClick={handleExport} disabled={createExportMut.isPending}>{t('common.submit')}</Button>
-        </div>
-      }>
-        <div className="space-y-3">
-          <Select label={t('sc.entityType')} value={exportForm.entityType} onChange={v => setExportForm({ ...exportForm, entityType: v })} options={[
-            { value: 'PRODUCT', label: 'Product' },
-            { value: 'STORE', label: 'Store' },
-            { value: 'CUSTOMER', label: 'Customer' },
-            { value: 'ORDER', label: 'Order' },
-            { value: 'PAYMENT', label: 'Payment' },
-          ]} />
-          <Input label={t('sc.jobName')} value={exportForm.name} onChange={e => setExportForm({ ...exportForm, name: e.target.value })} />
-          <Input label={t('sc.expectedRecordCount')} type="number" value={exportForm.recordCount || ''} onChange={e => setExportForm({ ...exportForm, recordCount: Number(e.target.value) })} />
-        </div>
-      </Modal>
-    </>
   )
 }
 
@@ -918,38 +799,16 @@ function PermissionTab() {
 }
 
 export default function SCPage() {
-  const { t } = useTranslation()
   const location = useLocation()
   const activeTab = location.pathname.split('/').pop() || 'services'
 
-  const tabTitleMap: Record<string, { title: string; subtitle: string }> = {
-    services: { title: t('sc.serviceRegistryTitle'), subtitle: t('sc.serviceRegistrySubtitle') },
-    flags: { title: t('sc.featureFlagsTitle'), subtitle: t('sc.featureFlagsSubtitle') },
-    configs: { title: t('sc.configEntriesTitle'), subtitle: t('sc.configEntriesSubtitle') },
-    compliance: { title: t('sc.complianceRulesTitle'), subtitle: t('sc.complianceRulesSubtitle') },
-    referentials: { title: t('sc.referentialDataTitle'), subtitle: t('sc.referentialDataSubtitle') },
-    audit: { title: t('sc.auditLogsTitle'), subtitle: t('sc.auditLogsSubtitle') },
-    importexport: { title: t('sc.importExportJobsTitle'), subtitle: t('sc.importExportJobsSubtitle') },
-    approvals: { title: t('sc.approvalMgmtTitle'), subtitle: t('sc.approvalMgmtSubtitle') },
-    permissions: { title: t('sc.permissionMgmtTitle'), subtitle: t('sc.permissionMgmtSubtitle') },
-  }
-  const currentTitle = tabTitleMap[activeTab] || tabTitleMap.services
-
   return (
     <div className="space-y-6">
-      <div className="flex items-start justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800">{currentTitle.title}</h1>
-          <p className="text-sm text-slate-500 mt-1">{currentTitle.subtitle}</p>
-        </div>
-      </div>
       {activeTab === 'services' && <ServiceRegistryTab />}
-      {activeTab === 'flags' && <FeatureFlagTab />}
-      {activeTab === 'configs' && <ConfigCenterTab />}
+      {(activeTab === 'configmgmt' || activeTab === 'flags' || activeTab === 'configs') && <ConfigManagementTab />}
       {activeTab === 'compliance' && <ComplianceTab />}
       {activeTab === 'referentials' && <ReferentialTab />}
       {activeTab === 'audit' && <AuditLogTab />}
-      {activeTab === 'importexport' && <ImportExportTab />}
       {activeTab === 'approvals' && <ApprovalTab />}
       {activeTab === 'permissions' && <PermissionTab />}
     </div>

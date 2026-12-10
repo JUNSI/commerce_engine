@@ -8,7 +8,7 @@ import {
   BarChart3, Settings, Gauge, ShieldCheck, Plus, FileCode, Trash2, Play
 } from 'lucide-react'
 import {
-  adapterApi, fieldMappingApi, callLogApi, mqApi, configEntryApi
+  adapterApi, fieldMappingApi, callLogApi, mqApi, configEntryApi, pendingEventApi
 } from '@/services/api'
 import Card from '@/components/ui/Card'
 import Badge from '@/components/ui/Badge'
@@ -929,7 +929,6 @@ function InterfaceContractPanel({ vendor }: { vendor: string }) {
   const [testingIface, setTestingIface] = useState<any>(null)
   const [testBody, setTestBody] = useState('')
   const [testResult, setTestResult] = useState<any>(null)
-  const [sandboxMode, setSandboxMode] = useState(false)
   const testMut = useMutation({
     mutationFn: (body: any) => adapterApi.testInterface(vendor, body),
     onSuccess: (res) => { setTestResult(res); toast.success(t('ic.testCompleted')) },
@@ -938,27 +937,11 @@ function InterfaceContractPanel({ vendor }: { vendor: string }) {
 
   const openIfaceCreate = () => { setEditingIface(null); setIfaceForm({ httpMethod: 'GET', status: 'ACTIVE' }); setIfaceModalOpen(true) }
   const openIfaceEdit = (row: any) => { setEditingIface(row); setIfaceForm({ ...row }); setIfaceModalOpen(true) }
-  const openTest = (iface: any) => { setTestingIface(iface); setTestBody(''); setTestResult(null); setSandboxMode(false); setTestModalOpen(true) }
+  const openTest = (iface: any) => { setTestingIface(iface); setTestBody(''); setTestResult(null); setTestModalOpen(true) }
   const handleTest = () => {
     // DELETE/PUT 危险方法二次确认
     const method = testingIface.httpMethod
     if ((method === 'DELETE' || method === 'PUT') && !window.confirm(t('ic.dangerousMethodConfirm', { method }))) {
-      return
-    }
-    if (sandboxMode) {
-      setTestResult({
-        success: true,
-        statusCode: 200,
-        durationMs: Math.floor(Math.random() * 80 + 20),
-        responseBody: JSON.stringify({
-          sandbox: true,
-          message: t('ic.sandboxMockResponse'),
-          path: testingIface.path,
-          method: testingIface.httpMethod,
-          timestamp: new Date().toISOString(),
-        }, null, 2),
-      })
-      toast.success(t('ic.testCompleted'))
       return
     }
     testMut.mutate({ path: testingIface.path, httpMethod: testingIface.httpMethod, requestBody: testBody })
@@ -1040,10 +1023,7 @@ function InterfaceContractPanel({ vendor }: { vendor: string }) {
         <div className="space-y-3">
           <div className="flex items-center justify-between bg-amber-50 rounded px-2 py-1.5">
             <span className="text-xs text-amber-700 font-medium">{t('ic.sandboxNotice')}</span>
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-amber-600">{t('ic.sandboxMode')}</span>
-              <Switch checked={sandboxMode} onChange={setSandboxMode} />
-            </div>
+            <span className="text-xs text-emerald-600 font-medium">Real service call</span>
           </div>
           {testingIface?.httpMethod === 'POST' || testingIface?.httpMethod === 'PUT' ? (
             <div>
@@ -1140,7 +1120,7 @@ function SyncMonitorPanel({ vendor }: { vendor: string }) {
             <div className="grid grid-cols-5 gap-3">
               {summaryCards.map(({ key, label }) => (
                 <div key={key} className="bg-slate-50 rounded-lg p-3 text-center">
-                  <div className="text-2xl font-bold text-slate-800">{(summary as any)?.[key] ?? 0}</div>
+                  <div className="text-xl font-bold text-slate-800">{(summary as any)?.[key] ?? 0}</div>
                   <div className="text-xs text-slate-500 mt-1">{label}</div>
                 </div>
               ))}
@@ -1343,24 +1323,16 @@ function RuntimeMonitorPanel({ vendor }: { vendor?: string }) {
   const queueData = queueRes?.data || []
   const queueTotal = queueRes?.total || 0
 
-  // DLQ — 改用 useQuery
+  // DLQ — 调用真实 DLQ 端点（含 RabbitMQ DLX 探测 + call_log 失败回退）
   const [dlqPage, setDlqPage] = useState(0)
   const [dlqSize] = useState(10)
   const { data: dlqRes, isLoading: dlqLoading } = useQuery({
-    queryKey: ['mqDlq'],
-    queryFn: () => mqApi.queues(),
+    queryKey: ['mqDlq', dlqPage, dlqSize],
+    queryFn: () => mqApi.dlqs({ page: dlqPage, size: dlqSize }),
     enabled: activeSubTab === 'dlq',
-    select: (res: any) => {
-      const dlq = (res?.data || []).filter((q: any) => q.status !== 'ACTIVE' || q.messages > 5000)
-        .map((q: any, idx: number) => ({
-          id: idx + 1, queue: q.name, messageId: `DLQ-${q.name}`,
-          error: q.status === 'NOT_FOUND' ? t('ic.queueNotFound') : t('ic.messageBacklog', { count: q.messages }),
-          retryCount: 0, createdAt: new Date().toISOString(),
-        }))
-      return dlq
-    },
   })
-  const dlqData = dlqRes || []
+  const dlqData = dlqRes?.data || []
+  const dlqTotal = dlqRes?.total || 0
 
   const subTabs = [
     { key: 'logs', label: t('menu.callLogs'), icon: Activity },
@@ -1461,16 +1433,142 @@ function RuntimeMonitorPanel({ vendor }: { vendor?: string }) {
           <DataTable
             columns={[
               { title: t('oc.id'), dataIndex: 'id', key: 'id' },
-              { title: t('ic.queueName'), dataIndex: 'queue', key: 'queue' },
-              { title: t('ic.error'), dataIndex: 'error', key: 'error' },
+              { title: t('ic.queueName'), dataIndex: 'queue', key: 'queue', render: (v: string, row: any) => (
+                <div className="flex items-center gap-2">
+                  <span>{v}</span>
+                  {row.simulated && <Badge tone="warning" size="sm">模拟</Badge>}
+                </div>
+              )},
+              { title: t('ic.messages'), dataIndex: 'messageCount', key: 'messageCount', render: (v: number) => <Badge tone={v > 0 ? 'danger' : 'info'}>{v}</Badge> },
+              { title: t('ic.source'), dataIndex: 'source', key: 'source', render: (v: string) => <span className="text-xs text-slate-500">{v || '-'}</span> },
+              { title: t('ic.error'), dataIndex: 'error', key: 'error', render: (v: string) => <span className="text-red-500 text-xs">{v || '-'}</span> },
               { title: t('ic.time'), dataIndex: 'createdAt', key: 'createdAt', render: (v: string) => v ? new Date(v).toLocaleString() : '-' },
             ]}
-            dataSource={dlqData.slice(dlqPage * dlqSize, (dlqPage + 1) * dlqSize)} rowKey="id" loading={dlqLoading}
-            pagination={{ current: dlqPage + 1, pageSize: dlqSize, total: dlqData.length, onChange: (p) => setDlqPage(p - 1) }}
+            dataSource={dlqData} rowKey="id" loading={dlqLoading}
+            pagination={{ current: dlqPage + 1, pageSize: dlqSize, total: dlqTotal, onChange: (p) => setDlqPage(p - 1) }}
           />
         )
       )}
     </Card>
+  )
+}
+
+/* ═══════════════════════════════════════
+   ⑥ 待处理事件监控
+   ═══════════════════════════════════════ */
+function PendingEventsPanel() {
+  const { t } = useTranslation()
+  const qc = useQueryClient()
+  const [page, setPage] = useState(1)
+  const [statusFilter, setStatusFilter] = useState('')
+  const [modalOpen, setModalOpen] = useState(false)
+  const pageSize = 10
+
+  const { data: summaryData } = useQuery({ queryKey: ['pendingEventSummary'], queryFn: () => pendingEventApi.summary() })
+  const { data: eventData, isLoading } = useQuery({
+    queryKey: ['pendingEvents', page, statusFilter],
+    queryFn: () => pendingEventApi.list({ page: page - 1, size: pageSize, status: statusFilter || undefined }),
+  })
+
+  const createMut = useMutation({ mutationFn: (body: any) => pendingEventApi.create(body), onSuccess: () => { qc.invalidateQueries({ queryKey: ['pendingEvents'] }); qc.invalidateQueries({ queryKey: ['pendingEventSummary'] }); toast.success(t('common.createSuccess')); setModalOpen(false) } })
+  const retryMut = useMutation({ mutationFn: (id: number) => pendingEventApi.retry(id), onSuccess: () => { qc.invalidateQueries({ queryKey: ['pendingEvents'] }); qc.invalidateQueries({ queryKey: ['pendingEventSummary'] }); toast.success(t('ic.eventRetried')) } })
+  const cancelMut = useMutation({ mutationFn: (id: number) => pendingEventApi.cancel(id), onSuccess: () => { qc.invalidateQueries({ queryKey: ['pendingEvents'] }); qc.invalidateQueries({ queryKey: ['pendingEventSummary'] }); toast.success(t('ic.eventCancelled')) } })
+
+  const handleSave = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    const fd = new FormData(e.currentTarget)
+    const body: any = {
+      eventType: fd.get('eventType') as string,
+      businessKey: fd.get('businessKey') as string,
+      stepName: fd.get('stepName') as string || null,
+      payload: fd.get('payload') as string || null,
+    }
+    createMut.mutate(body)
+  }
+
+  const events = eventData?.data || []
+  const total = eventData?.total || 0
+  const summary = summaryData?.data || {}
+
+  const statusTone = (s: string) => {
+    switch (s) {
+      case 'PENDING': return 'warning'
+      case 'RETRYING': return 'info'
+      case 'FAILED': return 'danger'
+      case 'CANCELLED': return 'default'
+      case 'SUCCESS': return 'success'
+      default: return 'default'
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-4 gap-4">
+        <Card className="p-0"><div className="text-xl font-bold text-amber-700">{summary.pending || 0}</div><div className="text-xs text-slate-500">{t('ic.pendingEvents')}</div></Card>
+        <Card className="p-0"><div className="text-xl font-bold text-blue-700">{summary.retrying || 0}</div><div className="text-xs text-slate-500">{t('ic.retryingEvents')}</div></Card>
+        <Card className="p-0"><div className="text-xl font-bold text-red-700">{summary.failed || 0}</div><div className="text-xs text-slate-500">{t('ic.failedEvents')}</div></Card>
+        <Card className="p-0"><div className="text-xl font-bold text-slate-600">{summary.cancelled || 0}</div><div className="text-xs text-slate-500">{t('ic.cancelledEvents')}</div></Card>
+      </div>
+
+      <div className="flex items-center gap-3">
+        <select value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setPage(1) }} className="text-sm border border-slate-200 rounded-md px-3 py-2 bg-white dark:bg-slate-800 dark:border-slate-700">
+          <option value="">{t('ic.allStatus')}</option>
+          <option value="PENDING">PENDING</option>
+          <option value="RETRYING">RETRYING</option>
+          <option value="FAILED">FAILED</option>
+          <option value="CANCELLED">CANCELLED</option>
+        </select>
+        <Button size="sm" onClick={() => setModalOpen(true)}>{t('common.add')}</Button>
+      </div>
+
+      <DataTable
+        columns={[
+          { title: t('ic.eventId'), key: 'id', dataIndex: 'id', render: (v: number) => <span className="font-mono text-xs">{v}</span> },
+          { title: t('ic.eventType'), key: 'eventType', dataIndex: 'eventType', render: (v: string) => <Badge tone="info" className="text-xs">{v}</Badge> },
+          { title: t('ic.businessKey'), key: 'businessKey', dataIndex: 'businessKey', render: (v: string) => <span className="text-xs">{v}</span> },
+          { title: t('ic.stepName'), key: 'stepName', dataIndex: 'stepName', render: (v: string) => <span className="text-xs text-slate-600">{v || '—'}</span> },
+          { title: t('ic.status'), key: 'status', dataIndex: 'status', render: (v: string) => <Badge tone={statusTone(v)} className="text-xs">{v}</Badge> },
+          { title: t('ic.retryCount'), key: 'retryCount', dataIndex: 'retryCount', render: (v: number, r: any) => <span className="text-xs">{v}/{r.maxRetry}</span> },
+          { title: t('ic.failureReason'), key: 'failureReason', dataIndex: 'failureReason', render: (v: string) => <span className="text-xs text-slate-500 max-w-[150px] truncate">{v || '—'}</span> },
+          { title: t('ic.nextRetryAt'), key: 'nextRetryAt', dataIndex: 'nextRetryAt', render: (v: string) => <span className="text-xs text-slate-500">{v ? v.replace('T', ' ').substring(0, 19) : '—'}</span> },
+          { title: t('common.actions'), key: 'actions', render: (_: any, r: any) => (
+            <div className="flex items-center gap-1">
+              {r.status === 'PENDING' && <Button size="sm" variant="secondary" onClick={() => retryMut.mutate(r.id)} disabled={retryMut.isPending}>{t('ic.retry')}</Button>}
+              {(r.status === 'PENDING' || r.status === 'RETRYING') && <Button size="sm" variant="ghost" onClick={() => cancelMut.mutate(r.id)} disabled={cancelMut.isPending}>{t('common.cancel')}</Button>}
+            </div>
+          )},
+        ]}
+        dataSource={events}
+        rowKey="id"
+        loading={isLoading}
+        pagination={{ current: page, pageSize, total, onChange: setPage }}
+      />
+
+      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={t('common.add') + ' Pending Event'}>
+        <form onSubmit={handleSave} className="space-y-4 w-[400px]">
+          <div>
+            <label className="text-sm text-slate-600 block mb-1">{t('ic.eventType')}</label>
+            <Input name="eventType" defaultValue="ORDER_CREATE" required />
+          </div>
+          <div>
+            <label className="text-sm text-slate-600 block mb-1">{t('ic.businessKey')}</label>
+            <Input name="businessKey" required />
+          </div>
+          <div>
+            <label className="text-sm text-slate-600 block mb-1">{t('ic.stepName') || 'Step Name'}</label>
+            <Input name="stepName" />
+          </div>
+          <div>
+            <label className="text-sm text-slate-600 block mb-1">Payload (JSON)</label>
+            <Input name="payload" />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="ghost" onClick={() => setModalOpen(false)}>{t('common.cancel')}</Button>
+            <Button type="submit" disabled={createMut.isPending}>{t('common.save')}</Button>
+          </div>
+        </form>
+      </Modal>
+    </div>
   )
 }
 
@@ -1511,9 +1609,9 @@ export default function ICPage() {
   }
 
   // 页面内 Tab 状态
-  const [activeInnerTab, setActiveInnerTab] = useState<'sync' | 'interfaces' | 'config' | 'runtime' | 'governance'>('sync')
+  const [activeInnerTab, setActiveInnerTab] = useState<'sync' | 'interfaces' | 'config' | 'runtime' | 'governance' | 'pending-events'>('sync')
 
-  // 新增 OMS 适配器
+  // 新增 OMS 接入
   const [createModalOpen, setCreateModalOpen] = useState(false)
   const [createForm, setCreateForm] = useState<any>({ type: 'OMS', protocol: 'HTTP', active: true })
   const createMut = useMutation({
@@ -1540,16 +1638,12 @@ export default function ICPage() {
     { key: 'config', label: t('ic.tabConnectionConfig'), icon: Settings },
     { key: 'runtime', label: t('ic.tabRuntime'), icon: Gauge },
     { key: 'governance', label: t('ic.tabGovernance'), icon: ShieldCheck },
+    { key: 'pending-events', label: t('ic.tabPendingEvents'), icon: Activity },
   ] as const
 
   return (
     <div className="space-y-6">
-      {/* 页面标题 */}
-      <div className="flex items-start justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800">{t('ic.title')}</h1>
-          <p className="text-sm text-slate-500 mt-1">{t('ic.subtitle')}</p>
-        </div>
+      <div className="flex items-start justify-end">
         <Button size="sm" onClick={() => setCreateModalOpen(true)}><Plus className="w-3.5 h-3.5 mr-1" />{t('common.add')} OMS</Button>
       </div>
 
@@ -1640,9 +1734,13 @@ export default function ICPage() {
         {activeInnerTab === 'governance' && (
           <OmsGovernancePanel vendor={currentVendor} />
         )}
+
+        {activeInnerTab === 'pending-events' && (
+          <PendingEventsPanel />
+        )}
       </div>
 
-      {/* 新增 OMS 适配器 Modal */}
+      {/* 新增 OMS 接入 Modal */}
       <Modal open={createModalOpen} title={t('ic.createOmsAdapter')} onClose={() => setCreateModalOpen(false)} footer={
         <div className="flex justify-end gap-2">
           <Button size="sm" variant="secondary" onClick={() => setCreateModalOpen(false)}>{t('common.cancel')}</Button>

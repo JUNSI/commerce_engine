@@ -1,10 +1,10 @@
 -- R2-501/502/503 Order state machine + conditional update + idempotency
 
--- Add version column for optimistic locking (R2-502)
-ALTER TABLE orders ADD COLUMN version BIGINT NOT NULL DEFAULT 0;
+-- version column already exists in V1__init.sql
 
 -- Idempotency table for order creation (R2-503)
-CREATE TABLE IF NOT EXISTS order_idempotency (
+DROP TABLE IF EXISTS order_idempotency;
+CREATE TABLE order_idempotency (
     id BIGINT PRIMARY KEY AUTO_INCREMENT,
     biz_key VARCHAR(128) NOT NULL,
     order_no VARCHAR(32) NOT NULL,

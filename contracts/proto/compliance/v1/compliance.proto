@@ -1,6 +1,7 @@
 syntax = "proto3";
 package compliance.v1;
-option java_package = "com.deepcommerce.compliance.v1";
+option java_package = "com.deepcommerce.proto.compliance";
+option java_multiple_files = true;
 
 message ComplianceCheckRequest { string order_id = 1; string cart_id = 2; repeated string line_items = 3; string shipping_address_ref = 4; string country = 5; }
 message ComplianceCheckResponse {
@@ -16,4 +17,69 @@ message IdentityCheckResponse { bool required = 1; bool passed = 2; string rule_
 service ComplianceService {
   rpc ComplianceCheck(ComplianceCheckRequest) returns (ComplianceCheckResponse);
   rpc IdentityCheck(IdentityCheckRequest) returns (IdentityCheckResponse);
+}
+
+// ============ ComplianceRule Admin ============
+service ComplianceRuleAdminService {
+  rpc ListComplianceRules(ListComplianceRulesRequest) returns (ListComplianceRulesResponse);
+  rpc GetComplianceRule(GetComplianceRuleRequest) returns (ComplianceRule);
+  rpc CreateComplianceRule(CreateComplianceRuleRequest) returns (ComplianceRule);
+  rpc UpdateComplianceRule(UpdateComplianceRuleRequest) returns (ComplianceRule);
+  rpc DeleteComplianceRule(DeleteComplianceRuleRequest) returns (DeleteComplianceRuleResponse);
+}
+
+message ComplianceRule {
+  int64 id = 1;
+  string rule_type = 2;
+  string name = 3;
+  string condition_expr = 4;
+  string action = 5;
+  bool active = 6;
+  bool gray_scale = 7;
+  string created_at = 8;
+  string updated_at = 9;
+}
+
+message ListComplianceRulesRequest {
+  int32 page = 1;
+  int32 size = 2;
+  bool active = 3;
+}
+
+message ListComplianceRulesResponse {
+  repeated ComplianceRule rules = 1;
+  int32 total = 2;
+  int32 page = 3;
+  int32 size = 4;
+}
+
+message GetComplianceRuleRequest {
+  int64 id = 1;
+}
+
+message CreateComplianceRuleRequest {
+  string rule_type = 1;
+  string name = 2;
+  string condition_expr = 3;
+  string action = 4;
+  bool active = 5;
+  bool gray_scale = 6;
+}
+
+message UpdateComplianceRuleRequest {
+  int64 id = 1;
+  string rule_type = 2;
+  string name = 3;
+  string condition_expr = 4;
+  string action = 5;
+  bool active = 6;
+  bool gray_scale = 7;
+}
+
+message DeleteComplianceRuleRequest {
+  int64 id = 1;
+}
+
+message DeleteComplianceRuleResponse {
+  bool success = 1;
 }

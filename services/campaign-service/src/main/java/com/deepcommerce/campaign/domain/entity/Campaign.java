@@ -73,4 +73,72 @@ public class Campaign extends AuditEntity {
 
     @Column(nullable = false, length = 16)
     private String status = "ACTIVE";
+
+    @Column(name = "pre_sale", nullable = false)
+    private Boolean preSale = false;
+
+    @Column(name = "deposit_type", length = 16)
+    private String depositType;
+
+    @Column(name = "deposit_value", precision = 12, scale = 2)
+    private BigDecimal depositValue;
+
+    @Column(name = "deposit_due_days")
+    private Integer depositDueDays;
+
+    @Column(name = "final_payment_due_days")
+    private Integer finalPaymentDueDays;
+
+    @Column(name = "eligibility_rules", columnDefinition = "JSON")
+    private String eligibilityRules;
+
+    @Column(name = "applicable_boutiques", columnDefinition = "TEXT")
+    private String applicableBoutiques;
+
+    @Column(name = "review_status", nullable = false, length = 16)
+    private String reviewStatus = "DRAFT";
+
+    // ===== CMS-facing fields for multi-channel display =====
+
+    @Column(name = "cover_image", length = 512)
+    private String coverImage;
+
+    @Column(name = "share_title", length = 128)
+    private String shareTitle;
+
+    @Column(name = "share_image", length = 512)
+    private String shareImage;
+
+    @Column(name = "share_desc", length = 256)
+    private String shareDesc;
+
+    @Column(name = "tags", columnDefinition = "TEXT")
+    private String tags;
+
+    @Column(name = "sort_order", nullable = false)
+    private Integer sortOrder = 0;
+
+    @Column(name = "featured", nullable = false)
+    private Boolean featured = false;
+
+    @Column(name = "display_status", nullable = false, length = 16)
+    private String displayStatus = "VISIBLE";
+
+    @Column(name = "view_count", nullable = false)
+    private Long viewCount = 0L;
+
+    @Column(name = "enroll_count", nullable = false)
+    private Integer enrollCount = 0;
+
+    @Column(name = "enrollment_type", length = 16)
+    private String enrollmentType = "NONE";
+
+    @Column(name = "enrollment_start_at")
+    private LocalDateTime enrollmentStartAt;
+
+    @Column(name = "enrollment_end_at")
+    private LocalDateTime enrollmentEndAt;
+
+    @Column(name = "cms_page_url", length = 512)
+    private String cmsPageUrl;
 }

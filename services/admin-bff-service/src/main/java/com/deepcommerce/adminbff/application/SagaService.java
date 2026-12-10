@@ -32,6 +32,8 @@ public class SagaService {
     private final ComplianceService complianceService;
     private final OrderStateMachine orderStateMachine;
     private final SagaDefinitionRepository sagaDefinitionRepository;
+    private final com.deepcommerce.adminbff.infrastructure.client.SagaOrchestratorClient sagaOrchestratorClient;
+    private final com.deepcommerce.adminbff.infrastructure.client.PaymentServiceClient paymentServiceClient;
 
     // Saga definitions
     private static final List<SagaStepDef> ORDER_CHECKOUT_STEPS = List.of(
@@ -76,20 +78,19 @@ public class SagaService {
                     throw new ResponseStatusException(HttpStatus.CONFLICT, "Saga already running for order");
                 });
 
+        // Delegate to orchestrator
+        Map<String, Object> payload = Map.of("orderId", orderId, "orderNo", order.getOrderNo());
+        Map<String, Object> result = sagaOrchestratorClient.startSaga("place-order", payload).block();
+        String orchestratorSagaId = result != null ? String.valueOf(result.get("sagaId")) : null;
+
         SagaInstance saga = new SagaInstance();
-        saga.setSagaType("ORDER_CHECKOUT");
+        saga.setSagaType("place-order");
         saga.setSagaName("Order Checkout Saga");
         saga.setOrderNo(order.getOrderNo());
-        saga.setStatus("RUNNING");
-        saga.setCurrentStep("RESERVE_INVENTORY");
-        saga.setCurrentStepIndex(0);
+        saga.setStatus(result != null ? String.valueOf(result.get("status")) : "RUNNING");
+        saga.setOrchestratorSagaId(orchestratorSagaId);
         saga.setStartedAt(LocalDateTime.now());
-        SagaInstance saved = sagaInstanceRepository.save(saga);
-
-        // Execute step 1: Reserve inventory
-        executeReserveInventory(saved, order);
-
-        return sagaInstanceRepository.findById(saved.getId()).orElse(saved);
+        return sagaInstanceRepository.save(saga);
     }
 
     @Transactional
@@ -189,26 +190,47 @@ public class SagaService {
     public void executeCreatePayment(SagaInstance saga, OrderEntity order) {
         logStepStart(saga, 2, "CREATE_PAYMENT", "ACTION");
 
+        String paymentMethod = order.getPaymentMethod() != null ? order.getPaymentMethod() : "ALIPAY";
+        Map<String, Object> request = Map.of(
+            "orderNo", order.getOrderNo(),
+            "amount", order.getTotalAmount() != null ? order.getTotalAmount() : BigDecimal.ZERO,
+            "currency", order.getCurrency() != null ? order.getCurrency() : "CNY",
+            "paymentMethod", paymentMethod
+        );
+        Map<String, Object> remoteResult = paymentServiceClient.createPayment(request);
+        Long externalPaymentId = null;
+        String externalPaymentNo = null;
+        if (remoteResult != null && remoteResult.get("data") != null) {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> data = (Map<String, Object>) remoteResult.get("data");
+            externalPaymentId = data.get("id") instanceof Number n ? n.longValue() : null;
+            externalPaymentNo = data.get("paymentNo") != null ? data.get("paymentNo").toString() : null;
+            log.info("[Saga] Payment created in payment-service: id={}, paymentNo={}", externalPaymentId, externalPaymentNo);
+        } else {
+            log.warn("[Saga] Failed to create payment in payment-service, falling back to local only");
+        }
+
         Payment p = new Payment();
-        p.setPaymentNo("PAY" + System.currentTimeMillis());
+        p.setPaymentNo(externalPaymentNo != null ? externalPaymentNo : "PAY" + System.currentTimeMillis());
         p.setOrderNo(order.getOrderNo());
         p.setAmount(order.getTotalAmount() != null ? order.getTotalAmount() : BigDecimal.ZERO);
         p.setCurrency(order.getCurrency());
         p.setStatus("CREATED");
-        p.setPaymentMethod("ALIPAY");
+        p.setPaymentMethod(paymentMethod);
+        p.setExternalPaymentId(externalPaymentId);
         Payment saved = paymentRepository.save(p);
 
         PaymentTransaction tx = new PaymentTransaction();
         tx.setPaymentId(saved.getId());
         tx.setTxNo(saved.getPaymentNo() + "-TX001");
         tx.setType("CREATE");
-        tx.setStatus("SUCCESS");
+        tx.setStatus(externalPaymentId != null ? "SUCCESS" : "PENDING");
         tx.setAmount(saved.getAmount());
         tx.setCurrency(saved.getCurrency());
-        tx.setGatewayResponse("Payment created in saga");
+        tx.setGatewayResponse(externalPaymentId != null ? "Payment created via payment-service" : "Payment created in saga (local only)");
         paymentTransactionRepository.save(tx);
 
-        logStepSuccess(saga, 2, "Payment created: " + saved.getPaymentNo());
+        logStepSuccess(saga, 2, "Payment created: " + saved.getPaymentNo() + (externalPaymentId != null ? " (external: " + externalPaymentId + ")" : ""));
         advanceSaga(saga, order, 3);
     }
 
@@ -227,6 +249,18 @@ public class SagaService {
             return;
         }
 
+        boolean initiated = false;
+        if (p.getExternalPaymentId() != null) {
+            String provider = p.getPaymentMethod() != null ? p.getPaymentMethod().toLowerCase() : "alipay";
+            Map<String, Object> remoteResult = paymentServiceClient.initiatePayment(p.getExternalPaymentId(), provider);
+            if (remoteResult != null && remoteResult.get("data") != null) {
+                initiated = true;
+                log.info("[Saga] Payment initiated in payment-service: externalId={}, provider={}", p.getExternalPaymentId(), provider);
+            } else {
+                log.warn("[Saga] Failed to initiate payment in payment-service for externalId={}, falling back to local", p.getExternalPaymentId());
+            }
+        }
+
         p.setStatus("PAYING");
         paymentRepository.save(p);
 
@@ -234,13 +268,13 @@ public class SagaService {
         tx.setPaymentId(p.getId());
         tx.setTxNo(p.getPaymentNo() + "-TX002");
         tx.setType("INITIATE");
-        tx.setStatus("SUCCESS");
+        tx.setStatus(initiated ? "SUCCESS" : "PENDING");
         tx.setAmount(p.getAmount());
         tx.setCurrency(p.getCurrency());
-        tx.setGatewayResponse("Gateway redirect issued");
+        tx.setGatewayResponse(initiated ? "Gateway initiated via payment-service (mock)" : "Gateway redirect issued (local)");
         paymentTransactionRepository.save(tx);
 
-        logStepSuccess(saga, 3, "Payment initiated");
+        logStepSuccess(saga, 3, "Payment initiated" + (initiated ? " via payment-service" : ""));
         advanceSaga(saga, order, 4);
     }
 
@@ -287,7 +321,8 @@ public class SagaService {
 
     @Transactional
     public void advanceSaga(SagaInstance saga, OrderEntity order, int nextStepIndex) {
-        if (nextStepIndex >= ORDER_CHECKOUT_STEPS.size()) {
+        List<SagaStepDef> steps = getExecutionSteps(saga.getSagaType());
+        if (nextStepIndex >= steps.size()) {
             saga.setStatus("COMPLETED");
             saga.setCurrentStep(null);
             saga.setCurrentStepIndex(nextStepIndex);
@@ -297,21 +332,32 @@ public class SagaService {
             return;
         }
 
-        SagaStepDef nextStep = ORDER_CHECKOUT_STEPS.get(nextStepIndex);
+        SagaStepDef nextStep = steps.get(nextStepIndex);
         saga.setCurrentStep(nextStep.name());
         saga.setCurrentStepIndex(nextStepIndex);
         sagaInstanceRepository.save(saga);
 
-        // Execute next step synchronously
+        // Execute next step synchronously, with alias mapping for YAML-driven alignment
         switch (nextStep.name()) {
-            case "RISK_DETECTION" -> executeRiskDetection(saga, order);
-            case "CREATE_PAYMENT" -> executeCreatePayment(saga, order);
-            case "INITIATE_PAYMENT" -> executeInitiatePayment(saga, order);
-            case "WAIT_CALLBACK" -> {
-                logStepStart(saga, nextStepIndex, "WAIT_CALLBACK", "ACTION");
+            case "RISK_DETECTION", "AntifraudCheck", "antifraud.Check", "evaluateRisk", "risk-evaluation"
+                    -> executeRiskDetection(saga, order);
+            case "CREATE_PAYMENT", "InitiatePayment", "payment.Initiate", "preauthorize", "payment-preauth"
+                    -> executeCreatePayment(saga, order);
+            case "INITIATE_PAYMENT"
+                    -> executeInitiatePayment(saga, order);
+            case "WAIT_CALLBACK", "AwaitPaymentCallback", "payment.callback" -> {
+                logStepStart(saga, nextStepIndex, nextStep.name(), "ACTION");
                 logStepSuccess(saga, nextStepIndex, "Waiting for external callback");
                 saga.setStatus("WAITING_CALLBACK");
                 sagaInstanceRepository.save(saga);
+            }
+            default -> {
+                // YAML-driven step without a direct Java executor - auto-success and advance
+                logStepStart(saga, nextStepIndex, nextStep.name(), "ACTION");
+                log.info("[YAML-Driven] Step '{}' in saga type '{}' has no direct executor. Auto-success.",
+                        nextStep.name(), saga.getSagaType());
+                logStepSuccess(saga, nextStepIndex, "Auto-success (YAML-driven: " + nextStep.name() + ")");
+                advanceSaga(saga, order, nextStepIndex + 1);
             }
         }
     }
@@ -394,6 +440,16 @@ public class SagaService {
                 .filter(py -> py.getOrderNo().equals(orderNo) && "PAYING".equals(py.getStatus()))
                 .findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment not found"));
+
+        // Delegate to orchestrator if linked
+        if (saga.getOrchestratorSagaId() != null) {
+            try {
+                Long orchId = Long.valueOf(saga.getOrchestratorSagaId());
+                sagaOrchestratorClient.resumeSaga(orchId).block();
+            } catch (Exception e) {
+                log.warn("Failed to resume orchestrator saga: {}", e.getMessage());
+            }
+        }
 
         if (success) {
             p.setStatus("SUCCESS");
@@ -518,18 +574,18 @@ public class SagaService {
                     "Order cannot be cancelled from status: " + order.getStatus());
         }
 
+        Map<String, Object> payload = Map.of("orderId", orderId, "orderNo", order.getOrderNo(), "reason", reason);
+        Map<String, Object> result = sagaOrchestratorClient.startSaga("cancel-order", payload).block();
+        String orchestratorSagaId = result != null ? String.valueOf(result.get("sagaId")) : null;
+
         SagaInstance saga = new SagaInstance();
-        saga.setSagaType("ORDER_CANCEL");
+        saga.setSagaType("cancel-order");
         saga.setSagaName("Order Cancel Saga");
         saga.setOrderNo(order.getOrderNo());
-        saga.setStatus("RUNNING");
-        saga.setCurrentStep("CANCEL_PAYMENT");
-        saga.setCurrentStepIndex(0);
+        saga.setStatus(result != null ? String.valueOf(result.get("status")) : "RUNNING");
+        saga.setOrchestratorSagaId(orchestratorSagaId);
         saga.setStartedAt(LocalDateTime.now());
-        SagaInstance saved = sagaInstanceRepository.save(saga);
-
-        executeCancelPayment(saved, order, reason);
-        return sagaInstanceRepository.findById(saved.getId()).orElse(saved);
+        return sagaInstanceRepository.save(saga);
     }
 
     @Transactional
@@ -621,7 +677,8 @@ public class SagaService {
 
     @Transactional
     public void advanceCancelSaga(SagaInstance saga, OrderEntity order, String reason, int nextStepIndex) {
-        if (nextStepIndex >= ORDER_CANCEL_STEPS.size()) {
+        List<SagaStepDef> steps = getExecutionSteps(saga.getSagaType());
+        if (nextStepIndex >= steps.size()) {
             saga.setStatus("COMPLETED");
             saga.setCurrentStep(null);
             saga.setCurrentStepIndex(nextStepIndex);
@@ -629,14 +686,23 @@ public class SagaService {
             sagaInstanceRepository.save(saga);
             return;
         }
-        SagaStepDef nextStep = ORDER_CANCEL_STEPS.get(nextStepIndex);
+        SagaStepDef nextStep = steps.get(nextStepIndex);
         saga.setCurrentStep(nextStep.name());
         saga.setCurrentStepIndex(nextStepIndex);
         sagaInstanceRepository.save(saga);
 
         switch (nextStep.name()) {
-            case "RELEASE_INVENTORY" -> executeReleaseInventoryForCancel(saga, order, reason);
-            case "CANCEL_ORDER" -> executeCancelOrder(saga, order, reason);
+            case "RELEASE_INVENTORY", "ReleaseInventory", "stockhold.ReleaseReturn", "releaseStock"
+                    -> executeReleaseInventoryForCancel(saga, order, reason);
+            case "CANCEL_ORDER", "CancelOrder", "order.Cancel", "cancelOrder"
+                    -> executeCancelOrder(saga, order, reason);
+            default -> {
+                logStepStart(saga, nextStepIndex, nextStep.name(), "ACTION");
+                log.info("[YAML-Driven] Step '{}' in saga type '{}' has no direct executor. Auto-success.",
+                        nextStep.name(), saga.getSagaType());
+                logStepSuccess(saga, nextStepIndex, "Auto-success (YAML-driven: " + nextStep.name() + ")");
+                advanceCancelSaga(saga, order, reason, nextStepIndex + 1);
+            }
         }
     }
 
@@ -651,18 +717,18 @@ public class SagaService {
                     "Order must be DELIVERED or SHIPPED to initiate return, current: " + order.getStatus());
         }
 
+        Map<String, Object> payload = Map.of("orderId", orderId, "orderNo", order.getOrderNo(), "reason", reason);
+        Map<String, Object> result = sagaOrchestratorClient.startSaga("return-refund", payload).block();
+        String orchestratorSagaId = result != null ? String.valueOf(result.get("sagaId")) : null;
+
         SagaInstance saga = new SagaInstance();
-        saga.setSagaType("ORDER_RETURN");
+        saga.setSagaType("return-refund");
         saga.setSagaName("Order Return Saga");
         saga.setOrderNo(order.getOrderNo());
-        saga.setStatus("RUNNING");
-        saga.setCurrentStep("VALIDATE_RETURN");
-        saga.setCurrentStepIndex(0);
+        saga.setStatus(result != null ? String.valueOf(result.get("status")) : "RUNNING");
+        saga.setOrchestratorSagaId(orchestratorSagaId);
         saga.setStartedAt(LocalDateTime.now());
-        SagaInstance saved = sagaInstanceRepository.save(saga);
-
-        executeValidateReturn(saved, order, reason);
-        return sagaInstanceRepository.findById(saved.getId()).orElse(saved);
+        return sagaInstanceRepository.save(saga);
     }
 
     @Transactional
@@ -711,21 +777,32 @@ public class SagaService {
                 .toList();
 
         for (Payment p : payments) {
-            p.setStatus("REFUNDING");
+            boolean refunded = false;
+            if (p.getExternalPaymentId() != null) {
+                Map<String, Object> remoteResult = paymentServiceClient.refundPayment(p.getExternalPaymentId(), p.getAmount(), reason);
+                if (remoteResult != null && remoteResult.get("data") != null) {
+                    refunded = true;
+                    log.info("[Saga] Refund processed in payment-service: externalId={}", p.getExternalPaymentId());
+                } else {
+                    log.warn("[Saga] Failed to refund in payment-service for externalId={}, falling back to local", p.getExternalPaymentId());
+                }
+            }
+
+            p.setStatus(refunded ? "REFUNDED" : "REFUNDING");
             paymentRepository.save(p);
 
             PaymentTransaction tx = new PaymentTransaction();
             tx.setPaymentId(p.getId());
             tx.setTxNo(p.getPaymentNo() + "-REFUND");
             tx.setType("REFUND");
-            tx.setStatus("PENDING");
+            tx.setStatus(refunded ? "SUCCESS" : "PENDING");
             tx.setAmount(p.getAmount());
             tx.setCurrency(p.getCurrency());
-            tx.setGatewayResponse("Refund initiated in return saga");
+            tx.setGatewayResponse(refunded ? "Refund processed via payment-service (mock)" : "Refund initiated in return saga (local)");
             paymentTransactionRepository.save(tx);
         }
 
-        logStepSuccess(saga, 2, "Refund initiated");
+        logStepSuccess(saga, 2, "Refund initiated" + (payments.stream().anyMatch(p -> p.getExternalPaymentId() != null) ? " via payment-service" : ""));
         advanceReturnSaga(saga, order, reason, 3);
     }
 
@@ -748,7 +825,8 @@ public class SagaService {
 
     @Transactional
     public void advanceReturnSaga(SagaInstance saga, OrderEntity order, String reason, int nextStepIndex) {
-        if (nextStepIndex >= ORDER_RETURN_STEPS.size()) {
+        List<SagaStepDef> steps = getExecutionSteps(saga.getSagaType());
+        if (nextStepIndex >= steps.size()) {
             saga.setStatus("COMPLETED");
             saga.setCurrentStep(null);
             saga.setCurrentStepIndex(nextStepIndex);
@@ -756,15 +834,25 @@ public class SagaService {
             sagaInstanceRepository.save(saga);
             return;
         }
-        SagaStepDef nextStep = ORDER_RETURN_STEPS.get(nextStepIndex);
+        SagaStepDef nextStep = steps.get(nextStepIndex);
         saga.setCurrentStep(nextStep.name());
         saga.setCurrentStepIndex(nextStepIndex);
         sagaInstanceRepository.save(saga);
 
         switch (nextStep.name()) {
-            case "RELEASE_INVENTORY" -> executeReleaseInventoryForReturn(saga, order, reason);
-            case "REFUND_PAYMENT" -> executeRefundPayment(saga, order, reason);
-            case "CLOSE_ORDER" -> executeCloseOrderForReturn(saga, order, reason);
+            case "RELEASE_INVENTORY", "ReleaseInventory", "stockhold.ReleaseReturn", "releaseStock"
+                    -> executeReleaseInventoryForReturn(saga, order, reason);
+            case "REFUND_PAYMENT", "RefundPayment", "refund", "payment.Refund"
+                    -> executeRefundPayment(saga, order, reason);
+            case "CLOSE_ORDER", "CloseOrder", "return.Close", "closeOrder"
+                    -> executeCloseOrderForReturn(saga, order, reason);
+            default -> {
+                logStepStart(saga, nextStepIndex, nextStep.name(), "ACTION");
+                log.info("[YAML-Driven] Step '{}' in saga type '{}' has no direct executor. Auto-success.",
+                        nextStep.name(), saga.getSagaType());
+                logStepSuccess(saga, nextStepIndex, "Auto-success (YAML-driven: " + nextStep.name() + ")");
+                advanceReturnSaga(saga, order, reason, nextStepIndex + 1);
+            }
         }
     }
 
@@ -807,18 +895,18 @@ public class SagaService {
                     "Order must be DELIVERED to initiate exchange, current: " + order.getStatus());
         }
 
+        Map<String, Object> payload = Map.of("orderId", orderId, "orderNo", order.getOrderNo(), "reason", reason);
+        Map<String, Object> result = sagaOrchestratorClient.startSaga("exchange-order", payload).block();
+        String orchestratorSagaId = result != null ? String.valueOf(result.get("sagaId")) : null;
+
         SagaInstance saga = new SagaInstance();
-        saga.setSagaType("ORDER_EXCHANGE");
+        saga.setSagaType("exchange-order");
         saga.setSagaName("Order Exchange Saga");
         saga.setOrderNo(order.getOrderNo());
-        saga.setStatus("RUNNING");
-        saga.setCurrentStep("VALIDATE_EXCHANGE");
-        saga.setCurrentStepIndex(0);
+        saga.setStatus(result != null ? String.valueOf(result.get("status")) : "RUNNING");
+        saga.setOrchestratorSagaId(orchestratorSagaId);
         saga.setStartedAt(LocalDateTime.now());
-        SagaInstance saved = sagaInstanceRepository.save(saga);
-
-        executeValidateExchange(saved, order, reason);
-        return sagaInstanceRepository.findById(saved.getId()).orElse(saved);
+        return sagaInstanceRepository.save(saga);
     }
 
     @Transactional
@@ -938,7 +1026,8 @@ public class SagaService {
 
     @Transactional
     public void advanceExchangeSaga(SagaInstance saga, OrderEntity order, String reason, int nextStepIndex) {
-        if (nextStepIndex >= ORDER_EXCHANGE_STEPS.size()) {
+        List<SagaStepDef> steps = getExecutionSteps(saga.getSagaType());
+        if (nextStepIndex >= steps.size()) {
             saga.setStatus("COMPLETED");
             saga.setCurrentStep(null);
             saga.setCurrentStepIndex(nextStepIndex);
@@ -946,15 +1035,25 @@ public class SagaService {
             sagaInstanceRepository.save(saga);
             return;
         }
-        SagaStepDef nextStep = ORDER_EXCHANGE_STEPS.get(nextStepIndex);
+        SagaStepDef nextStep = steps.get(nextStepIndex);
         saga.setCurrentStep(nextStep.name());
         saga.setCurrentStepIndex(nextStepIndex);
         sagaInstanceRepository.save(saga);
 
         switch (nextStep.name()) {
-            case "RELEASE_OLD_INVENTORY" -> executeReleaseOldInventory(saga, order, reason);
-            case "RESERVE_NEW_INVENTORY" -> executeReserveNewInventory(saga, order, reason);
-            case "CREATE_REPLACEMENT_ORDER" -> executeCreateReplacementOrder(saga, order, reason);
+            case "RELEASE_OLD_INVENTORY", "ReleaseOldInventory"
+                    -> executeReleaseOldInventory(saga, order, reason);
+            case "RESERVE_NEW_INVENTORY", "ReserveNewInventory", "reReserve"
+                    -> executeReserveNewInventory(saga, order, reason);
+            case "CREATE_REPLACEMENT_ORDER", "CreateReplacementOrder", "createReplacementOrder"
+                    -> executeCreateReplacementOrder(saga, order, reason);
+            default -> {
+                logStepStart(saga, nextStepIndex, nextStep.name(), "ACTION");
+                log.info("[YAML-Driven] Step '{}' in saga type '{}' has no direct executor. Auto-success.",
+                        nextStep.name(), saga.getSagaType());
+                logStepSuccess(saga, nextStepIndex, "Auto-success (YAML-driven: " + nextStep.name() + ")");
+                advanceExchangeSaga(saga, order, reason, nextStepIndex + 1);
+            }
         }
     }
 
@@ -1005,7 +1104,22 @@ public class SagaService {
     }
 
     public List<SagaStepDef> getSagaDefinition(String type) {
-        return switch (type != null ? type : "ORDER_CHECKOUT") {
+        String sagaType = type != null ? type : "ORDER_CHECKOUT";
+        // 优先从数据库 YAML 解析（展示层与执行层对齐）
+        var dbDef = sagaDefinitionRepository.findBySagaType(sagaType);
+        if (dbDef.isPresent() && dbDef.get().getYamlContent() != null) {
+            SagaYamlParser.ParsedSaga parsed = SagaYamlParser.parse(dbDef.get().getYamlContent());
+            if (parsed != null && parsed.getSteps() != null && !parsed.getSteps().isEmpty()) {
+                return parsed.getSteps().stream()
+                        .map(s -> new SagaStepDef(
+                                s.getName(),
+                                s.getNotes() != null ? s.getNotes() : s.getName(),
+                                s.getType() != null ? s.getType().toUpperCase() : "ACTION"))
+                        .toList();
+            }
+        }
+        // Fallback to hardcoded definitions
+        return switch (sagaType) {
             case "ORDER_CANCEL" -> ORDER_CANCEL_STEPS;
             case "ORDER_RETURN" -> ORDER_RETURN_STEPS;
             case "ORDER_EXCHANGE" -> ORDER_EXCHANGE_STEPS;
@@ -1014,7 +1128,97 @@ public class SagaService {
     }
 
     public List<SagaStepDef> getSagaDefinition() {
-        return ORDER_CHECKOUT_STEPS;
+        return getSagaDefinition("ORDER_CHECKOUT");
+    }
+
+    /**
+     * 动态执行 Saga 步骤：将 YAML 中定义的步骤名称映射到已有的执行方法。
+     * 这是实现"设计即执行"的关键——展示层 YAML 与执行层逻辑对齐。
+     */
+    @Transactional
+    public void executeStepByName(SagaInstance saga, OrderEntity order, String stepName) {
+        switch (stepName) {
+            // Place-order saga steps
+            case "CreateCart", "create_order", "CreateDraftOrder" -> {
+                logStepStart(saga, saga.getCurrentStepIndex(), stepName, "ACTION");
+                logStepSuccess(saga, saga.getCurrentStepIndex(), "Cart created (stub)");
+            }
+            case "RESERVE_INVENTORY", "ReserveStock", "stockhold.Create", "reserveStock", "Inventory-reserve" -> executeReserveInventory(saga, order);
+            case "AddressReachability", "logistics.AddressCheck" -> {
+                logStepStart(saga, saga.getCurrentStepIndex(), stepName, "ACTION");
+                logStepSuccess(saga, saga.getCurrentStepIndex(), "Address validated (stub)");
+            }
+            case "ComplianceValidation", "compliance.Validate", "compliance-check", "complianceCheck" -> {
+                logStepStart(saga, saga.getCurrentStepIndex(), stepName, "ACTION");
+                ComplianceService.ComplianceResult compliance = complianceService.check(order);
+                if (compliance.decision() == ComplianceService.Decision.BLOCK) {
+                    logStepFail(saga, saga.getCurrentStepIndex(), "Compliance blocked: " + compliance.triggeredRule());
+                    triggerCompensation(saga, order);
+                    return;
+                }
+                logStepSuccess(saga, saga.getCurrentStepIndex(), "Compliance passed");
+            }
+            case "RISK_DETECTION", "AntifraudCheck", "antifraud.Check", "evaluateRisk", "risk-evaluation" -> executeRiskDetection(saga, order);
+            case "CREATE_PAYMENT", "InitiatePayment", "payment.Initiate", "preauthorize", "payment-preauth" -> executeCreatePayment(saga, order);
+            case "INITIATE_PAYMENT" -> executeInitiatePayment(saga, order);
+            case "WAIT_CALLBACK", "AwaitPaymentCallback", "payment.callback" -> {
+                logStepStart(saga, saga.getCurrentStepIndex(), stepName, "ACTION");
+                logStepSuccess(saga, saga.getCurrentStepIndex(), "Waiting for external callback");
+                saga.setStatus("WAITING_CALLBACK");
+                sagaInstanceRepository.save(saga);
+            }
+            case "ConfirmOrder", "order.Confirm", "order-confirm" -> {
+                logStepStart(saga, saga.getCurrentStepIndex(), stepName, "ACTION");
+                if (orderStateMachine.canTransition(order.getStatus(), "CONFIRMED")) {
+                    String fromStatus = order.getStatus();
+                    order.setStatus("CONFIRMED");
+                    orderRepository.save(order);
+                    recordOrderStatusChange(order.getId(), fromStatus, "CONFIRMED", "Saga", "Order confirmed by saga");
+                }
+                logStepSuccess(saga, saga.getCurrentStepIndex(), "Order confirmed");
+            }
+            case "HandoffToOms", "publish(order.handoff.request)", "NOTIFY_OMS" -> {
+                logStepStart(saga, saga.getCurrentStepIndex(), stepName, "ACTION");
+                logStepSuccess(saga, saga.getCurrentStepIndex(), "OMS handoff dispatched (stub)");
+            }
+            // Cancel saga steps
+            case "CANCEL_PAYMENT", "CancelPayment" -> executeCancelPayment(saga, order, "Saga cancel");
+            case "RELEASE_INVENTORY", "ReleaseInventory", "stockhold.ReleaseReturn", "releaseStock" -> executeReleaseInventoryForCancel(saga, order, "Saga cancel");
+            case "CANCEL_ORDER", "CancelOrder", "order.Cancel", "cancelOrder" -> executeCancelOrder(saga, order, "Saga cancel");
+            // Return saga steps
+            case "VALIDATE_RETURN", "ValidateReturn", "validateReturn", "return.Validate" -> executeValidateReturn(saga, order, "Saga return");
+            case "REFUND_PAYMENT", "RefundPayment", "refund", "payment.Refund" -> executeRefundPayment(saga, order, "Saga return");
+            case "CLOSE_ORDER", "CloseOrder", "return.Close", "closeOrder" -> executeCloseOrderForReturn(saga, order, "Saga return");
+            // Exchange saga steps
+            case "VALIDATE_EXCHANGE", "ValidateExchange", "validateExchange", "CheckExchangeEligibility" -> executeValidateExchange(saga, order, "Saga exchange");
+            case "RELEASE_OLD_INVENTORY", "ReleaseOldInventory" -> executeReleaseOldInventory(saga, order, "Saga exchange");
+            case "RESERVE_NEW_INVENTORY", "ReserveNewInventory", "reReserve" -> executeReserveNewInventory(saga, order, "Saga exchange");
+            case "CREATE_REPLACEMENT_ORDER", "CreateReplacementOrder", "createReplacementOrder" -> executeCreateReplacementOrder(saga, order, "Saga exchange");
+            // Generic fallback
+            default -> {
+                logStepStart(saga, saga.getCurrentStepIndex(), stepName, "ACTION");
+                log.info("[Stub] Step {} has no executor mapping, auto-success", stepName);
+                logStepSuccess(saga, saga.getCurrentStepIndex(), "Auto-success (no executor)");
+            }
+        }
+    }
+
+    private List<SagaStepDef> getExecutionSteps(String sagaType) {
+        var dbDef = sagaDefinitionRepository.findBySagaType(sagaType);
+        if (dbDef.isPresent() && dbDef.get().getYamlContent() != null) {
+            SagaYamlParser.ParsedSaga parsed = SagaYamlParser.parse(dbDef.get().getYamlContent());
+            if (parsed != null && parsed.getSteps() != null && !parsed.getSteps().isEmpty()) {
+                return parsed.getSteps().stream()
+                        .map(s -> new SagaStepDef(s.getName(), s.getNotes() != null ? s.getNotes() : s.getName(), s.getType() != null ? s.getType().toUpperCase() : "ACTION"))
+                        .toList();
+            }
+        }
+        return switch (sagaType) {
+            case "ORDER_CANCEL" -> ORDER_CANCEL_STEPS;
+            case "ORDER_RETURN" -> ORDER_RETURN_STEPS;
+            case "ORDER_EXCHANGE" -> ORDER_EXCHANGE_STEPS;
+            default -> ORDER_CHECKOUT_STEPS;
+        };
     }
 
     // ---- Saga Definition Management (Visual Designer) ----

@@ -4,6 +4,7 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 COPY . .
+RUN rm -rf node_modules/.vite
 RUN npm run build
 
 # Serve stage

@@ -1,0 +1,33 @@
+type: payment
+steps:
+  - name: eligibility-check
+    service: payment
+    action: checkEligibility
+    compensateAction: rollbackEligibility
+    description: 检查购物车和国家的支付资格
+  - name: initiate-payment
+    service: payment
+    action: initiate
+    compensateAction: cancelInitiate
+    description: 通过支付提供商发起支付（支付宝/微信/银联/货到付款）
+  - name: generate-qr-code
+    service: payment
+    action: generateQrCode
+    compensateAction: rollbackQrCode
+    description: 生成门店扫码支付二维码
+  - name: await-callback
+    service: payment
+    action: awaitPaymentCallback
+    compensateAction: cancelPayment
+    description: 等待异步 PSP 支付回调
+    async: true
+  - name: confirm-payment
+    service: payment
+    action: confirmPayment
+    compensateAction: rollbackConfirm
+    description: 回调后确认支付交易
+  - name: update-order-payment-state
+    service: order
+    action: updatePaymentState
+    compensateAction: rollbackUpdate
+    description: 更新订单支付状态为已支付

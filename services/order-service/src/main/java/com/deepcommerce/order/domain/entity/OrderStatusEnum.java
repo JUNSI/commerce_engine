@@ -39,8 +39,8 @@ public enum OrderStatusEnum {
         return switch (this) {
             case DRAFT -> target == PENDING_PAYMENT || target == CONFIRMED || target == CANCELLED || target == RISK_REVIEW;
             case PENDING_PAYMENT -> target == PAID || target == CANCELLED || target == RISK_REVIEW;
-            case CONFIRMED -> target == PENDING_PAYMENT || target == CANCELLED || target == RISK_REVIEW;
-            case PAID -> target == ALLOCATING || target == CANCELLED;
+            case CONFIRMED -> target == PENDING_PAYMENT || target == PAID || target == CANCELLED || target == RISK_REVIEW;
+            case PAID -> target == ALLOCATING || target == ALLOCATED || target == CANCELLED;
             case RISK_REVIEW -> target == PAID || target == CANCELLED; // manualAccept→PAID, manualReject→CANCELLED
             case ALLOCATING -> target == ALLOCATED || target == CANCELLED;
             case ALLOCATED -> target == HANDOFF || target == SHIPPED || target == PARTIAL_SHIPPED || target == CANCELLED;

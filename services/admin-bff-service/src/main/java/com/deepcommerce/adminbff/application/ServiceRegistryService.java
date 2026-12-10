@@ -40,6 +40,21 @@ public class ServiceRegistryService {
     }
 
     @SuppressWarnings("unchecked")
+    public List<Map<String, Object>> listServicesMeta() {
+        Map<String, Object> data = loadYaml();
+        return (List<Map<String, Object>>) data.getOrDefault("services", List.of());
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> getServiceMeta(String serviceName) {
+        List<Map<String, Object>> services = listServicesMeta();
+        return services.stream()
+                .filter(s -> serviceName.equals(s.get("name")))
+                .findFirst()
+                .orElse(null);
+    }
+
+    @SuppressWarnings("unchecked")
     public Map<String, Object> getServiceDetail(String serviceName) {
         List<Map<String, Object>> deps = listDependencies();
 
@@ -79,8 +94,14 @@ public class ServiceRegistryService {
     }
 
     public List<String> listAllServices() {
-        List<Map<String, Object>> deps = listDependencies();
         Set<String> services = new TreeSet<>();
+        // 1. 优先从 services 元数据数组读取（单一事实来源）
+        List<Map<String, Object>> metaList = listServicesMeta();
+        for (Map<String, Object> m : metaList) {
+            if (m.get("name") != null) services.add(String.valueOf(m.get("name")));
+        }
+        // 2. 兜底：从依赖关系中提取（兼容没有 services 字段的旧 YAML）
+        List<Map<String, Object>> deps = listDependencies();
         for (Map<String, Object> d : deps) {
             if (d.get("caller") != null) services.add(String.valueOf(d.get("caller")));
             if (d.get("callee") != null) services.add(String.valueOf(d.get("callee")));
@@ -91,6 +112,10 @@ public class ServiceRegistryService {
 
     public String getRawYaml() {
         try {
+            if (!Files.exists(resolvedPath)) {
+                log.warn("Registry YAML not found at: {}, returning empty", resolvedPath);
+                return "";
+            }
             return Files.readString(resolvedPath);
         } catch (IOException e) {
             log.error("Failed to read registry YAML", e);
@@ -160,5 +185,69 @@ public class ServiceRegistryService {
 
     public String getRegistryPath() {
         return resolvedPath.toString();
+    }
+
+    /**
+     * List all backup files for the registry.
+     */
+    public List<Map<String, Object>> listBackups() {
+        try {
+            Path parent = resolvedPath.getParent();
+            if (parent == null) return List.of();
+            String fileName = resolvedPath.getFileName().toString();
+            return Files.list(parent)
+                    .filter(p -> p.getFileName().toString().startsWith(fileName + ".backup."))
+                    .sorted((a, b) -> {
+                        try {
+                            return -Long.compare(Files.getLastModifiedTime(a).toMillis(), Files.getLastModifiedTime(b).toMillis());
+                        } catch (IOException e) {
+                            return 0;
+                        }
+                    })
+                    .map(p -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        String name = p.getFileName().toString();
+                        String ts = name.substring(name.lastIndexOf(".backup.") + 7);
+                        m.put("fileName", name);
+                        m.put("timestamp", ts);
+                        try {
+                            m.put("size", Files.size(p));
+                            m.put("modifiedAt", Files.getLastModifiedTime(p).toMillis());
+                        } catch (IOException e) {
+                            m.put("size", 0);
+                        }
+                        return m;
+                    })
+                    .toList();
+        } catch (IOException e) {
+            log.error("Failed to list backups", e);
+            return List.of();
+        }
+    }
+
+    /**
+     * Restore a backup file to be the current registry.
+     */
+    public synchronized void restoreBackup(String backupFileName) {
+        try {
+            Path parent = resolvedPath.getParent();
+            if (parent == null) throw new IllegalStateException("Cannot resolve parent directory");
+            Path backupPath = parent.resolve(backupFileName);
+            if (!Files.exists(backupPath)) {
+                throw new IllegalArgumentException("Backup file not found: " + backupFileName);
+            }
+            // Validate backup before restoring
+            String content = Files.readString(backupPath);
+            validateYaml(content);
+            // Create a backup of current before restoring
+            Path currentBackup = resolvedPath.resolveSibling(resolvedPath.getFileName() + ".backup.before-restore." + System.currentTimeMillis());
+            Files.copy(resolvedPath, currentBackup);
+            // Restore
+            Files.copy(backupPath, resolvedPath, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            log.info("Restored registry from backup: {} (current saved to {})", backupFileName, currentBackup.getFileName());
+        } catch (IOException e) {
+            log.error("Failed to restore backup: {}", backupFileName, e);
+            throw new IllegalStateException("Failed to restore backup: " + e.getMessage(), e);
+        }
     }
 }

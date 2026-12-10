@@ -19,6 +19,9 @@ public class OrderItem extends AuditEntity {
     @Column(name = "order_id", nullable = false)
     private Long orderId;
 
+    @Column(name = "line_id", nullable = false)
+    private String lineId;
+
     @Column(name = "sku_id", nullable = false)
     private String skuId;
 
@@ -34,6 +37,6 @@ public class OrderItem extends AuditEntity {
     @Column(name = "line_total")
     private BigDecimal lineTotal;
 
-    @Column(name = "currency", nullable = false)
+    @Column(name = "currency", nullable = false, columnDefinition = "char(3)")
     private String currency;
 }

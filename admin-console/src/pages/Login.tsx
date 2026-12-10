@@ -5,10 +5,14 @@ import { ShoppingBag, ShieldCheck } from 'lucide-react'
 import Input from '@/components/ui/Input'
 import Button from '@/components/ui/Button'
 import { createToken, setAuth } from '@/services/auth'
+import { authApi } from '@/services/api'
 
 /**
  * Role-to-permission mapping aligned with backend Role enum.
- * In production, roles come from Keycloak token introspection.
+ *
+ * NOTE: This is a development-mode login. In production, replace with
+ * Keycloak/OIDC authentication flow. The auth-forwarder-service validates
+ * JWT tokens against Keycloak JWKS. See auth-forwarder-service TokenValidator.
  */
 const ALL_ROLES = [
   { key: 'ops', label: 'OC Operator' },
@@ -73,21 +77,37 @@ export default function Login() {
   const [mfaCode, setMfaCode] = useState('')
   const [selectedRole, setSelectedRole] = useState('')
 
-  const onSubmit = (e: React.FormEvent) => {
+  const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!username || !password) return
     setLoading(true)
-    // Simulate Keycloak authentication flow
-    setTimeout(() => {
-      setLoading(false)
-      // Simulate MFA requirement for sensitive roles
-      const roles = inferRoles(username)
-      if ((roles.includes('sys_admin') || roles.includes('security')) && !needsMfa) {
-        setNeedsMfa(true)
+
+    try {
+      // Attempt real backend login first
+      const result = await authApi.login(username, password)
+      if (result.success && result.token) {
+        setAuth(result.token, result.roles, result.userId)
+        const primaryRole = result.roles[0]
+        let landing = '/dashboard'
+        if (primaryRole === 'fraud_analyst') landing = '/oc/orders?status=RISK_REVIEW'
+        else if (primaryRole === 'sa') landing = '/oc/orders'
+        else if (primaryRole === 'store_manager') landing = '/oc/stores'
+        navigate(landing)
         return
       }
-      completeLogin(roles)
-    }, 500)
+    } catch (err) {
+      // Backend unavailable — fall back to local dev mode
+      console.warn('Backend auth unavailable, using local dev mode', err)
+    }
+
+    // Local dev fallback (simulated Keycloak flow)
+    setLoading(false)
+    const roles = inferRoles(username)
+    if ((roles.includes('sys_admin') || roles.includes('security')) && !needsMfa) {
+      setNeedsMfa(true)
+      return
+    }
+    completeLogin(roles)
   }
 
   const completeLogin = (roles: string[]) => {
@@ -102,10 +122,11 @@ export default function Login() {
     navigate(landing)
   }
 
-  const onMfaSubmit = (e: React.FormEvent) => {
+  const onMfaSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!mfaCode) return
     setLoading(true)
+    // In local dev mode, MFA is simulated; skip backend call
     setTimeout(() => {
       setLoading(false)
       completeLogin(inferRoles(username))
@@ -141,8 +162,8 @@ export default function Login() {
                 onChange={(e) => setPassword(e.target.value)}
                 required
               />
-              <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">{t('login.quickRole') || 'Quick Role Select (Dev)'}</label>
+              <div className="border border-slate-200 dark:border-slate-700 rounded-lg p-3 bg-slate-50 dark:bg-slate-800/50">
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">{t('login.devAccess') || 'Development Access'}</label>
                 <select
                   className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3 py-2 text-sm text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500"
                   value={selectedRole}
@@ -151,7 +172,7 @@ export default function Login() {
                     setSelectedRole(role)
                     if (role) {
                       setUsername(role)
-                      setPassword('any')
+                      setPassword('')
                     }
                   }}
                 >
@@ -160,13 +181,13 @@ export default function Login() {
                     <option key={r.key} value={r.key}>{r.label}</option>
                   ))}
                 </select>
+                <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1.5">
+                  {t('login.devAccessHint') || 'For local development only. Production uses Keycloak SSO.'}
+                </p>
               </div>
               <Button type="submit" size="lg" className="w-full mt-2" disabled={loading}>
                 {loading ? t('login.signingIn') : t('login.signIn')}
               </Button>
-              <p className="text-[10px] text-slate-400 dark:text-slate-500 text-center">
-                Demo: use role name as username, or select from dropdown
-              </p>
             </form>
           ) : (
             <form onSubmit={onMfaSubmit} className="space-y-4">
@@ -183,14 +204,14 @@ export default function Login() {
                 required
               />
               <Button type="submit" size="lg" className="w-full mt-2" disabled={loading}>
-                {loading ? 'Verifying...' : 'Verify'}
+                {loading ? t('login.verifyingMfa') || '验证中...' : t('login.verifyMfa') || '验证'}
               </Button>
               <button
                 type="button"
                 onClick={() => setNeedsMfa(false)}
                 className="w-full text-xs text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300"
               >
-                Back to login
+                {t('login.backToLogin') || '返回登录'}
               </button>
             </form>
           )}

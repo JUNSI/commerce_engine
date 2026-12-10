@@ -1,0 +1,67 @@
+name: return-refund
+type: return-refund
+trigger: [return.created]
+key: returnId
+description: Return and refund saga for customer returns
+steps:
+  - name: ValidateReturnEligibility
+    type: sync
+    service: order-service
+    action: return.Validate
+    wait: rpc-response
+    timeout: 5s
+    retry: 0
+    on_result:
+      ELIGIBLE: next
+      INELIGIBLE: compensate-all
+    notes: Validate return eligibility based on order and product policy
+  - name: CreateReturn
+    type: sync
+    service: order-service
+    action: return.Create
+    wait: rpc-response
+    timeout: 5s
+    retry: 1
+    compensation: return.Delete
+    notes: Create return request with line items and reason
+  - name: SchedulePickup
+    type: sync
+    service: logistics-service
+    action: logistics.PickupSchedule
+    wait: rpc-response
+    timeout: 5s
+    retry: 1
+    compensation: logistics.PickupCancel
+    notes: Schedule SF pickup for return package
+  - name: ReceiveReturn
+    type: async
+    action: wait
+    wait: return.received
+    timeout: 30d
+    timeout_action: dlx-compensate
+    compensation: return.Reset
+    notes: Wait for warehouse to receive and inspect returned items
+  - name: ReleaseInventory
+    type: sync
+    service: inventory-service
+    action: stockhold.ReleaseReturn
+    wait: rpc-response
+    timeout: 5s
+    retry: 1
+    notes: Release returned inventory back to available stock
+  - name: RefundPayment
+    type: sync
+    service: payment-service
+    action: payment.Refund
+    wait: rpc-response
+    timeout: 10s
+    retry: 2
+    notes: Process refund to original payment channel
+  - name: CloseReturn
+    type: sync
+    service: order-service
+    action: return.Close
+    wait: rpc-response
+    timeout: 3s
+    retry: 0
+    notes: Close return with refund mark

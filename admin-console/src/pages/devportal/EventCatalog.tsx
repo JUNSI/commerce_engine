@@ -1,18 +1,47 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Zap, Copy, Check } from 'lucide-react'
-import { eventSchemas } from '@/data/apiData'
+import { useQuery } from '@tanstack/react-query'
+import { Zap, Copy, Check, Info, RefreshCw } from 'lucide-react'
+import { eventSchemas as staticEventSchemas } from '@/data/apiData'
+import { eventSchemaApi } from '@/services/api'
 import Badge from '@/components/ui/Badge'
 import Card from '@/components/ui/Card'
 
+/**
+ * Event Schema Catalog
+ *
+ * Fetches event schemas from /admin/api/v1/event-schemas endpoint.
+ * Falls back to statically-defined schemas if the API is unavailable.
+ * In production, the backend should integrate with a Schema Registry
+ * (e.g., Confluent Schema Registry) to reflect actual runtime definitions.
+ */
 export default function EventCatalog() {
   const { t } = useTranslation()
-  const [selectedEvent, setSelectedEvent] = useState(eventSchemas[0])
   const [copied, setCopied] = useState(false)
   const [search, setSearch] = useState('')
 
+  const {
+    data: apiSchemas = [],
+    isLoading,
+    error,
+    refetch,
+  } = useQuery({
+    queryKey: ['eventSchemas'],
+    queryFn: eventSchemaApi.list,
+    staleTime: 5 * 60 * 1000,
+  })
+
+  const eventSchemas = apiSchemas.length > 0 ? apiSchemas : staticEventSchemas
+  const [selectedEvent, setSelectedEvent] = useState(eventSchemas[0])
+
+  useEffect(() => {
+    if (eventSchemas.length > 0 && !selectedEvent) {
+      setSelectedEvent(eventSchemas[0])
+    }
+  }, [eventSchemas, selectedEvent])
+
   const filtered = eventSchemas.filter(
-    (e) =>
+    (e: any) =>
       e.name.toLowerCase().includes(search.toLowerCase()) ||
       e.ceType.toLowerCase().includes(search.toLowerCase())
   )
@@ -24,7 +53,22 @@ export default function EventCatalog() {
   }
 
   return (
-    <div className="flex h-[calc(100vh-140px)] gap-4">
+    <div className="flex h-[calc(100vh-140px)] gap-4 flex-col">
+      {/* Data source notice */}
+      <div className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs ${apiSchemas.length > 0 ? 'bg-green-50 border border-green-200 text-green-700' : 'bg-amber-50 border border-amber-200 text-amber-700'}`}>
+        {apiSchemas.length > 0 ? <RefreshCw className="w-3.5 h-3.5 flex-shrink-0" /> : <Info className="w-3.5 h-3.5 flex-shrink-0" />}
+        <span>
+          {apiSchemas.length > 0
+            ? (t('devportal.dynamicEventNotice') || '已接入后端事件 Schema API')
+            : (t('devportal.staticEventNotice') || '当前显示静态定义的事件 Schema。生产环境应接入 Schema Registry 获取实时定义。')}
+        </span>
+        {error && (
+          <button onClick={() => refetch()} className="ml-auto text-xs underline hover:no-underline">
+            {t('common.retry') || '重试'}
+          </button>
+        )}
+      </div>
+      <div className="flex flex-1 gap-4">
       {/* Left sidebar */}
       <div className="w-[320px] flex-shrink-0 flex flex-col bg-white rounded-xl border border-slate-200 overflow-hidden">
         <div className="p-3 border-b border-slate-100">
@@ -37,7 +81,10 @@ export default function EventCatalog() {
           />
         </div>
         <div className="flex-1 overflow-y-auto">
-          {filtered.map((evt) => (
+          {isLoading ? (
+            <div className="p-4 text-xs text-slate-400 text-center">{t('common.loading') || '加载中...'}</div>
+          ) : (
+            filtered.map((evt: any) => (
             <button
               key={evt.name}
               onClick={() => { setSelectedEvent(evt); setCopied(false) }}
@@ -51,7 +98,8 @@ export default function EventCatalog() {
               </div>
               <p className="text-[11px] text-slate-400 mt-0.5 truncate">{evt.ceType}</p>
             </button>
-          ))}
+          ))
+          )}
         </div>
       </div>
 
@@ -88,5 +136,6 @@ export default function EventCatalog() {
         </Card>
       </div>
     </div>
+  </div>
   )
 }

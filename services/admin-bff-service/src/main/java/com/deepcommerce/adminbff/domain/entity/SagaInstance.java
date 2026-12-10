@@ -42,6 +42,9 @@ public class SagaInstance {
     @Column(name = "error_message", length = 512)
     private String errorMessage;
 
+    @Column(name = "orchestrator_saga_id", length = 64)
+    private String orchestratorSagaId;
+
     @Version
     private Integer version;
 

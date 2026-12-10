@@ -98,6 +98,19 @@ public class SagaEngine {
             return;
         }
         try {
+            // Mark the current async step as completed and advance
+            List<SagaStep> steps = sagaStepRepository.findBySagaInstanceIdOrderByStepOrderAsc(instance.getId());
+            int currentIndex = instance.getCurrentStep() == null ? 0 : instance.getCurrentStep();
+            if (currentIndex < steps.size()) {
+                SagaStep currentStep = steps.get(currentIndex);
+                currentStep.setStatus("SUCCESS");
+                currentStep.setEndedAt(LocalDateTime.now());
+                sagaStepRepository.save(currentStep);
+                instance.setCurrentStep(currentIndex + 1);
+                sagaInstanceRepository.save(instance);
+                log.info("Saga {} async step {} marked complete, advancing to step {}",
+                        instance.getSagaKey(), currentStep.getStepName(), instance.getCurrentStep());
+            }
             stepExecutor.executeNextStep(instance);
             if (instance.getCurrentStep() >= instance.getTotalSteps()) {
                 instance.setStatus(SagaStatus.COMPLETED.name());

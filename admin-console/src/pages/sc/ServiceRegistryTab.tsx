@@ -1,13 +1,15 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   Server, CheckCircle, XCircle, AlertCircle, RefreshCw,
   Save, FileText, Activity, Shield, Zap,
-  ArrowRight, Download
+  ArrowRight, Download, Map as MapIcon, GitBranch
 } from 'lucide-react'
 import { usePermission } from '@/hooks/usePermission'
 import { serviceRegistryApi } from '@/services/api'
+import SagaManagementPage from './SagaManagementPage'
 import { toast } from '@/utils/toast'
 import { confirmDialog } from '@/utils/confirm'
 import Card from '@/components/ui/Card'
@@ -39,15 +41,530 @@ function TypeBadge({ type }: { type: string }) {
   return <Badge tone={cfg.tone} size="sm"><Icon className="w-3 h-3 mr-1" />{type}</Badge>
 }
 
+// ===================== 服务拓扑图 =====================
+
+interface ServiceItem {
+  name: string
+  health?: { status: string; detail: string; responseTimeMs: number }
+  displayName?: string
+  category?: string
+}
+
+interface DepItem {
+  caller?: string
+  callee?: string
+  subscriber?: string
+  event?: string
+  type?: string
+}
+
+function ServiceSubgraphModal({
+  serviceName,
+  services,
+  deps,
+  open,
+  onClose,
+}: {
+  serviceName: string | null
+  services: ServiceItem[]
+  deps: DepItem[]
+  open: boolean
+  onClose: () => void
+}) {
+  const { t } = useTranslation()
+  if (!open || !serviceName) return null
+
+  const svc = services.find(s => s.name === serviceName)
+  if (!svc) return null
+
+  // upstream = callers/subscribers pointing to this service
+  const upstreamDeps = deps.filter(d => (d.callee === serviceName || d.event === serviceName))
+  const upstreamNames = Array.from(new Set(upstreamDeps.map(d => d.caller || d.subscriber).filter(Boolean)))
+  const upstreamServices = upstreamNames.map(n => services.find(s => s.name === n)).filter(Boolean) as ServiceItem[]
+
+  // downstream = callees/events this service points to
+  const downstreamDeps = deps.filter(d => (d.caller === serviceName || d.subscriber === serviceName))
+  const downstreamNames = Array.from(new Set(downstreamDeps.map(d => d.callee || d.event).filter(Boolean)))
+  const downstreamServices = downstreamNames.map(n => services.find(s => s.name === n)).filter(Boolean) as ServiceItem[]
+
+  const nodeW = 130
+  const nodeH = 44
+  const gapY = 16
+  const marginX = 30
+  const marginY = 28
+  const colGap = 50
+
+  const leftX = marginX
+  const centerX = leftX + nodeW + colGap
+  const rightX = centerX + nodeW + colGap
+
+  const svgH = Math.max(300, marginY * 2 + Math.max(upstreamServices.length, downstreamServices.length, 1) * (nodeH + gapY))
+  const svgW = rightX + nodeW + marginX
+
+  const getPos = (list: ServiceItem[], colX: number) => {
+    const startY = (svgH - list.length * (nodeH + gapY) + gapY) / 2
+    return list.map((s, i) => ({ s, x: colX, y: startY + i * (nodeH + gapY) }))
+  }
+
+  const upPos = getPos(upstreamServices, leftX)
+  const centerPos = getPos([svc], centerX)[0]
+  const downPos = getPos(downstreamServices, rightX)
+
+  const allPos = [...upPos, centerPos, ...downPos]
+  const posMap: Record<string, { x: number; y: number }> = {}
+  allPos.forEach(p => { posMap[p.s.name] = { x: p.x, y: p.y } })
+
+  const LINE_STYLES: Record<string, { color: string; width: number; dash?: string }> = {
+    'saga-step': { color: '#f97316', width: 2 },
+    'sync-query': { color: '#94a3b8', width: 1.5 },
+    'event-subscription': { color: '#22c55e', width: 1.5, dash: '4,4' },
+  }
+
+  const renderLines = (depList: DepItem[], isUpstream: boolean) => {
+    return depList.map((d, i) => {
+      const from = isUpstream ? (d.caller || d.subscriber) : serviceName
+      const to = isUpstream ? serviceName : (d.callee || d.event)
+      const p1 = posMap[from || '']
+      const p2 = posMap[to || '']
+      if (!p1 || !p2) return null
+      const style = LINE_STYLES[d.type || 'sync-query'] || LINE_STYLES['sync-query']
+      const dx = p2.x - p1.x
+      const cpOffset = Math.max(Math.abs(dx) * 0.4, 40)
+      // All arrows flow left-to-right: upstream -> center -> downstream
+      const startX = p1.x + nodeW
+      const endX = p2.x
+      const cp1x = startX + cpOffset
+      const cp2x = endX - cpOffset
+      const dPath = `M${startX},${p1.y + nodeH / 2} C${cp1x},${p1.y + nodeH / 2} ${cp2x},${p2.y + nodeH / 2} ${endX},${p2.y + nodeH / 2}`
+      return (
+        <g key={i}>
+          <path d={dPath} fill="none" stroke={style.color} strokeWidth={style.width} strokeDasharray={style.dash} markerEnd="url(#subArrow)" />
+          {d.type && (
+            <text
+              x={(p1.x + nodeW + p2.x) / 2}
+              y={(p1.y + p2.y + nodeH) / 2 - 4}
+              textAnchor="middle"
+              className="text-[9px] fill-slate-400"
+            >
+              {d.type === 'saga-step' ? 'Saga' : d.type === 'event-subscription' ? 'Event' : 'Sync'}
+            </text>
+          )}
+        </g>
+      )
+    })
+  }
+
+  const renderNode = (p: { s: ServiceItem; x: number; y: number }, isCenter: boolean) => (
+    <g key={p.s.name}>
+      <rect
+        x={p.x} y={p.y} width={nodeW} height={nodeH} rx={6}
+        className={isCenter ? 'fill-primary-50 stroke-primary-400 stroke-2' : 'fill-white stroke-slate-300'}
+      />
+      <text x={p.x + nodeW / 2} y={p.y + 20} textAnchor="middle" className="text-xs font-medium fill-slate-700 pointer-events-none">
+        {p.s.displayName || p.s.name}
+      </text>
+      <text x={p.x + nodeW / 2} y={p.y + 36} textAnchor="middle" className="text-[10px] fill-slate-400 pointer-events-none">
+        {p.s.health?.status || 'UNKNOWN'}
+      </text>
+      <circle
+        cx={p.x + nodeW - 10} cy={p.y + 10} r={5}
+        fill={p.s.health?.status?.startsWith('UP') ? '#22c55e' : p.s.health?.status?.startsWith('DOWN') ? '#ef4444' : '#f59e0b'}
+        className="pointer-events-none"
+      />
+    </g>
+  )
+
+  return (
+    <Modal open={open} title={`${svc.displayName || svc.name} — ${t('sc.upstreamDownstream')}`} onClose={onClose} size="3xl">
+      <div className="space-y-3 w-[720px]">
+        <div className="flex items-center justify-between text-xs text-slate-500">
+          <span>{t('sc.upstream')}: {upstreamServices.length}</span>
+          <span className="font-medium text-primary-600">{svc.displayName || svc.name}</span>
+          <span>{t('sc.downstream')}: {downstreamServices.length}</span>
+        </div>
+        <div className="rounded-lg border border-slate-200 bg-white overflow-auto">
+          <svg width={svgW} height={svgH} className="block">
+            <defs>
+              <marker id="subArrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                <path d="M0,0 L8,4 L0,8 L2,4 Z" fill="#94a3b8" />
+              </marker>
+            </defs>
+            {renderLines(upstreamDeps, true)}
+            {renderLines(downstreamDeps, false)}
+            {upPos.map(p => renderNode(p, false))}
+            {renderNode(centerPos, true)}
+            {downPos.map(p => renderNode(p, false))}
+            {/* Column labels */}
+            <text x={leftX + nodeW / 2} y={20} textAnchor="middle" className="text-[10px] font-semibold fill-slate-400">{t('sc.upstream')}</text>
+            <text x={centerX + nodeW / 2} y={20} textAnchor="middle" className="text-[10px] font-semibold fill-primary-400">{t('sc.currentService')}</text>
+            <text x={rightX + nodeW / 2} y={20} textAnchor="middle" className="text-[10px] font-semibold fill-slate-400">{t('sc.downstream')}</text>
+          </svg>
+        </div>
+        <div className="flex items-center gap-3 text-[10px] text-slate-500">
+          <span className="flex items-center gap-1"><span className="w-3 h-0.5 bg-orange-500 inline-block" />Saga</span>
+          <span className="flex items-center gap-1"><span className="w-3 h-0.5 bg-slate-400 inline-block" />Sync</span>
+          <span className="flex items-center gap-1"><span className="w-3 h-0.5 bg-green-500 inline-block" style={{ borderTop: '1px dashed #22c55e' }} />Event</span>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+function ServiceTopologyGraph({
+  services,
+  deps,
+  selectedService,
+  onSelectService,
+  onShowSubgraph,
+}: {
+  services: ServiceItem[]
+  deps: DepItem[]
+  selectedService: string | null
+  onSelectService: (name: string) => void
+  onShowSubgraph: (name: string) => void
+}) {
+  const [impactMode, setImpactMode] = useState(false)
+  const [hoveredService, setHoveredService] = useState<string | null>(null)
+  const [visibleTypes, setVisibleTypes] = useState({
+    'saga-step': true,
+    'sync-query': true,
+    'event-subscription': true,
+  })
+
+  // 核心业务子类别映射（支持 service-name 格式匹配）
+  const CORE_SUB_CATEGORIES: Record<string, string> = {
+    order: 'core-trading', payment: 'core-trading', inventory: 'core-trading',
+    cart: 'core-trading', customer: 'core-trading', care: 'core-trading',
+    catalog: 'core-ops', campaign: 'core-ops', store: 'core-ops',
+    'retail-document': 'core-ops', fapiao: 'core-ops', delivery: 'core-ops', address: 'core-ops',
+    compliance: 'core-platform', detection: 'core-platform', notification: 'core-platform',
+    subscription: 'core-platform', referential: 'core-platform', configuration: 'core-platform',
+    'import-export': 'core-platform', scheduler: 'core-platform',
+    'saga-orchestrator': 'saga', 'auth-forwarder': 'core-platform',
+  }
+
+  const inferCategoryByName = (name: string): string => {
+    if (name.startsWith('bff-')) return 'bff'
+    if (name.endsWith('-adapter') || name.includes('-adapter')) return 'adapter'
+    if (name.includes('consumer') || name.includes('worker')) return 'consumer'
+    if (name.startsWith('saga-')) return 'saga'
+    // Check if it's a core service
+    for (const key of Object.keys(CORE_SUB_CATEGORIES)) {
+      if (name === key || name.startsWith(key + '-')) return 'core'
+    }
+    return 'core-platform'
+  }
+
+  const getCoreSubCategory = (name: string): string => {
+    for (const [key, value] of Object.entries(CORE_SUB_CATEGORIES)) {
+      if (name === key || name.startsWith(key + '-')) return value
+    }
+    return 'core-platform'
+  }
+
+  const getLayoutCategory = (s: ServiceItem): string => {
+    const category = s.category || inferCategoryByName(s.name)
+    if (category !== 'core') return category
+    return getCoreSubCategory(s.name)
+  }
+
+  // 按连接数（中心性）排序，减少连线交叉
+  const sortedGroups = useMemo(() => {
+    const g: Record<string, ServiceItem[]> = {}
+    services.forEach(s => {
+      const cat = getLayoutCategory(s)
+      if (!g[cat]) g[cat] = []
+      g[cat].push(s)
+    })
+    // 计算每个节点的连接数
+    const connectionCount = new Map<string, number>()
+    services.forEach(s => {
+      const count = deps.filter(d =>
+        d.caller === s.name || d.callee === s.name || d.subscriber === s.name
+      ).length
+      connectionCount.set(s.name, count)
+    })
+    Object.keys(g).forEach(cat => {
+      g[cat].sort((a, b) => {
+        const countA = connectionCount.get(a.name) || 0
+        const countB = connectionCount.get(b.name) || 0
+        return countB - countA // 连接多的优先放上面
+      })
+    })
+    return g
+  }, [services, deps])
+
+  // 计算影响面
+  const impactSet = useMemo(() => {
+    if (!selectedService || !impactMode) return new Set<string>()
+    const set = new Set<string>([selectedService])
+    let changed = true
+    while (changed) {
+      changed = false
+      deps.forEach(d => {
+        const caller = d.caller || d.subscriber
+        const callee = d.callee || ''
+        if (caller && set.has(caller) && !set.has(callee)) {
+          set.add(callee)
+          changed = true
+        }
+        if (callee && set.has(callee) && caller && !set.has(caller)) {
+          set.add(caller)
+          changed = true
+        }
+      })
+    }
+    return set
+  }, [selectedService, impactMode, deps])
+
+  // 布局参数
+  const nodeWidth = 140
+  const nodeHeight = 48
+  const colGap = 50
+  const rowGap = 18
+  const marginX = 20
+  const marginY = 40
+
+  // 计算每个服务的位置
+  const positions = useMemo(() => {
+    const pos: Record<string, { x: number; y: number }> = {}
+    const catOrder = ['bff', 'core-trading', 'saga', 'core-ops', 'core-platform', 'adapter', 'consumer']
+    let currentX = marginX
+    catOrder.forEach(cat => {
+      const list = sortedGroups[cat] || []
+      list.forEach((s, i) => {
+        pos[s.name] = { x: currentX, y: marginY + i * (nodeHeight + rowGap) }
+      })
+      if (list.length > 0) {
+        currentX += nodeWidth + colGap
+      }
+    })
+    const others = services.filter(s => !catOrder.includes(getLayoutCategory(s)))
+    others.forEach((s, i) => {
+      pos[s.name] = { x: currentX, y: marginY + i * (nodeHeight + rowGap) }
+    })
+    return pos
+  }, [sortedGroups, services])
+
+  // 连线样式配置
+  const LINE_STYLES: Record<string, { color: string; width: number; dash?: string; opacity: number }> = {
+    'saga-step': { color: '#f97316', width: 2, opacity: 0.85 },
+    'sync-query': { color: '#94a3b8', width: 1, opacity: 0.3 },
+    'event-subscription': { color: '#22c55e', width: 1.5, dash: '3,3', opacity: 0.5 },
+  }
+
+  // 连线（贝塞尔曲线）
+  const lines = useMemo(() => {
+    const result: Array<{
+      x1: number; y1: number; x2: number; y2: number;
+      cp1x: number; cp1y: number; cp2x: number; cp2y: number;
+      active: boolean; from: string; to: string; type: string
+    }> = []
+    deps.forEach(d => {
+      const depType = d.type || 'sync-query'
+      if (!visibleTypes[depType as keyof typeof visibleTypes]) return
+
+      const from = d.caller || d.subscriber
+      const to = d.callee || d.event
+      if (!from || !to) return
+      const p1 = positions[from]
+      const p2 = positions[to]
+      if (!p1 || !p2) return
+      const active = !impactMode || (impactSet.has(from) && impactSet.has(to))
+      const dx = p2.x - p1.x
+      const dy = p2.y - p1.y
+      const cpOffset = Math.max(Math.abs(dx) * 0.5, 60)
+      // 垂直方向控制点偏移，减少同方向连线重叠
+      const cpVertical = dy * 0.25
+
+      result.push({
+        x1: p1.x + nodeWidth,
+        y1: p1.y + nodeHeight / 2,
+        x2: p2.x,
+        y2: p2.y + nodeHeight / 2,
+        cp1x: p1.x + nodeWidth + cpOffset,
+        cp1y: p1.y + nodeHeight / 2 + cpVertical,
+        cp2x: p2.x - cpOffset,
+        cp2y: p2.y + nodeHeight / 2 - cpVertical,
+        active,
+        from,
+        to,
+        type: depType,
+      })
+    })
+    return result
+  }, [deps, positions, impactMode, impactSet, visibleTypes])
+
+  const svgWidth = Math.max(800, Object.values(positions).reduce((max, p) => Math.max(max, p.x + nodeWidth), 0) + marginX * 2)
+  const svgHeight = Math.max(400, Object.values(positions).reduce((max, p) => Math.max(max, p.y + nodeHeight), 0) + marginY * 2)
+
+  const getNodeColor = (s: ServiceItem) => {
+    const isSelected = selectedService === s.name
+    const isImpact = impactMode && impactSet.has(s.name)
+    const isHovered = hoveredService === s.name
+    if (isSelected) return 'fill-primary-100 stroke-primary-500 stroke-2'
+    if (isImpact) return 'fill-emerald-50 stroke-emerald-400 stroke-2'
+    if (isHovered) return 'fill-sky-50 stroke-sky-400 stroke-2'
+    if (s.health?.status?.startsWith('UP')) return 'fill-white stroke-slate-300'
+    if (s.health?.status?.startsWith('DOWN')) return 'fill-rose-50 stroke-rose-300'
+    return 'fill-slate-50 stroke-slate-300'
+  }
+
+  const isLineHighlighted = (l: typeof lines[0]) => {
+    if (!hoveredService) return false
+    return l.from === hoveredService || l.to === hoveredService
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-2 flex-wrap">
+        <Button size="sm" variant={impactMode ? 'primary' : 'ghost'} onClick={() => setImpactMode(!impactMode)}>
+          <GitBranch className="w-3.5 h-3.5 mr-1" />
+          {impactMode ? '关闭影响面' : '影响面分析'}
+        </Button>
+        {/* 连线类型过滤器 */}
+        {[
+          { key: 'saga-step', label: 'Saga 步骤', color: '#f97316', dash: undefined as string | undefined },
+          { key: 'sync-query', label: '同步查询', color: '#94a3b8', dash: undefined as string | undefined },
+          { key: 'event-subscription', label: '事件订阅', color: '#22c55e', dash: '3,3' },
+        ].map(({ key, label, color, dash }) => (
+          <button
+            key={key}
+            onClick={() => setVisibleTypes(prev => ({ ...prev, [key]: !prev[key as keyof typeof prev] }))}
+            className={`flex items-center gap-1.5 px-2 py-1 rounded-md text-xs transition-colors ${
+              visibleTypes[key as keyof typeof visibleTypes] ? 'bg-slate-50 hover:bg-slate-100' : 'bg-slate-100 opacity-40'
+            }`}
+          >
+            <svg width="20" height="8" className="flex-shrink-0">
+              <line x1="0" y1="4" x2="20" y2="4" stroke={visibleTypes[key as keyof typeof visibleTypes] ? color : '#cbd5e1'} strokeWidth={key === 'saga-step' ? 2.5 : 1.5} strokeDasharray={dash} />
+            </svg>
+            {label}
+          </button>
+        ))}
+        {impactMode && selectedService && (
+          <span className="text-xs text-slate-500">
+            选中: <strong>{selectedService}</strong> — 影响 {impactSet.size} 个服务
+          </span>
+        )}
+        {!impactMode && hoveredService && (
+          <span className="text-xs text-slate-500">
+            悬停: <strong>{hoveredService}</strong> — 高亮相关依赖
+          </span>
+        )}
+      </div>
+      <div className="overflow-auto rounded-lg border border-slate-200 bg-white">
+        <svg width={svgWidth} height={svgHeight} className="block"
+          onMouseLeave={() => setHoveredService(null)}>
+          {/* 连线（贝塞尔曲线） */}
+          {lines.map((l, i) => {
+            const highlighted = isLineHighlighted(l)
+            const style = LINE_STYLES[l.type] || LINE_STYLES['sync-query']
+            const d = `M${l.x1},${l.y1} C${l.cp1x},${l.cp1y} ${l.cp2x},${l.cp2y} ${l.x2},${l.y2}`
+            const isDimmed = hoveredService && !highlighted && !l.active
+            return (
+              <path
+                key={i}
+                d={d}
+                fill="none"
+                stroke={highlighted ? '#3b82f6' : style.color}
+                strokeWidth={highlighted ? 2.5 : style.width}
+                strokeDasharray={style.dash}
+                opacity={isDimmed ? 0.05 : highlighted ? 1 : style.opacity}
+                markerEnd="url(#arrow)"
+                className="transition-all"
+              />
+            )
+          })}
+          <defs>
+            <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+              <path d="M0,0 L8,4 L0,8 L2,4 Z" fill="#94a3b8" />
+            </marker>
+          </defs>
+          {/* 节点 */}
+          {services.map(s => {
+            const p = positions[s.name]
+            if (!p) return null
+            return (
+              <g
+                key={s.name}
+                className="cursor-pointer"
+                onClick={() => {
+                  if (impactMode) {
+                    onSelectService(s.name)
+                  } else {
+                    onShowSubgraph(s.name)
+                  }
+                }}
+                onMouseEnter={() => setHoveredService(s.name)}
+                onMouseLeave={() => setHoveredService(null)}
+              >
+                <rect
+                  x={p.x} y={p.y} width={nodeWidth} height={nodeHeight} rx={6}
+                  className={`transition-all ${getNodeColor(s)}`}
+                />
+                <text x={p.x + nodeWidth / 2} y={p.y + 20} textAnchor="middle" className="text-xs font-medium fill-slate-700 pointer-events-none">
+                  {s.displayName || s.name}
+                </text>
+                <text x={p.x + nodeWidth / 2} y={p.y + 36} textAnchor="middle" className="text-[10px] fill-slate-400 pointer-events-none">
+                  {s.health?.status || 'UNKNOWN'}
+                </text>
+                {/* 状态指示点 */}
+                <circle
+                  cx={p.x + nodeWidth - 10} cy={p.y + 10} r={5}
+                  fill={s.health?.status?.startsWith('UP') ? '#22c55e' : s.health?.status?.startsWith('DOWN') ? '#ef4444' : '#f59e0b'}
+                  className="pointer-events-none"
+                />
+              </g>
+            )
+          })}
+          {/* 类别标签 */}
+          {[
+            { key: 'bff', label: 'BFF 层' },
+            { key: 'core-trading', label: '交易域' },
+            { key: 'saga', label: 'Saga 编排' },
+            { key: 'core-ops', label: '运营域' },
+            { key: 'core-platform', label: '平台域' },
+            { key: 'adapter', label: '接入' },
+            { key: 'consumer', label: '消费者' },
+          ].map(({ key, label }) => {
+            const list = sortedGroups[key]
+            if (!list || list.length === 0) return null
+            const firstPos = positions[list[0].name]
+            if (!firstPos) return null
+            const px = firstPos.x + nodeWidth / 2
+            return (
+              <text key={key} x={px} y={marginY - 6} textAnchor="middle" className="text-[10px] font-semibold fill-slate-400 uppercase tracking-wider">
+                {label}
+              </text>
+            )
+          })}
+        </svg>
+      </div>
+    </div>
+  )
+}
+
+// ===================== 主组件 =====================
+
 export default function ServiceRegistryTab() {
   const { t } = useTranslation()
   const qc = useQueryClient()
   const canEdit = usePermission('sc:config:edit')
-  const [subTab, setSubTab] = useState<'services' | 'dependencies' | 'yaml'>('services')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const validTabs = ['services', 'topology', 'dependencies', 'yaml', 'saga'] as const
+  const initialTab = validTabs.includes(searchParams.get('tab') as any) ? (searchParams.get('tab') as typeof validTabs[number]) : 'services'
+  const [subTab, setSubTab] = useState<typeof validTabs[number]>(initialTab)
+
+  // Sync tab state to URL
+  useEffect(() => {
+    setSearchParams({ tab: subTab }, { replace: true })
+  }, [subTab])
   const [page, setPage] = useState(0)
-  const [size] = useState(10)
+  const [size] = useState(100)
   const [search, setSearch] = useState('')
   const [detailService, setDetailService] = useState<string | null>(null)
+  const [selectedTopoService, setSelectedTopoService] = useState<string | null>(null)
+  const [subgraphService, setSubgraphService] = useState<string | null>(null)
   const [yamlText, setYamlText] = useState('')
   const [yamlPath, setYamlPath] = useState('')
   const [yamlError, setYamlError] = useState<string | null>(null)
@@ -112,6 +629,8 @@ export default function ServiceRegistryTab() {
   const allServices = (servicesData?.data || []) as Array<{
     name: string
     health: { status: string; detail: string; responseTimeMs: number }
+    category?: string
+    displayName?: string
   }>
 
   const filteredServices = allServices.filter((s) =>
@@ -210,8 +729,10 @@ export default function ServiceRegistryTab() {
       <div className="flex gap-1 p-1 bg-slate-100 rounded-xl w-fit">
         {[
           { key: 'services', label: t('sc.serviceRegistryTitle'), icon: Server },
+          { key: 'topology', label: '拓扑图', icon: MapIcon },
           { key: 'dependencies', label: t('sc.dependencies'), icon: ArrowRight },
           { key: 'yaml', label: 'YAML', icon: FileText },
+          { key: 'saga', label: 'Saga 编排', icon: GitBranch },
         ].map((tab) => (
           <button
             key={tab.key}
@@ -254,6 +775,30 @@ export default function ServiceRegistryTab() {
               total: filteredServices.length,
               onChange: (p) => setPage(p - 1),
             }}
+          />
+        </Card>
+      )}
+
+      {/* Topology Tab */}
+      {subTab === 'topology' && (
+        <Card title="服务拓扑图" extra={
+          <Button size="sm" variant="ghost" onClick={() => refetchServices()}>
+            <RefreshCw className="w-3.5 h-3.5 mr-1" />{t('common.refresh')}
+          </Button>
+        }>
+          <ServiceTopologyGraph
+            services={(servicesData?.data || []) as ServiceItem[]}
+            deps={(depsData?.data || []) as DepItem[]}
+            selectedService={selectedTopoService}
+            onSelectService={setSelectedTopoService}
+            onShowSubgraph={setSubgraphService}
+          />
+          <ServiceSubgraphModal
+            serviceName={subgraphService}
+            services={(servicesData?.data || []) as ServiceItem[]}
+            deps={(depsData?.data || []) as DepItem[]}
+            open={!!subgraphService}
+            onClose={() => setSubgraphService(null)}
           />
         </Card>
       )}
@@ -308,6 +853,11 @@ export default function ServiceRegistryTab() {
             className="font-mono text-xs"
           />
         </Card>
+      )}
+
+      {/* Saga Tab */}
+      {subTab === 'saga' && (
+        <SagaManagementPage />
       )}
 
       {/* Detail Modal */}

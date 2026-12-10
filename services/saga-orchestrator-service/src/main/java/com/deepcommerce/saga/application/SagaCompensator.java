@@ -129,14 +129,14 @@ public class SagaCompensator {
             case "care-service" -> {
                 if (action != null && action.contains("rollbackExchange")) {
                     grpcClients.care().rollbackExchange(
-                            com.deepcommerce.care.v1.RollbackExchangeRequest.newBuilder()
+                            com.deepcommerce.proto.care.RollbackExchangeRequest.newBuilder()
                                     .setOrderId(instance.getSagaKey())
                                     .setReason("Saga compensation")
                                     .build());
                     log.info("Compensated care-service.rollbackExchange for {}", instance.getSagaKey());
                 } else if (action != null && action.contains("rollbackReturn")) {
                     grpcClients.care().rollbackReturn(
-                            com.deepcommerce.care.v1.RollbackReturnRequest.newBuilder()
+                            com.deepcommerce.proto.care.RollbackReturnRequest.newBuilder()
                                     .setOrderId(instance.getSagaKey())
                                     .setReason("Saga compensation")
                                     .build());

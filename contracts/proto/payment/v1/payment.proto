@@ -76,3 +76,99 @@ message PaymentResponse {
 message ListPaymentsResponse {
   repeated PaymentResponse payments = 1;
 }
+
+// ============ Payment Admin ============
+service PaymentAdminService {
+  rpc ListPayments(ListPaymentsRequest) returns (ListAdminPaymentsResponse);
+  rpc GetPayment(GetPaymentRequest) returns (Payment);
+  rpc GetPaymentDetail(GetPaymentRequest) returns (PaymentDetail);
+  rpc CreatePayment(CreatePaymentRequest) returns (Payment);
+  rpc UpdatePaymentStatus(UpdatePaymentStatusRequest) returns (Payment);
+  rpc RefundPayment(RefundPaymentRequest) returns (Payment);
+  rpc ListPaymentTransactions(ListPaymentTransactionsRequest) returns (ListPaymentTransactionsResponse);
+}
+
+message Payment {
+  int64 id = 1;
+  string payment_no = 2;
+  string order_no = 3;
+  string amount = 4;
+  string currency = 5;
+  string status = 6;
+  string payment_method = 7;
+  string third_party_tx_id = 8;
+  string paid_at = 9;
+  string created_at = 10;
+  string updated_at = 11;
+}
+
+message PaymentTransaction {
+  int64 id = 1;
+  int64 payment_id = 2;
+  string tx_no = 3;
+  string type = 4;
+  string status = 5;
+  string amount = 6;
+  string currency = 7;
+  string gateway_response = 8;
+  string created_at = 9;
+}
+
+message PaymentDetail {
+  int64 id = 1;
+  string payment_no = 2;
+  string order_no = 3;
+  string amount = 4;
+  string currency = 5;
+  string status = 6;
+  string payment_method = 7;
+  string paid_at = 8;
+  string third_party_tx_id = 9;
+  repeated PaymentTransaction transactions = 10;
+}
+
+message ListPaymentsRequest {
+  int32 page = 1;
+  int32 size = 2;
+  string status = 3;
+  string order_no = 4;
+}
+
+message GetPaymentRequest {
+  int64 id = 1;
+}
+
+message CreatePaymentRequest {
+  string payment_no = 1;
+  string order_no = 2;
+  string amount = 3;
+  string currency = 4;
+  string status = 5;
+  string payment_method = 6;
+}
+
+message UpdatePaymentStatusRequest {
+  int64 id = 1;
+  string status = 2;
+}
+
+message RefundPaymentRequest {
+  int64 id = 1;
+  string amount = 2;
+  string reason = 3;
+}
+
+message ListAdminPaymentsResponse {
+  repeated Payment payments = 1;
+  int32 total = 2;
+  int32 page = 3;
+  int32 size = 4;
+}
+
+message ListPaymentTransactionsRequest {
+  int64 payment_id = 1;
+}
+
+message ListPaymentTransactionsResponse {
+  repeated PaymentTransaction transactions = 1;
+}

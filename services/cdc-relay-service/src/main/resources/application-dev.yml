@@ -1,0 +1,40 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  main:
+    allow-bean-definition-overriding: true
+  datasource:
+    url: jdbc:h2:mem:cdc_relay_db;DB_CLOSE_DELAY=-1;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.H2Dialect
+  flyway:
+    enabled: false
+  elasticsearch:
+    uris: ${SPRING_ELASTICSEARCH_URIS:http://elasticsearch:9200}
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${SPRING_RABBITMQ_USERNAME:commerce}
+    password: ${SPRING_RABBITMQ_PASSWORD:commerce_pass}
+
+cdc:
+  mysql:
+    host: ${MYSQL_HOST:mysql}
+    port: ${MYSQL_PORT:3306}
+    user: ${MYSQL_USER:commerce}
+    password: ${MYSQL_PASS:commerce_pass}
+    database: ${CDC_MYSQL_DATABASE:order_db}
+
+logging:
+  level:
+    com.deepcommerce: DEBUG
+    io.debezium: INFO

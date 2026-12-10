@@ -44,7 +44,7 @@ public class OrderService {
      * @param requestHash hash of request payload for parameter-mismatch detection
      */
     public Order createOrder(Long customerId, BigDecimal amount, String currency,
-                              List<OrderItem> items, String idempotencyKey, String requestHash) {
+                              List<OrderItem> items, String channel, String idempotencyKey, String requestHash) {
         // Idempotency check
         if (idempotencyKey != null && !idempotencyKey.isBlank()) {
             var existing = idempotencyRepository.findByBizKey(idempotencyKey);
@@ -67,6 +67,7 @@ public class OrderService {
         order.setCustomerId(customerId);
         order.setTotalAmount(amount);
         order.setCurrency(currency);
+        order.setChannel(channel != null ? channel : "WEB");
         order.setStatus(OrderStatusEnum.DRAFT.name());
         order.setDraftOrder(true);
         Order saved = orderRepository.save(order);
@@ -93,9 +94,14 @@ public class OrderService {
         return saved;
     }
 
-    /** Backward-compatible create without idempotency key. */
+    /** Create with channel and idempotency key (no request hash). */
+    public Order createOrder(Long customerId, BigDecimal amount, String currency, List<OrderItem> items, String channel, String idempotencyKey) {
+        return createOrder(customerId, amount, currency, items, channel, idempotencyKey, null);
+    }
+
+    /** Backward-compatible create without channel and idempotency key. */
     public Order createOrder(Long customerId, BigDecimal amount, String currency, List<OrderItem> items) {
-        return createOrder(customerId, amount, currency, items, null, null);
+        return createOrder(customerId, amount, currency, items, "WEB", null, null);
     }
 
     @Transactional(readOnly = true)
@@ -154,6 +160,9 @@ public class OrderService {
             eventPublisher.publishOrderCancelled(order.getOrderNo(), reason != null ? reason : "Risk rejected");
         } else if ("PASS".equalsIgnoreCase(decision) || "manualAccept".equalsIgnoreCase(decision)) {
             eventPublisher.publishOrderRiskReleased(order.getOrderNo());
+        } else if ("manualReview".equalsIgnoreCase(decision)) {
+            stateMachine.transition(order, OrderStatusEnum.RISK_REVIEW);
+            eventPublisher.publishOrderRiskReview(order.getOrderNo());
         }
         Order saved = orderRepository.save(order);
         searchEventListener.syncToElasticsearch(saved);
@@ -290,6 +299,15 @@ public class OrderService {
         Order saved = orderRepository.save(order);
         searchEventListener.syncToElasticsearch(saved);
         eventPublisher.publishOrderDelivered(saved.getOrderNo());
+        return saved;
+    }
+
+    public Order onOrderCompleted(Long id) {
+        Order order = getOrder(id);
+        stateMachine.transition(order, OrderStatusEnum.COMPLETED);
+        Order saved = orderRepository.save(order);
+        searchEventListener.syncToElasticsearch(saved);
+        eventPublisher.publishOrderCompleted(saved.getOrderNo());
         return saved;
     }
 

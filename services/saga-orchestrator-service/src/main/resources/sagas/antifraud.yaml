@@ -1,0 +1,24 @@
+type: antifraud
+steps:
+  - name: pre-auth-check
+    service: detection
+    action: preAuthCheck
+    compensateAction: rollbackPreAuth
+    description: 预授权反欺诈检查（设备指纹）
+  - name: real-time-check
+    service: detection
+    action: realTimeCheck
+    compensateAction: rollbackRealTime
+    description: 实时风险评分（Velocity/Geo/IP/金额）
+    async: true
+  - name: await-callback
+    service: detection
+    action: awaitCallback
+    compensateAction: rollbackCallback
+    description: 等待反欺诈服务商异步回调结果
+    async: true
+  - name: update-risk-decision
+    service: order
+    action: updateRiskDecision
+    compensateAction: rollbackRiskDecision
+    description: 将风险决策和评分持久化到订单

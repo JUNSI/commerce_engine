@@ -1,0 +1,34 @@
+type: order-edit
+steps:
+  - name: validate-edit-eligibility
+    service: order
+    action: validateEdit
+    compensateAction: rollbackValidate
+    description: 根据履约状态检查订单是否可编辑
+  - name: create-staged-edit
+    service: order
+    action: createStagedEdit
+    compensateAction: deleteStagedEdit
+    description: 创建带操作和备注的暂存编辑
+  - name: preview-edit-impact
+    service: order
+    action: previewEdit
+    compensateAction: rollbackPreview
+    description: 预览暂存变更的价格和库存影响
+  - name: await-manager-approval
+    service: order
+    action: awaitEditApproval
+    compensateAction: rollbackAwait
+    description: 等待经理审批（如编辑超过阈值）
+    async: true
+  - name: apply-edit
+    service: order
+    action: applyEdit
+    compensateAction: rollbackEdit
+    description: 将暂存操作应用到原始订单
+  - name: sync-to-oms
+    service: order
+    action: syncEditToOms
+    compensateAction: rollbackSync
+    description: 将编辑后的订单同步到 OMS
+    async: true

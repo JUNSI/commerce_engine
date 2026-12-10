@@ -1,0 +1,46 @@
+name: notification-resend
+type: notification-resend
+trigger: [notification.resend.requested]
+key: notificationId
+description: Notification resend saga with original or modified payload
+steps:
+  - name: GetNotificationDetails
+    type: sync
+    service: notification-service
+    action: notification.GetDetails
+    wait: rpc-response
+    timeout: 3s
+    retry: 1
+    notes: Fetch original notification by ID
+  - name: GetMimeMessage
+    type: sync
+    service: notification-service
+    action: notification.GetMime
+    wait: rpc-response
+    timeout: 3s
+    retry: 1
+    notes: Get raw MIME message for reference
+  - name: ValidateResend
+    type: sync
+    service: notification-service
+    action: notification.ValidateResend
+    wait: rpc-response
+    timeout: 3s
+    retry: 0
+    notes: Validate resend eligibility and rate limits
+  - name: ResendNotification
+    type: sync
+    service: notification-service
+    action: notification.Resend
+    wait: rpc-response
+    timeout: 10s
+    retry: 2
+    notes: Resend notification with optional modified payload
+  - name: UpdateResendHistory
+    type: sync
+    service: notification-service
+    action: notification.UpdateHistory
+    wait: rpc-response
+    timeout: 3s
+    retry: 1
+    notes: Update notification resend history and audit log

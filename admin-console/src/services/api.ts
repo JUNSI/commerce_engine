@@ -2,6 +2,8 @@ import axios from 'axios'
 import { getToken, getUserId, getUserRoles, renewToken, shouldRenewToken, updateLastActivity, clearAuth } from './auth'
 
 const API_BASE = (import.meta as any).env?.VITE_API_BASE || 'http://localhost:8104'
+const CARE_API_BASE = (import.meta as any).env?.VITE_CARE_API_BASE || 'http://localhost:8091'
+const STORE_API_BASE = (import.meta as any).env?.VITE_STORE_API_BASE || 'http://localhost:18088'
 
 const api = axios.create({
   baseURL: API_BASE,
@@ -10,6 +12,51 @@ const api = axios.create({
     'Content-Type': 'application/json',
   },
 })
+
+const careDirectApi = axios.create({
+  baseURL: CARE_API_BASE,
+  timeout: 10000,
+  headers: {
+    'Content-Type': 'application/json',
+  },
+})
+
+careDirectApi.interceptors.response.use(
+  (response) => {
+    const data = response.data as any
+    if (data && data.code === '200' && data.data !== undefined) {
+      return data.data as any
+    }
+    return data as any
+  },
+  (error) => Promise.reject(error)
+)
+
+const storeDirectApi = axios.create({
+  baseURL: STORE_API_BASE,
+  timeout: 10000,
+  headers: {
+    'Content-Type': 'application/json',
+  },
+})
+
+storeDirectApi.interceptors.response.use(
+  (response) => {
+    const wrapper = response.data as any
+    const page = wrapper?.data ?? wrapper
+    if (page && Array.isArray(page.content)) {
+      return {
+        data: page.content,
+        total: page.totalElements ?? 0,
+        page: page.number ?? 0,
+        size: page.size ?? 10,
+        hasNext: !(page.last ?? true),
+      } as any
+    }
+    return wrapper as any
+  },
+  (error) => Promise.reject(error)
+)
 
 api.interceptors.request.use((config) => {
   updateLastActivity()
@@ -58,7 +105,82 @@ export interface Order {
   customerId: number
   totalAmount: number
   currency: string
+  channel?: string
   createdAt: string
+  riskDecision?: string
+  boutiqueCode?: string
+  storeCode?: string
+  customerExternalId?: string
+  salesRepLegacyId?: string
+  sourceSystem?: string
+  itemCount?: number
+  cancelReason?: string
+  riskReason?: string
+  riskReviewer?: string
+  riskReviewAt?: string
+  ecomManagerDecision?: string
+  ecomManagerComment?: string
+  estimatedDeliveryDate?: string
+  requestedDeliveryDate?: string
+  previousOrderNumber?: string
+  omsId?: string
+  legacyNumber?: string
+  blockPicking?: boolean
+  payExpireAt?: string
+  externalOrderNumber?: string
+  items?: OrderItem[]
+  history?: OrderStatusHistory[]
+  orderType?: string
+  depositAmount?: number
+  depositPaid?: boolean
+  finalAmount?: number
+  finalPaid?: boolean
+  depositDueAt?: string
+  finalDueAt?: string
+  appliedCampaignNo?: string
+  paymentStatus?: string
+  payments?: Payment[]
+  riskReviews?: RiskReview[]
+}
+
+export interface Payment {
+  id: number
+  paymentNo: string
+  orderNo: string
+  amount: number
+  currency: string
+  status: string
+  paymentMethod?: string
+  paidAt?: string
+}
+
+export interface RiskReview {
+  id?: number
+  orderNo: string
+  status: string
+  totalAmount: number
+  currency: string
+  riskDecision: string
+  createdAt?: string
+}
+
+export interface OrderItem {
+  id: number
+  sku: string
+  name: string
+  quantity: number
+  unitPrice: number
+  lineTotal: number
+  currency: string
+}
+
+export interface OrderStatusHistory {
+  id: number
+  fromStatus?: string
+  toStatus: string
+  changedBy?: string
+  reason?: string
+  createdAt?: string
 }
 
 export interface PageResult<T> {
@@ -97,6 +219,14 @@ export const orderApi = {
 export const paymentApi = {
   list: (params?: { page?: number; size?: number; status?: string }): Promise<PageResult<any>> =>
     api.get('/admin/api/v1/payments', { params: cleanParams(params) }),
+  create: (body: { orderNo: string; amount: number; currency: string; paymentMethod: string }): Promise<any> =>
+    api.post('/admin/api/v1/payments', body),
+  initiate: (id: number, provider: string): Promise<any> =>
+    api.post(`/admin/api/v1/payments/${id}/initiate`, { provider }),
+  refund: (id: number, amount: number, reason: string): Promise<any> =>
+    api.post(`/admin/api/v1/payments/${id}/refund`, { amount: String(amount), reason }),
+  markPaid: (id: number): Promise<any> =>
+    api.post(`/admin/api/v1/payments/${id}/callback`, { thirdPartyTxId: `mock-tx-${id}`, result: 'SUCCESS' }),
 }
 
 export const inventoryApi = {
@@ -105,15 +235,16 @@ export const inventoryApi = {
 }
 
 export const customerApi = {
-  list: (params?: { page?: number; size?: number; q?: string }): Promise<PageResult<any>> =>
+  list: (params?: { page?: number; size?: number; status?: string; search?: string }): Promise<PageResult<any>> =>
     api.get('/admin/api/v1/customers', { params: cleanParams(params) }),
+  get: (id: number): Promise<any> => api.get(`/admin/api/v1/customers/${id}`),
   create: (body: any): Promise<any> => api.post('/admin/api/v1/customers', body),
   update: (id: number, body: any): Promise<any> => api.put(`/admin/api/v1/customers/${id}`, body),
   delete: (id: number): Promise<any> => api.delete(`/admin/api/v1/customers/${id}`),
 }
 
 export const productApi = {
-  list: (params?: { page?: number; size?: number }): Promise<PageResult<any>> =>
+  list: (params?: { page?: number; size?: number; status?: string; search?: string }): Promise<PageResult<any>> =>
     api.get('/admin/api/v1/products', { params: cleanParams(params) }),
   create: (body: any): Promise<any> => api.post('/admin/api/v1/products', body),
   update: (id: number, body: any): Promise<any> => api.put(`/admin/api/v1/products/${id}`, body),
@@ -121,16 +252,52 @@ export const productApi = {
 }
 
 export const campaignApi = {
-  list: (params?: { page?: number; size?: number }): Promise<PageResult<any>> =>
+  list: (params?: { page?: number; size?: number; status?: string; search?: string }): Promise<PageResult<any>> =>
     api.get('/admin/api/v1/campaigns', { params: cleanParams(params) }),
   create: (body: any): Promise<any> => api.post('/admin/api/v1/campaigns', body),
   update: (id: number, body: any): Promise<any> => api.put(`/admin/api/v1/campaigns/${id}`, body),
   delete: (id: number): Promise<any> => api.delete(`/admin/api/v1/campaigns/${id}`),
+  publish: (id: number): Promise<any> => api.post(`/admin/api/v1/campaigns/${id}/publish`),
+  applicable: (params?: { channel?: string; boutiqueCode?: string; customerSegment?: string; skus?: string[] }): Promise<any> =>
+    api.get('/admin/api/v1/campaigns/applicable', { params: cleanParams(params) }),
 }
 
 export const afterSalesApi = {
-  list: (params?: { page?: number; size?: number }): Promise<PageResult<any>> =>
+  list: (params?: { page?: number; size?: number; status?: string; search?: string }): Promise<PageResult<any>> =>
     api.get('/admin/api/v1/after-sales', { params: cleanParams(params) }),
+  create: (body: any): Promise<any> => api.post('/admin/api/v1/after-sales', body),
+  update: (id: number, body: any): Promise<any> => api.put(`/admin/api/v1/after-sales/${id}`, body),
+  batchUpdateStatus: (ids: number[], status: string): Promise<any> =>
+    api.post('/admin/api/v1/after-sales/batch-update-status', { ids, status }),
+  listComments: (id: number): Promise<any[]> =>
+    api.get(`/admin/api/v1/after-sales/${id}/comments`),
+  addComment: (id: number, body: { author?: string; content: string }): Promise<any> =>
+    api.post(`/admin/api/v1/after-sales/${id}/comments`, body),
+  getCustomer360: (id: number): Promise<any> =>
+    api.get(`/admin/api/v1/after-sales/${id}/customer-360`),
+}
+
+export const returnApi = {
+  list: (params?: { page?: number; size?: number; status?: string }): Promise<PageResult<any>> =>
+    api.get('/admin/api/v1/returns', { params: cleanParams(params) }),
+  get: (returnNo: string): Promise<any> => api.get(`/admin/api/v1/returns/${returnNo}`),
+  create: (body: any): Promise<any> => api.post('/admin/api/v1/returns', body),
+  approve: (id: number): Promise<any> => api.post(`/admin/api/v1/returns/${id}/approve`),
+  schedulePickup: (id: number, body: { trackingNo: string }): Promise<any> => api.post(`/admin/api/v1/returns/${id}/schedule-pickup`, body),
+  receive: (id: number): Promise<any> => api.post(`/admin/api/v1/returns/${id}/receive`),
+  inspect: (id: number, body: { result: string }): Promise<any> => api.post(`/admin/api/v1/returns/${id}/inspect`, body),
+  refund: (id: number): Promise<any> => api.post(`/admin/api/v1/returns/${id}/refund`),
+  close: (id: number): Promise<any> => api.post(`/admin/api/v1/returns/${id}/close`),
+  summary: (): Promise<any> => api.get('/admin/api/v1/returns/summary'),
+}
+
+export const pendingEventApi = {
+  list: (params?: { page?: number; size?: number; status?: string; eventType?: string }): Promise<PageResult<any>> =>
+    api.get('/admin/api/v1/pending-events', { params: cleanParams(params) }),
+  create: (body: any): Promise<any> => api.post('/admin/api/v1/pending-events', body),
+  retry: (id: number): Promise<any> => api.post(`/admin/api/v1/pending-events/${id}/retry`),
+  cancel: (id: number): Promise<any> => api.post(`/admin/api/v1/pending-events/${id}/cancel`),
+  summary: (): Promise<any> => api.get('/admin/api/v1/pending-events/summary'),
 }
 
 export const adapterApi = {
@@ -206,6 +373,10 @@ export const crmApi = {
     api.get(`/admin/api/v1/crm/sync-summary/${vendor}`),
   retrySync: (vendor: string, id: number): Promise<any> =>
     api.post(`/admin/api/v1/crm/${vendor}/sync-retry/${id}`, {}),
+  syncProduct: (vendor: string, body: { sku: string; name?: string; price?: number; category?: string; status?: string }): Promise<any> =>
+    api.post(`/admin/api/v1/crm/${vendor}/sync-product`, body),
+  listProductSyncRecords: (vendor: string, sku: string): Promise<any> =>
+    api.get(`/admin/api/v1/crm/${vendor}/sync-records/product/${sku}`),
   listSegments: (vendor: string, params?: { page?: number; size?: number }): Promise<PageResult<any>> =>
     api.get(`/admin/api/v1/crm/${vendor}/segments`, { params: cleanParams(params) }),
   createSegment: (vendor: string, body: any): Promise<any> =>
@@ -229,10 +400,10 @@ export const reconciliationApi = {
 
 export const storeApi = {
   list: (params?: { page?: number; size?: number; country?: string }): Promise<PageResult<any>> =>
-    api.get('/admin/api/v1/stores', { params: cleanParams(params) }),
-  create: (body: any): Promise<any> => api.post('/admin/api/v1/stores', body),
-  update: (id: number, body: any): Promise<any> => api.put(`/admin/api/v1/stores/${id}`, body),
-  delete: (id: number): Promise<any> => api.delete(`/admin/api/v1/stores/${id}`),
+    storeDirectApi.get('/api/v1/stores', { params: cleanParams(params) }),
+  create: (body: any): Promise<any> => storeDirectApi.post('/api/v1/stores', body),
+  update: (id: number, body: any): Promise<any> => storeDirectApi.put(`/api/v1/stores/${id}`, body),
+  delete: (id: number): Promise<any> => storeDirectApi.delete(`/api/v1/stores/${id}`),
 }
 
 export const notificationTemplateApi = {
@@ -301,12 +472,12 @@ export const approvalApi = {
 
 export const careTicketApi = {
   list: (params?: { page?: number; size?: number; status?: string }): Promise<PageResult<any>> =>
-    api.get('/admin/api/v1/care-tickets', { params: cleanParams(params) }),
-  get: (id: number): Promise<any> => api.get(`/admin/api/v1/care-tickets/${id}`),
-  create: (body: any): Promise<any> => api.post('/admin/api/v1/care-tickets', body),
-  update: (id: number, body: any): Promise<any> => api.put(`/admin/api/v1/care-tickets/${id}`, body),
+    careDirectApi.get('/api/v1/care-tickets', { params: cleanParams(params) }),
+  get: (id: number): Promise<any> => careDirectApi.get(`/api/v1/care-tickets/${id}`),
+  create: (body: any): Promise<any> => careDirectApi.post('/api/v1/care-tickets', body),
+  update: (id: number, body: any): Promise<any> => careDirectApi.put(`/api/v1/care-tickets/${id}`, body),
   batchUpdateStatus: (ids: number[], status: string): Promise<any> =>
-    api.post('/admin/api/v1/care-tickets/batch-update-status', { ids, status }),
+    careDirectApi.post('/api/v1/care-tickets/batch-update-status', { ids, status }),
 }
 
 export const avApi = {
@@ -359,6 +530,8 @@ export const sagaApi = {
     api.post(`/admin/api/v1/sagas/definitions/${type}`, { yaml }),
   deleteDefinition: (type: string): Promise<any> =>
     api.delete(`/admin/api/v1/sagas/definitions/${type}`),
+  timeline: (id: number): Promise<any> =>
+    api.get(`/admin/api/v1/sagas/${id}/timeline`),
 }
 
 export const riskReviewApi = {
@@ -383,6 +556,8 @@ export const serviceRegistryApi = {
     api.get('/admin/api/v1/services', { params: cleanParams(params) }),
   getServiceDetail: (name: string): Promise<any> =>
     api.get(`/admin/api/v1/services/${encodeURIComponent(name)}`),
+  getServicesMeta: (): Promise<any[]> =>
+    api.get('/admin/api/v1/services/meta/list'),
   getDependenciesYaml: (): Promise<{ yaml: string; path: string }> =>
     api.get('/admin/api/v1/services/dependencies'),
   saveDependenciesYaml: (yaml: string): Promise<any> =>
@@ -391,11 +566,23 @@ export const serviceRegistryApi = {
     api.post('/admin/api/v1/services/dependencies/validate', { yaml }),
   listDependencies: (params?: { page?: number; size?: number }): Promise<PageResult<any>> =>
     api.get('/admin/api/v1/services/dependencies/list', { params: cleanParams(params) }),
+  restartService: (name: string): Promise<any> =>
+    api.post(`/admin/api/v1/services/${encodeURIComponent(name)}/restart`),
+  deregisterService: (name: string): Promise<any> =>
+    api.post(`/admin/api/v1/services/${encodeURIComponent(name)}/deregister`),
+  stopService: (name: string): Promise<any> =>
+    api.post(`/admin/api/v1/services/${encodeURIComponent(name)}/stop`),
+  listBackups: (): Promise<any[]> =>
+    api.get('/admin/api/v1/services/backups'),
+  restoreBackup: (fileName: string): Promise<any> =>
+    api.post('/admin/api/v1/services/backups/restore', { fileName }),
 }
 
 export const mqApi = {
   queues: (params?: { page?: number; size?: number }): Promise<PageResult<any>> =>
     api.get('/admin/api/v1/mq/queues', { params: cleanParams(params) }),
+  dlqs: (params?: { page?: number; size?: number }): Promise<PageResult<any>> =>
+    api.get('/admin/api/v1/mq/dlqs', { params: cleanParams(params) }),
 }
 
 export const roleApi = {
@@ -435,6 +622,29 @@ export const importExportApi = {
 
 export const initApi = {
   status: (): Promise<{ items: any[]; completed: number; total: number }> => api.get('/admin/api/v1/init-status'),
+}
+
+export const discoveryApi = {
+  listServices: (): Promise<any[]> => api.get('/admin/api/v1/discovery/services'),
+  getOpenApi: (serviceId: string): Promise<any> => api.get(`/admin/api/v1/discovery/openapi/${serviceId}`),
+}
+
+export const proxyApi = {
+  call: (service: string, method: string, path: string, headers?: Record<string, string>, body?: any): Promise<{ status: number; body: string }> =>
+    api.post('/admin/api/v1/proxy', { service, method, path, headers, body }),
+}
+
+export const eventSchemaApi = {
+  list: (): Promise<any[]> => api.get('/admin/api/v1/event-schemas'),
+}
+
+export const grpcServiceApi = {
+  list: (): Promise<any[]> => api.get('/admin/api/v1/grpc-services'),
+}
+
+export const authApi = {
+  login: (username: string, password: string): Promise<{ success: boolean; token: string; userId: string; roles: string[]; expiresIn: number }> =>
+    api.post('/admin/api/v1/auth/login', { username, password }),
 }
 
 export default api

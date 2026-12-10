@@ -33,6 +33,14 @@ service:
     url: http://localhost:8082
   inventory:
     url: http://localhost:8083
+  cart:
+    url: http://localhost:8084
+  catalog:
+    url: http://localhost:8085
+  customer:
+    url: http://localhost:8086
+  saga-orchestrator:
+    url: http://localhost:8102
 
 admin:
   bff:

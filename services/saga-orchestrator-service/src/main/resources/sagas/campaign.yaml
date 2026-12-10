@@ -1,0 +1,23 @@
+type: campaign
+steps:
+  - name: validate-rules
+    service: campaign
+    action: validateRules
+    compensateAction: rollbackValidate
+    description: 验证活动规则、日期和资格约束
+  - name: create-campaign
+    service: campaign
+    action: createCampaign
+    compensateAction: deleteCampaign
+    description: 创建活动（类型/规则/渠道/有效期）
+  - name: apply-to-cart
+    service: campaign
+    action: applyToCart
+    compensateAction: rollbackApply
+    description: 将促销应用到符合条件的购物车
+  - name: generate-report
+    service: campaign
+    action: generateReport
+    compensateAction: rollbackReport
+    description: 生成活动效果报告
+    async: true

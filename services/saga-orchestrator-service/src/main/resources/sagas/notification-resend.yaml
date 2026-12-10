@@ -1,0 +1,27 @@
+type: notification-resend
+steps:
+  - name: get-notification-details
+    service: notification
+    action: getDetails
+    compensateAction: rollbackGet
+    description: 根据 ID 获取原始通知详情
+  - name: get-mime-message
+    service: notification
+    action: getMime
+    compensateAction: rollbackGetMime
+    description: 获取原始 MIME 消息作为参考
+  - name: validate-resend
+    service: notification
+    action: validateResend
+    compensateAction: rollbackValidate
+    description: 验证重发资格和速率限制
+  - name: resend-notification
+    service: notification
+    action: resend
+    compensateAction: rollbackResend
+    description: 使用可选修改后的负载重发通知
+  - name: update-history
+    service: notification
+    action: updateResendHistory
+    compensateAction: rollbackHistory
+    description: 更新通知重发历史和审计日志

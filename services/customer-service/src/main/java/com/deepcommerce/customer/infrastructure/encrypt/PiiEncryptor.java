@@ -15,8 +15,15 @@ public class PiiEncryptor {
 
     private static final String ALGORITHM = "AES";
 
-    @Value("${pii.encrypt.key:defaultkey12345678}")
+    @Value("${pii.encrypt.key:#{null}}")
     private String secretKey;
+
+    @jakarta.annotation.PostConstruct
+    public void init() {
+        if (secretKey == null || secretKey.isBlank()) {
+            throw new IllegalStateException("PII encryption key must be configured via pii.encrypt.key environment variable");
+        }
+    }
 
     public String encrypt(String plainText) {
         if (plainText == null || plainText.isEmpty()) {

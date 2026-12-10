@@ -37,6 +37,9 @@ public class Payment {
     @Column(name = "third_party_tx_id", length = 128)
     private String thirdPartyTxId;
 
+    @Column(name = "external_payment_id")
+    private Long externalPaymentId;
+
     @Column(name = "paid_at")
     private LocalDateTime paidAt;
 

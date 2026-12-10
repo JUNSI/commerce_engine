@@ -18,13 +18,16 @@ public class CrmSyncRecord {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "customer_id", nullable = false, length = 64)
+    @Column(name = "customer_id", length = 64)
     private String customerId;
+
+    @Column(name = "sku", length = 64)
+    private String sku;
 
     @Column(name = "vendor", nullable = false, length = 64)
     private String vendor;
 
-    /** syncType: CONTACT_SYNC, TAG_SYNC, EVENT_SYNC, CAMPAIGN_SEND */
+    /** syncType: CONTACT_SYNC, TAG_SYNC, EVENT_SYNC, CAMPAIGN_SEND, PRODUCT_SYNC */
     @Column(name = "sync_type", length = 32)
     private String syncType;
 

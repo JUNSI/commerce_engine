@@ -81,7 +81,7 @@ public class Order extends AuditEntity {
     @Column(name = "total_amount", nullable = false)
     private BigDecimal totalAmount;
 
-    @Column(nullable = false)
+    @Column(nullable = false, columnDefinition = "char(3)")
     private String currency;
 
     @Column(name = "estimated_delivery_date")
@@ -113,4 +113,28 @@ public class Order extends AuditEntity {
 
     @Column(name = "is_deleted")
     private Boolean isDeleted = false;
+
+    @Column(name = "order_type", length = 24)
+    private String orderType = "STANDARD";
+
+    @Column(name = "deposit_amount", precision = 12, scale = 2)
+    private BigDecimal depositAmount;
+
+    @Column(name = "deposit_paid")
+    private Boolean depositPaid = false;
+
+    @Column(name = "final_amount", precision = 12, scale = 2)
+    private BigDecimal finalAmount;
+
+    @Column(name = "final_paid")
+    private Boolean finalPaid = false;
+
+    @Column(name = "deposit_due_at")
+    private Instant depositDueAt;
+
+    @Column(name = "final_due_at")
+    private Instant finalDueAt;
+
+    @Column(name = "applied_campaign_no", length = 32)
+    private String appliedCampaignNo;
 }

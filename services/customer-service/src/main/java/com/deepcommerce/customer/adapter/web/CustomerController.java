@@ -27,7 +27,7 @@ public class CustomerController {
                                     @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey) {
         Customer customer = service.createCustomer(
                 request.email(), request.mobile(), request.password(),
-                request.name(), request.addresses(), request.consents());
+                request.name(), request.tier(), request.addresses(), request.consents());
         return Result.ok(customer, TraceContext.getOrCreate());
     }
 
@@ -90,7 +90,7 @@ public class CustomerController {
     }
 
     public record CreateCustomerRequest(String email, String mobile, String password,
-                                         String name, List<Map<String, Object>> addresses,
+                                         String name, String tier, List<Map<String, Object>> addresses,
                                          List<Map<String, Object>> consents) {}
     public record LightCustomerRequest(String email, String mobile, List<Map<String, Object>> consents) {}
     public record BindingRequest(Long customerId, String channel, String externalId) {}

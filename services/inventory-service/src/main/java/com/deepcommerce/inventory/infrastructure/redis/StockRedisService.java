@@ -8,6 +8,8 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
+
 import java.util.Collections;
 import java.util.List;
 
@@ -165,6 +167,11 @@ public class StockRedisService {
         if (result == null || result < 0) {
             throw new DcException(DcErrorCode.INVENTORY_RESERVE_FAILED, "Failed to init stock in Redis for SKU: " + sku);
         }
+        // Set TTL to prevent stale cache from lingering indefinitely
+        Duration ttl = Duration.ofMinutes(30);
+        redisTemplate.expire(availableKey, ttl);
+        redisTemplate.expire(reservedKey, ttl);
+        redisTemplate.expire(lockedKey, ttl);
         log.debug("Initialized Redis stock for {}: available={}, reserved={}, locked={}", sku, available, reserved, locked);
     }
 
@@ -192,10 +199,17 @@ public class StockRedisService {
     }
 
     public void syncToRedis(String sku, int availableQty, int reservedQty, int lockedQty) {
+        String availableKey = "stock:available:" + sku;
+        String reservedKey = "stock:reserved:" + sku;
+        String lockedKey = "stock:locked:" + sku;
+        Duration ttl = Duration.ofMinutes(30);
         if (exists(sku)) {
-            redisTemplate.opsForValue().set("stock:available:" + sku, String.valueOf(availableQty));
-            redisTemplate.opsForValue().set("stock:reserved:" + sku, String.valueOf(reservedQty));
-            redisTemplate.opsForValue().set("stock:locked:" + sku, String.valueOf(lockedQty));
+            redisTemplate.opsForValue().set(availableKey, String.valueOf(availableQty));
+            redisTemplate.opsForValue().set(reservedKey, String.valueOf(reservedQty));
+            redisTemplate.opsForValue().set(lockedKey, String.valueOf(lockedQty));
+            redisTemplate.expire(availableKey, ttl);
+            redisTemplate.expire(reservedKey, ttl);
+            redisTemplate.expire(lockedKey, ttl);
         } else {
             initStock(sku, availableQty, reservedQty, lockedQty);
         }

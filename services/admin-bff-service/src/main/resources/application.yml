@@ -4,6 +4,9 @@ server:
 spring:
   main:
     allow-bean-definition-overriding: true
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.actuate.autoconfigure.tracing.OpenTelemetryAutoConfiguration
   flyway:
     enabled: true
     baseline-on-migrate: true
@@ -32,6 +35,21 @@ spring:
       host: localhost
       port: 6382
 
+  cloud:
+    consul:
+      host: localhost
+      port: 8500
+      enabled: false
+      discovery:
+        enabled: false
+        register: false
+        service-name: ${spring.application.name}
+        health-check-path: /actuator/health
+        health-check-interval: 15s
+        tags:
+          - bff
+          - admin
+
 service:
   order:
     url: http://localhost:8081
@@ -39,6 +57,12 @@ service:
     url: http://localhost:8082
   inventory:
     url: http://localhost:8083
+  cart:
+    url: http://localhost:8084
+  catalog:
+    url: http://catalog-service:8085
+  customer:
+    url: http://customer-service:8086
   saga-orchestrator:
     url: http://localhost:8102
 

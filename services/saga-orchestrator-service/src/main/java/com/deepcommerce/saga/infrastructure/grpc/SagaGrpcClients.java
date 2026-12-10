@@ -1,7 +1,7 @@
 package com.deepcommerce.saga.infrastructure.grpc;
 
-import com.deepcommerce.care.v1.CareServiceGrpc;
-import com.deepcommerce.compliance.v1.ComplianceServiceGrpc;
+import com.deepcommerce.proto.care.CareServiceGrpc;
+import com.deepcommerce.proto.compliance.ComplianceServiceGrpc;
 import com.deepcommerce.detection.v1.RiskServiceGrpc;
 import com.deepcommerce.proto.cart.CartServiceGrpc;
 import com.deepcommerce.proto.inventory.InventoryServiceGrpc;

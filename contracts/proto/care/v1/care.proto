@@ -1,6 +1,6 @@
 syntax = "proto3";
 package care.v1;
-option java_package = "com.deepcommerce.care.v1";
+option java_package = "com.deepcommerce.proto.care";
 option java_multiple_files = true;
 
 message EligibilityRequest { string order_id = 1; repeated string line_ids = 2; string reason = 3; }
@@ -16,4 +16,122 @@ service CareService {
   rpc CheckExchangeEligibility(EligibilityRequest) returns (EligibilityResponse);
   rpc RollbackExchange(RollbackExchangeRequest) returns (RollbackExchangeResponse);
   rpc RollbackReturn(RollbackReturnRequest) returns (RollbackReturnResponse);
+}
+
+// ============ CareTicket Admin ============
+service CareTicketAdminService {
+  rpc ListCareTickets(ListCareTicketsRequest) returns (ListCareTicketsResponse);
+  rpc GetCareTicket(GetCareTicketRequest) returns (CareTicket);
+  rpc CreateCareTicket(CreateCareTicketRequest) returns (CareTicket);
+  rpc UpdateCareTicket(UpdateCareTicketRequest) returns (CareTicket);
+  rpc UpdateCareTicketStatus(UpdateCareTicketStatusRequest) returns (CareTicket);
+  rpc BulkUpdateCareTicketStatus(BulkUpdateCareTicketStatusRequest) returns (BulkUpdateCareTicketStatusResponse);
+  rpc ListCareTicketComments(ListCareTicketCommentsRequest) returns (ListCareTicketCommentsResponse);
+  rpc AddCareTicketComment(AddCareTicketCommentRequest) returns (CareTicketComment);
+}
+
+message CareTicket {
+  int64 id = 1;
+  string ticket_no = 2;
+  string order_no = 3;
+  string customer_id = 4;
+  string type = 5;
+  string status = 6;
+  string priority = 7;
+  string subject = 8;
+  string description = 9;
+  string assigned_to = 10;
+  string evidence_urls = 11;
+  string return_reason = 12;
+  string refund_status = 13;
+  string created_at = 14;
+  string updated_at = 15;
+  string sync_state = 16;
+  repeated SyncDiff sync_diffs = 17;
+}
+
+message SyncDiff {
+  string field = 1;
+  string crm_value = 2;
+  string ce_value = 3;
+  string severity = 4;
+}
+
+message ListCareTicketsRequest {
+  int32 page = 1;
+  int32 size = 2;
+  string status = 3;
+  string search = 4;
+}
+
+message ListCareTicketsResponse {
+  repeated CareTicket tickets = 1;
+  int32 total = 2;
+  int32 page = 3;
+  int32 size = 4;
+}
+
+message GetCareTicketRequest {
+  int64 id = 1;
+}
+
+message CreateCareTicketRequest {
+  string ticket_no = 1;
+  string order_no = 2;
+  string customer_id = 3;
+  string type = 4;
+  string status = 5;
+  string priority = 6;
+  string subject = 7;
+  string description = 8;
+  string assigned_to = 9;
+}
+
+message UpdateCareTicketRequest {
+  int64 id = 1;
+  string ticket_no = 2;
+  string order_no = 3;
+  string customer_id = 4;
+  string type = 5;
+  string status = 6;
+  string priority = 7;
+  string subject = 8;
+  string description = 9;
+  string assigned_to = 10;
+}
+
+message UpdateCareTicketStatusRequest {
+  int64 id = 1;
+  string status = 2;
+}
+
+message BulkUpdateCareTicketStatusRequest {
+  repeated int64 ids = 1;
+  string status = 2;
+}
+
+message BulkUpdateCareTicketStatusResponse {
+  repeated CareTicket tickets = 1;
+}
+
+message CareTicketComment {
+  int64 id = 1;
+  int64 ticket_id = 2;
+  string author = 3;
+  string content = 4;
+  string created_at = 5;
+}
+
+message ListCareTicketCommentsRequest {
+  int64 ticket_id = 1;
+}
+
+message ListCareTicketCommentsResponse {
+  repeated CareTicketComment comments = 1;
+}
+
+message AddCareTicketCommentRequest {
+  int64 ticket_id = 1;
+  string author = 2;
+  string content = 3;
 }

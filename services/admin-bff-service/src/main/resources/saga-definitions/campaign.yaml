@@ -1,0 +1,42 @@
+name: campaign
+type: campaign
+trigger: [campaign.create.requested]
+key: campaignId
+description: Marketing campaign creation and validation saga
+steps:
+  - name: ValidateCampaignRules
+    type: sync
+    service: campaign-service
+    action: campaign.ValidateRules
+    wait: rpc-response
+    timeout: 3s
+    retry: 0
+    on_result:
+      VALID: next
+      INVALID: compensate-all
+    notes: Validate campaign rules, dates, and eligibility constraints
+  - name: CreateCampaign
+    type: sync
+    service: campaign-service
+    action: campaign.Create
+    wait: rpc-response
+    timeout: 5s
+    retry: 1
+    compensation: campaign.Delete
+    notes: Create campaign with type, rules, channels, validity period
+  - name: ApplyToCart
+    type: sync
+    service: campaign-service
+    action: campaign.ApplyToCart
+    wait: rpc-response
+    timeout: 3s
+    retry: 1
+    notes: Apply promotion to qualifying carts
+  - name: GenerateReport
+    type: async
+    service: campaign-service
+    action: campaign.GenerateReport
+    wait: report.generated
+    timeout: 30s
+    retry: 2
+    notes: Generate campaign performance report

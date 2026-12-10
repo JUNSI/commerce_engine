@@ -15,6 +15,7 @@ public class BusinessMetrics {
     private final Counter orderCreatedCounter;
     private final Counter orderConfirmedCounter;
     private final Counter orderCancelledCounter;
+    private final Counter orderPaidCounter;
     private final Counter paymentSuccessCounter;
     private final Counter paymentFailedCounter;
     private final Counter paymentRefundedCounter;
@@ -40,6 +41,10 @@ public class BusinessMetrics {
 
         this.orderCancelledCounter = Counter.builder("commerce.orders.cancelled")
                 .description("Total orders cancelled")
+                .register(meterRegistry);
+
+        this.orderPaidCounter = Counter.builder("commerce.orders.paid")
+                .description("Total orders paid")
                 .register(meterRegistry);
 
         this.paymentSuccessCounter = Counter.builder("commerce.payments.success")
@@ -98,6 +103,10 @@ public class BusinessMetrics {
 
     public void orderCancelled() {
         orderCancelledCounter.increment();
+    }
+
+    public void orderPaid() {
+        orderPaidCounter.increment();
     }
 
     public void orderFailed(String reason) {

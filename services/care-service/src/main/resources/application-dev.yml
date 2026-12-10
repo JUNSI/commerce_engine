@@ -1,19 +1,28 @@
 server:
-  port: ${SERVER_PORT:8080}
+  port: 8091
 
 spring:
+  flyway:
+    enabled: false
   datasource:
-    url: jdbc:mysql://${MYSQL_HOST:localhost}:3306/care_db?useSSL=false&serverTimezone=UTC
-    username: ${MYSQL_USER:commerce}
-    password: ${MYSQL_PASS:commerce_pass}
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:3306/care_db?useSSL=false&serverTimezone=UTC&characterEncoding=UTF-8
+    username: commerce
+    password: commerce_pass
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
-    port: ${RABBITMQ_PORT:5672}
+    port: 5672
+    username: commerce
+    password: commerce_pass
   data:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6382}
 
-logging:
-  level:
-    com.deepcommerce: DEBUG
+grpc:
+  server:
+    port: ${GRPC_SERVER_PORT:19091}

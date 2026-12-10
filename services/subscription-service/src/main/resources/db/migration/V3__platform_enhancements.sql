@@ -18,5 +18,5 @@ CREATE TABLE IF NOT EXISTS idempotency_records (
 
 -- B1-C CloudEvents extensions on outbox_events (R1-303)
 ALTER TABLE outbox_events
-    ADD COLUMN IF NOT EXISTS event_version VARCHAR(16) DEFAULT '1.0',
-    ADD COLUMN IF NOT EXISTS aggregate_version BIGINT;
+    ADD COLUMN event_version VARCHAR(16) DEFAULT '1.0',
+    ADD COLUMN aggregate_version BIGINT;

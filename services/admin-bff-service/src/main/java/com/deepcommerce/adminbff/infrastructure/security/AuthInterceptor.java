@@ -61,6 +61,7 @@ public class AuthInterceptor implements HandlerInterceptor {
         return Arrays.stream(header.split(","))
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
+                .map(s -> "SUPER_ADMIN".equalsIgnoreCase(s) ? "sys_admin" : s)
                 .collect(Collectors.toSet());
     }
 }

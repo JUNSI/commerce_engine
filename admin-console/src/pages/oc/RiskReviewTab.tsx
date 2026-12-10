@@ -1,8 +1,8 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ShieldCheck, ShieldX, Eye } from 'lucide-react'
-import { riskReviewApi } from '@/services/api'
+import { ShieldCheck, ShieldX, Eye, CreditCard } from 'lucide-react'
+import { riskReviewApi, paymentApi } from '@/services/api'
 import { usePermission } from '@/hooks/usePermission'
 import { toast } from '@/utils/toast'
 import { confirmDialog } from '@/utils/confirm'
@@ -14,6 +14,8 @@ import { useNavigate } from 'react-router-dom'
 
 export default function RiskReviewTab() {
   const { t } = useTranslation()
+  const tx = (key: string, fallback: string) => { const v = t(key); return v === key ? fallback : v }
+  const statusMap: Record<string, string> = { RISK_REVIEW: '风控复核', MANUAL_REVIEW: '人工复核', APPROVED: '已通过', REJECTED: '已驳回' }
   const qc = useQueryClient()
   const navigate = useNavigate()
   const canHandle = usePermission('oc:order:handle')
@@ -25,6 +27,20 @@ export default function RiskReviewTab() {
     queryKey: ['risk-review-orders', page, size],
     queryFn: () => riskReviewApi.list({ page, size }),
   })
+
+  const { data: paymentData } = useQuery({
+    queryKey: ['payments-for-risk-review'],
+    queryFn: () => paymentApi.list({ size: 1000 }),
+  })
+
+  const paymentMap = useMemo(() => {
+    const map: Record<string, any> = {}
+    const payments = paymentData?.data || []
+    payments.forEach((p: any) => {
+      if (p.orderNo) map[p.orderNo] = p
+    })
+    return map
+  }, [paymentData])
 
   const approveMut = useMutation({
     mutationFn: ({ id, reason }: { id: number; reason: string }) => riskReviewApi.decision(id, 'APPROVE', reason),
@@ -47,9 +63,20 @@ export default function RiskReviewTab() {
   const columns = [
     { title: t('oc.id'), dataIndex: 'id', key: 'id' },
     { title: t('oc.orderNo'), dataIndex: 'orderNo', key: 'orderNo' },
-    { title: t('oc.status'), dataIndex: 'status', key: 'status', render: (s: string) => <Badge tone="warning">{s}</Badge> },
+    { title: t('oc.status'), dataIndex: 'status', key: 'status', render: (s: string) => <Badge tone="warning">{statusMap[s] || tx(`oc.${s}`, s)}</Badge> },
     { title: t('oc.customerId'), dataIndex: 'customerId', key: 'customerId' },
     { title: t('oc.amount'), dataIndex: 'totalAmount', key: 'totalAmount', render: (v: number, r: any) => `${v} ${r.currency}` },
+    { title: t('oc.paymentChannel'), key: 'paymentChannel', render: (_: any, r: any) => {
+      const pay = paymentMap[r.orderNo]
+      if (!pay) return <span className="text-slate-400 text-xs">—</span>
+      return (
+        <div className="flex items-center gap-1 text-xs">
+          <CreditCard className="w-3 h-3 text-slate-400" />
+          <span className="text-slate-600">{pay.paymentMethod}</span>
+          <Badge tone={pay.status === 'SUCCESS' ? 'success' : pay.status === 'FAILED' ? 'danger' : 'warning'} size="sm">{pay.status}</Badge>
+        </div>
+      )
+    }},
     { title: t('oc.createdAt'), dataIndex: 'createdAt', key: 'createdAt', render: (v: string) => v?.replace('T', ' ') },
     {
       title: t('oc.actions'),
@@ -109,11 +136,21 @@ export default function RiskReviewTab() {
           }
         >
           <div className="space-y-3 text-sm">
-            <div className="flex justify-between"><span className="text-slate-500">Order No</span><span className="font-medium">{detailOrder.orderNo}</span></div>
-            <div className="flex justify-between"><span className="text-slate-500">Amount</span><span className="font-medium">{detailOrder.totalAmount} {detailOrder.currency}</span></div>
-            <div className="flex justify-between"><span className="text-slate-500">Customer</span><span>{detailOrder.customerId}</span></div>
-            <div className="flex justify-between"><span className="text-slate-500">Status</span><Badge tone="warning">{detailOrder.status}</Badge></div>
-            <p className="text-slate-500 text-xs mt-2">This order was flagged by the risk detection system. Please review and make a decision.</p>
+            <div className="flex justify-between"><span className="text-slate-500">{t('oc.orderNo')}</span><span className="font-medium">{detailOrder.orderNo}</span></div>
+            <div className="flex justify-between"><span className="text-slate-500">{t('oc.totalAmount')}</span><span className="font-medium">{detailOrder.totalAmount} {detailOrder.currency}</span></div>
+            <div className="flex justify-between"><span className="text-slate-500">{t('oc.customerId')}</span><span>{detailOrder.customerId}</span></div>
+            <div className="flex justify-between"><span className="text-slate-500">{t('oc.status')}</span><Badge tone="warning">{statusMap[detailOrder.status] || tx(`oc.${detailOrder.status}`, detailOrder.status)}</Badge></div>
+            {paymentMap[detailOrder.orderNo] && (
+              <div className="flex justify-between items-center">
+                <span className="text-slate-500">{t('oc.paymentChannel')}</span>
+                <div className="flex items-center gap-1">
+                  <CreditCard className="w-3 h-3 text-slate-400" />
+                  <span className="text-slate-800">{paymentMap[detailOrder.orderNo].paymentMethod}</span>
+                  <Badge tone={paymentMap[detailOrder.orderNo].status === 'SUCCESS' ? 'success' : 'danger'} size="sm">{paymentMap[detailOrder.orderNo].status}</Badge>
+                </div>
+              </div>
+            )}
+            <p className="text-slate-500 text-xs mt-2">{t('oc.riskReviewFlagHint') || '该订单已被风险检测系统标记，请复核后做出决策。'}</p>
           </div>
         </Modal>
       )}

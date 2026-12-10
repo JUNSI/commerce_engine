@@ -49,6 +49,9 @@ public class OrderEntity {
     @Column(length = 32)
     private String channel;
 
+    @Column(name = "payment_method", length = 32)
+    private String paymentMethod;
+
     @Version
     private Integer version;
 

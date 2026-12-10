@@ -1,0 +1,23 @@
+type: ecom-approval
+steps:
+  - name: submit-for-approval
+    service: order
+    action: submitApproval
+    compensateAction: rollbackSubmit
+    description: 提交订单给 ECOM Manager 审核
+  - name: await-manager-decision
+    service: order
+    action: awaitManagerDecision
+    compensateAction: rollbackAwait
+    description: 等待 ECOM Manager 审批或拒绝
+    async: true
+  - name: apply-decision
+    service: order
+    action: applyEcomDecision
+    compensateAction: rollbackDecision
+    description: 应用经理决策并更新订单状态
+  - name: notify-customer
+    service: notification
+    action: sendApprovalResult
+    compensateAction: rollbackNotify
+    description: 发送审批结果通知给客户

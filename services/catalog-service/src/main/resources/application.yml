@@ -2,6 +2,12 @@ server:
   port: 8085
 
 spring:
+  cloud:
+    consul:
+      enabled: false
+      discovery:
+        enabled: false
+        register: false
   flyway:
     enabled: true
     baseline-on-migrate: true
@@ -42,3 +48,8 @@ management:
   endpoint:
     health:
       show-details: always
+
+
+grpc:
+  server:
+    port: 19088

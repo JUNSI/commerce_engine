@@ -1,0 +1,97 @@
+syntax = "proto3";
+package com.deepcommerce.proto.store;
+
+option java_multiple_files = true;
+option java_package = "com.deepcommerce.proto.store";
+
+service StoreAdminService {
+  rpc ListStores(ListStoresRequest) returns (ListStoresResponse);
+  rpc GetStore(GetStoreRequest) returns (Store);
+  rpc CreateStore(CreateStoreRequest) returns (Store);
+  rpc UpdateStore(UpdateStoreRequest) returns (Store);
+  rpc DeleteStore(DeleteStoreRequest) returns (DeleteStoreResponse);
+}
+
+message Store {
+  int64 id = 1;
+  string boutique_code = 2;
+  string sem_code = 3;
+  string crm_code = 4;
+  string name = 5;
+  string country = 6;
+  string city = 7;
+  string address = 8;
+  bool pickup = 9;
+  bool bsaod = 10;
+  string services = 11;
+  string assortments = 12;
+  double geo_lat = 13;
+  double geo_lng = 14;
+  int32 lead_time = 15;
+  bool active = 16;
+  string created_at = 17;
+  string updated_at = 18;
+}
+
+message ListStoresRequest {
+  int32 page = 1;
+  int32 size = 2;
+  string country = 3;
+  bool active = 4;
+}
+
+message ListStoresResponse {
+  repeated Store stores = 1;
+  int32 total = 2;
+  int32 page = 3;
+  int32 size = 4;
+}
+
+message GetStoreRequest {
+  int64 id = 1;
+}
+
+message CreateStoreRequest {
+  string boutique_code = 1;
+  string sem_code = 2;
+  string crm_code = 3;
+  string name = 4;
+  string country = 5;
+  string city = 6;
+  string address = 7;
+  bool pickup = 8;
+  bool bsaod = 9;
+  string services = 10;
+  string assortments = 11;
+  double geo_lat = 12;
+  double geo_lng = 13;
+  int32 lead_time = 14;
+  bool active = 15;
+}
+
+message UpdateStoreRequest {
+  int64 id = 1;
+  string boutique_code = 2;
+  string sem_code = 3;
+  string crm_code = 4;
+  string name = 5;
+  string country = 6;
+  string city = 7;
+  string address = 8;
+  bool pickup = 9;
+  bool bsaod = 10;
+  string services = 11;
+  string assortments = 12;
+  double geo_lat = 13;
+  double geo_lng = 14;
+  int32 lead_time = 15;
+  bool active = 16;
+}
+
+message DeleteStoreRequest {
+  int64 id = 1;
+}
+
+message DeleteStoreResponse {
+  bool success = 1;
+}

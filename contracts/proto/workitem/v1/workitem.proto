@@ -1,0 +1,77 @@
+syntax = "proto3";
+package com.deepcommerce.proto.workitem;
+
+option java_multiple_files = true;
+option java_package = "com.deepcommerce.proto.workitem";
+option java_outer_classname = "WorkItemProto";
+
+service WorkItemAdminService {
+  rpc ListWorkItems(ListWorkItemsRequest) returns (ListWorkItemsResponse);
+  rpc GetWorkItem(GetWorkItemRequest) returns (WorkItem);
+  rpc ClaimWorkItem(ClaimWorkItemRequest) returns (WorkItem);
+  rpc CompleteWorkItem(CompleteWorkItemRequest) returns (WorkItem);
+  rpc CancelWorkItem(CancelWorkItemRequest) returns (WorkItem);
+  rpc CreateWorkItem(CreateWorkItemRequest) returns (WorkItem);
+}
+
+message WorkItem {
+  int64 id = 1;
+  string work_id = 2;
+  string resource_type = 3;
+  string resource_id = 4;
+  string action_type = 5;
+  string sla_deadline = 6;
+  string priority = 7;
+  string assignee = 8;
+  string lock_holder = 9;
+  string lock_expired_at = 10;
+  string status = 11;
+  string required_roles = 12;
+  string title = 13;
+  string description = 14;
+  string created_at = 15;
+  string updated_at = 16;
+}
+
+message ListWorkItemsRequest {
+  int32 page = 1;
+  int32 size = 2;
+  repeated string status = 3;
+}
+
+message ListWorkItemsResponse {
+  repeated WorkItem work_items = 1;
+  int32 total = 2;
+  int32 page = 3;
+  int32 size = 4;
+}
+
+message GetWorkItemRequest {
+  int64 id = 1;
+}
+
+message ClaimWorkItemRequest {
+  int64 id = 1;
+  string assignee = 2;
+}
+
+message CompleteWorkItemRequest {
+  int64 id = 1;
+  string result = 2;
+}
+
+message CancelWorkItemRequest {
+  int64 id = 1;
+  string reason = 2;
+}
+
+message CreateWorkItemRequest {
+  string work_id = 1;
+  string resource_type = 2;
+  string resource_id = 3;
+  string action_type = 4;
+  string priority = 5;
+  string title = 6;
+  string description = 7;
+  string required_roles = 8;
+}

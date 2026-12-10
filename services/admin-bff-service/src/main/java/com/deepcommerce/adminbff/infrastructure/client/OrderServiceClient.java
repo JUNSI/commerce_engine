@@ -86,4 +86,269 @@ public class OrderServiceClient {
             return null;
         }
     }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> createOrder(Map<String, Object> request, String idempotencyKey, String channel) {
+        try {
+            return getClient().post()
+                    .uri("/api/v1/orders")
+                    .header("Idempotency-Key", idempotencyKey != null ? idempotencyKey : "admin-" + System.currentTimeMillis())
+                    .header("X-Channel", channel != null ? channel : "WEB")
+                    .bodyValue(request)
+                    .retrieve()
+                    .bodyToMono(Map.class)
+                    .block();
+        } catch (Exception e) {
+            log.warn("Failed to call order-service createOrder: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> payOrder(Long id) {
+        try {
+            return getClient().post()
+                    .uri("/api/v1/orders/{id}/pay", id)
+                    .retrieve()
+                    .bodyToMono(Map.class)
+                    .block();
+        } catch (Exception e) {
+            log.warn("Failed to call order-service payOrder: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> riskDecision(Long id, String decision, String reason) {
+        try {
+            return getClient().post()
+                    .uri("/api/v1/orders/{id}/risk-decision", id)
+                    .bodyValue(Map.of("decision", decision, "reason", reason))
+                    .retrieve()
+                    .bodyToMono(Map.class)
+                    .block();
+        } catch (Exception e) {
+            log.warn("Failed to call order-service riskDecision: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> holdOrder(Long id, String reason) {
+        try {
+            return getClient().post()
+                    .uri("/api/v1/orders/{id}/hold", id)
+                    .bodyValue(Map.of("reason", reason != null ? reason : "Manual hold"))
+                    .retrieve()
+                    .bodyToMono(Map.class)
+                    .block();
+        } catch (Exception e) {
+            log.warn("Failed to call order-service holdOrder: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> releaseHold(Long id) {
+        try {
+            return getClient().post()
+                    .uri("/api/v1/orders/{id}/release-hold", id)
+                    .retrieve()
+                    .bodyToMono(Map.class)
+                    .block();
+        } catch (Exception e) {
+            log.warn("Failed to call order-service releaseHold: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> applyActions(Long id, Map<String, Object> request) {
+        try {
+            return getClient().post()
+                    .uri("/api/v1/orders/{id}/actions", id)
+                    .bodyValue(request)
+                    .retrieve()
+                    .bodyToMono(Map.class)
+                    .block();
+        } catch (Exception e) {
+            log.warn("Failed to call order-service applyActions: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> ecomDecision(Long id, String decision, String comment) {
+        try {
+            return getClient().post()
+                    .uri("/api/v1/orders/{id}/ecom-decision", id)
+                    .bodyValue(Map.of("decision", decision, "comment", comment))
+                    .retrieve()
+                    .bodyToMono(Map.class)
+                    .block();
+        } catch (Exception e) {
+            log.warn("Failed to call order-service ecomDecision: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> stagedEdit(Long id, Map<String, Object> request) {
+        try {
+            return getClient().post()
+                    .uri("/api/v1/orders/{id}/staged-edit", id)
+                    .bodyValue(request)
+                    .retrieve()
+                    .bodyToMono(Map.class)
+                    .block();
+        } catch (Exception e) {
+            log.warn("Failed to call order-service stagedEdit: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> checkReplacementEligible(Long id) {
+        try {
+            return getClient().get()
+                    .uri("/api/v1/orders/{id}/replacement/eligible", id)
+                    .retrieve()
+                    .bodyToMono(Map.class)
+                    .block();
+        } catch (Exception e) {
+            log.warn("Failed to call order-service checkReplacementEligible: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> onOmsAllocated(Long id) {
+        try {
+            return getClient().post()
+                    .uri("/api/v1/orders/{id}/allocated", id)
+                    .retrieve()
+                    .bodyToMono(Map.class)
+                    .block();
+        } catch (Exception e) {
+            log.warn("Failed to call order-service onOmsAllocated: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> onLogisticsShipped(Long id, String trackingNo) {
+        try {
+            return getClient().post()
+                    .uri("/api/v1/orders/{id}/shipped", id)
+                    .bodyValue(Map.of("trackingNo", trackingNo != null ? trackingNo : "UNKNOWN"))
+                    .retrieve()
+                    .bodyToMono(Map.class)
+                    .block();
+        } catch (Exception e) {
+            log.warn("Failed to call order-service onLogisticsShipped: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> onLogisticsDelivered(Long id) {
+        try {
+            return getClient().post()
+                    .uri("/api/v1/orders/{id}/delivered", id)
+                    .retrieve()
+                    .bodyToMono(Map.class)
+                    .block();
+        } catch (Exception e) {
+            log.warn("Failed to call order-service onLogisticsDelivered: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> onOrderCompleted(Long id) {
+        try {
+            return getClient().post()
+                    .uri("/api/v1/orders/{id}/completed", id)
+                    .retrieve()
+                    .bodyToMono(Map.class)
+                    .block();
+        } catch (Exception e) {
+            log.warn("Failed to call order-service onOrderCompleted: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> createReturn(Long id, Map<String, Object> request) {
+        try {
+            return getClient().post()
+                    .uri("/api/v1/orders/{id}/returns", id)
+                    .bodyValue(request)
+                    .retrieve()
+                    .bodyToMono(Map.class)
+                    .block();
+        } catch (Exception e) {
+            log.warn("Failed to call order-service createReturn: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> auditReturn(Long id, String decision) {
+        try {
+            return getClient().post()
+                    .uri("/api/v1/orders/returns/{id}/audit", id)
+                    .bodyValue(Map.of("decision", decision != null ? decision : "approved"))
+                    .retrieve()
+                    .bodyToMono(Map.class)
+                    .block();
+        } catch (Exception e) {
+            log.warn("Failed to call order-service auditReturn: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> resetReturn(Long id) {
+        try {
+            return getClient().post()
+                    .uri("/api/v1/orders/returns/{id}/reset", id)
+                    .retrieve()
+                    .bodyToMono(Map.class)
+                    .block();
+        } catch (Exception e) {
+            log.warn("Failed to call order-service resetReturn: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> createReplacement(Long id, Map<String, Object> request) {
+        try {
+            return getClient().post()
+                    .uri("/api/v1/orders/{id}/replacement", id)
+                    .bodyValue(request)
+                    .retrieve()
+                    .bodyToMono(Map.class)
+                    .block();
+        } catch (Exception e) {
+            log.warn("Failed to call order-service createReplacement: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> createReship(Long id, Map<String, Object> request) {
+        try {
+            return getClient().post()
+                    .uri("/api/v1/orders/{id}/reship", id)
+                    .bodyValue(request)
+                    .retrieve()
+                    .bodyToMono(Map.class)
+                    .block();
+        } catch (Exception e) {
+            log.warn("Failed to call order-service createReship: {}", e.getMessage());
+            return null;
+        }
+    }
 }

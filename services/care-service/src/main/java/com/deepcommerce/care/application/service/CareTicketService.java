@@ -51,6 +51,8 @@ public class CareTicketService {
         if (update.getAssignedTo() != null) ticket.setAssignedTo(update.getAssignedTo());
         if (update.getDescription() != null) ticket.setDescription(update.getDescription());
         if (update.getPriority() != null) ticket.setPriority(update.getPriority());
+        if (update.getSyncState() != null) ticket.setSyncState(update.getSyncState());
+        if (update.getSyncDiffs() != null) ticket.setSyncDiffs(update.getSyncDiffs());
         return repository.save(ticket);
     }
 
@@ -71,5 +73,40 @@ public class CareTicketService {
             throw new DcException(DcErrorCode.INVALID_STATE_TRANSITION,
                     "Invalid care ticket transition: " + from + " -> " + to);
         }
+    }
+
+    // === Exchange & Return eligibility checks ===
+
+    public boolean checkExchangeEligibility(String orderNo, List<String> lineIds) {
+        List<CareTicket> tickets = repository.findByOrderNo(orderNo);
+        // Eligible if no active exchange/return ticket exists for the order
+        boolean hasActive = tickets.stream()
+                .anyMatch(t -> ("EXCHANGE".equals(t.getType()) || "RETURN".equals(t.getType()))
+                        && !Set.of("Closed", "Cancelled").contains(t.getStatus()));
+        return !hasActive;
+    }
+
+    @Transactional
+    public CareTicket rollbackExchange(String orderNo, List<String> lineIds, String reason) {
+        List<CareTicket> tickets = repository.findByOrderNo(orderNo);
+        CareTicket exchangeTicket = tickets.stream()
+                .filter(t -> "EXCHANGE".equals(t.getType()) && !"Closed".equals(t.getStatus()) && !"Cancelled".equals(t.getStatus()))
+                .findFirst()
+                .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND, "No active exchange ticket for order: " + orderNo));
+        exchangeTicket.setStatus("Cancelled");
+        exchangeTicket.setDescription((exchangeTicket.getDescription() != null ? exchangeTicket.getDescription() : "") + " | Rollback: " + reason);
+        return repository.save(exchangeTicket);
+    }
+
+    @Transactional
+    public CareTicket rollbackReturn(String orderNo, List<String> lineIds, String reason) {
+        List<CareTicket> tickets = repository.findByOrderNo(orderNo);
+        CareTicket returnTicket = tickets.stream()
+                .filter(t -> "RETURN".equals(t.getType()) && !"Closed".equals(t.getStatus()) && !"Cancelled".equals(t.getStatus()))
+                .findFirst()
+                .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND, "No active return ticket for order: " + orderNo));
+        returnTicket.setStatus("Cancelled");
+        returnTicket.setDescription((returnTicket.getDescription() != null ? returnTicket.getDescription() : "") + " | Rollback: " + reason);
+        return repository.save(returnTicket);
     }
 }

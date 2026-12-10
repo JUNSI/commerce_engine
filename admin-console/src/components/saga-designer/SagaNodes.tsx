@@ -7,6 +7,18 @@ import type { SagaStep } from '@/types/saga'
 const baseNodeClass =
   'relative rounded-xl border-2 shadow-sm px-4 py-3 w-[220px] transition-all cursor-pointer select-none'
 
+const serviceStripeColors: Record<string, string> = {
+  'order-service': 'bg-emerald-400',
+  'payment-service': 'bg-blue-400',
+  'inventory-service': 'bg-violet-400',
+  'logistics-service': 'bg-amber-400',
+  'compliance-service': 'bg-rose-400',
+  'detection-service': 'bg-orange-400',
+  'oms-service': 'bg-cyan-400',
+  'care-service': 'bg-pink-400',
+  'subscription-service': 'bg-teal-400',
+}
+
 function NodeContent({
   step,
   icon: Icon,
@@ -28,6 +40,12 @@ function NodeContent({
         selected ? 'ring-2 ring-offset-1 ring-primary-400 shadow-md' : 'hover:shadow-md'
       }`}
     >
+      {/* 服务色条 —— 垂直泳道标识 */}
+      <div
+        className={`absolute left-0 top-2.5 bottom-2.5 w-1 rounded-r ${
+          serviceStripeColors[step.service || ''] || 'bg-slate-300'
+        }`}
+      />
       <Handle type="target" position={Position.Top} className="!w-2.5 !h-2.5 !bg-slate-400" />
       <div className="flex items-center gap-2.5">
         <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${iconColor}`}>

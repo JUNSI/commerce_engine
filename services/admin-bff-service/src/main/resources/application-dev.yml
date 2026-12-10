@@ -16,16 +16,50 @@ spring:
 
 service:
   order:
-    url: http://localhost:8081
+    url: http://${ORDER_SERVICE_HOST:localhost}:8081
   payment:
-    url: http://localhost:8082
+    url: http://${PAYMENT_SERVICE_HOST:localhost}:8082
   inventory:
-    url: http://localhost:8083
+    url: http://${INVENTORY_SERVICE_HOST:localhost}:8083
+  cart:
+    url: http://${CART_SERVICE_HOST:localhost}:8084
+  catalog:
+    url: http://${CATALOG_SERVICE_HOST:catalog-service}:8085
+  customer:
+    url: http://${CUSTOMER_SERVICE_HOST:customer-service}:8086
+  saga-orchestrator:
+    url: http://${SAGA_ORCHESTRATOR_HOST:localhost}:8102
+  campaign:
+    url: http://${CAMPAIGN_SERVICE_HOST:campaign-service}:8087
 
 admin:
   bff:
     mock-fallback:
       enabled: true
+
+grpc:
+  client:
+    care-service:
+      address: static://ce-care-service:19091
+      negotiation-type: PLAINTEXT
+    catalog-service:
+      address: static://ce-catalog-service:19085
+      negotiation-type: PLAINTEXT
+    inventory-service:
+      address: static://ce-inventory-service:19083
+      negotiation-type: PLAINTEXT
+    order-service:
+      address: static://ce-order-service:19081
+      negotiation-type: PLAINTEXT
+    payment-service:
+      address: static://ce-payment-service:19082
+      negotiation-type: PLAINTEXT
+    customer-service:
+      address: static://ce-customer-service:19084
+      negotiation-type: PLAINTEXT
+    campaign-service:
+      address: static://ce-campaign-service:19087
+      negotiation-type: PLAINTEXT
 
 logging:
   level:

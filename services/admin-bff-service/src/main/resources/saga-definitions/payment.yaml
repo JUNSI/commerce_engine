@@ -1,0 +1,55 @@
+name: payment
+type: payment
+trigger: [payment.initiated]
+key: paymentId
+description: Payment processing saga for China payment providers
+steps:
+  - name: EligibilityCheck
+    type: sync
+    service: payment-service
+    action: payment.Eligibility
+    wait: rpc-response
+    timeout: 3s
+    retry: 0
+    notes: Check payment eligibility for cart and country
+  - name: InitiatePayment
+    type: sync
+    service: payment-service
+    action: payment.Initiate
+    wait: rpc-response
+    timeout: 10s
+    retry: 1
+    compensation: payment.Cancel
+    notes: Initiate payment via provider (alipay/wechat/unionpay/cod)
+  - name: GenerateQRCode
+    type: sync
+    service: payment-service
+    action: payment.QRCodeGenerate
+    wait: rpc-response
+    timeout: 5s
+    retry: 1
+    notes: Generate payment QR code for in-store scanning
+  - name: AwaitPaymentCallback
+    type: async
+    action: wait
+    wait: payment.callback
+    timeout: 6h
+    timeout_action: dlx-compensate
+    compensation: payment.Close
+    notes: Wait for async PSP callback
+  - name: ConfirmPayment
+    type: sync
+    service: payment-service
+    action: payment.Confirm
+    wait: rpc-response
+    timeout: 5s
+    retry: 2
+    notes: Confirm payment transaction after callback
+  - name: UpdateOrderPaymentState
+    type: sync
+    service: order-service
+    action: order.UpdatePaymentState
+    wait: rpc-response
+    timeout: 3s
+    retry: 1
+    notes: Update order payment state to Paid

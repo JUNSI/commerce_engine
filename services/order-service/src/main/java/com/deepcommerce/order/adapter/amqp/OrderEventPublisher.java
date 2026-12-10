@@ -56,6 +56,11 @@ public class OrderEventPublisher {
         saveEvent("order.risk.released.v1", orderNo, Map.of("orderNo", orderNo));
     }
 
+    public void publishOrderRiskReview(String orderNo) {
+        log.info("Publishing order.risk.review for {}", orderNo);
+        saveEvent("order.risk.review.v1", orderNo, Map.of("orderNo", orderNo));
+    }
+
     public void publishOrderPaid(String orderNo) {
         log.info("Publishing order.paid for {}", orderNo);
         saveEvent("order.paid.v1", orderNo, Map.of("orderNo", orderNo));
@@ -74,6 +79,11 @@ public class OrderEventPublisher {
     public void publishOrderDelivered(String orderNo) {
         log.info("Publishing order.delivered for {}", orderNo);
         saveEvent("order.delivered.v1", orderNo, Map.of("orderNo", orderNo));
+    }
+
+    public void publishOrderCompleted(String orderNo) {
+        log.info("Publishing order.completed for {}", orderNo);
+        saveEvent("order.completed.v1", orderNo, Map.of("orderNo", orderNo));
     }
 
     public void publishOrderReshipCreated(String reshipOrderNo, String originalOrderNo, String reason) {

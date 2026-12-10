@@ -231,10 +231,10 @@ function RuntimeTab({ vendor }: { vendor: string }) {
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-4 gap-4">
-        <Card><div className="text-2xl font-bold text-slate-800">{latest.requestCount ?? '-'}</div><div className="text-xs text-slate-500">{t('ic.requestCount')}</div></Card>
-        <Card><div className="text-2xl font-bold text-slate-800">{latest.avgLatencyMs ?? '-'}<span className="text-sm font-normal text-slate-400">ms</span></div><div className="text-xs text-slate-500">{t('ic.avgLatency')}</div></Card>
-        <Card><div className="text-2xl font-bold text-emerald-600">{latest.successRate != null ? `${(latest.successRate * 100).toFixed(1)}%` : '-'}</div><div className="text-xs text-slate-500">{t('ic.successRate')}</div></Card>
-        <Card><div className="text-2xl font-bold text-slate-800">{latest.errorCount ?? '-'}</div><div className="text-xs text-slate-500">{t('ic.errorCount')}</div></Card>
+        <Card className="p-0"><div className="text-xl font-bold text-slate-800">{latest.requestCount ?? '-'}</div><div className="text-xs text-slate-500">{t('ic.requestCount')}</div></Card>
+        <Card className="p-0"><div className="text-xl font-bold text-slate-800">{latest.avgLatencyMs ?? '-'}<span className="text-sm font-normal text-slate-400">ms</span></div><div className="text-xs text-slate-500">{t('ic.avgLatency')}</div></Card>
+        <Card className="p-0"><div className="text-xl font-bold text-emerald-600">{latest.successRate != null ? `${(latest.successRate * 100).toFixed(1)}%` : '-'}</div><div className="text-xs text-slate-500">{t('ic.successRate')}</div></Card>
+        <Card className="p-0"><div className="text-xl font-bold text-slate-800">{latest.errorCount ?? '-'}</div><div className="text-xs text-slate-500">{t('ic.errorCount')}</div></Card>
       </div>
 
       <Card title={t('ic.healthHistory')}>
@@ -333,11 +333,11 @@ function CrmSyncTab({ vendor }: { vendor: string }) {
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-5 gap-4">
-        <Card><div className="text-2xl font-bold text-slate-800">{s.total ?? '-'}</div><div className="text-xs text-slate-500">{t('ic.total')}</div></Card>
-        <Card><div className="text-2xl font-bold text-emerald-600">{s.success ?? '-'}</div><div className="text-xs text-slate-500">{t('ic.statusSuccess')}</div></Card>
-        <Card><div className="text-2xl font-bold text-amber-500">{s.pending ?? '-'}</div><div className="text-xs text-slate-500">{t('ic.statusPending')}</div></Card>
-        <Card><div className="text-2xl font-bold text-red-500">{s.failed ?? '-'}</div><div className="text-xs text-slate-500">{t('ic.statusFailed')}</div></Card>
-        <Card><div className="text-2xl font-bold text-blue-500">{s.retrying ?? '-'}</div><div className="text-xs text-slate-500">{t('ic.statusRetrying')}</div></Card>
+        <Card className="p-0"><div className="text-xl font-bold text-slate-800">{s.total ?? '-'}</div><div className="text-xs text-slate-500">{t('ic.total')}</div></Card>
+        <Card className="p-0"><div className="text-xl font-bold text-emerald-600">{s.success ?? '-'}</div><div className="text-xs text-slate-500">{t('ic.statusSuccess')}</div></Card>
+        <Card className="p-0"><div className="text-xl font-bold text-amber-500">{s.pending ?? '-'}</div><div className="text-xs text-slate-500">{t('ic.statusPending')}</div></Card>
+        <Card className="p-0"><div className="text-xl font-bold text-red-500">{s.failed ?? '-'}</div><div className="text-xs text-slate-500">{t('ic.statusFailed')}</div></Card>
+        <Card className="p-0"><div className="text-xl font-bold text-blue-500">{s.retrying ?? '-'}</div><div className="text-xs text-slate-500">{t('ic.statusRetrying')}</div></Card>
       </div>
       <Card title={t('ic.syncRecords')}>
         {(syncRecords?.data || []).length === 0 ? (
@@ -443,7 +443,7 @@ function CrmSegmentTab({ vendor }: { vendor: string }) {
 }
 
 /* ═══════════════════════════════════════
-   适配器类型管理主页面
+   接入类型管理主页面
    ═══════════════════════════════════════ */
 export default function AdapterTypePage() {
   const { type } = useParams<{ type: string }>()
@@ -459,24 +459,6 @@ export default function AdapterTypePage() {
     enabled: !!adapterType,
   })
   const adapters = adaptersRes?.data || []
-
-  const typeLabels: Record<string, string> = {
-    PAY: t('ic.payAdapters'),
-    LOGI: t('ic.logiAdapters'),
-    SAP: t('ic.sapAdapters'),
-    CHANNEL: t('ic.channelAdapters'),
-    CAPABILITY: t('ic.capabilityAdapters'),
-    CRM: t('ic.crmAdapters'),
-  }
-
-  const typeSubtitles: Record<string, string> = {
-    PAY: t('ic.paySubtitle'),
-    LOGI: t('ic.logiSubtitle'),
-    SAP: t('ic.sapSubtitle'),
-    CHANNEL: t('ic.channelSubtitle'),
-    CAPABILITY: t('ic.capabilitySubtitle'),
-    CRM: t('ic.crmSubtitle'),
-  }
 
   const baseTabs = [
     { key: 'config', label: t('ic.tabConnectionConfig'), icon: Settings },
@@ -501,16 +483,11 @@ export default function AdapterTypePage() {
 
   return (
     <div className="space-y-6">
-      {/* 页面标题 */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800">{typeLabels[adapterType] || adapterType}</h1>
-          <p className="text-sm text-slate-500 mt-1">{typeSubtitles[adapterType] || ''}</p>
-        </div>
+      <div className="flex items-center justify-end">
         <Button size="sm" onClick={() => setCreateModalOpen(true)}><Plus className="w-3.5 h-3.5 mr-1" />{t('common.add')}</Button>
       </div>
 
-      {/* 适配器卡片网格 */}
+      {/* 接入卡片网格 */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
         {adapters.map((adapter: any) => (
           <button
@@ -546,7 +523,7 @@ export default function AdapterTypePage() {
         ))}
       </div>
 
-      {/* 选中适配器后的Tab详情区 */}
+      {/* 选中接入后的Tab详情区 */}
       {selectedVendor && (
         <div className="space-y-4">
           <div className="flex items-center gap-2 border-b border-slate-200">
@@ -580,7 +557,7 @@ export default function AdapterTypePage() {
         </div>
       )}
 
-      {/* 新增适配器 Modal */}
+      {/* 新增接入 Modal */}
       <Modal open={createModalOpen} title={t('common.add')} onClose={() => setCreateModalOpen(false)} footer={
         <div className="flex justify-end gap-2">
           <Button size="sm" variant="secondary" onClick={() => setCreateModalOpen(false)}>{t('common.cancel')}</Button>

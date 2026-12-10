@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Plus, Pencil, Trash2, Search, Workflow } from 'lucide-react'
+import { Plus, Pencil, Trash2, Search } from 'lucide-react'
 import { usePermission } from '@/hooks/usePermission'
 import { sagaApi } from '@/services/api'
 import { toast } from '@/utils/toast'
@@ -21,7 +21,7 @@ export default function SagaManagementPage() {
   const canEdit = usePermission('sc:config:edit')
 
   const [page, setPage] = useState(0)
-  const [size] = useState(10)
+  const [size] = useState(100)
   const [search, setSearch] = useState('')
   const [activeFilter, setActiveFilter] = useState<string>('')
 
@@ -140,23 +140,14 @@ export default function SagaManagementPage() {
   ]
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Workflow className="w-5 h-5 text-primary-600" />
-          <h1 className="text-xl font-semibold text-slate-800 dark:text-slate-100">
-            {t('sm.title')}
-          </h1>
-        </div>
-        {canEdit && (
-          <Button size="sm" onClick={() => navigate('/sc/saga-designer')}>
-            <Plus className="w-3.5 h-3.5 mr-1" />
-            {t('sm.addSaga')}
-          </Button>
-        )}
-      </div>
-
-      <Card>
+    <Card title={t('sm.title')} extra={
+      canEdit && (
+        <Button size="sm" onClick={() => navigate('/sc/saga-designer')}>
+          <Plus className="w-3.5 h-3.5 mr-1" />
+          {t('sm.addSaga')}
+        </Button>
+      )
+    }>
         <div className="flex flex-col sm:flex-row gap-3 mb-4">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -192,6 +183,5 @@ export default function SagaManagementPage() {
           }}
         />
       </Card>
-    </div>
   )
 }

@@ -1,0 +1,67 @@
+syntax = "proto3";
+package com.deepcommerce.proto.catalog;
+
+option java_multiple_files = true;
+option java_package = "com.deepcommerce.proto.catalog";
+
+service ProductAdminService {
+  rpc ListProducts(ListProductsRequest) returns (ListProductsResponse);
+  rpc GetProduct(GetProductRequest) returns (Product);
+  rpc CreateProduct(CreateProductRequest) returns (Product);
+  rpc UpdateProduct(UpdateProductRequest) returns (Product);
+  rpc DeleteProduct(DeleteProductRequest) returns (DeleteProductResponse);
+}
+
+message Product {
+  int64 id = 1;
+  string sku = 2;
+  string name = 3;
+  string category = 4;
+  int32 price = 5;
+  string status = 6;
+  string created_at = 7;
+  string updated_at = 8;
+}
+
+message ListProductsRequest {
+  int32 page = 1;
+  int32 size = 2;
+  string status = 3;
+  string category = 4;
+}
+
+message ListProductsResponse {
+  repeated Product products = 1;
+  int32 total = 2;
+  int32 page = 3;
+  int32 size = 4;
+}
+
+message GetProductRequest {
+  int64 id = 1;
+}
+
+message CreateProductRequest {
+  string sku = 1;
+  string name = 2;
+  string category = 3;
+  int32 price = 4;
+  string status = 5;
+}
+
+message UpdateProductRequest {
+  int64 id = 1;
+  string sku = 2;
+  string name = 3;
+  string category = 4;
+  int32 price = 5;
+  string status = 6;
+}
+
+message DeleteProductRequest {
+  int64 id = 1;
+}
+
+message DeleteProductResponse {
+  bool success = 1;
+}

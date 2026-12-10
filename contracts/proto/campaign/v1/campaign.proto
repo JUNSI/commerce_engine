@@ -1,0 +1,72 @@
+syntax = "proto3";
+package com.deepcommerce.proto.campaign;
+
+option java_multiple_files = true;
+option java_package = "com.deepcommerce.proto.campaign";
+
+service CampaignAdminService {
+  rpc ListCampaigns(ListCampaignsRequest) returns (ListCampaignsResponse);
+  rpc GetCampaign(GetCampaignRequest) returns (Campaign);
+  rpc CreateCampaign(CreateCampaignRequest) returns (Campaign);
+  rpc UpdateCampaign(UpdateCampaignRequest) returns (Campaign);
+  rpc DeleteCampaign(DeleteCampaignRequest) returns (DeleteCampaignResponse);
+}
+
+message Campaign {
+  int64 id = 1;
+  string code = 2;
+  string name = 3;
+  string type = 4;
+  int32 value = 5;
+  string status = 6;
+  string start_at = 7;
+  string end_at = 8;
+  string created_at = 9;
+  string updated_at = 10;
+}
+
+message ListCampaignsRequest {
+  int32 page = 1;
+  int32 size = 2;
+  string status = 3;
+}
+
+message ListCampaignsResponse {
+  repeated Campaign campaigns = 1;
+  int32 total = 2;
+  int32 page = 3;
+  int32 size = 4;
+}
+
+message GetCampaignRequest {
+  int64 id = 1;
+}
+
+message CreateCampaignRequest {
+  string code = 1;
+  string name = 2;
+  string type = 3;
+  int32 value = 4;
+  string status = 5;
+  string start_at = 6;
+  string end_at = 7;
+}
+
+message UpdateCampaignRequest {
+  int64 id = 1;
+  string code = 2;
+  string name = 3;
+  string type = 4;
+  int32 value = 5;
+  string status = 6;
+  string start_at = 7;
+  string end_at = 8;
+}
+
+message DeleteCampaignRequest {
+  int64 id = 1;
+}
+
+message DeleteCampaignResponse {
+  bool success = 1;
+}

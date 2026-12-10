@@ -20,5 +20,5 @@ public abstract class AuditEntity {
     private Instant updatedAt;
 
     @Version
-    private Long version;
+    private Long version = 0L;
 }

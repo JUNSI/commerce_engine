@@ -43,6 +43,9 @@ public class SagaInstance extends AuditEntity {
     @Column(name = "payload", length = 4000)
     private String payload;
 
+    @Column(name = "context", length = 4000)
+    private String context;
+
     @Column(name = "completed_at")
     private LocalDateTime completedAt;
 

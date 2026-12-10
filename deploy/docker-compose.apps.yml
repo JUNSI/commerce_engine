@@ -1,7 +1,5 @@
-version: "3.9"
-
 networks:
-  deploy_commerce-engine:
+  deploy_deploy_commerce-engine:
     external: true
 
 services:
@@ -12,9 +10,14 @@ services:
       - "8095:8095"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8095
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -23,8 +26,17 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      - SPRING_FLYWAY_ENABLED=false
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=address-service
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -39,9 +51,64 @@ services:
       - "8104:8104"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8104
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+      - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200
+      - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
+      - SPRING_DATA_MONGODB_HOST=mongodb
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_FLYWAY_ENABLED=false
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      - ORDER_SERVICE_HOST=order-service
+      - PAYMENT_SERVICE_HOST=payment-service
+      - INVENTORY_SERVICE_HOST=inventory-service
+      - SAGA_ORCHESTRATOR_HOST=saga-orchestrator-service
+      - SERVICE_REGISTRY_PATH=/contracts/dependencies.yaml
+      # Consul service discovery (pilot)
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=admin-bff-service
+    networks:
+      - deploy_deploy_commerce-engine
+    volumes:
+      - ../contracts/dependencies.yaml:/contracts/dependencies.yaml:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - mysql
+      - rabbitmq
+      - redis
+      - mongodb
+      - elasticsearch
+      - consul
+
+  auth-forwarder-service:
+    image: deepcommerce/auth-forwarder-service:0.1.0-SNAPSHOT
+    container_name: ce-auth-forwarder-service
+    ports:
+      - "8103:8103"
+    environment:
+      - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
+      - SERVER_PORT=8103
+      - MYSQL_HOST=mysql
+      - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -51,35 +118,16 @@ services:
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
       - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      - SPRING_FLYWAY_ENABLED=false
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=auth-forwarder-service
     networks:
-      - deploy_commerce-engine
-    depends_on:
-      - mysql
-      - rabbitmq
-      - redis
-      - mongodb
-      - elasticsearch
-
-  auth-forwarder-service:
-    image: deepcommerce/auth-forwarder-service:0.1.0-SNAPSHOT
-    container_name: ce-auth-forwarder-service
-    ports:
-      - "8103:8103"
-    environment:
-      - SPRING_PROFILES_ACTIVE=dev
-      - SERVER_PORT=8103
-      - MYSQL_HOST=mysql
-      - RABBITMQ_HOST=rabbitmq
-      - REDIS_HOST=redis
-      - REDIS_PORT=6379
-      - SPRING_DATA_REDIS_HOST=redis
-      - SPRING_DATA_REDIS_PORT=6379
-      - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200
-      - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
-      - SPRING_DATA_MONGODB_HOST=mongodb
-      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-    networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -92,11 +140,17 @@ services:
     container_name: ce-campaign-service
     ports:
       - "8087:8087"
+      - "19087:19087"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8087
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -105,8 +159,17 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      - SPRING_FLYWAY_ENABLED=false
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=campaign-service
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -119,11 +182,17 @@ services:
     container_name: ce-care-service
     ports:
       - "8091:8091"
+      - "19091:19091"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8091
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -132,8 +201,17 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_FLYWAY_ENABLED=false
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=care-service
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -146,11 +224,17 @@ services:
     container_name: ce-cart-service
     ports:
       - "8084:8084"
+      - "19084:19084"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8084
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -159,8 +243,17 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_FLYWAY_ENABLED=false
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=cart-service
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -173,11 +266,17 @@ services:
     container_name: ce-catalog-service
     ports:
       - "8085:8085"
+      - "19088:19088"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8085
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -186,8 +285,17 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      - SPRING_FLYWAY_ENABLED=false
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=catalog-service
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -200,11 +308,17 @@ services:
     container_name: ce-compliance-service
     ports:
       - "8089:8089"
+      - "19089:19089"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8089
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -213,8 +327,17 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_FLYWAY_ENABLED=false
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=compliance-service
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -227,11 +350,17 @@ services:
     container_name: ce-configuration-service
     ports:
       - "8099:8099"
+      - "19086:19086"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8099
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -240,8 +369,17 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      - SPRING_FLYWAY_ENABLED=false
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=configuration-service
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -254,11 +392,17 @@ services:
     container_name: ce-customer-service
     ports:
       - "8086:8086"
+      - "19093:19084"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8086
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -267,8 +411,18 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      - SPRING_FLYWAY_ENABLED=false
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=customer-service
+      - PII_ENCRYPT_KEY=dev-key-for-testing-only-do-not-use-in-production
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -283,9 +437,14 @@ services:
       - "8094:8094"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8094
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -294,8 +453,17 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      - SPRING_FLYWAY_ENABLED=false
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=delivery-service
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -308,11 +476,17 @@ services:
     container_name: ce-detection-service
     ports:
       - "8090:8090"
+      - "29090:19090"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8090
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -321,8 +495,17 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_FLYWAY_ENABLED=false
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=detection-service
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -337,9 +520,14 @@ services:
       - "8092:8092"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8092
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -348,8 +536,17 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      - SPRING_FLYWAY_ENABLED=false
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=fapiao-service
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -364,9 +561,14 @@ services:
       - "8100:8100"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8100
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -375,8 +577,17 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      - SPRING_FLYWAY_ENABLED=false
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=import-export-service
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -389,11 +600,17 @@ services:
     container_name: ce-inventory-service
     ports:
       - "8083:8083"
+      - "19083:19083"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8083
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -402,8 +619,17 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_FLYWAY_ENABLED=false
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=inventory-service
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -418,9 +644,14 @@ services:
       - "8093:8093"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8093
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -429,8 +660,17 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      - SPRING_FLYWAY_ENABLED=false
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=notification-service
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -443,11 +683,17 @@ services:
     container_name: ce-order-service
     ports:
       - "18081:8081"
+      - "19081:19081"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8081
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -456,8 +702,17 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_FLYWAY_ENABLED=false
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=order-service
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -470,11 +725,17 @@ services:
     container_name: ce-payment-service
     ports:
       - "8082:8082"
+      - "19082:19082"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8082
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -483,8 +744,17 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_FLYWAY_ENABLED=false
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=payment-service
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -497,11 +767,17 @@ services:
     container_name: ce-referential-service
     ports:
       - "8097:8097"
+      - "19092:19092"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8097
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -510,8 +786,17 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      - SPRING_FLYWAY_ENABLED=false
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=referential-service
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -526,9 +811,14 @@ services:
       - "8098:8098"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8098
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -537,8 +827,17 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      - SPRING_FLYWAY_ENABLED=false
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=retail-document-service
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -553,9 +852,14 @@ services:
       - "8102:8102"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8102
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -564,8 +868,24 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - ORDER_SERVICE_HOST=order-service
+      - PAYMENT_SERVICE_HOST=payment-service
+      - INVENTORY_SERVICE_HOST=inventory-service
+      - CART_SERVICE_HOST=cart-service
+      - COMPLIANCE_SERVICE_HOST=compliance-service
+      - DETECTION_SERVICE_HOST=detection-service
+      - CARE_SERVICE_HOST=care-service
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=saga-orchestrator-service
+      - SPRING_AMQP_DESERIALIZATION_TRUST_ALL=true
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -580,9 +900,14 @@ services:
       - "8101:8101"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8101
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -591,8 +916,17 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      - SPRING_FLYWAY_ENABLED=false
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=scheduler-service
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -600,16 +934,57 @@ services:
       - mongodb
       - elasticsearch
 
+  cdc-relay-service:
+    image: deepcommerce/cdc-relay-service:0.1.0-SNAPSHOT
+    container_name: ce-cdc-relay-service
+    ports:
+      - "8112:8110"
+    environment:
+      - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
+      - SERVER_PORT=8110
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      - MYSQL_HOST=mysql
+      - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
+      - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200
+      - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
+      - SPRING_DATA_MONGODB_HOST=mongodb
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - CDC_MYSQL_DATABASE=order_db
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=cdc-relay-service
+    networks:
+      - deploy_deploy_commerce-engine
+    depends_on:
+      - mysql
+      - rabbitmq
+      - elasticsearch
+
   store-service:
     image: deepcommerce/store-service:0.1.0-SNAPSHOT
     container_name: ce-store-service
     ports:
       - "18088:8088"
+      - "19085:19085"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8088
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -618,8 +993,17 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      - SPRING_FLYWAY_ENABLED=false
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=store-service
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -634,9 +1018,14 @@ services:
       - "8096:8096"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8096
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -645,8 +1034,17 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      - SPRING_FLYWAY_ENABLED=false
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=subscription-service
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -661,19 +1059,29 @@ services:
       - "18200:8200"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
+      - SPRING_APPLICATION_NAME=adapter-framework
       - SERVER_PORT=8200
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
       - SPRING_DATA_REDIS_PORT=6379
       - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
-      - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      # Database config
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/commerce_engine?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      - SPRING_DATASOURCE_USERNAME=commerce
+      - SPRING_DATASOURCE_PASSWORD=commerce_pass
+      - SPRING_FLYWAY_BASELINE_ON_MIGRATE=true
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -688,9 +1096,15 @@ services:
       - "8218:8218"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8218
       - MYSQL_HOST=mysql
+      - DB_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -699,8 +1113,17 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_FLYWAY_ENABLED=false
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=addr-tencent-adapter
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -715,9 +1138,14 @@ services:
       - "8220:8220"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8220
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -726,8 +1154,16 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=crm-webpower-adapter
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -742,9 +1178,15 @@ services:
       - "8213:8213"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8213
       - MYSQL_HOST=mysql
+      - DB_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -753,8 +1195,16 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=fapiao-xforce-adapter
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -769,19 +1219,28 @@ services:
       - "8211:8211"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8211
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
       - SPRING_DATA_REDIS_PORT=6379
       - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
-      - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      # Database config
+      - DB_HOST=mysql
+      - DB_USER=commerce
+      - DB_PASS=commerce_pass
+      - SPRING_FLYWAY_BASELINE_ON_MIGRATE=true
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -796,19 +1255,28 @@ services:
       - "8212:8212"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8212
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
       - SPRING_DATA_REDIS_PORT=6379
       - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
-      - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      # Database config
+      - DB_HOST=mysql
+      - DB_USER=commerce
+      - DB_PASS=commerce_pass
+      - SPRING_FLYWAY_BASELINE_ON_MIGRATE=true
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -823,9 +1291,15 @@ services:
       - "8219:8219"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8219
       - MYSQL_HOST=mysql
+      - DB_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -834,8 +1308,16 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=map-matchbox-adapter
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -850,9 +1332,15 @@ services:
       - "8201:8201"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8201
       - MYSQL_HOST=mysql
+      - DB_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -861,8 +1349,16 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=oms-baison-adapter
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -877,19 +1373,28 @@ services:
       - "8202:8202"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8202
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
       - SPRING_DATA_REDIS_PORT=6379
       - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
-      - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      # Database config
+      - DB_HOST=mysql
+      - DB_USER=commerce
+      - DB_PASS=commerce_pass
+      - SPRING_FLYWAY_BASELINE_ON_MIGRATE=true
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -904,19 +1409,28 @@ services:
       - "8204:8204"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8204
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
       - SPRING_DATA_REDIS_PORT=6379
       - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
-      - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      # Database config
+      - DB_HOST=mysql
+      - DB_USER=commerce
+      - DB_PASS=commerce_pass
+      - SPRING_FLYWAY_BASELINE_ON_MIGRATE=true
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -931,9 +1445,14 @@ services:
       - "8203:8203"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8203
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -942,8 +1461,16 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=oms-sap-adapter
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -958,19 +1485,28 @@ services:
       - "8205:8205"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8205
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
       - SPRING_DATA_REDIS_PORT=6379
       - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
-      - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      # Database config
+      - DB_HOST=mysql
+      - DB_USER=commerce
+      - DB_PASS=commerce_pass
+      - SPRING_FLYWAY_BASELINE_ON_MIGRATE=true
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -985,9 +1521,15 @@ services:
       - "8206:8206"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8206
       - MYSQL_HOST=mysql
+      - DB_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -996,8 +1538,17 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_FLYWAY_ENABLED=false
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=pay-alipay-adapter
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -1012,9 +1563,15 @@ services:
       - "8210:8210"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8210
       - MYSQL_HOST=mysql
+      - DB_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -1023,8 +1580,16 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=pay-cod-adapter
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -1039,19 +1604,28 @@ services:
       - "8208:8208"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8208
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
       - SPRING_DATA_REDIS_PORT=6379
       - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
-      - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      # Database config
+      - DB_HOST=mysql
+      - DB_USER=commerce
+      - DB_PASS=commerce_pass
+      - SPRING_FLYWAY_BASELINE_ON_MIGRATE=true
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -1066,19 +1640,28 @@ services:
       - "8209:8209"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8209
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
       - SPRING_DATA_REDIS_PORT=6379
       - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
-      - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      # Database config
+      - DB_HOST=mysql
+      - DB_USER=commerce
+      - DB_PASS=commerce_pass
+      - SPRING_FLYWAY_BASELINE_ON_MIGRATE=true
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -1093,9 +1676,15 @@ services:
       - "8207:8207"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8207
       - MYSQL_HOST=mysql
+      - DB_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -1104,8 +1693,16 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=pay-wechat-adapter
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -1120,9 +1717,15 @@ services:
       - "8216:8216"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8216
       - MYSQL_HOST=mysql
+      - DB_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -1131,8 +1734,16 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=rwf-adapter
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -1147,9 +1758,15 @@ services:
       - "8214:8214"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8214
       - MYSQL_HOST=mysql
+      - DB_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -1158,8 +1775,16 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=sap-po-adapter
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -1174,9 +1799,15 @@ services:
       - "8217:8217"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8217
       - MYSQL_HOST=mysql
+      - DB_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -1185,8 +1816,16 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=swse-adapter
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -1201,19 +1840,28 @@ services:
       - "8215:8215"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8215
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
       - SPRING_DATA_REDIS_PORT=6379
       - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
-      - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      # Database config
+      - DB_HOST=mysql
+      - DB_USER=commerce
+      - DB_PASS=commerce_pass
+      - SPRING_FLYWAY_BASELINE_ON_MIGRATE=true
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -1228,9 +1876,14 @@ services:
       - "8305:8305"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8305
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -1239,8 +1892,16 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=bff-crc
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -1255,9 +1916,14 @@ services:
       - "8304:8304"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8304
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -1266,8 +1932,16 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=bff-pos
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -1282,9 +1956,14 @@ services:
       - "8303:8303"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8303
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -1293,8 +1972,16 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=bff-tmall
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -1309,9 +1996,14 @@ services:
       - "8301:8301"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8301
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -1320,8 +2012,16 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=bff-web
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -1336,9 +2036,14 @@ services:
       - "8302:8302"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8302
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -1347,8 +2052,61 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=bff-wechat
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
+    depends_on:
+      - mysql
+      - rabbitmq
+      - redis
+      - mongodb
+      - elasticsearch
+
+  admin-domain-service:
+    image: deepcommerce/admin-domain-service:0.1.0-SNAPSHOT
+    container_name: ce-admin-domain-service
+    ports:
+      - "8105:8080"
+      - "19095:19095"
+    environment:
+      - SPRING_PROFILES_ACTIVE=dev
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
+      - SERVER_PORT=8080
+      - MYSQL_HOST=mysql
+      - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+      - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200
+      - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
+      - SPRING_DATA_MONGODB_HOST=mongodb
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_FLYWAY_ENABLED=false
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/admin_bff_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      - SPRING_DATASOURCE_USERNAME=commerce
+      - SPRING_DATASOURCE_PASSWORD=commerce_pass
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=admin-domain-service
+    networks:
+      - deploy_deploy_commerce-engine
     depends_on:
       - mysql
       - rabbitmq
@@ -1362,7 +2120,7 @@ services:
     ports:
       - "5173:80"
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
     depends_on:
       - admin-bff-service
 

@@ -22,4 +22,13 @@ public interface CampaignRepository extends JpaRepository<Campaign, Long> {
 
     List<Campaign> findByStartAtLessThanEqualAndEndAtGreaterThanEqualAndStatus(
             LocalDateTime now1, LocalDateTime now2, String status);
+
+    List<Campaign> findByDisplayStatusAndFeaturedTrueAndStatusOrderBySortOrderDesc(
+            String displayStatus, String status);
+
+    List<Campaign> findByDisplayStatusAndStatusAndEndAtGreaterThanEqualOrderBySortOrderDesc(
+            String displayStatus, String status, LocalDateTime now);
+
+    List<Campaign> findByDisplayStatusAndStatusAndStartAtGreaterThanOrderByStartAtAsc(
+            String displayStatus, String status, LocalDateTime now);
 }

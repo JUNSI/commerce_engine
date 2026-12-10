@@ -184,11 +184,7 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-start justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">{t('workQueue.title')}</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">{t('workQueue.subtitle')}</p>
-        </div>
+      <div className="flex items-start justify-end">
         <button
           onClick={() => setShowConfig(true)}
           className="flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"

@@ -1,17 +1,82 @@
-# 依赖注册表（生产级 v1.0）—— 完整基线源自 D-00 §2/§3 + S-01~S-25 + F-04
+# 依赖注册表（生产级 v1.1）—— 服务元数据 + 调用依赖关系
 # type: sync-query | saga-step | event-subscription
+# category: core | bff | adapter | infra | consumer
 # 门禁：dev/sit 告警；uat 阻断合并；pre/prod mesh 严格模式（N-07）
+
+# ============================================
+# 服务元数据注册表（单一事实来源）
+# ============================================
+services:
+  # --- 核心业务服务 (core) ---
+  - {name: order, displayName: 订单服务, category: core, ownerTeam: order-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/order-service.md", description: "订单生命周期管理：创建、确认、取消、风控、草稿"}
+  - {name: payment, displayName: 支付服务, category: core, ownerTeam: payment-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/payment-service.md", description: "支付处理中心：预授权、扣款、退款、关单"}
+  - {name: inventory, displayName: 库存服务, category: core, ownerTeam: inventory-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/inventory-service.md", description: "库存管理与预留：Reserve/Release/ConvertHold"}
+  - {name: cart, displayName: 购物车服务, category: core, ownerTeam: order-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/cart-service.md", description: "购物车生命周期管理"}
+  - {name: catalog, displayName: 商品目录服务, category: core, ownerTeam: product-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/catalog-service.md", description: "商品主数据与搜索"}
+  - {name: customer, displayName: 客户服务, category: core, ownerTeam: crm-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/customer-service.md", description: "客户主数据与 360 视图"}
+  - {name: campaign, displayName: 促销活动服务, category: core, ownerTeam: marketing-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/campaign-service.md", description: "促销规则、积分、试用装管理"}
+  - {name: store, displayName: 门店服务, category: core, ownerTeam: retail-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/store-service.md", description: "门店主数据与自提管理"}
+  - {name: compliance, displayName: 合规检查服务, category: core, ownerTeam: compliance-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/compliance-service.md", description: "合规校验与身份检查"}
+  - {name: detection, displayName: 风控检测服务, category: core, ownerTeam: risk-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/detection-service.md", description: "交易风险检查与规则命中"}
+  - {name: care, displayName: 售后服务, category: core, ownerTeam: care-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/care-service.md", description: "售后工单、退换货处理"}
+  - {name: fapiao, displayName: 发票服务, category: core, ownerTeam: finance-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/fapiao-service.md", description: "电子发票开具与管理"}
+  - {name: notification, displayName: 通知服务, category: core, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/notification-service.md", description: "多渠道消息通知（短信/邮件/微信）"}
+  - {name: delivery, displayName: 配送服务, category: core, ownerTeam: logistics-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/delivery-service.md", description: "配送方式与运费计算"}
+  - {name: address, displayName: 地址服务, category: core, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/address-service.md", description: "地址解析与校验"}
+  - {name: subscription, displayName: 订阅服务, category: core, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/subscription-service.md", description: "订阅管理与周期计费"}
+  - {name: referential, displayName: 码表服务, category: core, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/referential-service.md", description: "业务码表与枚举值管理"}
+  - {name: retail-document, displayName: 零售单据服务, category: core, ownerTeam: retail-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/retail-document-service.md", description: "零售单据生成与管理"}
+  - {name: configuration, displayName: 配置服务, category: core, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/configuration-service.md", description: "动态配置与功能开关"}
+  - {name: import-export, displayName: 导入导出服务, category: core, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/import-export-service.md", description: "数据批量导入导出"}
+  - {name: scheduler, displayName: 调度服务, category: core, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/scheduler-service.md", description: "定时任务与作业调度"}
+  - {name: saga-orchestrator, displayName: Saga 编排服务, category: core, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/saga-orchestrator-service.md", description: "分布式 Saga 编排与状态机管理"}
+  - {name: auth-forwarder, displayName: 认证转发服务, category: core, ownerTeam: security-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/auth-forwarder-service.md", description: "认证请求转发与 Token 中继"}
+
+  # --- BFF 聚合层 (bff) ---
+  - {name: admin-bff, displayName: 管理后台 BFF, category: bff, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/bff/admin-bff.md", description: "Admin Console 后端聚合服务"}
+  - {name: bff-crc, displayName: CRC BFF, category: bff, ownerTeam: crm-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/bff/bff-crc.md", description: "客户关系中心 BFF"}
+  - {name: bff-pos, displayName: POS BFF, category: bff, ownerTeam: retail-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/bff/bff-pos.md", description: "门店 POS 系统 BFF"}
+  - {name: bff-tmall, displayName: 天猫 BFF, category: bff, ownerTeam: channel-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/bff/bff-tmall.md", description: "天猫渠道对接 BFF"}
+  - {name: bff-web, displayName: Web BFF, category: bff, ownerTeam: ecom-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/bff/bff-web.md", description: "Web 商城 BFF"}
+  - {name: bff-wechat, displayName: 微信 BFF, category: bff, ownerTeam: channel-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/bff/bff-wechat.md", description: "微信小程序 BFF"}
+
+  # --- 适配器层 (adapter) ---
+  - {name: adapter-framework, displayName: 适配器框架, category: adapter, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/adapters/adapter-framework.md", description: "统一适配器 SPI 框架与治理"}
+  - {name: addr-tencent-adapter, displayName: 腾讯地址适配器, category: adapter, ownerTeam: logistics-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/adapters/addr-tencent-adapter.md", description: "腾讯地图地址解析适配器"}
+  - {name: crm-webpower-adapter, displayName: WebPower CRM 适配器, category: adapter, ownerTeam: crm-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/adapters/crm-webpower-adapter.md", description: "WebPower CRM 营销自动化对接"}
+  - {name: fapiao-xforce-adapter, displayName: XForce 发票适配器, category: adapter, ownerTeam: finance-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/adapters/fapiao-xforce-adapter.md", description: "XForce 电子发票平台对接"}
+  - {name: map-matchbox-adapter, displayName: Matchbox 地图适配器, category: adapter, ownerTeam: logistics-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/adapters/map-matchbox-adapter.md", description: "Matchbox 地图服务对接"}
+  - {name: oms-sap-adapter, displayName: SAP OMS 适配器, category: adapter, ownerTeam: oms-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/adapters/oms-sap-adapter.md", description: "SAP OMF/OMS 订单对接"}
+  - {name: pay-alipay-adapter, displayName: 支付宝适配器, category: adapter, ownerTeam: payment-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/adapters/pay-alipay-adapter.md", description: "支付宝支付网关对接"}
+  - {name: pay-cod-adapter, displayName: 货到付款适配器, category: adapter, ownerTeam: payment-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/adapters/pay-cod-adapter.md", description: "货到付款支付方式适配"}
+  - {name: pay-wechat-adapter, displayName: 微信支付适配器, category: adapter, ownerTeam: payment-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/adapters/pay-wechat-adapter.md", description: "微信支付网关对接"}
+  - {name: rwf-adapter, displayName: RWF 适配器, category: adapter, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/adapters/rwf-adapter.md", description: "RWF 工作流引擎对接"}
+  - {name: sap-po-adapter, displayName: SAP PO 适配器, category: adapter, ownerTeam: sap-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/adapters/sap-po-adapter.md", description: "SAP PO 采购订单对接"}
+  - {name: swse-adapter, displayName: SWSE 适配器, category: adapter, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/adapters/swse-adapter.md", description: "SWSE 扩展服务对接"}
+
+  # --- 消费者/辅助服务 (consumer) ---
+  - {name: catalog-consumer, displayName: 商品目录消费者, category: consumer, ownerTeam: product-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/consumers/catalog-consumer.md", description: "商品变更事件消费者（OCP/DMS）"}
+  - {name: store-consumer, displayName: 门店消费者, category: consumer, ownerTeam: retail-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/consumers/store-consumer.md", description: "门店变更事件消费者（YEXT）"}
+  - {name: cdc-relay, displayName: CDC 中继服务, category: consumer, ownerTeam: data-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/consumers/cdc-relay.md", description: "变更数据捕获与事件中继"}
+
+# ============================================
+# 调用依赖关系
+# ============================================
 dependencies:
   # ============================================
   # Saga 编排调用（中心协调器 → 域服务）
   # ============================================
-  - {caller: saga-orchestrator, callee: inventory, interface: "Reserve/Release/ConvertHold/ExtendReservation", timeout: 5s, type: saga-step, compensation: Release}
-  - {caller: saga-orchestrator, callee: payment, interface: "Create/Close/Refund/Exchange/Preauthorize/CancelPreauth", timeout: 5s, type: saga-step, compensation: Close}
-  - {caller: saga-orchestrator, callee: detection, interface: RiskCheck, timeout: 3s, type: saga-step, compensation: none}
+  - {caller: saga-orchestrator, callee: inventory, interface: "Reserve/Release/ConvertHold/ExtendReservation/ReserveReplacement", timeout: 5s, type: saga-step, compensation: Release}
+  - {caller: saga-orchestrator, callee: payment, interface: "Create/Close/Refund/Exchange/Preauthorize/CancelPreauth/CheckEligibility/Initiate/ConfirmPayment/ConfirmRetailPayment", timeout: 5s, type: saga-step, compensation: Close}
+  - {caller: saga-orchestrator, callee: detection, interface: "RiskCheck/PreAuthCheck/RealTimeCheck", timeout: 3s, type: saga-step, compensation: none}
   - {caller: saga-orchestrator, callee: compliance, interface: ComplianceCheck, timeout: 3s, type: saga-step, compensation: none}
-  - {caller: saga-orchestrator, callee: order, interface: "Confirm/CancelDraft/CreateDraft/SetRiskState", timeout: 5s, type: saga-step, compensation: CancelDraft}
-  - {caller: saga-orchestrator, callee: care, interface: "CheckExchangeEligibility/RollbackExchange/RollbackReturn", timeout: 3s, type: saga-step, compensation: RollbackExchange}
+  - {caller: saga-orchestrator, callee: order, interface: "Confirm/CancelDraft/CreateDraft/SetRiskState/SubmitApproval/ApplyEcomDecision/UpdateRiskDecision/ValidateEdit/CreateStagedEdit/PreviewEdit/ApplyEdit/SyncEditToOms/CheckReplacementEligible/CreateReplacementOrder/MarkReplaced/HandoffToOms/CreateMasterBasket/LinkClientToBasket/AddLineItems/CreateCheckoutBasket/CreateReservationOrder/HandoffRetailToOms", timeout: 5s, type: saga-step, compensation: CancelDraft}
+  - {caller: saga-orchestrator, callee: care, interface: "CheckExchangeEligibility/RollbackExchange/RollbackReturn/ValidateReturn", timeout: 3s, type: saga-step, compensation: RollbackExchange}
   - {caller: saga-orchestrator, callee: cart, interface: "Create/Close", timeout: 5s, type: saga-step, compensation: Close}
+  - {caller: saga-orchestrator, callee: catalog, interface: "ValidateBackInStock/CreateBackInStock/CloseBackInStock", timeout: 3s, type: saga-step, compensation: DeleteBackInStock}
+  - {caller: saga-orchestrator, callee: campaign, interface: "ValidateRules/CreateCampaign/ApplyToCart/GenerateReport", timeout: 5s, type: saga-step, compensation: DeleteCampaign}
+  - {caller: saga-orchestrator, callee: notification, interface: "SendApprovalResult/SendInvoiceReady/SendBackInStock/GetDetails/ValidateResend/Resend/UpdateResendHistory", timeout: 5s, type: saga-step, compensation: none}
+  - {caller: saga-orchestrator, callee: fapiao, interface: "ValidateDuplicate/ApplyInvoice/UpdateInvoiceStatus", timeout: 10s, type: saga-step, compensation: CancelInvoice}
 
   # ============================================
   # BFF 聚合查询（只读同步调用）
@@ -30,6 +95,7 @@ dependencies:
   - {caller: bff-web, callee: address, interface: "GET /addresses/*", timeout: 200ms, type: sync-query}
   - {caller: bff-web, callee: subscription, interface: "GET /subscriptions/*", timeout: 200ms, type: sync-query}
   - {caller: bff-web, callee: fapiao, interface: "GET /fapiao/*", timeout: 200ms, type: sync-query}
+  - {caller: bff-web, callee: auth-forwarder, interface: "POST /auth/forward", timeout: 300ms, type: sync-query}
 
   # -- bff-pos --
   - {caller: bff-pos, callee: cart, interface: "GET/POST /in-store/*", timeout: 300ms, type: sync-query}
@@ -38,12 +104,14 @@ dependencies:
   - {caller: bff-pos, callee: inventory, interface: "GET /inventory/availability", timeout: 100ms, type: sync-query}
   - {caller: bff-pos, callee: customer, interface: "GET /customers/{id}/profile", timeout: 200ms, type: sync-query}
   - {caller: bff-pos, callee: payment, interface: "POST /payments/in-store", timeout: 300ms, type: sync-query}
+  - {caller: bff-pos, callee: auth-forwarder, interface: "POST /auth/forward", timeout: 300ms, type: sync-query}
 
   # -- bff-crc --
   - {caller: bff-crc, callee: customer, interface: "GET /view360", timeout: 500ms, type: sync-query}
   - {caller: bff-crc, callee: order, interface: "GET /orders/{customerId}", timeout: 300ms, type: sync-query}
   - {caller: bff-crc, callee: care, interface: "GET /tickets/{customerId}", timeout: 300ms, type: sync-query}
   - {caller: bff-crc, callee: campaign, interface: "GET /points/{customerId}", timeout: 200ms, type: sync-query}
+  - {caller: bff-crc, callee: crm-webpower-adapter, interface: "GET /crm/segments", timeout: 500ms, type: sync-query}
 
   # -- bff-tmall --
   - {caller: bff-tmall, callee: order, interface: "POST /tmall/orders", timeout: 500ms, type: sync-query}
@@ -80,6 +148,7 @@ dependencies:
   - {caller: admin-bff, callee: saga-orchestrator, interface: "GET/POST /admin/api/v1/sagas*", timeout: 500ms, type: sync-query}
   - {caller: admin-bff, callee: adapter-framework, interface: "GET/POST /admin/api/v1/adapters*", timeout: 800ms, type: sync-query}
   - {caller: admin-bff, callee: delivery, interface: "GET /admin/api/v1/shipping-methods*", timeout: 500ms, type: sync-query}
+  - {caller: admin-bff, callee: auth-forwarder, interface: "POST /admin/api/v1/auth/forward", timeout: 300ms, type: sync-query}
 
   # ============================================
   # 域服务间同步调用（非 Saga，需严格审批）
@@ -91,12 +160,23 @@ dependencies:
   - {caller: cart, callee: compliance, interface: "POST /compliance/validate", timeout: 300ms, type: sync-query, fallback: fail-closed, notes: "身份校验"}
   - {caller: campaign, callee: inventory, interface: "GET /inventory/availability", timeout: 100ms, type: sync-query, notes: "GWP 可用性"}
   - {caller: notification, callee: customer, interface: "GET /customers/{id}/profile", timeout: 200ms, type: sync-query, notes: "通知收件人信息"}
+  - {caller: payment, callee: pay-alipay-adapter, interface: "POST /alipay/create", timeout: 3s, type: sync-query, notes: "支付宝支付通道"}
+  - {caller: payment, callee: pay-wechat-adapter, interface: "POST /wechat/create", timeout: 3s, type: sync-query, notes: "微信支付通道"}
+  - {caller: payment, callee: pay-cod-adapter, interface: "POST /cod/confirm", timeout: 3s, type: sync-query, notes: "货到付款确认"}
+  - {caller: address, callee: addr-tencent-adapter, interface: "POST /tencent/parse", timeout: 1s, type: sync-query, notes: "腾讯地址解析"}
+  - {caller: address, callee: map-matchbox-adapter, interface: "GET /matchbox/geocode", timeout: 1s, type: sync-query, notes: "Matchbox 地理编码"}
+  - {caller: fapiao, callee: fapiao-xforce-adapter, interface: "POST /xforce/issue", timeout: 5s, type: sync-query, notes: "XForce 发票开具"}
+  - {caller: order, callee: oms-sap-adapter, interface: "POST /sap/handoff", timeout: 5s, type: sync-query, notes: "SAP OMS 订单下发"}
+  - {caller: retail-document, callee: sap-po-adapter, interface: "POST /sap/po/create", timeout: 5s, type: sync-query, notes: "SAP 采购订单创建"}
+  - {caller: customer, callee: crm-webpower-adapter, interface: "GET /webpower/profile", timeout: 2s, type: sync-query, notes: "WebPower CRM 客户资料"}
+  - {caller: saga-orchestrator, callee: rwf-adapter, interface: "POST /rwf/execute", timeout: 5s, type: saga-step, notes: "RWF 工作流执行"}
+  - {caller: scheduler, callee: swse-adapter, interface: "POST /swse/invoke", timeout: 5s, type: sync-query, notes: "SWSE 扩展服务调用"}
 
   # ============================================
   # 事件订阅（隐式依赖）
   # ============================================
   - {subscriber: saga-orchestrator, event: "order.created|order.confirmed|payment.completed|order.risk.released|oms.handoff.accepted|care.return.approved|payment.exchange.paid", type: event-subscription}
-  - {subscriber: oms-adapter-*, event: order.paid, type: event-subscription}
+  - {subscriber: oms-sap-adapter, event: order.paid, type: event-subscription}
   - {subscriber: inventory, event: "order.cancelled|oms.allocated|cart.reservation.expired", type: event-subscription}
   - {subscriber: notification, event: "order.*|payment.*|care.*|cart.master.*", type: event-subscription}
   - {subscriber: campaign, event: "order.fulfilled|customer.registered|cart.abandoned", type: event-subscription}

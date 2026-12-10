@@ -12,6 +12,7 @@ public enum SagaStatus {
     COMPLETED("已完成"),
     COMPENSATING("补偿中"),
     COMPENSATED("已补偿"),
+    FALLBACK("已降级"),
     FAILED("失败");
 
     private final String displayName;

@@ -8,7 +8,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.*;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestTemplate;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -20,17 +23,45 @@ import java.util.Map;
 public class UnionPayChannel implements PaymentChannel {
     private final PaymentRepository paymentRepository;
     private final ObjectMapper objectMapper;
+    private final RestTemplate restTemplate;
+
+    @Value("${mock.unionpay.url:http://mock-pay-unionpay:8080}")
+    private String mockUrl;
 
     @Override
     public String getName() { return "unionpay"; }
 
     @Override
     public Map<String, Object> initiate(Payment payment) {
-        log.info("[UnionPay] Initiate payment {}", payment.getPaymentNo());
+        log.info("[UnionPay] Initiate payment {} via mock", payment.getPaymentNo());
+        try {
+            String url = mockUrl + "/gateway/api/appTransReq.do";
+            int txnAmt = payment.getAmount().multiply(new BigDecimal("100")).intValue();
+            Map<String, Object> body = Map.of(
+                "orderId", payment.getPaymentNo(),
+                "txnAmt", String.valueOf(txnAmt),
+                "currencyCode", "156"
+            );
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            ResponseEntity<Map> response = restTemplate.postForEntity(url, new HttpEntity<>(body, headers), Map.class);
+            if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
+                log.info("[UnionPay] Mock initiate success for {}", payment.getPaymentNo());
+                return Map.of(
+                    "tradeNo", payment.getPaymentNo(),
+                    "qrCode", "https://qr.unionpay.com/mock_" + payment.getPaymentNo(),
+                    "form", "<form>mock</form>",
+                    "source", "mock"
+                );
+            }
+        } catch (Exception e) {
+            log.warn("[UnionPay] Mock initiate failed for {}, falling back to stub: {}", payment.getPaymentNo(), e.getMessage());
+        }
         return Map.of(
             "tradeNo", payment.getPaymentNo(),
             "qrCode", "https://qr.unionpay.com/stub_" + payment.getPaymentNo(),
-            "form", "<form>stub</form>"
+            "form", "<form>stub</form>",
+            "source", "stub"
         );
     }
 
@@ -84,8 +115,35 @@ public class UnionPayChannel implements PaymentChannel {
 
     @Override
     public Refund refund(Payment payment, BigDecimal amount, String reason) {
-        log.info("[UnionPay] Refund {} for payment {}", amount, payment.getPaymentNo());
-        // TODO(P2): 调用银联退款API
+        log.info("[UnionPay] Refund {} for payment {} via mock", amount, payment.getPaymentNo());
+        try {
+            String url = mockUrl + "/gateway/api/refund.do";
+            int txnAmt = amount.multiply(new BigDecimal("100")).intValue();
+            Map<String, Object> body = Map.of(
+                "orderId", payment.getPaymentNo(),
+                "origQryId", payment.getThirdPartyTxId() != null ? payment.getThirdPartyTxId() : payment.getPaymentNo(),
+                "txnAmt", String.valueOf(txnAmt),
+                "currencyCode", "156"
+            );
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            ResponseEntity<Map> response = restTemplate.postForEntity(url, new HttpEntity<>(body, headers), Map.class);
+            if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
+                log.info("[UnionPay] Mock refund success for {}", payment.getPaymentNo());
+                Refund refund = new Refund();
+                refund.setPaymentId(payment.getId());
+                refund.setRefundNo("REF" + System.currentTimeMillis());
+                refund.setAmount(amount);
+                refund.setCurrency(payment.getCurrency());
+                refund.setStatus("SUCCESS");
+                refund.setReason(reason);
+                refund.setChannel(payment.getChannel());
+                refund.setThirdPartyRefundId(payment.getThirdPartyTxId());
+                return refund;
+            }
+        } catch (Exception e) {
+            log.warn("[UnionPay] Mock refund failed for {}, falling back to null: {}", payment.getPaymentNo(), e.getMessage());
+        }
         return null;
     }
 

@@ -131,6 +131,17 @@ public class PaymentService {
         payment.setStatus(PaymentStatus.SUCCESS.name());
         payment.setPaidAt(LocalDateTime.now());
         payment.setThirdPartyTxId(thirdPartyTxId);
+        // Infer channel from paymentMethod if not set
+        if (payment.getChannel() == null && payment.getPaymentMethod() != null) {
+            String method = payment.getPaymentMethod().toLowerCase();
+            payment.setChannel(switch (method) {
+                case "alipay" -> "alipay";
+                case "wechat_pay", "wechat-pay" -> "wechat-pay";
+                case "unionpay" -> "unionpay";
+                case "cod" -> "cod";
+                default -> method;
+            });
+        }
         Payment saved = paymentRepository.save(payment);
         eventPublisher.publishPaymentPaid(saved.getPaymentNo(), saved.getOrderNo(), thirdPartyTxId);
         return saved;
@@ -175,11 +186,32 @@ public class PaymentService {
         refund.setStatus("PENDING");
         refund.setReason(reason);
         refund.setChannel(payment.getChannel());
-        Refund saved = refundRepository.save(refund);
 
-        // TODO: 调用渠道退款API，异步更新状态
-        // 生产环境：此处应调用 channel.refund()，由渠道异步回调更新 refund 状态
-        // 当前阶段：refund 保持 PENDING，payment 保持 REFUNDING，等待渠道回调确认
+        // Call channel refund (mock or real)
+        String channel = payment.getChannel();
+        if (channel == null && payment.getPaymentMethod() != null) {
+            String method = payment.getPaymentMethod().toLowerCase();
+            channel = switch (method) {
+                case "alipay" -> "alipay";
+                case "wechat_pay", "wechat-pay" -> "wechat-pay";
+                case "unionpay" -> "unionpay";
+                case "cod" -> "cod";
+                default -> method;
+            };
+        }
+        PaymentChannel ch = channelRegistry.get(channel);
+        Refund channelRefund = ch.refund(payment, amount, reason);
+        if (channelRefund != null) {
+            refund.setStatus(channelRefund.getStatus());
+            refund.setThirdPartyRefundId(channelRefund.getThirdPartyRefundId());
+            log.info("[PaymentService] Channel refund success for payment {}, status={}", payment.getPaymentNo(), channelRefund.getStatus());
+            if ("SUCCESS".equals(channelRefund.getStatus())) {
+                payment.setStatus(PaymentStatus.REFUNDED.name());
+                paymentRepository.save(payment);
+            }
+        }
+
+        Refund saved = refundRepository.save(refund);
         eventPublisher.publishRefundRequested(payment.getPaymentNo(), saved.getRefundNo(), amount, payment.getChannel());
         return saved;
     }

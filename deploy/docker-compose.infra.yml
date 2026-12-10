@@ -1,7 +1,5 @@
-version: "3.9"
-
 networks:
-  commerce-engine:
+  deploy_commerce-engine:
     driver: bridge
 
 volumes:
@@ -12,6 +10,7 @@ volumes:
   minio-data:
   prometheus-data:
   grafana-data:
+  consul-data:
 
 services:
   mysql:
@@ -32,7 +31,7 @@ services:
       --collation-server=utf8mb4_unicode_ci
       --max-connections=500
     networks:
-      - commerce-engine
+      - deploy_commerce-engine
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-pcommerce_root"]
       interval: 10s
@@ -50,7 +49,7 @@ services:
     volumes:
       - mongo-data:/data/db
     networks:
-      - commerce-engine
+      - deploy_commerce-engine
     healthcheck:
       test: echo 'db.runCommand("ping").ok' | mongosh localhost:27017/test --quiet
       interval: 10s
@@ -65,7 +64,7 @@ services:
     volumes:
       - redis-data:/data
     networks:
-      - commerce-engine
+      - deploy_commerce-engine
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -85,7 +84,7 @@ services:
       - ./rabbitmq/definitions.json:/etc/rabbitmq/definitions.json:ro
       - ./rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
     networks:
-      - commerce-engine
+      - deploy_commerce-engine
     healthcheck:
       test: rabbitmq-diagnostics -q ping
       interval: 10s
@@ -104,7 +103,7 @@ services:
     volumes:
       - es-data:/usr/share/elasticsearch/data
     networks:
-      - commerce-engine
+      - deploy_commerce-engine
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:9200/_cluster/health || exit 1"]
       interval: 15s
@@ -127,7 +126,7 @@ services:
     volumes:
       - ./keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
     networks:
-      - commerce-engine
+      - deploy_commerce-engine
     depends_on:
       mysql:
         condition: service_healthy
@@ -148,7 +147,7 @@ services:
     cap_add:
       - IPC_LOCK
     networks:
-      - commerce-engine
+      - deploy_commerce-engine
     healthcheck:
       test: ["CMD-SHELL", "VAULT_ADDR=http://127.0.0.1:8200 vault status"]
       interval: 10s
@@ -168,7 +167,7 @@ services:
     volumes:
       - minio-data:/data
     networks:
-      - commerce-engine
+      - deploy_commerce-engine
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
       interval: 10s
@@ -184,7 +183,7 @@ services:
       - prometheus-data:/prometheus
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
     networks:
-      - commerce-engine
+      - deploy_commerce-engine
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
       - '--storage.tsdb.path=/prometheus'
@@ -194,7 +193,7 @@ services:
     image: grafana/grafana:10.2.3
     container_name: ce-grafana
     ports:
-      - "3000:3000"
+      - "3001:3000"
     environment:
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD: admin
@@ -202,6 +201,67 @@ services:
       - grafana-data:/var/lib/grafana
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
     networks:
-      - commerce-engine
+      - deploy_commerce-engine
     depends_on:
       - prometheus
+
+  consul:
+    image: hashicorp/consul:1.18
+    container_name: ce-consul
+    ports:
+      - "8500:8500"
+    environment:
+      - CONSUL_BIND_INTERFACE=eth0
+    command:
+      - "agent"
+      - "-server"
+      - "-ui"
+      - "-bootstrap-expect=1"
+      - "-client=0.0.0.0"
+      - "-data-dir=/consul/data"
+    volumes:
+      - consul-data:/consul/data
+    networks:
+      - deploy_commerce-engine
+    healthcheck:
+      test: ["CMD", "consul", "info"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.50
+    container_name: ce-jaeger
+    ports:
+      - "16686:16686"
+      - "4317:4317"
+      - "4318:4318"
+      - "9411:9411"
+    environment:
+      COLLECTOR_OTLP_ENABLED: true
+      COLLECTOR_ZIPKIN_HOST_PORT: :9411
+    networks:
+      - deploy_commerce-engine
+
+  loki:
+    image: grafana/loki:2.9.0
+    container_name: ce-loki
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./loki-config.yml:/etc/loki/loki-config.yml:ro
+    command: -config.file=/etc/loki/loki-config.yml
+    networks:
+      - deploy_commerce-engine
+
+  promtail:
+    image: grafana/promtail:3.2.0
+    container_name: ce-promtail
+    volumes:
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/log:/var/log:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./promtail-config.yml:/etc/promtail/config.yml:ro
+    command: -config.file=/etc/promtail/config.yml
+    networks:
+      - deploy_commerce-engine

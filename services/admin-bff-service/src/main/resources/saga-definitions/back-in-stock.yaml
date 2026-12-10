@@ -1,0 +1,46 @@
+name: back-in-stock
+type: back-in-stock
+trigger: [backinstock.registration.created]
+key: registrationId
+description: Back in stock notification registration saga
+steps:
+  - name: ValidateRegistration
+    type: sync
+    service: product-service
+    action: backinstock.Validate
+    wait: rpc-response
+    timeout: 3s
+    retry: 0
+    notes: Validate SKU and customer eligibility
+  - name: CreateRegistration
+    type: sync
+    service: product-service
+    action: backinstock.Create
+    wait: rpc-response
+    timeout: 5s
+    retry: 1
+    compensation: backinstock.Delete
+    notes: Create registration with recipient email, channel, SKU, country
+  - name: AwaitInventoryUpdate
+    type: async
+    action: wait
+    wait: inventory.restocked
+    timeout: 90d
+    timeout_action: auto-expire
+    notes: Wait for inventory restock event from WMS/SAP
+  - name: SendNotification
+    type: sync
+    service: notification-service
+    action: notification.SendBackInStock
+    wait: rpc-response
+    timeout: 5s
+    retry: 2
+    notes: Send back-in-stock email/SMS notification to customer
+  - name: CloseRegistration
+    type: sync
+    service: product-service
+    action: backinstock.Close
+    wait: rpc-response
+    timeout: 3s
+    retry: 0
+    notes: Mark registration as fulfilled or expired

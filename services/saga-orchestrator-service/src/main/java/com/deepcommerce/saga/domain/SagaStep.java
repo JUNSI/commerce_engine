@@ -72,4 +72,7 @@ public class SagaStep extends AuditEntity {
 
     @Column(name = "output_schema", length = 256)
     private String outputSchema;
+
+    @Column(name = "fallback_action", length = 512)
+    private String fallbackAction;
 }

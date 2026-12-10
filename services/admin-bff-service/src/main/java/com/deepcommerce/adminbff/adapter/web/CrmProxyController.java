@@ -163,14 +163,11 @@ public class CrmProxyController {
 
     // ========== Contact Sync (CE -> CRM) ==========
 
-    @RequirePermission("ic:adp:edit")
-    @PostMapping("/crm/{vendor}/sync-contact")
-    @Transactional
-    public Result<Map<String, Object>> syncContact(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
-        String customerId = (String) body.get("customerId");
-        if (customerId == null || customerId.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg("error.crm.customerIdRequired"));
-        }
+    /**
+     * Internal reusable contact sync logic. Performs HTTP call, records call log,
+     * and returns the result without creating a sync record (caller decides).
+     */
+    private SyncResult performContactSync(String vendor, String customerId, Map<String, Object> profile) {
         Adapter adapter = adapterRepository.findByVendor(vendor)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.crm.adapterNotFound", vendor)));
         String baseUrl = adapter.getEndpointUrl();
@@ -178,18 +175,11 @@ public class CrmProxyController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg("error.crm.endpointNotConfigured"));
         }
 
-        // Extract profile from body (CE standard fields)
-        @SuppressWarnings("unchecked")
-        Map<String, Object> profile = body.get("profile") instanceof Map ? (Map<String, Object>) body.get("profile") : new LinkedHashMap<>(body);
-        profile.remove("customerId");
-
-        // Load field mappings
         List<FieldMapping> mappings = fieldMappingRepository.findByVendor(vendor).stream()
                 .filter(fm -> Boolean.TRUE.equals(fm.getActive()))
                 .sorted(Comparator.comparingInt(fm -> fm.getSortOrder() != null ? fm.getSortOrder() : 0))
                 .collect(Collectors.toList());
 
-        // Transform CE -> CRM
         Map<String, Object> targetProfile = fieldMappingTransformer.transform(profile, mappings);
         String requestBody;
         try {
@@ -227,38 +217,46 @@ public class CrmProxyController {
         }
         long duration = System.currentTimeMillis() - start;
 
-        // Record call log
-        CallLog callLog = new CallLog();
-        callLog.setAdapterVendor(vendor);
-        callLog.setAdapterType("CRM");
-        callLog.setMethod("POST /rest/contacts/" + customerId);
-        callLog.setStatus(success ? "SUCCESS" : "FAILED");
-        callLog.setDurationMs((int) duration);
-        callLog.setRequestBody(requestBody.length() > 2000 ? requestBody.substring(0, 2000) : requestBody);
-        callLog.setResponseBody(responseBody.length() > 2000 ? responseBody.substring(0, 2000) : responseBody);
-        callLog.setErrorMessage(success ? null : responseBody);
-        callLog.setCreatedAt(LocalDateTime.now());
-        callLogRepository.save(callLog);
+        recordCallLog(vendor, "POST /rest/contacts/" + customerId, success, duration,
+                requestBody, responseBody, success ? null : responseBody);
 
-        // Record sync record
+        return new SyncResult(success, statusCode, duration, responseBody, !mappings.isEmpty());
+    }
+
+    private record SyncResult(boolean success, int statusCode, long durationMs, String responseBody, boolean mappingApplied) {}
+
+    @RequirePermission("ic:adp:edit")
+    @PostMapping("/crm/{vendor}/sync-contact")
+    @Transactional
+    public Result<Map<String, Object>> syncContact(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
+        String customerId = (String) body.get("customerId");
+        if (customerId == null || customerId.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg("error.crm.customerIdRequired"));
+        }
+        @SuppressWarnings("unchecked")
+        Map<String, Object> profile = body.get("profile") instanceof Map ? (Map<String, Object>) body.get("profile") : new LinkedHashMap<>(body);
+        profile.remove("customerId");
+
+        SyncResult sr = performContactSync(vendor, customerId, profile);
+
         CrmSyncRecord syncRecord = new CrmSyncRecord();
         syncRecord.setVendor(vendor);
         syncRecord.setCustomerId(customerId);
         syncRecord.setSyncType("CONTACT_SYNC");
         syncRecord.setDirection("CE_TO_CRM");
-        syncRecord.setStatus(success ? "SUCCESS" : "FAILED");
-        syncRecord.setErrorMessage(success ? null : responseBody);
+        syncRecord.setStatus(sr.success() ? "SUCCESS" : "FAILED");
+        syncRecord.setErrorMessage(sr.success() ? null : sr.responseBody());
         syncRecord.setRetryCount(0);
-        syncRecord.setPayload(requestBody.length() > 2000 ? requestBody.substring(0, 2000) : requestBody);
+        syncRecord.setPayload(sr.responseBody().length() > 2000 ? sr.responseBody().substring(0, 2000) : sr.responseBody());
         crmSyncRecordRepository.save(syncRecord);
 
         Map<String, Object> result = new HashMap<>();
-        result.put("success", success);
-        result.put("statusCode", statusCode);
-        result.put("durationMs", duration);
+        result.put("success", sr.success());
+        result.put("statusCode", sr.statusCode());
+        result.put("durationMs", sr.durationMs());
         result.put("customerId", customerId);
         result.put("vendor", vendor);
-        result.put("mappingApplied", !mappings.isEmpty());
+        result.put("mappingApplied", sr.mappingApplied());
         result.put("syncRecordId", syncRecord.getId());
         return Result.ok(result, TraceContext.getOrCreate());
     }
@@ -582,6 +580,98 @@ public class CrmProxyController {
         return Result.ok(result, TraceContext.getOrCreate());
     }
 
+    // ========== Product Sync (CE -> CRM) ==========
+
+    @RequirePermission("ic:adp:edit")
+    @PostMapping("/crm/{vendor}/sync-product")
+    @Transactional
+    public Result<Map<String, Object>> syncProduct(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
+        String sku = (String) body.get("sku");
+        if (sku == null || sku.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg("error.crm.skuRequired"));
+        }
+        Adapter adapter = adapterRepository.findByVendor(vendor)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.crm.adapterNotFound", vendor)));
+        String baseUrl = adapter.getEndpointUrl();
+        if (baseUrl == null || baseUrl.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg("error.crm.endpointNotConfigured"));
+        }
+
+        List<FieldMapping> mappings = fieldMappingRepository.findByVendor(vendor).stream()
+                .filter(fm -> Boolean.TRUE.equals(fm.getActive()))
+                .sorted(Comparator.comparingInt(fm -> fm.getSortOrder() != null ? fm.getSortOrder() : 0))
+                .collect(Collectors.toList());
+
+        Map<String, Object> targetBody = fieldMappingTransformer.transform(body, mappings);
+        String requestBody;
+        try {
+            requestBody = objectMapper.writeValueAsString(targetBody);
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, msg("error.crm.serializeProductFailed"));
+        }
+
+        Endpoint ep = resolveEndpoint(vendor, "syncProduct", Map.of("sku", sku));
+        String path = ep.path();
+        String method = ep.method();
+        String fullUrl = baseUrl.endsWith("/") ? baseUrl + (path.startsWith("/") ? path.substring(1) : path)
+                : baseUrl + (path.startsWith("/") ? path : "/" + path);
+
+        long start = System.currentTimeMillis();
+        int statusCode = 0;
+        String responseBody = "";
+        boolean success = false;
+        try {
+            HttpURLConnection conn = (HttpURLConnection) new URL(fullUrl).openConnection();
+            conn.setRequestMethod(method);
+            conn.setConnectTimeout(adapter.getTimeoutMs() != null ? adapter.getTimeoutMs() : 5000);
+            conn.setReadTimeout(adapter.getTimeoutMs() != null ? adapter.getTimeoutMs() : 5000);
+            conn.setRequestProperty("Content-Type", "application/json");
+            conn.setDoOutput(true);
+            try (var os = conn.getOutputStream()) { os.write(requestBody.getBytes()); }
+            statusCode = conn.getResponseCode();
+            try (var is = statusCode < 400 ? conn.getInputStream() : conn.getErrorStream()) {
+                if (is != null) responseBody = new String(is.readAllBytes());
+            }
+            success = statusCode >= 200 && statusCode < 300;
+        } catch (Exception e) {
+            log.warn("CRM syncProduct failed for {} sku {}: {}", vendor, sku, e.getMessage());
+            responseBody = e.getMessage();
+        }
+        long duration = System.currentTimeMillis() - start;
+
+        recordCallLog(vendor, "POST " + path, success, duration, requestBody, responseBody, success ? null : responseBody);
+
+        CrmSyncRecord syncRecord = new CrmSyncRecord();
+        syncRecord.setVendor(vendor);
+        syncRecord.setSku(sku);
+        syncRecord.setSyncType("PRODUCT_SYNC");
+        syncRecord.setDirection("CE_TO_CRM");
+        syncRecord.setStatus(success ? "SUCCESS" : "FAILED");
+        syncRecord.setErrorMessage(success ? null : responseBody);
+        syncRecord.setRetryCount(0);
+        syncRecord.setPayload(requestBody.length() > 2000 ? requestBody.substring(0, 2000) : requestBody);
+        crmSyncRecordRepository.save(syncRecord);
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("success", success);
+        result.put("statusCode", statusCode);
+        result.put("durationMs", duration);
+        result.put("sku", sku);
+        result.put("mappingApplied", !mappings.isEmpty());
+        result.put("syncRecordId", syncRecord.getId());
+        return Result.ok(result, TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("ic:adp:view")
+    @GetMapping("/crm/{vendor}/sync-records/product/{sku}")
+    public Result<List<Map<String, Object>>> listProductSyncRecords(
+            @PathVariable String vendor, @PathVariable String sku) {
+        List<Map<String, Object>> list = crmSyncRecordRepository.findBySkuOrderByCreatedAtDesc(sku).stream()
+                .filter(r -> r.getVendor().equals(vendor) && "PRODUCT_SYNC".equals(r.getSyncType()))
+                .map(this::toSyncRecordMap).collect(Collectors.toList());
+        return Result.ok(list, TraceContext.getOrCreate());
+    }
+
     // ========== CRM Sync Records ==========
 
     @RequirePermission("ic:adp:view")
@@ -615,16 +705,36 @@ public class CrmProxyController {
 
     @RequirePermission("ic:adp:edit")
     @PostMapping("/crm/{vendor}/sync-retry/{id}")
+    @Transactional
     public Result<Map<String, Object>> retrySyncRecord(@PathVariable String vendor, @PathVariable Long id) {
         CrmSyncRecord record = crmSyncRecordRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.crm.syncRecordNotFound")));
         if (!record.getVendor().equals(vendor)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg("error.crm.vendorMismatch"));
         }
-        record.setStatus("PENDING");
         record.setRetryCount(record.getRetryCount() != null ? record.getRetryCount() + 1 : 1);
-        record.setErrorMessage(null);
         record.setUpdatedAt(LocalDateTime.now());
+
+        // Real retry for CONTACT_SYNC using saved payload
+        if ("CONTACT_SYNC".equals(record.getSyncType()) && record.getCustomerId() != null) {
+            try {
+                Map<String, Object> profile = record.getPayload() != null
+                        ? objectMapper.readValue(record.getPayload(), Map.class)
+                        : Map.of();
+                SyncResult sr = performContactSync(vendor, record.getCustomerId(), profile);
+                record.setStatus(sr.success() ? "SUCCESS" : "FAILED");
+                record.setErrorMessage(sr.success() ? null : sr.responseBody());
+            } catch (Exception e) {
+                log.warn("CRM sync retry failed for vendor {} record {}: {}", vendor, id, e.getMessage());
+                record.setStatus("FAILED");
+                record.setErrorMessage(e.getMessage());
+            }
+        } else {
+            // For other sync types, reset to PENDING (awaiting background processing)
+            record.setStatus("PENDING");
+            record.setErrorMessage(null);
+        }
+
         crmSyncRecordRepository.save(record);
         return Result.ok(toSyncRecordMap(record), TraceContext.getOrCreate());
     }
@@ -738,6 +848,7 @@ public class CrmProxyController {
         Map<String, Object> m = new HashMap<>();
         m.put("id", r.getId());
         m.put("customerId", r.getCustomerId());
+        m.put("sku", r.getSku());
         m.put("vendor", r.getVendor());
         m.put("syncType", r.getSyncType());
         m.put("status", r.getStatus());

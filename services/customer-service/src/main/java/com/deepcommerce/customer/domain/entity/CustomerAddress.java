@@ -18,6 +18,7 @@ public class CustomerAddress extends AuditEntity {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "customer_id", nullable = false)
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private Customer customer;
 
     @Column(name = "label", length = 32)

@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useSearchParams } from 'react-router-dom'
+import { useSearchParams, useNavigate } from 'react-router-dom'
 import {
   ReactFlow,
   Background,
@@ -31,6 +31,7 @@ import {
   Plus,
   ChevronLeft,
   ChevronRight,
+  ArrowLeft,
 } from 'lucide-react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import type { SagaDefinition, SagaStep, SagaFlowNode, SagaFlowEdge } from '@/types/saga'
@@ -68,6 +69,7 @@ const defaultDefinition: SagaDefinition = {
 
 export default function SagaDesignerPage() {
   const { t } = useTranslation()
+  const navigate = useNavigate()
   const qc = useQueryClient()
   const [searchParams, setSearchParams] = useSearchParams()
   const initialType = searchParams.get('type') || ''
@@ -367,80 +369,24 @@ export default function SagaDesignerPage() {
   const hasErrors = validationErrors.length > 0 || yamlError !== null
 
   return (
-    <div className="h-[calc(100vh-64px)] flex flex-col">
-      {/* Toolbar */}
-      <div className="flex items-center justify-between px-4 py-2.5 bg-white border-b border-slate-200">
-        <div className="flex items-center gap-2">
-          <h1 className="text-base font-bold text-slate-800 mr-2">{t('sd.title')}</h1>
-          <Badge tone={hasErrors ? 'danger' : 'success'} className="text-[10px]">
-            {hasErrors ? `${validationErrors.length + (yamlError ? 1 : 0)} ${t('sd.errors')}` : t('sd.valid')}
-          </Badge>
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <Button size="sm" variant="ghost" onClick={handleNew}>
-            <FilePlus className="w-3.5 h-3.5 mr-1" />{t('sd.new')}
-          </Button>
-          <Button size="sm" variant="ghost" onClick={handleValidate}>
-            <CheckCircle className="w-3.5 h-3.5 mr-1" />{t('sd.validate')}
-          </Button>
-          <Button size="sm" variant="ghost" onClick={handleExport}>
-            <Download className="w-3.5 h-3.5 mr-1" />{t('sd.export')}
-          </Button>
-          <label className="cursor-pointer">
-            <input
-              type="file"
-              accept=".yaml,.yml"
-              className="hidden"
-              onChange={(e) => e.target.files?.[0] && handleImport(e.target.files[0])}
-            />
-            <span className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 rounded-md transition-colors">
-              <Upload className="w-3.5 h-3.5" />{t('sd.import')}
-            </span>
-          </label>
-          {definition.type && definition.type !== 'custom' && (
-            <Button size="sm" variant="ghost" className="text-red-600 hover:text-red-700 hover:bg-red-50" onClick={handleDelete} disabled={deleteMut.isPending}>
-              <Trash2 className="w-3.5 h-3.5 mr-1" />{t('sd.delete')}
+    <div className="h-[calc(100vh-64px)] flex flex-col p-4 bg-slate-50/50">
+      <div className="flex-1 flex flex-col bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        {/* Header - unified card title style */}
+        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="ghost" onClick={() => navigate('/sc/services?tab=saga')} title="返回">
+              <ArrowLeft className="w-4 h-4 mr-1" />返回
             </Button>
-          )}
-          <Button size="sm" onClick={handleSave} disabled={saveMut.isPending || hasErrors}>
-            <Save className="w-3.5 h-3.5 mr-1" />{t('sd.save')}
-          </Button>
-        </div>
-      </div>
+            <h1 className="text-base font-semibold text-slate-800">{t('sd.title')}</h1>
+            <Badge tone={hasErrors ? 'danger' : 'success'} className="text-[10px]">
+              {hasErrors ? `${validationErrors.length + (yamlError ? 1 : 0)} ${t('sd.errors')}` : t('sd.valid')}
+            </Badge>
+          </div>
 
-      {/* Main workspace */}
-      <div className="flex-1 flex overflow-hidden">
-        {/* Left: Palette + Flow */}
-        <div className="flex-1 flex flex-col min-w-0">
-          {/* Palette */}
-          <div className="flex items-center gap-2 px-4 py-2 bg-slate-50 border-b border-slate-200">
-            <span className="text-xs font-medium text-slate-500 mr-1">{t('sd.palette')}:</span>
-            <div
-              draggable
-              onDragStart={(e) => onDragStart(e, 'sync')}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 text-xs font-medium cursor-grab active:cursor-grabbing hover:bg-blue-100 transition-colors"
-            >
-              <Zap className="w-3 h-3" />{t('sd.syncStep')}
-            </div>
-            <div
-              draggable
-              onDragStart={(e) => onDragStart(e, 'async')}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-violet-50 border border-violet-200 text-violet-700 text-xs font-medium cursor-grab active:cursor-grabbing hover:bg-violet-100 transition-colors"
-            >
-              <Clock className="w-3 h-3" />{t('sd.asyncStep')}
-            </div>
-            <div
-              draggable
-              onDragStart={(e) => onDragStart(e, 'branch')}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 text-xs font-medium cursor-grab active:cursor-grabbing hover:bg-amber-100 transition-colors"
-            >
-              <GitBranch className="w-3 h-3" />{t('sd.branchGate')}
-            </div>
-
+          <div className="flex items-center gap-1.5">
             {/* Existing definitions dropdown */}
             {existingDefs?.data && (existingDefs.data as any[]).length > 0 && (
-              <div className="ml-auto flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 mr-2 pr-2 border-r border-slate-200">
                 <span className="text-xs text-slate-400">{t('sd.loadExisting')}:</span>
                 <select
                   value={initialType}
@@ -456,9 +402,41 @@ export default function SagaDesignerPage() {
                 </select>
               </div>
             )}
-          </div>
 
-          {/* Flow Canvas */}
+            <Button size="sm" variant="ghost" onClick={handleNew}>
+              <FilePlus className="w-3.5 h-3.5 mr-1" />{t('sd.new')}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={handleValidate}>
+              <CheckCircle className="w-3.5 h-3.5 mr-1" />{t('sd.validate')}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={handleExport}>
+              <Download className="w-3.5 h-3.5 mr-1" />{t('sd.export')}
+            </Button>
+            <label className="cursor-pointer">
+              <input
+                type="file"
+                accept=".yaml,.yml"
+                className="hidden"
+                onChange={(e) => e.target.files?.[0] && handleImport(e.target.files[0])}
+              />
+              <span className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 rounded-md transition-colors">
+                <Upload className="w-3.5 h-3.5" />{t('sd.import')}
+              </span>
+            </label>
+            {definition.type && definition.type !== 'custom' && (
+              <Button size="sm" variant="ghost" className="text-red-600 hover:text-red-700 hover:bg-red-50" onClick={handleDelete} disabled={deleteMut.isPending}>
+                <Trash2 className="w-3.5 h-3.5 mr-1" />{t('sd.delete')}
+              </Button>
+            )}
+            <Button size="sm" onClick={handleSave} disabled={saveMut.isPending || hasErrors}>
+              <Save className="w-3.5 h-3.5 mr-1" />{t('sd.save')}
+            </Button>
+          </div>
+        </div>
+
+        {/* Content */}
+        <div className="flex-1 flex overflow-hidden">
+          {/* Canvas */}
           <div
             ref={flowWrapperRef}
             className={`flex-1 relative ${isDraggingFromPalette ? 'bg-primary-50/30' : 'bg-slate-50'}`}
@@ -486,6 +464,35 @@ export default function SagaDesignerPage() {
                 pannable
                 className="!bg-white !border !border-slate-200 !rounded-lg"
               />
+
+              {/* Floating palette inside canvas */}
+              <Panel position="top-left">
+                <div className="flex items-center gap-2 px-3 py-2 bg-white rounded-lg shadow-sm border border-slate-200 mt-2 ml-2">
+                  <span className="text-xs font-medium text-slate-500 mr-1">{t('sd.palette')}:</span>
+                  <div
+                    draggable
+                    onDragStart={(e) => onDragStart(e, 'sync')}
+                    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 text-xs font-medium cursor-grab active:cursor-grabbing hover:bg-blue-100 transition-colors"
+                  >
+                    <Zap className="w-3 h-3" />{t('sd.syncStep')}
+                  </div>
+                  <div
+                    draggable
+                    onDragStart={(e) => onDragStart(e, 'async')}
+                    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-violet-50 border border-violet-200 text-violet-700 text-xs font-medium cursor-grab active:cursor-grabbing hover:bg-violet-100 transition-colors"
+                  >
+                    <Clock className="w-3 h-3" />{t('sd.asyncStep')}
+                  </div>
+                  <div
+                    draggable
+                    onDragStart={(e) => onDragStart(e, 'branch')}
+                    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 text-xs font-medium cursor-grab active:cursor-grabbing hover:bg-amber-100 transition-colors"
+                  >
+                    <GitBranch className="w-3 h-3" />{t('sd.branchGate')}
+                  </div>
+                </div>
+              </Panel>
+
               {isDraggingFromPalette && (
                 <Panel position="top-center">
                   <div className="px-3 py-1.5 bg-primary-600 text-white text-xs rounded-full shadow-lg">
@@ -495,69 +502,74 @@ export default function SagaDesignerPage() {
               )}
             </ReactFlow>
           </div>
-        </div>
 
-        {/* Right: Collapsible panel */}
-        <div className={`flex border-l border-slate-200 bg-white transition-all duration-200 ${rightPanelCollapsed ? 'w-8' : 'w-[380px]'}`}>
-          {/* Collapse toggle */}
-          <button
-            onClick={() => setRightPanelCollapsed(!rightPanelCollapsed)}
-            className="w-8 flex items-center justify-center border-r border-slate-100 hover:bg-slate-50 transition-colors"
-          >
-            {rightPanelCollapsed ? (
-              <ChevronLeft className="w-4 h-4 text-slate-400" />
-            ) : (
-              <ChevronRight className="w-4 h-4 text-slate-400" />
+          {/* Right panel */}
+          <div className={`flex border-l border-slate-200 bg-white transition-all duration-200 ${rightPanelCollapsed ? 'w-8' : 'w-[380px]'}`}>
+            {/* Collapse toggle */}
+            <button
+              onClick={() => setRightPanelCollapsed(!rightPanelCollapsed)}
+              className="w-8 flex items-center justify-center border-r border-slate-100 hover:bg-slate-50 transition-colors"
+            >
+              {rightPanelCollapsed ? (
+                <ChevronLeft className="w-4 h-4 text-slate-400" />
+              ) : (
+                <ChevronRight className="w-4 h-4 text-slate-400" />
+              )}
+            </button>
+
+            {!rightPanelCollapsed && (
+              <div className="flex-1 flex flex-col min-w-0">
+                {/* Panel header title */}
+                <div className="px-4 py-2.5 border-b border-slate-100 bg-slate-50/50">
+                  <h3 className="text-sm font-semibold text-slate-700">Saga 属性</h3>
+                </div>
+
+                {/* Right panel tabs */}
+                <div className="flex border-b border-slate-200">
+                  <button
+                    onClick={() => setRightPanelMode('properties')}
+                    className={`flex-1 px-3 py-2 text-xs font-medium transition-colors ${
+                      rightPanelMode === 'properties'
+                        ? 'text-primary-700 border-b-2 border-primary-500'
+                        : 'text-slate-500 hover:text-slate-700'
+                    }`}
+                  >
+                    {t('sd.properties')}
+                  </button>
+                  <button
+                    onClick={() => setRightPanelMode('yaml')}
+                    className={`flex-1 px-3 py-2 text-xs font-medium transition-colors ${
+                      rightPanelMode === 'yaml'
+                        ? 'text-primary-700 border-b-2 border-primary-500'
+                        : 'text-slate-500 hover:text-slate-700'
+                    }`}
+                  >
+                    {t('sd.yaml')}
+                  </button>
+                </div>
+
+                <div className="flex-1 min-h-0 overflow-hidden">
+                  {rightPanelMode === 'properties' && (
+                    <SagaPropertyPanel
+                      step={selectedStep}
+                      definition={definition}
+                      onChangeStep={handleChangeStep}
+                      onChangeDefinition={handleChangeDefinition}
+                      onDeleteStep={handleDeleteStep}
+                      errors={validationErrors}
+                    />
+                  )}
+                  {rightPanelMode === 'yaml' && (
+                    <SagaYamlPanel
+                      definition={definition}
+                      yamlError={yamlError}
+                      onChangeYaml={handleYamlChange}
+                    />
+                  )}
+                </div>
+              </div>
             )}
-          </button>
-
-          {!rightPanelCollapsed && (
-            <div className="flex-1 flex flex-col min-w-0">
-              {/* Right panel tabs */}
-              <div className="flex border-b border-slate-200">
-                <button
-                  onClick={() => setRightPanelMode('properties')}
-                  className={`flex-1 px-3 py-2 text-xs font-medium transition-colors ${
-                    rightPanelMode === 'properties'
-                      ? 'text-primary-700 border-b-2 border-primary-500'
-                      : 'text-slate-500 hover:text-slate-700'
-                  }`}
-                >
-                  {t('sd.properties')}
-                </button>
-                <button
-                  onClick={() => setRightPanelMode('yaml')}
-                  className={`flex-1 px-3 py-2 text-xs font-medium transition-colors ${
-                    rightPanelMode === 'yaml'
-                      ? 'text-primary-700 border-b-2 border-primary-500'
-                      : 'text-slate-500 hover:text-slate-700'
-                  }`}
-                >
-                  {t('sd.yaml')}
-                </button>
-              </div>
-
-              <div className="flex-1 min-h-0 overflow-hidden">
-                {rightPanelMode === 'properties' && (
-                  <SagaPropertyPanel
-                    step={selectedStep}
-                    definition={definition}
-                    onChangeStep={handleChangeStep}
-                    onChangeDefinition={handleChangeDefinition}
-                    onDeleteStep={handleDeleteStep}
-                    errors={validationErrors}
-                  />
-                )}
-                {rightPanelMode === 'yaml' && (
-                  <SagaYamlPanel
-                    definition={definition}
-                    yamlError={yamlError}
-                    onChangeYaml={handleYamlChange}
-                  />
-                )}
-              </div>
-            </div>
-          )}
+          </div>
         </div>
       </div>
     </div>

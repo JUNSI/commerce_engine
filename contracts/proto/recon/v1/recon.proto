@@ -1,0 +1,93 @@
+syntax = "proto3";
+package com.deepcommerce.proto.recon;
+
+option java_multiple_files = true;
+option java_package = "com.deepcommerce.proto.recon";
+
+service ReconciliationAdminService {
+  rpc ListReconciliationRecords(ListReconciliationRecordsRequest) returns (ListReconciliationRecordsResponse);
+  rpc GetReconciliationRecord(GetReconciliationRecordRequest) returns (ReconciliationRecord);
+  rpc CreateReconciliationRecord(CreateReconciliationRecordRequest) returns (ReconciliationRecord);
+  rpc UpdateReconciliationRecord(UpdateReconciliationRecordRequest) returns (ReconciliationRecord);
+  rpc ConfirmReconciliationRecord(ConfirmReconciliationRecordRequest) returns (ReconciliationRecord);
+  rpc AdjustReconciliationRecord(AdjustReconciliationRecordRequest) returns (ReconciliationRecord);
+  rpc CloseReconciliationRecord(CloseReconciliationRecordRequest) returns (ReconciliationRecord);
+}
+
+message ReconciliationRecord {
+  int64 id = 1;
+  string reconciliation_no = 2;
+  string channel = 3;
+  string adapter_vendor = 4;
+  string order_no = 5;
+  string payment_no = 6;
+  string platform_amount = 7;
+  string channel_amount = 8;
+  string diff_amount = 9;
+  string status = 10;
+  string confirmed_by = 11;
+  string confirmed_at = 12;
+  string adjusted_by = 13;
+  string adjusted_at = 14;
+  string closed_by = 15;
+  string closed_at = 16;
+  string remark = 17;
+  string created_at = 18;
+  string updated_at = 19;
+}
+
+message ListReconciliationRecordsRequest {
+  int32 page = 1;
+  int32 size = 2;
+  string status = 3;
+}
+
+message ListReconciliationRecordsResponse {
+  repeated ReconciliationRecord records = 1;
+  int32 total = 2;
+  int32 page = 3;
+  int32 size = 4;
+}
+
+message GetReconciliationRecordRequest {
+  int64 id = 1;
+}
+
+message CreateReconciliationRecordRequest {
+  string reconciliation_no = 1;
+  string channel = 2;
+  string adapter_vendor = 3;
+  string order_no = 4;
+  string payment_no = 5;
+  string platform_amount = 6;
+  string channel_amount = 7;
+  string diff_amount = 8;
+  string status = 9;
+  string remark = 10;
+}
+
+message UpdateReconciliationRecordRequest {
+  int64 id = 1;
+  string platform_amount = 2;
+  string channel_amount = 3;
+  string diff_amount = 4;
+  string status = 5;
+  string remark = 6;
+}
+
+message ConfirmReconciliationRecordRequest {
+  int64 id = 1;
+  string confirmed_by = 2;
+}
+
+message AdjustReconciliationRecordRequest {
+  int64 id = 1;
+  string adjusted_by = 2;
+  string remark = 3;
+}
+
+message CloseReconciliationRecordRequest {
+  int64 id = 1;
+  string closed_by = 2;
+  string remark = 3;
+}

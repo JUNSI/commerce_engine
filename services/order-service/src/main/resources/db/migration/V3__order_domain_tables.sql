@@ -68,10 +68,4 @@ CREATE TABLE IF NOT EXISTS order_comments (
     KEY idx_order (order_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- R1-202: Align order_items column names with entity
-ALTER TABLE order_items
-    CHANGE COLUMN sku sku_id VARCHAR(64) NOT NULL,
-    CHANGE COLUMN product_name sku_name_snapshot VARCHAR(256),
-    CHANGE COLUMN quantity qty INT NOT NULL,
-    CHANGE COLUMN unit_price price_snapshot DECIMAL(18,2),
-    CHANGE COLUMN total_price line_total DECIMAL(18,2);
+-- R1-202: order_items column names already aligned in V1__init.sql

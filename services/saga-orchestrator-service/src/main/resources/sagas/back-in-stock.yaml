@@ -1,0 +1,28 @@
+type: back-in-stock
+steps:
+  - name: validate-registration
+    service: catalog
+    action: validateBackInStock
+    compensateAction: rollbackValidate
+    description: 验证 SKU 和客户资格
+  - name: create-registration
+    service: catalog
+    action: createBackInStock
+    compensateAction: deleteBackInStock
+    description: 创建到货通知注册（邮箱/渠道/SKU/国家）
+  - name: await-restock
+    service: catalog
+    action: awaitRestock
+    compensateAction: rollbackAwait
+    description: 等待库存补货事件（WMS/SAP）
+    async: true
+  - name: send-notification
+    service: notification
+    action: sendBackInStock
+    compensateAction: rollbackSend
+    description: 发送到货通知邮件/短信给客户
+  - name: close-registration
+    service: catalog
+    action: closeBackInStock
+    compensateAction: rollbackClose
+    description: 标记注册为已完成或已过期

@@ -1,0 +1,94 @@
+syntax = "proto3";
+package com.deepcommerce.proto.approval;
+
+option java_multiple_files = true;
+option java_package = "com.deepcommerce.proto.approval";
+
+service ApprovalAdminService {
+  rpc ListApprovals(ListApprovalsRequest) returns (ListApprovalsResponse);
+  rpc GetApproval(GetApprovalRequest) returns (Approval);
+  rpc GetApprovalHistory(GetApprovalHistoryRequest) returns (ListApprovalHistoryResponse);
+  rpc CreateApproval(CreateApprovalRequest) returns (Approval);
+  rpc UpdateApprovalStatus(UpdateApprovalStatusRequest) returns (Approval);
+  rpc Approve(ApproveRequest) returns (Approval);
+  rpc Reject(RejectRequest) returns (Approval);
+}
+
+message Approval {
+  int64 id = 1;
+  string approval_no = 2;
+  string type = 3;
+  string target_type = 4;
+  string target_no = 5;
+  string requester = 6;
+  string approver = 7;
+  string status = 8;
+  string requested_at = 9;
+  string approved_at = 10;
+  string comment = 11;
+  string created_at = 12;
+  string updated_at = 13;
+}
+
+message ApprovalHistory {
+  int64 id = 1;
+  int64 approval_id = 2;
+  string from_status = 3;
+  string to_status = 4;
+  string operator = 5;
+  string operator_role = 6;
+  string comment = 7;
+  string created_at = 8;
+}
+
+message ListApprovalsRequest {
+  int32 page = 1;
+  int32 size = 2;
+  string status = 3;
+}
+
+message ListApprovalsResponse {
+  repeated Approval approvals = 1;
+  int32 total = 2;
+  int32 page = 3;
+  int32 size = 4;
+}
+
+message GetApprovalRequest {
+  int64 id = 1;
+}
+
+message GetApprovalHistoryRequest {
+  int64 approval_id = 1;
+}
+
+message ListApprovalHistoryResponse {
+  repeated ApprovalHistory history = 1;
+}
+
+message CreateApprovalRequest {
+  string approval_no = 1;
+  string type = 2;
+  string target_type = 3;
+  string target_no = 4;
+  string requester = 5;
+  string status = 6;
+}
+
+message UpdateApprovalStatusRequest {
+  int64 id = 1;
+  string status = 2;
+  string comment = 3;
+}
+
+message ApproveRequest {
+  int64 id = 1;
+  string approver = 2;
+  string comment = 3;
+}
+
+message RejectRequest {
+  int64 id = 1;
+  string approver = 2;
+  string comment = 3;
+}

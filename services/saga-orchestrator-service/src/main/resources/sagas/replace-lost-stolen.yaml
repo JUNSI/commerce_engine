@@ -1,0 +1,28 @@
+type: replace-lost-stolen
+steps:
+  - name: check-eligibility
+    service: order
+    action: checkReplacementEligible
+    compensateAction: rollbackCheck
+    description: 根据订单状态和政策检查替换资格
+  - name: reserve-replacement-stock
+    service: inventory
+    action: reserveReplacement
+    compensateAction: releaseReplacement
+    description: 为替换商品预留库存
+  - name: create-replacement-order
+    service: order
+    action: createReplacementOrder
+    compensateAction: cancelReplacement
+    description: 创建关联原始订单的替换订单
+  - name: mark-original-replaced
+    service: order
+    action: markReplaced
+    compensateAction: rollbackMark
+    description: 使用替换订单号更新原始订单
+  - name: handoff-to-oms
+    service: order
+    action: handoffToOms
+    compensateAction: rollbackHandoff
+    description: 将替换订单发布给 OMS 履约
+    async: true

@@ -3,8 +3,8 @@
 
 -- Expand stock table: add channel_id, confirmed column; unify UK
 ALTER TABLE stock
-    ADD COLUMN IF NOT EXISTS channel_id VARCHAR(32) NOT NULL DEFAULT 'DEFAULT',
-    ADD COLUMN IF NOT EXISTS confirmed INT NOT NULL DEFAULT 0,
+    ADD COLUMN channel_id VARCHAR(32) NOT NULL DEFAULT 'DEFAULT',
+    ADD COLUMN confirmed INT NOT NULL DEFAULT 0,
     DROP INDEX IF EXISTS sku,
     ADD UNIQUE KEY uk_sku_channel (sku, channel_id);
 

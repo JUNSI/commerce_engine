@@ -1,8 +1,11 @@
 package com.deepcommerce.compliance.adapter.grpc;
 
 import com.deepcommerce.compliance.application.service.ComplianceCheckService;
-import com.deepcommerce.compliance.v1.Compliance;
-import com.deepcommerce.compliance.v1.ComplianceServiceGrpc;
+import com.deepcommerce.proto.compliance.ComplianceCheckRequest;
+import com.deepcommerce.proto.compliance.ComplianceCheckResponse;
+import com.deepcommerce.proto.compliance.IdentityCheckRequest;
+import com.deepcommerce.proto.compliance.IdentityCheckResponse;
+import com.deepcommerce.proto.compliance.ComplianceServiceGrpc;
 import io.grpc.stub.StreamObserver;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,7 +27,7 @@ public class ComplianceGrpcService extends ComplianceServiceGrpc.ComplianceServi
     private final ComplianceCheckService complianceService;
 
     @Override
-    public void complianceCheck(Compliance.ComplianceCheckRequest request, StreamObserver<Compliance.ComplianceCheckResponse> responseObserver) {
+    public void complianceCheck(ComplianceCheckRequest request, StreamObserver<ComplianceCheckResponse> responseObserver) {
         try {
             Map<String, Object> params = new HashMap<>();
             params.put("orderId", request.getOrderId());
@@ -34,7 +37,7 @@ public class ComplianceGrpcService extends ComplianceServiceGrpc.ComplianceServi
             params.put("country", request.getCountry());
 
             var check = complianceService.check(params);
-            Compliance.ComplianceCheckResponse resp = Compliance.ComplianceCheckResponse.newBuilder()
+            ComplianceCheckResponse resp = ComplianceCheckResponse.newBuilder()
                     .setPassed(check.getPassed())
                     .addAllViolations(parseViolations(check.getResultJson()))
                     .setRuleId(check.getRuleId() != null ? check.getRuleId() : "DEFAULT")
@@ -46,7 +49,7 @@ public class ComplianceGrpcService extends ComplianceServiceGrpc.ComplianceServi
         } catch (Exception e) {
             log.error("Compliance check gRPC error for order={}", request.getOrderId(), e);
             // Fail-closed: unavailable -> block
-            responseObserver.onNext(Compliance.ComplianceCheckResponse.newBuilder()
+            responseObserver.onNext(ComplianceCheckResponse.newBuilder()
                     .setPassed(false)
                     .addAllViolations(List.of("compliance.service.unavailable"))
                     .setRuleId("FALLBACK")
@@ -58,11 +61,11 @@ public class ComplianceGrpcService extends ComplianceServiceGrpc.ComplianceServi
     }
 
     @Override
-    public void identityCheck(Compliance.IdentityCheckRequest request, StreamObserver<Compliance.IdentityCheckResponse> responseObserver) {
+    public void identityCheck(IdentityCheckRequest request, StreamObserver<IdentityCheckResponse> responseObserver) {
         try {
             var result = complianceService.identityCheck(
                     request.getCustomerId(), request.getCountry());
-            Compliance.IdentityCheckResponse resp = Compliance.IdentityCheckResponse.newBuilder()
+            IdentityCheckResponse resp = IdentityCheckResponse.newBuilder()
                     .setRequired(Boolean.TRUE.equals(result.get("required")))
                     .setPassed(Boolean.TRUE.equals(result.get("passed")))
                     .setRuleId((String) result.get("ruleId"))
@@ -72,7 +75,7 @@ public class ComplianceGrpcService extends ComplianceServiceGrpc.ComplianceServi
         } catch (Exception e) {
             log.error("Identity check gRPC error for cart={}", request.getCartId(), e);
             // Fail-closed: unavailable -> block
-            responseObserver.onNext(Compliance.IdentityCheckResponse.newBuilder()
+            responseObserver.onNext(IdentityCheckResponse.newBuilder()
                     .setRequired(true)
                     .setPassed(false)
                     .setRuleId("FALLBACK")

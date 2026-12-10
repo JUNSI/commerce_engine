@@ -57,7 +57,7 @@ function HealthTrend({ vendor }: { vendor: string }) {
 }
 
 /* ═══════════════════════════════════════
-   适配器详情抽屉（配置 + 字段映射 + 日志 + 健康趋势）
+   接入详情抽屉（配置 + 字段映射 + 日志 + 健康趋势）
    ═══════════════════════════════════════ */
 function AdapterDetailDrawer({ vendor }: { vendor: string }) {
   const { t } = useTranslation()
@@ -299,7 +299,7 @@ function AdapterDetailDrawer({ vendor }: { vendor: string }) {
 }
 
 /* ═══════════════════════════════════════
-   适配器治理主页面
+   接入治理主页面
    ═══════════════════════════════════════ */
 export default function AdapterGovernancePage() {
   const { t } = useTranslation()
@@ -348,13 +348,8 @@ export default function AdapterGovernancePage() {
 
   return (
     <div className="space-y-6">
-      {/* 页面标题 */}
-      <div className="flex items-start justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800">{t('menu.adapterGovernance')}</h1>
-          <p className="text-sm text-slate-500 mt-1">{t('ic.subtitle')}</p>
-        </div>
-        <Button size="sm" onClick={() => setCreateModalOpen(true)}><Plus className="w-3.5 h-3.5 mr-1" />{t('common.add')} Adapter</Button>
+      <div className="flex items-start justify-end">
+        <Button size="sm" onClick={() => setCreateModalOpen(true)}><Plus className="w-3.5 h-3.5 mr-1" />{t('common.add')}{t('ic.adapter')}</Button>
       </div>
 
       {/* 类型过滤 + 搜索 */}
@@ -390,7 +385,7 @@ export default function AdapterGovernancePage() {
         </div>
       </div>
 
-      {/* 适配器表格 */}
+      {/* 接入表格 */}
       <Card>
         <DataTable
           columns={[
@@ -423,7 +418,7 @@ export default function AdapterGovernancePage() {
         />
       </Card>
 
-      {/* 新增适配器Modal */}
+      {/* 新增接入Modal */}
       <Modal open={createModalOpen} title={t('ic.createAdapter')} onClose={() => setCreateModalOpen(false)} footer={
         <div className="flex justify-end gap-2">
           <Button size="sm" variant="secondary" onClick={() => setCreateModalOpen(false)}>{t('common.cancel')}</Button>

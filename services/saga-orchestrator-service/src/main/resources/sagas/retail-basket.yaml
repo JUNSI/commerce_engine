@@ -1,0 +1,38 @@
+type: retail-basket
+steps:
+  - name: create-master-basket
+    service: order
+    action: createMasterBasket
+    compensateAction: deleteMasterBasket
+    description: 创建门店销售主购物篮（含精品店代码）
+  - name: link-client
+    service: order
+    action: linkClientToBasket
+    compensateAction: rollbackLink
+    description: 将客户关联到购物篮（外部 ID）
+  - name: add-line-items
+    service: order
+    action: addLineItems
+    compensateAction: removeLineItems
+    description: 将商品添加到主购物篮（含交易类型）
+  - name: create-checkout-basket
+    service: order
+    action: createCheckoutBasket
+    compensateAction: deleteCheckoutBasket
+    description: 创建关联主购物篮的结账购物篮
+  - name: confirm-payment
+    service: payment
+    action: confirmRetailPayment
+    compensateAction: refundRetailPayment
+    description: 处理门店内支付
+  - name: create-reservation-order
+    service: order
+    action: createReservationOrder
+    compensateAction: cancelReservationOrder
+    description: 从结账购物篮完成预订或精品店订单
+  - name: handoff-to-oms
+    service: order
+    action: handoffRetailToOms
+    compensateAction: rollbackHandoff
+    description: 将门店订单发布给 OMS
+    async: true

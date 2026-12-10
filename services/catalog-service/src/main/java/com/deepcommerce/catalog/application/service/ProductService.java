@@ -97,4 +97,8 @@ public class ProductService {
     public List<Product> findBySpuId(String spuId) {
         return productRepository.findBySpuId(spuId);
     }
+
+    public List<Product> findAll() {
+        return productRepository.findAll();
+    }
 }

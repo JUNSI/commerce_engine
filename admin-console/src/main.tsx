@@ -7,7 +7,7 @@ import App from './App'
 import './index.css'
 import './i18n'
 
-const queryClient = new QueryClient()
+const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 56000 } } })
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

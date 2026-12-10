@@ -1,0 +1,4 @@
+#NOTE: This is a Maven Resolver internal implementation file, its format can be changed without prior notice.
+#Mon Nov 30 14:25:19 CST 2026
+common-event-0.1.0-SNAPSHOT.jar>=
+common-event-0.1.0-SNAPSHOT.pom>=

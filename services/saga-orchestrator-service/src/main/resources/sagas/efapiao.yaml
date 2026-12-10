@@ -1,0 +1,28 @@
+type: efapiao
+steps:
+  - name: validate-duplicate
+    service: fapiao
+    action: validateDuplicate
+    compensateAction: rollbackValidate
+    description: 检查订单是否已开具发票
+  - name: apply-for-invoice
+    service: fapiao
+    action: applyInvoice
+    compensateAction: cancelInvoice
+    description: 向 XFORCE 提交电子发票申请
+  - name: await-status-sync
+    service: fapiao
+    action: awaitStatusSync
+    compensateAction: rollbackAwait
+    description: 等待 XFORCE 状态同步回调
+    async: true
+  - name: update-invoice-status
+    service: fapiao
+    action: updateInvoiceStatus
+    compensateAction: rollbackUpdate
+    description: 更新订单中的发票状态
+  - name: notify-customer
+    service: notification
+    action: sendInvoiceReady
+    compensateAction: rollbackNotify
+    description: 发送发票就绪通知（含下载链接）

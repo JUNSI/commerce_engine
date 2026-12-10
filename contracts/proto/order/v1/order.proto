@@ -89,3 +89,139 @@ message ListOrdersResponse {
   int32 page = 3;
   int32 size = 4;
 }
+
+// ============ Order Admin ============
+service OrderAdminService {
+  rpc ListOrdersAdmin(ListOrdersAdminRequest) returns (ListOrdersAdminResponse);
+  rpc GetOrderAdmin(GetOrderAdminRequest) returns (OrderAdminDetail);
+  rpc GetOrderItems(GetOrderItemsRequest) returns (GetOrderItemsResponse);
+  rpc GetOrderStatusHistory(GetOrderStatusHistoryRequest) returns (GetOrderStatusHistoryResponse);
+  rpc UpdateOrderAdmin(UpdateOrderAdminRequest) returns (OrderAdminResponse);
+  rpc CancelOrderAdmin(CancelOrderAdminRequest) returns (OrderAdminResponse);
+  rpc BulkUpdateOrderStatus(BulkUpdateOrderStatusRequest) returns (BulkUpdateOrderStatusResponse);
+  rpc SetRiskDecision(SetRiskDecisionRequest) returns (OrderAdminResponse);
+  rpc SetEcomDecision(SetEcomDecisionAdminRequest) returns (OrderAdminResponse);
+}
+
+message OrderAdminResponse {
+  int64 id = 1;
+  string order_no = 2;
+  string status = 3;
+  int64 customer_id = 4;
+  string total_amount = 5;
+  string currency = 6;
+  string channel = 7;
+  string risk_decision = 8;
+  string risk_reason = 9;
+  string ecom_decision = 10;
+  string ecom_comment = 11;
+  string cancel_reason = 12;
+  string created_at = 13;
+  string updated_at = 14;
+}
+
+message OrderAdminDetail {
+  int64 id = 1;
+  string order_no = 2;
+  string status = 3;
+  int64 customer_id = 4;
+  string total_amount = 5;
+  string currency = 6;
+  string channel = 7;
+  string risk_decision = 8;
+  string risk_reason = 9;
+  string ecom_decision = 10;
+  string ecom_comment = 11;
+  string cancel_reason = 12;
+  repeated OrderAdminItem items = 13;
+  repeated OrderAdminStatusHistory history = 14;
+  string created_at = 15;
+  string updated_at = 16;
+}
+
+message OrderAdminItem {
+  int64 id = 1;
+  string sku = 2;
+  string name = 3;
+  int32 quantity = 4;
+  string unit_price = 5;
+  string line_total = 6;
+  string currency = 7;
+}
+
+message OrderAdminStatusHistory {
+  int64 id = 1;
+  string from_status = 2;
+  string to_status = 3;
+  string changed_by = 4;
+  string reason = 5;
+  string created_at = 6;
+}
+
+message ListOrdersAdminRequest {
+  int32 page = 1;
+  int32 size = 2;
+  string status = 3;
+  string customer_id = 4;
+  string order_no = 5;
+}
+
+message ListOrdersAdminResponse {
+  repeated OrderAdminResponse orders = 1;
+  int32 total = 2;
+  int32 page = 3;
+  int32 size = 4;
+}
+
+message GetOrderAdminRequest {
+  int64 id = 1;
+}
+
+message GetOrderItemsRequest {
+  int64 order_id = 1;
+}
+
+message GetOrderItemsResponse {
+  repeated OrderAdminItem items = 1;
+}
+
+message GetOrderStatusHistoryRequest {
+  int64 order_id = 1;
+}
+
+message GetOrderStatusHistoryResponse {
+  repeated OrderAdminStatusHistory history = 1;
+}
+
+message UpdateOrderAdminRequest {
+  int64 id = 1;
+  string shipping_address = 2;
+  string billing_address = 3;
+  string requested_delivery_date = 4;
+}
+
+message CancelOrderAdminRequest {
+  int64 id = 1;
+  string cancel_reason = 2;
+}
+
+message BulkUpdateOrderStatusRequest {
+  repeated int64 ids = 1;
+  string status = 2;
+}
+
+message BulkUpdateOrderStatusResponse {
+  repeated OrderAdminResponse orders = 1;
+}
+
+message SetRiskDecisionRequest {
+  int64 id = 1;
+  string decision = 2;
+  string reason = 3;
+}
+
+message SetEcomDecisionAdminRequest {
+  int64 id = 1;
+  string decision = 2;
+  string comment = 3;
+}

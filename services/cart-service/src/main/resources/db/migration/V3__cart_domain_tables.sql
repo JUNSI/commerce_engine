@@ -30,8 +30,8 @@ CREATE TABLE IF NOT EXISTS cart_custom_line_items (
 
 -- carts: add consents, comments, address snapshots, EDD preference
 ALTER TABLE carts
-    ADD COLUMN IF NOT EXISTS consents JSON,
-    ADD COLUMN IF NOT EXISTS comments TEXT,
-    ADD COLUMN IF NOT EXISTS shipping_address_snapshot JSON,
-    ADD COLUMN IF NOT EXISTS billing_address_snapshot JSON,
-    ADD COLUMN IF NOT EXISTS edd_preference VARCHAR(64);
+    ADD COLUMN consents JSON,
+    ADD COLUMN comments TEXT,
+    ADD COLUMN shipping_address_snapshot JSON,
+    ADD COLUMN billing_address_snapshot JSON,
+    ADD COLUMN edd_preference VARCHAR(64);

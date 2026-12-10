@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/campaigns")
@@ -67,5 +68,63 @@ public class CampaignController {
     @GetMapping("/{id}/discount")
     public Result<BigDecimal> calculateDiscount(@PathVariable Long id, @RequestParam BigDecimal orderAmount) {
         return Result.ok(service.calculateDiscount(id, orderAmount), TraceContext.getOrCreate());
+    }
+
+    @PostMapping("/{id}/publish")
+    public Result<Campaign> publish(@PathVariable Long id) {
+        return Result.ok(service.publish(id), TraceContext.getOrCreate());
+    }
+
+    @GetMapping("/applicable")
+    public Result<List<Campaign>> findApplicable(
+            @RequestParam(required = false) String channel,
+            @RequestParam(required = false) String boutiqueCode,
+            @RequestParam(required = false) String customerSegment,
+            @RequestParam(required = false) List<String> skus) {
+        return Result.ok(service.findApplicableCampaigns(channel, boutiqueCode, customerSegment, skus), TraceContext.getOrCreate());
+    }
+
+    @GetMapping("/pre-sale")
+    public Result<List<Campaign>> listPreSale() {
+        return Result.ok(service.findPreSaleCampaigns(), TraceContext.getOrCreate());
+    }
+
+    // ===== Public-facing CMS APIs (no auth required) =====
+
+    @GetMapping("/public")
+    public Result<List<Campaign>> listPublic(
+            @RequestParam(required = false) String status) {
+        return Result.ok(service.findPublicCampaigns(status), TraceContext.getOrCreate());
+    }
+
+    @GetMapping("/public/featured")
+    public Result<List<Campaign>> listFeatured() {
+        return Result.ok(service.findFeaturedCampaigns(), TraceContext.getOrCreate());
+    }
+
+    @GetMapping("/public/no/{campaignNo}")
+    public Result<Campaign> getPublicByNo(@PathVariable String campaignNo) {
+        Campaign campaign = service.findByCampaignNo(campaignNo);
+        service.incrementViewCount(campaign.getId());
+        return Result.ok(campaign, TraceContext.getOrCreate());
+    }
+
+    @GetMapping("/{id}/share")
+    public Result<Map<String, Object>> getShareInfo(@PathVariable Long id) {
+        Campaign c = service.findById(id);
+        Map<String, Object> share = new java.util.HashMap<>();
+        share.put("campaignNo", c.getCampaignNo());
+        share.put("name", c.getName());
+        share.put("shareTitle", c.getShareTitle());
+        share.put("shareImage", c.getShareImage());
+        share.put("shareDesc", c.getShareDesc());
+        share.put("coverImage", c.getCoverImage());
+        share.put("cmsPageUrl", c.getCmsPageUrl());
+        return Result.ok(share, TraceContext.getOrCreate());
+    }
+
+    @PostMapping("/{id}/enroll")
+    public Result<Campaign> enroll(@PathVariable Long id) {
+        return Result.ok(service.incrementEnrollCount(id), TraceContext.getOrCreate());
     }
 }

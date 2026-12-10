@@ -36,13 +36,13 @@ public class CartEventPublisher {
 
     public void publishCartCreated(String cartNo, String type, String channel, String customerId) {
         log.info("Publishing cart.created for {}", cartNo);
-        saveEvent("cart.created.v1", cartNo, Map.of(
-                "cartNo", cartNo,
-                "type", type,
-                "channel", channel,
-                "customerId", customerId,
-                "traceId", TraceContext.getOrCreate()
-        ));
+        java.util.HashMap<String, Object> payload = new java.util.HashMap<>();
+        payload.put("cartNo", cartNo);
+        payload.put("type", type);
+        payload.put("channel", channel);
+        payload.put("customerId", customerId);
+        payload.put("traceId", TraceContext.getOrCreate());
+        saveEvent("cart.created.v1", cartNo, payload);
     }
 
     public void publishCartUpdated(String cartNo, String actionType) {

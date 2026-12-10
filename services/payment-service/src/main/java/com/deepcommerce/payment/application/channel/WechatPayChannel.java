@@ -8,7 +8,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
+import io.github.resilience4j.retry.annotation.Retry;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.*;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestTemplate;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -20,13 +25,51 @@ import java.util.Map;
 public class WechatPayChannel implements PaymentChannel {
     private final PaymentRepository paymentRepository;
     private final ObjectMapper objectMapper;
+    private final RestTemplate restTemplate;
+
+    @Value("${mock.wechat.url:http://mock-pay-wechat:8080}")
+    private String mockUrl;
 
     @Override
     public String getName() { return "wechat-pay"; }
 
     @Override
+    @CircuitBreaker(name = "paymentChannel", fallbackMethod = "initiateFallback")
+    @Retry(name = "paymentChannel")
     public Map<String, Object> initiate(Payment payment) {
-        log.info("[WechatPay] Initiate payment {}", payment.getPaymentNo());
+        log.info("[WechatPay] Initiate payment {} via mock", payment.getPaymentNo());
+        String url = mockUrl + "/v3/pay/transactions/native";
+        int amountTotal = payment.getAmount().multiply(new BigDecimal("100")).intValue();
+        Map<String, Object> body = Map.of(
+            "out_trade_no", payment.getPaymentNo(),
+            "description", "DEEP Commerce Payment",
+            "amount", Map.of("total", amountTotal, "currency", "CNY"),
+            "notify_url", "http://payment-service:8082/api/v1/payments/wechat-pay/callback"
+        );
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        ResponseEntity<Map> response = restTemplate.postForEntity(url, new HttpEntity<>(body, headers), Map.class);
+        if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
+            Map<String, Object> respBody = response.getBody();
+            String codeUrl = (String) respBody.get("code_url");
+            log.info("[WechatPay] Mock initiate success for {}, code_url={}", payment.getPaymentNo(), codeUrl);
+            return Map.of(
+                "appId", "wx_app_id",
+                "prepayId", "wx_prepay_" + payment.getPaymentNo(),
+                "nonceStr", java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 16),
+                "timeStamp", String.valueOf(System.currentTimeMillis() / 1000),
+                "package", "prepay_id=" + payment.getPaymentNo(),
+                "signType", "RSA",
+                "paySign", "stub_sign",
+                "codeUrl", codeUrl != null ? codeUrl : "weixin://wxpay/bizpayurl?pr=" + payment.getPaymentNo(),
+                "source", "mock"
+            );
+        }
+        throw new RuntimeException("WechatPay mock initiate returned non-2xx status: " + response.getStatusCode());
+    }
+
+    private Map<String, Object> initiateFallback(Payment payment, Exception ex) {
+        log.warn("[WechatPay] Circuit breaker open for {}, falling back to stub: {}", payment.getPaymentNo(), ex.getMessage());
         return Map.of(
             "appId", "wx_app_id",
             "prepayId", "wx_prepay_" + payment.getPaymentNo(),
@@ -34,7 +77,8 @@ public class WechatPayChannel implements PaymentChannel {
             "timeStamp", String.valueOf(System.currentTimeMillis() / 1000),
             "package", "prepay_id=" + payment.getPaymentNo(),
             "signType", "RSA",
-            "paySign", "stub_sign"
+            "paySign", "stub_sign",
+            "source", "stub"
         );
     }
 
@@ -43,8 +87,6 @@ public class WechatPayChannel implements PaymentChannel {
         log.info("[WechatPay] Callback received, payload length={}", payload != null ? payload.length() : 0);
         try {
             JsonNode node = objectMapper.readTree(payload);
-            // WeChat Pay V3 notification: resource.ciphertext needs decryption
-            // Skeleton phase: attempt plaintext fallback first
             String paymentNo = extractPaymentNo(node);
             if (paymentNo == null) {
                 log.warn("[WechatPay] Cannot extract paymentNo from callback payload");
@@ -71,9 +113,7 @@ public class WechatPayChannel implements PaymentChannel {
     private String extractPaymentNo(JsonNode node) {
         if (node.has("out_trade_no")) return node.get("out_trade_no").asText();
         if (node.has("paymentNo")) return node.get("paymentNo").asText();
-        // Try nested resource structure for WeChat V3
         if (node.has("resource") && node.get("resource").has("ciphertext")) {
-            // TODO(P2): decrypt ciphertext to extract out_trade_no
             return null;
         }
         return null;
@@ -99,8 +139,38 @@ public class WechatPayChannel implements PaymentChannel {
 
     @Override
     public Refund refund(Payment payment, BigDecimal amount, String reason) {
-        log.info("[WechatPay] Refund {} for payment {}", amount, payment.getPaymentNo());
-        // TODO(P2): 调用微信退款API
+        log.info("[WechatPay] Refund {} for payment {} via mock", amount, payment.getPaymentNo());
+        try {
+            String url = mockUrl + "/v3/refund/domestic/refunds";
+            int refundAmount = amount.multiply(new BigDecimal("100")).intValue();
+            int totalAmount = payment.getAmount().multiply(new BigDecimal("100")).intValue();
+            Map<String, Object> body = Map.of(
+                "out_trade_no", payment.getPaymentNo(),
+                "out_refund_no", "REF" + System.currentTimeMillis(),
+                "amount", Map.of("refund", refundAmount, "total", totalAmount, "currency", "CNY")
+            );
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            ResponseEntity<Map> response = restTemplate.postForEntity(url, new HttpEntity<>(body, headers), Map.class);
+            if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
+                Map<String, Object> respBody = response.getBody();
+                String refundId = (String) respBody.get("refund_id");
+                String status = (String) respBody.get("status");
+                log.info("[WechatPay] Mock refund success for {}, refund_id={}", payment.getPaymentNo(), refundId);
+                Refund refund = new Refund();
+                refund.setPaymentId(payment.getId());
+                refund.setRefundNo("REF" + System.currentTimeMillis());
+                refund.setAmount(amount);
+                refund.setCurrency(payment.getCurrency());
+                refund.setStatus("SUCCESS".equals(status) ? "SUCCESS" : "PENDING");
+                refund.setReason(reason);
+                refund.setChannel(payment.getChannel());
+                refund.setThirdPartyRefundId(refundId);
+                return refund;
+            }
+        } catch (Exception e) {
+            log.warn("[WechatPay] Mock refund failed for {}, falling back to null: {}", payment.getPaymentNo(), e.getMessage());
+        }
         return null;
     }
 

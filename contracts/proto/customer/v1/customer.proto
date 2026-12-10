@@ -1,0 +1,78 @@
+syntax = "proto3";
+package com.deepcommerce.proto.customer;
+
+option java_multiple_files = true;
+option java_package = "com.deepcommerce.proto.customer";
+
+service CustomerAdminService {
+  rpc ListCustomers(ListCustomersRequest) returns (ListCustomersResponse);
+  rpc GetCustomer(GetCustomerRequest) returns (Customer);
+  rpc GetCustomerByCustomerNo(GetCustomerByCustomerNoRequest) returns (Customer);
+  rpc CreateCustomer(CreateCustomerRequest) returns (Customer);
+  rpc UpdateCustomer(UpdateCustomerRequest) returns (Customer);
+  rpc DeleteCustomer(DeleteCustomerRequest) returns (DeleteCustomerResponse);
+}
+
+message Customer {
+  int64 id = 1;
+  string customer_no = 2;
+  string name = 3;
+  string phone = 4;
+  string email = 5;
+  string tier = 6;
+  string status = 7;
+  string store_code = 8;
+  string created_at = 9;
+  string updated_at = 10;
+}
+
+message ListCustomersRequest {
+  int32 page = 1;
+  int32 size = 2;
+  string status = 3;
+  string tier = 4;
+}
+
+message ListCustomersResponse {
+  repeated Customer customers = 1;
+  int32 total = 2;
+  int32 page = 3;
+  int32 size = 4;
+}
+
+message GetCustomerRequest {
+  int64 id = 1;
+}
+
+message GetCustomerByCustomerNoRequest {
+  string customer_no = 1;
+}
+
+message CreateCustomerRequest {
+  string customer_no = 1;
+  string name = 2;
+  string phone = 3;
+  string email = 4;
+  string tier = 5;
+  string status = 6;
+  string store_code = 7;
+}
+
+message UpdateCustomerRequest {
+  int64 id = 1;
+  string customer_no = 2;
+  string name = 3;
+  string phone = 4;
+  string email = 5;
+  string tier = 6;
+  string status = 7;
+  string store_code = 8;
+}
+
+message DeleteCustomerRequest {
+  int64 id = 1;
+}
+
+message DeleteCustomerResponse {
+  bool success = 1;
+}

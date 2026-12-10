@@ -1,5 +1,7 @@
 package com.deepcommerce.adminbff.adapter.web;
 
+import com.deepcommerce.adminbff.domain.config.Referential;
+import com.deepcommerce.adminbff.domain.config.ReferentialRepository;
 import com.deepcommerce.adminbff.domain.job.ImportExportJob;
 import com.deepcommerce.adminbff.domain.job.ImportExportJobRepository;
 import com.deepcommerce.adminbff.infrastructure.security.UserContext;
@@ -22,6 +24,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Slf4j
 @RestController
@@ -31,6 +34,7 @@ public class ImportExportController {
 
     private final MessageSource messageSource;
     private final ImportExportJobRepository jobRepository;
+    private final ReferentialRepository referentialRepository;
 
     private String msg(String code, Object... args) {
         return messageSource.getMessage(code, args, LocaleContextHolder.getLocale());
@@ -75,30 +79,49 @@ public class ImportExportController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg("error.file.empty"));
         }
 
+        String entityType = job.getEntityType();
+        if (!"REFERENTIAL".equalsIgnoreCase(entityType)) {
+            job.setStatus("FAILED");
+            job.setErrorLog("Import for entity type " + entityType + " is not yet implemented.");
+            job.setCompletedAt(LocalDateTime.now());
+            return Result.ok(toResp(jobRepository.save(job)), TraceContext.getOrCreate());
+        }
+
         job.setStatus("RUNNING");
         jobRepository.save(job);
 
-        // Simulate CSV parsing and counting
         int total = 0, success = 0, fail = 0;
         StringBuilder errors = new StringBuilder();
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(file.getInputStream(), StandardCharsets.UTF_8))) {
-            String header = reader.readLine(); // skip header
+            String header = reader.readLine();
             if (header == null) {
                 errors.append("Empty CSV file\n");
             } else {
                 String line;
                 int lineNum = 1;
                 while ((line = reader.readLine()) != null) {
-                    total++;
                     lineNum++;
                     if (line.trim().isEmpty()) continue;
-                    // Simple validation: must have at least 2 columns
+                    total++;
                     String[] cols = line.split(",", -1);
-                    if (cols.length < 2) {
+                    if (cols.length < 5) {
                         fail++;
                         errors.append("Line ").append(lineNum).append(": insufficient columns\n");
-                    } else {
+                        continue;
+                    }
+                    try {
+                        Referential ref = new Referential();
+                        ref.setCategory(cols[0].trim());
+                        ref.setCode(cols[1].trim());
+                        ref.setValue(cols[2].trim());
+                        ref.setLocale(cols[3].trim().isEmpty() ? "en" : cols[3].trim());
+                        ref.setSortOrder(Integer.parseInt(cols[4].trim()));
+                        ref.setActive(cols.length < 6 || !"false".equalsIgnoreCase(cols[5].trim()));
+                        referentialRepository.save(ref);
                         success++;
+                    } catch (Exception e) {
+                        fail++;
+                        errors.append("Line ").append(lineNum).append(": ").append(e.getMessage()).append("\n");
                     }
                 }
             }
@@ -120,22 +143,27 @@ public class ImportExportController {
     @RequirePermission("sc:config:edit")
     @PostMapping("/export-jobs")
     public Result<JobResp> createExportJob(@RequestBody JobReq req) {
+        if (!"REFERENTIAL".equalsIgnoreCase(req.entityType())) {
+            throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED,
+                    "Export for entity type " + req.entityType() + " is not yet implemented.");
+        }
+
         ImportExportJob job = new ImportExportJob();
         job.setJobType("EXPORT");
         job.setEntityType(req.entityType());
         job.setName(req.name());
         job.setStatus("RUNNING");
         job.setCreatedBy(UserContext.get().getUserId());
-        ImportExportJob saved = jobRepository.save(job);
+        job = jobRepository.save(job);
 
-        // Simulate export processing
-        saved.setStatus("COMPLETED");
-        saved.setTotalRecords(req.recordCount() != null ? req.recordCount() : 0);
-        saved.setSuccessRecords(saved.getTotalRecords());
-        saved.setFileUrl("/api/v1/exports/" + saved.getId() + "/download");
-        saved.setCompletedAt(LocalDateTime.now());
-        saved = jobRepository.save(saved);
-        return Result.ok(toResp(saved), TraceContext.getOrCreate());
+        List<Referential> refs = referentialRepository.findAll();
+        job.setStatus("COMPLETED");
+        job.setTotalRecords(refs.size());
+        job.setSuccessRecords(refs.size());
+        job.setFileUrl("/admin/api/v1/exports/" + job.getId() + "/download");
+        job.setCompletedAt(LocalDateTime.now());
+        job = jobRepository.save(job);
+        return Result.ok(toResp(job), TraceContext.getOrCreate());
     }
 
     @RequirePermission("sc:config:edit")
@@ -148,14 +176,52 @@ public class ImportExportController {
     @RequirePermission("sc:config:view")
     @GetMapping("/import-templates/{entityType}")
     public Result<String> getImportTemplate(@PathVariable String entityType) {
-        String csv = switch (entityType.toUpperCase()) {
-            case "PRODUCT" -> "sku,name,category,price,status\nSKU001,Product Name,BAG,29999,ACTIVE";
-            case "STORE" -> "boutiqueCode,name,country,city,address,leadTime,pickup,bsaod,active\nBJ001,Beijing SKP,CN,Beijing,No.1 SKP Rd,2,true,true,true";
-            case "CUSTOMER" -> "customerNo,name,phone,email,tier,status\nCUST001,John Doe,13800000000,john@example.com,STANDARD,ACTIVE";
-            case "REFERENTIAL" -> "category,code,value,locale,sortOrder,active\nCOUNTRY,CN,China,en,1,true";
-            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg("error.unknownEntityType", entityType));
-        };
-        return Result.ok(csv, TraceContext.getOrCreate());
+        if (!"REFERENTIAL".equalsIgnoreCase(entityType)) {
+            throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED,
+                    "Template for entity type " + entityType + " is not yet implemented.");
+        }
+        List<Referential> refs = referentialRepository.findAll();
+        List<Referential> sample = refs.stream().limit(3).toList();
+        StringBuilder csv = new StringBuilder();
+        csv.append("category,code,value,locale,sortOrder,active\n");
+        if (sample.isEmpty()) {
+            csv.append("COUNTRY,CN,China,en,1,true\n");
+        } else {
+            for (Referential r : sample) {
+                csv.append(r.getCategory()).append(",")
+                   .append(r.getCode()).append(",")
+                   .append(r.getValue()).append(",")
+                   .append(r.getLocale()).append(",")
+                   .append(r.getSortOrder()).append(",")
+                   .append(r.isActive()).append("\n");
+            }
+        }
+        return Result.ok(csv.toString(), TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("sc:config:view")
+    @GetMapping("/exports/{id}/download")
+    public Result<String> downloadExport(@PathVariable Long id) {
+        ImportExportJob job = jobRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.job.notFound")));
+        if (!"EXPORT".equals(job.getJobType()) || !"COMPLETED".equals(job.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Export job not completed");
+        }
+        if (!"REFERENTIAL".equalsIgnoreCase(job.getEntityType())) {
+            throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED, "Download not implemented for this entity type");
+        }
+        List<Referential> refs = referentialRepository.findAll();
+        StringBuilder csv = new StringBuilder();
+        csv.append("category,code,value,locale,sortOrder,active\n");
+        for (Referential r : refs) {
+            csv.append(r.getCategory()).append(",")
+               .append(r.getCode()).append(",")
+               .append(r.getValue()).append(",")
+               .append(r.getLocale()).append(",")
+               .append(r.getSortOrder()).append(",")
+               .append(r.isActive()).append("\n");
+        }
+        return Result.ok(csv.toString(), TraceContext.getOrCreate());
     }
 
     private JobResp toResp(ImportExportJob e) {

@@ -111,7 +111,7 @@ public class DataSeeder implements CommandLineRunner {
 
         ConfigEntry ce3 = new ConfigEntry();
         ce3.setConfigKey("current.oms.vendor");
-        ce3.setConfigValue("oms-baison");
+        ce3.setConfigValue("oms-sap");
         ce3.setScope("GLOBAL");
         ce3.setDescription("Current active OMS adapter vendor");
         ce3.setVersion(1);
@@ -748,7 +748,7 @@ public class DataSeeder implements CommandLineRunner {
             seedSagaStep(s1.getId(), 2, "CREATE_PAYMENT", "ACTION", "SUCCESS", "channel=pay-alipay", "Payment PAY001 created", null, LocalDateTime.of(2024, 11, 20, 8, 1), LocalDateTime.of(2024, 11, 20, 8, 1));
             seedSagaStep(s1.getId(), 3, "INITIATE_PAYMENT", "ACTION", "SUCCESS", "gateway=alipay", "QR code generated", null, LocalDateTime.of(2024, 11, 20, 8, 1), LocalDateTime.of(2024, 11, 20, 8, 2));
             seedSagaStep(s1.getId(), 4, "WAIT_CALLBACK", "ACTION", "SUCCESS", "awaiting callback", "Payment confirmed by user", null, LocalDateTime.of(2024, 11, 20, 8, 2), LocalDateTime.of(2024, 11, 20, 8, 4));
-            seedSagaStep(s1.getId(), 5, "NOTIFY_OMS", "ACTION", "SUCCESS", "oms=oms-baison", "Order pushed to OMS", null, LocalDateTime.of(2024, 11, 20, 8, 4), LocalDateTime.of(2024, 11, 20, 8, 4));
+            seedSagaStep(s1.getId(), 5, "NOTIFY_OMS", "ACTION", "SUCCESS", "oms=oms-sap", "Order pushed to SAP OMF", null, LocalDateTime.of(2024, 11, 20, 8, 4), LocalDateTime.of(2024, 11, 20, 8, 4));
 
             // Saga 2: Running - stuck at payment callback
             SagaInstance s2 = seedSaga("ORDER_CHECKOUT", "Order Checkout Saga", "ORD20241120002", "RUNNING", "WAIT_CALLBACK", 4,
@@ -787,34 +787,30 @@ public class DataSeeder implements CommandLineRunner {
             seedSagaStep(s6.getId(), 0, "VALIDATE_REFUND", "ACTION", "SUCCESS", "reason=Customer request", "Refund validated: ¥158.00", null, LocalDateTime.of(2024, 11, 25, 11, 0), LocalDateTime.of(2024, 11, 25, 11, 0));
             seedSagaStep(s6.getId(), 1, "REFUND_PAYMENT", "ACTION", "SUCCESS", "channel=pay-alipay", "Refund processed: RF001", null, LocalDateTime.of(2024, 11, 25, 11, 0), LocalDateTime.of(2024, 11, 25, 11, 2));
             seedSagaStep(s6.getId(), 2, "RESTORE_INVENTORY", "ACTION", "SUCCESS", "SKU001 x2", "Inventory restored", null, LocalDateTime.of(2024, 11, 25, 11, 2), LocalDateTime.of(2024, 11, 25, 11, 3));
-            seedSagaStep(s6.getId(), 3, "NOTIFY_OMS", "ACTION", "SUCCESS", "oms=oms-baison", "Refund notified to OMS", null, LocalDateTime.of(2024, 11, 25, 11, 3), LocalDateTime.of(2024, 11, 25, 11, 3));
+            seedSagaStep(s6.getId(), 3, "NOTIFY_OMS", "ACTION", "SUCCESS", "oms=oms-sap", "Refund notified to SAP OMF", null, LocalDateTime.of(2024, 11, 25, 11, 3), LocalDateTime.of(2024, 11, 25, 11, 3));
 
             // Saga 7: Running - return processing
             SagaInstance s7 = seedSaga("ORDER_RETURN", "Order Return Saga", "ORD20241120006", "RUNNING", "LOGISTICS_PICKUP", 2,
                     LocalDateTime.of(2024, 11, 24, 16, 0), null, null);
             seedSagaStep(s7.getId(), 0, "VALIDATE_RETURN", "ACTION", "SUCCESS", "reason=Quality issue", "Return validated", null, LocalDateTime.of(2024, 11, 24, 16, 0), LocalDateTime.of(2024, 11, 24, 16, 0));
-            seedSagaStep(s7.getId(), 1, "CREATE_RETURN_ORDER", "ACTION", "SUCCESS", "oms=oms-wangdiantong", "Return order R001 created", null, LocalDateTime.of(2024, 11, 24, 16, 0), LocalDateTime.of(2024, 11, 24, 16, 1));
+            seedSagaStep(s7.getId(), 1, "CREATE_RETURN_ORDER", "ACTION", "SUCCESS", "oms=oms-sap", "Return order R001 created in SAP OMF", null, LocalDateTime.of(2024, 11, 24, 16, 0), LocalDateTime.of(2024, 11, 24, 16, 1));
             seedSagaStep(s7.getId(), 2, "LOGISTICS_PICKUP", "ACTION", "PENDING", "carrier=logi-sf", "Awaiting SF pickup", null, LocalDateTime.of(2024, 11, 24, 16, 1), null);
 
             // Saga 8: Compensated - adapter unavailable
             SagaInstance s8 = seedSaga("ORDER_CHECKOUT", "Order Checkout Saga", "ORD20241120007", "COMPENSATED", null, null,
-                    LocalDateTime.of(2024, 11, 24, 10, 0), LocalDateTime.of(2024, 11, 24, 10, 2), "oms-baison adapter returned 503");
+                    LocalDateTime.of(2024, 11, 24, 10, 0), LocalDateTime.of(2024, 11, 24, 10, 2), "oms-sap adapter returned 503");
             seedSagaStep(s8.getId(), 0, "RESERVE_INVENTORY", "ACTION", "SUCCESS", "SKU004 x1", "Reserved: SKU004 x1", null, LocalDateTime.of(2024, 11, 24, 10, 0), LocalDateTime.of(2024, 11, 24, 10, 0));
             seedSagaStep(s8.getId(), 1, "RISK_DETECTION", "ACTION", "SUCCESS", "orderNo=ORD20241120007, amount=1200", "Risk score: 5 (LOW)", null, LocalDateTime.of(2024, 11, 24, 10, 0), LocalDateTime.of(2024, 11, 24, 10, 0));
             seedSagaStep(s8.getId(), 2, "CREATE_PAYMENT", "ACTION", "SUCCESS", "channel=pay-alipay", "Payment PAY007 created", null, LocalDateTime.of(2024, 11, 24, 10, 0), LocalDateTime.of(2024, 11, 24, 10, 1));
             seedSagaStep(s8.getId(), 3, "INITIATE_PAYMENT", "ACTION", "SUCCESS", "gateway=alipay", "PrepayId generated", null, LocalDateTime.of(2024, 11, 24, 10, 1), LocalDateTime.of(2024, 11, 24, 10, 1));
             seedSagaStep(s8.getId(), 4, "WAIT_CALLBACK", "ACTION", "SUCCESS", "awaiting callback", "Payment confirmed", null, LocalDateTime.of(2024, 11, 24, 10, 1), LocalDateTime.of(2024, 11, 24, 10, 2));
-            seedSagaStep(s8.getId(), 5, "NOTIFY_OMS", "ACTION", "FAILED", "oms=oms-baison", null, "oms-baison adapter returned HTTP 503", LocalDateTime.of(2024, 11, 24, 10, 2), LocalDateTime.of(2024, 11, 24, 10, 2));
+            seedSagaStep(s8.getId(), 5, "NOTIFY_OMS", "ACTION", "FAILED", "oms=oms-sap", null, "oms-sap adapter returned HTTP 503", LocalDateTime.of(2024, 11, 24, 10, 2), LocalDateTime.of(2024, 11, 24, 10, 2));
             seedSagaStep(s8.getId(), 6, "REFUND_PAYMENT", "COMPENSATION", "SUCCESS", null, "Auto-refund processed", null, LocalDateTime.of(2024, 11, 24, 10, 2), LocalDateTime.of(2024, 11, 24, 10, 2));
         }
 
         // ========== IC: Adapters (per S-25 adapter list) ==========
         if (adapterRepository.count() == 0) {
-            seedAdapter("oms-baison", "百胜 OMS", "OMS", "2.1.0", "handoff,cancel,return,status-normalizer", "REST", "https://oms.baison.api", 40, "UP", "百胜 OMS 适配器，支持订单下发、取消、退货", "https://oms.baison.api/v2", 5000, "3,exponential,1000", "API_KEY", "ak-****1234", true, "failureRateThreshold:50,waitDuration:30s", 200, 300, "履约集成组", "https://wiki/deepcommerce/adapters/oms-baison");
-            seedAdapter("oms-wangdiantong", "旺店通 OMS", "OMS", "1.8.0", "handoff,cancel,return", "REST", "https://oms.wdt.api", 30, "UP", "旺店通 OMS 适配器", "https://oms.wdt.api/gateway", 8000, "3,fixed,2000", "API_KEY", "ak-****5678", true, "failureRateThreshold:50,waitDuration:30s", 150, 500, "履约集成组", "https://wiki/deepcommerce/adapters/oms-wdt");
-            seedAdapter("oms-sap", "SAP OMS", "OMS", "3.0.0", "handoff,cancel,return,status-normalizer", "OData", "https://sap.odata.api", 20, "UP", "SAP OMS 适配器", "https://sap.odata.api/sap/opu/odata", 10000, "2,fixed,3000", "BASIC_AUTH", "usr-****9012", true, "failureRateThreshold:60,waitDuration:60s", 100, 800, "履约集成组", "https://wiki/deepcommerce/adapters/oms-sap");
-            seedAdapter("oms-custom", "定制 OMS", "OMS", "1.0.0", "handoff,cancel", "REST", "https://oms.custom.api", 10, "DEGRADED", "定制 OMS 适配器", "https://oms.custom.api/v1", 6000, "3,exponential,1500", "API_KEY", "ak-****3456", true, "failureRateThreshold:50,waitDuration:30s", 50, 400, "履约集成组", "https://wiki/deepcommerce/adapters/oms-custom");
-            seedAdapter("oms-baozun", "宝尊 OMS", "OMS", "2.0.0", "handoff,cancel,return", "REST", "https://oms.baozun.api", 0, "DISABLED", "宝尊 OMS 适配器（规划中）", "https://oms.baozun.api/v2", 5000, "3,exponential,1000", "OAUTH2", "oauth-****7890", false, "failureRateThreshold:50,waitDuration:30s", 100, 300, "履约集成组", "https://wiki/deepcommerce/adapters/oms-baozun");
+            seedAdapter("oms-sap", "SAP OMF", "OMS", "3.0.0", "handoff,cancel,return,status-normalizer", "OData", "http://localhost:8110", 50, "UP", "SAP OMF 适配器（Mock环境）", "http://localhost:8110/api", 10000, "2,fixed,3000", "BASIC_AUTH", "usr-****9012", true, "failureRateThreshold:60,waitDuration:60s", 100, 800, "履约集成组", "https://wiki/deepcommerce/adapters/oms-sap");
             seedAdapter("pay-alipay", "支付宝", "PAY", "4.0.0", "initiate,confirm,callback,refund,qrcode", "REST", "https://openapi.alipay.com", 50, "UP", "支付宝支付渠道", "https://openapi.alipay.com/gateway.do", 5000, "3,exponential,1000", "RSA2", "appid-****1111", true, "failureRateThreshold:50,waitDuration:30s", 500, 200, "支付集成组", "https://wiki/deepcommerce/adapters/pay-alipay");
             seedAdapter("pay-wechat", "微信支付", "PAY", "3.2.0", "initiate,confirm,callback,refund,qrcode", "REST", "https://api.mch.weixin.qq.com", 40, "UP", "微信支付渠道", "https://api.mch.weixin.qq.com/v3", 5000, "3,exponential,1000", "RSA", "mchid-****2222", true, "failureRateThreshold:50,waitDuration:30s", 400, 250, "支付集成组", "https://wiki/deepcommerce/adapters/pay-wechat");
             seedAdapter("pay-unionpay", "银联支付", "PAY", "2.1.0", "initiate,confirm,callback,refund", "REST", "https://gateway.95516.com", 10, "UP", "银联支付渠道", "https://gateway.95516.com/api", 8000, "3,fixed,2000", "CERT", "cert-****3333", true, "failureRateThreshold:50,waitDuration:30s", 100, 500, "支付集成组", "https://wiki/deepcommerce/adapters/pay-unionpay");
@@ -830,11 +826,7 @@ public class DataSeeder implements CommandLineRunner {
 
         // ========== IC: Field Mappings ==========
         if (fieldMappingRepository.count() == 0) {
-            seedFieldMapping("OMS", "oms-baison", "orderNo", "order_number", "UPPERCASE", 1);
-            seedFieldMapping("OMS", "oms-baison", "status", "order_status", "MAP:{DRAFT:1,PENDING:2,CONFIRMED:3}", 2);
-            seedFieldMapping("OMS", "oms-baison", "totalAmount", "total_amount", "MULTIPLY:100", 3);
-            seedFieldMapping("OMS", "oms-wangdiantong", "orderNo", "trade_no", "", 1);
-            seedFieldMapping("OMS", "oms-wangdiantong", "status", "trade_status", "MAP:{DRAFT:0,PENDING:1,CONFIRMED:2}", 2);
+            // OMS field mappings: only SAP OMF is actively used
             seedFieldMapping("PAY", "pay-alipay", "tradeNo", "out_trade_no", "", 1);
             seedFieldMapping("PAY", "pay-alipay", "amount", "total_amount", "DIVIDE:100", 2);
             seedFieldMapping("PAY", "pay-wechat", "tradeNo", "out_trade_no", "", 1);
@@ -858,12 +850,9 @@ public class DataSeeder implements CommandLineRunner {
 
         // ========== IC: Call Logs ==========
         if (callLogRepository.count() == 0) {
-            seedCallLog("oms-baison", "OMS", "POST /orders/handoff", "REQ-001", "SUCCESS", 245, "{orderNo:ORD001}", "{code:200}", "");
-            seedCallLog("oms-baison", "OMS", "POST /orders/cancel", "REQ-002", "SUCCESS", 180, "{orderNo:ORD002}", "{code:200}", "");
             seedCallLog("pay-alipay", "PAY", "POST /trade/precreate", "REQ-003", "SUCCESS", 320, "{out_trade_no:ORD001}", "{qr_code:xxx}", "");
             seedCallLog("pay-wechat", "PAY", "POST /pay/unifiedorder", "REQ-004", "SUCCESS", 280, "{out_trade_no:ORD002}", "{code_url:xxx}", "");
             seedCallLog("logi-sf", "LOGI", "POST /route/query", "REQ-005", "SUCCESS", 150, "{waybillNo:SF001}", "{routes:[]}", "");
-            seedCallLog("oms-wangdiantong", "OMS", "POST /trade/query", "REQ-006", "FAILED", 5000, "{trade_no:ORD003}", "", "Connection timeout after 5000ms");
             seedCallLog("sap-po", "SAP", "GET /sap/opu/odata/sap/Z_SALES_ORDER", "REQ-007", "SUCCESS", 420, "{materialNo:MAT-SKU001}", "{d:results:[]}", "");
             seedCallLog("pay-unionpay", "PAY", "POST /gateway/api/webTransReq.do", "REQ-008", "SUCCESS", 380, "{orderId:ORD004}", "{respCode:00}", "");
             seedCallLog("fapiao-xforce", "CAPABILITY", "POST /invoice/apply", "REQ-009", "SUCCESS", 210, "{orderNo:ORD001}", "{invoiceNo:FP001}", "");
@@ -879,10 +868,6 @@ public class DataSeeder implements CommandLineRunner {
 
         // ========== IC: Adapter Interface Contracts ==========
         if (adapterInterfaceRepository.count() == 0) {
-            seedAdapterInterface("oms-baison", "handoff", "订单下发", "POST", "/orders/handoff", "将订单下发到 OMS 仓库");
-            seedAdapterInterface("oms-baison", "cancel", "订单取消", "POST", "/orders/cancel", "取消已下发的订单");
-            seedAdapterInterface("oms-baison", "queryStatus", "订单状态查询", "GET", "/orders/{orderNo}/status", "查询订单履约状态");
-            seedAdapterInterface("oms-baison", "returnOrder", "退货入库", "POST", "/orders/return", "处理退货入库申请");
             seedAdapterInterface("pay-alipay", "precreate", "扫码预下单", "POST", "/trade/precreate", "生成支付宝支付二维码");
             seedAdapterInterface("pay-alipay", "query", "交易查询", "GET", "/trade/query", "查询支付宝交易状态");
             seedAdapterInterface("pay-alipay", "refund", "退款", "POST", "/trade/refund", "发起支付宝退款");
@@ -912,18 +897,12 @@ public class DataSeeder implements CommandLineRunner {
             for (int i = 5; i >= 0; i--) {
                 LocalDateTime start = now.minusHours(i).withMinute(0).withSecond(0).withNano(0);
                 LocalDateTime end = start.plusHours(1);
-                seedAdapterMetric("oms-baison", start, end, 1200, 1188, 12, new BigDecimal("99.00"), 180, 450, 20);
                 seedAdapterMetric("pay-alipay", start, end, 3500, 3493, 7, new BigDecimal("99.80"), 220, 380, 58);
                 seedAdapterMetric("pay-wechat", start, end, 2800, 2786, 14, new BigDecimal("99.50"), 195, 340, 47);
                 seedAdapterMetric("logi-sf", start, end, 800, 792, 8, new BigDecimal("99.00"), 140, 280, 13);
                 seedAdapterMetric("sap-po", start, end, 150, 144, 6, new BigDecimal("96.00"), 520, 1200, 3);
             }
-            // DEGRADED adapter: lower success rate
-            for (int i = 5; i >= 0; i--) {
-                LocalDateTime start = now.minusHours(i).withMinute(0).withSecond(0).withNano(0);
-                LocalDateTime end = start.plusHours(1);
-                seedAdapterMetric("oms-custom", start, end, 200, 170, 30, new BigDecimal("85.00"), 350, 800, 3);
-            }
+            // DEGRADED adapters removed: only actively used adapters are seeded
             // CRM adapter metrics
             for (int i = 5; i >= 0; i--) {
                 LocalDateTime start = now.minusHours(i).withMinute(0).withSecond(0).withNano(0);
@@ -934,18 +913,12 @@ public class DataSeeder implements CommandLineRunner {
 
         // ========== IC: Adapter Health Check History ==========
         if (adapterHealthCheckRepository.count() == 0) {
-            seedAdapterHealth("oms-baison", "HTTP", "https://oms.baison.api/v2/health", "PASS", "HTTP 200, RT 45ms", 45);
-            seedAdapterHealth("oms-baison", "HTTP", "https://oms.baison.api/v2/health", "PASS", "HTTP 200, RT 52ms", 52);
-            seedAdapterHealth("oms-baison", "HTTP", "https://oms.baison.api/v2/health", "PASS", "HTTP 200, RT 38ms", 38);
             seedAdapterHealth("pay-alipay", "HTTP", "https://openapi.alipay.com/gateway.do", "PASS", "HTTP 200, RT 28ms", 28);
             seedAdapterHealth("pay-alipay", "HTTP", "https://openapi.alipay.com/gateway.do", "PASS", "HTTP 200, RT 31ms", 31);
             seedAdapterHealth("pay-wechat", "HTTP", "https://api.mch.weixin.qq.com/v3/health", "PASS", "HTTP 200, RT 35ms", 35);
             seedAdapterHealth("logi-sf", "HTTP", "https://api.sf-express.com/route-api/health", "PASS", "HTTP 200, RT 22ms", 22);
             seedAdapterHealth("sap-po", "HTTP", "https://sap.po.api/sap/bc/ping", "PASS", "HTTP 200, RT 180ms", 180);
             seedAdapterHealth("sap-po", "HTTP", "https://sap.po.api/sap/bc/ping", "PASS", "HTTP 200, RT 210ms", 210);
-            seedAdapterHealth("oms-custom", "HTTP", "https://oms.custom.api/v1/health", "FAIL", "HTTP 503, Service Unavailable", 6000);
-            seedAdapterHealth("oms-custom", "HTTP", "https://oms.custom.api/v1/health", "FAIL", "HTTP 504, Gateway Timeout", 8000);
-            seedAdapterHealth("oms-custom", "HTTP", "https://oms.custom.api/v1/health", "PASS", "HTTP 200, RT 420ms", 420);
             // CRM health checks
             seedAdapterHealth("crm-webpower", "HTTP", "https://api.webpower.com/v2/health", "PASS", "HTTP 200, RT 55ms", 55);
             seedAdapterHealth("crm-webpower", "HTTP", "https://api.webpower.com/v2/health", "PASS", "HTTP 200, RT 48ms", 48);
@@ -954,35 +927,22 @@ public class DataSeeder implements CommandLineRunner {
 
         // ========== IC: Adapter Config Change History ==========
         if (adapterConfigHistoryRepository.count() == 0) {
-            seedAdapterConfigHistory("oms-baison", "weight", "30", "40", "admin001");
-            seedAdapterConfigHistory("oms-baison", "timeoutMs", "3000", "5000", "admin001");
             seedAdapterConfigHistory("pay-alipay", "rateLimitQps", "300", "500", "admin002");
             seedAdapterConfigHistory("pay-wechat", "rateLimitQps", "250", "400", "admin002");
             seedAdapterConfigHistory("logi-sf", "circuitBreakerEnabled", "false", "true", "admin003");
             seedAdapterConfigHistory("sap-po", "timeoutMs", "10000", "15000", "admin004");
-            seedAdapterConfigHistory("oms-custom", "healthStatus", "UP", "DEGRADED", "system");
         }
 
         // ========== IC: OMS Sync Records ==========
         if (omsSyncRecordRepository.count() == 0) {
-            seedOmsSyncRecord("oms-baison", "ORD-20241120001", "ORDER_PUSH", "SUCCESS", null, 0);
-            seedOmsSyncRecord("oms-baison", "ORD-20241120002", "ORDER_PUSH", "SUCCESS", null, 0);
-            seedOmsSyncRecord("oms-baison", "ORD-20241120003", "ORDER_PUSH", "FAILED", "HTTP 503, OMS service unavailable", 2);
-            seedOmsSyncRecord("oms-baison", "ORD-20241120004", "ORDER_PUSH", "SUCCESS", null, 0);
-            seedOmsSyncRecord("oms-baison", "ORD-20241120005", "ORDER_PUSH", "PENDING", null, 0);
-            seedOmsSyncRecord("oms-baison", "ORD-20241120006", "ORDER_PUSH", "SYNCING", null, 0);
-            seedOmsSyncRecord("oms-baison", "ORD-20241120007", "ORDER_PUSH", "RETRYING", "Connection timeout, retry 1/3", 1);
-            seedOmsSyncRecord("oms-baison", "ORD-20241120008", "INVENTORY_SYNC", "SUCCESS", null, 0);
-            seedOmsSyncRecord("oms-baison", "ORD-20241120009", "STATUS_PULL", "SUCCESS", null, 0);
-            seedOmsSyncRecord("oms-wangdiantong", "ORD-20241120010", "ORDER_PUSH", "SUCCESS", null, 0);
-            seedOmsSyncRecord("oms-wangdiantong", "ORD-20241120011", "ORDER_PUSH", "SUCCESS", null, 0);
+            seedOmsSyncRecord("oms-sap", "ORD-20241120001", "ORDER_PUSH", "SUCCESS", null, 0);
+            seedOmsSyncRecord("oms-sap", "ORD-20241120002", "ORDER_PUSH", "SUCCESS", null, 0);
+            seedOmsSyncRecord("oms-sap", "ORD-20241120003", "ORDER_PUSH", "SUCCESS", null, 0);
         }
 
         // ========== IC: OMS Switch History ==========
         if (omsSwitchHistoryRepository.count() == 0) {
-            seedOmsSwitchHistory("oms-wangdiantong", "oms-baison", "Baison OMS offers better SLA and lower latency", "admin001");
-            seedOmsSwitchHistory("oms-baison", "oms-sap", "Temporary switch for SAP PO integration testing", "admin002");
-            seedOmsSwitchHistory("oms-sap", "oms-baison", "Testing complete, revert to production OMS", "admin002");
+            seedOmsSwitchHistory("oms-sap", "oms-sap", "SAP OMF is the primary and only active OMS", "admin002");
         }
 
         // ========== CRM: Sync Records ==========
