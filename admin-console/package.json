@@ -9,7 +9,8 @@
     "build:prod": "tsc && VITE_USE_MOCKS=false vite build",
     "build:demo": "tsc && VITE_USE_MOCKS=true vite build",
     "preview": "vite preview",
-    "test": "vitest"
+    "test": "vitest",
+    "generate": "node scripts/generate-api-client.js"
   },
   "dependencies": {
     "@ant-design/icons": "^5.2.0",

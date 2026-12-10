@@ -1,7 +1,7 @@
 export JAVA_HOME := $(CURDIR)/.jdks/jdk-17.0.14+7/Contents/Home
 export PATH := $(JAVA_HOME)/bin:$(PATH)
 
-.PHONY: build-all test-all start-infra stop-infra start-apps stop-apps start-console build-console clean
+.PHONY: build-all test-all start-infra stop-infra start-apps stop-apps start-console build-console clean harness-check
 
 build-all:
 	./mvnw clean package -DskipTests
@@ -29,3 +29,8 @@ start-console:
 
 clean:
 	./mvnw clean
+
+harness-check:
+	python3 scripts/ce_harness.py validate
+	python3 scripts/ce_harness.py migrations
+	python3 scripts/ce_harness.py doctor

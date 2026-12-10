@@ -20,5 +20,6 @@
         <module>common-security</module>
         <module>common-persistence</module>
         <module>common-test</module>
+        <module>contracts-java</module>
     </modules>
 </project>

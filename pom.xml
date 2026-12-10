@@ -32,6 +32,10 @@
         <jacoco.version>0.8.11</jacoco.version>
         <pact.version>4.6.3</pact.version>
         <springdoc.version>2.3.0</springdoc.version>
+        <!-- Security overrides -->
+        <netty.version>4.1.104.Final</netty.version>
+        <tomcat.version>10.1.17</tomcat.version>
+        <parsson.version>1.1.5</parsson.version>
     </properties>
 
     <modules>
@@ -93,6 +97,7 @@
         <module>bff/bff-tmall</module>
         <module>bff/bff-pos</module>
         <module>bff/bff-crc</module>
+        <module>apps/commerce-runtime</module>
     </modules>
 
     <dependencyManagement>
@@ -210,6 +215,42 @@
                 <scope>test</scope>
             </dependency>
             <dependency>
+                <groupId>com.deepcommerce</groupId>
+                <artifactId>contracts-java</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <!-- Service modules (for runtime aggregation) -->
+            <dependency>
+                <groupId>com.deepcommerce</groupId>
+                <artifactId>order-service</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.deepcommerce</groupId>
+                <artifactId>cart-service</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.deepcommerce</groupId>
+                <artifactId>catalog-service</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.deepcommerce</groupId>
+                <artifactId>customer-service</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.deepcommerce</groupId>
+                <artifactId>inventory-service</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.deepcommerce</groupId>
+                <artifactId>campaign-service</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
                 <groupId>au.com.dius.pact.consumer</groupId>
                 <artifactId>junit5</artifactId>
                 <version>${pact.version}</version>
@@ -225,6 +266,24 @@
                 <groupId>org.springdoc</groupId>
                 <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
                 <version>${springdoc.version}</version>
+            </dependency>
+            <!-- Security dependency overrides -->
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-bom</artifactId>
+                <version>${netty.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.tomcat.embed</groupId>
+                <artifactId>tomcat-embed-core</artifactId>
+                <version>${tomcat.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.parsson</groupId>
+                <artifactId>parsson</artifactId>
+                <version>${parsson.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

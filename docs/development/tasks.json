@@ -1,0 +1,31 @@
+{
+  "version": "2.0",
+  "waves": [
+    {
+      "id": "W1",
+      "name": "Platform Infrastructure",
+      "tasks": [
+        {"id": "W1-01", "name": "Netty/Tomcat upgrade", "status": "completed", "owner": ""},
+        {"id": "W1-02", "name": "contracts-java module", "status": "completed", "owner": ""},
+        {"id": "W1-03", "name": "harness script v2.0", "status": "completed", "owner": ""}
+      ]
+    },
+    {
+      "id": "W2",
+      "name": "Data Ownership",
+      "tasks": [
+        {"id": "W2-01", "name": "TransactionScope", "status": "completed", "owner": ""},
+        {"id": "W2-02", "name": "OwnershipRecorder", "status": "completed", "owner": ""},
+        {"id": "W2-03", "name": "Flyway overlay", "status": "completed", "owner": ""}
+      ]
+    },
+    {
+      "id": "W3",
+      "name": "Commerce Runtime PoC",
+      "tasks": [
+        {"id": "W3-01", "name": "commerce-runtime module", "status": "completed", "owner": ""},
+        {"id": "W3-02", "name": "BeanConflictDetector", "status": "completed", "owner": ""}
+      ]
+    }
+  ]
+}

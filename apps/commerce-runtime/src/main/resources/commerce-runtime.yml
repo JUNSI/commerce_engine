@@ -1,0 +1,55 @@
+# Commerce Runtime Configuration
+
+spring:
+  application:
+    name: commerce-runtime
+  profiles:
+    active: ${CE_COMMERCE_ROLE:commerce-api}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: commerce-api
+  main:
+    web-application-type: servlet
+server:
+  port: ${CE_COMMERCE_PORT:8080}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: commerce-worker
+  main:
+    web-application-type: none
+
+# gRPC server disabled in worker mode
+grpc:
+  server:
+    port: -1
+
+---
+spring:
+  config:
+    activate:
+      on-profile: commerce-api,commerce-worker
+  datasource:
+    url: ${CE_COMMERCE_DB_URL:jdbc:h2:mem:commerce_db;DB_CLOSE_DELAY=-1}
+    username: ${CE_COMMERCE_DB_USER:sa}
+    password: ${CE_COMMERCE_DB_PASSWORD:}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        dialect: ${CE_COMMERCE_DIALECT:org.hibernate.dialect.H2Dialect}
+  flyway:
+    enabled: true
+    locations: classpath:db/migration,classpath:db/ce-application/commerce
+    baseline-on-migrate: true
+
+# Feature toggle
+ce:
+  runtime:
+    enabled: true
