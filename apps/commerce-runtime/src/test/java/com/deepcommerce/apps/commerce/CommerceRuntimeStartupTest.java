@@ -400,6 +400,13 @@ class CommerceRuntimeStartupTest {
                 assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM carts WHERE master_cart_id=?",
                         Integer.class, registered.getCartNo())).isZero();
                 jdbc.update("UPDATE cart_items SET unit_price_amount='0.00' WHERE id=?", vas.getId());
+                assertCheckoutError(DcErrorCode.NOT_FOUND, () -> transaction.executeWithoutResult(status -> {
+                    Cart pending = carts.findById(registered.getId()).orElseThrow();
+                    pending.setCustomerId("business-customer-b");
+                    splits.split(member, SELLING_SCOPE, registered.getId(), chosen);
+                }));
+                assertThat(jdbc.queryForObject("SELECT customer_id FROM carts WHERE id=?", String.class,
+                        registered.getId())).isEqualTo("business-customer-a");
                 long memberCheckout = splits.split(member, SELLING_SCOPE, registered.getId(), chosen);
                 var copied = jdbc.queryForMap("""
                         SELECT customer_id,boutique_code,shipping_address_snapshot,total_amount,payment_id

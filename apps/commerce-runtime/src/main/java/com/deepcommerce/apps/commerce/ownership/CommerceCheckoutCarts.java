@@ -111,6 +111,8 @@ public class CommerceCheckoutCarts {
     }
 
     private Cart lockMaster(long masterId, TransactionScope scope, Buyer buyer, MapSqlParameterSource owner) {
+        // Authorize against the database state including pending changes from the joining transaction.
+        entities.flush();
         owner.addValue("guestKey", buyer.guestKey()).addValue("buyer", buyer.customerId());
         var found = jdbc.queryForList("""
                 SELECT c.id FROM carts c JOIN cart_ownership owned ON owned.cart_id = c.id
