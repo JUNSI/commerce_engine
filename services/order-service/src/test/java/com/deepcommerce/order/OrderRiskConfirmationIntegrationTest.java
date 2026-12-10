@@ -7,6 +7,7 @@ import io.grpc.ServerBuilder;
 import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -74,14 +75,7 @@ class OrderRiskConfirmationIntegrationTest extends LegacyOrderRuntimeFixture {
     })
     void confirmationReportsActualRiskOutcomeAndPersistsOnlyKnownDecisions(
             String answer, int expectedHttp, String expectedStatus, String expectedRisk, String expectedEvent) {
-        var headers = new HttpHeaders();
-        headers.set("Idempotency-Key", UUID.randomUUID().toString());
-        headers.set("X-Channel", "WEB");
-        var created = http.postForEntity("/api/v1/orders",
-                new HttpEntity<>(Map.of("customerId", 1, "amount", 21.50, "currency", "CNY", "items", List.of()), headers),
-                Map.class);
-        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        var body = (Map<?, ?>) created.getBody().get("data");
+        var body = createDraft();
         String number = (String) body.get("orderNo");
         DECISIONS.put(number, answer);
         try {
@@ -112,4 +106,41 @@ class OrderRiskConfirmationIntegrationTest extends LegacyOrderRuntimeFixture {
             DECISIONS.remove(number);
         }
     }
+    @Test
+    void rejectedOutcomeIsNotReportedIfCancellationCannotCommit() {
+        var draft = createDraft();
+        String number = (String) draft.get("orderNo");
+        assertThat(number).matches("[A-Za-z0-9-]+");
+        DECISIONS.put(number, "REJECT");
+        // This disposable fixture forces the same transaction's cancellation event to fail.
+        jdbc.execute("""
+                ALTER TABLE outbox_events ADD CONSTRAINT chk_test_no_failed_cancel
+                CHECK (event_type <> 'order.cancelled.v1' OR aggregate_id <> '%s')
+                """.formatted(number));
+        try {
+            var response = http.postForEntity("/api/v1/orders/{id}/confirm", null, Map.class, draft.get("id"));
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+            assertThat(jdbc.queryForMap("SELECT status, risk_decision FROM orders WHERE order_no=?", number))
+                    .containsEntry("status", "DRAFT").containsEntry("risk_decision", null);
+            assertThat(jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM outbox_events WHERE aggregate_id=? AND event_type='order.cancelled.v1'
+                    """, Long.class, number)).isZero();
+        } finally {
+            jdbc.execute("ALTER TABLE outbox_events DROP CHECK chk_test_no_failed_cancel");
+            DECISIONS.remove(number);
+        }
+    }
+
+    private Map<?, ?> createDraft() {
+        var headers = new HttpHeaders();
+        headers.set("Idempotency-Key", UUID.randomUUID().toString());
+        headers.set("X-Channel", "WEB");
+        var created = http.postForEntity("/api/v1/orders",
+                new HttpEntity<>(Map.of("customerId", 1, "amount", 21.50, "currency", "CNY", "items", List.of()), headers),
+                Map.class);
+        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        var body = (Map<?, ?>) created.getBody().get("data");
+        return body;
+    }
+
 }
