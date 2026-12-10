@@ -30,6 +30,14 @@ and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
   DAST. Secret, event schema, authorization and frontend/browser checks
   passed. Docker build was skipped.
 
+- On 2026-12-10 the user requested a code backup. GitHub refs
+  dev-juli-checkout and dev-juli-order-risk point to reviewed local candidates
+  1f170a305bfcc286ea3ef1ea10228437ae30695c and
+  93e3d2e07fbfd0bac8364c7d295eadae988cb75f respectively. Both exact refs were
+  verified after the atomic push and both candidate scans found zero secrets.
+  They are separate backups. Continue task integration from codex/ce-integration
+  with the original dependencies, gate outcomes and High reasoning reminder.
+
 ## Verified local environment
 
 Temurin17.0.21.1+2, Maven3.10.1, Lima2.3.0 and rootless Docker29.10.1 verified.
