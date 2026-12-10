@@ -1,6 +1,6 @@
 # Commerce Engine execution checkpoint
 
-Updated 2026-12-09 Asia/Shanghai. Scope remains all P0-01 through P0-32.
+Updated 2026-12-10 Asia/Shanghai. Scope remains all P0-01 through P0-32.
 Native Goal active at latest verification.
 Read AGENTS.md, EXECUTION.md and the current tasks.json entry. Continue from Git
 and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
@@ -883,6 +883,36 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   Logs .cache/p0-06-order-saga-detail-final.log and
   .cache/p0-06-order-saga-detail-secrets-final.log (zero findings).
   Keep actual workflow admission, legacy reconciliation and logistics open.
+  Order/logistics candidate 4a87251 in codex/p0-06-order-logistics-detail
+  adds Commerce V33 for observed shipment facts. The owner FK includes
+  the internal order ID and all four selling scope fields. CE accepts the
+  bounded `SHIPPED` and `DELIVERED` observations at its private order
+  endpoint with `ce.order-logistics.ingress.enabled=true` and the exact
+  audience/subject and scope in
+  `ce.order-logistics.ingress.grants` are verified. The order number must
+  also match the owned order exactly. Retry uses tenant, verified provider
+  principal and UUIDv7 event ID; changed facts return a conflict. Read is
+  independently enabled via `ce.admin-order-read.logistics-enabled` and
+  shares the normal visible order checks and read transaction. Distinguish
+  no observations from lookup unavailability and actual observed events.
+  This is a CE projection of observations. Order lifecycle and carrier
+  operations stay with their owner workflows. Legacy events require trusted
+  scope attribution before ingestion. Linking live provider ingress remains
+  open. First run dd2c9d6 confirmed
+  MySQL rejected the named status CHECK with 3819. The fixture expected a
+  different Spring exception, so its reactor did not reach E2E. Preserve
+  .cache/p0-06-order-logistics-detail-first.log. Test-only 4a87251 asserts the
+  exact MySQL code and named constraint and tests real lookup failure and
+  recovery in a disposable Commerce database. Independent review approved
+  exact dd2c9d6256c256d473d243d91bc891e1ace9d6dc and
+  4a872517781d1f7a62029a3f9d0afcb363201054.
+  Final JDK17 run passed 30 cases (19 physical/ORM migrations, 10 Commerce
+  runtime, 1 Commerce/Management/Payment E2E) with zero failures, errors or
+  skips. The three-app fixture tests 12 concurrent retries retaining one fact,
+  duplicate conflicts, distinct tenant observations for same numbers, event
+  time ordering, and lookup failure/restoration with the core order intact.
+  Logs .cache/p0-06-order-logistics-detail-final.log and
+  .cache/p0-06-order-logistics-detail-secrets-final.log (zero findings).
   Keep P0-06 in progress.
 - P0-07 groundwork uses ce-p0-07/codex/p0-07, stacked on the independently
   reviewed P0-06 candidate 7b8d764 to test a real example command. The
