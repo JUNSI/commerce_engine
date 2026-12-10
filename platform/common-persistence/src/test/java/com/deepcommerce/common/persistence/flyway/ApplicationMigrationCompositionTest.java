@@ -441,8 +441,10 @@ class ApplicationMigrationCompositionTest {
                 """;
         assertTrue(assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
                 () -> jdbc.update(insert, "tenant-b", "SHIPPED")).getMessage().contains("fk_order_logistics_owner"));
-        assertTrue(assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
-                () -> jdbc.update(insert, "tenant-a", "UNKNOWN")).getMessage().contains("chk_order_logistics_kind"));
+        var wrongKind = assertThrows(org.springframework.jdbc.UncategorizedSQLException.class,
+                () -> jdbc.update(insert, "tenant-a", "UNKNOWN"));
+        assertEquals(3819, wrongKind.getSQLException().getErrorCode());
+        assertTrue(wrongKind.getSQLException().getMessage().contains("chk_order_logistics_kind"));
         assertEquals(1, jdbc.update(insert, "tenant-a", "SHIPPED"));
         assertThrows(org.springframework.dao.DataIntegrityViolationException.class, () -> jdbc.update(insert, "tenant-a", "SHIPPED"));
     }

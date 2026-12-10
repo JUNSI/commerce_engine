@@ -389,6 +389,18 @@ class AdminOrderReadIntegrationTest {
         assertThat(commerce.getBean(JdbcTemplate.class).queryForObject("SELECT COUNT(*) FROM order_logistics_observation", Integer.class))
                 .isEqualTo(3);
         assertThat(successful(get(management, FROZEN + "/11", "operator-a")).path("status").asText()).isEqualTo("CONFIRMED");
+        var jdbc = commerce.getBean(JdbcTemplate.class);
+        jdbc.execute("RENAME TABLE order_logistics_observation TO order_logistics_fixture_hidden");
+        try {
+            var order = successful(get(management, FROZEN + "/11", "operator-a"));
+            assertThat(order.path("id").asLong()).isEqualTo(11L);
+            assertThat(order.path("logistics").path("status").asText()).isEqualTo("UNAVAILABLE");
+            assertThat(order.path("logistics").has("observations")).isFalse();
+        } finally {
+            jdbc.execute("RENAME TABLE order_logistics_fixture_hidden TO order_logistics_observation");
+        }
+        var restored = successful(get(management, FROZEN + "/11", "operator-a"));
+        assertThat(restored.path("logistics").path("observations").size()).isEqualTo(2);
     }
 
     private static HttpRequest logisticsRequest(String uri, String bearer, String body) {
