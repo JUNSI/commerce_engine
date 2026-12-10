@@ -952,6 +952,31 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   Public split idempotency, the deployed customer assignment, supported cart
   actions and the separate P0-12 authoritative quote remain open. Keep the
   W1 duplicate-order regression and original P0-11 dependencies open.
+- P0-12 quote groundwork is in ce-p0-12-checkout-quote/codex/p0-12-checkout-quote,
+  based on reviewed P0-11 candidate 754daae. Commerce V35 adds immutable quote
+  facts with a full scope foreign key. The store requires an existing
+  checkout transaction, pins the cart and physical lineage line
+  versions, and checks expiry using the Commerce database clock. The snapshot
+  records price source/version, applied rounding mode and exact unit prices
+  and adjustments. Negative payable amounts and values that Order or Payment
+  would silently round or overflow are rejected. The preserved cart's
+  provisional amount cannot supply the quote total.
+  Independent review approved exact 6c253e034fa91b59cc4348680d0031117207b51d
+  for the internal scope. The exact JDK17 run passed 65 selected cases
+  without failures, errors or skips: 31 physical migrations, 18 module
+  schema cases, 3 quote unit cases, 12 Commerce runtime cases including the
+  quote store, and 1 three-application Admin E2E. The quote fixture checks
+  DB expiry, cart retention, tenant and seller separation, changed line and
+  cart versions, missing lineage, and transaction rollback. The initial
+  run passed the V34-to-V35 upgrade and then failed test compilation due
+  to an ambiguous AssertJ overload, corrected before the exact candidate.
+  Logs .cache/p0-12-checkout-quote-first.log and
+  .cache/p0-12-checkout-quote-regression.log. Secret scan zero findings and
+  the candidate harness passed. Preserve the candidate on its task branch.
+  Production price authority and selection, buyer delegation, the link from
+  accepted order to quote, Payment amount and risk outcomes remain open.
+  Leave P0-12 pending with its original dependencies and the W1 live
+  duplicate-order acceptance failure open.
 - P0-07 groundwork uses ce-p0-07/codex/p0-07, stacked on the independently
   reviewed P0-06 candidate 7b8d764 to test a real example command. The
   P0-06 integration prerequisite is unchanged. The Commerce V29 receipt is
