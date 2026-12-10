@@ -175,7 +175,7 @@ public class CommerceOwnershipOperations {
         return caller.tenant();
     }
 
-    private static byte[] guestKey(Caller caller, TransactionScope scope) {
+    static byte[] guestKey(Caller caller, TransactionScope scope) {
         if (caller == null || caller.kind() != Kind.GUEST || scope == null
                 || !scope.tenantId().equals(caller.tenant())) {
             throw new DcException(DcErrorCode.FORBIDDEN);

@@ -4,6 +4,9 @@ import com.deepcommerce.apps.commerce.identity.CommerceIdentitySource;
 import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier;
 import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier.Caller;
 import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier.Kind;
+import com.deepcommerce.apps.commerce.ownership.CheckoutCustomerAssignment;
+import com.deepcommerce.apps.commerce.ownership.CommerceCheckoutCarts;
+import com.deepcommerce.apps.commerce.ownership.CommerceCheckoutCarts.Selection;
 import com.deepcommerce.apps.commerce.ownership.CommerceOwnershipOperations;
 import com.deepcommerce.apps.commerce.ownership.CommerceOrderReporting;
 import com.deepcommerce.apps.commerce.ownership.CommerceOrderExportJobs;
@@ -104,6 +107,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -246,6 +250,192 @@ class CommerceRuntimeStartupTest {
                 jdbc.update("DELETE FROM orders WHERE id IN (?, ?)", order.getId(), preexisting.getId());
             }
         }
+    }
+
+    @Test
+    void checkoutSplitKeepsBuyerLineageVersionsAndQuantitiesAtomic() throws Exception {
+        var signingKey = new RSAKeyGenerator(2048).keyID("runtime-checkout-fixture").generate();
+        var keys = new JWKSet(signingKey.toPublicJWK());
+        var identity = new CommerceIdentitySource() {
+            @Override
+            public Optional<Snapshot> activeSnapshot() {
+                return Optional.of(new Snapshot(List.of(
+                        new Binding(SELLING_SCOPE.tenantId(), Kind.GUEST, GUEST_ISSUER, "guest", keys),
+                        new Binding(SELLING_SCOPE.tenantId(), Kind.CUSTOMER, GUEST_ISSUER, "customer", keys))));
+            }
+
+            @Override
+            public TokenStatus status(Binding binding, String authorization, String verifiedSubject) {
+                return TokenStatus.ACTIVE;
+            }
+        };
+        CheckoutCustomerAssignment customer = (caller, scope) -> "retail-member".equals(caller.subject())
+                ? Optional.of("business-customer-a") : Optional.of("business-customer-b");
+        try (var context = start("commerce-api",
+                () -> Optional.of(new SellingScopeAssignments.Snapshot(Set.of(SELLING_SCOPE, OTHER_TENANT_SCOPE))),
+                identity, null, null, customer)) {
+            var verifier = context.getBean(CommerceIdentityVerifier.class);
+            var owner = verifier.authenticate(signedIdentity(signingKey, "guest", "buyer"), SELLING_SCOPE.tenantId(), Kind.GUEST);
+            var other = verifier.authenticate(signedIdentity(signingKey, "guest", "Buyer"), SELLING_SCOPE.tenantId(), Kind.GUEST);
+            var member = verifier.authenticate(signedIdentity(signingKey, "customer", "retail-member"),
+                    SELLING_SCOPE.tenantId(), Kind.CUSTOMER);
+            var differentMember = verifier.authenticate(signedIdentity(signingKey, "customer", "business-customer-a"),
+                    SELLING_SCOPE.tenantId(), Kind.CUSTOMER);
+            var operations = context.getBean(CommerceOwnershipOperations.class);
+            var splits = context.getBean(CommerceCheckoutCarts.class);
+            var jdbc = context.getBean(JdbcTemplate.class);
+            var transaction = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
+            var guest = checkoutFixtureCart("P011-GUEST");
+            var original = checkoutFixtureLine(guest, "merchandise", 4, "12.34", null);
+            var registered = checkoutFixtureCart("P011-MEMBER");
+            registered.setCustomerId("business-customer-a");
+            registered.setBoutiqueCode("fixture-boutique");
+            registered.setShippingAddressSnapshot("{\"fixture\":true}");
+            var product = checkoutFixtureLine(registered, "merchandise", 1, "31.98", null);
+            var vas = checkoutFixtureLine(registered, "service", 1, null, product.getLineId());
+            try {
+                operations.saveNewGuestCart(owner, SELLING_SCOPE, guest);
+                operations.saveNewCart(SELLING_SCOPE.tenantId(), SELLING_SCOPE, registered);
+                var attempt = List.of(new Selection(original.getId(), 2, original.getVersion()));
+                assertCheckoutError(DcErrorCode.NOT_FOUND, () -> splits.split(other, SELLING_SCOPE, guest.getId(), attempt));
+                assertCheckoutError(DcErrorCode.FORBIDDEN, () -> splits.split(owner, OTHER_TENANT_SCOPE, guest.getId(), attempt));
+
+                transaction.executeWithoutResult(status -> {
+                    long rolledBack = splits.split(owner, SELLING_SCOPE, guest.getId(), attempt);
+                    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM checkout_cart_lineage WHERE checkout_cart_id=?",
+                            Integer.class, rolledBack)).isOne();
+                    status.setRollbackOnly();
+                });
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM carts WHERE master_cart_id=?",
+                        Integer.class, guest.getCartNo())).isZero();
+                assertThat(jdbc.queryForObject("SELECT version FROM cart_items WHERE id=?", Long.class,
+                        original.getId())).isEqualTo(original.getVersion());
+
+                var pool = Executors.newFixedThreadPool(2);
+                var ready = new CountDownLatch(2);
+                var go = new CountDownLatch(1);
+                long firstCheckout;
+                try {
+                    java.util.concurrent.Callable<Long> split = () -> {
+                        ready.countDown();
+                        if (!go.await(15, TimeUnit.SECONDS)) {
+                            throw new IllegalStateException("Checkout attempts did not start together");
+                        }
+                        return splits.split(owner, SELLING_SCOPE, guest.getId(), attempt);
+                    };
+                    var first = pool.submit(split);
+                    var second = pool.submit(split);
+                    assertThat(ready.await(15, TimeUnit.SECONDS)).isTrue();
+                    go.countDown();
+                    var successful = new ArrayList<Long>();
+                    for (var result : List.of(first, second)) {
+                        try {
+                            successful.add(result.get(30, TimeUnit.SECONDS));
+                        } catch (ExecutionException failed) {
+                            assertThat(failed.getCause()).isInstanceOfSatisfying(DcException.class,
+                                    error -> assertThat(error.getErrorCode()).isEqualTo(DcErrorCode.CONFLICT));
+                        }
+                    }
+                    assertThat(successful).hasSize(1);
+                    firstCheckout = successful.get(0);
+                } finally {
+                    pool.shutdownNow();
+                }
+                assertThat(operations.findGuestCart(owner, SELLING_SCOPE, firstCheckout).getId()).isEqualTo(firstCheckout);
+                assertCheckoutError(DcErrorCode.NOT_FOUND, () -> operations.findGuestCart(other, SELLING_SCOPE, firstCheckout));
+                assertCheckoutError(DcErrorCode.CONFLICT, () -> splits.split(owner, SELLING_SCOPE, firstCheckout, attempt));
+                var afterPartial = jdbc.queryForMap("SELECT version,qty,line_status FROM cart_items WHERE id=?", original.getId());
+                long newVersion = (long) afterPartial.get("version");
+                assertThat(newVersion).isGreaterThan(original.getVersion());
+                assertThat(afterPartial).containsEntry("qty", 4).containsEntry("line_status", "Open");
+                assertCheckoutError(DcErrorCode.CONFLICT, () -> splits.split(owner, SELLING_SCOPE, guest.getId(), attempt));
+                assertCheckoutError(DcErrorCode.CONFLICT, () -> splits.split(owner, SELLING_SCOPE, guest.getId(),
+                        List.of(new Selection(original.getId(), 3, newVersion))));
+                long secondCheckout = splits.split(owner, SELLING_SCOPE, guest.getId(),
+                        List.of(new Selection(original.getId(), 2, newVersion)));
+                assertThat(secondCheckout).isNotEqualTo(firstCheckout);
+                assertThat(jdbc.queryForList("SELECT quantity FROM checkout_cart_lineage WHERE master_line_id=?",
+                        Integer.class, original.getId())).containsExactly(2, 2);
+                assertThat(jdbc.queryForMap("SELECT qty,line_status,checkout_cart_line_id FROM cart_items WHERE id=?",
+                        original.getId())).containsEntry("qty", 4).containsEntry("line_status", "CheckedOut")
+                        .containsEntry("checkout_cart_line_id", null);
+
+                var chosen = List.of(new Selection(product.getId(), 1, product.getVersion()),
+                        new Selection(vas.getId(), 1, vas.getVersion()));
+                assertCheckoutError(DcErrorCode.NOT_FOUND,
+                        () -> splits.split(differentMember, SELLING_SCOPE, registered.getId(), chosen));
+                assertCheckoutError(DcErrorCode.CONFLICT,
+                        () -> splits.split(member, SELLING_SCOPE, registered.getId(), chosen.subList(0, 1)));
+                assertCheckoutError(DcErrorCode.INVALID_REQUEST,
+                        () -> splits.split(member, SELLING_SCOPE, registered.getId(), chosen));
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM carts WHERE master_cart_id=?",
+                        Integer.class, registered.getCartNo())).isZero();
+                jdbc.update("UPDATE cart_items SET unit_price_amount='0.00' WHERE id=?", vas.getId());
+                long memberCheckout = splits.split(member, SELLING_SCOPE, registered.getId(), chosen);
+                var copied = jdbc.queryForMap("""
+                        SELECT customer_id,boutique_code,shipping_address_snapshot,total_amount,payment_id
+                        FROM carts WHERE id=?
+                        """, memberCheckout);
+                assertThat(copied).containsEntry("customer_id", "business-customer-a")
+                        .containsEntry("boutique_code", "fixture-boutique").containsEntry("total_amount", null)
+                        .containsEntry("payment_id", null);
+                assertThat(copied.get("shipping_address_snapshot")).isEqualTo(registered.getShippingAddressSnapshot());
+                var copy = jdbc.queryForMap("""
+                        SELECT merchant.line_id AS new_line, merchant.unit_price_amount, service.parent_line_id,
+                            service.unit_price_amount AS service_price, original.checkout_cart_line_id
+                        FROM checkout_cart_lineage link
+                        JOIN cart_items merchant ON link.checkout_line_id=merchant.id
+                        JOIN cart_items original ON link.master_line_id=original.id
+                        JOIN cart_items service ON service.cart_id=link.checkout_cart_id
+                        WHERE link.checkout_cart_id=? AND link.master_line_id=? AND service.master_cart_line_id=?
+                        """, memberCheckout, product.getId(), vas.getLineId());
+                assertThat(copy).containsEntry("parent_line_id", copy.get("new_line"))
+                        .containsEntry("checkout_cart_line_id", copy.get("new_line"))
+                        .containsEntry("unit_price_amount", "31.98").containsEntry("service_price", "0.00");
+                assertThat(copy.get("new_line")).isNotEqualTo(product.getLineId());
+            } finally {
+                jdbc.update("""
+                        DELETE FROM checkout_cart_lineage WHERE master_cart_id IN
+                        (SELECT id FROM carts WHERE cart_no IN ('P011-GUEST','P011-MEMBER'))
+                        """);
+                for (String table : List.of("cart_items", "cart_ownership")) {
+                    jdbc.update("DELETE FROM " + table + " WHERE cart_id IN "
+                            + "(SELECT id FROM carts WHERE cart_no IN ('P011-GUEST','P011-MEMBER') "
+                            + "OR master_cart_id IN ('P011-GUEST','P011-MEMBER'))");
+                }
+                jdbc.update("""
+                        DELETE FROM carts WHERE cart_no IN ('P011-GUEST','P011-MEMBER')
+                        OR master_cart_id IN ('P011-GUEST','P011-MEMBER')
+                        """);
+            }
+        }
+    }
+
+    private static void assertCheckoutError(DcErrorCode code, org.assertj.core.api.ThrowableAssert.ThrowingCallable attempt) {
+        assertThatThrownBy(attempt).isInstanceOfSatisfying(DcException.class,
+                error -> assertThat(error.getErrorCode()).isEqualTo(code));
+    }
+
+    private static Cart checkoutFixtureCart(String number) {
+        var cart = new Cart();
+        cart.setCartNo(number);
+        cart.setCartStatus("InPreparation");
+        cart.setCurrency("CNY");
+        return cart;
+    }
+
+    private static CartItem checkoutFixtureLine(Cart cart, String id, int quantity, String amount, String parent) {
+        var item = new CartItem();
+        item.setCart(cart);
+        item.setLineId(id);
+        item.setSkuId("SKU-" + id);
+        item.setQty(quantity);
+        item.setLineStatus("Open");
+        item.setUnitPriceAmount(amount);
+        item.setUnitPriceCurrency("CNY");
+        item.setParentLineId(parent);
+        cart.getItems().add(item);
+        return item;
     }
 
     private String signedIdentity(RSAKey signingKey, String audience, String subject) throws Exception {
@@ -1271,7 +1461,7 @@ class CommerceRuntimeStartupTest {
                         .doesNotStartWith("com.deepcommerce.adapterframework"));
         var jdbc = context.getBean(JdbcTemplate.class);
         assertThat(jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class)).isEqualTo("commerce");
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class)).isEqualTo(33);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class)).isEqualTo(34);
         assertThat(context.getBean(RabbitAdmin.class).getQueueInfo("dlx.commerce")).isNotNull();
         assertThat(context.containsBean("orderController")).isFalse();
         assertThat(context.containsBean("schedulerEngine")).isFalse();
@@ -1318,7 +1508,16 @@ class CommerceRuntimeStartupTest {
     private ConfigurableApplicationContext start(String role, SellingScopeAssignments assignments,
             CommerceIdentitySource identities, OrderExportArtifacts artifacts, ThreadLocal<Boolean> loseCommitAcknowledgement,
             String... overrides) {
+        return start(role, assignments, identities, artifacts, loseCommitAcknowledgement, null, overrides);
+    }
+
+    private ConfigurableApplicationContext start(String role, SellingScopeAssignments assignments,
+            CommerceIdentitySource identities, OrderExportArtifacts artifacts, ThreadLocal<Boolean> loseCommitAcknowledgement,
+            CheckoutCustomerAssignment customer, String... overrides) {
         var application = CommerceRuntimeApplication.application();
+        if (customer != null) {
+            application.addInitializers(context -> context.getBeanFactory().registerSingleton("testCheckoutCustomer", customer));
+        }
         if (assignments != null) {
             application.addInitializers(context -> context.getBeanFactory().registerSingleton("testSellingScopeAssignments", assignments));
         }
