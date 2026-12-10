@@ -291,8 +291,8 @@ class CommerceRuntimeStartupTest {
             registered.setCustomerId("business-customer-a");
             registered.setBoutiqueCode("fixture-boutique");
             registered.setShippingAddressSnapshot("{\"fixture\":true}");
-            var product = checkoutFixtureLine(registered, "merchandise", 1, "31.98", null);
-            var vas = checkoutFixtureLine(registered, "service", 1, null, product.getLineId());
+            var product = checkoutFixtureLine(registered, "merchandise", 2, "31.98", null);
+            var vas = checkoutFixtureLine(registered, "service", 2, null, product.getLineId());
             try {
                 operations.saveNewGuestCart(owner, SELLING_SCOPE, guest);
                 operations.saveNewCart(SELLING_SCOPE.tenantId(), SELLING_SCOPE, registered);
@@ -360,12 +360,16 @@ class CommerceRuntimeStartupTest {
                         original.getId())).containsEntry("qty", 4).containsEntry("line_status", "CheckedOut")
                         .containsEntry("checkout_cart_line_id", null);
 
-                var chosen = List.of(new Selection(product.getId(), 1, product.getVersion()),
-                        new Selection(vas.getId(), 1, vas.getVersion()));
+                var chosen = List.of(new Selection(product.getId(), 2, product.getVersion()),
+                        new Selection(vas.getId(), 2, vas.getVersion()));
                 assertCheckoutError(DcErrorCode.NOT_FOUND,
                         () -> splits.split(differentMember, SELLING_SCOPE, registered.getId(), chosen));
                 assertCheckoutError(DcErrorCode.CONFLICT,
                         () -> splits.split(member, SELLING_SCOPE, registered.getId(), chosen.subList(0, 1)));
+                assertCheckoutError(DcErrorCode.CONFLICT, () -> splits.split(member, SELLING_SCOPE, registered.getId(),
+                        List.of(chosen.get(0), new Selection(vas.getId(), 1, vas.getVersion()))));
+                assertCheckoutError(DcErrorCode.CONFLICT, () -> splits.split(member, SELLING_SCOPE, registered.getId(),
+                        List.of(new Selection(product.getId(), 1, product.getVersion()), chosen.get(1))));
                 assertCheckoutError(DcErrorCode.INVALID_REQUEST,
                         () -> splits.split(member, SELLING_SCOPE, registered.getId(), chosen));
                 assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM carts WHERE master_cart_id=?",

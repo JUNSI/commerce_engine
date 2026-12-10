@@ -23,8 +23,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /** Allocates master-cart quantities to a derived checkout cart before final pricing and order admission. */
@@ -149,7 +151,7 @@ public class CommerceCheckoutCarts {
                 throw conflict();
             }
         }
-        enforceDependencies(source, childIds);
+        var attachedLines = validateAttachments(source, childIds);
         return selected.stream().map(line -> {
             var selection = requested.get(line.getId());
             long alreadyAllocated = allocated.getOrDefault(line.getId(), 0L);
@@ -160,13 +162,18 @@ public class CommerceCheckoutCarts {
                     || line.getStockHoldId() != null || line.getReservationExpiryDate() != null) {
                 throw conflict();
             }
+            boolean complete = selection.quantity() + alreadyAllocated == line.getQty();
+            // Splitting attached services needs a confirmed allocation rule for the whole group.
+            if (attachedLines.contains(line.getLineId()) && (alreadyAllocated != 0 || !complete)) {
+                throw conflict();
+            }
             requirePrice(line, currency);
-            return new DerivedLine(line, copyLine(line, selection.quantity(), childIds), alreadyAllocated,
-                    selection.quantity() + alreadyAllocated == line.getQty());
+            return new DerivedLine(line, copyLine(line, selection.quantity(), childIds), alreadyAllocated, complete);
         }).toList();
     }
 
-    private static void enforceDependencies(List<CartItem> source, Map<String, String> selected) {
+    private static Set<String> validateAttachments(List<CartItem> source, Map<String, String> selected) {
+        var attachedLines = new HashSet<String>();
         var sourceIds = new HashMap<String, CartItem>();
         for (var line : source) {
             if (line.getLineId() != null && sourceIds.putIfAbsent(line.getLineId(), line) != null) {
@@ -182,8 +189,11 @@ public class CommerceCheckoutCarts {
                         || originalParent.getParentLineId() != null) {
                     throw conflict();
                 }
+                attachedLines.add(parent);
+                attachedLines.add(line.getLineId());
             }
         }
+        return attachedLines;
     }
 
     private static void requirePrice(CartItem line, String currency) {
