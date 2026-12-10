@@ -300,6 +300,31 @@ class CommerceRuntimeStartupTest {
                 assertCheckoutError(DcErrorCode.NOT_FOUND, () -> splits.split(other, SELLING_SCOPE, guest.getId(), attempt));
                 assertCheckoutError(DcErrorCode.FORBIDDEN, () -> splits.split(owner, OTHER_TENANT_SCOPE, guest.getId(), attempt));
 
+                var independent = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
+                independent.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+                var carts = context.getBean(CartRepository.class);
+                assertCheckoutError(DcErrorCode.CONFLICT, () -> transaction.executeWithoutResult(status -> {
+                    Cart preloaded = carts.findById(guest.getId()).orElseThrow();
+                    assertThat(preloaded.getCartStatus()).isEqualTo("InPreparation");
+                    independent.executeWithoutResult(update -> jdbc.update(
+                            "UPDATE carts SET cart_status='CheckedOut',version=version+1 WHERE id=?", guest.getId()));
+                    assertThat(preloaded.getCartStatus()).isEqualTo("InPreparation");
+                    splits.split(owner, SELLING_SCOPE, guest.getId(), attempt);
+                }));
+                jdbc.update("UPDATE carts SET cart_status='InPreparation',version=version+1 WHERE id=?", guest.getId());
+                assertCheckoutError(DcErrorCode.CONFLICT, () -> transaction.executeWithoutResult(status -> {
+                    Cart preloaded = carts.findById(guest.getId()).orElseThrow();
+                    assertThat(preloaded.getReservationExpiryDate()).isNull();
+                    independent.executeWithoutResult(update -> jdbc.update(
+                            "UPDATE carts SET reservation_expiry_date=DATE_ADD(NOW(), INTERVAL 1 DAY),version=version+1 WHERE id=?",
+                            guest.getId()));
+                    assertThat(preloaded.getReservationExpiryDate()).isNull();
+                    splits.split(owner, SELLING_SCOPE, guest.getId(), attempt);
+                }));
+                jdbc.update("UPDATE carts SET reservation_expiry_date=NULL,version=version+1 WHERE id=?", guest.getId());
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM carts WHERE master_cart_id=?",
+                        Integer.class, guest.getCartNo())).isZero();
+
                 transaction.executeWithoutResult(status -> {
                     long rolledBack = splits.split(owner, SELLING_SCOPE, guest.getId(), attempt);
                     assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM checkout_cart_lineage WHERE checkout_cart_id=?",
