@@ -977,6 +977,36 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   accepted order to quote, Payment amount and risk outcomes remain open.
   Leave P0-12 pending with its original dependencies and the W1 live
   duplicate-order acceptance failure open.
+  Quoted-order follow-up is in ce-p0-12-quoted-order/codex/p0-12-quoted-order,
+  based on 6c253e0. The opt-in Commerce POST /api/v1/orders now requires the
+  authorized authority's persisted quote ID. Inside the existing idempotency
+  transaction it reads the exact scoped cart and quote, overwrites the draft's
+  amount/currency with quote amounts, writes priced order lines, consumes the
+  checkout, records the relationship and completes the order Outbox receipt.
+  Commerce V36 keeps existing orders and quotes and links only new quoted
+  orders with exact order, cart, quote and selling scope foreign keys. A
+  checkout can back only one order. A stale or expired quote returns
+  409/DC-ORD-006 while leaving the cart available for repricing.
+  The initial six focused cases passed with real MySQL/RabbitMQ. They include
+  six simultaneous HTTP requests with one idempotency key, expiry and
+  transaction rollback, default-denied activation, and a real server process
+  exit after commit with replay after restart.
+  Log .cache/p0-12-quoted-order-first.log.
+  Independent review identified a prior committed-response compatibility
+  risk. The follow-up retains the existing HTTP digest and adds recovery
+  coverage for a prior committed receipt, including revocation and changed
+  body controls. It does not infer a quote for older accepted rows.
+  Independent review approved exact 1f170a305bfcc286ea3ef1ea10228437ae30695c
+  for this Commerce slice. The exact JDK17 run passed all 86 selected
+  checks with zero failures, errors or skips: 32 physical migrations, 18
+  schema, 35 Commerce unit/runtime and 1 three-application Admin order E2E.
+  All five real HTTP cases executed, including cross-version replay. Log
+  .cache/p0-12-quoted-order-regression.log. The task-branch harness
+  passed, the Order re-quote 409 response retained the standard Error schema
+  reference, and the exact secret scan found zero findings.
+  The approved test authority remains synthetic. Production delegated
+  authority, approved price selection, Payment and risk, and activation on the
+  legacy route remain open. The original W1 duplicate-write gate is still open.
 - P0-07 groundwork uses ce-p0-07/codex/p0-07, stacked on the independently
   reviewed P0-06 candidate 7b8d764 to test a real example command. The
   P0-06 integration prerequisite is unchanged. The Commerce V29 receipt is
