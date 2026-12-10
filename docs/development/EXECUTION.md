@@ -114,8 +114,11 @@ tools/data/decisions. `status` reports dependency eligibility only, not environm
 readiness. `blocked` requires a concrete reason, impact, next action and owner.
 There is no automatic status mutation or scheduler.
 
-1. Resume from CHECKPOINT and Git status/log/worktree list. Inspect only changed
-   context since the saved revision. Never reset dirty work or trust stale labels.
+1. Resume from the latest CHECKPOINT, current task and Git diff. Follow the
+   task's call chain. Verify saved test outcomes and the current process handle
+   before resuming or rerunning work. Preserve dirty work and recorded failures.
+   Select additional tests by the actual code changes and retain all original
+   integration gates.
 2. Select an eligible task; record owner/worktree/state before editing. Read that
    task's acceptance and applicable contracts. Record genuinely missing decisions.
 3. Implement within scope; keep checks targeted. Preserve existing safeguards.
@@ -137,8 +140,10 @@ There is no automatic status mutation or scheduler.
    integration ancestry. Do not squash, rebase or cherry-pick reviewed commits and
    keep their old evidence: rewritten candidates require new commit references,
    relevant checks and review. Keep evidence commits reachable for fresh clones.
-8. Update the single ledger and rolling CHECKPOINT; continue eligible work without
-   routine approval. Task completion is all listed acceptance met, not merely code.
+8. Update the single ledger and rolling CHECKPOINT after each independently
+   verifiable step. Keep full test logs locally and report results and failure
+   summaries in chat. Continue eligible work without routine approval.
+   Task completion requires all listed acceptance evidence.
 
 Completion entries require per-acceptance evidence, successful checks, exact Git
 commit references and review. Integrated entries additionally require integration
@@ -153,6 +158,13 @@ checks and next command. On context compaction continue in the same chat; do not
 re-read the full repo or redo unchanged green checks. At usage limits use native
 controls; do not create an auto-resume mechanism. Local files/Git survive app
 interruption, but this is not an off-machine backup; remote upload remains gated.
+
+## Model and speed
+
+Routine work uses 6.2 Sol with Medium reasoning and Standard speed. Remind the
+user to switch to High reasoning before starting core P0-07 idempotency or
+P0-12 quote integration implementation. Continue from the same native Goal,
+task worktree and verified checkpoint when switching.
 
 ## Quality gates and exact commands
 

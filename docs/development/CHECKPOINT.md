@@ -1007,6 +1007,30 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   The approved test authority remains synthetic. Production delegated
   authority, approved price selection, Payment and risk, and activation on the
   legacy route remain open. The original W1 duplicate-write gate is still open.
+- P0-12 legacy confirmation risk follow-up is in
+  ce-p0-12-order-risk/codex/p0-12-order-risk, based on integration 99aa1da.
+  A valid REJECT commits the cancellation, risk decision and existing Outbox
+  event before the transport reports the rejection. Reading the already
+  rejected result produces no second event. REVIEW retains the draft with
+  its real review decision, and an unavailable or unrecognized RPC response
+  leaves it untouched. Only explicit PASS confirms. Confirmation publishes
+  its Search update after commit. HTTP distinguishes review/rejection (422)
+  from an unavailable decision (503); gRPC distinguishes failed precondition
+  from unavailable. The first regression attempt hit Mockito Byte Buddy
+  attachment errors. Preserve .cache/p0-12-order-risk-first.log.
+  The resumed agent-assisted JVM run finished on exact reviewed candidate
+  93e3d2e07fbfd0bac8364c7d295eadae988cb75f. The six real HTTP and risk gRPC
+  fixture cases passed, including rollback when cancellation Outbox storage
+  fails. Five contract, twenty unit, two MVC and three other legacy HTTP
+  checks passed. The only failure in 37 executed checks was the unchanged
+  OrderIntegrationTest.shouldEnforceIdempotency. The two requests returned
+  different order numbers. No errors or skips. Preserve the red aggregate
+  gate in .cache/p0-12-order-risk-regression.log. The task stays pending.
+  Payment amount, canonical runtime/authority and legacy write cutover remain
+  open. Resume the P0-07 call chain from the task ledger and Git diff after
+  the High reminder. The legacy controller reads Idempotency-Key but drops it
+  when dispatching creation. Avoid routing it to a globally scoped legacy
+  lookup. Keep the original scoped, concurrent and crash/replay gates.
 - P0-07 groundwork uses ce-p0-07/codex/p0-07, stacked on the independently
   reviewed P0-06 candidate 7b8d764 to test a real example command. The
   P0-06 integration prerequisite is unchanged. The Commerce V29 receipt is
