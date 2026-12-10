@@ -34,3 +34,4 @@ harness-check:
 	python3 scripts/ce_harness.py validate
 	python3 scripts/ce_harness.py migrations
 	python3 scripts/ce_harness.py doctor
+	python3 scripts/scan_secrets.py

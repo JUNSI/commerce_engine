@@ -49,7 +49,10 @@ spring:
     locations: classpath:db/migration,classpath:db/ce-application/commerce
     baseline-on-migrate: true
 
-# Feature toggle
+# Feature toggles
 ce:
   runtime:
     enabled: true
+  inbox:
+    enabled: false
+    queue: commerce.inbox

@@ -9,7 +9,10 @@ import java.time.Instant;
 @Data
 @Entity
 @Table(name = "consumed_events", indexes = {
-        @Index(name = "idx_consumed_event_id", columnList = "eventId")
+    @Index(name = "idx_consumed_event_id", columnList = "eventId"),
+    @Index(name = "idx_inbox_tenant_handler", columnList = "tenantId,handlerName"),
+    @Index(name = "idx_inbox_aggregate", columnList = "aggregateSource,aggregateId"),
+    @Index(name = "idx_inbox_outcome", columnList = "outcome,createdAt")
 })
 public class ConsumedEvent {
 
@@ -20,13 +23,39 @@ public class ConsumedEvent {
     @Column(name = "event_id", nullable = false, length = 64, unique = true)
     private String eventId;
 
+    @Column(name = "tenant_id", length = 64)
+    private String tenantId;
+
     @Column(name = "event_type", nullable = false, length = 128)
     private String eventType;
 
     @Column(name = "handler_name", nullable = false, length = 128)
     private String handlerName;
 
+    @Column(name = "event_fingerprint", length = 64)
+    private String eventFingerprint;
+
+    @Column(name = "aggregate_source", length = 128)
+    private String aggregateSource;
+
+    @Column(name = "aggregate_id", length = 128)
+    private String aggregateId;
+
+    @Column(name = "aggregate_version")
+    private Long aggregateVersion;
+
+    @Column(name = "processing_token", length = 64)
+    private String processingToken;
+
+    @Column(name = "outcome", length = 16)
+    @Enumerated(EnumType.STRING)
+    private InboxOutcome outcome = InboxOutcome.PENDING;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
+
+    public enum InboxOutcome {
+        PENDING, APPLIED, DUPLICATE, STALE, FAILED
+    }
 }

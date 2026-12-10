@@ -6,10 +6,18 @@ import org.springframework.test.context.ActiveProfiles;
 
 @SpringBootTest(classes = CommerceRuntimeApplication.class)
 @ActiveProfiles("commerce-api")
-class CommerceRuntimeStartupTest {
-
+class CommerceRuntimeApiStartupTest {
     @Test
     void contextLoads() {
-        // Verifies that CommerceRuntimeApplication can start with all domain modules
+        // Verifies API profile starts correctly with servlet web application type
+    }
+}
+
+@SpringBootTest(classes = CommerceRuntimeApplication.class)
+@ActiveProfiles("commerce-worker")
+class CommerceRuntimeWorkerStartupTest {
+    @Test
+    void contextLoads() {
+        // Verifies Worker profile starts correctly with none web application type
     }
 }
