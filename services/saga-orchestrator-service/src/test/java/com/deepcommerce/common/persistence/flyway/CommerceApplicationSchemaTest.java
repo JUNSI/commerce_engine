@@ -89,7 +89,7 @@ class CommerceApplicationSchemaTest {
     void resetAndMigrateProductionChain() {
         dataSource = new DriverManagerDataSource(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
         jdbc = new JdbcTemplate(dataSource);
-        for (String dependent : List.of("order_saga_link", "scoped_command_receipt", "order_csv_export_scope", "customer_addresses", "customer_consents", "social_bindings", "cart_items",
+        for (String dependent : List.of("order_logistics_observation", "order_saga_link", "scoped_command_receipt", "order_csv_export_scope", "customer_addresses", "customer_consents", "social_bindings", "cart_items",
                 "order_line_stock_snapshot", "cart_ownership", "order_ownership", "saga_instance_ownership")) {
             jdbc.execute("DROP TABLE IF EXISTS `" + dependent + "`");
         }
@@ -109,7 +109,7 @@ class CommerceApplicationSchemaTest {
             assertEquals(EXPECTED_ENTITIES, factory.getObject().getMetamodel().getEntities().stream()
                     .map(Type::getJavaType).collect(Collectors.toSet()));
             var tables = Set.copyOf(jdbc.queryForList("SHOW TABLES", String.class));
-            assertEquals(manifest.tablesAtVersion("commerce", 32), tables);
+            assertEquals(manifest.tablesAtVersion("commerce", 33), tables);
             for (String table : tables) {
                 if (!table.equals("ce_schema_history") && !table.equals("ce_schema_owner")) {
                     assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM `" + table + "`", Integer.class), table);
@@ -118,7 +118,7 @@ class CommerceApplicationSchemaTest {
             assertEquals("commerce", jdbc.queryForObject("SELECT owner FROM ce_schema_owner", String.class));
             assertEquals("application", jdbc.queryForObject("SELECT scope FROM ce_schema_owner", String.class));
             assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_owner", Integer.class));
-            assertEquals(32, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+            assertEquals(33, jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
             var history = jdbc.queryForList("SELECT * FROM ce_schema_history ORDER BY installed_rank");
             composer.migrate(manifest.ownerForRole("commerce-worker"), dataSource);
             assertEquals(history, jdbc.queryForList("SELECT * FROM ce_schema_history ORDER BY installed_rank"));

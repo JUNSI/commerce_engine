@@ -53,12 +53,18 @@ class CommerceAdminOrderReads {
     private final NamedParameterJdbcTemplate jdbc;
     private final CommerceOrderSagaReads sagas;
     private final boolean sagaEnabled;
+    private final CommerceOrderLogistics logistics;
+    private final boolean logisticsEnabled;
 
     CommerceAdminOrderReads(NamedParameterJdbcTemplate jdbc, CommerceOrderSagaReads sagas,
-                            @Value("${ce.admin-order-read.saga-enabled:false}") boolean sagaEnabled) {
+                            @Value("${ce.admin-order-read.saga-enabled:false}") boolean sagaEnabled,
+                            CommerceOrderLogistics logistics,
+                            @Value("${ce.admin-order-read.logistics-enabled:false}") boolean logisticsEnabled) {
         this.jdbc = jdbc;
         this.sagas = sagas;
         this.sagaEnabled = sagaEnabled;
+        this.logistics = logistics;
+        this.logisticsEnabled = logisticsEnabled;
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -100,7 +106,7 @@ class CommerceAdminOrderReads {
         var order = header.order();
         return new Detail(order.id(), order.orderNo(), order.status(), order.customerId(), order.totalAmount(),
                 order.currency(), order.channel(), order.createdAt(), header.riskDecision(), items, history,
-                sagaEnabled ? sagas.read(parameters) : null);
+                sagaEnabled ? sagas.read(parameters) : null, logisticsEnabled ? logistics.read(parameters) : null);
     }
 
     private static String scopedOrders(Set<String> stores) {

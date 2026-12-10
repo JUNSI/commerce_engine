@@ -47,7 +47,8 @@ public final class OrderReadViews {
     public record Detail(long id, String orderNo, String status, Long customerId, BigDecimal totalAmount,
                          String currency, String channel, String createdAt, String riskDecision,
                          List<Item> items, List<History> history,
-                         @JsonInclude(JsonInclude.Include.NON_NULL) SagaTrace saga) {}
+                         @JsonInclude(JsonInclude.Include.NON_NULL) SagaTrace saga,
+                         @JsonInclude(JsonInclude.Include.NON_NULL) LogisticsTrace logistics) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record SagaTrace(SagaAvailability status, List<Workflow> workflows) {}
@@ -58,6 +59,13 @@ public final class OrderReadViews {
 
     public record WorkflowStep(long id, int index, String name, String status, Boolean compensated,
                                String startedAt, String completedAt) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record LogisticsTrace(LogisticsAvailability status, List<ShipmentObservation> observations) {}
+
+    public enum LogisticsAvailability { AVAILABLE, NO_OBSERVATIONS, UNAVAILABLE }
+
+    public record ShipmentObservation(String shipmentId, String carrier, String kind, String occurredAt) {}
 
     public record Item(long id, String sku, String name, int quantity, BigDecimal unitPrice,
                        BigDecimal lineTotal, String currency) {}

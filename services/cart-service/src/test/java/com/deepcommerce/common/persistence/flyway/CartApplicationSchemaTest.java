@@ -36,7 +36,7 @@ class CartApplicationSchemaTest {
         jdbc = new JdbcTemplate(dataSource);
         // The sole mapped FK's dependent table is removed before its parent.
         jdbc.execute("DROP TABLE IF EXISTS cart_items");
-        for (String dependent : List.of("order_saga_link", "scoped_command_receipt", "order_csv_export_scope", "customer_addresses", "customer_consents", "social_bindings", "cart_items", "order_line_stock_snapshot", "cart_ownership", "order_ownership")) {
+        for (String dependent : List.of("order_logistics_observation", "order_saga_link", "scoped_command_receipt", "order_csv_export_scope", "customer_addresses", "customer_consents", "social_bindings", "cart_items", "order_line_stock_snapshot", "cart_ownership", "order_ownership")) {
             jdbc.execute("DROP TABLE IF EXISTS `" + dependent + "`");
         }
         for (String table : jdbc.queryForList("SHOW TABLES", String.class)) jdbc.execute("DROP TABLE `" + table.replace("`", "``") + "`");
@@ -53,7 +53,7 @@ class CartApplicationSchemaTest {
             assertNotNull(emf.getObject().getMetamodel().entity(CartItem.class));
             assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM carts", Integer.class));
             assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM cart_items", Integer.class));
-            assertEquals(32,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
+            assertEquals(33,jdbc.queryForObject("SELECT COUNT(*) FROM ce_schema_history", Integer.class));
         } finally { emf.destroy(); }
     }
 

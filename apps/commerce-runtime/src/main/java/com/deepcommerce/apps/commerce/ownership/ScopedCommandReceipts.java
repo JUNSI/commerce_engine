@@ -137,7 +137,7 @@ public class ScopedCommandReceipts {
         }
     }
 
-    private static UUID requestId(String key) {
+    static UUID requestId(String key) {
         if (key != null && key.length() == 36) {
             try {
                 UUID id = UUID.fromString(key);

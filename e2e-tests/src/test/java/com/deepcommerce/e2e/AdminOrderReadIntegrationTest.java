@@ -50,6 +50,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -68,6 +70,7 @@ class AdminOrderReadIntegrationTest {
     private static final String PAYMENT_INBOUND = "--ce.payment.internal-read";
     private static final String PAYMENT_AUDIENCE = "payment-order-read";
     private static final String PAYMENT_SUBJECT = "management-payment-orders";
+    private static final String LOGISTICS = "--ce.order-logistics.ingress";
     private static final String SHARED_NUMBER = "fixture-order+A";
     private static final TransactionScope A = scope("tenant-a", "maison-a", "cn", "seller-a");
     private static final TransactionScope B = scope("tenant-b", "maison-a", "cn", "seller-a");
@@ -194,6 +197,8 @@ class AdminOrderReadIntegrationTest {
                 assertThat(tooManySteps.path("saga").path("status").asText()).isEqualTo("UNAVAILABLE");
                 assertThat(tooManySteps.path("saga").has("workflows")).isFalse();
                 assertSagaLookupFailureKeepsOrder(management, commerce.getBean(JdbcTemplate.class));
+                verifyLogistics(management, commerce, forA, serviceToken(key, "logistics-a", "integration-logistics"),
+                        serviceToken(key, "logistics-b", "integration-logistics"));
                 int beforePaymentDenials = paymentReads.get();
                 assertThat(getBearer(payment, "/internal/payment/payments?tenant=tenant-a&maison=maison-a&market=cn&seller=seller-a",
                         "Bearer " + Files.readString(paymentA)).statusCode()).isEqualTo(403);
@@ -339,6 +344,63 @@ class AdminOrderReadIntegrationTest {
         assertThat(restored.path("saga").path("workflows")).extracting(row -> row.path("id").asLong()).containsExactly(301L);
     }
 
+    private static void verifyLogistics(ServletWebServerApplicationContext management, ServletWebServerApplicationContext commerce,
+                                        String readBearer, String tokenA, String tokenB) throws Exception {
+        var initial = successful(get(management, FROZEN + "/11", "operator-a")).required("logistics");
+        assertThat(initial.path("status").asText()).isEqualTo("NO_OBSERVATIONS");
+        var client = HttpClient.newHttpClient();
+        String queryA = "?tenant=tenant-a&maison=maison-a&market=cn&seller=seller-a";
+        String queryB = queryA.replace("tenant-a", "tenant-b");
+        String base = origin(commerce) + "/internal/commerce/order-logistics/";
+        String own = base + "11/observations" + queryA;
+        String event = """
+                {"eventId":"018f3b2e-7c8d-7e8f-9a0b-1c2d3e4f5a6b","orderNumber":"fixture-order+A",
+                 "shipmentId":"fixture-parcel-a","carrier":"fixture-carrier","kind":"SHIPPED","occurredAt":"2026-12-09T23:00:00.123456Z"}
+                """;
+        assertThat(logisticsPost(client, own, readBearer, event)).isEqualTo(403);
+        assertThat(logisticsPost(client, base + "21/observations" + queryB, tokenA, event)).isEqualTo(401);
+        assertThat(logisticsPost(client, own + "&tenant=tenant-a", tokenA, event)).isEqualTo(400);
+        assertThat(logisticsPost(client, own, tokenA, event.replace("fixture-order+A", "FIXTURE-ORDER+A"))).isEqualTo(404);
+        assertThat(logisticsPost(client, own, tokenA, event.replace("0.123456Z", "0.1234567Z"))).isEqualTo(400);
+
+        var pending = new ArrayList<CompletableFuture<HttpResponse<Void>>>();
+        for (int attempt = 0; attempt < 12; attempt++) {
+            pending.add(client.sendAsync(logisticsRequest(own, tokenA, event), HttpResponse.BodyHandlers.discarding()));
+        }
+        for (var reply : pending) {
+            assertThat(reply.get(15, TimeUnit.SECONDS).statusCode()).isEqualTo(204);
+        }
+        assertThat(logisticsPost(client, own, tokenA, event.replace("fixture-parcel-a", "conflicting-parcel"))).isEqualTo(409);
+        assertThat(logisticsPost(client, base + "12/observations" + queryA, tokenA,
+                event.replace("fixture-order+A", "fixture-own-second"))).isEqualTo(409);
+        assertThat(logisticsPost(client, base + "21/observations" + queryB, tokenB,
+                event.replace("fixture-parcel-a", "fixture-parcel-b"))).isEqualTo(204);
+        assertThat(logisticsPost(client, own, tokenA, event.replace("f5a6b", "f5a6c")
+                .replace("SHIPPED", "DELIVERED").replace("23:00:00", "23:05:00"))).isEqualTo(204);
+
+        var timeline = successful(get(management, FROZEN + "/11", "operator-a")).required("logistics");
+        assertThat(timeline.path("status").asText()).isEqualTo("AVAILABLE");
+        assertThat(timeline.path("observations")).extracting(row -> row.path("kind").asText()).containsExactly("DELIVERED", "SHIPPED");
+        assertThat(timeline.path("observations")).extracting(row -> row.path("shipmentId").asText())
+                .containsExactly("fixture-parcel-a", "fixture-parcel-a");
+        assertThat(timeline.path("observations").get(1).path("occurredAt").asText()).isEqualTo("2026-12-09T23:00:00.123456Z");
+        var b = successful(get(management, FROZEN + "/21", "operator-b")).required("logistics");
+        assertThat(b.path("observations")).extracting(row -> row.path("shipmentId").asText()).containsExactly("fixture-parcel-b");
+        assertThat(commerce.getBean(JdbcTemplate.class).queryForObject("SELECT COUNT(*) FROM order_logistics_observation", Integer.class))
+                .isEqualTo(3);
+        assertThat(successful(get(management, FROZEN + "/11", "operator-a")).path("status").asText()).isEqualTo("CONFIRMED");
+    }
+
+    private static HttpRequest logisticsRequest(String uri, String bearer, String body) {
+        return HttpRequest.newBuilder(URI.create(uri)).timeout(Duration.ofSeconds(12))
+                .header("Authorization", bearer).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body)).build();
+    }
+
+    private static int logisticsPost(HttpClient client, String uri, String bearer, String body) throws Exception {
+        return client.send(logisticsRequest(uri, bearer, body), HttpResponse.BodyHandlers.discarding()).statusCode();
+    }
+
     private static void seedSaga(JdbcTemplate jdbc, long id, TransactionScope scope, Long orderId) {
         jdbc.update("INSERT INTO saga_instances(id,saga_key,saga_type,status,payload) VALUES (?,?,'CHECKOUT','PENDING',?)",
                 id, "private-fixture-key-" + id, "{\"orderId\":11,\"private-fixture\":true}");
@@ -391,7 +453,9 @@ class AdminOrderReadIntegrationTest {
             var keys = new JWKSet(key.toPublicJWK());
             var bindings = new CommerceIdentitySource.Snapshot(List.of(
                     new CommerceIdentitySource.Binding(A.tenantId(), Kind.SERVICE, ISSUER, "orders-a", keys),
-                    new CommerceIdentitySource.Binding(B.tenantId(), Kind.SERVICE, ISSUER, "orders-b", keys)));
+                    new CommerceIdentitySource.Binding(B.tenantId(), Kind.SERVICE, ISSUER, "orders-b", keys),
+                    new CommerceIdentitySource.Binding(A.tenantId(), Kind.SERVICE, ISSUER, "logistics-a", keys),
+                    new CommerceIdentitySource.Binding(B.tenantId(), Kind.SERVICE, ISSUER, "logistics-b", keys)));
             context.getBeanFactory().registerSingleton("identityFixture", new CommerceIdentitySource() {
                 @Override public Optional<Snapshot> activeSnapshot() { return Optional.of(bindings); }
                 @Override public TokenStatus status(Binding binding, String authorization, String subject) {
@@ -401,15 +465,18 @@ class AdminOrderReadIntegrationTest {
             });
         });
         var settings = new ArrayList<>(List.of("--spring.config.name=commerce-runtime", "--CE_COMMERCE_ROLE=commerce-api",
-                "--ce.admin-order-read.enabled=true", "--ce.admin-order-read.saga-enabled=true"));
-        settings.addAll(grant(0, A, "orders-a"));
-        settings.addAll(grant(1, B, "orders-b"));
+                "--ce.admin-order-read.enabled=true", "--ce.admin-order-read.saga-enabled=true",
+                "--ce.admin-order-read.logistics-enabled=true", LOGISTICS + ".enabled=true"));
+        settings.addAll(grant("--ce.admin-order-read", 0, A, "orders-a", "management-orders"));
+        settings.addAll(grant("--ce.admin-order-read", 1, B, "orders-b", "management-orders"));
+        settings.addAll(grant(LOGISTICS, 0, A, "logistics-a", "integration-logistics"));
+        settings.addAll(grant(LOGISTICS, 1, B, "logistics-b", "integration-logistics"));
         return (ServletWebServerApplicationContext) application.run(arguments(commerceDb, settings.toArray(String[]::new)));
     }
 
-    private static List<String> grant(int index, TransactionScope scope, String audience) {
-        String prefix = "--ce.admin-order-read.grants[" + index + "].";
-        return List.of(prefix + "issuer=" + ISSUER, prefix + "subject=management-orders", prefix + "audience=" + audience,
+    private static List<String> grant(String capability, int index, TransactionScope scope, String audience, String subject) {
+        String prefix = capability + ".grants[" + index + "].";
+        return List.of(prefix + "issuer=" + ISSUER, prefix + "subject=" + subject, prefix + "audience=" + audience,
                 prefix + "tenant=" + scope.tenantId().value(), prefix + "maison=" + scope.maisonId().value(),
                 prefix + "market=" + scope.marketId().value(), prefix + "seller=" + scope.sellingLegalEntityId().value());
     }
@@ -472,7 +539,11 @@ class AdminOrderReadIntegrationTest {
     }
 
     private static String serviceToken(RSAKey key, String audience) throws Exception {
-        var claims = new JWTClaimsSet.Builder().issuer(ISSUER).audience(audience).subject("management-orders")
+        return serviceToken(key, audience, "management-orders");
+    }
+
+    private static String serviceToken(RSAKey key, String audience, String subject) throws Exception {
+        var claims = new JWTClaimsSet.Builder().issuer(ISSUER).audience(audience).subject(subject)
                 .expirationTime(Date.from(Instant.now().plusSeconds(180))).jwtID(UUID.randomUUID().toString()).build();
         var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(), claims);
         jwt.sign(new RSASSASigner(key));
