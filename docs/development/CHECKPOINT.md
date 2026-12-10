@@ -914,6 +914,44 @@ Unknown active flags and legacy idempotency hash mappings still require evidence
   Logs .cache/p0-06-order-logistics-detail-final.log and
   .cache/p0-06-order-logistics-detail-secrets-final.log (zero findings).
   Keep P0-06 in progress.
+- P0-11 checkout cart groundwork is in
+  ce-p0-11-checkout-cart-split/codex/p0-11-checkout-cart-split, based on the
+  composed P0-06 candidate 4a87251. The internal command takes selected line
+  IDs, quantities and expected versions. One transaction locks the owned
+  master and its lines, stores the child and matching ownership, records
+  both physical line IDs and the allocated quantity, and advances the master
+  line version. It preserves existing item prices and rewrites attached
+  service references. Ordinary lines can split partially. Attached groups
+  must allocate in full together until an allocation rule is approved.
+  Missing or malformed prices are refused before a write. Existing
+  transactions flush pending changes before the scope/buyer lock and refresh
+  the master state under a write lock. Registered buyers require an explicit
+  trusted customer mapping. Guest checkout retains the verified guest owner.
+  Commerce V34 is additive, preserves V1–V33 and leaves historical lineage
+  unresolved.
+  The original broad run found premature Cart test cleanup after adding
+  the foreign keys. The follow-up removed the duplicate early drop, with
+  both Cart schema tests passing. The new stale-master regression failed in
+  fdb2a2a because a cart checked out by another committed transaction could
+  still split. Preserve .cache/p0-11-checkout-cart-split-verification.log
+  and .cache/p0-11-checkout-cart-split-final.log.
+  Independent review approved exact 754daaeb0dbc76da1ca0270878ffd8c1de0f9c0e
+  for the internal scope. The fixed checkout case passed with stale status,
+  stale stock hold, in-transaction buyer change, quantity contention, batch
+  rollback and attached-line controls. The same broader run passed eight
+  physical/ORM schema cases and ten runtime cases. A separate RabbitMQ
+  Outbox startup assertion returned no message and blocked the E2E module.
+  Preserve .cache/p0-11-checkout-cart-split-current-read.log. Unchanged
+  exact-candidate retry passed checkout and the Outbox startup assertion
+  (2/2), then the three-application Admin order E2E (1/1), with zero failures,
+  errors or skips. Together the two runs provide 20 passing distinct cases,
+  including 8 schema, 11 Commerce runtime and 1 E2E. Retry log
+  .cache/p0-11-checkout-cart-split-remaining.log. The same candidate has zero
+  secret findings and passed the harness checks. Leave the candidate on its
+  task branch and retain P0-11 pending.
+  Public split idempotency, the deployed customer assignment, supported cart
+  actions and the separate P0-12 authoritative quote remain open. Keep the
+  W1 duplicate-order regression and original P0-11 dependencies open.
 - P0-07 groundwork uses ce-p0-07/codex/p0-07, stacked on the independently
   reviewed P0-06 candidate 7b8d764 to test a real example command. The
   P0-06 integration prerequisite is unchanged. The Commerce V29 receipt is
