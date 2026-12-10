@@ -34,8 +34,7 @@ class CartApplicationSchemaTest {
     void resetAndMigrateIsolatedApplicationCatalog() {
         dataSource = new DriverManagerDataSource(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
         jdbc = new JdbcTemplate(dataSource);
-        // The sole mapped FK's dependent table is removed before its parent.
-        jdbc.execute("DROP TABLE IF EXISTS cart_items");
+        // Drop dependent tables before their Cart and Order ownership parents.
         for (String dependent : List.of("checkout_cart_lineage", "order_logistics_observation", "order_saga_link", "scoped_command_receipt", "order_csv_export_scope", "customer_addresses", "customer_consents", "social_bindings", "cart_items", "order_line_stock_snapshot", "cart_ownership", "order_ownership")) {
             jdbc.execute("DROP TABLE IF EXISTS `" + dependent + "`");
         }
