@@ -124,7 +124,10 @@ public class CommerceCheckoutCarts {
         if (found.isEmpty()) {
             throw new DcException(DcErrorCode.NOT_FOUND);
         }
-        return owners.findOwnedCart(masterId, scope).orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND));
+        Cart master = owners.findOwnedCart(masterId, scope).orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND));
+        // A transaction joining this command may already hold an older managed Cart.
+        entities.refresh(master, LockModeType.PESSIMISTIC_WRITE);
+        return master;
     }
 
     private Map<Long, Long> allocatedQuantities(MapSqlParameterSource owner, Map<Long, Selection> requested) {
