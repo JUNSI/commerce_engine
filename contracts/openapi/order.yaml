@@ -35,7 +35,12 @@ paths:
         '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
         '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
         '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
-        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '409':
+          description: 下单冲突。DC-ORD-006 表示报价过期或购物车已变更，保留购物车并重新报价。
+          content:
+            application/json:
+              schema:
+                $ref: '_common.yaml#/components/schemas/Error'
         '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
         '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
         '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}

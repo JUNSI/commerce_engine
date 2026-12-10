@@ -5,6 +5,8 @@ import com.deepcommerce.cart.domain.entity.Cart;
 import com.deepcommerce.order.domain.entity.Order;
 import com.deepcommerce.platform.ownership.TransactionScope;
 
+import java.util.UUID;
+
 /** Deployment authority for a caller's delegated checkout access and trusted quote. */
 public interface CheckoutAdmissionAuthority {
     /**
@@ -13,6 +15,8 @@ public interface CheckoutAdmissionAuthority {
      */
     TransactionScope authorize(Caller caller, CheckoutOrderInput input);
 
-    /** Build the accepted draft from the scoped cart and a trusted quote within the local command transaction. */
-    Order prepareDraft(Caller caller, TransactionScope scope, Cart cart, CheckoutOrderInput input);
+    record PreparedCheckout(UUID quoteId, Order draft) {}
+
+    /** Select an existing trusted quote and prepare the non-price draft facts within the local transaction. */
+    PreparedCheckout prepare(Caller caller, TransactionScope scope, Cart cart, CheckoutOrderInput input);
 }

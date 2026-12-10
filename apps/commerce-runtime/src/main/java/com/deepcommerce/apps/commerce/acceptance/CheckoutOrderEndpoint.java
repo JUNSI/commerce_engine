@@ -1,7 +1,6 @@
 package com.deepcommerce.apps.commerce.acceptance;
 
 import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier;
-import com.deepcommerce.apps.commerce.ownership.CommerceOwnershipOperations;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -27,15 +26,13 @@ import java.io.IOException;
 class CheckoutOrderEndpoint {
     private final CommerceIdentityVerifier identities;
     private final ObjectProvider<CheckoutAdmissionAuthority> authorities;
-    private final CommerceOwnershipOperations ownership;
     private final OrderAcceptanceCommand acceptance;
     private final CheckoutOrderInputBinding inputs;
 
     CheckoutOrderEndpoint(CommerceIdentityVerifier identities, ObjectProvider<CheckoutAdmissionAuthority> authorities,
-            CommerceOwnershipOperations ownership, OrderAcceptanceCommand acceptance, ObjectMapper mapper) {
+            OrderAcceptanceCommand acceptance, ObjectMapper mapper) {
         this.identities = identities;
         this.authorities = authorities;
-        this.ownership = ownership;
         this.acceptance = acceptance;
         this.inputs = new CheckoutOrderInputBinding(mapper);
     }
@@ -57,14 +54,7 @@ class CheckoutOrderEndpoint {
         }
         var input = inputs.bind(channel, request.getInputStream());
         var scope = authority.authorize(caller, input);
-        var result = acceptance.acceptOrderIdempotently(caller, scope, key, input.digest(), () -> {
-            var cart = ownership.findCartByNumber(caller, scope, input.cartId());
-            var draft = authority.prepareDraft(caller, scope, cart, input);
-            if (draft == null || !input.channel().equals(draft.getChannel())) {
-                throw new DcException(DcErrorCode.INTERNAL_ERROR, true);
-            }
-            return draft;
-        });
+        var result = acceptance.acceptCheckout(caller, scope, key, input, authority);
         return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
                 .body(new OrderEnvelope(new OrderData(Long.toString(result.orderId()), result.version())));
     }
@@ -75,7 +65,7 @@ class CheckoutOrderEndpoint {
             case INVALID_REQUEST -> HttpStatus.BAD_REQUEST;
             case UNAUTHORIZED -> HttpStatus.UNAUTHORIZED;
             case FORBIDDEN -> HttpStatus.FORBIDDEN;
-            case CONFLICT -> HttpStatus.CONFLICT;
+            case CONFLICT, CHECKOUT_REQUOTE_REQUIRED -> HttpStatus.CONFLICT;
             case NOT_FOUND, ORDER_NOT_FOUND -> HttpStatus.UNPROCESSABLE_ENTITY;
             default -> failure.isRetryable() ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.INTERNAL_SERVER_ERROR;
         };

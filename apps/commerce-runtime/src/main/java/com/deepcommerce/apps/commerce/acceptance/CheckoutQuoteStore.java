@@ -56,7 +56,7 @@ class CheckoutQuoteStore {
                 .addValue("expires", LocalDateTime.ofInstant(quote.expiresAt(), ZoneOffset.UTC))
                 .addValue("total", quote.total()).addValue("breakdown", encode(new Breakdown(quote.lines(), quote.adjustments()))));
         if (written == 0) {
-            throw new DcException(DcErrorCode.CONFLICT, "Checkout quote expired");
+            throw new DcException(DcErrorCode.CHECKOUT_REQUOTE_REQUIRED);
         }
         return id;
     }
@@ -73,7 +73,7 @@ class CheckoutQuoteStore {
                 FOR UPDATE
                 """, owner.addValue("id", quoteId.toString()), (row, n) -> {
             if (!row.getBoolean("fresh")) {
-                throw new DcException(DcErrorCode.CONFLICT, "Checkout quote expired");
+                throw new DcException(DcErrorCode.CHECKOUT_REQUOTE_REQUIRED);
             }
             try {
                 var breakdown = mapper.readValue(row.getString("breakdown"), Breakdown.class);
@@ -109,7 +109,7 @@ class CheckoutQuoteStore {
                 """, owner, (row, n) -> {
             if (!"Checkout".equals(row.getString("type")) || !"InPreparation".equals(row.getString("cart_status"))
                     || row.getString("master_cart_id") == null) {
-                throw changed();
+                throw new DcException(DcErrorCode.CONFLICT);
             }
             return new CartHeader(row.getLong("version"), row.getString("currency"));
         });
@@ -156,7 +156,7 @@ class CheckoutQuoteStore {
     }
 
     private static DcException changed() {
-        return new DcException(DcErrorCode.CONFLICT, "Checkout changed and requires a new quote");
+        return new DcException(DcErrorCode.CHECKOUT_REQUOTE_REQUIRED);
     }
 
     private record CartHeader(long version, String currency) {}

@@ -14,7 +14,7 @@ public record CheckoutOrderInput(String channel, String cartId, Address shipping
     public record Invoice(String type, String title) {}
 
     byte[] digest() {
-        return ScopedCommandReceipts.digest("checkout-http-v1", channel, cartId, Boolean.toString(draft), posId,
+        return ScopedCommandReceipts.digest("quoted-checkout-http-v1", channel, cartId, Boolean.toString(draft), posId,
                 shippingAddress.name(), shippingAddress.phone(), shippingAddress.city(), shippingAddress.detail(),
                 shippingAddress.boutiqueCode(), shippingAddress.pickupLocationRef(),
                 Objects.toString(shippingAddress.latitude(), null), Objects.toString(shippingAddress.longitude(), null),

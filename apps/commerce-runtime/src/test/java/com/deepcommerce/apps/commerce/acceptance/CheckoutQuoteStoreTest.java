@@ -57,7 +57,7 @@ class CheckoutQuoteStoreTest {
             var now = Instant.now();
             var original = quote(now.plusSeconds(900), 4, 6, 2);
             assertThatThrownBy(() -> quotes.capture(SCOPE, original)).isInstanceOf(IllegalTransactionStateException.class);
-            assertCode(DcErrorCode.CONFLICT, () -> tx.execute(status -> quotes.capture(SCOPE, quote(now.minusSeconds(30), 4, 6, 2))));
+            assertCode(DcErrorCode.CHECKOUT_REQUOTE_REQUIRED, () -> tx.execute(status -> quotes.capture(SCOPE, quote(now.minusSeconds(30), 4, 6, 2))));
 
             UUID id = tx.execute(status -> quotes.capture(SCOPE, original));
             var restored = tx.execute(status -> quotes.resolve(SCOPE, 312, id));
@@ -75,7 +75,7 @@ class CheckoutQuoteStoreTest {
             var otherSeller = new TransactionScope(SCOPE.tenantId(), SCOPE.maisonId(), SCOPE.marketId(),
                     new SellingLegalEntityId("other-seller"));
             assertCode(DcErrorCode.NOT_FOUND, () -> tx.execute(status -> quotes.resolve(otherSeller, 312, id)));
-            assertCode(DcErrorCode.CONFLICT, () -> tx.execute(status -> quotes.capture(SCOPE, quote(now.plusSeconds(900), 4, 6, 3))));
+            assertCode(DcErrorCode.CHECKOUT_REQUOTE_REQUIRED, () -> tx.execute(status -> quotes.capture(SCOPE, quote(now.plusSeconds(900), 4, 6, 3))));
 
             UUID expired = UUID.randomUUID();
             jdbc.update("""
@@ -86,7 +86,7 @@ class CheckoutQuoteStoreTest {
                         TIMESTAMPADD(SECOND,-30,UTC_TIMESTAMP(6)),total_amount,breakdown
                     FROM checkout_quote_snapshot WHERE quote_id=?
                     """, expired.toString(), id.toString());
-            assertCode(DcErrorCode.CONFLICT, () -> tx.execute(status -> quotes.resolve(SCOPE, 312, expired)));
+            assertCode(DcErrorCode.CHECKOUT_REQUOTE_REQUIRED, () -> tx.execute(status -> quotes.resolve(SCOPE, 312, expired)));
             assertThat(jdbc.queryForMap("SELECT version,cart_status FROM carts WHERE id=312"))
                     .containsEntry("version", 4L).containsEntry("cart_status", "InPreparation");
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM orders", Long.class)).isZero();
@@ -101,16 +101,16 @@ class CheckoutQuoteStoreTest {
             assertCode(DcErrorCode.NOT_FOUND, () -> tx.execute(status -> quotes.resolve(SCOPE, 312, rolledBack)));
 
             jdbc.update("UPDATE cart_items SET version=7 WHERE id=322");
-            assertCode(DcErrorCode.CONFLICT, () -> tx.execute(status -> quotes.resolve(SCOPE, 312, id)));
+            assertCode(DcErrorCode.CHECKOUT_REQUOTE_REQUIRED, () -> tx.execute(status -> quotes.resolve(SCOPE, 312, id)));
             UUID refreshed = tx.execute(status -> quotes.capture(SCOPE, quote(now.plusSeconds(900), 4, 7, 2)));
             assertThat(refreshed).isNotEqualTo(id);
             assertThat(jdbc.queryForObject("SELECT cart_version FROM checkout_quote_snapshot WHERE quote_id=?",
                     Long.class, id.toString())).isEqualTo(4L);
             jdbc.update("UPDATE carts SET version=5 WHERE id=312");
-            assertCode(DcErrorCode.CONFLICT, () -> tx.execute(status -> quotes.resolve(SCOPE, 312, refreshed)));
+            assertCode(DcErrorCode.CHECKOUT_REQUOTE_REQUIRED, () -> tx.execute(status -> quotes.resolve(SCOPE, 312, refreshed)));
 
             jdbc.update("DELETE FROM checkout_cart_lineage WHERE checkout_line_id=322");
-            assertCode(DcErrorCode.CONFLICT, () -> tx.execute(status -> quotes.capture(SCOPE, quote(now.plusSeconds(900), 5, 7, 2))));
+            assertCode(DcErrorCode.CHECKOUT_REQUOTE_REQUIRED, () -> tx.execute(status -> quotes.capture(SCOPE, quote(now.plusSeconds(900), 5, 7, 2))));
         }
     }
 

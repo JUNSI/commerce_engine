@@ -36,10 +36,13 @@ public class OrderAcceptanceCommand {
     private final OutboxWriter outbox;
     private final ObjectMapper mapper;
     private final ScopedCommandReceipts receipts;
+    private final CheckoutQuoteStore quotes;
+    private final QuotedOrderWrites quotedOrders;
 
     public OrderAcceptanceCommand(CommerceOwnershipOperations ownership, OrderRepository orders,
             OrderOwnershipRepository snapshots, ObjectProvider<OutboxCreationFactsProvider> factProviders,
-            OutboxWriter outbox, ObjectMapper mapper, ScopedCommandReceipts receipts) {
+            OutboxWriter outbox, ObjectMapper mapper, ScopedCommandReceipts receipts,
+            CheckoutQuoteStore quotes, QuotedOrderWrites quotedOrders) {
         this.ownership = ownership;
         this.orders = orders;
         this.snapshots = snapshots;
@@ -47,35 +50,66 @@ public class OrderAcceptanceCommand {
         this.outbox = outbox;
         this.mapper = mapper;
         this.receipts = receipts;
+        this.quotes = quotes;
+        this.quotedOrders = quotedOrders;
     }
 
     @Transactional
     public AcceptedOrder acceptOrder(Caller caller, TransactionScope scope, Order submitted) {
-        return persist(caller, scope, submitted);
+        return publish(scope, saveDraft(caller, scope, submitted));
     }
 
     /** Replays the receipt before obtaining a draft or consulting mutable order or publication state. */
     public AcceptedOrder acceptOrderIdempotently(Caller caller, TransactionScope scope, String key,
             byte[] canonicalRequestDigest, Supplier<Order> authorizedDraft) {
+        return withReceipt(caller, scope, key, canonicalRequestDigest,
+                () -> publish(scope, saveDraft(caller, scope, authorizedDraft.get())));
+    }
+
+    AcceptedOrder acceptCheckout(Caller caller, TransactionScope scope, String key, CheckoutOrderInput input,
+            CheckoutAdmissionAuthority authority) {
+        return withReceipt(caller, scope, key, input.digest(), () -> {
+            var cart = ownership.findCartByNumber(caller, scope, input.cartId());
+            var prepared = authority.prepare(caller, scope, cart, input);
+            if (prepared == null || prepared.quoteId() == null || prepared.draft() == null
+                    || !input.channel().equals(prepared.draft().getChannel())) {
+                throw new DcException(DcErrorCode.INTERNAL_ERROR, true);
+            }
+            var quote = quotes.resolve(scope, cart.getId(), prepared.quoteId());
+            var submitted = prepared.draft();
+            submitted.setTotalAmount(quote.total());
+            submitted.setCurrency(quote.currency());
+            var saved = saveDraft(caller, scope, submitted);
+            quotedOrders.write(saved.getId(), scope, prepared.quoteId(), quote);
+            return publish(scope, saved);
+        });
+    }
+
+    private AcceptedOrder withReceipt(Caller caller, TransactionScope scope, String key, byte[] canonicalRequestDigest,
+            Supplier<AcceptedOrder> work) {
         var result = receipts.executeOrderAcceptance(caller, scope, key, canonicalRequestDigest, () -> {
-            var order = persist(caller, scope, authorizedDraft.get());
+            var order = work.get();
             return new ScopedCommandReceipts.OrderResult(order.orderId(), order.version(), order.projectionEventId());
         });
         return new AcceptedOrder(result.orderId(), result.version(), result.projectionEventId());
     }
 
-    private AcceptedOrder persist(Caller caller, TransactionScope scope, Order submitted) {
+    private Order saveDraft(Caller caller, TransactionScope scope, Order submitted) {
         if (caller == null || caller.kind() != Kind.SERVICE || scope == null
                 || !scope.tenantId().equals(caller.tenant())) {
             throw new DcException(DcErrorCode.FORBIDDEN);
         }
-        var provider = factProviders.getIfUnique();
-        if (provider == null) throw new DcException(DcErrorCode.INTERNAL_ERROR, true);
         if (submitted == null || !"DRAFT".equals(submitted.getStatus())) {
             throw new DcException(DcErrorCode.INVALID_REQUEST);
         }
         var saved = ownership.saveNewOrder(caller.tenant(), scope, submitted);
         orders.flush();
+        return saved;
+    }
+
+    private AcceptedOrder publish(TransactionScope scope, Order saved) {
+        var provider = factProviders.getIfUnique();
+        if (provider == null) throw new DcException(DcErrorCode.INTERNAL_ERROR, true);
         var pinned = snapshots.findOwnedOrder(saved.getId(), scope)
                 .orElseThrow(() -> new DcException(DcErrorCode.FORBIDDEN));
         // Query the approved port using the durable numeric ID and compare the immutable origin before acceptance.
