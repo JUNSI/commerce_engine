@@ -3,6 +3,7 @@ package com.deepcommerce.apps.commerce;
 import com.deepcommerce.apps.commerce.acceptance.OrderAcceptanceCommand;
 import com.deepcommerce.apps.commerce.acceptance.CheckoutAdmissionAuthority;
 import com.deepcommerce.apps.commerce.acceptance.QuotedCheckoutFixture;
+import com.deepcommerce.apps.commerce.ownership.ScopedCommandReceipts;
 import com.deepcommerce.apps.commerce.acceptance.CheckoutOrderInput;
 import com.deepcommerce.apps.commerce.identity.CommerceIdentitySource;
 import com.deepcommerce.apps.commerce.identity.CommerceIdentitySource.TokenStatus;
@@ -503,6 +504,47 @@ class OrderProjectionSourceTest {
         assertThat(lines.get(1)).containsEntry("line_id", 2).containsEntry("sku_id", "fixture-service")
                 .containsEntry("qty", 1).containsEntry("currency", "CNY")
                 .containsEntry("price_snapshot", new BigDecimal("1.00")).containsEntry("line_total", new BigDecimal("1.00"));
+    }
+
+    @Test void checkoutHttpReplaysPreviouslyCommittedReceiptAcrossTheQuoteUpgrade() throws Exception {
+        var delegated = new AtomicBoolean(true);
+        var source = new CheckoutAdmissionAuthority() {
+            @Override public TransactionScope authorize(Caller caller, CheckoutOrderInput input) {
+                if (!delegated.get() || !"pilot-checkout".equals(input.cartId())) {
+                    throw new DcException(DcErrorCode.FORBIDDEN);
+                }
+                return SCOPE;
+            }
+
+            @Override public PreparedCheckout prepare(Caller caller, TransactionScope scope, Cart cart, CheckoutOrderInput input) {
+                throw new AssertionError("A committed receipt must replay without reading the cart or selecting a quote");
+            }
+        };
+        try (var api = startCheckout(source)) {
+            // Build the previous HTTP digest independently of the current binder.
+            byte[] previousDigest = ScopedCommandReceipts.digest("checkout-http-v1", "WEB", "pilot-checkout",
+                    "true", null,
+                    null, null, "Fixture", null, null, null, null, null, null, null,
+                    "false", null, null, null);
+            var accepted = api.getBean(OrderAcceptanceCommand.class).acceptOrderIdempotently(serviceCaller(api), SCOPE,
+                    RECEIPT_KEY, previousDigest, OrderProjectionSourceTest::draft);
+            String body = "{\"cartId\":\"pilot-checkout\",\"shippingAddress\":{\"city\":\"Fixture\"},\"draft\":true}";
+            var client = HttpClient.newHttpClient();
+            String authorization = bearer(SCOPE.tenantId(), Kind.SERVICE);
+            var replay = postCheckout(client, api, authorization, RECEIPT_KEY, "WEB", body);
+            assertThat(replay.statusCode()).isEqualTo(201);
+            assertThat(api.getBean(com.fasterxml.jackson.databind.ObjectMapper.class).readTree(replay.body()).path("data")
+                    .path("orderId").asLong()).isEqualTo(accepted.orderId());
+            assertThat(postCheckout(client, api, authorization, RECEIPT_KEY, "WEB", body.replace("Fixture", "Changed"))
+                    .statusCode()).isEqualTo(409);
+            assertThat(postCheckout(client, api, authorization, "01890abc-1234-7000-8000-000000000031", "WEB", body)
+                    .statusCode()).isEqualTo(422);
+            delegated.set(false);
+            assertThat(postCheckout(client, api, authorization, RECEIPT_KEY, "WEB", body).statusCode()).isEqualTo(403);
+            assertOnlyOneAcceptedOrder(accepted);
+            assertThat(tableCount("order_checkout_quote")).isZero();
+            assertThat(tableCount("order_items")).isZero();
+        }
     }
 
     @Test void checkoutHttpRemainsClosedByDefaultAndUnavailableWithoutAnAuthority() throws Exception {
