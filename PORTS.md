@@ -10,6 +10,15 @@
 
 > vite.config.ts 已配置 `strictPort: true`，端口被占用时直接报错，不会自动漂移。
 
+## 运行时聚合器 (docker-compose.apps.yml)
+
+| 服务 | 宿主机端口 | 容器端口 | 类别 |
+|------|----------|---------|------|
+| commerce-runtime | 8110 | 8080 | Runtime |
+| payment-runtime | 8111 | 8080 | Runtime |
+| integration-runtime | 8112 | 8080 | Runtime |
+| management-runtime | 8113 | 8080 | Runtime |
+
 ## 核心微服务 (docker-compose.apps.yml)
 
 | 服务 | 宿主机端口 | 容器端口 | 类别 |

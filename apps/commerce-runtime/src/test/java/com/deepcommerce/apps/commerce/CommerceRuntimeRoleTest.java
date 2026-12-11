@@ -17,7 +17,7 @@ class CommerceRuntimeRoleTest {
 
     @Test
     void refusesWebTypeOverridesBeforeConnecting() {
-        assertRejected("requires spring.main.web-application-type=none",
+        assertRejected("profile commerce-worker requires spring.main.web-application-type=none",
                 "--CE_COMMERCE_ROLE=commerce-worker", "--spring.main.web-application-type=servlet");
     }
 

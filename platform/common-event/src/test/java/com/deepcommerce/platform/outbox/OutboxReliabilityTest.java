@@ -17,6 +17,9 @@ class OutboxReliabilityTest {
     @Mock
     private OutboxEventRepository repository;
 
+    @Mock
+    private org.springframework.beans.factory.ObjectProvider<OutboxCreationFactsProvider> providers;
+
     @InjectMocks
     private OutboxWriter outboxWriter;
 
@@ -24,5 +27,27 @@ class OutboxReliabilityTest {
     void enqueueRequiresExistingTransaction() {
         assertThatThrownBy(() -> outboxWriter.enqueue("order", "123", "OrderCreated", "{}", "orders"))
             .isInstanceOf(Exception.class);
+    }
+
+    @Test
+    void enqueueUsesCreationFactsProvider() {
+        OutboxCreationFactsProvider provider = (aggregateType, aggregateId) ->
+            new OutboxCreationFacts("tenant-1", "test-service", 1L, "trace-1", "rel-1", "corr-1", "WEB", "STORE-1", "biz-1");
+        when(providers.getIfUnique()).thenReturn(provider);
+        when(repository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        OutboxEvent event = outboxWriter.enqueue("order", "123", "OrderCreated", "{}", "orders");
+        assertThat(event).isNotNull();
+        assertThat(event.getTenantId()).isEqualTo("tenant-1");
+    }
+
+    @Test
+    void appendDirectlyWithFacts() {
+        OutboxCreationFacts facts = new OutboxCreationFacts("t1", "svc", 1L, "tr1", "rl1", "cr1", "ch", "sc", "bk");
+        when(repository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        OutboxEvent event = outboxWriter.append(facts, "order", "123", "OrderCreated", "{}", "orders");
+        assertThat(event).isNotNull();
+        assertThat(event.getSourceService()).isEqualTo("svc");
     }
 }

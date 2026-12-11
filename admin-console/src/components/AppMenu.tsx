@@ -128,14 +128,6 @@ export default function AppMenu({ mobileOpen, onMobileClose }: { mobileOpen?: bo
         { to: '/sc/audit', label: t('menu.auditLogs'), icon: FileText, requiredPermission: 'sc:audit:view' },
         { to: '/sc/approvals', label: t('menu.approvalMgmt'), icon: ClipboardCheck, requiredPermission: 'oc:order:intercept' },
         { to: '/sc/permissions', label: t('menu.permissionMgmt'), icon: Lock, requiredPermission: 'sc:role:view' },
-      ],
-    },
-    {
-      to: '/dc',
-      label: t('menu.dataCenter'),
-      icon: Database,
-      requiredPermission: 'dc:dashboard:view',
-      children: [
         { to: '/dc/infra', label: t('menu.infrastructure'), icon: Server, requiredPermission: 'dc:dashboard:view' },
         { to: '/dc/overview', label: t('menu.overview'), icon: BarChart3, requiredPermission: 'dc:report:view' },
         { to: '/dc/realtime', label: t('menu.realtime'), icon: Activity, requiredPermission: 'dc:report:view' },

@@ -2124,3 +2124,173 @@ services:
     depends_on:
       - admin-bff-service
 
+  # ── Runtime Aggregators ───────────────────────────────────────────────
+
+  commerce-runtime:
+    image: deepcommerce/commerce-runtime:0.1.0-SNAPSHOT
+    container_name: ce-commerce-runtime
+    ports:
+      - "8110:8080"
+    environment:
+      - SPRING_PROFILES_ACTIVE=commerce-api
+      - SPRING_MAIN_WEB_APPLICATION_TYPE=servlet
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
+      - SERVER_PORT=8080
+      - MYSQL_HOST=mysql
+      - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+      - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200
+      - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
+      - SPRING_DATA_MONGODB_HOST=mongodb
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_FLYWAY_ENABLED=false
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=commerce-runtime
+    networks:
+      - deploy_deploy_commerce-engine
+    depends_on:
+      - mysql
+      - rabbitmq
+      - redis
+      - mongodb
+      - elasticsearch
+
+  payment-runtime:
+    image: deepcommerce/payment-runtime:0.1.0-SNAPSHOT
+    container_name: ce-payment-runtime
+    ports:
+      - "8111:8080"
+    environment:
+      - SPRING_PROFILES_ACTIVE=payment-api
+      - SPRING_MAIN_WEB_APPLICATION_TYPE=servlet
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
+      - SERVER_PORT=8080
+      - MYSQL_HOST=mysql
+      - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+      - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200
+      - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
+      - SPRING_DATA_MONGODB_HOST=mongodb
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_FLYWAY_ENABLED=false
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=payment-runtime
+    networks:
+      - deploy_deploy_commerce-engine
+    depends_on:
+      - mysql
+      - rabbitmq
+      - redis
+      - mongodb
+      - elasticsearch
+
+  integration-runtime:
+    image: deepcommerce/integration-runtime:0.1.0-SNAPSHOT
+    container_name: ce-integration-runtime
+    ports:
+      - "8112:8080"
+    environment:
+      - SPRING_PROFILES_ACTIVE=integration-api
+      - SPRING_MAIN_WEB_APPLICATION_TYPE=servlet
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
+      - SERVER_PORT=8080
+      - MYSQL_HOST=mysql
+      - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+      - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200
+      - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
+      - SPRING_DATA_MONGODB_HOST=mongodb
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_FLYWAY_ENABLED=false
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=integration-runtime
+    networks:
+      - deploy_deploy_commerce-engine
+    depends_on:
+      - mysql
+      - rabbitmq
+      - redis
+      - mongodb
+      - elasticsearch
+
+  management-runtime:
+    image: deepcommerce/management-runtime:0.1.0-SNAPSHOT
+    container_name: ce-management-runtime
+    ports:
+      - "8113:8080"
+    environment:
+      - SPRING_PROFILES_ACTIVE=management-api
+      - SPRING_MAIN_WEB_APPLICATION_TYPE=servlet
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
+      - SERVER_PORT=8080
+      - MYSQL_HOST=mysql
+      - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_USERNAME=commerce
+      - SPRING_RABBITMQ_PASSWORD=commerce_pass
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+      - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200
+      - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
+      - SPRING_DATA_MONGODB_HOST=mongodb
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_FLYWAY_ENABLED=false
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=management-runtime
+    networks:
+      - deploy_deploy_commerce-engine
+    depends_on:
+      - mysql
+      - rabbitmq
+      - redis
+      - mongodb
+      - elasticsearch
+

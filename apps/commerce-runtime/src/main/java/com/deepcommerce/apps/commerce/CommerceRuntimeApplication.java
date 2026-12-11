@@ -39,27 +39,41 @@ import java.util.Map;
         "org.springframework.boot.autoconfigure.elasticsearch.ElasticsearchRestClientAutoConfiguration",
         "org.springframework.boot.autoconfigure.elasticsearch.ElasticsearchClientAutoConfiguration",
         "org.springframework.boot.autoconfigure.data.elasticsearch.ElasticsearchDataAutoConfiguration",
-        "org.springframework.boot.autoconfigure.data.elasticsearch.ElasticsearchRepositoriesAutoConfiguration"
+        "org.springframework.boot.autoconfigure.data.elasticsearch.ElasticsearchRepositoriesAutoConfiguration",
+        "net.devh.boot.grpc.server.autoconfigure.GrpcServerAutoConfiguration",
+        "net.devh.boot.grpc.server.autoconfigure.GrpcServerFactoryAutoConfiguration",
+        "net.devh.boot.grpc.server.autoconfigure.GrpcServerMetricAutoConfiguration",
+        "net.devh.boot.grpc.server.autoconfigure.GrpcMetadataConsulConfiguration"
     })
 @EntityScan(basePackages = {
+    "com.deepcommerce.apps.commerce.ownership",
     "com.deepcommerce.campaign.domain.entity",
+    "com.deepcommerce.campaign.domain.ownership",
     "com.deepcommerce.cart.domain.entity",
+    "com.deepcommerce.cart.domain.ownership",
     "com.deepcommerce.catalog.domain.entity",
     "com.deepcommerce.customer.domain.entity",
     "com.deepcommerce.inventory.domain.entity",
+    "com.deepcommerce.inventory.domain.ownership",
     "com.deepcommerce.order.domain.entity",
+    "com.deepcommerce.order.domain.ownership",
     "com.deepcommerce.platform.consumer",
     "com.deepcommerce.platform.dlq",
     "com.deepcommerce.platform.idempotency",
     "com.deepcommerce.platform.outbox"
 })
 @EnableJpaRepositories(basePackages = {
+    "com.deepcommerce.apps.commerce.ownership",
     "com.deepcommerce.campaign.domain.repository",
+    "com.deepcommerce.campaign.domain.ownership",
     "com.deepcommerce.cart.domain.repository",
+    "com.deepcommerce.cart.domain.ownership",
     "com.deepcommerce.catalog.domain.repository",
     "com.deepcommerce.customer.domain.repository",
     "com.deepcommerce.inventory.domain.repository",
+    "com.deepcommerce.inventory.domain.ownership",
     "com.deepcommerce.order.domain.repository",
+    "com.deepcommerce.order.domain.ownership",
     "com.deepcommerce.platform.consumer",
     "com.deepcommerce.platform.dlq",
     "com.deepcommerce.platform.idempotency",
