@@ -2,7 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { CheckCircle, Loader2, Download, Eye, Wrench, Lock, ArrowRight, Package, Calendar, Tag, Hash, FileText, Layers, AlertCircle, CheckCircle2, Clock, ChevronDown, MoreHorizontal, User, ShieldAlert, Users, Crown, Sparkles, Gift, Diamond, BarChart3, Target, RefreshCw, ImageIcon, Link, Share2, ArrowUpDown } from 'lucide-react'
+import { CheckCircle, Loader2, Download, Eye, Wrench, Lock, ArrowRight, Package, Calendar, Tag, Hash, FileText, Layers, AlertCircle, CheckCircle2, Clock, ChevronDown, MoreHorizontal, User, ShieldAlert, Users, Crown, Sparkles, Gift, Diamond, BarChart3, Target, RefreshCw, ImageIcon, Link, Share2, ArrowUpDown, Phone, Mail, Store } from 'lucide-react'
 import { usePermission } from '@/hooks/usePermission'
 import api, { customerApi, productApi, campaignApi, afterSalesApi, storeApi, reservationApi, paymentApi, inventoryApi, reconciliationApi, adapterApi, orderApi, returnApi, crmApi } from '@/services/api'
 import OrderDetail from './OrderDetail'
@@ -323,7 +323,7 @@ function ProductTab() {
       <DataTable columns={columns} dataSource={products} rowKey="id" loading={isLoading}
         pagination={{ current: page, pageSize, total, onChange: setPage }} onRowClick={openDetail} />
 
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={selectedProduct?.name || t('oc.productDetail') || '商品详情'} size="2xl">
+      <Drawer open={modalOpen} onClose={() => setModalOpen(false)} title={selectedProduct?.name || t('oc.productDetail') || '商品详情'} width="w-[720px]">
         {selectedProduct ? (
           <div className="space-y-4">
             {/* Tabs */}
@@ -532,7 +532,7 @@ function ProductTab() {
         ) : (
           <div className="flex items-center justify-center py-12 text-slate-400"><Loader2 className="w-5 h-5 animate-spin mr-2" />{t('common.loading')||'加载中...'}</div>
         )}
-      </Modal>
+      </Drawer>
     </div>
   )
 }
@@ -554,6 +554,8 @@ function CustomerTab() {
   const [statusFilter, setStatusFilter] = useState('')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [selectedCustomer, setSelectedCustomer] = useState<any>(null)
   const pageSize = 10
 
   const { data: customerData, isLoading } = useQuery({
@@ -608,42 +610,7 @@ function CustomerTab() {
     { title: t('oc.syncStatus'), key: 'sync', render: (_: any, r: any) => syncBadge(getSyncStatus(r)) },
   ]
 
-  const expandedRowRender = (c: any) => (
-    <div className="grid grid-cols-2 md:grid-cols-4 gap-x-6 gap-y-2 text-xs">
-      <div className="flex gap-2 items-center">
-        <span className="text-slate-500 w-16 shrink-0 text-right">{t('oc.customerNo')}</span>
-        <span className="text-slate-700 font-mono truncate">{c.customerNo || '—'}</span>
-      </div>
-      <div className="flex gap-2 items-center">
-        <span className="text-slate-500 w-16 shrink-0 text-right">{t('oc.name')}</span>
-        <span className="text-slate-700 font-medium truncate">{c.name || '—'}</span>
-      </div>
-      <div className="flex gap-2 items-center">
-        <span className="text-slate-500 w-16 shrink-0 text-right">{t('oc.phone')}</span>
-        <span className="text-slate-700">{c.phone || '—'}</span>
-      </div>
-      <div className="flex gap-2 items-center">
-        <span className="text-slate-500 w-16 shrink-0 text-right">{t('oc.email')}</span>
-        <span className="text-slate-700 truncate">{c.email || '—'}</span>
-      </div>
-      <div className="flex gap-2 items-center">
-        <span className="text-slate-500 w-16 shrink-0 text-right">{t('oc.tier')}</span>
-        <span className="text-slate-700">{c.tier || '—'}</span>
-      </div>
-      <div className="flex gap-2 items-center">
-        <span className="text-slate-500 w-16 shrink-0 text-right">{t('oc.storeCode')}</span>
-        <span className="text-slate-700 font-mono truncate">{c.storeCode || '—'}</span>
-      </div>
-      <div className="flex gap-2 items-center">
-        <span className="text-slate-500 w-16 shrink-0 text-right">{t('oc.status')}</span>
-        <span className="text-slate-700">{c.status || '—'}</span>
-      </div>
-      <div className="flex gap-2 items-center">
-        <span className="text-slate-500 w-16 shrink-0 text-right">ID</span>
-        <span className="text-slate-700 font-mono">{c.id}</span>
-      </div>
-    </div>
-  )
+  const openDetail = (c: any) => { setSelectedCustomer(c); setDrawerOpen(true) }
 
   return (
     <div className="space-y-6">
@@ -679,8 +646,39 @@ function CustomerTab() {
           total,
           onChange: setPage,
         }}
-        expandable={{ expandedRowRender }}
+        onRowClick={openDetail}
       />
+
+      <Drawer open={drawerOpen} onClose={() => setDrawerOpen(false)} title={selectedCustomer?.name || t('oc.customerDetail') || '客户详情'} width="w-[560px]">
+        {selectedCustomer ? (
+          <div className="space-y-5">
+            <div className="flex items-center gap-3">
+              <div className="w-14 h-14 rounded-full bg-primary-100 flex items-center justify-center text-primary-600">
+                <User className="w-7 h-7" />
+              </div>
+              <div>
+                <h4 className="text-base font-semibold text-slate-800">{selectedCustomer.name}</h4>
+                <div className="flex items-center gap-2 mt-1">
+                  <span className="text-xs font-mono text-slate-500 bg-slate-100 px-2 py-0.5 rounded">{selectedCustomer.customerNo}</span>
+                  {tierBadge(selectedCustomer.tier)}{statusBadge(selectedCustomer.status)}{syncBadge(getSyncStatus(selectedCustomer))}
+                </div>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <DetailItem icon={<Hash className="w-3.5 h-3.5" />} label={t('oc.customerNo')||'客户号'} value={selectedCustomer.customerNo} mono />
+              <DetailItem icon={<User className="w-3.5 h-3.5" />} label={t('oc.name')||'名称'} value={selectedCustomer.name} />
+              <DetailItem icon={<Phone className="w-3.5 h-3.5" />} label={t('oc.phone')||'电话'} value={selectedCustomer.phone} />
+              <DetailItem icon={<Mail className="w-3.5 h-3.5" />} label={t('oc.email')||'邮箱'} value={selectedCustomer.email} />
+              <DetailItem icon={<Crown className="w-3.5 h-3.5" />} label={t('oc.tier')||'等级'} value={selectedCustomer.tier} />
+              <DetailItem icon={<Store className="w-3.5 h-3.5" />} label={t('oc.storeCode')||'门店'} value={selectedCustomer.storeCode} mono />
+              <DetailItem icon={<ShieldAlert className="w-3.5 h-3.5" />} label={t('oc.status')||'状态'} value={selectedCustomer.status} />
+              <DetailItem icon={<Hash className="w-3.5 h-3.5" />} label="ID" value={selectedCustomer.id} mono />
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-center justify-center py-12 text-slate-400"><Loader2 className="w-5 h-5 animate-spin mr-2" />{t('common.loading')||'加载中...'}</div>
+        )}
+      </Drawer>
     </div>
   )
 }
