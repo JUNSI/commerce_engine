@@ -1,8 +1,8 @@
-import { useState } from 'react'
-
-import { Plug, CheckCircle, XCircle, AlertTriangle } from 'lucide-react'
+import { Plug, CheckCircle, XCircle, AlertTriangle, Loader2 } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
 import Card from '@/components/ui/Card'
 import Badge from '@/components/ui/Badge'
+import { avApi } from '@/services/api'
 
 interface Adapter {
   id: string
@@ -13,14 +13,6 @@ interface Adapter {
   lastPing: string
 }
 
-const MOCK_ADAPTERS: Adapter[] = [
-  { id: 'AD-001', name: 'oms-baison-adapter', type: 'OMS', status: 'connected', version: '2.1.0', lastPing: '2s ago' },
-  { id: 'AD-002', name: 'pay-alipay-adapter', type: 'Payment', status: 'connected', version: '1.5.3', lastPing: '5s ago' },
-  { id: 'AD-003', name: 'logi-sf-adapter', type: 'Logistics', status: 'degraded', version: '1.2.0', lastPing: '45s ago' },
-  { id: 'AD-004', name: 'crm-webpower-adapter', type: 'CRM', status: 'disconnected', version: '1.0.0', lastPing: '1h ago' },
-  { id: 'AD-005', name: 'fapiao-xforce-adapter', type: 'Fapiao', status: 'connected', version: '1.1.0', lastPing: '3s ago' },
-]
-
 const statusConfig = {
   connected: { icon: CheckCircle, tone: 'success' as const, label: 'Connected' },
   degraded: { icon: AlertTriangle, tone: 'warning' as const, label: 'Degraded' },
@@ -28,8 +20,12 @@ const statusConfig = {
 }
 
 export default function AdapterGalleryView() {
-  // useTranslation() 
-  const [adapters] = useState<Adapter[]>(MOCK_ADAPTERS)
+  const { data: adaptersRes, isLoading } = useQuery({
+    queryKey: ['avAdapters'],
+    queryFn: () => avApi.adapters(),
+  })
+
+  const adapters: Adapter[] = adaptersRes?.data || []
 
   return (
     <div className="space-y-6">
@@ -47,6 +43,16 @@ export default function AdapterGalleryView() {
           <div className="text-sm text-slate-500">Disconnected</div>
         </Card>
       </div>
+
+      {isLoading && (
+        <div className="flex items-center justify-center py-8 text-slate-400">
+          <Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading adapters...
+        </div>
+      )}
+
+      {!isLoading && adapters.length === 0 && (
+        <div className="text-center py-8 text-slate-400 text-sm">No adapters found</div>
+      )}
 
       <div className="grid grid-cols-2 gap-4">
         {adapters.map(adapter => {

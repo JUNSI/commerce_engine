@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Monitor, Play, Pause, SkipForward, RotateCcw } from 'lucide-react'
+import { Monitor, Play, Pause, SkipForward, RotateCcw, Construction } from 'lucide-react'
 import Card from '@/components/ui/Card'
 import Badge from '@/components/ui/Badge'
 import Button from '@/components/ui/Button'
@@ -40,6 +40,11 @@ export default function TheaterView() {
 
   return (
     <div className="space-y-6">
+      <div className="flex items-center gap-2 p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-sm">
+        <Construction className="w-4 h-4 flex-shrink-0" />
+        <span>Demo Theater is a frontend-only simulation for onboarding and training. No backend integration required.</span>
+      </div>
+
       <Card title={t('av.theaterTitle') || 'Demo Theater'}>
         <div className="space-y-4">
           {scenes.map((scene, index) => {
@@ -63,12 +68,12 @@ export default function TheaterView() {
                     <Button size="sm" onClick={() => playScene(scene.id)}><Play className="w-3 h-3 mr-1" />Play</Button>
                   )}
                   {scene.status === 'playing' && (
-                    <Button size="sm" variant="ghost"><Pause className="w-3 h-3 mr-1" />Pause</Button>
+                    <Button size="sm" variant="ghost" disabled><Pause className="w-3 h-3 mr-1" />Pause</Button>
                   )}
                   {scene.status === 'done' && (
                     <Button size="sm" variant="ghost" onClick={() => playScene(scene.id)}><RotateCcw className="w-3 h-3 mr-1" />Replay</Button>
                   )}
-                  <Button size="sm" variant="ghost"><SkipForward className="w-3 h-3" /></Button>
+                  <Button size="sm" variant="ghost" disabled><SkipForward className="w-3 h-3" /></Button>
                 </div>
               </div>
             )

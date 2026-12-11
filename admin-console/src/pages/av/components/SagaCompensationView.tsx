@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { GitBranch, RotateCcw, CheckCircle, AlertTriangle } from 'lucide-react'
+import { GitBranch, RotateCcw, CheckCircle, AlertTriangle, Construction } from 'lucide-react'
 import Card from '@/components/ui/Card'
 import Badge from '@/components/ui/Badge'
 import Button from '@/components/ui/Button'
@@ -34,6 +34,11 @@ export default function SagaCompensationView() {
 
   return (
     <div className="space-y-6">
+      <div className="flex items-center gap-2 p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-sm">
+        <Construction className="w-4 h-4 flex-shrink-0" />
+        <span>Saga compensation is handled automatically by the saga orchestrator. Manual intervention UI is for emergency overrides only — use the OC saga tab for detailed control.</span>
+      </div>
+
       <Card title={t('av.sagaTitle') || 'Saga Compensation'}>
         <div className="space-y-4">
           {sagas.map(saga => {
@@ -58,8 +63,8 @@ export default function SagaCompensationView() {
                 </div>
                 {saga.status === 'failed' && (
                   <div className="mt-2 flex gap-2">
-                    <Button size="sm" variant="danger"><RotateCcw className="w-3 h-3 mr-1" />Compensate</Button>
-                    <Button size="sm" variant="ghost">View Log</Button>
+                    <Button size="sm" variant="danger" disabled title="Use OC saga tab for manual compensation"><RotateCcw className="w-3 h-3 mr-1" />Compensate</Button>
+                    <Button size="sm" variant="ghost" disabled>View Log</Button>
                   </div>
                 )}
               </div>

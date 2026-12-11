@@ -486,6 +486,10 @@ export const avApi = {
   metrics: (): Promise<any> => api.get('/admin/api/v1/av/metrics'),
   logs: (params?: { page?: number; size?: number }): Promise<PageResult<any>> =>
     api.get('/admin/api/v1/av/logs', { params: cleanParams(params) }),
+  topology: (): Promise<any> => api.get('/admin/api/v1/av/topology'),
+  adapters: (): Promise<any> => api.get('/admin/api/v1/av/adapters'),
+  reconciliation: (params?: { page?: number; size?: number }): Promise<PageResult<any>> =>
+    api.get('/admin/api/v1/av/reconciliation', { params: cleanParams(params) }),
 }
 
 export const searchApi = {

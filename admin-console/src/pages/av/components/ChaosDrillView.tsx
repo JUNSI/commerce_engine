@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Zap, Play, Square, CheckCircle, XCircle, Clock } from 'lucide-react'
+import { Zap, Play, Square, CheckCircle, XCircle, Clock, Construction } from 'lucide-react'
 import Card from '@/components/ui/Card'
 import Badge from '@/components/ui/Badge'
 import Button from '@/components/ui/Button'
@@ -34,6 +34,11 @@ export default function ChaosDrillView() {
 
   return (
     <div className="space-y-6">
+      <div className="flex items-center gap-2 p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-sm">
+        <Construction className="w-4 h-4 flex-shrink-0" />
+        <span>Chaos engineering drills require a dedicated chaos platform (e.g., Litmus, Chaos Mesh). Integration planned for Phase 2.</span>
+      </div>
+
       <Card title={t('av.chaosTitle') || 'Chaos Drills'}>
         <div className="space-y-4">
           {drills.map(drill => {
@@ -56,10 +61,10 @@ export default function ChaosDrillView() {
                 </div>
                 <div className="flex gap-2">
                   {drill.status === 'scheduled' && (
-                    <Button size="sm"><Play className="w-3 h-3 mr-1" />Start</Button>
+                    <Button size="sm" disabled title="Chaos platform not integrated"><Play className="w-3 h-3 mr-1" />Start</Button>
                   )}
                   {drill.status === 'running' && (
-                    <Button size="sm" variant="danger"><Square className="w-3 h-3 mr-1" />Stop</Button>
+                    <Button size="sm" variant="danger" disabled title="Chaos platform not integrated"><Square className="w-3 h-3 mr-1" />Stop</Button>
                   )}
                 </div>
               </div>

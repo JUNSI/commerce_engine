@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ShieldAlert, ShieldCheck, ShieldOff } from 'lucide-react'
+import { ShieldAlert, ShieldCheck, ShieldOff, Construction } from 'lucide-react'
 import Card from '@/components/ui/Card'
 import Badge from '@/components/ui/Badge'
 import Switch from '@/components/ui/Switch'
@@ -38,6 +38,11 @@ export default function DegradationMatrixView() {
 
   return (
     <div className="space-y-6">
+      <div className="flex items-center gap-2 p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-sm">
+        <Construction className="w-4 h-4 flex-shrink-0" />
+        <span>Degradation rules are frontend-only templates. Backend integration with Sentinel/Resilience4j circuit breakers planned for Phase 2.</span>
+      </div>
+
       <Card title={t('av.degradationTitle') || 'Degradation Matrix'}>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">

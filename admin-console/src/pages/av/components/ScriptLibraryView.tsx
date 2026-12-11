@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { FileCode, Copy, CheckCircle, Play } from 'lucide-react'
+import { FileCode, Copy, CheckCircle, Play, Construction } from 'lucide-react'
 import Card from '@/components/ui/Card'
 import Badge from '@/components/ui/Badge'
 import Button from '@/components/ui/Button'
@@ -54,6 +54,11 @@ export default function ScriptLibraryView() {
 
   return (
     <div className="space-y-6">
+      <div className="flex items-center gap-2 p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-sm">
+        <Construction className="w-4 h-4 flex-shrink-0" />
+        <span>Script library is a read-only reference. Remote execution requires a secure job runner (e.g., Argo Workflows). Planned for Phase 2.</span>
+      </div>
+
       <Card title={t('av.scriptsTitle') || 'Script Library'}>
         <div className="space-y-4">
           {scripts.map(script => (
@@ -69,7 +74,7 @@ export default function ScriptLibraryView() {
                     {copied === script.id ? <CheckCircle className="w-3 h-3 mr-1 text-emerald-600" /> : <Copy className="w-3 h-3 mr-1" />}
                     {copied === script.id ? 'Copied' : 'Copy'}
                   </Button>
-                  <Button size="sm"><Play className="w-3 h-3 mr-1" />Run</Button>
+                  <Button size="sm" disabled title="Remote execution not available"><Play className="w-3 h-3 mr-1" />Run</Button>
                 </div>
               </div>
               <p className="text-sm text-slate-500 mb-2">{script.description}</p>
