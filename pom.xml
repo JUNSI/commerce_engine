@@ -98,6 +98,9 @@
         <module>bff/bff-pos</module>
         <module>bff/bff-crc</module>
         <module>apps/commerce-runtime</module>
+        <module>apps/payment-runtime</module>
+        <module>apps/integration-runtime</module>
+        <module>apps/management-runtime</module>
     </modules>
 
     <dependencyManagement>
@@ -248,6 +251,67 @@
             <dependency>
                 <groupId>com.deepcommerce</groupId>
                 <artifactId>campaign-service</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.deepcommerce</groupId>
+                <artifactId>payment-service</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.deepcommerce</groupId>
+                <artifactId>configuration-service</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.deepcommerce</groupId>
+                <artifactId>admin-bff-service</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.deepcommerce</groupId>
+                <artifactId>admin-domain-service</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.deepcommerce</groupId>
+                <artifactId>oms-baison-adapter</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.deepcommerce</groupId>
+                <artifactId>oms-baozun-adapter</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.deepcommerce</groupId>
+                <artifactId>oms-sap-adapter</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.deepcommerce</groupId>
+                <artifactId>oms-custom-adapter</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <!-- Runtime modules -->
+            <dependency>
+                <groupId>com.deepcommerce</groupId>
+                <artifactId>commerce-runtime</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.deepcommerce</groupId>
+                <artifactId>payment-runtime</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.deepcommerce</groupId>
+                <artifactId>integration-runtime</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.deepcommerce</groupId>
+                <artifactId>management-runtime</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

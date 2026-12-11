@@ -40,7 +40,7 @@ public class RetryDlxTopology {
         return ExchangeBuilder.topicExchange(DOMAIN_EVENTS_EXCHANGE).durable(true).build();
     }
 
-    @Bean
+    @Bean(name = "retryDlxExchange")
     public TopicExchange dlxExchange() {
         return ExchangeBuilder.topicExchange(DLX_EXCHANGE).durable(true).build();
     }
@@ -60,12 +60,12 @@ public class RetryDlxTopology {
         return delayQueue(retryQueueName(3), RETRY_3_TTL_MS, retryRoutingKey(3));
     }
 
-    @Bean
+    @Bean(name = "retryDlqQueue")
     public Queue dlqQueue() {
         return QueueBuilder.durable(dlqName()).build();
     }
 
-    @Bean
+    @Bean(name = "retryDlqBinding")
     public Binding dlqBinding() {
         return BindingBuilder.bind(dlqQueue()).to(dlxExchange()).with(dlqRoutingKey());
     }

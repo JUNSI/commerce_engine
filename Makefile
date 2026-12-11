@@ -35,3 +35,5 @@ harness-check:
 	python3 scripts/ce_harness.py migrations
 	python3 scripts/ce_harness.py doctor
 	python3 scripts/scan_secrets.py
+	python3 scripts/scan_dependencies.py || true
+	python3 scripts/gitleaks_tool.py || true

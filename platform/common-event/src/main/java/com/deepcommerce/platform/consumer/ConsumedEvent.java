@@ -8,19 +8,25 @@ import java.time.Instant;
 
 @Data
 @Entity
-@Table(name = "consumed_events", indexes = {
-    @Index(name = "idx_consumed_event_id", columnList = "eventId"),
-    @Index(name = "idx_inbox_tenant_handler", columnList = "tenantId,handlerName"),
-    @Index(name = "idx_inbox_aggregate", columnList = "aggregateSource,aggregateId"),
-    @Index(name = "idx_inbox_outcome", columnList = "outcome,createdAt")
-})
+@Table(name = "consumed_events",
+    uniqueConstraints = @UniqueConstraint(
+        name = "uq_inbox_tenant_consumer_event",
+        columnNames = {"tenant_id", "handler_name", "event_id"}
+    ),
+    indexes = {
+        @Index(name = "idx_consumed_event_id", columnList = "eventId"),
+        @Index(name = "idx_inbox_tenant_handler", columnList = "tenantId,handlerName"),
+        @Index(name = "idx_inbox_aggregate", columnList = "aggregateSource,aggregateId"),
+        @Index(name = "idx_inbox_outcome", columnList = "outcome,createdAt")
+    }
+)
 public class ConsumedEvent {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "event_id", nullable = false, length = 64, unique = true)
+    @Column(name = "event_id", nullable = false, length = 64)
     private String eventId;
 
     @Column(name = "tenant_id", length = 64)

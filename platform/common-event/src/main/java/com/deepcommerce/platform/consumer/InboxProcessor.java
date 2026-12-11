@@ -7,6 +7,9 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.function.Consumer;
 
 @Slf4j
@@ -14,23 +17,28 @@ import java.util.function.Consumer;
 @RequiredArgsConstructor
 public class InboxProcessor {
 
+    public enum Outcome { APPLIED, DUPLICATE, STALE, FAILED }
+
+    @FunctionalInterface
+    public interface Handler { void handle(CloudEvent event) throws Exception; }
+
     private final ConsumedEventRepository consumedEventRepository;
 
     @Transactional
-    public void consume(String handlerName, String eventType, CloudEvent event, Consumer<CloudEvent> handler) {
+    public Outcome consume(String handlerName, String eventType, CloudEvent event, Handler handler) {
         String eventId = event.getId();
         String tenantId = readExtension(event, "tenantid");
         String aggregateSource = readExtension(event, "aggregatetype");
         String aggregateId = readExtension(event, "aggregateid");
         Long aggregateVersion = readLongExtension(event, "aggregateversion");
-        String fingerprint = computeFingerprint(event);
+        String fingerprint = sha256Fingerprint(event);
 
         // 1. Idempotency check
         var existing = consumedEventRepository.findByEventIdAndHandlerName(eventId, handlerName);
         if (existing.isPresent()) {
             log.debug("Inbox duplicate: eventId={}, handler={}", eventId, handlerName);
             recordOutcome(existing.get(), ConsumedEvent.InboxOutcome.DUPLICATE);
-            return;
+            return Outcome.DUPLICATE;
         }
 
         // 2. Create PENDING record
@@ -50,7 +58,7 @@ public class InboxProcessor {
         } catch (DuplicateKeyException e) {
             log.debug("Inbox race condition detected: eventId={}, handler={}", eventId, handlerName);
             record.setOutcome(ConsumedEvent.InboxOutcome.DUPLICATE);
-            return;
+            return Outcome.DUPLICATE;
         }
 
         // 3. Version check
@@ -62,22 +70,29 @@ public class InboxProcessor {
                         eventId, aggregateVersion, latestVersion);
                 record.setOutcome(ConsumedEvent.InboxOutcome.STALE);
                 consumedEventRepository.save(record);
-                return;
+                return Outcome.STALE;
             }
         }
 
         // 4. Execute business handler
         try {
-            handler.accept(event);
+            handler.handle(event);
             record.setOutcome(ConsumedEvent.InboxOutcome.APPLIED);
             log.debug("Inbox applied: eventId={}, handler={}", eventId, handlerName);
         } catch (Exception e) {
             record.setOutcome(ConsumedEvent.InboxOutcome.FAILED);
             log.error("Inbox failed: eventId={}, handler={}", eventId, handlerName, e);
-            throw e;
+            throw new RuntimeException(e);
         }
 
         consumedEventRepository.save(record);
+        return Outcome.APPLIED;
+    }
+
+    /** Legacy overload for backward compatibility. */
+    @Transactional
+    public void consume(String handlerName, String eventType, CloudEvent event, Consumer<CloudEvent> handler) {
+        consume(handlerName, eventType, event, (Handler) handler::accept);
     }
 
     private String readExtension(CloudEvent event, String name) {
@@ -95,9 +110,19 @@ public class InboxProcessor {
         }
     }
 
-    private String computeFingerprint(CloudEvent event) {
-        String raw = event.getType() + "|" + event.getSource() + "|" + event.getData();
-        return Integer.toHexString(raw.hashCode());
+    private String sha256Fingerprint(CloudEvent event) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            String raw = event.getType() + "|" + event.getSource() + "|" + event.getData();
+            byte[] hash = digest.digest(raw.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder();
+            for (byte b : hash) {
+                hex.append(String.format("%02x", b));
+            }
+            return hex.toString();
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 not available", e);
+        }
     }
 
     private void recordOutcome(ConsumedEvent event, ConsumedEvent.InboxOutcome outcome) {

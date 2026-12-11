@@ -12,6 +12,7 @@ import java.net.URI;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -33,7 +34,7 @@ class InboxProcessorTest {
         when(repository.save(any())).thenAnswer(i -> i.getArgument(0));
 
         AtomicBoolean handled = new AtomicBoolean(false);
-        inboxProcessor.consume("test-handler", "order.created", event, ev -> handled.set(true));
+        inboxProcessor.consume("test-handler", "order.created", event, (Consumer<CloudEvent>) ev -> handled.set(true));
 
         assertTrue(handled.get());
         verify(repository, times(2)).save(any());
@@ -49,7 +50,7 @@ class InboxProcessorTest {
                 .thenReturn(Optional.of(existing));
         when(repository.save(any())).thenAnswer(i -> i.getArgument(0));
 
-        inboxProcessor.consume("test-handler", "order.created", event, ev -> fail("Should not handle duplicate"));
+        inboxProcessor.consume("test-handler", "order.created", event, (Consumer<CloudEvent>) ev -> fail("Should not handle duplicate"));
 
         assertEquals(ConsumedEvent.InboxOutcome.DUPLICATE, existing.getOutcome());
         verify(repository, times(1)).save(any());
@@ -62,7 +63,7 @@ class InboxProcessorTest {
         when(repository.findMaxAggregateVersion("Order", "ORD-001", "test-handler")).thenReturn(10L);
         when(repository.save(any())).thenAnswer(i -> i.getArgument(0));
 
-        inboxProcessor.consume("test-handler", "order.updated", event, ev -> fail("Should not handle stale"));
+        inboxProcessor.consume("test-handler", "order.updated", event, (Consumer<CloudEvent>) ev -> fail("Should not handle stale"));
 
         verify(repository, times(2)).save(any());
     }
@@ -74,7 +75,7 @@ class InboxProcessorTest {
         when(repository.save(any())).thenAnswer(i -> i.getArgument(0));
 
         assertThrows(RuntimeException.class, () ->
-            inboxProcessor.consume("test-handler", "order.created", event, ev -> {
+            inboxProcessor.consume("test-handler", "order.created", event, (Consumer<CloudEvent>) ev -> {
                 throw new RuntimeException("boom");
             })
         );

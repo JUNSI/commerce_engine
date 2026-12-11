@@ -45,12 +45,12 @@ public class RabbitDlxTopology {
         return ExchangeBuilder.directExchange(DLX_EXCHANGE).durable(true).build();
     }
 
-    @Bean
+    @Bean(name = "rabbitDlqQueue")
     public Queue dlqQueue() {
         return QueueBuilder.durable(DLQ_QUEUE).build();
     }
 
-    @Bean
+    @Bean(name = "rabbitDlqBinding")
     public Binding dlqBinding() {
         return BindingBuilder.bind(dlqQueue()).to(dlxExchange()).with("#");
     }

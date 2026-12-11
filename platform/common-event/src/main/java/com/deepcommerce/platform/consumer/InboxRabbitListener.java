@@ -7,6 +7,8 @@ import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
+import java.util.function.Consumer;
+
 @Slf4j
 @Component
 @ConditionalOnProperty(name = "ce.inbox.enabled", havingValue = "true")
@@ -16,7 +18,7 @@ public class InboxRabbitListener {
 
     @RabbitListener(queues = "${ce.inbox.queue:commerce.inbox}")
     public void onMessage(CloudEvent event) {
-        inboxProcessor.consume("commerce-runtime", event.getType(), event, this::dispatch);
+        inboxProcessor.consume("commerce-runtime", event.getType(), event, (Consumer<CloudEvent>) this::dispatch);
     }
 
     private void dispatch(CloudEvent event) {

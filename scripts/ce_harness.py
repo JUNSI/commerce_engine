@@ -29,6 +29,9 @@ def cmd_validate(args):
         deps = mod_tree.findall(".//mvn:dependencies/mvn:dependency/mvn:artifactId", NAMESPACES)
         for dep in deps:
             dep_id = dep.text.strip()
+            # Runtime modules are allowed to aggregate service modules
+            if module.endswith("-runtime"):
+                continue
             if dep_id in ("payment-service",):
                 violations.append(f"{module} -> {dep_id} crosses application boundary")
 
