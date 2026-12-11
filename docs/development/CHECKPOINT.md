@@ -1,7 +1,7 @@
 # Commerce Engine execution checkpoint
 
-Updated 2026-12-10 Asia/Shanghai. Scope remains all P0-01 through P0-32.
-Native Goal active at latest verification.
+Updated 2026-12-11 Asia/Shanghai. Scope remains all P0-01 through P0-32.
+Native Goal retained. The latest desktop status was usageLimited.
 Read AGENTS.md, EXECUTION.md and the current tasks.json entry. Continue from Git
 and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
 
@@ -37,6 +37,19 @@ and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
   verified after the atomic push and both candidate scans found zero secrets.
   They are separate backups. Continue task integration from codex/ce-integration
   with the original dependencies, gate outcomes and High reasoning reminder.
+
+- The 2026-12-11 selective reuse decision is recorded in EXECUTION.md.
+  Keep W1 sequencing and the original gates. At P0-10 acceptance, compare
+  the four agreed Inbox scenarios against executed assertions and add only
+  missing cases while retaining MySQL concurrency and Search recovery.
+  Defer both management UI items to their designated work. No application
+  code or ledger state changed in this checkpoint. Rechecked the saved
+  37-case Order run and the live source call chain. The only recorded
+  failing assertion is still OrderIntegrationTest.shouldEnforceIdempotency.
+  The legacy controller reads the key and uses the unkeyed service overload.
+  The quoted candidate remains opt-in with a separate trusted authority.
+  Resume the existing P0-07 entry after the High reminder and with the
+  original P0-06 dependency and all P0-07 gates intact.
 
 ## Verified local environment
 

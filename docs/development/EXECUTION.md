@@ -71,6 +71,30 @@ number allocation have one owner at a time. Separate Git worktrees for writers;
 separate disposable DB/Compose project names/ports for concurrent test stacks.
 No parallel mutations of shared databases, or simultaneous edits to tasks.json.
 
+## Selective reuse from main (approved 2026-12-11)
+
+Keep the W1 closure order below. Use `main@607d3bb7` as a reference for the
+following items only. Do not merge the branch. These notes do not change task
+dependencies or record acceptance.
+
+- **P0-10 Inbox acceptance (AC1/AC2).** Compare the candidate's
+  `InboxAtomicityMySqlTest` and `InboxRabbitIngressTest` with the scenarios in
+  main's `InboxProcessorTest`. Map each scenario to an executed assertion:
+  duplicate delivery has one committed effect; an older version cannot replace
+  newer state and the next valid version advances it; handler failure rolls
+  back the receipt and business change, then retry applies once; an event type
+  mismatch is rejected without a business effect. Add only missing coverage.
+  Keep the real MySQL concurrency and rollback checks and the separate AC3
+  search outage/recovery gate. Record test names and results at P0-10 acceptance.
+- **Degradation rule page.** Revisit `DegradationMatrixView.tsx` during the
+  P0-18 governance UI and P0-25/26 continuity policy work. Reuse the display
+  of scope, trigger and action. Validate any adopted view against the published
+  Maison policy and observed CE decision during simulated OMS timeout. The
+  source page's mock rules and browser-local toggles are not acceptance evidence.
+- **Operations console product/customer drawer.** Revisit commit `0b184587`
+  when working on those detail views. Port the interaction selectively and
+  verify list position/filters, keyboard dismissal, focus return and existing
+  data permissions. This is deferred UI work with no P0 completion dependency.
 
 ## W1 closure order approved 2026-12-01
 
