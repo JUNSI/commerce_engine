@@ -32,20 +32,28 @@ export default function ApprovalChainViewer({
         <span className="text-[10px] text-slate-400 font-mono">{chainId}</span>
       </div>
 
-      <div className="space-y-3">
+      <div className="space-y-3" role="list" aria-label="Approval chain steps">
         {steps.map((step, idx) => {
           const isCurrent = idx === currentStepIndex
           const isFuture = idx > currentStepIndex
+          const statusLabel =
+            step.status === 'approved'
+              ? 'Approved'
+              : step.status === 'rejected'
+              ? 'Rejected'
+              : step.status === 'escalated'
+              ? 'Escalated'
+              : 'Pending'
 
           const statusIcon =
             step.status === 'approved' ? (
-              <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+              <CheckCircle2 className="w-4 h-4 text-emerald-500" aria-label={`${statusLabel}`} />
             ) : step.status === 'rejected' ? (
-              <XCircle className="w-4 h-4 text-rose-500" />
+              <XCircle className="w-4 h-4 text-rose-500" aria-label={`${statusLabel}`} />
             ) : step.status === 'escalated' ? (
-              <Clock className="w-4 h-4 text-amber-500" />
+              <Clock className="w-4 h-4 text-amber-500" aria-label={`${statusLabel}`} />
             ) : (
-              <Clock className="w-4 h-4 text-slate-300" />
+              <Clock className="w-4 h-4 text-slate-300" aria-label={`${statusLabel}`} />
             )
 
           const rowBg = step.sodBlocked
@@ -54,12 +62,17 @@ export default function ApprovalChainViewer({
             ? 'bg-primary-50 border-primary-200'
             : 'bg-white'
 
+          const sodDescId = step.sodBlocked && step.sodReason ? `sod-reason-${step.id}` : undefined
+
           return (
             <div
               key={step.id}
               className={`flex items-center gap-3 p-2.5 rounded-lg border ${rowBg} ${
                 isFuture ? 'border-slate-100' : 'border-slate-200'
               }`}
+              role="listitem"
+              aria-current={isCurrent ? 'step' : undefined}
+              aria-describedby={sodDescId}
             >
               <div className="flex-shrink-0">{statusIcon}</div>
               <div className="flex-1 min-w-0">
@@ -88,7 +101,7 @@ export default function ApprovalChainViewer({
                   </div>
                 )}
                 {step.sodBlocked && step.sodReason && (
-                  <p className="text-[10px] text-slate-400 mt-0.5">{step.sodReason}</p>
+                  <p id={sodDescId} className="text-[10px] text-slate-400 mt-0.5">{step.sodReason}</p>
                 )}
               </div>
               {idx < steps.length - 1 && (
