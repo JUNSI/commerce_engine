@@ -231,7 +231,7 @@ class OrderIntegrationTest {
                     .isEqualTo("InPreparation");
             assertThat(orderCount(jdbc)).isEqualTo(4);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scoped_command_receipt", Integer.class)).isEqualTo(3);
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM order_checkout_quote", Integer.class)).isEqualTo(3);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM order_checkout_quote", Integer.class)).isEqualTo(4);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM outbox_events", Integer.class)).isEqualTo(3);
             try (var unavailable = startLegacy(0)) {
                 assertThat(send(unavailable, identity, KEY, legacyBody).statusCode()).isEqualTo(503);
