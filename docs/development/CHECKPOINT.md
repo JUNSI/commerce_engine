@@ -175,6 +175,35 @@ and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
   (.cache/w1-delivery-method-integrated-test.log). Other reactor failures
   and skips above remain open.
 
+- W1 legacy adapter diagnosis tested representative oms-sap-adapter using
+  local-only bf85a21590ae0ab9a571148c9d9e499bfadc6c81 in
+  ce-w1-legacy-adapter-startup. Its test-scope MySQL driver and reused
+  disposable MySQL/RabbitMQ fixture cleared the missing-driver error. The
+  original app then applied the legacy message-audit and Outbox migrations,
+  but Hibernate validation rejected the resulting outbox_events table for
+  missing aggregate_version. Full selected clean verify reached the app,
+  executed one test and exited 1 with that startup error. No coverage result
+  for this adapter. Shared Adapter Framework passed separately in the same
+  reactor. Log .cache/w1-oms-sap-adapter-clean-verify.log.
+  The approved Integration owner has its own canonical reliable Outbox
+  migration; the legacy standalone app started from the legacy Flyway
+  location. A test override to a different schema would leave the observed
+  default startup failure unresolved. Keep the original validation and
+  adapter gates, the diagnostic patch out of integration, and the other 19
+  modules unmodified. Before broad remediation, establish the supported
+  legacy schema path within the four-application architecture. This run
+  made no vendor call and proves no external adapter operations.
+
+- W1 Catalog unblocked its actual Spring startup on the representative
+  candidate d75dccfd87f03059eb0aff5d34b6ee5e8106aa20 in
+  ce-w1-catalog-search-startup. The original application test now starts the
+  repository-pinned Elasticsearch in the disposable guest and queries the
+  actual ProductDocument index. It retains the original H2 startup profile;
+  the separate existing real MySQL Catalog schema tests remain unchanged.
+  Selected startup passed 1/1, zero failures, errors or skips
+  (.cache/w1-catalog-search-startup-test.log). Full Catalog and upstream
+  clean verify is a separate gate.
+
 ## Verified local environment
 
 Temurin17.0.21.1+2, Maven3.10.1, Lima2.3.0 and rootless Docker29.10.1 verified.
