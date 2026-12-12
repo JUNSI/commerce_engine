@@ -290,6 +290,35 @@ and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
   for that path supply no callback trust or acceptance evidence.
   No W1 or P0 status advanced.
 
+- W1 Order candidate composition rehearsal
+  cf90930d41f844eef423db8c3b4f8e6d62ecf445 is in
+  ce-w1-order-candidate-rehearsal/codex/w1-order-candidate-rehearsal.
+  The merge of current integration 322f78b and order cutover c755436 was
+  automatic and clean. Compared with c755436, it differs only in checkpoint,
+  plan/ledger metadata and six previously integrated regression test files.
+  Without changing runtime source, the selected JDK 17 ce-e2e reactor verified
+  52 cases: Payment runtime 11, Commerce runtime 11, Order projection 21,
+  Management runtime 5 and four E2E cases on real disposable dependencies.
+  The E2E cases cover HTTP/gRPC legacy create and original-number detail
+  reads, same-number tenant isolation, downstream response validation,
+  Management order pagination/detail through Commerce, and scoped export
+  lookup. Zero failures/errors/skips, BUILD SUCCESS
+  (.cache/w1-order-candidate-rehearsal.log). This is a scoped rehearsal; the
+  original legacy standalone test and full reactor gates are still separate.
+  The Commerce/Management/Payment cases establish scoped runtime behavior,
+  with no new proof of same-worker thread reuse for P0-06 AC3.
+  Source confirms the old HTTP GET collection and gRPC ListOrders still
+  read the legacy service/repository regardless of the checkout flag, while
+  the Management Admin list and detail already go through authorized Commerce
+  access. The frozen public Order OpenAPI collection declares POST; the
+  legacy proto still declares ListOrders with customer ID and pagination but
+  no trusted tenant selector. The checkout token's signed delegation is bound
+  to one cart and quote, so widening it to any order for a supplied customer ID
+  would change the authorization boundary. Preserve separate staff list and
+  checkout detail authorities, and verify the actual legacy list consumer and
+  trusted scope contract before switching that path. Do not activate the
+  cutover or advance P0-06/P0-07 from this rehearsal. No ledger status advanced.
+
 ## Verified local environment
 
 Temurin17.0.21.1+2, Maven3.10.1, Lima2.3.0 and rootless Docker29.10.1 verified.
