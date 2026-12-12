@@ -3,7 +3,10 @@ package com.deepcommerce.apps.commerce.acceptance;
 import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -18,6 +21,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 
 @RestController
@@ -28,13 +32,17 @@ class CheckoutOrderEndpoint {
     private final ObjectProvider<CheckoutAdmissionAuthority> authorities;
     private final OrderAcceptanceCommand acceptance;
     private final CheckoutOrderInputBinding inputs;
+    private final ObjectMapper mapper;
+    private final QuotedOrderWrites quotedOrders;
 
     CheckoutOrderEndpoint(CommerceIdentityVerifier identities, ObjectProvider<CheckoutAdmissionAuthority> authorities,
-            OrderAcceptanceCommand acceptance, ObjectMapper mapper) {
+            OrderAcceptanceCommand acceptance, ObjectMapper mapper, QuotedOrderWrites quotedOrders) {
         this.identities = identities;
         this.authorities = authorities;
         this.acceptance = acceptance;
         this.inputs = new CheckoutOrderInputBinding(mapper);
+        this.mapper = mapper;
+        this.quotedOrders = quotedOrders;
     }
 
     record OrderEnvelope(OrderData data) {}
@@ -57,6 +65,54 @@ class CheckoutOrderEndpoint {
         var result = acceptance.acceptCheckout(caller, scope, key, input, authority);
         return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
                 .body(new OrderEnvelope(new OrderData(Long.toString(result.orderId()), result.version())));
+    }
+
+    record LegacyEnvelope(QuotedOrderWrites.LegacyOrder data) {}
+
+    @PostMapping(path = "/internal/commerce/checkout/orders", consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<LegacyEnvelope> createLegacy(
+            @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @RequestHeader(name = "Idempotency-Key", required = false) String key,
+            @RequestHeader(name = "X-Channel", required = false) String channel,
+            HttpServletRequest request) throws IOException {
+        var caller = identities.authenticateService(authorization);
+        var authority = authorities.getIfUnique();
+        if (!(authority instanceof ConfiguredCheckoutAdmissionAuthority)) {
+            throw new DcException(DcErrorCode.INTERNAL_ERROR, true);
+        }
+        var delegation = caller.checkoutDelegation();
+        if (delegation == null) {
+            throw new DcException(DcErrorCode.FORBIDDEN);
+        }
+        var body = request.getInputStream().readNBytes(65_537);
+        if (body.length > 65_536) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST);
+        }
+        ObjectNode fields;
+        try {
+            JsonNode parsed = mapper.readerFor(JsonNode.class).with(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
+                    .with(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readValue(body);
+            if (!(parsed instanceof ObjectNode object)) {
+                throw new DcException(DcErrorCode.INVALID_REQUEST);
+            }
+            fields = object;
+        } catch (com.fasterxml.jackson.core.JsonProcessingException invalid) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST);
+        }
+        var requestedBuyer = fields.get("customerId");
+        if (requestedBuyer != null && (!(requestedBuyer.isTextual() || requestedBuyer.isIntegralNumber())
+                || !Long.toString(delegation.buyerId()).equals(requestedBuyer.asText()))) {
+            throw new DcException(DcErrorCode.FORBIDDEN);
+        }
+        if (!fields.has("cartId")) fields.put("cartId", delegation.cartId());
+        if (!fields.has("shippingAddress")) fields.putObject("shippingAddress");
+        if (!fields.has("draft")) fields.put("draft", true);
+        var input = inputs.bind(channel, new ByteArrayInputStream(mapper.writeValueAsBytes(fields)));
+        var scope = authority.authorize(caller, input);
+        var accepted = acceptance.acceptCheckout(caller, scope, key, input, authority);
+        var result = quotedOrders.legacyResponse(scope, delegation.buyerId(), channel, accepted);
+        return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore()).body(new LegacyEnvelope(result));
     }
 
     @ExceptionHandler(DcException.class)

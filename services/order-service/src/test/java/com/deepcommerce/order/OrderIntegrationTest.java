@@ -8,6 +8,8 @@ import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.http.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
 import java.util.UUID;
 
@@ -72,12 +74,16 @@ class OrderIntegrationTest extends LegacyOrderRuntimeFixture {
     }
 
     @Test
-    void shouldEnforceIdempotency() {
+    void shouldEnforceIdempotency() throws java.io.IOException {
         String idempotencyKey = UUID.randomUUID().toString();
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         headers.set("Idempotency-Key", idempotencyKey);
         headers.set("X-Channel", "WEB");
+        String fixtureBearerFile = System.getProperty("ce.test.checkout.bearer-file");
+        if (fixtureBearerFile != null) {
+            headers.set(HttpHeaders.AUTHORIZATION, Files.readString(Path.of(fixtureBearerFile)).strip());
+        }
 
         Map<String, Object> request = Map.of(
             "customerId", 1,

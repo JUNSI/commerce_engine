@@ -1,5 +1,6 @@
 package com.deepcommerce.apps.commerce.acceptance;
 
+import com.deepcommerce.apps.commerce.identity.CheckoutDelegation;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.ownership.TransactionScope;
@@ -62,8 +63,16 @@ class CheckoutQuoteStore {
     }
 
     QuoteSnapshot resolve(TransactionScope scope, long cartId, UUID quoteId) {
+        return resolve(scope, cartId, quoteId, null);
+    }
+
+    QuoteSnapshot resolve(TransactionScope scope, long cartId, UUID quoteId, CheckoutDelegation delegation) {
         var owner = scope(scope, cartId);
         var cart = lockCheckout(owner);
+        if (delegation != null && (cart.header().guest()
+                || !Long.toString(delegation.buyerId()).equals(cart.header().buyer()))) {
+            throw new DcException(DcErrorCode.FORBIDDEN);
+        }
         var found = jdbc.query("""
                 SELECT cart_version, currency, price_source, price_version, rounding_mode, expires_at,
                     total_amount, breakdown, expires_at > UTC_TIMESTAMP(6) AS fresh
@@ -101,7 +110,7 @@ class CheckoutQuoteStore {
     private CartFacts lockCheckout(MapSqlParameterSource owner) {
         entities.flush();
         var carts = jdbc.query("""
-                SELECT c.version, c.currency, c.type, c.cart_status, c.master_cart_id
+                SELECT c.version, c.currency, c.type, c.cart_status, c.master_cart_id, c.customer_id, c.guest
                 FROM cart_ownership owned JOIN carts c ON c.id = owned.cart_id
                 WHERE c.id = :cart AND owned.tenant_id = :tenant AND owned.maison_id = :maison
                     AND owned.market_id = :market AND owned.selling_legal_entity_id = :seller
@@ -111,7 +120,7 @@ class CheckoutQuoteStore {
                     || row.getString("master_cart_id") == null) {
                 throw new DcException(DcErrorCode.CONFLICT);
             }
-            return new CartHeader(row.getLong("version"), row.getString("currency"));
+            return new CartHeader(row.getLong("version"), row.getString("currency"), row.getString("customer_id"), row.getBoolean("guest"));
         });
         if (carts.isEmpty()) {
             throw new DcException(DcErrorCode.NOT_FOUND);
@@ -159,7 +168,7 @@ class CheckoutQuoteStore {
         return new DcException(DcErrorCode.CHECKOUT_REQUOTE_REQUIRED);
     }
 
-    private record CartHeader(long version, String currency) {}
+    private record CartHeader(long version, String currency, String buyer, boolean guest) {}
     private record CartFacts(CartHeader header, List<LineFacts> lines) {}
     private record LineFacts(long id, long version, String sku, Integer quantity, Integer allocated, String status) {}
     private record Breakdown(List<QuoteSnapshot.Line> lines, List<QuoteSnapshot.Adjustment> adjustments) {}

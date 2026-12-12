@@ -3,6 +3,7 @@ package com.deepcommerce.order.adapter.web;
 import com.deepcommerce.order.application.service.OrderService;
 import com.deepcommerce.order.domain.entity.Order;
 import com.deepcommerce.order.domain.entity.OrderItem;
+import com.deepcommerce.order.infrastructure.checkout.OrderCheckoutForwarder;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.result.Result;
@@ -12,6 +13,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -25,13 +27,18 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class OrderController {
     private final OrderService orderService;
+    private final OrderCheckoutForwarder checkout;
 
     @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
-    public Result<Order> createOrder(
+    public ResponseEntity<?> createOrder(
+            @RequestHeader(name = "Authorization", required = false) String authorization,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @RequestHeader("X-Channel") String channel,
             @RequestBody Map<String, Object> request) {
+        if (checkout.enabled()) {
+            var reply = checkout.create(authorization, idempotencyKey, channel, request);
+            return ResponseEntity.status(reply.status()).cacheControl(CacheControl.noStore()).body(reply.body());
+        }
         Long customerId = Long.valueOf(request.get("customerId").toString());
         BigDecimal amount = new BigDecimal(request.get("amount").toString());
         String currency = (String) request.get("currency");
@@ -48,7 +55,7 @@ public class OrderController {
             return i;
         }).toList();
         Order order = orderService.createOrder(customerId, amount, currency, channel, items);
-        return Result.ok(order, TraceContext.getOrCreate());
+        return ResponseEntity.status(HttpStatus.CREATED).body(Result.ok(order, TraceContext.getOrCreate()));
     }
 
     @GetMapping("/{id}")

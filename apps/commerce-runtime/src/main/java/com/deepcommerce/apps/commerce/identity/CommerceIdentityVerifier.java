@@ -30,14 +30,17 @@ public final class CommerceIdentityVerifier {
         private final String audience;
         private final String subject;
         private final String exportOperator;
+        private final CheckoutDelegation checkoutDelegation;
 
-        private Caller(TenantId tenant, Kind kind, String issuer, String audience, String subject, String exportOperator) {
+        private Caller(TenantId tenant, Kind kind, String issuer, String audience, String subject, String exportOperator,
+                CheckoutDelegation checkoutDelegation) {
             this.tenant = tenant;
             this.kind = kind;
             this.issuer = issuer;
             this.audience = audience;
             this.subject = subject;
             this.exportOperator = exportOperator;
+            this.checkoutDelegation = checkoutDelegation;
         }
 
         public TenantId tenant() { return tenant; }
@@ -46,6 +49,7 @@ public final class CommerceIdentityVerifier {
         public String audience() { return audience; }
         public String subject() { return subject; }
         public String exportOperator() { return exportOperator; }
+        public CheckoutDelegation checkoutDelegation() { return checkoutDelegation; }
     }
 
     private final ObjectProvider<CommerceIdentitySource> source;
@@ -109,7 +113,10 @@ public final class CommerceIdentityVerifier {
                 var status = verifier.status(binding, authorization, claims.getSubject());
                 if (status == CommerceIdentitySource.TokenStatus.ACTIVE) {
                     String operator = exportScope == null ? null : exportOperator(claims, exportScope);
-                    return new Caller(binding.tenant(), binding.kind(), binding.issuer(), binding.audience(), claims.getSubject(), operator);
+                    var checkout = binding.kind() == Kind.SERVICE
+                            ? CheckoutDelegation.decode(claims.getClaim("checkout_delegation")) : null;
+                    return new Caller(binding.tenant(), binding.kind(), binding.issuer(), binding.audience(),
+                            claims.getSubject(), operator, checkout);
                 }
                 if (status == CommerceIdentitySource.TokenStatus.REVOKED) {
                     throw new DcException(DcErrorCode.UNAUTHORIZED);

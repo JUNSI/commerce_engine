@@ -3,7 +3,9 @@ package com.deepcommerce.order.adapter.grpc;
 import com.deepcommerce.order.application.service.OrderService;
 import com.deepcommerce.order.domain.entity.Order;
 import com.deepcommerce.order.domain.repository.OrderRepository;
+import com.deepcommerce.order.infrastructure.checkout.OrderCheckoutForwarder;
 import com.deepcommerce.proto.order.*;
+import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -11,18 +13,25 @@ import net.devh.boot.grpc.server.service.GrpcService;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 @Slf4j
-@GrpcService
+@GrpcService(interceptors = CheckoutGrpcMetadata.class)
 @RequiredArgsConstructor
 public class OrderGrpcService extends OrderServiceGrpc.OrderServiceImplBase {
 
     private final OrderService orderService;
     private final OrderRepository orderRepository;
+    private final OrderCheckoutForwarder checkout;
 
     @Override
     public void createDraft(CreateDraftRequest request,
                             StreamObserver<OrderResponse> responseObserver) {
+        if (checkout.enabled()) {
+            forwardDraft(request, responseObserver);
+            return;
+        }
         try {
             Order saved = orderService.createOrder(
                     Long.valueOf(request.getCustomerId()),
@@ -37,6 +46,39 @@ public class OrderGrpcService extends OrderServiceGrpc.OrderServiceImplBase {
             log.error("Failed to create draft order", e);
             responseObserver.onError(io.grpc.Status.INTERNAL.withDescription(e.getMessage()).asRuntimeException());
         }
+    }
+
+    private void forwardDraft(CreateDraftRequest request, StreamObserver<OrderResponse> response) {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("draft", request.getDraft());
+        if (!request.getCartId().isBlank()) body.put("cartId", request.getCartId());
+        if (!request.getCustomerId().isBlank()) body.put("customerId", request.getCustomerId());
+        if (!request.getShippingAddress().isBlank()) body.put("shippingAddress", Map.of("detail", request.getShippingAddress()));
+        var result = checkout.create(CheckoutGrpcMetadata.AUTHORIZATION.get(), CheckoutGrpcMetadata.IDEMPOTENCY_KEY.get(),
+                request.getChannel(), body);
+        if (result.status() != 201) {
+            var status = switch (result.status()) {
+                case 400 -> Status.INVALID_ARGUMENT;
+                case 401 -> Status.UNAUTHENTICATED;
+                case 403 -> Status.PERMISSION_DENIED;
+                case 409, 422 -> Status.FAILED_PRECONDITION;
+                default -> Status.UNAVAILABLE;
+            };
+            response.onError(status.withDescription(result.body().path("code").asText()).asRuntimeException());
+            return;
+        }
+        var order = result.body().path("data");
+        String number = order.path("orderNo").asText();
+        if (number.isBlank() || !order.path("totalAmount").isNumber()) {
+            response.onError(Status.UNAVAILABLE.asRuntimeException());
+            return;
+        }
+        response.onNext(OrderResponse.newBuilder().setOrderId(number).setOrderNumber(number)
+                .setStatus(order.path("status").asText()).setChannel(order.path("channel").asText())
+                .setCustomerId(order.path("customerId").asText())
+                .setTotalAmount(order.path("totalAmount").decimalValue().setScale(2).toPlainString())
+                .setCurrency(order.path("currency").asText()).build());
+        response.onCompleted();
     }
 
     @Override

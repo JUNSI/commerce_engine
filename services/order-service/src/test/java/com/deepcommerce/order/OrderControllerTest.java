@@ -27,6 +27,9 @@ class OrderControllerTest {
     private MockMvc mockMvc;
 
     @MockBean
+    private com.deepcommerce.order.infrastructure.checkout.OrderCheckoutForwarder checkout;
+
+    @MockBean
     private OrderService orderService;
 
     @Test

@@ -1,0 +1,311 @@
+package com.deepcommerce.e2e;
+
+import com.deepcommerce.apps.commerce.CommerceRuntimeApplication;
+import com.deepcommerce.apps.commerce.identity.CommerceIdentitySource;
+import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier.Kind;
+import com.deepcommerce.apps.commerce.ownership.SellingScopeAssignments;
+import com.deepcommerce.order.adapter.grpc.CheckoutGrpcMetadata;
+import com.deepcommerce.order.adapter.grpc.OrderGrpcService;
+import com.deepcommerce.order.adapter.web.OrderController;
+import com.deepcommerce.order.infrastructure.checkout.OrderCheckoutForwarder;
+import com.deepcommerce.platform.jwt.AdminActiveScope;
+import com.deepcommerce.platform.outbox.OutboxCreationFacts;
+import com.deepcommerce.platform.outbox.OutboxCreationFactsProvider;
+import com.deepcommerce.platform.ownership.TransactionScope;
+import com.deepcommerce.platform.ownership.TransactionScope.MaisonId;
+import com.deepcommerce.platform.ownership.TransactionScope.MarketId;
+import com.deepcommerce.platform.ownership.TransactionScope.SellingLegalEntityId;
+import com.deepcommerce.platform.ownership.TransactionScope.TenantId;
+import com.deepcommerce.proto.order.CreateDraftRequest;
+import com.deepcommerce.proto.order.OrderServiceGrpc;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.RSASSASigner;
+import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.RSAKey;
+import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
+import io.grpc.ManagedChannelBuilder;
+import io.grpc.Metadata;
+import io.grpc.ServerInterceptors;
+import io.grpc.Status;
+import io.grpc.StatusRuntimeException;
+import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder;
+import io.grpc.stub.MetadataUtils;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
+import org.springframework.boot.autoconfigure.http.HttpMessageConvertersAutoConfiguration;
+import org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration;
+import org.springframework.boot.autoconfigure.web.servlet.DispatcherServletAutoConfiguration;
+import org.springframework.boot.autoconfigure.web.servlet.ServletWebServerFactoryAutoConfiguration;
+import org.springframework.boot.autoconfigure.web.servlet.WebMvcAutoConfiguration;
+import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.containers.MySQLContainer;
+import org.testcontainers.containers.RabbitMQContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Instant;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+@Testcontainers
+class OrderIntegrationTest {
+    private static final String ISSUER = "https://checkout-identity.fixture.invalid";
+    private static final String AUDIENCE = "checkout-service";
+    private static final String SUBJECT = "checkout-web";
+    private static final String KEY = "01890abc-1234-7000-8000-000000000017";
+    private static final String GRPC_KEY = "01890abc-1234-7000-8000-000000000018";
+    private static final String EXPIRED_KEY = "01890abc-1234-7000-8000-000000000019";
+    private static final TransactionScope SCOPE = new TransactionScope(new TenantId("test-tenant"),
+            new MaisonId("test-maison"), new MarketId("CN"), new SellingLegalEntityId("test-seller"));
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final HttpClient HTTP = HttpClient.newHttpClient();
+
+    @Container static final MySQLContainer<?> mysql = new MySQLContainer<>("mysql:8.0").withDatabaseName("order_cutover");
+    @Container static final RabbitMQContainer rabbit = new RabbitMQContainer("rabbitmq:3.12-alpine");
+
+    @Test
+    void shouldEnforceIdempotency() throws Exception {
+        var signer = new RSAKeyGenerator(2048).keyID("cutover-fixture").generate();
+        try (var commerce = startCommerce(signer); var legacy = startLegacy(port(commerce))) {
+            var jdbc = commerce.getBean(JdbcTemplate.class);
+            UUID quote = seedCheckout(commerce, "CUTOVER-CART", true);
+            var identity = token(signer, SCOPE, "CUTOVER-CART", quote, 1);
+            // Preserve the original 201/same-order-number HTTP regression on the legacy URL and body.
+            String legacyBody = MAPPER.writeValueAsString(Map.of("customerId", 1, "amount", 200.00,
+                    "currency", "CNY", "items", List.of()));
+            assertThat(send(legacy, null, KEY, legacyBody).statusCode()).isEqualTo(401);
+            assertThat(send(legacy, identity, null, legacyBody).statusCode()).isEqualTo(400);
+            assertThat(send(legacy, identity, KEY, legacyBody.replace("\"customerId\":1", "\"customerId\":2")).statusCode()).isEqualTo(403);
+            var foreignScope = new TransactionScope(SCOPE.tenantId(), new MaisonId("other-maison"), SCOPE.marketId(),
+                    SCOPE.sellingLegalEntityId());
+            assertThat(send(legacy, token(signer, foreignScope, "CUTOVER-CART", quote, 1), KEY, legacyBody)
+                    .statusCode()).isEqualTo(403);
+            assertThat(orderCount(jdbc)).isZero();
+
+            var first = send(legacy, identity, KEY, legacyBody);
+            var second = send(legacy, identity, KEY, legacyBody);
+            assertThat(first.statusCode()).isEqualTo(201);
+            assertThat(second.statusCode()).isEqualTo(201);
+            JsonNode firstOrder = MAPPER.readTree(first.body()).path("data");
+            assertThat(firstOrder.path("orderNo").asText()).isNotBlank()
+                    .isEqualTo(MAPPER.readTree(second.body()).path("data").path("orderNo").asText());
+            assertThat(firstOrder.path("totalAmount").decimalValue()).isEqualByComparingTo("19.99");
+            assertThat(send(legacy, identity, KEY, legacyBody.substring(0, legacyBody.length() - 1)
+                    + ",\"shippingAddress\":{\"detail\":\"different\"}}").statusCode()).isEqualTo(409);
+
+            var grpc = NettyServerBuilder.forAddress(new InetSocketAddress("127.0.0.1", 0))
+                    .addService(ServerInterceptors.intercept(new OrderGrpcService(null, null, legacy.getBean(OrderCheckoutForwarder.class)),
+                            new CheckoutGrpcMetadata())).build().start();
+            var channel = ManagedChannelBuilder.forAddress("127.0.0.1", grpc.getPort()).usePlaintext().build();
+            try {
+                var grpcRequest = CreateDraftRequest.newBuilder().setCartId("CUTOVER-CART").setChannel("WEB")
+                        .setCustomerId("1").setDraft(true).build();
+                var stub = OrderServiceGrpc.newBlockingStub(channel).withDeadlineAfter(8, TimeUnit.SECONDS);
+                assertThatThrownBy(() -> stub.createDraft(grpcRequest)).isInstanceOfSatisfying(StatusRuntimeException.class,
+                        failure -> assertThat(failure.getStatus().getCode()).isEqualTo(Status.Code.UNAUTHENTICATED));
+                var credentials = new Metadata();
+                credentials.put(Metadata.Key.of("authorization", Metadata.ASCII_STRING_MARSHALLER), identity);
+                credentials.put(Metadata.Key.of("idempotency-key", Metadata.ASCII_STRING_MARSHALLER), KEY);
+                var verified = stub.withInterceptors(MetadataUtils.newAttachHeadersInterceptor(credentials));
+                var replay = verified.createDraft(grpcRequest);
+                assertThat(replay.getOrderNumber()).isEqualTo(firstOrder.path("orderNo").asText());
+                assertThat(replay.getTotalAmount()).isEqualTo("19.99");
+                assertThat(verified.createDraft(grpcRequest)).isEqualTo(replay);
+                assertThatThrownBy(() -> verified.createDraft(grpcRequest.toBuilder().setShippingAddress("different").build()))
+                        .isInstanceOfSatisfying(StatusRuntimeException.class, failure ->
+                                assertThat(failure.getStatus().getCode()).isEqualTo(Status.Code.FAILED_PRECONDITION));
+
+                UUID grpcQuote = seedCheckout(commerce, "GRPC-CART", true);
+                var grpcIdentity = token(signer, SCOPE, "GRPC-CART", grpcQuote, 1);
+                var grpcCredentials = new Metadata();
+                grpcCredentials.put(Metadata.Key.of("authorization", Metadata.ASCII_STRING_MARSHALLER), grpcIdentity);
+                grpcCredentials.put(Metadata.Key.of("idempotency-key", Metadata.ASCII_STRING_MARSHALLER), GRPC_KEY);
+                var grpcClient = stub.withInterceptors(MetadataUtils.newAttachHeadersInterceptor(grpcCredentials));
+                var grpcInput = grpcRequest.toBuilder().setCartId("GRPC-CART").build();
+                var grpcOrder = grpcClient.createDraft(grpcInput);
+                assertThat(grpcOrder.getOrderNumber()).isNotBlank().isNotEqualTo(replay.getOrderNumber());
+                assertThat(grpcClient.createDraft(grpcInput)).isEqualTo(grpcOrder);
+                var httpReplay = send(legacy, grpcIdentity, GRPC_KEY, legacyBody);
+                assertThat(httpReplay.statusCode()).isEqualTo(201);
+                assertThat(MAPPER.readTree(httpReplay.body()).path("data").path("orderNo").asText())
+                        .isEqualTo(grpcOrder.getOrderNumber());
+            } finally {
+                channel.shutdownNow().awaitTermination(5, TimeUnit.SECONDS);
+                grpc.shutdownNow().awaitTermination(5, TimeUnit.SECONDS);
+            }
+
+            UUID expired = seedCheckout(commerce, "STALE-CART", false);
+            var oldPrice = token(signer, SCOPE, "STALE-CART", expired, 1);
+            var needsRequote = send(legacy, oldPrice, EXPIRED_KEY, legacyBody);
+            assertThat(needsRequote.statusCode()).isEqualTo(409);
+            assertThat(MAPPER.readTree(needsRequote.body()).path("code").asText()).isEqualTo("DC-ORD-006");
+            assertThat(jdbc.queryForObject("SELECT cart_status FROM carts WHERE cart_no='STALE-CART'", String.class))
+                    .isEqualTo("InPreparation");
+            assertThat(orderCount(jdbc)).isEqualTo(2);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scoped_command_receipt", Integer.class)).isEqualTo(2);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM order_checkout_quote", Integer.class)).isEqualTo(2);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM outbox_events", Integer.class)).isEqualTo(2);
+            try (var unavailable = startLegacy(0)) {
+                assertThat(send(unavailable, identity, KEY, legacyBody).statusCode()).isEqualTo(503);
+                assertThat(orderCount(jdbc)).isEqualTo(2);
+            }
+        }
+    }
+
+    private static HttpResponse<String> send(ConfigurableApplicationContext legacy, String bearer, String key, String body)
+            throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port(legacy) + "/api/v1/orders"))
+                .header("Content-Type", "application/json").header("X-Channel", "WEB")
+                .POST(HttpRequest.BodyPublishers.ofString(body));
+        if (bearer != null) request.header("Authorization", bearer);
+        if (key != null) request.header("Idempotency-Key", key);
+        return HTTP.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static int port(ConfigurableApplicationContext application) {
+        return ((ServletWebServerApplicationContext) application).getWebServer().getPort();
+    }
+
+    private static int orderCount(JdbcTemplate jdbc) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM orders", Integer.class);
+    }
+
+    private static String token(RSAKey signer, TransactionScope scope, String cart, UUID quote, int buyer) throws Exception {
+        var now = Instant.now();
+        var claims = new JWTClaimsSet.Builder().issuer(ISSUER).audience(AUDIENCE).subject(SUBJECT)
+                .jwtID(UUID.randomUUID().toString()).issueTime(Date.from(now)).expirationTime(Date.from(now.plusSeconds(600)))
+                .claim("checkout_delegation", Map.of("scope", AdminActiveScope.encode(scope), "channel", "WEB",
+                        "cartId", cart, "quoteId", quote.toString(), "buyerId", Integer.toString(buyer))).build();
+        var token = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(signer.getKeyID()).build(), claims);
+        token.sign(new RSASSASigner(signer));
+        return "Bearer " + token.serialize();
+    }
+
+    private static ConfigurableApplicationContext startCommerce(RSAKey signer) {
+        var app = new SpringApplication(CommerceRuntimeApplication.class);
+        app.addInitializers(context -> {
+            context.getBeanFactory().registerSingleton("scopeFixture", (SellingScopeAssignments) () ->
+                    Optional.of(new SellingScopeAssignments.Snapshot(Set.of(SCOPE))));
+            context.getBeanFactory().registerSingleton("identityFixture", new CommerceIdentitySource() {
+                @Override public Optional<Snapshot> activeSnapshot() {
+                    return Optional.of(new Snapshot(List.of(new Binding(SCOPE.tenantId(), Kind.SERVICE, ISSUER, AUDIENCE,
+                            new JWKSet(signer.toPublicJWK())))));
+                }
+
+                @Override public TokenStatus status(Binding binding, String authorization, String subject) {
+                    return TokenStatus.ACTIVE;
+                }
+            });
+            context.getBeanFactory().registerSingleton("factsFixture", (OutboxCreationFactsProvider) (kind, id) -> {
+                var jdbc = context.getBean(JdbcTemplate.class);
+                var order = jdbc.queryForMap("SELECT version,channel FROM orders WHERE id=?", id);
+                return new OutboxCreationFacts(SCOPE.tenantId().value(), "commerce", (Long) order.get("version"),
+                        "fixture-trace", "test-release", null, (String) order.get("channel"), null, null);
+            });
+        });
+        String grant = "--ce.checkout.delegation.grants[0].";
+        return app.run("--spring.config.name=commerce-runtime", "--spring.profiles.active=commerce-api",
+                "--server.address=127.0.0.1", "--server.port=0",
+                "--spring.datasource.url=" + mysql.getJdbcUrl(), "--spring.datasource.username=" + mysql.getUsername(),
+                "--spring.datasource.password=" + mysql.getPassword(), "--spring.rabbitmq.host=" + rabbit.getHost(),
+                "--spring.rabbitmq.port=" + rabbit.getAmqpPort(), "--spring.rabbitmq.username=" + rabbit.getAdminUsername(),
+                "--spring.rabbitmq.password=" + rabbit.getAdminPassword(),
+                "--ce.checkout.http.enabled=true", "--ce.checkout.delegation.enabled=true",
+                grant + "issuer=" + ISSUER, grant + "audience=" + AUDIENCE, grant + "subject=" + SUBJECT,
+                grant + "tenant=" + SCOPE.tenantId().value(), grant + "maison=" + SCOPE.maisonId().value(),
+                grant + "market=" + SCOPE.marketId().value(), grant + "seller=" + SCOPE.sellingLegalEntityId().value());
+    }
+
+    private static ConfigurableApplicationContext startLegacy(int commercePort) {
+        return new SpringApplication(LegacyIngress.class).run("--spring.config.name=legacy-cutover-fixture",
+                "--server.address=127.0.0.1", "--server.port=0", "--spring.profiles.active=test",
+                "--ce.order.checkout-cutover.enabled=true",
+                "--ce.order.checkout-cutover.commerce-origin=" + (commercePort > 0 ? "http://127.0.0.1:" + commercePort : ""));
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @ImportAutoConfiguration({ServletWebServerFactoryAutoConfiguration.class, DispatcherServletAutoConfiguration.class,
+            WebMvcAutoConfiguration.class, JacksonAutoConfiguration.class, HttpMessageConvertersAutoConfiguration.class})
+    static class LegacyIngress {
+        @Bean OrderCheckoutForwarder orderCheckoutForwarder(Environment env, ObjectMapper mapper) {
+            return new OrderCheckoutForwarder(env, mapper);
+        }
+
+        @Bean OrderController orderController(OrderCheckoutForwarder forwarder) {
+            // Only transports run here; both old writers are deliberately absent.
+            return new OrderController(null, forwarder);
+        }
+    }
+
+    private static UUID seedCheckout(ConfigurableApplicationContext commerce, String number, boolean active) {
+        var jdbc = commerce.getBean(JdbcTemplate.class);
+        return new TransactionTemplate(commerce.getBean(PlatformTransactionManager.class)).execute(status -> {
+            String master = number + "-MASTER";
+            long rootId = cart(jdbc, master, null);
+            long checkoutId = cart(jdbc, number, master);
+            long rootLine = line(jdbc, rootId, "root-line", "CheckedOut");
+            long childLine = line(jdbc, checkoutId, "child-line", "Open");
+            jdbc.update("""
+                    INSERT INTO checkout_cart_lineage (checkout_line_id,checkout_cart_id,master_line_id,master_cart_id,
+                        tenant_id,maison_id,market_id,selling_legal_entity_id,quantity)
+                    VALUES (?,?,?,?,'test-tenant','test-maison','CN','test-seller',1)
+                    """, childLine, checkoutId, rootLine, rootId);
+            var quote = UUID.randomUUID();
+            jdbc.update("""
+                    INSERT INTO checkout_quote_snapshot (quote_id,cart_id,tenant_id,maison_id,market_id,
+                        selling_legal_entity_id,cart_version,currency,price_source,price_version,rounding_mode,
+                        created_at,expires_at,total_amount,breakdown)
+                    VALUES (?,?,'test-tenant','test-maison','CN','test-seller',0,'CNY','test-price','fixture-v1','HALF_EVEN',
+                        TIMESTAMPADD(SECOND,-60,UTC_TIMESTAMP(6)),TIMESTAMPADD(SECOND,?,UTC_TIMESTAMP(6)),19.99,?)
+                    """, quote.toString(), checkoutId, active ? 600 : -30, """
+                    {"lines":[{"cartLineId":%d,"cartLineVersion":0,"sku":"TEST-SKU","quantity":1,"unitPrice":19.99,"adjustments":[]}],"adjustments":[]}
+                    """.formatted(childLine));
+            return quote;
+        });
+    }
+
+    private static long cart(JdbcTemplate jdbc, String number, String master) {
+        jdbc.update("""
+                INSERT INTO carts (cart_no,type,master_cart_id,cart_status,channel,currency,customer_id)
+                VALUES (?,?,?,'InPreparation','WEB','CNY','1')
+                """, number, master == null ? "OnlineSales" : "Checkout", master);
+        long id = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        jdbc.update("""
+                INSERT INTO cart_ownership (cart_id,cart_no,tenant_id,maison_id,market_id,selling_legal_entity_id,version)
+                VALUES (?,?,'test-tenant','test-maison','CN','test-seller',0)
+                """, id, number);
+        return id;
+    }
+
+    private static long line(JdbcTemplate jdbc, long cart, String number, String state) {
+        jdbc.update("INSERT INTO cart_items (cart_id,line_id,sku_id,qty,line_status) VALUES (?,?,'TEST-SKU',1,?)",
+                cart, number, state);
+        return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+    }
+}

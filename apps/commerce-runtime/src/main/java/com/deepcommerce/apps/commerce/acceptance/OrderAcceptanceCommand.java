@@ -75,12 +75,12 @@ public class OrderAcceptanceCommand {
                     || !input.channel().equals(prepared.draft().getChannel())) {
                 throw new DcException(DcErrorCode.INTERNAL_ERROR, true);
             }
-            var quote = quotes.resolve(scope, cart.getId(), prepared.quoteId());
+            var quote = quotes.resolve(scope, cart.getId(), prepared.quoteId(), caller.checkoutDelegation());
             var submitted = prepared.draft();
             submitted.setTotalAmount(quote.total());
             submitted.setCurrency(quote.currency());
             var saved = saveDraft(caller, scope, submitted);
-            quotedOrders.write(saved.getId(), scope, prepared.quoteId(), quote);
+            quotedOrders.write(saved.getId(), scope, prepared.quoteId(), quote, input);
             return publish(scope, saved);
         });
     }
