@@ -71,6 +71,17 @@ number allocation have one owner at a time. Separate Git worktrees for writers;
 separate disposable DB/Compose project names/ports for concurrent test stacks.
 No parallel mutations of shared databases, or simultaneous edits to tasks.json.
 
+### Colleague contributions
+
+The colleague owns the P0-10 AC1/AC2 test-gap check and the P0-18 approval
+display slice described in [the contributor brief](COLLEAGUE-HANDOFF.md).
+Coordinate file ownership with the task owner before editing those slices.
+The coordinator retains both parent tasks, their gates and the W1 closure order.
+The contributor pushes a dedicated branch and hands over its base, exact HEAD
+and evidence. Codex reviews that revision, requests fixes on the same branch,
+and performs the integration and post-merge checks. Only reviewed task changes
+may enter `codex/ce-integration`; `dev-juli` is its fast-forward backup.
+
 ## Selective reuse from main (approved 2026-12-11)
 
 Keep the W1 closure order below. Use `main@607d3bb7` as a reference for the
