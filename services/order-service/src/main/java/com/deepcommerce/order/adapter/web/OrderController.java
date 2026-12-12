@@ -8,6 +8,9 @@ import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.result.Result;
 import com.deepcommerce.platform.trace.TraceContext;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -18,6 +21,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
@@ -28,17 +32,21 @@ import java.util.Map;
 public class OrderController {
     private final OrderService orderService;
     private final OrderCheckoutForwarder checkout;
+    private final ObjectMapper mapper;
 
     @PostMapping
     public ResponseEntity<?> createOrder(
             @RequestHeader(name = "Authorization", required = false) String authorization,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @RequestHeader("X-Channel") String channel,
-            @RequestBody Map<String, Object> request) {
+            HttpServletRequest servlet) throws IOException {
+        byte[] body = servlet.getInputStream().readNBytes(OrderCheckoutForwarder.MAX_BODY_BYTES + 1);
         if (checkout.enabled()) {
-            var reply = checkout.create(authorization, idempotencyKey, channel, request);
+            var reply = checkout.create(authorization, idempotencyKey, channel, body);
             return ResponseEntity.status(reply.status()).cacheControl(CacheControl.noStore()).body(reply.body());
         }
+        if (body.length > OrderCheckoutForwarder.MAX_BODY_BYTES) throw new IllegalArgumentException("Invalid request");
+        var request = mapper.readValue(body, new TypeReference<Map<String, Object>>() {});
         Long customerId = Long.valueOf(request.get("customerId").toString());
         BigDecimal amount = new BigDecimal(request.get("amount").toString());
         String currency = (String) request.get("currency");

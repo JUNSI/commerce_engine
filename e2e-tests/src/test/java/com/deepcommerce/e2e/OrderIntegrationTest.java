@@ -28,6 +28,7 @@ import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
+import com.sun.net.httpserver.HttpServer;
 import io.grpc.ManagedChannelBuilder;
 import io.grpc.Metadata;
 import io.grpc.ServerInterceptors;
@@ -61,6 +62,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
@@ -69,6 +71,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -80,6 +83,7 @@ class OrderIntegrationTest {
     private static final String SUBJECT = "checkout-web";
     private static final String KEY = "01890abc-1234-7000-8000-000000000017";
     private static final String GRPC_KEY = "01890abc-1234-7000-8000-000000000018";
+    private static final String PRECISION_KEY = "01890abc-1234-7000-8000-00000000001a";
     private static final String EXPIRED_KEY = "01890abc-1234-7000-8000-000000000019";
     private static final TransactionScope SCOPE = new TransactionScope(new TenantId("test-tenant"),
             new MaisonId("test-maison"), new MarketId("CN"), new SellingLegalEntityId("test-seller"));
@@ -160,6 +164,20 @@ class OrderIntegrationTest {
                 grpc.shutdownNow().awaitTermination(5, TimeUnit.SECONDS);
             }
 
+            UUID preciseQuote = seedCheckout(commerce, "PRECISION-CART", true);
+            var preciseIdentity = token(signer, SCOPE, "PRECISION-CART", preciseQuote, 1);
+            String preciseBody = """
+                    {"cartId":"PRECISION-CART","draft":true,"shippingAddress":{"latitude":12.12345678901234500011}}
+                    """;
+            var preciseWrite = send(legacy, preciseIdentity, PRECISION_KEY, preciseBody);
+            assertThat(preciseWrite.statusCode()).isEqualTo(201);
+            var directReplay = send(commerce, preciseIdentity, PRECISION_KEY, preciseBody);
+            assertThat(directReplay.statusCode()).isEqualTo(201);
+            assertThat(MAPPER.readTree(directReplay.body()).path("data").path("orderId").asLong())
+                    .isEqualTo(MAPPER.readTree(preciseWrite.body()).path("data").path("id").asLong());
+            assertThat(send(legacy, preciseIdentity, PRECISION_KEY,
+                    preciseBody.replace("00011", "00012")).statusCode()).isEqualTo(409);
+
             UUID expired = seedCheckout(commerce, "STALE-CART", false);
             var oldPrice = token(signer, SCOPE, "STALE-CART", expired, 1);
             var needsRequote = send(legacy, oldPrice, EXPIRED_KEY, legacyBody);
@@ -167,14 +185,45 @@ class OrderIntegrationTest {
             assertThat(MAPPER.readTree(needsRequote.body()).path("code").asText()).isEqualTo("DC-ORD-006");
             assertThat(jdbc.queryForObject("SELECT cart_status FROM carts WHERE cart_no='STALE-CART'", String.class))
                     .isEqualTo("InPreparation");
-            assertThat(orderCount(jdbc)).isEqualTo(2);
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scoped_command_receipt", Integer.class)).isEqualTo(2);
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM order_checkout_quote", Integer.class)).isEqualTo(2);
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM outbox_events", Integer.class)).isEqualTo(2);
+            assertThat(orderCount(jdbc)).isEqualTo(3);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scoped_command_receipt", Integer.class)).isEqualTo(3);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM order_checkout_quote", Integer.class)).isEqualTo(3);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM outbox_events", Integer.class)).isEqualTo(3);
             try (var unavailable = startLegacy(0)) {
                 assertThat(send(unavailable, identity, KEY, legacyBody).statusCode()).isEqualTo(503);
-                assertThat(orderCount(jdbc)).isEqualTo(2);
+                assertThat(orderCount(jdbc)).isEqualTo(3);
             }
+        }
+    }
+
+    @Test
+    void forwarderRejectsMalformedAndOversizedSuccessResponses() throws Exception {
+        String accepted = """
+                {"data":{"id":1,"orderNo":"FIXTURE-ORDER","status":"DRAFT","channel":"WEB","customerId":1,
+                "totalAmount":19.99,"currency":"CNY","version":0}}
+                """;
+        var reply = new AtomicReference<>(accepted);
+        var stub = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        stub.createContext("/internal/commerce/checkout/orders", request -> {
+            try (request) {
+                byte[] body = reply.get().getBytes(StandardCharsets.UTF_8);
+                request.sendResponseHeaders(201, body.length);
+                request.getResponseBody().write(body);
+            }
+        });
+        stub.start();
+        try (var legacy = startLegacy(stub.getAddress().getPort())) {
+            assertThat(send(legacy, "Bearer fixture", KEY, "{}").statusCode()).isEqualTo(201);
+            reply.set("{}");
+            assertThat(send(legacy, "Bearer fixture", KEY, "{}").statusCode()).isEqualTo(503);
+            reply.set(accepted + " ".repeat(65_536));
+            assertThat(send(legacy, "Bearer fixture", KEY, "{}").statusCode()).isEqualTo(503);
+            reply.set("{\"data\":{}," + accepted.strip().substring(1));
+            assertThat(send(legacy, "Bearer fixture", KEY, "{}").statusCode()).isEqualTo(503);
+            reply.set(accepted + "{}");
+            assertThat(send(legacy, "Bearer fixture", KEY, "{}").statusCode()).isEqualTo(503);
+        } finally {
+            stub.stop(0);
         }
     }
 
@@ -257,9 +306,9 @@ class OrderIntegrationTest {
             return new OrderCheckoutForwarder(env, mapper);
         }
 
-        @Bean OrderController orderController(OrderCheckoutForwarder forwarder) {
+        @Bean OrderController orderController(OrderCheckoutForwarder forwarder, ObjectMapper mapper) {
             // Only transports run here; both old writers are deliberately absent.
-            return new OrderController(null, forwarder);
+            return new OrderController(null, forwarder, mapper);
         }
     }
 
