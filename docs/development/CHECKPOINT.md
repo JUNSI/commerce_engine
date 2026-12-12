@@ -201,8 +201,20 @@ and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
   actual ProductDocument index. It retains the original H2 startup profile;
   the separate existing real MySQL Catalog schema tests remain unchanged.
   Selected startup passed 1/1, zero failures, errors or skips
-  (.cache/w1-catalog-search-startup-test.log). Full Catalog and upstream
-  clean verify is a separate gate.
+  (.cache/w1-catalog-search-startup-test.log). First module clean verify
+  ran all four original Catalog tests successfully, including both MySQL
+  schema tests, then failed the unchanged 30% line coverage gate at 12.9%
+  (.cache/w1-catalog-search-startup-clean-verify.log). Follow-up 26d06d6
+  adds four tests of existing Search behavior: fallback query with field
+  preservation, category and brand predicates, return to Search after a
+  healthy signal, and empty healthy results without fallback. Fresh module
+  and upstream clean verify passed all eight Catalog cases with zero
+  failures/errors/skips and 36.1% line coverage (90 of 249 lines).
+  Log .cache/w1-catalog-search-fallback-clean-verify.log. Only tests changed.
+  Integrated as 90abdfa and 22e4dee. Git confirmed the candidate and
+  integrated trees differ only in this checkpoint. Integration ran the
+  five startup/fallback cases successfully again, zero errors or skips
+  (.cache/w1-catalog-search-integrated-test.log). W1 full reactor remains open.
 
 ## Verified local environment
 
