@@ -36,8 +36,9 @@ class OrderIntegrationTest extends LegacyOrderRuntimeFixture {
 
     @DynamicPropertySource
     static void configureCutoverGrpc(DynamicPropertyRegistry registry) {
-        if (System.getProperty("ce.test.checkout.bearer-file") != null) {
-            registry.add("grpc.server.port", () -> 0);
+        var grpcPort = Integer.getInteger("ce.test.checkout.grpc-port");
+        if (grpcPort != null) {
+            registry.add("grpc.server.port", () -> grpcPort);
             registry.add("grpc.server.address", () -> "127.0.0.1");
         }
     }
