@@ -103,6 +103,36 @@ and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
   P0-10 AC1/AC2 Inbox and P0-18 display/browser work remain in the contributor
   scopes recorded at 367a1dc. Task ledger and integration order are unchanged.
 
+- P0-06 legacy Order detail cutover uses ce-p0-06-legacy-order-read on
+  codex/p0-06-legacy-order-read, based on the verified write cutover cb7b20d.
+  Exact c7554361508a67803a7fb24e6f5802f99b9ca164 has independent review. Under
+  ce.order.checkout-cutover.enabled both GET /api/v1/orders/{id} (legacy
+  numeric ID or original order number) and gRPC GetOrder (order number)
+  forward the authorization to the Commerce owner. The owned checkout link
+  applies the exact signed tenant/Maison/market/seller, cart, buyer and channel
+  during lookup. The owner reads the current header and line snapshots;
+  transport failures never fall back to the old store. Detail responses
+  are no-store. No schemas or physical business numbers changed.
+  The first selected suite passed 44 non-E2E cases and exposed an E2E
+  fixture count error (the second tenant's seeded link also counts). After
+  fixing it, the exact E2E suite passed 2/2 with zero failures/errors/skips:
+  post-create HTTP and gRPC lookup, same number in two authorized tenants
+  returning distinct data, foreign IDs and wrong carts/buyers denied,
+  and absent/failed downstream unavailable. Logs
+  .cache/p0-06-legacy-order-read-{regression,final}.log.
+  The original full Old OrderApplication regression passed 1/1 after adding
+  readback to its unchanged UUIDv4 duplicate-write assertion in cutover mode.
+  HTTP and the bound real gRPC server returned the original order number and
+  the fixture database kept one order/receipt/Outbox. The older gRPC starter
+  could not allocate a port automatically on Spring 6; the test then used a
+  supplied loopback port, with production code unchanged.
+  Logs .cache/p0-06-legacy-order-read-original{,-final}.log and
+  .cache/p0-06-original-fixture/commerce.log.
+  This slice covers linked registered-buyer checkout detail. Legacy list,
+  historical orders without a scoped checkout link, production activation,
+  P0-06-wide gates and W1 remain open. Preserve colleague-owned P0-10
+  AC1/AC2 and P0-18 scopes. No ledger status changed.
+
 ## Verified local environment
 
 Temurin17.0.21.1+2, Maven3.10.1, Lima2.3.0 and rootless Docker29.10.1 verified.
