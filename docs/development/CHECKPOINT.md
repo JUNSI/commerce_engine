@@ -162,7 +162,18 @@ and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
   verifies it is persisted with ACTIVE status, and proves a missing code
   is rejected without writing. The two selected cases both passed with
   no failures, errors or skips (.cache/w1-delivery-method-fixture-test.log).
-  Full module clean verify is separate.
+  Full module clean verify first ran three passing tests but failed the
+  unchanged coverage gate at 23% (.cache/w1-delivery-method-fixture-verify.log).
+  Follow-up b3fd043 covers weight-based fee rounding, the inclusive free
+  shipping threshold and missing delivery methods. Fresh module and
+  upstream clean verify passed, including all six Delivery cases with zero
+  failures/errors/skips and 35% line coverage against the unchanged 30% gate
+  (.cache/w1-delivery-method-fee-clean-verify.log). Only tests changed.
+  Integrated as 560dc40 and e965973. Git confirmed the candidate and
+  integrated trees differ only in this checkpoint. Integration reran all
+  five DeliveryMethodServiceTest cases successfully with no errors or skips
+  (.cache/w1-delivery-method-integrated-test.log). Other reactor failures
+  and skips above remain open.
 
 ## Verified local environment
 
