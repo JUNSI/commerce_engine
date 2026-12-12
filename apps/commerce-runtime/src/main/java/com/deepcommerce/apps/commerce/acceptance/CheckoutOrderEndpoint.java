@@ -63,7 +63,7 @@ class CheckoutOrderEndpoint {
         }
         var input = inputs.bind(channel, request.getInputStream());
         var scope = authority.authorize(caller, input);
-        var result = acceptance.acceptCheckout(caller, scope, key, input, authority);
+        var result = acceptance.acceptCheckout(caller, scope, key, input, authority, false);
         return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
                 .body(new OrderEnvelope(new OrderData(Long.toString(result.orderId()), result.version())));
     }
@@ -112,7 +112,7 @@ class CheckoutOrderEndpoint {
         if (!fields.has("draft")) fields.put("draft", true);
         var input = inputs.bind(channel, new ByteArrayInputStream(mapper.writeValueAsBytes(fields)));
         var scope = authority.authorize(caller, input);
-        var accepted = acceptance.acceptCheckout(caller, scope, key, input, authority);
+        var accepted = acceptance.acceptCheckout(caller, scope, key, input, authority, true);
         var result = quotedOrders.legacyResponse(scope, delegation.buyerId(), channel, accepted);
         return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore()).body(new LegacyEnvelope(result));
     }

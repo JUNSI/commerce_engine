@@ -62,13 +62,13 @@ public class OrderAcceptanceCommand {
     /** Replays the receipt before obtaining a draft or consulting mutable order or publication state. */
     public AcceptedOrder acceptOrderIdempotently(Caller caller, TransactionScope scope, String key,
             byte[] canonicalRequestDigest, Supplier<Order> authorizedDraft) {
-        return withReceipt(caller, scope, key, canonicalRequestDigest,
+        return withReceipt(caller, scope, key, canonicalRequestDigest, false,
                 () -> publish(scope, saveDraft(caller, scope, authorizedDraft.get())));
     }
 
     AcceptedOrder acceptCheckout(Caller caller, TransactionScope scope, String key, CheckoutOrderInput input,
-            CheckoutAdmissionAuthority authority) {
-        return withReceipt(caller, scope, key, input.digest(), () -> {
+            CheckoutAdmissionAuthority authority, boolean legacy) {
+        return withReceipt(caller, scope, key, input.digest(), legacy, () -> {
             var cart = ownership.findCartByNumber(caller, scope, input.cartId());
             var prepared = authority.prepare(caller, scope, cart, input);
             if (prepared == null || prepared.quoteId() == null || prepared.draft() == null
@@ -86,11 +86,13 @@ public class OrderAcceptanceCommand {
     }
 
     private AcceptedOrder withReceipt(Caller caller, TransactionScope scope, String key, byte[] canonicalRequestDigest,
-            Supplier<AcceptedOrder> work) {
-        var result = receipts.executeOrderAcceptance(caller, scope, key, canonicalRequestDigest, () -> {
+            boolean legacy, Supplier<AcceptedOrder> work) {
+        Supplier<ScopedCommandReceipts.OrderResult> write = () -> {
             var order = work.get();
             return new ScopedCommandReceipts.OrderResult(order.orderId(), order.version(), order.projectionEventId());
-        });
+        };
+        var result = legacy ? receipts.executeLegacyOrderAcceptance(caller, scope, key, canonicalRequestDigest, write)
+                : receipts.executeOrderAcceptance(caller, scope, key, canonicalRequestDigest, write);
         return new AcceptedOrder(result.orderId(), result.version(), result.projectionEventId());
     }
 

@@ -81,7 +81,7 @@ class OrderIntegrationTest {
     private static final String ISSUER = "https://checkout-identity.fixture.invalid";
     private static final String AUDIENCE = "checkout-service";
     private static final String SUBJECT = "checkout-web";
-    private static final String KEY = "01890abc-1234-7000-8000-000000000017";
+    private static final String KEY = "fd1ead1e-f451-48f9-8685-2441a6a22641";
     private static final String GRPC_KEY = "01890abc-1234-7000-8000-000000000018";
     private static final String PRECISION_KEY = "01890abc-1234-7000-8000-00000000001a";
     private static final String EXPIRED_KEY = "01890abc-1234-7000-8000-000000000019";
@@ -110,6 +110,8 @@ class OrderIntegrationTest {
                     SCOPE.sellingLegalEntityId());
             assertThat(send(legacy, token(signer, foreignScope, "CUTOVER-CART", quote, 1), KEY, legacyBody)
                     .statusCode()).isEqualTo(403);
+            assertThat(send(commerce, identity, KEY,
+                    "{\"cartId\":\"CUTOVER-CART\",\"shippingAddress\":{},\"draft\":true}").statusCode()).isEqualTo(400);
             assertThat(orderCount(jdbc)).isZero();
 
             var first = send(legacy, identity, KEY, legacyBody);

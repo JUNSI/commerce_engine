@@ -41,33 +41,49 @@ public class ScopedCommandReceipts {
     @Transactional
     public long execute(Caller caller, TransactionScope scope, Command command, String key, byte[] request, LongSupplier work) {
         CommerceOwnershipOperations.requireTenant(CommerceOwnershipOperations.requireServiceTenant(caller), scope);
-        return run(caller, scope, command, key, request, () -> new Result(work.getAsLong(), null, null)).id();
+        return run(caller, scope, command, key, request, false, () -> new Result(work.getAsLong(), null, null)).id();
     }
 
     /** The request digest is from the authorized typed checkout command. Order and Outbox writes join this transaction. */
     @Transactional
     public OrderResult executeOrderAcceptance(Caller caller, TransactionScope scope, String key,
             byte[] requestDigest, Supplier<OrderResult> work) {
+        return executeOrderAcceptance(caller, scope, key, requestDigest, false, work);
+    }
+
+    /** Preserves original UUIDv4 request keys at the authenticated legacy bridge only. */
+    @Transactional
+    public OrderResult executeLegacyOrderAcceptance(Caller caller, TransactionScope scope, String key,
+            byte[] requestDigest, Supplier<OrderResult> work) {
+        if (caller == null || caller.checkoutDelegation() == null || !caller.checkoutDelegation().scope().equals(scope)) {
+            throw new DcException(DcErrorCode.FORBIDDEN);
+        }
+        return executeOrderAcceptance(caller, scope, key, requestDigest, true, work);
+    }
+
+    private OrderResult executeOrderAcceptance(Caller caller, TransactionScope scope, String key,
+            byte[] requestDigest, boolean legacy, Supplier<OrderResult> work) {
         ownership.requireAssignment(CommerceOwnershipOperations.requireServiceTenant(caller), scope);
         if (requestDigest == null || requestDigest.length != 32) {
             throw new DcException(DcErrorCode.INVALID_REQUEST);
         }
         byte[] scopedRequest = digest("order-accept-v1", scope.maisonId().value(), scope.marketId().value(),
                 scope.sellingLegalEntityId().value(), HexFormat.of().formatHex(requestDigest));
-        var result = run(caller, scope, Command.ORDER_ACCEPT, key, scopedRequest, () -> {
+        var result = run(caller, scope, Command.ORDER_ACCEPT, key, scopedRequest, legacy, () -> {
             var accepted = work.get();
             return new Result(accepted.orderId(), accepted.version(), accepted.projectionEventId());
         });
         return new OrderResult(result.id(), result.version(), result.eventId());
     }
 
-    private Result run(Caller caller, TransactionScope scope, Command command, String key, byte[] request, Supplier<Result> work) {
+    private Result run(Caller caller, TransactionScope scope, Command command, String key, byte[] request,
+            boolean allowLegacyV4, Supplier<Result> work) {
         var tenant = scope.tenantId().value();
         var actor = command == Command.ORDER_EXPORT_SUBMIT && caller.exportOperator() != null
                 ? digest(caller.issuer(), caller.audience(), caller.kind().name(), caller.subject(), "export-operator-v1", caller.exportOperator())
                 : digest(caller.issuer(), caller.audience(), caller.kind().name(), caller.subject());
         var operation = command.name();
-        var requestKey = keyBytes(requestId(key));
+        var requestKey = keyBytes(requestId(key, allowLegacyV4));
         var claim = keyBytes(UUID.randomUUID());
         jdbc.update("""
                 INSERT INTO scoped_command_receipt
@@ -138,10 +154,15 @@ public class ScopedCommandReceipts {
     }
 
     static UUID requestId(String key) {
+        return requestId(key, false);
+    }
+
+    private static UUID requestId(String key, boolean allowLegacyV4) {
         if (key != null && key.length() == 36) {
             try {
                 UUID id = UUID.fromString(key);
-                if (id.version() == 7 && id.variant() == 2 && id.toString().equalsIgnoreCase(key)) {
+                if ((id.version() == 7 || (allowLegacyV4 && id.version() == 4))
+                        && id.variant() == 2 && id.toString().equalsIgnoreCase(key)) {
                     return id;
                 }
             } catch (IllegalArgumentException invalid) {
