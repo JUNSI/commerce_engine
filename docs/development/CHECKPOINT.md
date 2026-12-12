@@ -268,6 +268,28 @@ and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
   and durable event claims remain subject to their original gates.
   No P0 status or W1 full reactor status advanced.
 
+- W1 Payment candidate 3093aaab2f09a1210e3dbefd3ccb2913dde95acc in
+  ce-w1-payment-state-regression corrects stale unit fixtures to
+  CREATED/PAYING and checks both partial and full requests leave Refund
+  PENDING and Payment REFUNDING without a refund-success event. It also
+  checks an over-limit refund leaves payment, refund and publisher
+  untouched. No production code changed. Selected JDK 17 run covered
+  18 service tests, five real MySQL schema tests, and eight Payment runtime
+  tests (31 total, no failures/errors/skips); the runtime isolates legacy
+  endpoints and preserves refund origin and exact transaction scope.
+  Log .cache/w1-payment-state-canonical-tests.log. The edited tests do not
+  verify real PSP refunds or P0-21/22/23 payment controls.
+  Re-ran original PaymentIntegrationTest without edits using real
+  MySQL/RabbitMQ. Both cases errored before HTTP execution, zero skips:
+  Flyway resolves both Payment V1__init.sql and Adapter Framework
+  V1__message_audit.sql under the legacy generic path
+  (.cache/w1-payment-legacy-http-recheck.log). Canonical Payment startup
+  remains separate from this failing legacy HTTP gate. Keep the candidate
+  outside integration until its original gates pass. The legacy callback
+  fallback remains a pending P0-22 removal; existing unit expectations
+  for that path supply no callback trust or acceptance evidence.
+  No W1 or P0 status advanced.
+
 ## Verified local environment
 
 Temurin17.0.21.1+2, Maven3.10.1, Lima2.3.0 and rootless Docker29.10.1 verified.
