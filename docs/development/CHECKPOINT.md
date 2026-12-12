@@ -235,6 +235,22 @@ and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
   only. P0-24 keeps its existing prerequisites and provision for consumer
   compatibility and OMS-backed reservation; no task state advanced.
 
+- W1 Subscription candidate 276ea2a7cb11b16e3a4e84168d44a9dbbe82dccc
+  corrects the original create fixture to populate the required billing
+  cycle and asserts month-end dates for all three supported cycles.
+  It also verifies renewal from the previous billing date, preservation of
+  the pause count across pause/resume, and refusal at the pause limit without
+  persistence. Only tests changed. Fresh Subscription and upstream clean
+  verify passed all seven Subscription tests including application startup,
+  with zero failures/errors/skips and 53.4% line coverage (47 of 88,
+  gate 30%). Log .cache/w1-subscription-lifecycle-clean-verify.log.
+  Integrated as e6583e6. Exact candidate and integration trees differ only
+  in this checkpoint. All six lifecycle cases passed again on integration
+  (.cache/w1-subscription-lifecycle-integrated-test.log). No real billing or
+  PSP workflow exercised. The original missing-billing-cycle exception at
+  the legacy service boundary is outside this fixture change. W1 full
+  reactor and the task ledger status remain open and unchanged.
+
 ## Verified local environment
 
 Temurin17.0.21.1+2, Maven3.10.1, Lima2.3.0 and rootless Docker29.10.1 verified.
