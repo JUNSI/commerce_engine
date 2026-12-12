@@ -70,6 +70,39 @@ and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
   unkeyed overload. The configured mesh allowlist supplies service access
   at the transport layer without an application-level tenant/buyer binding.
 
+- P0-07 legacy write cutover candidate is
+  ce-p0-07-legacy-cutover/codex/p0-07-legacy-cutover, based on b469a5e.
+  Exact cb7b20d26b5beb8a1e97bc58154d0eaebf64cad5 has independent review.
+  Both legacy create transports can forward to the Commerce writer with
+  ce.order.checkout-cutover.enabled and an explicit HTTPS commerce-origin.
+  HTTP forwards the original bounded body. gRPC forwards authorization and
+  idempotency-key metadata with the checkout request. In cutover mode neither
+  transport falls back to a local write on any error. The Commerce endpoint
+  uses verified service identity, configured exact selling grants, and signed
+  checkout delegation for scope, cart, buyer, channel and quote. The existing
+  selling assignments and order Outbox facts are still required. Amounts come
+  from the persisted quote. UUIDv4 keys keep the original bytes at the
+  authenticated bridge, and the canonical route keeps its UUIDv7 requirement.
+  The cutover leaves registered-buyer scope explicit and does not authorize
+  guest checkout. Legacy reads still need their separate Commerce read routing.
+  The original com.deepcommerce.order.OrderIntegrationTest.shouldEnforceIdempotency
+  passed without changing its legacy request body or UUIDv4 assertion. The full
+  legacy OrderApplication was pointed at a disposable signed Commerce/MySQL
+  fixture using the opt-in cutover and temporary test bearer file. The exact
+  original run executed one case with zero failures or skips, plus the fixture
+  independently observed one order, one receipt and one Outbox row. Logs
+  .cache/p0-07-legacy-cutover-original-v4.log and
+  .cache/p0-07-original-fixture/commerce.log. Earlier fixture and UUIDv4
+  failures remain in the original-attempt logs. The related regression ran
+  46/46 with zero failures, errors or skips, including HTTP and gRPC first
+  writes, cross-transport replay, exact digest, no fallback, and bounded malformed
+  replies. Log .cache/p0-07-legacy-cutover-regression.log.
+  This verifies the opt-in write path. It does not close the whole W1 gate
+  or P0-07. Production identity enrollment, active assignment and Outbox
+  facts wiring, the P0-06 prerequisite, and legacy read routing remain open.
+  P0-10 AC1/AC2 Inbox and P0-18 display/browser work remain in the contributor
+  scopes recorded at 367a1dc. Task ledger and integration order are unchanged.
+
 ## Verified local environment
 
 Temurin17.0.21.1+2, Maven3.10.1, Lima2.3.0 and rootless Docker29.10.1 verified.
