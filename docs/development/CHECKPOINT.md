@@ -133,6 +133,37 @@ and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
   P0-06-wide gates and W1 remain open. Preserve colleague-owned P0-10
   AC1/AC2 and P0-18 scopes. No ledger status changed.
 
+- 3e9a976 fresh W1 reactor baseline used JDK 17 and the disposable rootless
+  ce-test guest. Offline root Maven `-fae clean verify` with the original
+  coverage threshold and `-Dapi.version=1.44` exited 1 after 8m24s.
+  Reactor results: 18 successful, 35 failed, 9 skipped (62 total).
+  Log .cache/w1-integration-3e9a976-clean-verify.log.
+  Order ran 36 cases: 35 passed, one failed, zero errors or skips.
+  The unchanged duplicate request created two order numbers on integration;
+  the verified opt-in correction remains on c755436 and still depends on
+  the original P0-06/P0-07 integration conditions. Order startup, legacy
+  HTTP contract and the other transaction cases all passed in this run.
+  Adapter Framework and Cart passed clean verify. All three Failsafe
+  infrastructure tests ran and passed.
+  Payment and Inventory hit duplicate legacy Flyway versions and stale
+  or failing state assertions. Catalog startup could not reach Search.
+  Delivery, Compliance, Detection and Subscription failed test cases.
+  Coverage is below 30% in Address, Campaign, Store, Care, Fapiao,
+  Referential and Admin BFF. Auth Forwarder passed. All 20 legacy adapter
+  contexts failed on the same missing MySQL driver. Verify one
+  representative adapter with disposable dependencies before replicating
+  any correction. These adapters remain within CE integration scope;
+  the external systems and their business operations remain out of scope.
+  Maven skipped Customer, Notification, Configuration, Scheduler, Saga
+  and all four CE runtime apps after upstream failures. Their latest
+  standalone results are separate evidence. The root reactor excludes
+  the separate E2E project and frontend. No W1 or P0 task status advanced.
+  Delivery fixture candidate 08e36b8 supplies the required method code,
+  verifies it is persisted with ACTIVE status, and proves a missing code
+  is rejected without writing. The two selected cases both passed with
+  no failures, errors or skips (.cache/w1-delivery-method-fixture-test.log).
+  Full module clean verify is separate.
+
 ## Verified local environment
 
 Temurin17.0.21.1+2, Maven3.10.1, Lima2.3.0 and rootless Docker29.10.1 verified.
