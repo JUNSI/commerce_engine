@@ -3,6 +3,7 @@ package com.deepcommerce.order.adapter.web;
 import com.deepcommerce.order.application.service.OrderService;
 import com.deepcommerce.order.domain.entity.Order;
 import com.deepcommerce.order.domain.entity.OrderItem;
+import com.deepcommerce.order.infrastructure.checkout.CheckoutOrderReference;
 import com.deepcommerce.order.infrastructure.checkout.OrderCheckoutForwarder;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
@@ -67,9 +68,22 @@ public class OrderController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<?> getOrder(@PathVariable Long id) {
+    public ResponseEntity<?> getOrder(@PathVariable String id,
+            @RequestHeader(name = "Authorization", required = false) String authorization) {
+        if (checkout.enabled()) {
+            final CheckoutOrderReference reference;
+            try {
+                reference = CheckoutOrderReference.http(id);
+            } catch (IllegalArgumentException invalid) {
+                var error = DcErrorCode.INVALID_REQUEST;
+                return ResponseEntity.badRequest().cacheControl(CacheControl.noStore())
+                        .body(com.deepcommerce.common.web.dto.Result.error(error.getCode(), error.getMessage()));
+            }
+            var reply = checkout.read(authorization, reference);
+            return ResponseEntity.status(reply.status()).cacheControl(CacheControl.noStore()).body(reply.body());
+        }
         try {
-            Order order = orderService.getOrder(id);
+            Order order = orderService.getOrder(Long.valueOf(id));
             return ResponseEntity.ok(Result.ok(order, TraceContext.getOrCreate()));
         } catch (DcException failure) {
             if (failure.getErrorCode() != DcErrorCode.ORDER_NOT_FOUND || failure.isRetryable()) {

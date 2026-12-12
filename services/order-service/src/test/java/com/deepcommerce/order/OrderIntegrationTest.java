@@ -1,10 +1,21 @@
 package com.deepcommerce.order;
 
+import com.deepcommerce.proto.order.GetOrderRequest;
+import com.deepcommerce.proto.order.OrderServiceGrpc;
+import io.grpc.ManagedChannelBuilder;
+import io.grpc.Metadata;
+import io.grpc.stub.MetadataUtils;
+import net.devh.boot.grpc.server.event.GrpcServerStartedEvent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.event.EventListener;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.http.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -12,13 +23,35 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Legacy Order HTTP regression through real MySQL, RabbitMQ and Elasticsearch.
  */
+@Import(OrderIntegrationTest.CutoverGrpc.class)
 class OrderIntegrationTest extends LegacyOrderRuntimeFixture {
+    @Autowired private CutoverGrpc cutoverGrpc;
+
+    @DynamicPropertySource
+    static void configureCutoverGrpc(DynamicPropertyRegistry registry) {
+        if (System.getProperty("ce.test.checkout.bearer-file") != null) {
+            registry.add("grpc.server.port", () -> 0);
+            registry.add("grpc.server.address", () -> "127.0.0.1");
+        }
+    }
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class CutoverGrpc {
+        private int port;
+
+        @EventListener
+        void bound(GrpcServerStartedEvent event) {
+            port = event.getPort();
+        }
+    }
+
     @Autowired
     private TestRestTemplate restTemplate;
 
@@ -74,7 +107,7 @@ class OrderIntegrationTest extends LegacyOrderRuntimeFixture {
     }
 
     @Test
-    void shouldEnforceIdempotency() throws java.io.IOException {
+    void shouldEnforceIdempotency() throws Exception {
         String idempotencyKey = UUID.randomUUID().toString();
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
@@ -107,6 +140,31 @@ class OrderIntegrationTest extends LegacyOrderRuntimeFixture {
         String orderNo2 = (String) ((Map) response2.getBody().get("data")).get("orderNo");
 
         assertThat(orderNo1).isEqualTo(orderNo2);
+        if (fixtureBearerFile != null) {
+            verifyCutoverReads(headers, orderNo1);
+        }
+    }
+
+    private void verifyCutoverReads(HttpHeaders headers, String orderNumber) throws InterruptedException {
+        var http = restTemplate.exchange("/api/v1/orders/{id}", HttpMethod.GET, new HttpEntity<>(headers), Map.class, orderNumber);
+        assertThat(http.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(((Map<?, ?>) http.getBody().get("data")).get("orderNo")).isEqualTo(orderNumber);
+
+        assertThat(cutoverGrpc.port).isPositive();
+        var channel = ManagedChannelBuilder.forAddress("127.0.0.1", cutoverGrpc.port).usePlaintext().build();
+        try {
+            var metadata = new Metadata();
+            metadata.put(Metadata.Key.of("authorization", Metadata.ASCII_STRING_MARSHALLER),
+                    headers.getFirst(HttpHeaders.AUTHORIZATION));
+            var client = OrderServiceGrpc.newBlockingStub(channel).withDeadlineAfter(8, TimeUnit.SECONDS)
+                    .withInterceptors(MetadataUtils.newAttachHeadersInterceptor(metadata));
+            var response = client.getOrder(GetOrderRequest.newBuilder().setOrderId(orderNumber).build());
+            assertThat(response.getOrderNumber()).isEqualTo(orderNumber);
+            assertThat(response.getTotalAmount()).isEqualTo("19.99");
+            assertThat(response.getItemsCount()).isOne();
+        } finally {
+            channel.shutdownNow().awaitTermination(5, TimeUnit.SECONDS);
+        }
     }
 
     @ParameterizedTest

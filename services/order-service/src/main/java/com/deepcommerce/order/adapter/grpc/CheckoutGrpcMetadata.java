@@ -9,7 +9,7 @@ import io.grpc.ServerCallHandler;
 import io.grpc.ServerInterceptor;
 import org.springframework.stereotype.Component;
 
-/** Carries only the metadata needed for create-draft forwarding to the verified writer. */
+/** Carries authorization for legacy checkout transports and a key for create-draft. */
 @Component
 public class CheckoutGrpcMetadata implements ServerInterceptor {
     static final Context.Key<String> AUTHORIZATION = Context.key("checkout.authorization");
@@ -17,11 +17,13 @@ public class CheckoutGrpcMetadata implements ServerInterceptor {
 
     @Override
     public <R, S> ServerCall.Listener<R> interceptCall(ServerCall<R, S> call, Metadata headers, ServerCallHandler<R, S> next) {
-        if (!OrderServiceGrpc.getCreateDraftMethod().getFullMethodName().equals(call.getMethodDescriptor().getFullMethodName())) {
+        String method = call.getMethodDescriptor().getFullMethodName();
+        boolean create = OrderServiceGrpc.getCreateDraftMethod().getFullMethodName().equals(method);
+        if (!create && !OrderServiceGrpc.getGetOrderMethod().getFullMethodName().equals(method)) {
             return next.startCall(call, headers);
         }
         var context = Context.current().withValues(AUTHORIZATION, single(headers, "authorization"),
-                IDEMPOTENCY_KEY, single(headers, "idempotency-key"));
+                IDEMPOTENCY_KEY, create ? single(headers, "idempotency-key") : null);
         return Contexts.interceptCall(context, call, headers, next);
     }
 

@@ -3,6 +3,7 @@ package com.deepcommerce.order.adapter.grpc;
 import com.deepcommerce.order.application.service.OrderService;
 import com.deepcommerce.order.domain.entity.Order;
 import com.deepcommerce.order.domain.repository.OrderRepository;
+import com.deepcommerce.order.infrastructure.checkout.CheckoutOrderReference;
 import com.deepcommerce.order.infrastructure.checkout.OrderCheckoutForwarder;
 import com.deepcommerce.proto.order.*;
 import io.grpc.Status;
@@ -56,11 +57,16 @@ public class OrderGrpcService extends OrderServiceGrpc.OrderServiceImplBase {
         if (!request.getShippingAddress().isBlank()) body.put("shippingAddress", Map.of("detail", request.getShippingAddress()));
         var result = checkout.create(CheckoutGrpcMetadata.AUTHORIZATION.get(), CheckoutGrpcMetadata.IDEMPOTENCY_KEY.get(),
                 request.getChannel(), body);
-        if (result.status() != 201) {
+        forwardReply(result, 201, response);
+    }
+
+    private void forwardReply(OrderCheckoutForwarder.Reply result, int expectedStatus, StreamObserver<OrderResponse> response) {
+        if (result.status() != expectedStatus) {
             var status = switch (result.status()) {
                 case 400 -> Status.INVALID_ARGUMENT;
                 case 401 -> Status.UNAUTHENTICATED;
                 case 403 -> Status.PERMISSION_DENIED;
+                case 404 -> Status.NOT_FOUND;
                 case 409, 422 -> Status.FAILED_PRECONDITION;
                 default -> Status.UNAVAILABLE;
             };
@@ -69,21 +75,36 @@ public class OrderGrpcService extends OrderServiceGrpc.OrderServiceImplBase {
         }
         var order = result.body().path("data");
         String number = order.path("orderNo").asText();
-        if (number.isBlank() || !order.path("totalAmount").isNumber()) {
-            response.onError(Status.UNAVAILABLE.asRuntimeException());
-            return;
-        }
-        response.onNext(OrderResponse.newBuilder().setOrderId(number).setOrderNumber(number)
+        var mapped = OrderResponse.newBuilder().setOrderId(number).setOrderNumber(number)
                 .setStatus(order.path("status").asText()).setChannel(order.path("channel").asText())
                 .setCustomerId(order.path("customerId").asText())
                 .setTotalAmount(order.path("totalAmount").decimalValue().setScale(2).toPlainString())
-                .setCurrency(order.path("currency").asText()).build());
+                .setCurrency(order.path("currency").asText())
+                .setCreatedAt(order.path("createdAt").asText(""));
+        for (var item : order.path("items")) {
+            mapped.addItems(OrderItem.newBuilder().setLineId(item.path("lineId").intValue())
+                    .setSkuId(item.path("skuId").asText()).setSkuNameSnapshot(item.path("skuNameSnapshot").asText(""))
+                    .setQty(item.path("qty").intValue()).setCurrency(item.path("currency").asText())
+                    .setPriceAmount(item.path("priceSnapshot").decimalValue().setScale(2).toPlainString()));
+        }
+        response.onNext(mapped.build());
         response.onCompleted();
     }
 
     @Override
     public void getOrder(GetOrderRequest request,
                          StreamObserver<OrderResponse> responseObserver) {
+        if (checkout.enabled()) {
+            final CheckoutOrderReference reference;
+            try {
+                reference = CheckoutOrderReference.number(request.getOrderId());
+            } catch (IllegalArgumentException invalid) {
+                responseObserver.onError(Status.INVALID_ARGUMENT.withDescription("DC-COM-001").asRuntimeException());
+                return;
+            }
+            forwardReply(checkout.read(CheckoutGrpcMetadata.AUTHORIZATION.get(), reference), 200, responseObserver);
+            return;
+        }
         try {
             Order order = orderRepository.findByOrderNo(request.getOrderId())
                     .orElseThrow(() -> new RuntimeException("Order not found: " + request.getOrderId()));

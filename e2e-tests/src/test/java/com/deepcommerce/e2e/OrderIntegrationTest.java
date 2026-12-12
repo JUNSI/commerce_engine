@@ -17,6 +17,7 @@ import com.deepcommerce.platform.ownership.TransactionScope.MarketId;
 import com.deepcommerce.platform.ownership.TransactionScope.SellingLegalEntityId;
 import com.deepcommerce.platform.ownership.TransactionScope.TenantId;
 import com.deepcommerce.proto.order.CreateDraftRequest;
+import com.deepcommerce.proto.order.GetOrderRequest;
 import com.deepcommerce.proto.order.OrderServiceGrpc;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -80,6 +81,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class OrderIntegrationTest {
     private static final String ISSUER = "https://checkout-identity.fixture.invalid";
     private static final String AUDIENCE = "checkout-service";
+    private static final String OTHER_AUDIENCE = "other-checkout-service";
     private static final String SUBJECT = "checkout-web";
     private static final String KEY = "fd1ead1e-f451-48f9-8685-2441a6a22641";
     private static final String GRPC_KEY = "01890abc-1234-7000-8000-000000000018";
@@ -87,6 +89,8 @@ class OrderIntegrationTest {
     private static final String EXPIRED_KEY = "01890abc-1234-7000-8000-000000000019";
     private static final TransactionScope SCOPE = new TransactionScope(new TenantId("test-tenant"),
             new MaisonId("test-maison"), new MarketId("CN"), new SellingLegalEntityId("test-seller"));
+    private static final TransactionScope OTHER_TENANT = new TransactionScope(new TenantId("other-tenant"),
+            SCOPE.maisonId(), SCOPE.marketId(), SCOPE.sellingLegalEntityId());
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final HttpClient HTTP = HttpClient.newHttpClient();
 
@@ -122,6 +126,23 @@ class OrderIntegrationTest {
             assertThat(firstOrder.path("orderNo").asText()).isNotBlank()
                     .isEqualTo(MAPPER.readTree(second.body()).path("data").path("orderNo").asText());
             assertThat(firstOrder.path("totalAmount").decimalValue()).isEqualByComparingTo("19.99");
+            String orderNumber = firstOrder.path("orderNo").asText();
+            var ownDetail = read(legacy, identity, orderNumber);
+            assertThat(ownDetail.statusCode()).isEqualTo(200);
+            assertThat(ownDetail.headers().firstValue("Cache-Control")).contains("no-store");
+            var detail = MAPPER.readTree(ownDetail.body()).path("data");
+            assertThat(detail.path("id").asLong()).isEqualTo(firstOrder.path("id").asLong());
+            assertThat(detail.path("orderNo").asText()).isEqualTo(orderNumber);
+            assertThat(detail.path("totalAmount").decimalValue()).isEqualByComparingTo("19.99");
+            assertThat(detail.path("items").get(0).path("skuId").asText()).isEqualTo("TEST-SKU");
+            assertThat(read(legacy, identity, firstOrder.path("id").asText()).body()).isEqualTo(ownDetail.body());
+            assertThat(read(legacy, null, orderNumber).statusCode()).isEqualTo(401);
+            assertThat(read(legacy, token(signer, SCOPE, "CUTOVER-CART", quote, 2), orderNumber).statusCode()).isEqualTo(404);
+            UUID foreignQuote = seedCheckout(commerce, OTHER_TENANT, "CUTOVER-CART", true);
+            var foreignIdentity = token(signer, OTHER_TENANT, "CUTOVER-CART", foreignQuote, 1);
+            assertThat(read(legacy, foreignIdentity, orderNumber).statusCode()).isEqualTo(404);
+            assertThat(read(legacy, foreignIdentity, firstOrder.path("id").asText()).statusCode()).isEqualTo(404);
+
             assertThat(send(legacy, identity, KEY, legacyBody.substring(0, legacyBody.length() - 1)
                     + ",\"shippingAddress\":{\"detail\":\"different\"}}").statusCode()).isEqualTo(409);
 
@@ -139,6 +160,25 @@ class OrderIntegrationTest {
                 credentials.put(Metadata.Key.of("authorization", Metadata.ASCII_STRING_MARSHALLER), identity);
                 credentials.put(Metadata.Key.of("idempotency-key", Metadata.ASCII_STRING_MARSHALLER), KEY);
                 var verified = stub.withInterceptors(MetadataUtils.newAttachHeadersInterceptor(credentials));
+                var lookup = GetOrderRequest.newBuilder().setOrderId(orderNumber).build();
+                var grpcDetail = stub.withInterceptors(MetadataUtils.newAttachHeadersInterceptor(readMetadata(identity))).getOrder(lookup);
+                assertThat(grpcDetail.getOrderNumber()).isEqualTo(orderNumber);
+                assertThat(grpcDetail.getTotalAmount()).isEqualTo("19.99");
+                assertThat(grpcDetail.getItems(0).getSkuId()).isEqualTo("TEST-SKU");
+                assertThatThrownBy(() -> stub.getOrder(lookup)).isInstanceOfSatisfying(StatusRuntimeException.class,
+                        failure -> assertThat(failure.getStatus().getCode()).isEqualTo(Status.Code.UNAUTHENTICATED));
+                var foreignReader = stub.withInterceptors(MetadataUtils.newAttachHeadersInterceptor(readMetadata(foreignIdentity)));
+                assertThatThrownBy(() -> foreignReader.getOrder(lookup)).isInstanceOfSatisfying(StatusRuntimeException.class,
+                        failure -> assertThat(failure.getStatus().getCode()).isEqualTo(Status.Code.NOT_FOUND));
+
+                long foreignId = seedOrderWithSameNumber(commerce, foreignQuote, orderNumber);
+                var foreignRead = MAPPER.readTree(read(legacy, foreignIdentity, orderNumber).body()).path("data");
+                assertThat(foreignRead.path("id").asLong()).isEqualTo(foreignId);
+                assertThat(foreignRead.path("totalAmount").decimalValue()).isEqualByComparingTo("49.50");
+                assertThat(foreignReader.getOrder(lookup).getTotalAmount()).isEqualTo("49.50");
+                assertThat(read(legacy, identity, orderNumber).body()).isEqualTo(ownDetail.body());
+                assertThat(read(legacy, identity, Long.toString(foreignId)).statusCode()).isEqualTo(404);
+
                 var replay = verified.createDraft(grpcRequest);
                 assertThat(replay.getOrderNumber()).isEqualTo(firstOrder.path("orderNo").asText());
                 assertThat(replay.getTotalAmount()).isEqualTo("19.99");
@@ -157,6 +197,8 @@ class OrderIntegrationTest {
                 var grpcOrder = grpcClient.createDraft(grpcInput);
                 assertThat(grpcOrder.getOrderNumber()).isNotBlank().isNotEqualTo(replay.getOrderNumber());
                 assertThat(grpcClient.createDraft(grpcInput)).isEqualTo(grpcOrder);
+                assertThat(read(legacy, grpcIdentity, grpcOrder.getOrderNumber()).statusCode()).isEqualTo(200);
+                assertThat(read(legacy, identity, grpcOrder.getOrderNumber()).statusCode()).isEqualTo(404);
                 var httpReplay = send(legacy, grpcIdentity, GRPC_KEY, legacyBody);
                 assertThat(httpReplay.statusCode()).isEqualTo(201);
                 assertThat(MAPPER.readTree(httpReplay.body()).path("data").path("orderNo").asText())
@@ -187,13 +229,14 @@ class OrderIntegrationTest {
             assertThat(MAPPER.readTree(needsRequote.body()).path("code").asText()).isEqualTo("DC-ORD-006");
             assertThat(jdbc.queryForObject("SELECT cart_status FROM carts WHERE cart_no='STALE-CART'", String.class))
                     .isEqualTo("InPreparation");
-            assertThat(orderCount(jdbc)).isEqualTo(3);
+            assertThat(orderCount(jdbc)).isEqualTo(4);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scoped_command_receipt", Integer.class)).isEqualTo(3);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM order_checkout_quote", Integer.class)).isEqualTo(3);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM outbox_events", Integer.class)).isEqualTo(3);
             try (var unavailable = startLegacy(0)) {
                 assertThat(send(unavailable, identity, KEY, legacyBody).statusCode()).isEqualTo(503);
-                assertThat(orderCount(jdbc)).isEqualTo(3);
+                assertThat(read(unavailable, identity, orderNumber).statusCode()).isEqualTo(503);
+                assertThat(orderCount(jdbc)).isEqualTo(4);
             }
         }
     }
@@ -229,6 +272,18 @@ class OrderIntegrationTest {
         }
     }
 
+    private static HttpResponse<String> read(ConfigurableApplicationContext legacy, String bearer, String reference) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port(legacy) + "/api/v1/orders/" + reference)).GET();
+        if (bearer != null) request.header("Authorization", bearer);
+        return HTTP.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static Metadata readMetadata(String bearer) {
+        var metadata = new Metadata();
+        metadata.put(Metadata.Key.of("authorization", Metadata.ASCII_STRING_MARSHALLER), bearer);
+        return metadata;
+    }
+
     private static HttpResponse<String> send(ConfigurableApplicationContext legacy, String bearer, String key, String body)
             throws Exception {
         var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port(legacy) + "/api/v1/orders"))
@@ -249,7 +304,8 @@ class OrderIntegrationTest {
 
     private static String token(RSAKey signer, TransactionScope scope, String cart, UUID quote, int buyer) throws Exception {
         var now = Instant.now();
-        var claims = new JWTClaimsSet.Builder().issuer(ISSUER).audience(AUDIENCE).subject(SUBJECT)
+        var claims = new JWTClaimsSet.Builder().issuer(ISSUER)
+                .audience(scope.tenantId().equals(OTHER_TENANT.tenantId()) ? OTHER_AUDIENCE : AUDIENCE).subject(SUBJECT)
                 .jwtID(UUID.randomUUID().toString()).issueTime(Date.from(now)).expirationTime(Date.from(now.plusSeconds(600)))
                 .claim("checkout_delegation", Map.of("scope", AdminActiveScope.encode(scope), "channel", "WEB",
                         "cartId", cart, "quoteId", quote.toString(), "buyerId", Integer.toString(buyer))).build();
@@ -262,11 +318,12 @@ class OrderIntegrationTest {
         var app = new SpringApplication(CommerceRuntimeApplication.class);
         app.addInitializers(context -> {
             context.getBeanFactory().registerSingleton("scopeFixture", (SellingScopeAssignments) () ->
-                    Optional.of(new SellingScopeAssignments.Snapshot(Set.of(SCOPE))));
+                    Optional.of(new SellingScopeAssignments.Snapshot(Set.of(SCOPE, OTHER_TENANT))));
             context.getBeanFactory().registerSingleton("identityFixture", new CommerceIdentitySource() {
                 @Override public Optional<Snapshot> activeSnapshot() {
-                    return Optional.of(new Snapshot(List.of(new Binding(SCOPE.tenantId(), Kind.SERVICE, ISSUER, AUDIENCE,
-                            new JWKSet(signer.toPublicJWK())))));
+                    var keys = new JWKSet(signer.toPublicJWK());
+                    return Optional.of(new Snapshot(List.of(new Binding(SCOPE.tenantId(), Kind.SERVICE, ISSUER, AUDIENCE, keys),
+                            new Binding(OTHER_TENANT.tenantId(), Kind.SERVICE, ISSUER, OTHER_AUDIENCE, keys))));
                 }
 
                 @Override public TokenStatus status(Binding binding, String authorization, String subject) {
@@ -281,6 +338,7 @@ class OrderIntegrationTest {
             });
         });
         String grant = "--ce.checkout.delegation.grants[0].";
+        String otherGrant = "--ce.checkout.delegation.grants[1].";
         return app.run("--spring.config.name=commerce-runtime", "--spring.profiles.active=commerce-api",
                 "--server.address=127.0.0.1", "--server.port=0",
                 "--spring.datasource.url=" + mysql.getJdbcUrl(), "--spring.datasource.username=" + mysql.getUsername(),
@@ -290,7 +348,10 @@ class OrderIntegrationTest {
                 "--ce.checkout.http.enabled=true", "--ce.checkout.delegation.enabled=true",
                 grant + "issuer=" + ISSUER, grant + "audience=" + AUDIENCE, grant + "subject=" + SUBJECT,
                 grant + "tenant=" + SCOPE.tenantId().value(), grant + "maison=" + SCOPE.maisonId().value(),
-                grant + "market=" + SCOPE.marketId().value(), grant + "seller=" + SCOPE.sellingLegalEntityId().value());
+                grant + "market=" + SCOPE.marketId().value(), grant + "seller=" + SCOPE.sellingLegalEntityId().value(),
+                otherGrant + "issuer=" + ISSUER, otherGrant + "audience=" + OTHER_AUDIENCE, otherGrant + "subject=" + SUBJECT,
+                otherGrant + "tenant=" + OTHER_TENANT.tenantId().value(), otherGrant + "maison=" + OTHER_TENANT.maisonId().value(),
+                otherGrant + "market=" + OTHER_TENANT.marketId().value(), otherGrant + "seller=" + OTHER_TENANT.sellingLegalEntityId().value());
     }
 
     private static ConfigurableApplicationContext startLegacy(int commercePort) {
@@ -315,33 +376,39 @@ class OrderIntegrationTest {
     }
 
     private static UUID seedCheckout(ConfigurableApplicationContext commerce, String number, boolean active) {
+        return seedCheckout(commerce, SCOPE, number, active);
+    }
+
+    private static UUID seedCheckout(ConfigurableApplicationContext commerce, TransactionScope scope, String number, boolean active) {
         var jdbc = commerce.getBean(JdbcTemplate.class);
         return new TransactionTemplate(commerce.getBean(PlatformTransactionManager.class)).execute(status -> {
             String master = number + "-MASTER";
-            long rootId = cart(jdbc, master, null);
-            long checkoutId = cart(jdbc, number, master);
+            long rootId = cart(jdbc, scope, master, null);
+            long checkoutId = cart(jdbc, scope, number, master);
             long rootLine = line(jdbc, rootId, "root-line", "CheckedOut");
             long childLine = line(jdbc, checkoutId, "child-line", "Open");
             jdbc.update("""
                     INSERT INTO checkout_cart_lineage (checkout_line_id,checkout_cart_id,master_line_id,master_cart_id,
                         tenant_id,maison_id,market_id,selling_legal_entity_id,quantity)
-                    VALUES (?,?,?,?,'test-tenant','test-maison','CN','test-seller',1)
-                    """, childLine, checkoutId, rootLine, rootId);
+                    VALUES (?,?,?,?,?,?,?,?,1)
+                    """, childLine, checkoutId, rootLine, rootId, scope.tenantId().value(), scope.maisonId().value(),
+                    scope.marketId().value(), scope.sellingLegalEntityId().value());
             var quote = UUID.randomUUID();
             jdbc.update("""
                     INSERT INTO checkout_quote_snapshot (quote_id,cart_id,tenant_id,maison_id,market_id,
                         selling_legal_entity_id,cart_version,currency,price_source,price_version,rounding_mode,
                         created_at,expires_at,total_amount,breakdown)
-                    VALUES (?,?,'test-tenant','test-maison','CN','test-seller',0,'CNY','test-price','fixture-v1','HALF_EVEN',
+                    VALUES (?,?,?,?,?,?,0,'CNY','test-price','fixture-v1','HALF_EVEN',
                         TIMESTAMPADD(SECOND,-60,UTC_TIMESTAMP(6)),TIMESTAMPADD(SECOND,?,UTC_TIMESTAMP(6)),19.99,?)
-                    """, quote.toString(), checkoutId, active ? 600 : -30, """
+                    """, quote.toString(), checkoutId, scope.tenantId().value(), scope.maisonId().value(),
+                    scope.marketId().value(), scope.sellingLegalEntityId().value(), active ? 600 : -30, """
                     {"lines":[{"cartLineId":%d,"cartLineVersion":0,"sku":"TEST-SKU","quantity":1,"unitPrice":19.99,"adjustments":[]}],"adjustments":[]}
                     """.formatted(childLine));
             return quote;
         });
     }
 
-    private static long cart(JdbcTemplate jdbc, String number, String master) {
+    private static long cart(JdbcTemplate jdbc, TransactionScope scope, String number, String master) {
         jdbc.update("""
                 INSERT INTO carts (cart_no,type,master_cart_id,cart_status,channel,currency,customer_id)
                 VALUES (?,?,?,'InPreparation','WEB','CNY','1')
@@ -349,9 +416,32 @@ class OrderIntegrationTest {
         long id = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
         jdbc.update("""
                 INSERT INTO cart_ownership (cart_id,cart_no,tenant_id,maison_id,market_id,selling_legal_entity_id,version)
-                VALUES (?,?,'test-tenant','test-maison','CN','test-seller',0)
-                """, id, number);
+                VALUES (?,?,?,?,?,?,0)
+                """, id, number, scope.tenantId().value(), scope.maisonId().value(), scope.marketId().value(),
+                scope.sellingLegalEntityId().value());
         return id;
+    }
+
+    private static long seedOrderWithSameNumber(ConfigurableApplicationContext commerce, UUID quote, String orderNo) {
+        var jdbc = commerce.getBean(JdbcTemplate.class);
+        return new TransactionTemplate(commerce.getBean(PlatformTransactionManager.class)).execute(status -> {
+            jdbc.update("""
+                    INSERT INTO orders (order_no,channel,customer_id,status,total_amount,currency)
+                    VALUES (?,'WEB',1,'CONFIRMED',49.50,'CNY')
+                    """, orderNo);
+            long orderId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+            jdbc.update("""
+                    INSERT INTO order_ownership (order_id,order_no,tenant_id,maison_id,market_id,selling_legal_entity_id,version)
+                    SELECT ?,?,tenant_id,maison_id,market_id,selling_legal_entity_id,0
+                    FROM checkout_quote_snapshot WHERE quote_id=?
+                    """, orderId, orderNo, quote.toString());
+            jdbc.update("""
+                    INSERT INTO order_checkout_quote (order_id,cart_id,quote_id,tenant_id,maison_id,market_id,selling_legal_entity_id)
+                    SELECT ?,cart_id,quote_id,tenant_id,maison_id,market_id,selling_legal_entity_id
+                    FROM checkout_quote_snapshot WHERE quote_id=?
+                    """, orderId, quote.toString());
+            return orderId;
+        });
     }
 
     private static long line(JdbcTemplate jdbc, long cart, String number, String state) {

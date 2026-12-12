@@ -31,14 +31,21 @@ class ConfiguredCheckoutAdmissionAuthority implements CheckoutAdmissionAuthority
 
     @Override
     public TransactionScope authorize(Caller caller, CheckoutOrderInput input) {
-        var delegation = caller.checkoutDelegation();
-        if (delegation == null || !delegation.cartId().equals(input.cartId())
-                || !delegation.channel().equals(input.channel()) || !grants.allows(caller, delegation.scope())) {
+        var delegation = authorizeDelegation(caller);
+        if (!delegation.cartId().equals(input.cartId()) || !delegation.channel().equals(input.channel())) {
             throw forbidden();
         }
         var scope = delegation.scope();
         requireBuyer(delegation, ownership.findCartByNumber(caller, scope, input.cartId()));
         return scope;
+    }
+
+    CheckoutDelegation authorizeDelegation(Caller caller) {
+        var delegation = caller.checkoutDelegation();
+        if (delegation == null || !grants.allows(caller, delegation.scope())) {
+            throw forbidden();
+        }
+        return delegation;
     }
 
     @Override
