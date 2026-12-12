@@ -1,6 +1,6 @@
 # Commerce Engine execution checkpoint
 
-Updated 2026-12-11 Asia/Shanghai. Scope remains all P0-01 through P0-32.
+Updated 2026-12-12 Asia/Shanghai. Scope remains all P0-01 through P0-32.
 Native Goal retained. The latest desktop status was usageLimited.
 Read AGENTS.md, EXECUTION.md and the current tasks.json entry. Continue from Git
 and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
@@ -50,6 +50,25 @@ and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
   The quoted candidate remains opt-in with a separate trusted authority.
   Resume the existing P0-07 entry after the High reminder and with the
   original P0-06 dependency and all P0-07 gates intact.
+
+- P0-07 real HTTP acceptance follow-up uses ce-p0-07-http-acceptance on
+  codex/p0-07-http-acceptance, above reviewed quoted checkout 1f170a3. Exact
+  candidate b469a5e1e9645afc73bf7affbb163c1fb2475f01 has independent review
+  and a full local OrderProjectionSourceTest run (21 tests, zero failures,
+  errors or skips). The opt-in Commerce HTTP entry accepted 100 simultaneous
+  same-key requests as one order, one Outbox event and one durable receipt.
+  All callers got the same body. The case retains changed-input conflict,
+  authorization and revocation checks. A deliberately persisted unresolved
+  receipt was retained on retries with no pricing or business write; a
+  second tenant using the same key successfully submitted and replayed.
+  That unresolved receipt is a SQL fixture; the separate real process-exit
+  test verifies post-commit restart replay. Logs
+  .cache/p0-07-http-acceptance.log and .cache/p0-07-http-acceptance-harness.log.
+  No production behavior changed. Keep original P0-06 dependency, legacy
+  ingress/cutover and the failing legacy Order duplicate-write gate open.
+  Legacy HTTP drops the key, and legacy gRPC draft creation also calls the
+  unkeyed overload. The configured mesh allowlist supplies service access
+  at the transport layer without an application-level tenant/buyer binding.
 
 ## Verified local environment
 
