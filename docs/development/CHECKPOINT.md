@@ -216,6 +216,25 @@ and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
   five startup/fallback cases successfully again, zero errors or skips
   (.cache/w1-catalog-search-integrated-test.log). W1 full reactor remains open.
 
+- W1 Inventory test-only candidate c1b1a637050ad156c3359c72fd70623090d37448
+  in ce-w1-inventory-state-tests aligns the original StockServiceTest with
+  the existing RESERVED/CONFIRMED state machine and expiry query. It checks
+  available/reserved/confirmed quantities and their Redis synchronization,
+  and requires zero stock/cache/event side effects or reservation writes when
+  releasing an already confirmed reservation. All 17 selected tests ran
+  successfully, no failures/errors/skips (.cache/w1-inventory-state-tests.log).
+  The candidate stays separate from integration while the original real
+  Inventory HTTP tests remain red. The last root verify failed startup
+  on two legacy V3 SQL files in Inventory. Also confirmed from the current
+  source that the HTTP fixture targets the singular /api/v1/inventory paths
+  and checks ACTIVE, while StockController has /api/v1/inventorys and the
+  current service returns RESERVED. The frozen OpenAPI uses the singular
+  prefix with additional contract requirements. Keep the legacy regression
+  open; do not rewrite it to accept the old route or enable standalone
+  Inventory as the OMS authority. Commerce V17 covers projection compatibility
+  only. P0-24 keeps its existing prerequisites and provision for consumer
+  compatibility and OMS-backed reservation; no task state advanced.
+
 ## Verified local environment
 
 Temurin17.0.21.1+2, Maven3.10.1, Lima2.3.0 and rootless Docker29.10.1 verified.
