@@ -379,12 +379,13 @@ class OrderProjectionSourceTest {
                 assertThat(tableCount("scoped_command_receipt")).isZero();
 
                 HttpResponse<String> first;
-                var workers = Executors.newFixedThreadPool(6);
+                int concurrentRequests = 100;
+                var workers = Executors.newFixedThreadPool(concurrentRequests);
                 try {
-                    var ready = new CountDownLatch(6);
+                    var ready = new CountDownLatch(concurrentRequests);
                     var go = new CountDownLatch(1);
                     var attempts = new ArrayList<Future<HttpResponse<String>>>();
-                    for (int attempt = 0; attempt < 6; attempt++) {
+                    for (int attempt = 0; attempt < concurrentRequests; attempt++) {
                         attempts.add(workers.submit(() -> {
                             ready.countDown();
                             if (!go.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Fixture start timeout");
@@ -401,6 +402,7 @@ class OrderProjectionSourceTest {
                     }
                 } finally {
                     workers.shutdownNow();
+                    assertThat(workers.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
                 }
                 assertThat(first.headers().firstValue("Cache-Control")).contains("no-store");
                 var payload = api.getBean(com.fasterxml.jackson.databind.ObjectMapper.class).readTree(first.body()).path("data");
@@ -522,10 +524,7 @@ class OrderProjectionSourceTest {
         };
         try (var api = startCheckout(source)) {
             // Build the previous HTTP digest independently of the current binder.
-            byte[] previousDigest = ScopedCommandReceipts.digest("checkout-http-v1", "WEB", "pilot-checkout",
-                    "true", null,
-                    null, null, "Fixture", null, null, null, null, null, null, null,
-                    "false", null, null, null);
+            byte[] previousDigest = checkoutFixtureDigest("pilot-checkout");
             var accepted = api.getBean(OrderAcceptanceCommand.class).acceptOrderIdempotently(serviceCaller(api), SCOPE,
                     RECEIPT_KEY, previousDigest, OrderProjectionSourceTest::draft);
             String body = "{\"cartId\":\"pilot-checkout\",\"shippingAddress\":{\"city\":\"Fixture\"},\"draft\":true}";
@@ -545,6 +544,98 @@ class OrderProjectionSourceTest {
             assertThat(tableCount("order_checkout_quote")).isZero();
             assertThat(tableCount("order_items")).isZero();
         }
+    }
+
+    @Test void checkoutHttpIsolatesSameKeyAndPreservesAnUnresolvedReceipt() throws Exception {
+        var otherScope = new TransactionScope(OTHER_TENANT, SCOPE.maisonId(), SCOPE.marketId(), SCOPE.sellingLegalEntityId());
+        assignments.set(Set.of(SCOPE, otherScope));
+        var selected = new java.util.concurrent.ConcurrentHashMap<TransactionScope, UUID>();
+        var quoteReads = new AtomicInteger();
+        var source = new CheckoutAdmissionAuthority() {
+            @Override public TransactionScope authorize(Caller caller, CheckoutOrderInput input) {
+                return SCOPE.tenantId().equals(caller.tenant()) ? SCOPE : otherScope;
+            }
+
+            @Override public PreparedCheckout prepare(Caller caller, TransactionScope scope, Cart cart, CheckoutOrderInput input) {
+                quoteReads.incrementAndGet();
+                var order = draft();
+                order.setCustomerId(Long.valueOf(cart.getCustomerId()));
+                return new PreparedCheckout(selected.get(scope), order);
+            }
+        };
+        String cartNumber = "checkout-shared-number";
+        try (var api = startCheckout(source)) {
+            selected.put(SCOPE, QuotedCheckoutFixture.seed(api, SCOPE, cartNumber, 71));
+            selected.put(otherScope, QuotedCheckoutFixture.seed(api, otherScope, cartNumber, 72));
+            var caller = serviceCaller(api);
+            String scopeTenant = SCOPE.tenantId().value();
+            String openClaim = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+            var actorDigest = ScopedCommandReceipts.digest(caller.issuer(), caller.audience(), caller.kind().name(), caller.subject());
+            var requestDigest = ScopedCommandReceipts.digest("order-accept-v1", SCOPE.maisonId().value(),
+                    SCOPE.marketId().value(), SCOPE.sellingLegalEntityId().value(),
+                    HexFormat.of().formatHex(checkoutFixtureDigest(cartNumber)));
+            jdbc.update("""
+                    INSERT INTO scoped_command_receipt
+                        (tenant_id, actor_digest, command_name, request_key, request_digest, claim_id)
+                    VALUES (?,?,'ORDER_ACCEPT',UNHEX(REPLACE(?, '-', '')),?,UNHEX(REPLACE(?, '-', '')))
+                    """, scopeTenant, actorDigest, RECEIPT_KEY, requestDigest, openClaim);
+            try {
+                String request = """
+                        {"cartId":"checkout-shared-number","shippingAddress":{"city":"Fixture"},"draft":true}
+                        """;
+                var client = HttpClient.newHttpClient();
+                String a = bearer(SCOPE.tenantId(), Kind.SERVICE);
+                String b = bearer(OTHER_TENANT, Kind.SERVICE);
+                assertThat(postCheckout(client, api, a, RECEIPT_KEY, "WEB", request).statusCode()).isEqualTo(503);
+                assertThat(quoteReads.get()).isZero();
+                assertNoCheckoutWritesExceptUnresolvedReceipt(cartNumber, scopeTenant);
+
+                var otherOrder = postCheckout(client, api, b, RECEIPT_KEY, "WEB", request);
+                assertThat(otherOrder.statusCode()).isEqualTo(201);
+                var replay = postCheckout(client, api, b, RECEIPT_KEY, "WEB", request);
+                assertThat(replay.statusCode()).isEqualTo(201);
+                assertThat(replay.body()).isEqualTo(otherOrder.body());
+
+                assertThat(postCheckout(client, api, a, RECEIPT_KEY, "WEB", request).statusCode()).isEqualTo(503);
+                assertThat(jdbc.queryForMap("""
+                        SELECT HEX(claim_id) AS claim, result_id, order_version, projection_event_id
+                        FROM scoped_command_receipt WHERE tenant_id=?
+                        """, scopeTenant))
+                        .containsEntry("claim", openClaim.replace("-", "").toUpperCase(Locale.ROOT))
+                        .containsEntry("result_id", null).containsEntry("order_version", null)
+                        .containsEntry("projection_event_id", null);
+                assertThat(jdbc.queryForList("""
+                        SELECT linked.tenant_id FROM order_checkout_quote linked JOIN orders o ON linked.order_id=o.id
+                        WHERE o.customer_id=72
+                        """, String.class)).containsExactly(OTHER_TENANT.value());
+                assertThat(quoteReads.get()).isOne();
+                assertThat(tableCount("orders")).isOne();
+                assertThat(tableCount("outbox_events")).isOne();
+                assertThat(tableCount("scoped_command_receipt")).isEqualTo(2);
+            } finally {
+                QuotedCheckoutFixture.clear(jdbc);
+            }
+        }
+    }
+
+    private void assertNoCheckoutWritesExceptUnresolvedReceipt(String cartNumber, String tenant) {
+        assertEmpty();
+        assertThat(tableCount("order_items")).isZero();
+        assertThat(tableCount("order_checkout_quote")).isZero();
+        assertThat(tableCount("scoped_command_receipt")).isOne();
+        assertThat(jdbc.queryForMap("""
+                SELECT c.cart_status, c.version, c.total_amount
+                FROM carts c JOIN cart_ownership owned ON owned.cart_id=c.id
+                WHERE owned.tenant_id=? AND owned.cart_no=?
+                """, tenant, cartNumber))
+                .containsEntry("cart_status", "InPreparation").containsEntry("version", 0L)
+                .containsEntry("total_amount", "0.01");
+    }
+
+    private static byte[] checkoutFixtureDigest(String cartNumber) {
+        return ScopedCommandReceipts.digest("checkout-http-v1", "WEB", cartNumber, "true", null,
+                null, null, "Fixture", null, null, null, null, null, null, null,
+                "false", null, null, null);
     }
 
     @Test void checkoutHttpRemainsClosedByDefaultAndUnavailableWithoutAnAuthority() throws Exception {
