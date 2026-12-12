@@ -11,6 +11,9 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.math.BigDecimal;
+import java.util.Optional;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -50,5 +53,39 @@ class DeliveryMethodServiceTest {
                 .isInstanceOfSatisfying(DcException.class,
                         failure -> assertThat(failure.getErrorCode()).isEqualTo(DcErrorCode.INVALID_REQUEST));
         verifyNoInteractions(repository);
+    }
+
+    @Test
+    void shouldRoundShippingFeeAfterAddingWeightCharge() {
+        DeliveryMethod method = new DeliveryMethod();
+        method.setBaseFee(new BigDecimal("8.00"));
+        method.setWeightFeeRate(new BigDecimal("1.25"));
+        when(repository.findById(1L)).thenReturn(Optional.of(method));
+
+        var fee = service.calculateShippingFee(1L, new BigDecimal("25.00"), new BigDecimal("1.5"));
+
+        assertThat(fee).isEqualByComparingTo("9.88");
+    }
+
+    @Test
+    void shouldWaiveShippingFeeAtThreshold() {
+        DeliveryMethod method = new DeliveryMethod();
+        method.setBaseFee(new BigDecimal("8.00"));
+        method.setWeightFeeRate(new BigDecimal("1.25"));
+        method.setFreeThreshold(new BigDecimal("50.00"));
+        when(repository.findById(1L)).thenReturn(Optional.of(method));
+
+        var fee = service.calculateShippingFee(1L, new BigDecimal("50.00"), new BigDecimal("1.5"));
+
+        assertThat(fee).isZero();
+    }
+
+    @Test
+    void shouldRejectFeeLookupForMissingDeliveryMethod() {
+        when(repository.findById(1L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.calculateShippingFee(1L, BigDecimal.TEN, null))
+                .isInstanceOfSatisfying(DcException.class,
+                        failure -> assertThat(failure.getErrorCode()).isEqualTo(DcErrorCode.NOT_FOUND));
     }
 }
