@@ -251,6 +251,23 @@ and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
   the legacy service boundary is outside this fixture change. W1 full
   reactor and the task ledger status remain open and unchanged.
 
+- W1 Compliance and Detection candidate 48a41c15fdb3b9f192c1771ffc0b78fe98cbf5ee
+  wires the original create-rule tests to their rule repositories and
+  verifies the stored fields. Regression cases cover Compliance blocking
+  and identity blacklist outcomes, agreement of the mocked Outbox payload,
+  and propagation of a required Outbox failure. Detection verifies the
+  existing PASS/REVIEW/REJECT boundary values and score cap with the
+  corresponding mocked Outbox payload. Only tests changed. Fresh combined
+  modules and upstream clean verify passed, with Compliance 5 tests and
+  42.9% line coverage (100/233), Detection 7 tests and 40.9% (88/215), zero
+  failures/errors/skips, unchanged 30% gate
+  (.cache/w1-decision-regression-clean-verify.log).
+  Integrated as 20e7237 with identical candidate tree. All ten service
+  cases passed again on integration (.cache/w1-decision-regression-integrated-test.log).
+  These include unit-level Outbox invocation evidence. Transaction rollback
+  and durable event claims remain subject to their original gates.
+  No P0 status or W1 full reactor status advanced.
+
 ## Verified local environment
 
 Temurin17.0.21.1+2, Maven3.10.1, Lima2.3.0 and rootless Docker29.10.1 verified.
