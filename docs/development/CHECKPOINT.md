@@ -1,5 +1,37 @@
 # Commerce Engine execution checkpoint
 
+## 2026-12-13 · Version S · VS-01/02 baseline, VS-03 in progress
+
+- Integration and remote dev-juli both b9ee5008d77452f240fd694c1305eda0cf2db4cc.
+  Local `make harness-check` passed 31 tests, 32 ledger records, filename and
+  whitespace checks (.cache/vs01-baseline-harness.log). [Harness](https://github.com/JUNSI/commerce_engine/actions/runs/49108184939)
+  passed. [CI](https://github.com/JUNSI/commerce_engine/actions/runs/49108184943)
+  failed Maven, dependencies, secrets, Spectral and passive DAST. Drift, buf and
+  Docker skipped. Detection, event schema, frontend and policy generation passed.
+- VS-01 / P0-02. Initial local zero lacked remote refs, so it is not acceptance.
+  After fetching all seven origin heads and tags, `python3 scripts/scan_secrets.py`
+  exited 1 with 92 history findings, zero index/source candidates
+  (.cache/vs01-b9ee500-all-refs.log, opaque identifiers only). One historical
+  commit ID prefix 53457d0b7800. All 50 blobs still present unchanged at main
+  7f65d459 and feature/ce-full-plan ec3ae908, not in the five other remote
+  histories. 91 lines match empty Maven resolver records in 49 metadata files.
+  One script (opaque file ID prefix 0224388fd083) contains a token-shaped value.
+  Owner notified to confirm privately and handle any actual exposure. No token
+  used, history changed, exclusion added or credential modified. Gate stays red.
+- VS-02. Git resolves the first composition as 8d62e9bb57d72a2edbfc87beef30c3f01fcc44b9
+  (older long form below has a missing b). It introduces Commerce V26–31,
+  Integration V5, Management V5–6, Payment V6–7 and two service Inbox V3s.
+  4a87251 adds Commerce V32–33, b469a5e V34–36. No further SQL in c755436.
+  The legacy BFF has an OrderServiceClient.listOrders declaration but its
+  AdminController reads its own repository. No direct Java client invocation
+  found for legacy ListOrders. External proto consumers remain unverified.
+  Keep legacy cutover off, no authorization widening. Preserve original gates.
+- VS-03 / P0-06 AC3. Coordinator working in ce-w1-order-candidate-rehearsal
+  on codex/vs03-order-same-worker from cf90930d41f844eef423db8c3b4f8e6d62ecf445.
+  Next prove A → B → anonymous on each actual HTTP server worker, retaining
+  the separate concurrent logistics and original order-number regressions.
+  No P0 status changed. VS-01 startup failures and VS-02 integration remain open.
+
 ## 2026-12-13 · Version S approved · resume VS-01–04
 
 Keep the existing coordinator thread and Goal. [Plan and eight design layers](VERSION-S.md) · [execution and gates](EXECUTION.md) · [FE ownership](COLLEAGUE-HANDOFF.md) · [UX](../../admin-console/UX.md).
