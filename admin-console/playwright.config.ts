@@ -31,7 +31,7 @@ export default defineConfig({
     },
     {
       name: 'chromium-components',
-      metadata: { coverage: 'Standalone MaskedField component; synthetic data; no backend or IAM' },
+      metadata: { coverage: 'Standalone ApprovalChainViewer component; synthetic data; no backend or IAM' },
       testMatch: /.*\.component\.spec\.ts/,
       use: { ...devices['Desktop Chrome'] },
     },
