@@ -1,12 +1,15 @@
 # Commerce Engine execution rules
 
-Read `docs/development/EXECUTION.md` and the latest `CHECKPOINT.md` once on
-resume. Load only the selected entry in `docs/development/tasks.json` and its
-referenced code. This catalog transcribes the agreed P0 plan; do not re-plan it.
+Resume the existing Goal from the latest section of `docs/development/CHECKPOINT.md`
+and `docs/development/EXECUTION.md`. Deliver Version S first. Read the selected
+package in `docs/development/VERSION-S.md`, its P0 entries and relevant code.
+Keep all 32 original tasks, their acceptance criteria and dependencies.
+Defer M-only work. For UI use
+`admin-console/UX.md` and respect `docs/development/COLLEAGUE-HANDOFF.md`.
 
 - Implement CE only. OMS owns inventory allocation/reservation/fulfilment;
   SAP owns enterprise records. No local fake success for external operations.
-- Follow D-01/02/03/07 in EXECUTION.md. Tenant, Maison, legal entity, payment
+- Follow D-01/02/03/07 and D-09–14 in EXECUTION.md. Tenant, Maison, legal entity, payment
   merchant and inventory ownership are separate. Keep transaction snapshots.
 - Preserve frontend inputs and allow approved safe continuation on dependency
   failure. UNKNOWN is not success. Risky fallback policies remain disabled
@@ -40,6 +43,6 @@ referenced code. This catalog transcribes the agreed P0 plan; do not re-plan it.
   usage monitoring, auto-resume service, or background polling framework.
 
 Harness: `make harness-check`; capabilities: `make harness-doctor`.
-Task context: `python3 scripts/ce_harness.py show P0-01`.
+Task context: `python3 scripts/ce_harness.py show P0-06`.
 Git and actual test evidence remain authoritative; the checker is not a security
 boundary and cannot prove that an agent's recorded evidence is truthful.

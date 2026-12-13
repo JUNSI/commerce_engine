@@ -1,9 +1,39 @@
 # Commerce Engine execution checkpoint
 
-Updated 2026-12-12 Asia/Shanghai. Scope remains all P0-01 through P0-32.
-Native Goal retained. The latest desktop status was usageLimited.
-Read AGENTS.md, EXECUTION.md and the current tasks.json entry. Continue from Git
-and actual results. The approved D-01/02/03/07 baselines and task IDs govern.
+## 2026-12-13 · Version S approved · resume VS-01–04
+
+Keep the existing coordinator thread and Goal. [Plan and eight design layers](VERSION-S.md) · [execution and gates](EXECUTION.md) · [FE ownership](COLLEAGUE-HANDOFF.md) · [UX](../../admin-console/UX.md).
+This checkpoint supersedes older scheduling, demo, model and ownership notes below.
+No application changes or P0 acceptance advancement in this planning update.
+Local planning validation: make harness-check passed (31 tests, 32 task records,
+canonical migration filename check and whitespace). No business regression claimed.
+
+- Starting local codex/ce-integration and verified origin/dev-juli: f18a20d. Recheck
+  HEAD and dirty paths on resume. Integrated 01–05,08,09. In progress 06,07,10.
+  Pending 11–32. W1 open. Ledger unchanged. S target 2027-01-15, recalibrate after week 1.
+- **VS-01 first.** At f18a20d [Harness](https://github.com/JUNSI/commerce_engine/actions/runs/48939812921)
+  passed, [CI](https://github.com/JUNSI/commerce_engine/actions/runs/48939812933)
+  failed. Secret scan job 150521761937 reported 92 history-only matches across
+  50 file IDs and one commit ID. Index/source candidates showed none. Authenticity
+  unresolved. Check redacted provenance and coverage across refs privately. No raw
+  secrets in logs or docs, no blanket ignores, history rewrite or credential changes.
+  Escalate real exposure for authorized action. Maven, dependency scan, Spectral and
+  passive DAST failed. buf, migration drift and Docker skipped. Recheck the new SHA.
+- **VS-02–04.** Reproduce relevant failures and classify active vs obsolete consumers.
+  Resolve Payment/Inventory Flyway and legacy adapter startup evidence on supported
+  paths. Reuse 8d62e9b → 4a87251 → b469a5e with exact delta and migration checks.
+  Review c755436 and separate 93e3d2e selectively. cf90930 passed 52 selected cases,
+  no activation. P0-06 needs thread reuse and protected entrypoint evidence.
+  Keep staff lists separate from checkout detail. P0-07 follows 06. P0-10 AC3
+  and overall acceptance remain coordinator-owned. Keep original wave gates.
+- **Contributor.** Remote heads verified 4d25539 (Inbox) and d4a4791 (approval UI).
+  Neither is approved or merged here. FE-01 fixes on those branches, then FE-02–06
+  per handoff. Do not duplicate their edits. Continue independent code and tests.
+- **Next.** Check Git, run `make harness-check` and `python3 scripts/ce_harness.py show P0-06`.
+  Record VS/P0/AC, exact SHA, test counts, log path, blocker/next action. Follow the
+  S plan from M1.0 through S-AC01–12. No M-only quota intake or automatic recovery.
+
+## Historical evidence through 2026-12-12
 
 ## Workspace and authority
 

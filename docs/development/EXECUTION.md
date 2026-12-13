@@ -1,6 +1,6 @@
 # Commerce Engine autonomous execution
 
-Current Goal progress and verification evidence are in [CHECKPOINT.md](CHECKPOINT.md).
+**2026-12-13 · Version S is the only near-term delivery target.** Preserve the current native Goal and all 32 P0 tasks. Follow [Version S](VERSION-S.md) for product scope, approved design layers, VS-01–24 and S-AC01–12. Resume at [CHECKPOINT](CHECKPOINT.md). P0 acceptance and wave dependencies remain unchanged.
 Source: the agreed 32-task P0 plan and D-01, D-02, D-03, D-07 decisions in this
 chat, transcribed against `a1f5e4bce77eb133b00e1ebcfa56b31bdffca4cd` on 2026-11-28.
 Remote HEAD was checked and matched. This is an execution overlay, not a new
@@ -25,8 +25,9 @@ describe the current implementation, not a reason to undo the approved target.
   owns governance and admin aggregation. Static admin-console is separate.
   Domain modules remain code boundaries, not mandatory microservice deployments.
   Owner-only table writes; separate application DBs/accounts, shared server allowed.
-- D-07: typed Group hard guards, authorized ranges/lists, overrideable defaults,
-  Maison content and read-only external master data. Draft -> validation/simulation
+- D-07: Group enforces technical, security and resource boundaries. Maison
+  owns commercial policy, approval roles and delegated ranges. No Group
+  deposit, stock-risk or business approval policy. External master data stays read-only. Draft -> validation/simulation
   -> approval -> prepare -> activation. No self-approval; bind content hash and
   base version. Immutable release manifest; transaction pins release and facts.
   Rollback is a new validated release, never undoing money/orders. Keep trusted
@@ -37,8 +38,27 @@ describe the current implementation, not a reason to undo the approved target.
   Cache-minus-buffer is risk-capped intake, not guaranteed inventory. Exclusive
   delegated quotas require externally/business-authorized allocation. No quota
   reset on snapshot refresh, duplicate consumption or unverified reserve success.
-- D-09/demo direction remains deferred. No production risky policy enablement,
-  live PSP/OMS access or credentials are implied by simulator-based verification.
+- D-09: platform-first S demo. Group → integration → channels → policy comparison →
+  approval/release → minimal registered-client full-price checkout → a separate
+  OMS fault and safe continuation. External simulation is explicit and non-production.
+- D-10: no historical customer deployment to support. Check consumers and public
+  contracts before retiring unused standalone paths. Preserve meaningful assertions
+  on the target owner. Keep failures visible until fixed or superseded with evidence.
+  Do not extend checkout delegation to employee lists or skip migrations/tests.
+- D-11: integrate reviewed increments. Distinguish code integrated, feature enabled
+  and requirement accepted. Reuse valid evidence, review any changed composition.
+  An S slice cannot close a partial P0 or release its blocked downstream tasks.
+- D-12: M1.0 proves registered customer → basket → partial checkout → trusted quote
+  → order → authorized retrieval and replay. Add only the S slices of M1.1 payment
+  and integration and M1.2 continuity. Defer full M-only implementations.
+- D-13: L0 diff and documentation/harness checks, L1 scoped build/unit/UI,
+  L2 affected module/contract consumers and real infrastructure, L3 independent
+  exact-revision review plus targeted security, concurrency, failure and E2E,
+  L4 full applicable wave/release regression. Apply gates by risk and affected paths.
+  Reuse valid unchanged evidence, preserve required gates and nonzero discovery.
+- D-14: the approved [console and UX specification](../../admin-console/UX.md)
+  governs both workspaces. Keep daily configuration simple. CE evaluates business
+  rules. The minimal sales page verifies decisions. No free-form workflow builder.
 
 ## Execution waves and ownership
 
@@ -73,14 +93,13 @@ No parallel mutations of shared databases, or simultaneous edits to tasks.json.
 
 ### Colleague contributions
 
-The colleague owns the P0-10 AC1/AC2 test-gap check and the P0-18 approval
-display slice described in [the contributor brief](COLLEAGUE-HANDOFF.md).
-Coordinate file ownership with the task owner before editing those slices.
-The coordinator retains both parent tasks, their gates and the W1 closure order.
-The contributor pushes a dedicated branch and hands over its base, exact HEAD
-and evidence. Codex reviews that revision, requests fixes on the same branch,
-and performs the integration and post-merge checks. Only reviewed task changes
-may enter `codex/ce-integration`; `dev-juli` is its fast-forward backup.
+Follow the [contributor brief](COLLEAGUE-HANDOFF.md). FE-01 first repairs the
+two existing branches. FE-02–06 own scoped UI components and tests in separate
+branches. The coordinator owns production APIs, routing, wiring, high-risk logic,
+review, integration, P0 states and checkpoints. Work on component fixtures can
+overlap W1. Keep actual API acceptance separate. Integrate only reviewed changes
+with an explicit base and SHA, verify the result and fast-forward the development
+backup. Never merge all of main or an entire candidate backup.
 
 ## Selective reuse from main (approved 2026-12-11)
 
@@ -108,6 +127,9 @@ dependencies or record acceptance.
   data permissions. This is deferred UI work with no P0 completion dependency.
 
 ## W1 closure order approved 2026-12-01
+
+The following is the original sequence. Already integrated tasks retain that status.
+Use the latest checkpoint for remaining W1 regression work and VS priorities.
 
 The next milestone is W1 acceptance with explicit transaction-path regression
 findings. Keep all 32 task IDs, requirements, dependencies and acceptance criteria.
@@ -192,14 +214,15 @@ At interruption: save useful edits, task ID, branch/SHA, dirty paths, passed/fai
 checks and next command. On context compaction continue in the same chat; do not
 re-read the full repo or redo unchanged green checks. At usage limits use native
 controls; do not create an auto-resume mechanism. Local files/Git survive app
-interruption, but this is not an off-machine backup; remote upload remains gated.
+interruption. Back up approved changes to origin/dev-juli under the limits below.
 
 ## Model and speed
 
-Routine work uses 6.2 Sol with Medium reasoning and Standard speed. Remind the
-user to switch to High reasoning before starting core P0-07 idempotency or
-P0-12 quote integration implementation. Continue from the same native Goal,
-task worktree and verified checkpoint when switching.
+Keep the current thread, Goal and selected 6.3 Astra where available. Standard
+speed. Medium for routine code/tests and UI, High for isolation, P0-07, P0-12,
+payment, configuration security, complex integration and independent critical
+review. Use native controls only. When a switch is needed, signal it at a
+checkpoint. Do not build model routing, usage polling or auto-resume tools.
 
 ## Quality gates and exact commands
 
@@ -268,20 +291,11 @@ reasons to create a separate testing platform. No business task is closed here.
 
 ## Native Codex strategy and permissions
 
-One coordinator chat/Goal owns ledger and integration. Reuse this chat/worktree
-for preparation; use a repository-focused chat for execution if preferred, loading
-only AGENTS, EXECUTION, CHECKPOINT and the selected task. Do not create 32 chats.
-Create short-lived independent review subagents only for high-risk changes; send
-task ID, constraints, diff/revisions, checks and findings, not full chat history.
-If independent review is unavailable, retain verified candidate evidence but do
-not close a high-risk task. Do not replace independence with repeated self-review.
-
-Recommended if available in the model picker: GPT-6.2 Sol, medium for coordinator,
-routine implementation/tests; high for transactions/security/shared interfaces.
-GPT-6.2 Astra high for difficult correctness issues, independent critical review,
-or cross-module integration after unsuccessful evidence-driven attempts. Low
-effort is suitable only for mechanical documentation work. Avoid max effort by
-default. Independent context matters more than always choosing a different model.
+Use the existing coordinator thread and Goal. One writer owns ledger and
+integration. Independent review for high-risk changes uses a separate permitted
+review context and short evidence packet (task, revision, diff, constraints,
+checks and findings). If unavailable retain the candidate and record the blocker.
+Do not replace independent review with repeated self-review.
 
 Select Standard speed in the UI when offered; no project/global model settings
 are changed here. Current subagent tool exposes model/effort but no service-tier
@@ -289,34 +303,14 @@ parameter, and its catalog lists priority tiers; Standard cannot be promised for
 those calls. If Standard is mandatory, use an independently configured review
 chat rather than silently launching an unwanted tier. No automatic model router.
 
-Native Goal tool is available in this chat, but deliberately not invoked during
-preparation. A Goal persists in its chat; it is not an always-on hosted scheduler.
-Do not promise execution while the host sleeps, disconnects or exhausts usage.
-Respect app/system continuation behavior and use native pause/resume after limits.
-Do not change host sleep, global approval policy or account settings automatically.
+## Resume and boundaries
 
-Sources checked 2026-11-28: [Goal command](https://learn.chatgpt.com/docs/developer-commands#set-or-view-a-task-goal-with-goal)
-and [Goal lifecycle](https://developers.openai.com/cookbook/examples/codex/using_goals_in_codex#how-goals-are-designed-in-codex).
-The command accepts an objective of up to 4,000 characters; keep detailed rules here.
-
-## Launch and boundaries
-
-Open the attached persistent worktree. First run `make harness-check`,
-`make harness-doctor`, and read CHECKPOINT. Provision only the existing toolchain
-and disposable local/SIT resources; do not silently install a new licensed
-container product or use production. Missing tools block verification, not safe
-independent groundwork. Do not accumulate a wave of unverified implementations.
-
-The following command authorizes a local integration branch when the user sends
-it; writing it in this document does not itself start the Goal or grant approval:
-
-```text
-/goal 在当前 Commerce Engine 仓库持续执行 docs/development/tasks.json 中 P0-01 至 P0-32，遵循 AGENTS.md、docs/development/EXECUTION.md 和最新 CHECKPOINT.md。复用已确认的 D-01/D-02/D-03/D-07 和现有任务范围，不重新规划。先核对 Git 与检查点、运行 harness-check/doctor；从准备分支的已提交 HEAD 创建或恢复本地 codex/ce-integration，授权在该分支集成已验证任务。按依赖与 Wave 推进，完成开发、适用测试、高风险独立 review、修复、本地提交、集成及状态持久化后继续下一项，不等待常规确认。只实现 CE，未经确认的风险策略默认禁用。完成条件为 32 项验收全部满足、集成门禁通过且证据与提交可追溯。遇到阻塞记录原因与下一步并继续不受影响任务；全部可行工作均阻塞时报告所需输入，按原生 Goal 规则处理。遵守人工暂停及 Usage/预算限制，不把耗尽额度或未完成工作标记完成。不得改需求/核心架构、引入未批准重大依赖、上传代码数据、push、合并 main/master、访问真实客户数据或部署生产；这些事项须另行确认。不要建设调度、Usage 监控或 auto-resume 工具。
-```
-
-Safer first run: replace scope with W1/P0-01..04 and completion with the W1 gate;
-the full command remains available for continuous execution. No token budget is
-invented; set one through native controls only if the user wants a cap.
+Resume the same active Goal using the current checkpoint and Git facts. Do not
+launch a replacement Goal. Start with W1 and VS-01–04. Proceed through S0,
+continue independent work on blockers and save progress after verifiable steps.
+At S acceptance report outstanding P0 work separately. Do not start M-only work
+or mark the full Goal done. Use native pause/resume at usage limits. No promised
+background execution during host sleep or quota exhaustion.
 
 Customer decisions do not block generic mechanisms: fallback permitted actions,
 stock buffer/TTL/quotas and exclusive quota source, conflict treatment/customer
@@ -329,7 +323,7 @@ recommended option. Production, main merge and remote upload are never inferred.
 The user selected this Mac, authorized provisioning JDK17 and a local container
 test environment, starting autonomous P0 execution, and pushing development
 branches to the existing GitHub origin for backup. The active native Goal
-authorizes local codex/ce-integration. This overrides preparation-only/no-push
-wording above and in the illustrative prompt. No main/master merge or production
+authorizes local codex/ce-integration. Use normal fast-forward backup to
+origin/dev-juli only. No main/master merge or production
 deployment is authorized. Container runtime is Lima VZ with Docker, installed
 locally from official releases; it does not require a Docker Desktop license.
