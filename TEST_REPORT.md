@@ -3,15 +3,26 @@
 ## 基线信息
 - 基线: 6d15d79a5aa9695d68747f2543e8f152dd682637
 - 分支: contrib/p0-10-inbox-acceptance
-- HEAD: $(git rev-parse HEAD)
+- HEAD: 9482b8397d0d4a28afaae624f11be381a7f97e79
 
 ## 执行结果
 - 模块: platform/common-event
-- 命令: ./mvnw -pl platform/common-event -am -Dapi.version=1.44 -Dsurefire.failIfNoSpecifiedTests=false clean test
-- 环境: JDK 17, Docker 29, Maven Wrapper
+- 命令: `./mvnw -pl platform/common-event -am -Dapi.version=1.44 clean test`
+- 环境: JDK 17 (Temurin-17.0.14+7), Docker 29.1.3, Maven Wrapper
 - InboxAtomicityMySqlTest: 15 执行 / 0 失败 / 0 跳过
 - InboxRabbitIngressTest: 10 执行 / 0 失败 / 0 跳过
 - 总计: 25 执行 / 0 失败 / 0 跳过
+
+## ce_harness 验证
+```
+$ python3 scripts/ce_harness.py junit platform/common-event/target/surefire-reports --suite InboxAtomicityMySqlTest
+Executed in expected suite: 15
+JUnit report check passed; freshness must match the recorded run.
+
+$ python3 scripts/ce_harness.py junit platform/common-event/target/surefire-reports --suite InboxRabbitIngressTest
+Executed in expected suite: 10
+JUnit report check passed; freshness must match the recorded run.
+```
 
 ## 场景 → 测试名 → 业务断言映射
 
