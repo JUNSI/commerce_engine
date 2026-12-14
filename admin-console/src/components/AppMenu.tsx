@@ -65,12 +65,22 @@ function canAccess(item: any, roles: string[]) {
   return hasPermission(roles, item.requiredPermission as string)
 }
 
-export default function AppMenu({ mobileOpen, onMobileClose }: { mobileOpen?: boolean; onMobileClose?: () => void }) {
+export default function AppMenu({
+  mobileOpen,
+  onMobileClose,
+  collapsed,
+}: {
+  mobileOpen?: boolean
+  onMobileClose?: () => void
+  collapsed?: boolean
+}) {
   const { t, i18n } = useTranslation()
   const location = useLocation()
   const roles = useRolePermissions()
   const username = useUsername()
   const { isDark, toggleTheme } = useTheme()
+  const [userMenuOpen, setUserMenuOpen] = useState(false)
+
   const allMenuData = [
     { to: '/dashboard', label: t('menu.dashboard'), icon: LayoutDashboard },
     {
@@ -80,19 +90,14 @@ export default function AppMenu({ mobileOpen, onMobileClose }: { mobileOpen?: bo
       requiredPermission: 'oc:order:view',
       children: [
         { to: '/oc/orders', label: t('menu.orderMgmt'), icon: ShoppingBag, requiredPermission: 'oc:order:view' },
-        // Risk review merged into Trading Mgmt (trading domain unification)
-        // { to: '/oc/risk-review', label: t('menu.riskReview'), icon: ShieldAlert, requiredPermission: 'oc:order:view' },
         { to: '/oc/products', label: t('menu.productMgmt'), icon: Package, requiredPermission: 'oc:order:view' },
         { to: '/oc/customers', label: t('menu.customerMgmt'), icon: Users, requiredPermission: 'oc:customer:view' },
         { to: '/oc/campaigns', label: t('menu.campaignMgmt'), icon: Tag, requiredPermission: 'oc:order:view' },
         { to: '/oc/aftersales', label: t('menu.afterSalesMgmt'), icon: HeadphonesIcon, requiredPermission: 'oc:care:view' },
-        // Return & Refund merged into AfterSales Mgmt (aftersales domain unification)
-        // { to: '/oc/returns', label: t('menu.returnRefundMgmt'), icon: HeadphonesIcon, requiredPermission: 'oc:care:view' },
         { to: '/oc/stores', label: t('menu.storeMgmt'), icon: Store, requiredPermission: 'oc:order:view' },
         { to: '/oc/payments', label: t('menu.paymentMgmt'), icon: Receipt, requiredPermission: 'oc:payment:view' },
         // Reconciliation & Discrepancy merged into Payment Mgmt (payment domain unification)
         // { to: '/oc/reconciliation', label: t('menu.reconciliation'), icon: Receipt, requiredPermission: 'oc:payment:handle' },
-        // { to: '/oc/discrepancy', label: t('menu.discrepancy'), icon: AlertOctagon, requiredPermission: 'oc:payment:handle' },
         // Inventory & Reservation merged into Product Mgmt (product domain unification)
         // { to: '/oc/inventory', label: t('menu.inventoryMgmt'), icon: Boxes, requiredPermission: 'oc:inventory:view' },
         // { to: '/oc/reservations', label: t('menu.reservationMgmt'), icon: Lock, requiredPermission: 'oc:inventory:view' },
@@ -211,7 +216,11 @@ export default function AppMenu({ mobileOpen, onMobileClose }: { mobileOpen?: bo
       {mobileOpen && (
         <div className="fixed inset-0 bg-black/30 z-40 lg:hidden" onClick={onMobileClose} />
       )}
-      <nav className={`fixed left-0 top-0 h-screen w-64 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-700 z-50 flex flex-col transition-transform lg:translate-x-0 ${mobileOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+      <nav
+        className={`fixed left-0 top-0 h-screen bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-700 z-50 flex flex-col transition-all duration-200 ease-in-out lg:translate-x-0 ${
+          mobileOpen ? 'translate-x-0' : '-translate-x-full'
+        } ${collapsed ? 'w-16' : 'w-64'}`}
+      >
         {/* Mobile close button */}
         <button
           onClick={onMobileClose}
@@ -222,42 +231,53 @@ export default function AppMenu({ mobileOpen, onMobileClose }: { mobileOpen?: bo
         </button>
 
         {/* Logo */}
-        <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-700">
+        <div className={`py-4 border-b border-slate-100 dark:border-slate-700 ${collapsed ? 'px-3 flex justify-center' : 'px-5'}`}>
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-commerce-core to-commerce-api flex items-center justify-center">
+            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-commerce-core to-commerce-api flex items-center justify-center flex-shrink-0">
               <ShoppingBag className="w-4 h-4 text-white" />
             </div>
-            <div>
-              <h1 className="text-sm font-bold text-slate-800 dark:text-slate-100 leading-tight">Commerce Engine</h1>
-              <p className="text-[10px] text-slate-400 uppercase tracking-wider">Admin Console</p>
-            </div>
-          </div>
-          {/* Theme & Lang toggles under title */}
-          <div className="flex items-center gap-2 mt-3">
-            <button
-              onClick={toggleTheme}
-              className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-slate-50 dark:bg-slate-800 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
-              title={isDark ? t('menu.lightMode') : t('menu.darkMode')}
-            >
-              {isDark ? <Sun className="w-4 h-4 flex-shrink-0" /> : <Moon className="w-4 h-4 flex-shrink-0" />}
-              <span className="text-xs">{isDark ? t('menu.lightModeShort') : t('menu.darkModeShort')}</span>
-            </button>
-            <button
-              onClick={toggleLang}
-              className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-slate-50 dark:bg-slate-800 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
-            >
-              <Languages className="w-4 h-4 flex-shrink-0" />
-              <span className="text-xs">{i18n.language === 'zh' ? 'EN' : '中文'}</span>
-            </button>
+            {!collapsed && (
+              <div>
+                <h1 className="text-sm font-bold text-slate-800 dark:text-slate-100 leading-tight">Commerce Engine</h1>
+                <p className="text-[10px] text-slate-400 uppercase tracking-wider">Admin Console</p>
+              </div>
+            )}
           </div>
         </div>
 
         {/* Nav Links */}
-        <div className="flex-1 px-3 py-3 space-y-0.5 overflow-y-auto">
+        <div className={`flex-1 py-3 space-y-0.5 overflow-y-auto ${collapsed ? 'px-1.5' : 'px-3'}`}>
           {menuData.map((item, index) => {
             const hasChildren = !!item.children
             const groupActive = isGroupActive(item.to, location.pathname)
             const isDevPortal = item.to === '/devportal'
+
+            if (collapsed) {
+              // Collapsed mode: icon only with tooltip on hover
+              return (
+                <div key={item.to} className="relative group">
+                  {isDevPortal && index > 0 && (
+                    <div className="my-2 border-t border-slate-100 dark:border-slate-700" />
+                  )}
+                  <NavLink
+                    to={item.to}
+                    className={() =>
+                      `flex items-center justify-center p-2.5 rounded-lg transition-colors ${
+                        groupActive ? 'bg-primary-50 dark:bg-primary-900/30 text-primary-700 dark:text-primary-400' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
+                      }`
+                    }
+                    title={item.label}
+                  >
+                    <item.icon className="w-5 h-5 flex-shrink-0" />
+                  </NavLink>
+                  {/* Tooltip */}
+                  <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2 px-2.5 py-1.5 bg-slate-800 dark:bg-slate-700 text-white text-xs rounded-md opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all whitespace-nowrap z-50">
+                    {item.label}
+                    <div className="absolute left-0 top-1/2 -translate-x-1 -translate-y-1/2 border-4 border-transparent border-r-slate-800 dark:border-r-slate-700" />
+                  </div>
+                </div>
+              )
+            }
 
             return (
               <div key={item.to}>
@@ -324,28 +344,80 @@ export default function AppMenu({ mobileOpen, onMobileClose }: { mobileOpen?: bo
         </div>
 
         {/* User Section */}
-        <div className="px-4 py-3 border-t border-slate-100 dark:border-slate-700">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-full bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center text-sm font-bold text-primary-700 dark:text-primary-400 flex-shrink-0">
-              {username ? username.slice(0, 2).toUpperCase() : <User className="w-4 h-4" />}
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="text-sm font-medium text-slate-800 dark:text-slate-100 truncate">{username || t('menu.guest')}</div>
-              <div className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium mt-0.5 ${roleColorClass}`}>
-                {primaryRole}
+        <div className={`py-3 border-t border-slate-100 dark:border-slate-700 ${collapsed ? 'px-2 flex justify-center' : 'px-4'}`}>
+          {collapsed ? (
+            <div className="relative group">
+              <div className="w-9 h-9 rounded-full bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center text-sm font-bold text-primary-700 dark:text-primary-400 cursor-pointer">
+                {username ? username.slice(0, 2).toUpperCase() : <User className="w-4 h-4" />}
+              </div>
+              <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2 px-2.5 py-1.5 bg-slate-800 dark:bg-slate-700 text-white text-xs rounded-md opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all whitespace-nowrap z-50">
+                {username || t('menu.guest')}
+                <div className="absolute left-0 top-1/2 -translate-x-1 -translate-y-1/2 border-4 border-transparent border-r-slate-800 dark:border-r-slate-700" />
               </div>
             </div>
+          ) : (
+            <>
+              <button
+                onClick={() => setUserMenuOpen(!userMenuOpen)}
+                className="w-full flex items-center gap-3 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors px-2 py-2"
+              >
+                <div className="w-9 h-9 rounded-full bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center text-sm font-bold text-primary-700 dark:text-primary-400 flex-shrink-0">
+                  {username ? username.slice(0, 2).toUpperCase() : <User className="w-4 h-4" />}
+                </div>
+                <div className="flex-1 text-left min-w-0">
+                  <div className="text-sm font-medium text-slate-800 dark:text-slate-100 truncate">{username || t('menu.guest')}</div>
+                  <div className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium mt-0.5 ${roleColorClass}`}>
+                    {primaryRole}
+                  </div>
+                </div>
+                <ChevronDown className={`w-4 h-4 text-slate-400 flex-shrink-0 transition-transform ${userMenuOpen ? 'rotate-180' : ''}`} />
+              </button>
+
+              {userMenuOpen && (
+                <div className="mt-1 px-2 space-y-1">
+                  {roles.length > 1 && (
+                    <div className="flex flex-wrap gap-1 py-1">
+                      {roles.slice(1).map(role => (
+                        <span key={role} className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
+                          {role}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  <button
+                    onClick={handleLogout}
+                    className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
+                  >
+                    <LogOut className="w-4 h-4 flex-shrink-0" />
+                    <span>{t('menu.logout')}</span>
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+
+        {/* Bottom Actions */}
+        <div className={`py-3 border-t border-slate-100 dark:border-slate-700 ${collapsed ? 'px-2 flex flex-col items-center gap-2' : 'px-4'}`}>
+          <div className={`flex items-center ${collapsed ? 'flex-col gap-2' : 'gap-2'}`}>
             <button
-              onClick={handleLogout}
-              className="flex items-center justify-center w-9 h-9 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-rose-600 dark:hover:text-rose-400 transition-colors flex-shrink-0"
-              title={t('menu.logout')}
+              onClick={toggleTheme}
+              className={`flex items-center justify-center gap-2 p-2 bg-slate-50 dark:bg-slate-800 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors ${collapsed ? 'w-9 h-9' : 'flex-1 px-3 py-2'}`}
+              title={isDark ? t('menu.lightMode') : t('menu.darkMode')}
             >
-              <LogOut className="w-4 h-4" />
+              {isDark ? <Sun className="w-4 h-4 flex-shrink-0" /> : <Moon className="w-4 h-4 flex-shrink-0" />}
+              {!collapsed && <span className="text-xs">{isDark ? t('menu.lightModeShort') : t('menu.darkModeShort')}</span>}
+            </button>
+            <button
+              onClick={toggleLang}
+              className={`flex items-center justify-center gap-2 p-2 bg-slate-50 dark:bg-slate-800 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors ${collapsed ? 'w-9 h-9' : 'flex-1 px-3 py-2'}`}
+              title={i18n.language === 'zh' ? 'Switch to English' : '切换为中文'}
+            >
+              <Languages className="w-4 h-4 flex-shrink-0" />
+              {!collapsed && <span className="text-xs">{i18n.language === 'zh' ? 'EN' : '中文'}</span>}
             </button>
           </div>
         </div>
-
-        {/* Bottom Actions removed — moved under logo */}
       </nav>
     </>
   )
