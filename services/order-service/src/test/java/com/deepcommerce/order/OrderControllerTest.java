@@ -7,6 +7,10 @@ import com.deepcommerce.common.web.config.SecurityHeadersFilter;
 import com.deepcommerce.common.web.config.WebCommonConfig;
 import com.deepcommerce.common.web.exception.GlobalExceptionHandler;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -72,4 +76,26 @@ class OrderControllerTest {
                 .andExpect(jsonPath("$.message").value("invalid order"));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"1/confirm", "1/cancel", "1/risk-decision", "1/ecom-decision", "1/actions",
+            "1/hold", "1/release-hold", "1/returns", "returns/1/audit", "returns/1/reset",
+            "1/replacement", "1/staged-edit", "1/reship", "1/replacement/eligible"})
+    void cutoverCannotAccessLegacyActions(String path) throws Exception {
+        when(checkout.enabled()).thenReturn(true);
+        String url = "/api/v1/orders/" + path;
+        var request = path.endsWith("/eligible") ? get(url) : post(url).contentType("application/json").content("{}");
+        mockMvc.perform(request.header("Authorization", "Bearer fixture").header("X-Channel", "ADMIN")
+                        .header("Idempotency-Key", "test-key"))
+                .andExpect(status().isForbidden())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.code").value("DC-AUTH-002"));
+        verifyNoInteractions(orderService);
+    }
+
+    @Test
+    void originalConfirmationStillDelegatesWhenDisabled() throws Exception {
+        mockMvc.perform(post("/api/v1/orders/1/confirm").header("X-Channel", "WEB")
+                        .header("Idempotency-Key", "test-key")).andExpect(status().isOk());
+        verify(orderService).confirmOrder(1L);
+    }
 }

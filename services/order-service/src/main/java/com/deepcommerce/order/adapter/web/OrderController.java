@@ -101,24 +101,36 @@ public class OrderController {
             @RequestParam(name = "size", defaultValue = "10") int size,
             @RequestParam(name = "status", required = false) String status) {
         // A checkout delegation is for one linked order. Staff lists require Management grants.
-        if (checkout.enabled()) {
-            var error = DcErrorCode.FORBIDDEN;
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).cacheControl(CacheControl.noStore())
-                    .body(com.deepcommerce.common.web.dto.Result.error(error.getCode(), error.getMessage()));
-        }
+        requireLegacyAccess();
         Pageable pageable = PageRequest.of(page, size, Sort.by("id").descending());
         Page<Order> orders = orderService.listOrders(pageable, status);
         return ResponseEntity.ok(Result.ok(orders, TraceContext.getOrCreate()));
     }
 
+    // Checkout grants cover creation and linked detail only. Never fall back to an unscoped ID.
+    private void requireLegacyAccess() {
+        if (checkout.enabled()) throw new LegacyAccessDenied();
+    }
+
+    private static final class LegacyAccessDenied extends RuntimeException {}
+
+    @ExceptionHandler(LegacyAccessDenied.class)
+    ResponseEntity<?> denyLegacyAccess() {
+        var error = DcErrorCode.FORBIDDEN;
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).cacheControl(CacheControl.noStore())
+                .body(com.deepcommerce.common.web.dto.Result.error(error.getCode(), error.getMessage()));
+    }
+
     @PostMapping("/{id}/confirm")
     public Result<Order> confirmOrder(@PathVariable Long id) {
+        requireLegacyAccess();
         Order order = orderService.confirmOrder(id);
         return Result.ok(order, TraceContext.getOrCreate());
     }
 
     @PostMapping("/{id}/cancel")
     public Result<Order> cancelOrder(@PathVariable Long id, @RequestBody Map<String, String> request) {
+        requireLegacyAccess();
         String reason = request.getOrDefault("reason", "Customer request");
         Order order = orderService.cancelOrder(id, reason);
         return Result.ok(order, TraceContext.getOrCreate());
@@ -126,6 +138,7 @@ public class OrderController {
 
     @PostMapping("/{id}/risk-decision")
     public Result<Order> riskDecision(@PathVariable Long id, @RequestBody Map<String, String> request) {
+        requireLegacyAccess();
         String decision = request.get("decision");
         String reason = request.get("reason");
         Order order = orderService.setRiskDecision(id, decision, reason);
@@ -134,6 +147,7 @@ public class OrderController {
 
     @PostMapping("/{id}/ecom-decision")
     public Result<Order> ecomDecision(@PathVariable Long id, @RequestBody Map<String, String> request) {
+        requireLegacyAccess();
         String decision = request.get("decision");
         String comment = request.get("comment");
         Order order = orderService.ecomDecision(id, decision, comment);
@@ -142,6 +156,7 @@ public class OrderController {
 
     @PostMapping("/{id}/actions")
     public Result<Order> applyActions(@PathVariable Long id, @RequestBody Map<String, Object> request) {
+        requireLegacyAccess();
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> actions = (List<Map<String, Object>>) request.get("actions");
         Order order = orderService.applyActions(id, actions);
@@ -150,6 +165,7 @@ public class OrderController {
 
     @PostMapping("/{id}/hold")
     public Result<Order> holdOrder(@PathVariable Long id, @RequestBody Map<String, String> request) {
+        requireLegacyAccess();
         String reason = request.getOrDefault("reason", "Manual hold");
         Order order = orderService.holdOrder(id, reason);
         return Result.ok(order, TraceContext.getOrCreate());
@@ -157,12 +173,14 @@ public class OrderController {
 
     @PostMapping("/{id}/release-hold")
     public Result<Order> releaseHold(@PathVariable Long id) {
+        requireLegacyAccess();
         Order order = orderService.releaseHold(id);
         return Result.ok(order, TraceContext.getOrCreate());
     }
 
     @PostMapping("/{id}/returns")
     public Result<Order> createReturn(@PathVariable Long id, @RequestBody Map<String, Object> request) {
+        requireLegacyAccess();
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> items = (List<Map<String, Object>>) request.get("items");
         Order order = orderService.createReturn(id, items);
@@ -171,6 +189,7 @@ public class OrderController {
 
     @PostMapping("/returns/{id}/audit")
     public Result<Order> auditReturn(@PathVariable Long id, @RequestBody Map<String, String> request) {
+        requireLegacyAccess();
         String decision = request.get("decision");
         Order order = orderService.auditReturn(id, decision);
         return Result.ok(order, TraceContext.getOrCreate());
@@ -178,18 +197,21 @@ public class OrderController {
 
     @PostMapping("/returns/{id}/reset")
     public Result<Order> resetReturn(@PathVariable Long id) {
+        requireLegacyAccess();
         Order order = orderService.resetReturn(id);
         return Result.ok(order, TraceContext.getOrCreate());
     }
 
     @GetMapping("/{id}/replacement/eligible")
     public Result<Map<String, Object>> checkReplacementEligible(@PathVariable Long id) {
+        requireLegacyAccess();
         Map<String, Object> result = orderService.checkReplacementEligible(id);
         return Result.ok(result, TraceContext.getOrCreate());
     }
 
     @PostMapping("/{id}/replacement")
     public Result<Order> createReplacement(@PathVariable Long id, @RequestBody Map<String, Object> request) {
+        requireLegacyAccess();
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> items = (List<Map<String, Object>>) request.get("items");
         Order order = orderService.createReplacement(id, items);
@@ -198,6 +220,7 @@ public class OrderController {
 
     @PostMapping("/{id}/staged-edit")
     public Result<Order> stagedEdit(@PathVariable Long id, @RequestBody Map<String, Object> request) {
+        requireLegacyAccess();
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> edits = (List<Map<String, Object>>) request.get("edits");
         Order order = orderService.stagedEdit(id, edits);
@@ -206,6 +229,7 @@ public class OrderController {
 
     @PostMapping("/{id}/reship")
     public Result<Order> createReship(@PathVariable Long id, @RequestBody Map<String, Object> request) {
+        requireLegacyAccess();
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> items = (List<Map<String, Object>>) request.get("items");
         String reason = (String) request.getOrDefault("reason", "Missing item");

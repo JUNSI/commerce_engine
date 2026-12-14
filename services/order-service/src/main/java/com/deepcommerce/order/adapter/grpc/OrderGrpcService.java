@@ -117,9 +117,18 @@ public class OrderGrpcService extends OrderServiceGrpc.OrderServiceImplBase {
         }
     }
 
+    // No checkout delegation grants collection access or legacy order mutations.
+    private boolean denyLegacyAccess(StreamObserver<?> observer) {
+        if (!checkout.enabled()) return false;
+        observer.onError(Status.PERMISSION_DENIED.withDescription(DcErrorCode.FORBIDDEN.getCode())
+                .asRuntimeException());
+        return true;
+    }
+
     @Override
     public void confirm(ConfirmRequest request,
                         StreamObserver<OrderResponse> responseObserver) {
+        if (denyLegacyAccess(responseObserver)) return;
         try {
             Order order = orderRepository.findByOrderNo(request.getOrderId())
                     .orElseThrow(() -> new RuntimeException("Order not found: " + request.getOrderId()));
@@ -135,6 +144,7 @@ public class OrderGrpcService extends OrderServiceGrpc.OrderServiceImplBase {
     @Override
     public void cancelDraft(CancelDraftRequest request,
                             StreamObserver<OrderResponse> responseObserver) {
+        if (denyLegacyAccess(responseObserver)) return;
         try {
             Order order = orderRepository.findByOrderNo(request.getOrderId())
                     .orElseThrow(() -> new RuntimeException("Order not found: " + request.getOrderId()));
@@ -150,6 +160,7 @@ public class OrderGrpcService extends OrderServiceGrpc.OrderServiceImplBase {
     @Override
     public void setRiskState(SetRiskStateRequest request,
                              StreamObserver<OrderResponse> responseObserver) {
+        if (denyLegacyAccess(responseObserver)) return;
         try {
             Order order = orderRepository.findByOrderNo(request.getOrderId())
                     .orElseThrow(() -> new RuntimeException("Order not found: " + request.getOrderId()));
@@ -165,6 +176,7 @@ public class OrderGrpcService extends OrderServiceGrpc.OrderServiceImplBase {
     @Override
     public void updateOrder(UpdateOrderRequest request,
                             StreamObserver<OrderResponse> responseObserver) {
+        if (denyLegacyAccess(responseObserver)) return;
         try {
             Order order = orderRepository.findByOrderNo(request.getOrderId())
                     .orElseThrow(() -> new RuntimeException("Order not found: " + request.getOrderId()));
@@ -183,12 +195,7 @@ public class OrderGrpcService extends OrderServiceGrpc.OrderServiceImplBase {
     @Override
     public void listOrders(ListOrdersRequest request,
                            StreamObserver<ListOrdersResponse> responseObserver) {
-        // Neither customer_id nor a checkout token conveys authority to read a collection.
-        if (checkout.enabled()) {
-            responseObserver.onError(Status.PERMISSION_DENIED.withDescription(DcErrorCode.FORBIDDEN.getCode())
-                    .asRuntimeException());
-            return;
-        }
+        if (denyLegacyAccess(responseObserver)) return;
         try {
             org.springframework.data.domain.Pageable pageable =
                     org.springframework.data.domain.PageRequest.of(
@@ -223,6 +230,7 @@ public class OrderGrpcService extends OrderServiceGrpc.OrderServiceImplBase {
     @Override
     public void setEcomDecision(SetEcomDecisionRequest request,
                                 StreamObserver<OrderResponse> responseObserver) {
+        if (denyLegacyAccess(responseObserver)) return;
         try {
             Order order = orderRepository.findByOrderNo(request.getOrderId())
                     .orElseThrow(() -> new RuntimeException("Order not found: " + request.getOrderId()));
