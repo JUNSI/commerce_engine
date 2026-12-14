@@ -10,6 +10,7 @@ import ICPage from './pages/ic'
 import AdapterGovernancePage from './pages/ic/AdapterGovernancePage'
 import AdapterTypePage from './pages/ic/AdapterTypePage'
 import IntegrationLandscapePage from './pages/ic/IntegrationLandscapePage'
+import WorkspacePage from './pages/workspace/WorkspacePage'
 import SCPage from './pages/sc'
 import DCPage from './pages/dc'
 import DevPortalPage from './pages/devportal'
@@ -118,6 +119,9 @@ function AppLayout() {
         } />
         <Route path="/ic/landscape" element={
           <PermissionGuard permission="ic:adapter:view"><IntegrationLandscapePage /></PermissionGuard>
+        } />
+        <Route path="/workspace" element={
+          <PermissionGuard permission="dc:dashboard:view"><WorkspacePage /></PermissionGuard>
         } />
         <Route path="/ic" element={<Navigate to="/ic/oms" replace />} />
         <Route path="/sc/saga-management" element={

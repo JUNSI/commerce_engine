@@ -39,6 +39,7 @@ import {
   Sun,
   X,
   User,
+  Building2,
 } from 'lucide-react'
 import { useTheme } from '@/hooks/useTheme'
 
@@ -83,6 +84,7 @@ export default function AppMenu({
 
   const allMenuData = [
     { to: '/dashboard', label: t('menu.dashboard'), icon: LayoutDashboard },
+    { to: '/workspace', label: t('menu.workspace'), icon: Building2, requiredPermission: 'dc:dashboard:view' },
     {
       to: '/oc',
       label: t('menu.orderCenter'),

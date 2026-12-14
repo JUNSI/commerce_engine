@@ -6,6 +6,7 @@
   },
   "menu": {
     "dashboard": "概览",
+    "workspace": "工作空间",
     "orderCenter": "运营",
     "orderMgmt": "交易管理",
     "productMgmt": "商品与库存管理",

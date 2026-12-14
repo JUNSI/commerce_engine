@@ -6,6 +6,7 @@
   },
   "menu": {
     "dashboard": "Overview",
+    "workspace": "Workspace",
     "orderCenter": "Operations",
     "orderMgmt": "Order Management",
     "productMgmt": "Product Management",
