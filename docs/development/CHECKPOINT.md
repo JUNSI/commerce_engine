@@ -1,5 +1,29 @@
 # Commerce Engine execution checkpoint
 
+## 2026-12-14 · CE-Core · VS-02 / P0-06 AC2 legacy order actions
+
+- codex/p0-06-legacy-order-read 514067d8 → 6f2a629ac118d5be2891a9efd4ef01687cfbdd6c
+  confirmed on origin. [Review requested](https://github.com/JUNSI/commerce_engine/issues/5#issuecomment-7703008648).
+  Only OrderController, OrderGrpcService and two tests. Enabled checkout
+  cutover now rejects 13 writes and replacement eligibility over HTTP
+  (403 no-store) plus five gRPC mutations (PERMISSION_DENIED) before legacy
+  service/repository access. Keep disabled. No integration or ledger change.
+- JDK17 offline Maven. Before fix 15/19 failed (HTTP 200, gRPC reached lookup).
+  After fix OrderControllerTest 18, OrderGrpcActionTest 1, OrderGrpcListTest 2,
+  order.ContractValidationTest 5, AdminOrderReadIntegrationTest 1 and
+  e2e.OrderIntegrationTest 2 passed, no skips. Actions tested via MockMvc and
+  direct gRPC service mocks. Container E2E retained creation, replay and read.
+  Logs .cache/vs02-actions-{red,transport,scan}.log. Scan exit 1, same 92
+  historical records. CI 49312870710 Maven pending at check, four scan/lint
+  jobs failed. Remote harness 49312870639 passed.
+- Activation blockers in addition to trusted sources below: SagaStepExecutor
+  confirm/cancelDraft and SagaCompensator cancelDraft need scoped commands
+  and full compensation tests. AdminController at 09ff275a still saves
+  confirm/cancel locally by ID. OrderEventListener consumes payment, allocation
+  and delivery by bare ID. Next verify listener registration under cutover,
+  avoiding message loss or acknowledgement without processing. Check #5/#6,
+  preserve independent review and 06 before 07. W1 open.
+
 ## 2026-12-14 · CE-Core · VS-02 / P0-06 AC2 tenant recovery
 
 - [Platform](https://github.com/JUNSI/commerce_engine/issues/1#issuecomment-7702096010)
