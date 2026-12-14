@@ -23,6 +23,7 @@ public class SagaDefinitionRegistry {
     private List<SagaDefinition> definitions;
     private SagaDefinitionRepository definitionRepository;
     private Map<String, SagaDefinition> registry = new HashMap<>();
+    private final Map<String, SagaDefinition> previewContracts = new HashMap<>();
     private ObjectMapper yamlMapper = new ObjectMapper(new YAMLFactory());
 
     @Autowired
@@ -63,6 +64,15 @@ public class SagaDefinitionRegistry {
 
     public Optional<SagaDefinition> get(String type) {
         return Optional.ofNullable(registry.get(type));
+    }
+
+    // A named contract may describe actions the live executor cannot perform.
+    void registerPreview(SagaDefinition definition) {
+        previewContracts.put(definition.getType(), definition);
+    }
+
+    Optional<SagaDefinition> preview(String type) {
+        return Optional.ofNullable(previewContracts.get(type));
     }
 
     public boolean contains(String type) {

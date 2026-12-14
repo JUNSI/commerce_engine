@@ -95,7 +95,8 @@ public class SagaQueryService {
     }
 
     public SagaDryRunResponse dryRun(String type, Map<String, Object> payload) {
-        SagaDefinition def = definitionRegistry.get(type)
+        var active = definitionRegistry.get(type);
+        SagaDefinition def = active.or(() -> definitionRegistry.preview(type))
                 .orElseThrow(() -> new IllegalArgumentException("Unknown saga type: " + type));
 
         List<SagaDefinition.StepDef> steps = def.getSteps();
@@ -121,7 +122,7 @@ public class SagaQueryService {
         }
 
         return SagaDryRunResponse.builder()
-                .canProceed(true)
+                .canProceed(active.isPresent())
                 .predictedSteps(predicted)
                 .risks(risks)
                 .build();

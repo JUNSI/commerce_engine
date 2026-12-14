@@ -30,10 +30,19 @@ public class YamlSagaLoader {
             PathMatchingResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
             Resource[] resources = resolver.getResources("classpath:sagas/*.yaml");
             for (Resource resource : resources) {
-                String yamlContent = new String(resource.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+                String yamlContent = resource.getContentAsString(StandardCharsets.UTF_8);
                 YamlSagaDefinition def = objectMapper.readValue(yamlContent, YamlSagaDefinition.class);
                 if (def.getType() == null || def.getType().isBlank()) {
-                    log.warn("Skipping YAML saga definition with no type in {}", resource.getFilename());
+                    // Only packaged, name-keyed workflow contracts are eligible for preview.
+                    // Do not seed them into the active registry or the database.
+                    String name = objectMapper.readTree(yamlContent).path("name").asText("");
+                    if (def.getType() == null && !name.isBlank() && (name + ".yaml").equals(resource.getFilename())
+                            && def.getSteps() != null && !def.getSteps().isEmpty()) {
+                        def.setType(name);
+                        registry.registerPreview(def);
+                    } else {
+                        log.warn("Skipping YAML saga definition with no type in {}", resource.getFilename());
+                    }
                     continue;
                 }
                 if (def.getSteps() == null) {

@@ -32,6 +32,7 @@ public class SagaEngine {
     public SagaInstance startSaga(SagaStartRequest request) {
         String sagaType = request.getType();
         SagaDefinition def = definitionRegistry.get(sagaType)
+                .or(() -> request.isDryRun() ? definitionRegistry.preview(sagaType) : java.util.Optional.empty())
                 .orElseThrow(() -> new IllegalArgumentException("Unknown saga type: " + sagaType));
 
         String sagaKey = sagaType + "-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);

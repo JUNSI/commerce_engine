@@ -1,12 +1,17 @@
 package com.deepcommerce.saga;
 
+import com.deepcommerce.saga.application.SagaDefinitionRegistry;
 import com.deepcommerce.saga.application.SagaEngine;
+import com.deepcommerce.saga.application.SagaQueryService;
+import com.deepcommerce.saga.domain.repository.SagaDefinitionRepository;
 import com.deepcommerce.saga.application.dto.SagaStartRequest;
 import com.deepcommerce.saga.domain.SagaInstance;
 import com.deepcommerce.saga.domain.SagaStatus;
 import com.deepcommerce.saga.domain.SagaStep;
 import com.deepcommerce.saga.domain.repository.SagaStepRepository;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
@@ -15,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * R1-404: 5类 Saga dry-run 验证 + 定义与 YAML diff 校验.
@@ -28,6 +34,37 @@ class SagaDryRunTest {
 
     @Autowired
     private SagaStepRepository sagaStepRepository;
+
+    @Autowired
+    private SagaDefinitionRegistry registry;
+
+    @Autowired
+    private SagaQueryService query;
+
+    @Autowired
+    private SagaDefinitionRepository definitions;
+
+    @ParameterizedTest
+    @ValueSource(strings = {"order-placement", "ecom-approval", "exchange", "oms-switch", "return-refund"})
+    void previewDoesNotAuthorizeLiveExecution(String type) {
+        var preview = query.dryRun(type, Map.of());
+        assertThat(preview.isCanProceed()).isFalse();
+        assertThat(preview.getPredictedSteps()).isNotEmpty();
+        assertThat(registry.get(type)).isEmpty();
+        assertThat(definitions.existsBySagaType(type)).isFalse();
+        var request = new SagaStartRequest();
+        request.setType(type);
+        request.setPayload(Map.of());
+        assertThatThrownBy(() -> sagaEngine.startSaga(request))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Unknown saga type: " + type);
+    }
+
+    @Test
+    void liveDefinitionStillTakesPrecedenceAndNonWorkflowYamlIsExcluded() {
+        assertThat(query.dryRun("place_order", Map.of()).isCanProceed()).isTrue();
+        assertThatThrownBy(() -> query.dryRun("approval-chains", Map.of()))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 
     @Test
     void shouldDryRunOrderPlacementSaga() {
