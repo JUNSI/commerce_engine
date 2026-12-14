@@ -1,5 +1,14 @@
 package com.deepcommerce.adminbff.infrastructure.security;
 
+import com.deepcommerce.adminbff.adapter.web.CrmProxyController;
+import com.deepcommerce.adminbff.adapter.web.ReviewModeController;
+import com.deepcommerce.adminbff.domain.adapter.AdapterInterfaceRepository;
+import com.deepcommerce.adminbff.domain.adapter.AdapterRepository;
+import com.deepcommerce.adminbff.domain.adapter.CallLogRepository;
+import com.deepcommerce.adminbff.domain.adapter.CrmSegmentRepository;
+import com.deepcommerce.adminbff.domain.adapter.CrmSyncRecordRepository;
+import com.deepcommerce.adminbff.domain.adapter.FieldMappingRepository;
+import com.deepcommerce.adminbff.domain.adapter.FieldMappingTransformer;
 import com.deepcommerce.adminbff.infrastructure.config.WebMvcConfig;
 import com.deepcommerce.adminbff.infrastructure.web.ResponseStatusExceptionHandler;
 import com.deepcommerce.platform.security.permission.RequirePermission;
@@ -21,12 +30,16 @@ import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 class VerifiedAdminRequestTest {
@@ -35,6 +48,7 @@ class VerifiedAdminRequestTest {
             {"active":true,"sub":"verified-operator","roles":["security"],
              "store_scope":["approved-store"],"channel_scope":[],"brand_scope":[]}
             """;
+    private final CrmSyncRecordRepository syncRecords = mock(CrmSyncRecordRepository.class);
     private HttpServer verifier;
     private AnnotationConfigWebApplicationContext context;
     private MockMvc mvc;
@@ -74,6 +88,12 @@ class VerifiedAdminRequestTest {
         context.addBeanFactoryPostProcessor(factory -> {
             factory.registerSingleton("reviewModeService", reviewMode);
             factory.registerSingleton("objectMapper", new ObjectMapper());
+            factory.registerSingleton("syncRecords", syncRecords);
+            for (Class<?> dependency : java.util.List.of(AdapterRepository.class, FieldMappingRepository.class,
+                    CallLogRepository.class, CrmSegmentRepository.class, AdapterInterfaceRepository.class,
+                    FieldMappingTransformer.class)) {
+                factory.registerSingleton(dependency.getName(), mock(dependency));
+            }
         });
         context.register(WebFixture.class);
         context.refresh();
@@ -107,9 +127,70 @@ class VerifiedAdminRequestTest {
     }
 
     @Test
+    void reusedRequestThreadCannotCarryPriorStoreScopeAcrossRequests() throws Exception {
+        var worker = Executors.newSingleThreadExecutor();
+        try {
+            worker.submit(() -> {
+                mvc.perform(get("/admin/api/v1/fixture").header("Authorization", AUTHORIZATION))
+                        .andExpect(status().isOk())
+                        .andExpect(content().string("verified-operator/approved-store/false/false"));
+                assertNull(UserContext.get());
+
+                verifierBody = ACTIVE.replace("approved-store", "other-approved-store");
+                mvc.perform(get("/admin/api/v1/fixture").header("Authorization", AUTHORIZATION))
+                        .andExpect(status().isOk())
+                        .andExpect(content().string("verified-operator/other-approved-store/false/false"));
+                assertNull(UserContext.get());
+
+                mvc.perform(get("/admin/api/v1/fixture").header("X-Store-Scope", "approved-store"))
+                        .andExpect(status().isUnauthorized());
+                assertNull(UserContext.get());
+                return null;
+            }).get(10, TimeUnit.SECONDS);
+            assertEquals(2, verificationCalls.get());
+        } finally {
+            worker.shutdownNow();
+        }
+    }
+
+    @Test
     void verifiedCallerStillNeedsPermission() throws Exception {
         mvc.perform(get("/admin/api/v1/permission-fixture").header("Authorization", AUTHORIZATION)
                         .header("X-Roles", "sys_admin").header("X-Review-Mode", "true"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void wildcardRoleCannotReachMissingOrBlankPermissionDeclarations() throws Exception {
+        verifierBody = ACTIVE.replace("\"security\"", "\"sys_admin\"");
+        mvc.perform(get("/admin/api/v1/unclassified").header("Authorization", AUTHORIZATION))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/admin/api/v1/blank-permission").header("Authorization", AUTHORIZATION))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void unclassifiedCrmWebhookCannotPersistEvenForVerifiedWildcardRole() throws Exception {
+        verifierBody = ACTIVE.replace("\"security\"", "\"sys_admin\"");
+        mvc.perform(post("/admin/api/v1/crm/webhook/fixture")
+                        .header("Authorization", AUTHORIZATION)
+                        .contentType("application/json")
+                        .content("{\"eventType\":\"fixture\"}"))
+                .andExpect(handler().handlerType(CrmProxyController.class))
+                .andExpect(handler().methodName("receiveWebhook"))
+                .andExpect(status().isForbidden());
+        assertEquals(1, verificationCalls.get());
+        verifyNoInteractions(syncRecords);
+        assertNull(UserContext.get());
+    }
+
+    @Test
+    void reviewModeStatusRemainsAvailableToItsSecurityRole() throws Exception {
+        mvc.perform(get("/admin/api/v1/review-mode/status").header("Authorization", AUTHORIZATION))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.active").value(false));
+        verifierBody = ACTIVE.replace("\"security\"", "\"ops\"");
+        mvc.perform(get("/admin/api/v1/review-mode/status").header("Authorization", AUTHORIZATION))
                 .andExpect(status().isForbidden());
     }
 
@@ -150,13 +231,15 @@ class VerifiedAdminRequestTest {
     @EnableWebMvc
     @Import({WebMvcConfig.class, AuthInterceptor.class, VerifiedAdminIdentityClient.class,
             PermissionInterceptor.class, PermissionExceptionHandler.class,
-            ResponseStatusExceptionHandler.class, FixtureController.class})
+            ResponseStatusExceptionHandler.class, FixtureController.class, ReviewModeController.class,
+            CrmProxyController.class})
     static class WebFixture {
     }
 
     @RestController
     static class FixtureController {
         @GetMapping("/admin/api/v1/fixture")
+        @RequirePermission("sc:user:view")
         String identity() {
             var caller = UserContext.get();
             return caller.getUserId() + "/" + String.join(",", caller.getStoreScope())
@@ -167,6 +250,17 @@ class VerifiedAdminRequestTest {
         @RequirePermission("fixture:permission")
         String protectedResource() {
             return "protected";
+        }
+
+        @GetMapping("/admin/api/v1/unclassified")
+        String unclassified() {
+            throw new AssertionError("Unclassified protected handler was invoked");
+        }
+
+        @GetMapping("/admin/api/v1/blank-permission")
+        @RequirePermission("")
+        String blankPermission() {
+            throw new AssertionError("Blank-permission protected handler was invoked");
         }
     }
 }
