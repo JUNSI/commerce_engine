@@ -23,6 +23,12 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'], storageState: 'e2e/.auth/ops.json' },
       dependencies: ['setup'],
     },
+    {
+      name: 'chromium-components',
+      metadata: { coverage: 'Standalone component tests; synthetic data; no backend or IAM' },
+      testMatch: /.*\.component\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'] },
+    },
   ],
   // webServer is started manually for local testing
   // webServer: {
