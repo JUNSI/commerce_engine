@@ -53,7 +53,9 @@ public class SagaCompensator {
                 continue;
             }
             try {
-                compensateStep(instance, step);
+                if (!Boolean.TRUE.equals(instance.getDryRun())) {
+                    compensateStep(instance, step);
+                }
                 step.setCompensated(true);
                 step.setStatus("COMPENSATED");
                 sagaStepRepository.save(step);
@@ -92,13 +94,13 @@ public class SagaCompensator {
         String action = step.getCompensateAction();
         switch (step.getServiceName()) {
             case "order-service" -> {
-                if (action != null && (action.contains("cancel") || action.contains("rollback"))) {
-                    grpcClients.order().cancelDraft(CancelDraftRequest.newBuilder()
-                            .setOrderId(instance.getSagaKey()).build());
-                    log.info("Compensated order-service.cancelDraft for {}", instance.getSagaKey());
-                } else {
-                    log.info("[Stub] Compensating order-service.{} for {}", action, instance.getSagaKey());
+                // Never turn an unknown command into a draft cancellation or a successful no-op.
+                if (!"cancelOrder".equals(action)) {
+                    throw new IllegalStateException("Unsupported order compensation action");
                 }
+                grpcClients.order().cancelDraft(CancelDraftRequest.newBuilder()
+                        .setOrderId(instance.getSagaKey()).build());
+                log.info("Compensated order-service.cancelDraft for {}", instance.getSagaKey());
             }
             case "inventory-service" -> {
                 if (action != null && (action.contains("release") || action.contains("rollbackReversal"))) {
