@@ -1,39 +1,61 @@
-import React, { useEffect } from 'react'
 import { X } from 'lucide-react'
 
 interface DrawerProps {
   open: boolean
-  title: string
   onClose: () => void
+  title: string
   children: React.ReactNode
-  footer?: React.ReactNode
   width?: string
+  footer?: React.ReactNode
 }
 
-export default function Drawer({ open, title, onClose, children, footer, width = 'w-[640px]' }: DrawerProps) {
-  useEffect(() => {
-    if (open) {
-      document.body.style.overflow = 'hidden'
-    } else {
-      document.body.style.overflow = ''
-    }
-    return () => { document.body.style.overflow = '' }
-  }, [open])
-
+export default function Drawer({ open, onClose, title, children, width = '400px', footer }: DrawerProps) {
   if (!open) return null
 
+  // Support both Tailwind classes (e.g. 'w-[720px]') and pixel values (e.g. '400px')
+  const isTailwindClass = width.startsWith('w-')
+  const widthClass = isTailwindClass ? width : undefined
+  const widthStyle = isTailwindClass ? undefined : width
+
   return (
-    <div className="fixed inset-0 z-[60] flex justify-end">
-      <div className="absolute inset-0 bg-black/40 backdrop-blur-sm transition-opacity" onClick={onClose} />
-      <div className={`relative bg-white shadow-xl h-full ${width} max-w-full flex flex-col animate-in slide-in-from-right duration-300`}>
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 shrink-0">
-          <h3 className="text-base font-semibold text-slate-800 truncate pr-4">{title}</h3>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600 transition-colors shrink-0">
-            <X className="w-5 h-5" />
+    <div className="fixed inset-0 z-50 flex justify-end">
+      {/* Backdrop */}
+      <div
+        className="absolute inset-0 bg-black/30 transition-opacity"
+        onClick={onClose}
+        aria-hidden="true"
+      />
+
+      {/* Drawer Panel */}
+      <div
+        className={`relative h-full bg-white dark:bg-slate-900 shadow-xl flex flex-col animate-in slide-in-from-right duration-200 ${widthClass || ''}`}
+        style={widthStyle ? { width: widthStyle, maxWidth: '100vw' } : { maxWidth: '100vw' }}
+        role="dialog"
+        aria-modal="true"
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 dark:border-slate-700">
+          <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">{title}</h3>
+          <button
+            onClick={onClose}
+            className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            aria-label="Close drawer"
+          >
+            <X className="w-4 h-4 text-slate-500" />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
-        {footer && <div className="px-5 py-4 border-t border-slate-100 bg-slate-50 shrink-0">{footer}</div>}
+
+        {/* Content */}
+        <div className="flex-1 overflow-y-auto p-4">
+          {children}
+        </div>
+
+        {/* Footer */}
+        {footer && (
+          <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+            {footer}
+          </div>
+        )}
       </div>
     </div>
   )
