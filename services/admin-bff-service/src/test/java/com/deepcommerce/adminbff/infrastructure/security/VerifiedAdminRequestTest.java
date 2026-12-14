@@ -1,5 +1,6 @@
 package com.deepcommerce.adminbff.infrastructure.security;
 
+import com.deepcommerce.adminbff.adapter.web.ReviewModeController;
 import com.deepcommerce.adminbff.infrastructure.config.WebMvcConfig;
 import com.deepcommerce.adminbff.infrastructure.web.ResponseStatusExceptionHandler;
 import com.deepcommerce.platform.security.permission.RequirePermission;
@@ -114,6 +115,25 @@ class VerifiedAdminRequestTest {
     }
 
     @Test
+    void wildcardRoleCannotReachMissingOrBlankPermissionDeclarations() throws Exception {
+        verifierBody = ACTIVE.replace("\"security\"", "\"sys_admin\"");
+        mvc.perform(get("/admin/api/v1/unclassified").header("Authorization", AUTHORIZATION))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/admin/api/v1/blank-permission").header("Authorization", AUTHORIZATION))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void reviewModeStatusRemainsAvailableToItsSecurityRole() throws Exception {
+        mvc.perform(get("/admin/api/v1/review-mode/status").header("Authorization", AUTHORIZATION))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.active").value(false));
+        verifierBody = ACTIVE.replace("\"security\"", "\"ops\"");
+        mvc.perform(get("/admin/api/v1/review-mode/status").header("Authorization", AUTHORIZATION))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void unavailableVerifierRemainsDistinctFromInvalidIdentity() throws Exception {
         verifierStatus = 401;
         verifierBody = "{\"active\":false,\"error\":\"INVALID_SIGNATURE\"}";
@@ -150,13 +170,14 @@ class VerifiedAdminRequestTest {
     @EnableWebMvc
     @Import({WebMvcConfig.class, AuthInterceptor.class, VerifiedAdminIdentityClient.class,
             PermissionInterceptor.class, PermissionExceptionHandler.class,
-            ResponseStatusExceptionHandler.class, FixtureController.class})
+            ResponseStatusExceptionHandler.class, FixtureController.class, ReviewModeController.class})
     static class WebFixture {
     }
 
     @RestController
     static class FixtureController {
         @GetMapping("/admin/api/v1/fixture")
+        @RequirePermission("sc:user:view")
         String identity() {
             var caller = UserContext.get();
             return caller.getUserId() + "/" + String.join(",", caller.getStoreScope())
@@ -167,6 +188,17 @@ class VerifiedAdminRequestTest {
         @RequirePermission("fixture:permission")
         String protectedResource() {
             return "protected";
+        }
+
+        @GetMapping("/admin/api/v1/unclassified")
+        String unclassified() {
+            throw new AssertionError("Unclassified protected handler was invoked");
+        }
+
+        @GetMapping("/admin/api/v1/blank-permission")
+        @RequirePermission("")
+        String blankPermission() {
+            throw new AssertionError("Blank-permission protected handler was invoked");
         }
     }
 }
