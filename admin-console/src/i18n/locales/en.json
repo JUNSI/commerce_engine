@@ -1155,6 +1155,7 @@
     "create": "Create",
     "confirmDelete": "Are you sure to delete?",
     "close": "Close",
+    "reset": "Reset",
     "submit": "Submit",
     "loading": "Loading...",
     "noData": "No Data",

@@ -1421,6 +1421,7 @@
     "create": "创建",
     "confirmDelete": "确认删除？",
     "close": "关闭",
+    "reset": "重置",
     "submit": "提交",
     "loading": "加载中...",
     "noData": "暂无数据",
