@@ -1,5 +1,46 @@
 # Commerce Engine execution checkpoint
 
+## 2026-12-14 · CE-Core · VS-02 / P0-06 AC2 legacy collections
+
+- [Core scope](https://github.com/JUNSI/commerce_engine/issues/5#issuecomment-7702513565).
+  ce-p0-06-legacy-order-read / codex/p0-06-legacy-order-read advanced only
+  c7554361508a67803a7fb24e6f5802f99b9ca164 → 65e466b32642717f947437ec9ae1bb7d12564332.
+  Verified remote task HEAD, dev-juli-checkout unchanged. No integration.
+  Console DC list and OC detail call admin orderApi with X-Channel ADMIN.
+  Legacy GET collection and gRPC ListOrders have no trusted collection grant.
+  Only when checkout cutover is enabled, deny before legacy service/repository
+  access (403 no-store / PERMISSION_DENIED). No employee or customer list
+  authority follows from checkout, customerId, status or claimed channel.
+  Leave cutover off. External consumers and legacy actions still unresolved.
+- Before change: 5 tests, 2 failures (HTTP 200, gRPC entered old query path).
+  After: JDK17 offline Maven -Pce-e2e -pl e2e-tests -am test selected
+  OrderControllerTest 3, OrderGrpcListTest 2, order.ContractValidationTest 5,
+  e2e.OrderIntegrationTest 2, AdminOrderReadIntegrationTest 1. All 13 passed,
+  zero skips. Original disabled-mode paging, signed create/detail and list
+  refusal, tenant isolation and separate Management staff path. Logs
+  .cache/vs02-list-{red,transport}.log. Scan exit 1, identical 92 history
+  records only (.cache/vs02-list-65e466b3-scan.log).
+- [CI on 9428df20](https://github.com/JUNSI/commerce_engine/actions/runs/49309154105)
+  failed Maven (151721850881, Order 36 run, shouldEnforceIdempotency failed),
+  dependency/secret scans, Spectral and passive DAST. Drift, buf, Docker skipped.
+  W1 still open. No P0 state change.
+
+- Full legacy OrderApplication on 65e466b3: initial isolated fixture lacked
+  the test profile, rejected HTTP loopback and made no writes (1 startup
+  error, .cache/vs02-list-original.YJQtVw). Rerun with the original fixture
+  (.cache/vs02-list-original.siUKRF, commerce.log and maven.log), explicit
+  spring.profiles.active=test, MySQL driver, Flyway enabled, ddl-auto=validate,
+  loopback gRPC port and temporary synthetic bearer file. Real MySQL 8 applied
+  V1–3, RabbitMQ and Elasticsearch ran. OrderIntegrationTest#shouldEnforceIdempotency
+  1/1 passed with cutover enabled, HTTP and gRPC original-number reads, durable
+  orders/receipts/Outbox 1/1/1. Fixture exited 0 and removed the temporary token.
+  This does not resolve default-mode CI.
+- [Review requested](https://github.com/JUNSI/commerce_engine/issues/5#issuecomment-7702687738).
+  Check #5, #6 and current remote heads on resume. Do not merge unreviewed
+  ancestry. Next verify the migration and activation prerequisites for the
+  Commerce owner (scope grants, selling assignment, trusted Outbox facts) and
+  legacy action boundaries. Keep the High reminder before core P0-07/12 work.
+
 ## 2026-12-14 · CE-Core · VS-02 / P0-06 scoped search follow-up
 
 - [Review request on #5](https://github.com/JUNSI/commerce_engine/issues/5#issuecomment-7702468620).
