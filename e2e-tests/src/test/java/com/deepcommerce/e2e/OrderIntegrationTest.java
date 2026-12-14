@@ -101,7 +101,8 @@ class OrderIntegrationTest {
     @Test
     void shouldEnforceIdempotency() throws Exception {
         var signer = new RSAKeyGenerator(2048).keyID("cutover-fixture").generate();
-        try (var commerce = startCommerce(signer); var legacy = startLegacy(port(commerce))) {
+        var controls = new CheckoutControls();
+        try (var commerce = startCommerce(signer, controls); var legacy = startLegacy(port(commerce))) {
             var jdbc = commerce.getBean(JdbcTemplate.class);
             UUID quote = seedCheckout(commerce, "CUTOVER-CART", true);
             var identity = token(signer, SCOPE, "CUTOVER-CART", quote, 1);
@@ -253,7 +254,61 @@ class OrderIntegrationTest {
                 assertThat(read(unavailable, identity, orderNumber).statusCode()).isEqualTo(503);
                 assertThat(orderCount(jdbc)).isEqualTo(4);
             }
+            verifyTenantRecovery(commerce, legacy, signer, controls, identity, legacyBody);
         }
+    }
+
+    private static void verifyTenantRecovery(ConfigurableApplicationContext commerce, ConfigurableApplicationContext legacy,
+            RSAKey signer, CheckoutControls controls, String originalIdentity, String body) throws Exception {
+        var jdbc = commerce.getBean(JdbcTemplate.class);
+        String tenant = OTHER_TENANT.tenantId().value();
+        UUID quote = seedCheckout(commerce, OTHER_TENANT, "RECOVERY-CART", true);
+        var buyer = token(signer, OTHER_TENANT, "RECOVERY-CART", quote, 1);
+        // The signed delegation remains valid while the selling assignment is withdrawn.
+        controls.assigned = Set.of(SCOPE);
+        controls.observedTenant = null;
+        assertThat(send(legacy, buyer, KEY, body).statusCode()).isEqualTo(403);
+        assertThat(controls.observedTenant).isNull();
+        assertRolledBack(jdbc, tenant);
+
+        controls.assigned = Set.of(SCOPE, OTHER_TENANT);
+        controls.wrongOrigin = true;
+        assertThat(send(legacy, buyer, KEY, body).statusCode()).isEqualTo(403);
+        assertThat(controls.observedTenant).isEqualTo(tenant);
+        assertRolledBack(jdbc, tenant);
+
+        // Reuse tenant A's key. Only tenant B's own order can be replayed here.
+        controls.wrongOrigin = false;
+        var accepted = send(legacy, buyer, KEY, body);
+        assertThat(accepted.statusCode()).isEqualTo(201);
+        var order = MAPPER.readTree(accepted.body()).required("data");
+        String number = order.required("orderNo").asText();
+        assertThat(number).isNotBlank();
+        var replay = send(legacy, buyer, KEY, body);
+        assertThat(replay.statusCode()).isEqualTo(201);
+        assertThat(MAPPER.readTree(replay.body()).required("data").required("orderNo").asText()).isEqualTo(number);
+        assertThat(read(legacy, buyer, number).statusCode()).isEqualTo(200);
+        assertThat(read(legacy, originalIdentity, number).statusCode()).isEqualTo(404);
+        assertThat(orderCount(jdbc)).isEqualTo(5);
+        long id = order.required("id").asLong();
+        assertThat(jdbc.queryForObject("SELECT order_no FROM order_ownership WHERE tenant_id=? AND order_id=?",
+                String.class, tenant, id)).isEqualTo(number);
+        assertThat(jdbc.queryForObject("SELECT quote_id FROM order_checkout_quote WHERE tenant_id=? AND order_id=?",
+                String.class, tenant, id)).isEqualTo(quote.toString());
+        assertThat(jdbc.queryForObject("SELECT result_id FROM scoped_command_receipt WHERE tenant_id=?",
+                Long.class, tenant)).isEqualTo(id);
+        assertThat(jdbc.queryForObject("SELECT aggregate_id FROM outbox_events WHERE tenant_id=?",
+                String.class, tenant)).isEqualTo(Long.toString(id));
+    }
+
+    private static void assertRolledBack(JdbcTemplate jdbc, String tenant) {
+        assertThat(orderCount(jdbc)).isEqualTo(4);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM order_ownership", Integer.class)).isEqualTo(4);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM order_checkout_quote", Integer.class)).isEqualTo(4);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scoped_command_receipt WHERE tenant_id=?", Integer.class, tenant)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM outbox_events", Integer.class)).isEqualTo(3);
+        assertThat(jdbc.queryForObject("SELECT cart_status FROM carts WHERE cart_no='RECOVERY-CART'", String.class))
+                .isEqualTo("InPreparation");
     }
 
     @Test
@@ -329,11 +384,21 @@ class OrderIntegrationTest {
         return "Bearer " + token.serialize();
     }
 
+    private static final class CheckoutControls {
+        volatile Set<TransactionScope> assigned = Set.of(SCOPE, OTHER_TENANT);
+        volatile boolean wrongOrigin;
+        volatile String observedTenant;
+    }
+
     private static ConfigurableApplicationContext startCommerce(RSAKey signer) {
+        return startCommerce(signer, new CheckoutControls());
+    }
+
+    private static ConfigurableApplicationContext startCommerce(RSAKey signer, CheckoutControls controls) {
         var app = new SpringApplication(CommerceRuntimeApplication.class);
         app.addInitializers(context -> {
             context.getBeanFactory().registerSingleton("scopeFixture", (SellingScopeAssignments) () ->
-                    Optional.of(new SellingScopeAssignments.Snapshot(Set.of(SCOPE, OTHER_TENANT))));
+                    Optional.of(new SellingScopeAssignments.Snapshot(controls.assigned)));
             context.getBeanFactory().registerSingleton("identityFixture", new CommerceIdentitySource() {
                 @Override public Optional<Snapshot> activeSnapshot() {
                     var keys = new JWKSet(signer.toPublicJWK());
@@ -347,8 +412,13 @@ class OrderIntegrationTest {
             });
             context.getBeanFactory().registerSingleton("factsFixture", (OutboxCreationFactsProvider) (kind, id) -> {
                 var jdbc = context.getBean(JdbcTemplate.class);
-                var order = jdbc.queryForMap("SELECT version,channel FROM orders WHERE id=?", id);
-                return new OutboxCreationFacts(SCOPE.tenantId().value(), "commerce", (Long) order.get("version"),
+                var order = jdbc.queryForMap("""
+                        SELECT o.version,o.channel,s.tenant_id FROM orders o
+                        JOIN order_ownership s ON s.order_id=o.id WHERE o.id=?
+                        """, id);
+                String tenant = (String) order.get("tenant_id");
+                controls.observedTenant = tenant;
+                return new OutboxCreationFacts(controls.wrongOrigin ? SCOPE.tenantId().value() : tenant, "commerce", (Long) order.get("version"),
                         "fixture-trace", "test-release", null, (String) order.get("channel"), null, null);
             });
         });
