@@ -1,5 +1,28 @@
 # Commerce Engine execution checkpoint
 
+## 2026-12-14 · CE-Core · VS-02 / P0-06 scoped search follow-up
+
+- [Review request on #5](https://github.com/JUNSI/commerce_engine/issues/5#issuecomment-7702468620).
+  Same isolated worktree as below, now codex/vs02-admin-consumers. Rehearsal
+  72c503947be29fa38725f6b0b9229fb7cea1c857 combines dev-juli 9428df20 and
+  PR #6 30d4eb71 (only checkpoint differs from #6). Remote candidate
+  09ff275acd657520ef2bf5e582f005dc570dfc11 adds only AdminController and
+  AdminScopedReadTest changes. Both candidate heads verified. Wait for independent
+  Governance review of each revision. No stacked PR while #6 is unintegrated.
+- JDK17 offline Maven -pl services/admin-bff-service -am test, AdminScopedReadTest
+  against original implementation: 6 run, 1 assertion failure (invisible matches
+  consumed all five slots), 1 null-phone error. Fixed order/customer filtering
+  before limit and optional phone handling. Reran six plus all four preceding
+  Admin suites, 23/23 passed, no skips. Actual controller, mock repositories,
+  synthetic caller and real scope checks only. No new tenant/database, UI or
+  Mongo evidence. Logs .cache/vs02-admin-consumers-{red,final}.log. Scan exit 1,
+  only the same 92 historical records (.cache/vs02-09ff275a-scan.log).
+- No integration or P0 advancement. Prior coverage failure stands. Full clean
+  verify due before integration. Check #5/#6 and [9428df20 CI](https://github.com/JUNSI/commerce_engine/actions/runs/49309154105)
+  on resume. Maven was running, four scan/lint jobs failed. Next trace actual
+  order consumers and staff read authorization against the Commerce candidate.
+  Continue W1, preserve High reminder before P0-07/12 core work.
+
 ## 2026-12-14 · CE-Core · VS-02 / P0-06 AC2–3 · candidate only
 
 - [Core #5](https://github.com/JUNSI/commerce_engine/issues/5#issuecomment-7702088628)
