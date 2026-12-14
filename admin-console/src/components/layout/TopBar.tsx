@@ -2,10 +2,10 @@ import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router-dom'
 import { Menu, ShoppingBag } from 'lucide-react'
 import { colors } from '@/tokens'
+import { useConsole } from '@/contexts/ConsoleContext'
 
 interface TopBarProps {
   onMenuToggle?: () => void
-  environment?: 'dev' | 'sit' | 'pre' | 'prod'
 }
 
 const PAGE_HEADERS: Record<string, { title: string; subtitle?: string }> = {
@@ -45,9 +45,10 @@ function EnvBadge({ env }: { env: string }) {
   )
 }
 
-export default function TopBar({ onMenuToggle, environment = 'dev' }: TopBarProps) {
+export default function TopBar({ onMenuToggle }: TopBarProps) {
   const { t, i18n } = useTranslation()
   const location = useLocation()
+  const { state } = useConsole()
   const header = getPageHeader(location.pathname)
 
   return (
@@ -74,7 +75,7 @@ export default function TopBar({ onMenuToggle, environment = 'dev' }: TopBarProp
             Commerce Engine
           </h1>
         </div>
-        <EnvBadge env={environment} />
+        <EnvBadge env={state.environment} />
       </div>
 
       {/* Page Title */}

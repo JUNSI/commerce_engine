@@ -1,39 +1,27 @@
 import { useState, useCallback } from 'react'
 import TopBar from './TopBar'
 import AppMenu from '../AppMenu'
+import { useConsole } from '@/contexts/ConsoleContext'
 
 interface ConsoleLayoutProps {
   children: React.ReactNode
-  environment?: 'dev' | 'sit' | 'pre' | 'prod'
 }
 
-export default function ConsoleLayout({ children, environment = 'dev' }: ConsoleLayoutProps) {
-  const [sideNavCollapsed, setSideNavCollapsed] = useState(() => {
-    const stored = localStorage.getItem('sidenav-collapsed')
-    return stored === 'true'
-  })
+export default function ConsoleLayout({ children }: ConsoleLayoutProps) {
+  const { state, toggleSideNav } = useConsole()
   const [mobileOpen, setMobileOpen] = useState(false)
-
-  const toggleSideNav = useCallback(() => {
-    setSideNavCollapsed(prev => {
-      const next = !prev
-      localStorage.setItem('sidenav-collapsed', String(next))
-      return next
-    })
-  }, [])
 
   const toggleMobile = useCallback(() => {
     setMobileOpen(prev => !prev)
   }, [])
 
-  const sideNavWidth = sideNavCollapsed ? 64 : 256
+  const sideNavWidth = state.sideNavCollapsed ? 64 : 256
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-900">
       {/* Top Bar */}
       <TopBar
         onMenuToggle={toggleMobile}
-        environment={environment}
       />
 
       {/* Side Navigation */}
@@ -42,7 +30,7 @@ export default function ConsoleLayout({ children, environment = 'dev' }: Console
         style={{ width: sideNavWidth }}
       >
         <AppMenu
-          collapsed={sideNavCollapsed}
+          collapsed={state.sideNavCollapsed}
         />
       </div>
 
@@ -62,10 +50,10 @@ export default function ConsoleLayout({ children, environment = 'dev' }: Console
           left: sideNavWidth - 12,
           top: 72,
         }}
-        aria-label={sideNavCollapsed ? 'Expand navigation' : 'Collapse navigation'}
+        aria-label={state.sideNavCollapsed ? 'Expand navigation' : 'Collapse navigation'}
       >
         <svg
-          className={`w-3 h-3 text-slate-500 transition-transform duration-200 ${sideNavCollapsed ? 'rotate-180' : ''}`}
+          className={`w-3 h-3 text-slate-500 transition-transform duration-200 ${state.sideNavCollapsed ? 'rotate-180' : ''}`}
           fill="none"
           viewBox="0 0 24 24"
           stroke="currentColor"

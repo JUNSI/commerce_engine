@@ -1,4 +1,5 @@
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { ConsoleProvider } from './contexts/ConsoleContext'
 import ConsoleLayout from './components/layout/ConsoleLayout'
 import DegradedBanner from './components/DegradedBanner'
 import PermissionGuard from './components/PermissionGuard'
@@ -95,7 +96,7 @@ function AppLayout() {
   }, [])
 
   return (
-    <ConsoleLayout environment="dev">
+    <ConsoleLayout>
       {degradedSources.map((source) => (
         <DegradedBanner key={source} source={source} />
       ))}
@@ -140,17 +141,19 @@ function AppLayout() {
 
 function App() {
   return (
-    <Routes>
-      <Route path="/login" element={<Login />} />
-      <Route
-        path="/*"
-        element={
-          <ProtectedRoute>
-            <AppLayout />
-          </ProtectedRoute>
-        }
-      />
-    </Routes>
+    <ConsoleProvider>
+      <Routes>
+        <Route path="/login" element={<Login />} />
+        <Route
+          path="/*"
+          element={
+            <ProtectedRoute>
+              <AppLayout />
+            </ProtectedRoute>
+          }
+        />
+      </Routes>
+    </ConsoleProvider>
   )
 }
 
