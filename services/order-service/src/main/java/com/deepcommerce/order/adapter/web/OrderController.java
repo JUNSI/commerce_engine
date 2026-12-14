@@ -96,13 +96,19 @@ public class OrderController {
     }
 
     @GetMapping
-    public Result<Page<Order>> listOrders(
+    public ResponseEntity<?> listOrders(
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "10") int size,
             @RequestParam(name = "status", required = false) String status) {
+        // A checkout delegation is for one linked order. Staff lists require Management grants.
+        if (checkout.enabled()) {
+            var error = DcErrorCode.FORBIDDEN;
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).cacheControl(CacheControl.noStore())
+                    .body(com.deepcommerce.common.web.dto.Result.error(error.getCode(), error.getMessage()));
+        }
         Pageable pageable = PageRequest.of(page, size, Sort.by("id").descending());
         Page<Order> orders = orderService.listOrders(pageable, status);
-        return Result.ok(orders, TraceContext.getOrCreate());
+        return ResponseEntity.ok(Result.ok(orders, TraceContext.getOrCreate()));
     }
 
     @PostMapping("/{id}/confirm")

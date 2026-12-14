@@ -18,6 +18,7 @@ import com.deepcommerce.platform.ownership.TransactionScope.SellingLegalEntityId
 import com.deepcommerce.platform.ownership.TransactionScope.TenantId;
 import com.deepcommerce.proto.order.CreateDraftRequest;
 import com.deepcommerce.proto.order.GetOrderRequest;
+import com.deepcommerce.proto.order.ListOrdersRequest;
 import com.deepcommerce.proto.order.OrderServiceGrpc;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -127,6 +128,14 @@ class OrderIntegrationTest {
                     .isEqualTo(MAPPER.readTree(second.body()).path("data").path("orderNo").asText());
             assertThat(firstOrder.path("totalAmount").decimalValue()).isEqualByComparingTo("19.99");
             String orderNumber = firstOrder.path("orderNo").asText();
+            var list = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port(legacy)
+                    + "/api/v1/orders?customerId=1&status=DRAFT"))
+                    .header("Authorization", identity).header("X-Channel", "ADMIN").GET().build();
+            var denied = HTTP.send(list, HttpResponse.BodyHandlers.ofString());
+            assertThat(denied.statusCode()).isEqualTo(403);
+            assertThat(denied.headers().firstValue("Cache-Control")).contains("no-store");
+            assertThat(MAPPER.readTree(denied.body()).required("code").asText()).isEqualTo("DC-AUTH-002");
+            assertThat(denied.body()).doesNotContain(orderNumber);
             var ownDetail = read(legacy, identity, orderNumber);
             assertThat(ownDetail.statusCode()).isEqualTo(200);
             assertThat(ownDetail.headers().firstValue("Cache-Control")).contains("no-store");
@@ -160,6 +169,12 @@ class OrderIntegrationTest {
                 credentials.put(Metadata.Key.of("authorization", Metadata.ASCII_STRING_MARSHALLER), identity);
                 credentials.put(Metadata.Key.of("idempotency-key", Metadata.ASCII_STRING_MARSHALLER), KEY);
                 var verified = stub.withInterceptors(MetadataUtils.newAttachHeadersInterceptor(credentials));
+                var collection = ListOrdersRequest.newBuilder().setCustomerId("1").setStatus("DRAFT").build();
+                assertThatThrownBy(() -> verified.listOrders(collection)).isInstanceOfSatisfying(
+                        StatusRuntimeException.class, failure -> {
+                            assertThat(failure.getStatus().getCode()).isEqualTo(Status.Code.PERMISSION_DENIED);
+                            assertThat(failure.getStatus().getDescription()).isEqualTo("DC-AUTH-002");
+                        });
                 var lookup = GetOrderRequest.newBuilder().setOrderId(orderNumber).build();
                 var grpcDetail = stub.withInterceptors(MetadataUtils.newAttachHeadersInterceptor(readMetadata(identity))).getOrder(lookup);
                 assertThat(grpcDetail.getOrderNumber()).isEqualTo(orderNumber);

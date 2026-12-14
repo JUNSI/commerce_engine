@@ -33,6 +33,21 @@ class OrderControllerTest {
     private OrderService orderService;
 
     @Test
+    void checkoutCannotListLegacyOrdersEvenWithClaimedStaffHeaders() throws Exception {
+        when(checkout.enabled()).thenReturn(true);
+        mockMvc.perform(get("/api/v1/orders")
+                        .header("Authorization", "Bearer fixture")
+                        .header("X-Channel", "ADMIN")
+                        .param("customerId", "1")
+                        .param("status", "DRAFT"))
+                .andExpect(status().isForbidden())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.code").value("DC-AUTH-002"))
+                .andExpect(jsonPath("$.data").doesNotExist());
+        verifyNoInteractions(orderService);
+    }
+
+    @Test
     void shouldGetOrder() throws Exception {
         Order order = new Order();
         order.setId(1L);

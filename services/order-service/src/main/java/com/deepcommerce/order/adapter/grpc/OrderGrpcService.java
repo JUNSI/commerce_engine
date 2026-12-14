@@ -5,6 +5,7 @@ import com.deepcommerce.order.domain.entity.Order;
 import com.deepcommerce.order.domain.repository.OrderRepository;
 import com.deepcommerce.order.infrastructure.checkout.CheckoutOrderReference;
 import com.deepcommerce.order.infrastructure.checkout.OrderCheckoutForwarder;
+import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.proto.order.*;
 import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
@@ -182,6 +183,12 @@ public class OrderGrpcService extends OrderServiceGrpc.OrderServiceImplBase {
     @Override
     public void listOrders(ListOrdersRequest request,
                            StreamObserver<ListOrdersResponse> responseObserver) {
+        // Neither customer_id nor a checkout token conveys authority to read a collection.
+        if (checkout.enabled()) {
+            responseObserver.onError(Status.PERMISSION_DENIED.withDescription(DcErrorCode.FORBIDDEN.getCode())
+                    .asRuntimeException());
+            return;
+        }
         try {
             org.springframework.data.domain.Pageable pageable =
                     org.springframework.data.domain.PageRequest.of(
