@@ -3,17 +3,14 @@ package com.deepcommerce.order.adapter.amqp;
 import com.deepcommerce.order.application.service.OrderService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.amqp.rabbit.annotation.Queue;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
-import org.springframework.stereotype.Component;
 
 @Slf4j
-@Component
 @RequiredArgsConstructor
 public class OrderEventListener {
     private final OrderService orderService;
 
-    @RabbitListener(queuesToDeclare = @Queue("order.payment.completed"))
+    @RabbitListener(queues = OrderEventConfiguration.PAYMENT)
     public void onPaymentCompleted(String event) {
         log.info("Received payment.completed: {}", event);
         Long orderId = extractOrderId(event);
@@ -22,7 +19,7 @@ public class OrderEventListener {
         }
     }
 
-    @RabbitListener(queuesToDeclare = @Queue("order.oms.allocated"))
+    @RabbitListener(queues = OrderEventConfiguration.ALLOCATION)
     public void onOmsAllocated(String event) {
         log.info("Received oms.allocated: {}", event);
         Long orderId = extractOrderId(event);
@@ -31,7 +28,7 @@ public class OrderEventListener {
         }
     }
 
-    @RabbitListener(queuesToDeclare = @Queue("order.logistics.delivered"))
+    @RabbitListener(queues = OrderEventConfiguration.DELIVERY)
     public void onLogisticsDelivered(String event) {
         log.info("Received logistics.delivered: {}", event);
         Long orderId = extractOrderId(event);
