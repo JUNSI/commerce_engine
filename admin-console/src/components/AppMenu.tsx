@@ -153,6 +153,7 @@ export default function AppMenu({
       ],
     },
     { to: '/policy', label: t('menu.policy'), icon: FlaskConical, requiredPermission: 'dc:dashboard:view' },
+    { to: '/trace', label: t('menu.trace'), icon: Activity, requiredPermission: 'av:view' },
     {
       to: '/devportal',
       label: t('menu.devPortal'),

@@ -58,6 +58,7 @@
     "systemReady": "系统就绪",
     "guest": "访客",
     "policy": "政策模拟",
+    "trace": "交易追踪",
     "lightMode": "亮色模式",
     "lightModeShort": "浅色",
     "darkMode": "深色模式",

@@ -58,6 +58,7 @@
     "systemReady": "System Ready",
     "guest": "Guest",
     "policy": "Policy Simulator",
+    "trace": "Transaction Trace",
     "lightMode": "Light Mode",
     "lightModeShort": "Light",
     "darkMode": "Dark Mode",

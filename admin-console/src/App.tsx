@@ -12,6 +12,7 @@ import AdapterTypePage from './pages/ic/AdapterTypePage'
 import IntegrationLandscapePage from './pages/ic/IntegrationLandscapePage'
 import WorkspacePage from './pages/workspace/WorkspacePage'
 import PolicySimulatorPage from './pages/policy/PolicySimulatorPage'
+import TracePage from './pages/trace/TracePage'
 import SCPage from './pages/sc'
 import DCPage from './pages/dc'
 import DevPortalPage from './pages/devportal'
@@ -139,6 +140,9 @@ function AppLayout() {
         } />
         <Route path="/policy" element={
           <PermissionGuard permission="dc:dashboard:view"><PolicySimulatorPage /></PermissionGuard>
+        } />
+        <Route path="/trace" element={
+          <PermissionGuard permission="av:view"><TracePage /></PermissionGuard>
         } />
         <Route path="/devportal/*" element={
           <PermissionGuard permission="dp:api:view"><DevPortalPage /></PermissionGuard>
