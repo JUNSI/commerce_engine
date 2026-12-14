@@ -1,6 +1,6 @@
 # Commerce Engine autonomous execution
 
-**2026-12-13 · Version S is the only near-term delivery target.** Preserve the current native Goal and all 32 P0 tasks. Follow [Version S](VERSION-S.md) for product scope, approved design layers, VS-01–24 and S-AC01–12. Resume at [CHECKPOINT](CHECKPOINT.md). P0 acceptance and wave dependencies remain unchanged.
+**2026-12-14 · Version S is the only near-term delivery target.** Preserve the current native Goal and all 32 P0 tasks. Follow [Version S](VERSION-S.md) for product scope, approved design layers, VS-01–24 and S-AC01–12. Resume at [CHECKPOINT](CHECKPOINT.md). P0 acceptance and wave dependencies remain unchanged.
 Source: the agreed 32-task P0 plan and D-01, D-02, D-03, D-07 decisions in this
 chat, transcribed against `a1f5e4bce77eb133b00e1ebcfa56b31bdffca4cd` on 2026-11-28.
 Remote HEAD was checked and matched. This is an execution overlay, not a new
@@ -84,22 +84,32 @@ No task was split, removed, promoted, or expanded. Within a wave use the DAG;
 independent later-wave groundwork is allowed, but failed earlier wave gates cannot
 be bypassed to declare an integrated milestone.
 
-Workstreams: A platform/governance; B Commerce/continuity; C Payment/Integration.
-Default one writer; at most two writers plus one independent reviewer when there
-is a real disjoint task. Root POM, shared platform code, contracts and migration
-number allocation have one owner at a time. Separate Git worktrees for writers;
-separate disposable DB/Compose project names/ports for concurrent test stacks.
-No parallel mutations of shared databases, or simultaneous edits to tasks.json.
+### Four-person delivery (approved 2026-12-14)
 
-### Colleague contributions
+Original workstreams remain A platform/governance, B Commerce/continuity and
+C Payment/Integration. [TEAM](TEAM.md) assigns delivery by domain. Keep task IDs,
+original dependency edges and acceptance criteria. Up to four writers may work
+concurrently in disjoint scopes on separate clones, branches and disposable
+test stacks. The two-writer limit is superseded. Each person owns one active
+increment and can review another. One writer per shared file or interface.
+Core coordinates contracts, migration versions, integration, ledger and checkpoints.
 
-Follow the [contributor brief](COLLEAGUE-HANDOFF.md). FE-01 first repairs the
-two existing branches. FE-02–06 own scoped UI components and tests in separate
-branches. The coordinator owns production APIs, routing, wiring, high-risk logic,
-review, integration, P0 states and checkpoints. Work on component fixtures can
-overlap W1. Keep actual API acceptance separate. Integrate only reviewed changes
-with an explicit base and SHA, verify the result and fast-forward the development
-backup. Never merge all of main or an entire candidate backup.
+- [Core](CORE-HANDOFF.md) owns Commerce transactions, identity, event reliability,
+  real transaction wiring and release acceptance. Governance reviews transactions.
+- [Platform](PLATFORM-HANDOFF.md) owns CI, build, W1 startup, adapters, inventory
+  projection and Payment. Core reviews. Order idempotency remains with Core.
+- [Governance](GOVERNANCE-HANDOFF.md) owns Management isolation gaps, configuration,
+  approvals, activation and policy decisions. Platform reviews, Core checks
+  authorization and cross-domain impact. Each backend owner implements its APIs.
+- [Frontend](COLLEAGUE-HANDOFF.md) retains FE-01A/B and FE-02–06 and adds VS-08
+  sales pages, interactions and browser tests. API owners review their consumers.
+  Keep sample data, real wiring and end-to-end acceptance evidence distinct.
+
+Use GitHub Issues for assignment, dependencies and direct role requests. Use PRs
+for code and exact-revision reviews. Check the role inbox at each meaningful
+checkpoint. No periodic polling. Do not merge main or whole candidate backups.
+Until Platform verifies updated triggers, PRs to dev-juli do not run full CI on the handoff baseline.
+Preserve local gates and verify the actual jobs on the integrated revision.
 
 ## Selective reuse from main (approved 2026-12-11)
 
@@ -176,7 +186,7 @@ There is no automatic status mutation or scheduler.
    before resuming or rerunning work. Preserve dirty work and recorded failures.
    Select additional tests by the actual code changes and retain all original
    integration gates.
-2. Select an eligible task; record owner/worktree/state before editing. Read that
+2. Claim an eligible increment in its Issue with role, branch, base SHA and write scope. Read that
    task's acceptance and applicable contracts. Record genuinely missing decisions.
 3. Implement within scope; keep checks targeted. Preserve existing safeguards.
 4. Record command, cwd, exit code, test count, relevant suite/report, acceptance
@@ -197,8 +207,9 @@ There is no automatic status mutation or scheduler.
    integration ancestry. Do not squash, rebase or cherry-pick reviewed commits and
    keep their old evidence: rewritten candidates require new commit references,
    relevant checks and review. Keep evidence commits reachable for fresh clones.
-8. Update the single ledger and rolling CHECKPOINT after each independently
-   verifiable step. Keep full test logs locally and report results and failure
+8. Authors update their Issue/PR after each verifiable increment. Core records
+   integration evidence and next action in CHECKPOINT and updates the single
+   P0 ledger only on actual P0 state changes. Keep full test logs locally and report results and failure
    summaries in chat. Continue eligible work without routine approval.
    Task completion requires all listed acceptance evidence.
 
@@ -291,8 +302,8 @@ reasons to create a separate testing platform. No business task is closed here.
 
 ## Native Codex strategy and permissions
 
-Use the existing coordinator thread and Goal. One writer owns ledger and
-integration. Independent review for high-risk changes uses a separate permitted
+Keep Core’s existing coordinator thread and Goal. Other roles work independently
+from their own handoff and local thread. Core owns ledger and integration. Independent review for high-risk changes uses a separate permitted
 review context and short evidence packet (task, revision, diff, constraints,
 checks and findings). If unavailable retain the candidate and record the blocker.
 Do not replace independent review with repeated self-review.
@@ -305,8 +316,8 @@ chat rather than silently launching an unwanted tier. No automatic model router.
 
 ## Resume and boundaries
 
-Resume the same active Goal using the current checkpoint and Git facts. Do not
-launch a replacement Goal. Start with W1 and VS-01–04. Proceed through S0,
+Resume the same role Goal using its Issue, current checkpoint and Git facts.
+Never replace the coordinator Goal. Start with W1 and VS-01–04. Proceed through S0,
 continue independent work on blockers and save progress after verifiable steps.
 At S acceptance report outstanding P0 work separately. Do not start M-only work
 or mark the full Goal done. Use native pause/resume at usage limits. No promised
@@ -318,12 +329,16 @@ promise, price authority, IAM/merchant/deployment details. They block real polic
 enablement or corresponding live acceptance. Record questions with impact and
 recommended option. Production, main merge and remote upload are never inferred.
 
-## Active authorization 2026-11-28
+## Active authorization · 2026-12-14
 
-The user selected this Mac, authorized provisioning JDK17 and a local container
-test environment, starting autonomous P0 execution, and pushing development
-branches to the existing GitHub origin for backup. The active native Goal
-authorizes local codex/ce-integration. Use normal fast-forward backup to
-origin/dev-juli only. No main/master merge or production
-deployment is authorized. Container runtime is Lima VZ with Docker, installed
-locally from official releases; it does not require a Docker Desktop license.
+The user authorized three agents (Core, Platform and Governance) in
+`JUNSI/commerce_engine` to open Issues and PRs, post and reply to technical
+comments, request reviews and review each other. All four contributors can
+implement assigned changes and push their own task branches. This does not
+grant repository administration, production access, main/master pushes or merges or
+uploads elsewhere. Do not share tokens or grant access on another account.
+
+Only Core integrates reviewed work into local `codex/ce-integration` and
+performs normal fast-forward backups to `origin/dev-juli`. The 2026-11-28
+JDK 17 / Lima VZ / Docker setup applies to Core's Mac. Other contributors
+verify their own local non-production environment and permissions.

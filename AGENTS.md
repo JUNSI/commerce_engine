@@ -1,7 +1,9 @@
 # Commerce Engine execution rules
 
-Resume the existing Goal from the latest section of `docs/development/CHECKPOINT.md`
-and `docs/development/EXECUTION.md`. Deliver Version S first. Read the selected
+Read [TEAM](docs/development/TEAM.md) and your role handoff on dev-juli.
+CE-Core keeps the existing coordinator Goal. Others use their own accounts,
+threads and clones. Resume from the latest `docs/development/CHECKPOINT.md`,
+your Issue/PR and `docs/development/EXECUTION.md`. Deliver Version S first. Read the selected
 package in `docs/development/VERSION-S.md`, its P0 entries and relevant code.
 Keep all 32 original tasks, their acceptance criteria and dependencies.
 Defer M-only work. For UI use
@@ -14,15 +16,16 @@ Defer M-only work. For UI use
 - Preserve frontend inputs and allow approved safe continuation on dependency
   failure. UNKNOWN is not success. Risky fallback policies remain disabled
   until approved. Never invent prices, stock, credentials or business consent.
-- Stay on development branches. Local task commits are authorized. Integrate
-  only into the branch explicitly authorized by the active goal. Never merge
-  main/master, deploy, use real customer data, or upload source to unapproved
-  external services. The user authorized pushing development branches to the
-  existing origin for backup on 2026-11-28; never push main/master.
+- Use disjoint scopes and push only your own development branches. In
+  `JUNSI/commerce_engine` the three agents may open Issues/PRs, comment, reply,
+  request reviews and review each other. Check role messages at checkpoints.
+  Only Core integrates into `codex/ce-integration`, updates CHECKPOINT and
+  fast-forwards `origin/dev-juli`. No force pushes, main/master pushes or merges,
+  deployments, production access, real customer data, shared credentials or unapproved external uploads.
 - No new major dependencies, architecture changes, requirements or public
   contract changes outside the agreed plan. Record a decision blocker instead.
-- `tasks.json` is the only P0 status ledger. One coordinator writes it. Reviewers
-  are read-only; concurrent writers require separate worktrees and disjoint scope.
+- `tasks.json` is the only P0 status ledger. Only Core writes it. Reviewers
+  comment without editing the author’s branch. One writer per shared resource.
 - A ready task has integrated prerequisites and available verification tools.
   Partial groundwork is allowed but cannot close the task or satisfy dependencies.
 - Follow implement -> scoped checks -> risk-based review -> fix -> commit ->

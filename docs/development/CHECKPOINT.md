@@ -1,5 +1,36 @@
 # Commerce Engine execution checkpoint
 
+## 2026-12-14 · Four-person Version S handoff
+
+[Team and inboxes](TEAM.md) · [Plan](VERSION-S.md) · [Execution](EXECUTION.md).
+This entry supersedes earlier ownership and scheduling notes only. Core keeps the
+existing Goal and sole integration/ledger responsibility. No P0 status advanced.
+Base 7b9eb5867d8b43a83901c94493203323afa4a52d, shared dev-juli before handoff
+b9ee5008d77452f240fd694c1305eda0cf2db4cc. W1 and CI remain open. Account mapping
+pending, use role names and reply on the linked work items. Read the next entry
+for the redacted VS-01 evidence. The prior two-writer limit no longer applies.
+
+- [Core #5](https://github.com/JUNSI/commerce_engine/issues/5) resumes VS-02,
+  candidate boundaries, Commerce 06 → 07 and independent 10. Share local-only
+  evidence with Platform and the default-deny integration boundary with Governance.
+- [Platform #1](https://github.com/JUNSI/commerce_engine/issues/1) starts Payment
+  startup, then Inventory, adapters and remaining VS-01 CI checks. The legacy
+  Order duplicate assertion stays with Core.
+- [Governance #2](https://github.com/JUNSI/commerce_engine/issues/2) compares
+  Management coverage before writing 06 gaps. Coordinate 8b4a2b7c with Core.
+- [Frontend #3](https://github.com/JUNSI/commerce_engine/issues/3) and
+  [#4](https://github.com/JUNSI/commerce_engine/issues/4) retain the two FE-01
+  branches. FE-02 next, then add VS-08 pages within the approved FE sequence.
+- Prior local results checked during handoff, no fresh business run. Candidate
+  7a0ab7226a88b466c018fc2a820e51411fae532d on codex/vs03-order-same-worker,
+  based on cf90930. VS-03 P0-06 AC3 order-detail HTTP increment independently
+  reviewed. Same actual server thread per app A → B → anonymous (401) → A.
+  Selected E2E 5/5 including original-number HTTP/gRPC and the existing logistics
+  race. VS-04 P0-10 AC3 selected search/replay suites 9 + 3 passed. Zero failures,
+  errors or skips in these two runs. Core logs .cache/vs03-worker-order-final.log
+  and .cache/vs04-ac3-composed-search.log. These are candidate-only results.
+  No activation, whole-task approval or wave acceptance. No new bypasses.
+
 ## 2026-12-13 · Version S · VS-01/02 baseline, VS-03 in progress
 
 - Integration and remote dev-juli both b9ee5008d77452f240fd694c1305eda0cf2db4cc.
@@ -35,7 +66,7 @@
 ## 2026-12-13 · Version S approved · resume VS-01–04
 
 Keep the existing coordinator thread and Goal. [Plan and eight design layers](VERSION-S.md) · [execution and gates](EXECUTION.md) · [FE ownership](COLLEAGUE-HANDOFF.md) · [UX](../../admin-console/UX.md).
-This checkpoint supersedes older scheduling, demo, model and ownership notes below.
+This historical entry supersedes older notes below. See the newer four-person entry for current ownership.
 No application changes or P0 acceptance advancement in this planning update.
 Local planning validation: make harness-check passed (31 tests, 32 task records,
 canonical migration filename check and whitespace). No business regression claimed.
