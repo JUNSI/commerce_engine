@@ -35,6 +35,7 @@ export const colors = {
     inherited: '#1677ff',
     restricted: '#faad14',
     unavailable: '#f5222d',
+    notApplicable: '#8c8c8c',
   },
 
   // 审批链状态（FE-01B）

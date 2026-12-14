@@ -1,8 +1,8 @@
 import { useTranslation } from 'react-i18next'
-import { Check, X, Minus, AlertTriangle, Ban } from 'lucide-react'
+import { Check, X, Minus, AlertTriangle, Ban, CircleOff } from 'lucide-react'
 import { colors } from '@/tokens/colors'
 
-export type CapabilityStatus = 'enabled' | 'disabled' | 'inherited' | 'restricted' | 'unavailable'
+export type CapabilityStatus = 'enabled' | 'disabled' | 'inherited' | 'restricted' | 'unavailable' | 'notApplicable'
 
 export interface CapabilityRow {
   feature: string
@@ -45,6 +45,12 @@ const statusConfig: Record<CapabilityStatus, { icon: React.ReactNode; color: str
     color: colors.capability.unavailable,
     bg: 'bg-rose-50 dark:bg-rose-900/20',
     labelKey: 'workspace.unavailable',
+  },
+  notApplicable: {
+    icon: <CircleOff className="w-3.5 h-3.5" />,
+    color: colors.capability.notApplicable,
+    bg: 'bg-gray-50 dark:bg-gray-800',
+    labelKey: 'workspace.notApplicable',
   },
 }
 

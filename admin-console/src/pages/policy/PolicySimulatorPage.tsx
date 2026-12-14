@@ -4,6 +4,7 @@ import { FlaskConical } from 'lucide-react'
 import PolicyInputForm, { type PolicyInput } from '@/components/business/policy/PolicyInputForm'
 import ResultCard, { type PolicyResult } from '@/components/business/policy/ResultCard'
 import PolicyComparison from '@/components/business/policy/PolicyComparison'
+import ApprovalChainViewer from '@/components/ApprovalChainViewer'
 
 // Demo policy engine simulation
 function simulatePolicy(input: PolicyInput): PolicyResult {
@@ -139,6 +140,24 @@ export default function PolicySimulatorPage() {
             Comparison with Previous
           </h2>
           <PolicyComparison baseline={baseline} current={result} />
+        </section>
+      )}
+
+      {/* Approval Chain Reference */}
+      {result && (
+        <section>
+          <h2 className="text-sm font-medium text-slate-600 dark:text-slate-300 mb-3">
+            {t('policy.approvalChain') || 'Approval Status'}
+          </h2>
+          <ApprovalChainViewer
+            chainId={`POLICY-${result.policyId}`}
+            steps={[
+              { id: 'a1', role: 'Policy Owner', actor: 'System', status: 'approved', timestamp: new Date().toISOString().slice(0, 16).replace('T', ' ') },
+              { id: 'a2', role: 'Compliance Review', status: result.eligible ? 'approved' : 'pending', sodBlocked: !result.eligible, sodReason: !result.eligible ? 'Awaiting eligibility confirmation' : undefined },
+              { id: 'a3', role: 'Channel Admin', status: 'pending' },
+            ]}
+            currentStepIndex={1}
+          />
         </section>
       )}
     </div>

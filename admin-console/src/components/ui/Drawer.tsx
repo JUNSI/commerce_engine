@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { X } from 'lucide-react'
 
 interface DrawerProps {
@@ -10,6 +11,27 @@ interface DrawerProps {
 }
 
 export default function Drawer({ open, onClose, title, children, width = '400px', footer }: DrawerProps) {
+  const previousFocusRef = useRef<HTMLElement | null>(null)
+  const closeButtonRef = useRef<HTMLButtonElement>(null)
+
+  // Remember previously focused element when opening
+  useEffect(() => {
+    if (open) {
+      previousFocusRef.current = document.activeElement as HTMLElement
+      // Focus the close button when drawer opens
+      setTimeout(() => closeButtonRef.current?.focus(), 100)
+    }
+  }, [open])
+
+  // Restore focus when closing
+  useEffect(() => {
+    return () => {
+      if (!open && previousFocusRef.current) {
+        previousFocusRef.current.focus()
+      }
+    }
+  }, [open])
+
   if (!open) return null
 
   // Support both Tailwind classes (e.g. 'w-[720px]') and pixel values (e.g. '400px')
@@ -32,11 +54,13 @@ export default function Drawer({ open, onClose, title, children, width = '400px'
         style={widthStyle ? { width: widthStyle, maxWidth: '100vw' } : { maxWidth: '100vw' }}
         role="dialog"
         aria-modal="true"
+        aria-label={title}
       >
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 dark:border-slate-700">
           <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">{title}</h3>
           <button
+            ref={closeButtonRef}
             onClick={onClose}
             className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
             aria-label="Close drawer"

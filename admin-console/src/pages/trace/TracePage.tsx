@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Activity, Search } from 'lucide-react'
+import { Activity, Search, Globe } from 'lucide-react'
 import TraceTimeline, { type TraceEvent } from '@/components/business/trace/TraceTimeline'
 import OutcomePanel, { type OutcomeData } from '@/components/business/trace/OutcomePanel'
 
@@ -100,7 +100,33 @@ export default function TracePage() {
         <h2 className="text-sm font-medium text-slate-600 dark:text-slate-300 mb-3">
           {t('trace.timeline')}
         </h2>
-        <TraceTimeline events={demoEvents} />
+        <TraceTimeline events={demoEvents} currentEventId="evt-3" />
+      </section>
+
+      {/* Bilingual evidence */}
+      <section className="border border-slate-200 dark:border-slate-700 rounded-xl p-4">
+        <div className="flex items-center gap-2 mb-2">
+          <Globe className="w-4 h-4 text-slate-400" />
+          <h3 className="text-sm font-medium text-slate-600 dark:text-slate-300">
+            {t('trace.localization')}
+          </h3>
+        </div>
+        <div className="flex gap-3 text-sm">
+          <a
+            href="/trace?lang=en"
+            className="text-primary-600 hover:underline"
+            data-testid="lang-link-en"
+          >
+            English
+          </a>
+          <a
+            href="/trace?lang=zh"
+            className="text-primary-600 hover:underline"
+            data-testid="lang-link-zh"
+          >
+            中文
+          </a>
+        </div>
       </section>
     </div>
   )

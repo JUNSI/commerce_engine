@@ -83,6 +83,17 @@ export default function AppMenu({
   const { isDark, toggleTheme } = useTheme()
   const [userMenuOpen, setUserMenuOpen] = useState(false)
 
+  // Keyboard support: Escape closes mobile menu
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && mobileOpen && onMobileClose) {
+        onMobileClose()
+      }
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [mobileOpen, onMobileClose])
+
   const allMenuData = [
     { to: '/dashboard', label: t('menu.dashboard'), icon: LayoutDashboard },
     { to: '/workspace', label: t('menu.workspace'), icon: Building2, requiredPermission: 'dc:dashboard:view' },

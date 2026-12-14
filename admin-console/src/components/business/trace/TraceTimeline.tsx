@@ -16,6 +16,7 @@ export interface TraceEvent {
 
 interface TraceTimelineProps {
   events: TraceEvent[]
+  currentEventId?: string
 }
 
 const statusConfig: Record<TraceStatus, { icon: React.ReactNode; color: string; bg: string }> = {
@@ -46,7 +47,7 @@ const statusConfig: Record<TraceStatus, { icon: React.ReactNode; color: string; 
   },
 }
 
-export default function TraceTimeline({ events }: TraceTimelineProps) {
+export default function TraceTimeline({ events, currentEventId }: TraceTimelineProps) {
   const { t } = useTranslation()
 
   if (events.length === 0) {
@@ -58,30 +59,42 @@ export default function TraceTimeline({ events }: TraceTimelineProps) {
   }
 
   return (
-    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-5">
+    <div
+      className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-5"
+      role="list"
+      aria-label={t('trace.timeline')}
+    >
       <div className="space-y-0">
         {events.map((event, index) => {
           const config = statusConfig[event.status]
           const isLast = index === events.length - 1
+          const isCurrent = currentEventId === event.id
 
           return (
-            <div key={event.id} className="relative flex gap-4">
-              {/* Timeline line */}
+            <div
+              key={event.id}
+              className="relative flex gap-4"
+              role="listitem"
+              aria-current={isCurrent ? 'step' : 'false'}
+              aria-label={`${t(`trace.${event.stageKey}`) || event.stage}: ${event.status}`}
+            >
+              {/* Timeline line — hidden on mobile */}
               {!isLast && (
-                <div className="absolute left-[19px] top-10 bottom-[-16px] w-0.5 bg-slate-200 dark:bg-slate-700" />
+                <div className="absolute left-[19px] top-10 bottom-[-16px] w-0.5 bg-slate-200 dark:bg-slate-700 hidden sm:block" />
               )}
 
               {/* Icon */}
               <div
                 className={`relative z-10 w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 ${config.bg}`}
                 style={{ color: config.color }}
+                aria-hidden="true"
               >
                 {config.icon}
               </div>
 
               {/* Content */}
               <div className="flex-1 pb-6">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-2">
                   <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-100">
                     {t(`trace.${event.stageKey}`) || event.stage}
                   </h4>
@@ -90,8 +103,9 @@ export default function TraceTimeline({ events }: TraceTimelineProps) {
                 {event.message && (
                   <p className="text-sm text-slate-500 mt-1">{event.message}</p>
                 )}
+                {/* Details — hidden on mobile, shown on desktop */}
                 {event.details && (
-                  <div className="mt-2 space-y-1">
+                  <div className="mt-2 space-y-1 hidden sm:block">
                     {Object.entries(event.details).map(([key, value]) => (
                       <div key={key} className="flex gap-2 text-xs">
                         <span className="text-slate-400 min-w-[80px]">{key}:</span>

@@ -1088,6 +1088,7 @@
     "restricted": "Restricted",
     "unavailable": "Temporarily Unavailable",
     "unsupported": "Not Supported",
+    "notApplicable": "Not Applicable",
     "noWorkspaces": "No workspaces available",
     "selectWorkspace": "Select Workspace"
   },
@@ -1141,7 +1142,8 @@
     "pending": "Pending",
     "unknown": "Unknown",
     "noPermission": "No permission to view",
-    "noEvents": "No trace events found"
+    "noEvents": "No trace events found",
+    "localization": "Localization"
   },
   "common": {
     "search": "Search",
