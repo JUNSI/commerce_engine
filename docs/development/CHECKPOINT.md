@@ -1,5 +1,33 @@
 # Commerce Engine execution checkpoint
 
+## 2026-12-14 · CE-Core · VS-02 / W1 Saga order consumers
+
+- codex/p0-06-legacy-order-read 5a288254 → 95839ecd7adab1a846612efcd9d83c2d503b0231
+  → 44a9cb2152ecfdbee698c303621de48b2b4705b5 remote verified.
+  [Separate reviews requested](https://github.com/JUNSI/commerce_engine/issues/5#issuecomment-7703729027).
+  No integration, activation, P0 advancement or change to P0-19 dependencies.
+- First delta: real loopback gRPC, mocked storage. Four unscoped confirm/cancel
+  actions denied without advancing. Legacy cancelOrder compensation denied
+  by cutover. Built-in CancelDraft had reported COMPENSATED without dispatch.
+  Unsupported order compensation now fails, no substring cancellation.
+  Simulation bypasses external compensation. Second delta: classpath name-keyed
+  contract previews only, no seeding/live registration, canProceed false.
+- JDK17 offline Maven -pl services/saga-orchestrator-service -am test selected
+  SagaOrderCutoverTest 9, SagaDryRunTest 12, SagaCompensationTest 3 and
+  SagaOrchestratorApplicationTests 1. 25/25, H2 and disposable RabbitMQ 3.12
+  with saga.internal topology only from deploy/rabbitmq/definitions.json.
+  Mongo unavailable, no Mongo evidence. Logs .cache/vs02-saga-cutover-*.log
+  red 1/6 failed, -1 nine unknown types, -2 24 passed without live broker,
+  -3 empty broker missing saga.async.steps, -4/-5 early CLI startup failed,
+  -6 passed after waiting for server ready before topology import.
+  Scan exit 1, unchanged 92 historical findings. CI 49315038357 failed Maven
+  and four scan/lint jobs. Harness 49315038224 passed.
+- Keep disabled. Existing cancelOrder still sends Saga key, no trusted
+  transaction binding. Executor also synthesizes checkout inputs and may
+  recurse on failed result without advancing. No new dispatch or engine
+  recovery policy. Preserve these blockers for P0-19. Next verify #5/#6 and
+  trace Admin action authority against 09ff275a and Commerce before integration.
+
 ## 2026-12-14 · CE-Core · VS-02 / P0-06 legacy event isolation
 
 - codex/p0-06-legacy-order-read 6f2a629a → 5a288254922b8c6cd55416f1094a893c9b2f65e6
