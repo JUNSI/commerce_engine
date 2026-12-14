@@ -1,5 +1,28 @@
 # Commerce Engine execution checkpoint
 
+## 2026-12-14 · CE-Core · VS-02 / P0-06 legacy event isolation
+
+- codex/p0-06-legacy-order-read 6f2a629a → 5a288254922b8c6cd55416f1094a893c9b2f65e6
+  remote verified. [Independent reviews requested](https://github.com/JUNSI/commerce_engine/issues/5#issuecomment-7703167280).
+  No integration, activation or P0 status change. #6 draft 30d4eb71.
+- OrderEventConfiguration separates durable queue declarations from legacy
+  listener registration. Enabled cutover does not subscribe by bare ID.
+  Default dispatch and explicit false registration preserved. JDK17 Maven
+  OrderEventCutoverTest 3/3 with real RabbitMQ 3.12, mock OrderService. After
+  publish confirms and application context restart on the same broker, payment,
+  allocation and delivery each had zero consumers and one original message,
+  read only by test. ContractValidationTest 5/5 on same production changes.
+- Local .cache/vs02-event-*.log: red fixture initially pulled unrelated publisher,
+  red2 reproduced three registrations, green checked depth before publish
+  confirmation (0 instead of 1), confirm and restart passed on fresh brokers.
+  Scan exit 1, identical 92 history findings. CI 49312870710 failed, 49313878270
+  Maven running at check with four failed scan/lint jobs. Harness 49313878416 passed.
+- Keep off. Queue declarations run on connection. Verify provisioning before
+  external sends, stop old consumers and isolate backlog before rollback.
+  Broker restart, mixed deployments and scoped Inbox processing unproven.
+  Next check #5/#6 and trace Saga confirmation and compensation authority
+  before changing any calls. Preserve 06 before 07 and all W1 gates.
+
 ## 2026-12-14 · CE-Core · VS-02 / P0-06 AC2 legacy order actions
 
 - codex/p0-06-legacy-order-read 514067d8 → 6f2a629ac118d5be2891a9efd4ef01687cfbdd6c
