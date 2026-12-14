@@ -1,5 +1,43 @@
 # Commerce Engine execution checkpoint
 
+## 2026-12-14 · CE-Core · VS-02 / P0-06 AC2–3 · candidate only
+
+- [Core #5](https://github.com/JUNSI/commerce_engine/issues/5#issuecomment-7702088628)
+  resumed on bb6e356cc74d21439848928bea19333396b1d3dc. Delivered and read back
+  [Platform #1](https://github.com/JUNSI/commerce_engine/issues/1#issuecomment-7702096010)
+  (redacted deltas and test gaps only) and [Governance #2](https://github.com/JUNSI/commerce_engine/issues/2#issuecomment-7702097132)
+  (protected files and independent test scope). FE heads unchanged at 4d25539d
+  and d4a47914. [Base CI](https://github.com/JUNSI/commerce_engine/actions/runs/49306611647)
+  failed Maven, dependency/secret scans, Spectral and passive DAST. Drift, buf
+  and Docker skipped. No W1/P0 advancement.
+- Isolated codex/vs02-admin-scope at /Users/juli/.codex/worktrees/vs02-admin-scope/commerce_engine.
+  e9bd5deb composed only d6b43a02 and 8b4a2b7c. All four Admin BFF suites passed
+  15/15. Six filter calls in AdminController cover list, global search (twice),
+  inventory, risk review and customers. This does not protect all legacy details.
+  30d4eb712d4ec163f3cc05383cbb83b04665abfc reuses only the d52ca02d test change
+  and adds a real MVC CRM webhook 403 with zero sync repository interactions.
+  Production Admin BFF identical to 8b4a2b7c. JDK17 offline Maven -pl services/admin-bff-service
+  -am test with DataPermissionServiceTest, VerifiedAdminRequestTest, UserContextTest
+  and AdminBffApplicationTests passed 17/17, zero skips. H2 startup reported
+  a disconnected Mongo monitor. No Mongo, real CRM or full Management acceptance.
+  Core .cache/vs02-admin-{scope-e9bd5deb,webhook-and-thread}.log. Redacted scan
+  exit 1, same 92 history records, zero index/candidate findings
+  (.cache/vs02-admin-30d4eb71-scan.log). No exclusions.
+- [Draft PR #6](https://github.com/JUNSI/commerce_engine/pull/6#issuecomment-7702320297)
+  verified base bb6e356c and HEAD 30d4eb71, 5 files. Governance review requested
+  by role. JDK17 offline Maven -pl services/admin-bff-service -am clean verify
+  exited 1. Persistence 98, infrastructure 3, Event 31, Security 14 and Admin 17
+  executed (163 total, no failures/errors/skips). JaCoCo Admin BFF 1280/5808
+  lines, 22% below 30%. Log .cache/vs02-admin-30d4eb71-clean-verify.log.
+  Keep draft, no integration. [Core update](https://github.com/JUNSI/commerce_engine/issues/5#issuecomment-7702322396).
+- Base CI job 151712866319 confirms OrderIntegrationTest.shouldEnforceIdempotency
+  failed (Order 36 run, 1 failure). 93e3d2e0 still confirms through the legacy
+  service. Its delta and c7554361 overlap in OrderController, OrderGrpcService,
+  order.yaml and DcErrorCode. No approval to enable an unscoped second writer.
+  Next: check replies and test actual filtered list/search consumers on a separate
+  candidate, preserving #6 review HEAD. Keep staff lists separate from checkout
+  detail. Follow TEAM.md and CORE-HANDOFF.md. W1, P0-06/07/10 remain open.
+
 ## 2026-12-14 · Four-person Version S handoff
 
 [Team and inboxes](TEAM.md) · [Plan](VERSION-S.md) · [Execution](EXECUTION.md).
