@@ -40,6 +40,7 @@ import {
   X,
   User,
   Building2,
+  FlaskConical,
 } from 'lucide-react'
 import { useTheme } from '@/hooks/useTheme'
 
@@ -151,6 +152,7 @@ export default function AppMenu({
         { to: '/av/replay', label: t('menu.avReplay'), icon: RotateCcw, requiredPermission: 'av:view' },
       ],
     },
+    { to: '/policy', label: t('menu.policy'), icon: FlaskConical, requiredPermission: 'dc:dashboard:view' },
     {
       to: '/devportal',
       label: t('menu.devPortal'),

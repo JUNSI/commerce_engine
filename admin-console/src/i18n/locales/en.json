@@ -57,6 +57,7 @@
     "logout": "Logout",
     "systemReady": "System Ready",
     "guest": "Guest",
+    "policy": "Policy Simulator",
     "lightMode": "Light Mode",
     "lightModeShort": "Light",
     "darkMode": "Dark Mode",

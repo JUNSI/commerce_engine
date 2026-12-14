@@ -11,6 +11,7 @@ import AdapterGovernancePage from './pages/ic/AdapterGovernancePage'
 import AdapterTypePage from './pages/ic/AdapterTypePage'
 import IntegrationLandscapePage from './pages/ic/IntegrationLandscapePage'
 import WorkspacePage from './pages/workspace/WorkspacePage'
+import PolicySimulatorPage from './pages/policy/PolicySimulatorPage'
 import SCPage from './pages/sc'
 import DCPage from './pages/dc'
 import DevPortalPage from './pages/devportal'
@@ -135,6 +136,9 @@ function AppLayout() {
         } />
         <Route path="/dc/*" element={
           <PermissionGuard permission="dc:dashboard:view"><DCPage /></PermissionGuard>
+        } />
+        <Route path="/policy" element={
+          <PermissionGuard permission="dc:dashboard:view"><PolicySimulatorPage /></PermissionGuard>
         } />
         <Route path="/devportal/*" element={
           <PermissionGuard permission="dp:api:view"><DevPortalPage /></PermissionGuard>
