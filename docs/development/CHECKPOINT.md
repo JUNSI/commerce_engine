@@ -1,5 +1,29 @@
 # Commerce Engine execution checkpoint
 
+## 2026-12-14 · CE-Core · VS-02 / P0-06 AC2 tenant recovery
+
+- [Platform](https://github.com/JUNSI/commerce_engine/issues/1#issuecomment-7702096010)
+  and [Governance](https://github.com/JUNSI/commerce_engine/issues/2#issuecomment-7702097132)
+  handoffs confirmed posted, no acknowledgement yet. #6 still draft at 30d4eb71.
+- codex/p0-06-legacy-order-read 65e466b3 → 514067d8ad4dd6b6f6eeec05c85293117d5fc03c
+  remote verified. Only e2e.OrderIntegrationTest. [Incremental review requested](https://github.com/JUNSI/commerce_engine/issues/5#issuecomment-7702859669).
+  Neither increment integrated. No ledger or activation change.
+- Real MySQL 8/RabbitMQ, JDK17 offline Maven ce-e2e OrderIntegrationTest
+  2/2 passed, zero skips (.cache/vs02-activation-2.log). First run hit mixed
+  MySQL collations in a new assertion (-1.log), now verifies each record by
+  bound values. Tenant B with A's key gets 403 before facts on assignment
+  withdrawal and 403 after draft on incorrect event tenant. No residual
+  writes, cart reusable. Restore, retry, replay, verify ownership, quote,
+  receipt, event and isolated read. Original HTTP/gRPC cases retained.
+  Scan exit 1, identical 92 historical records (.cache/vs02-activation-scan.log).
+- Block activation: signed grants alone lack production SellingScopeAssignments
+  and OutboxCreationFactsProvider implementations in this candidate. Synthetic
+  fixtures only. Keep disabled pending trusted sources and independent review.
+  [CI a8640ee4](https://github.com/JUNSI/commerce_engine/actions/runs/49311583507)
+  Maven running at check, secret/dependency, Spectral and passive DAST failed.
+  Next check legacy action boundaries, #5 reviews and #6. Preserve 06 before
+  07 and High reminder before 07/12 core work. W1 open.
+
 ## 2026-12-14 · CE-Core · VS-02 / P0-06 AC2 legacy collections
 
 - [Core scope](https://github.com/JUNSI/commerce_engine/issues/5#issuecomment-7702513565).
