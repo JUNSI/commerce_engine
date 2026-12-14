@@ -459,20 +459,21 @@ public class AdminController {
     @GetMapping("/search/global")
     public Result<Map<String, List<?>>> globalSearch(@RequestParam(name = "q", required = false) String q) {
         String query = q != null ? q.toLowerCase() : "";
+        // Invisible rows must not consume the five available result slots.
         List<OrderDto> orders = query.isEmpty() ? List.of() : orderRepository.findAll().stream()
+                .filter(o -> dataPermissionService.canAccessChannel(o.getChannel()))
                 .filter(o -> o.getOrderNo().toLowerCase().contains(query) || o.getStatus().toLowerCase().contains(query))
-                .map(this::toDto)
                 .limit(5)
+                .map(this::toDto)
                 .toList();
-        // ABAC: filter by channel scope
-        orders = dataPermissionService.filterByChannel(orders, OrderDto::channel);
         List<CustomerDto> customers = query.isEmpty() ? List.of() : customerRepository.findAll().stream()
-                .filter(c -> c.getName().toLowerCase().contains(query) || c.getPhone().contains(query) || c.getCustomerNo().toLowerCase().contains(query))
-                .map(this::toDto)
+                .filter(c -> dataPermissionService.canAccessStore(c.getStoreCode()))
+                .filter(c -> c.getName().toLowerCase().contains(query)
+                        || (c.getPhone() != null && c.getPhone().contains(query))
+                        || c.getCustomerNo().toLowerCase().contains(query))
                 .limit(5)
+                .map(this::toDto)
                 .toList();
-        // ABAC: filter by store scope
-        customers = dataPermissionService.filterByStore(customers, CustomerDto::storeCode);
         List<ProductDto> products = query.isEmpty() ? List.of() : productRepository.findAll().stream()
                 .filter(p -> p.getSku().toLowerCase().contains(query) || p.getName().toLowerCase().contains(query))
                 .map(this::toDto)
