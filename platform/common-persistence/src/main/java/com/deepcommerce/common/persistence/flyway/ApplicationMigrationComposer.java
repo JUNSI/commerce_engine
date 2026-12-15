@@ -80,6 +80,16 @@ public class ApplicationMigrationComposer {
                 java.util.Set.of("consumed_events", "outbox_events", "inbox_aggregate_versions")::contains)) {
             throw new IllegalStateException("Existing event tables require explicit ownership review");
         }
+        if (pending.contains("V38__commerce_mapped_tables.sql") && tables.stream().anyMatch(
+                java.util.Set.of("orders", "order_items", "order_idempotency",
+                        "order_status_history", "products", "carts",
+                        "cart_items", "customer_addresses", "customer_consents",
+                        "customer_pii_records", "customers", "social_bindings",
+                        "campaigns", "stock", "reservations",
+                        "back_in_stock_registrations", "campaign_ownership", "inventory_ownership",
+                        "scoped_command_receipts", "dead_letter_events", "idempotency_records")::contains)) {
+            throw new IllegalStateException("Existing Commerce tables require explicit ownership review");
+        }
         if (index == 0) throw new IllegalStateException("Empty history on nonempty catalog");
     }
 }

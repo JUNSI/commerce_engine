@@ -212,7 +212,7 @@ class ApplicationMigrationMySqlIT {
                 + " WHERE installed_rank <= 4 ORDER BY installed_rank";
         var original = jdbc.queryForList(history);
         assertEquals(4, original.size());
-        assertEquals(1, composer.prepare("commerce", db).migrate().migrationsExecuted);
+        assertEquals(2, composer.prepare("commerce", db).migrate().migrationsExecuted);
         assertEquals(0, composer.prepare("commerce", db).migrate().migrationsExecuted);
         assertEquals(original, jdbc.queryForList(history));
         assertEquals(before, jdbc.queryForList(query));
@@ -228,12 +228,29 @@ class ApplicationMigrationMySqlIT {
     }
 
     @Test
+    void refusesExistingOrderTablesBeforeAnyPendingDdl() throws SQLException {
+        var db = freshDatabase();
+        var jdbc = originalCommercePrefix(db);
+        jdbc.execute("CREATE TABLE orders(id BIGINT PRIMARY KEY)");
+        jdbc.update("INSERT INTO orders VALUES (42)");
+        assertThrows(IllegalStateException.class, () -> composer.prepare("commerce", db));
+        assertEquals(4, jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history", Integer.class));
+        assertEquals(42L, jdbc.queryForObject("SELECT id FROM orders", Long.class));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.tables"
+                + " WHERE table_schema=DATABASE() AND table_name='outbox_events'", Integer.class));
+    }
+
+    @Test
     void commerceEmptyAndRestart() throws SQLException {
         var db = freshDatabase();
-        assertEquals(5, composer.prepare("commerce", db).migrate().migrationsExecuted);
+        assertEquals(6, composer.prepare("commerce", db).migrate().migrationsExecuted);
         var jdbc = new JdbcTemplate(db);
-        assertEquals(java.util.List.of("1", "22", "23", "27", "37"),
+        assertEquals(java.util.List.of("1", "22", "23", "27", "37", "38"),
                 jdbc.queryForList("SELECT version FROM flyway_schema_history ORDER BY installed_rank", String.class));
+        jdbc.update("INSERT INTO order_items(order_id,line_id,sku_id,qty,currency) VALUES (1,'line-A','sku',2,'CNY')");
+        assertEquals("line-A", jdbc.queryForObject("SELECT line_id FROM order_items WHERE order_id=1", String.class));
+        jdbc.queryForList("SELECT applicable_boutiques,review_status,display_status FROM campaigns");
+        jdbc.queryForList("SELECT order_type,applied_campaign_no FROM orders");
         String insert = "INSERT INTO consumed_events(tenant_id,handler_name,event_id,event_type) "
                 + "VALUES (?,?,'same-event','created')";
         jdbc.update(insert, "A", "handler");
