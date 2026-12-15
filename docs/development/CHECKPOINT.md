@@ -1,5 +1,36 @@
 # Commerce Engine execution checkpoint
 
+## 2026-12-15 · CE-Core · VS-02 / P0-06 Admin Saga and job isolation
+
+- codex/vs02-admin-consumers at /Users/juli/.codex/worktrees/vs02-admin-scope/commerce_engine
+  3dd31034 → e43e6f20f247d9821dd8275bb0e23828614cf0fd
+  → e5e399ff44f8de77c04cdd1efc46f2b190a14968 verified on origin.
+  [Two reviews requested](https://github.com/JUNSI/commerce_engine/issues/5#issuecomment-7719714866).
+  #6 draft at 30d4eb71 still requires separate review. No integration or AC changes.
+- Legacy Admin Saga reads, traces and transitions check linked order channel.
+  Reviewer is verified, approval and payment result must be explicit.
+  Replacement retains channel and required line data. Job list/upload/delete
+  check exact creator. No cross-operator grant assumed. Legacy export returns
+  503 until a scoped generator and download exist. It formerly reported
+  caller-supplied row counts as completed without generating a file.
+- JDK17 offline Maven -pl services/admin-bff-service -am clean verify on
+  e5e399ff passed. 98+3+31+14+51 = 197, no errors, failures or skips.
+  Admin JaCoCo 2007/5820 lines (34.48%) passes unchanged 30% gate only on
+  this composition. H2, synthetic callers, Testcontainers Redis 7 for lock
+  path, real MySQL/RabbitMQ in dependencies. Mongo unavailable. No proof of
+  tenant ownership, live payment, stock authority, production export or UI.
+- Local .cache/vs02-saga-scope-{red,green,decisions,final,redis}.log:
+  8/9 failed then 9 passed. Additional cases found missing approval default,
+  missing replacement line name and absent Redis. 46 passed with Redis.
+  vs02-admin-job-{red,green}.log 4/5 failed then 5 passed.
+  vs02-admin-saga-job-{verify,scan}.log scan exit 1 same 92 history records.
+  Base CI 49434959004 failed four scan/lint jobs and Maven 152169452805,
+  OrderIntegrationTest.shouldEnforceIdempotency. Harness 49434958906 passed.
+- Next check #5/#6, review OperationLockAspect ignoring failed acquisition
+  and unconditional unlock. Verify token ownership and race handling without
+  claiming tenant-scoped keys from legacy identities. Keep 06 before 07,
+  High reminder before core 07/12, W1 open and checkout disabled.
+
 ## 2026-12-15 · CE-Core · VS-02 / P0-06 legacy Admin order actions
 
 - codex/vs02-admin-consumers at /Users/juli/.codex/worktrees/vs02-admin-scope/commerce_engine
