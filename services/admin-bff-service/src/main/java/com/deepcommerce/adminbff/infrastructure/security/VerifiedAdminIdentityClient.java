@@ -1,5 +1,6 @@
 package com.deepcommerce.adminbff.infrastructure.security;
 
+import com.deepcommerce.platform.jwt.AdminActiveScope;
 import com.deepcommerce.platform.jwt.IdentityEndpoint;
 import com.deepcommerce.platform.jwt.IdentityVerificationHttpClient;
 import com.fasterxml.jackson.databind.DeserializationFeature;
@@ -14,10 +15,11 @@ import org.springframework.web.server.ResponseStatusException;
 import java.io.IOException;
 import java.net.URI;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 
 @Component
-final class VerifiedAdminIdentityClient {
+public final class VerifiedAdminIdentityClient {
     private static final int MAX_AUTHORIZATION_LENGTH = 16 * 1024;
     private final URI verifierEndpoint;
     private final ObjectMapper mapper;
@@ -29,10 +31,10 @@ final class VerifiedAdminIdentityClient {
         verifierEndpoint = endpoint.isBlank() ? null : IdentityEndpoint.requireTrustedUri(endpoint, environment);
     }
 
-    UserContext authenticate(String authorization) {
+    public UserContext authenticate(String authorization) {
         if (authorization == null || authorization.length() > MAX_AUTHORIZATION_LENGTH
                 || !authorization.regionMatches(true, 0, "Bearer ", 0, 7)
-                || authorization.substring(7).isBlank()) {
+                || authorization.indexOf(',') >= 0 || authorization.substring(7).isBlank()) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required");
         }
         if (verifierEndpoint == null) {
@@ -71,12 +73,15 @@ final class VerifiedAdminIdentityClient {
         if (!subject.isTextual() || subject.textValue().isBlank()) {
             throw unavailable();
         }
+        var scope = result.path(AdminActiveScope.VERIFIED_FIELD);
         return UserContext.builder().userId(subject.textValue())
                 .username(result.path("username").textValue())
                 .roles(strings(result.path("roles")))
                 .storeScope(strings(result.path("store_scope")))
                 .channelScope(strings(result.path("channel_scope")))
                 .brandScope(strings(result.path("brand_scope")))
+                .activeTransactionScope(scope.isObject()
+                        ? AdminActiveScope.decode(mapper.convertValue(scope, Map.class)).orElse(null) : null)
                 .build();
     }
 

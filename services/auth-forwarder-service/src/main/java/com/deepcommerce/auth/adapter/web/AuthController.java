@@ -1,6 +1,7 @@
 package com.deepcommerce.auth.adapter.web;
 
 import com.deepcommerce.auth.application.TokenValidator;
+import com.deepcommerce.platform.jwt.AdminActiveScope;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -33,6 +34,7 @@ public class AuthController {
         identity.put("store_scope", result.storeScope());
         identity.put("channel_scope", result.channelScope());
         identity.put("brand_scope", result.brandScope());
+        result.activeScope().ifPresent(scope -> identity.put(AdminActiveScope.VERIFIED_FIELD, AdminActiveScope.encode(scope)));
         return ResponseEntity.ok(identity);
     }
 
