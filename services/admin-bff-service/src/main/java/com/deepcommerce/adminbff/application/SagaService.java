@@ -2,6 +2,7 @@ package com.deepcommerce.adminbff.application;
 
 import com.deepcommerce.adminbff.domain.entity.*;
 import com.deepcommerce.adminbff.domain.order.OrderStateMachine;
+import com.deepcommerce.adminbff.infrastructure.security.UserContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -22,6 +23,7 @@ public class SagaService {
     private final SagaInstanceRepository sagaInstanceRepository;
     private final SagaStepLogRepository sagaStepLogRepository;
     private final OrderRepository orderRepository;
+    private final DataPermissionService permissions;
     private final OrderItemRepository orderItemRepository;
     private final OrderStatusHistoryRepository orderStatusHistoryRepository;
     private final PaymentRepository paymentRepository;
@@ -64,10 +66,48 @@ public class SagaService {
 
     public record SagaStepDef(String name, String description, String type) {}
 
+    private boolean visible(OrderEntity order) {
+        return order.getOrderNo() != null && !order.getOrderNo().isBlank()
+                && permissions.canAccessChannel(order.getChannel());
+    }
+
+    private OrderEntity visibleOrder(Long id) {
+        return orderRepository.findById(id).filter(this::visible)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+    }
+
+    private OrderEntity visibleOrder(String number) {
+        return orderRepository.findByOrderNo(number).filter(this::visible)
+                .filter(order -> order.getOrderNo().equals(number))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+    }
+
+    @Transactional(readOnly = true)
+    public List<SagaInstance> visibleSagas(String status, String number) {
+        var caller = UserContext.get();
+        if (caller == null || caller.getChannelScope() == null || caller.getChannelScope().isEmpty()) {
+            return List.of();
+        }
+        // Database collations can equate distinct identifiers. Recheck exact values before paging.
+        return sagaInstanceRepository.findLinked(caller.getChannelScope(), status, number).stream()
+                .filter(row -> permissions.canAccessChannel(row.getChannel()))
+                .filter(row -> !row.getLinkedNumber().isBlank()
+                        && row.getLinkedNumber().equals(row.getInstance().getOrderNo()))
+                .filter(row -> number == null || number.equals(row.getLinkedNumber()))
+                .map(SagaInstanceRepository.LinkedSaga::getInstance).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public SagaInstance visibleSaga(Long id) {
+        return sagaInstanceRepository.findById(id)
+                .filter(saga -> orderRepository.findByOrderNo(saga.getOrderNo()).filter(this::visible)
+                        .filter(order -> order.getOrderNo().equals(saga.getOrderNo())).isPresent())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Saga not found"));
+    }
+
     @Transactional
     public SagaInstance startOrderSaga(Long orderId) {
-        OrderEntity order = orderRepository.findById(orderId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        OrderEntity order = visibleOrder(orderId);
 
         // Check if saga already running
         sagaInstanceRepository.findByOrderNoAndStatusIn(order.getOrderNo(),
@@ -216,7 +256,7 @@ public class SagaService {
     public void executeInitiatePayment(SagaInstance saga, OrderEntity order) {
         logStepStart(saga, 3, "INITIATE_PAYMENT", "ACTION");
 
-        Payment p = paymentRepository.findAll().stream()
+        Payment p = paymentRepository.findByOrderNo(order.getOrderNo()).stream()
                 .filter(py -> py.getOrderNo().equals(order.getOrderNo()) && "CREATED".equals(py.getStatus()))
                 .findFirst()
                 .orElse(null);
@@ -258,14 +298,10 @@ public class SagaService {
         SagaInstance saga = sagaInstanceRepository.findById(sagaId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Saga not found"));
 
+        OrderEntity order = visibleOrder(saga.getOrderNo());
         if (!"PAUSED_REVIEW".equals(saga.getStatus())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Saga is not in review pause state");
         }
-
-        OrderEntity order = orderRepository.findAll().stream()
-                .filter(o -> o.getOrderNo().equals(saga.getOrderNo()))
-                .findFirst()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
 
         if (approved) {
             order.setRiskDecision("REVIEW_APPROVED");
@@ -323,7 +359,7 @@ public class SagaService {
         log.info("Saga {} starting compensation for order {}", saga.getId(), order.getOrderNo());
 
         // Compensate payment
-        List<Payment> payments = paymentRepository.findAll().stream()
+        List<Payment> payments = paymentRepository.findByOrderNo(order.getOrderNo()).stream()
                 .filter(p -> p.getOrderNo().equals(order.getOrderNo()))
                 .toList();
         for (Payment p : payments) {
@@ -346,7 +382,7 @@ public class SagaService {
         }
 
         // Compensate inventory
-        List<Reservation> reservations = reservationRepository.findAll().stream()
+        List<Reservation> reservations = reservationRepository.findByOrderNo(order.getOrderNo()).stream()
                 .filter(r -> r.getOrderNo().equals(order.getOrderNo()) && "RESERVED".equals(r.getStatus()))
                 .toList();
         for (Reservation r : reservations) {
@@ -381,16 +417,13 @@ public class SagaService {
 
     @Transactional
     public SagaInstance handlePaymentCallback(String orderNo, boolean success) {
+        OrderEntity order = visibleOrder(orderNo);
         SagaInstance saga = sagaInstanceRepository.findByOrderNoAndStatusIn(orderNo,
                         List.of("WAITING_CALLBACK", "RUNNING", "PAUSED_REVIEW"))
+                .filter(candidate -> orderNo.equals(candidate.getOrderNo()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No active saga for order"));
 
-        OrderEntity order = orderRepository.findAll().stream()
-                .filter(o -> o.getOrderNo().equals(orderNo))
-                .findFirst()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
-
-        Payment p = paymentRepository.findAll().stream()
+        Payment p = paymentRepository.findByOrderNo(order.getOrderNo()).stream()
                 .filter(py -> py.getOrderNo().equals(orderNo) && "PAYING".equals(py.getStatus()))
                 .findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment not found"));
@@ -510,8 +543,7 @@ public class SagaService {
     // ========== Cancel Order Saga ==========
     @Transactional
     public SagaInstance startCancelSaga(Long orderId, String reason) {
-        OrderEntity order = orderRepository.findById(orderId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        OrderEntity order = visibleOrder(orderId);
 
         if (!orderStateMachine.canTransition(order.getStatus(), "CANCELLED")) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -535,7 +567,7 @@ public class SagaService {
     @Transactional
     public void executeCancelPayment(SagaInstance saga, OrderEntity order, String reason) {
         logStepStart(saga, 0, "CANCEL_PAYMENT", "ACTION");
-        List<Payment> payments = paymentRepository.findAll().stream()
+        List<Payment> payments = paymentRepository.findByOrderNo(order.getOrderNo()).stream()
                 .filter(p -> p.getOrderNo().equals(order.getOrderNo()))
                 .toList();
 
@@ -578,7 +610,7 @@ public class SagaService {
     @Transactional
     public void executeReleaseInventoryForCancel(SagaInstance saga, OrderEntity order, String reason) {
         logStepStart(saga, 1, "RELEASE_INVENTORY", "ACTION");
-        List<Reservation> reservations = reservationRepository.findAll().stream()
+        List<Reservation> reservations = reservationRepository.findByOrderNo(order.getOrderNo()).stream()
                 .filter(r -> r.getOrderNo().equals(order.getOrderNo()) && "RESERVED".equals(r.getStatus()))
                 .toList();
 
@@ -643,8 +675,7 @@ public class SagaService {
     // ========== Return Order Saga ==========
     @Transactional
     public SagaInstance startReturnSaga(Long orderId, String reason) {
-        OrderEntity order = orderRepository.findById(orderId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        OrderEntity order = visibleOrder(orderId);
 
         if (!"DELIVERED".equals(order.getStatus()) && !"SHIPPED".equals(order.getStatus())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -682,7 +713,7 @@ public class SagaService {
     @Transactional
     public void executeReleaseInventoryForReturn(SagaInstance saga, OrderEntity order, String reason) {
         logStepStart(saga, 1, "RELEASE_INVENTORY", "ACTION");
-        List<Reservation> reservations = reservationRepository.findAll().stream()
+        List<Reservation> reservations = reservationRepository.findByOrderNo(order.getOrderNo()).stream()
                 .filter(r -> r.getOrderNo().equals(order.getOrderNo()) && "CONFIRMED".equals(r.getStatus()))
                 .toList();
 
@@ -706,7 +737,7 @@ public class SagaService {
     @Transactional
     public void executeRefundPayment(SagaInstance saga, OrderEntity order, String reason) {
         logStepStart(saga, 2, "REFUND_PAYMENT", "ACTION");
-        List<Payment> payments = paymentRepository.findAll().stream()
+        List<Payment> payments = paymentRepository.findByOrderNo(order.getOrderNo()).stream()
                 .filter(p -> p.getOrderNo().equals(order.getOrderNo()) && "SUCCESS".equals(p.getStatus()))
                 .toList();
 
@@ -774,7 +805,7 @@ public class SagaService {
         sagaInstanceRepository.save(saga);
         log.info("Return saga {} starting compensation for order {}", saga.getId(), order.getOrderNo());
 
-        List<Reservation> reservations = reservationRepository.findAll().stream()
+        List<Reservation> reservations = reservationRepository.findByOrderNo(order.getOrderNo()).stream()
                 .filter(r -> r.getOrderNo().equals(order.getOrderNo()) && "RETURNED".equals(r.getStatus()))
                 .toList();
         for (Reservation r : reservations) {
@@ -799,8 +830,7 @@ public class SagaService {
     // ========== Exchange Order Saga ==========
     @Transactional
     public SagaInstance startExchangeSaga(Long orderId, String reason) {
-        OrderEntity order = orderRepository.findById(orderId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        OrderEntity order = visibleOrder(orderId);
 
         if (!"DELIVERED".equals(order.getStatus())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -838,7 +868,7 @@ public class SagaService {
     @Transactional
     public void executeReleaseOldInventory(SagaInstance saga, OrderEntity order, String reason) {
         logStepStart(saga, 1, "RELEASE_OLD_INVENTORY", "ACTION");
-        List<Reservation> reservations = reservationRepository.findAll().stream()
+        List<Reservation> reservations = reservationRepository.findByOrderNo(order.getOrderNo()).stream()
                 .filter(r -> r.getOrderNo().equals(order.getOrderNo()) && "CONFIRMED".equals(r.getStatus()))
                 .toList();
 
@@ -911,6 +941,7 @@ public class SagaService {
         OrderEntity replacement = new OrderEntity();
         replacement.setOrderNo("EX-" + order.getOrderNo());
         replacement.setStatus("DRAFT");
+        replacement.setChannel(order.getChannel());
         replacement.setCustomerId(order.getCustomerId());
         replacement.setTotalAmount(order.getTotalAmount());
         replacement.setCurrency(order.getCurrency());
@@ -921,6 +952,9 @@ public class SagaService {
             OrderItem newItem = new OrderItem();
             newItem.setOrderId(saved.getId());
             newItem.setSku(item.getSku());
+            newItem.setName(item.getName());
+            newItem.setCurrency(item.getCurrency());
+            newItem.setLineTotal(item.getLineTotal());
             newItem.setQuantity(item.getQuantity());
             newItem.setUnitPrice(item.getUnitPrice());
             orderItemRepository.save(newItem);
@@ -964,7 +998,7 @@ public class SagaService {
         sagaInstanceRepository.save(saga);
         log.info("Exchange saga {} starting compensation for order {}", saga.getId(), order.getOrderNo());
 
-        List<Reservation> newReservations = reservationRepository.findAll().stream()
+        List<Reservation> newReservations = reservationRepository.findByOrderNo(order.getOrderNo()).stream()
                 .filter(r -> r.getOrderNo().equals(order.getOrderNo()) && "RESERVED".equals(r.getStatus()) && r.getReservationNo().startsWith("EX"))
                 .toList();
         for (Reservation r : newReservations) {
@@ -982,7 +1016,7 @@ public class SagaService {
             logCompensationStep(saga, "RELEASE_NEW_INVENTORY", "Reservation " + r.getReservationNo() + " released");
         }
 
-        List<Reservation> oldReservations = reservationRepository.findAll().stream()
+        List<Reservation> oldReservations = reservationRepository.findByOrderNo(order.getOrderNo()).stream()
                 .filter(r -> r.getOrderNo().equals(order.getOrderNo()) && "EXCHANGED".equals(r.getStatus()))
                 .toList();
         for (Reservation r : oldReservations) {

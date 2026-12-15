@@ -770,8 +770,10 @@ public class AdminController {
     @RequirePermission("oc:order:handle")
     @PostMapping("/sagas/{id}/resume")
     public Result<SagaInstanceDto> resumeSaga(@PathVariable Long id, @RequestBody Map<String, Object> request) {
-        boolean approved = Boolean.TRUE.equals(request.get("approved"));
-        String reviewer = (String) request.getOrDefault("reviewer", "system");
+        if (!(request.get("approved") instanceof Boolean approved)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Explicit approval decision required");
+        }
+        String reviewer = UserContext.get().getUserId();
         SagaInstance saga = sagaService.resumeSagaAfterReview(id, approved, reviewer);
         if ("COMPLETED".equals(saga.getStatus())) {
             businessMetrics.sagaCompleted(saga.getSagaType());
@@ -784,7 +786,11 @@ public class AdminController {
     @RequirePermission("oc:payment:handle")
     @PostMapping("/sagas/payment-callback/{orderNo}")
     public Result<SagaInstanceDto> sagaPaymentCallback(@PathVariable String orderNo, @RequestBody Map<String, String> request) {
-        boolean success = "SUCCESS".equalsIgnoreCase(request.getOrDefault("result", "SUCCESS"));
+        String result = request.get("result");
+        boolean success = "SUCCESS".equalsIgnoreCase(result);
+        if (!success && !"FAILED".equalsIgnoreCase(result)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Explicit payment result required");
+        }
         SagaInstance saga = sagaService.handlePaymentCallback(orderNo, success);
         if (success) {
             businessMetrics.sagaCompleted(saga.getSagaType());
@@ -800,21 +806,14 @@ public class AdminController {
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "10") int size,
             @RequestParam(name = "status", required = false) String status) {
-        List<SagaInstance> all = status != null && !status.isEmpty()
-                ? sagaInstanceRepository.findByStatusOrderByCreatedAtDesc(status)
-                : sagaInstanceRepository.findAll();
-        List<SagaInstanceDto> dtos = all.stream().map(this::toDto).toList();
-        int from = page * size;
-        int to = Math.min(from + size, dtos.size());
-        List<SagaInstanceDto> pageData = from < dtos.size() ? dtos.subList(from, to) : List.of();
-        return Result.ok(new PageResult<>(pageData, dtos.size(), page, size, (long) to < dtos.size()), TraceContext.getOrCreate());
+        var visible = sagaService.visibleSagas(status == null || status.isEmpty() ? null : status, null);
+        return Result.ok(paginate(visible.stream().map(this::toDto).toList(), page, size), TraceContext.getOrCreate());
     }
 
     @RequirePermission("oc:order:view")
     @GetMapping("/sagas/{id}")
     public Result<SagaDetailDto> getSaga(@PathVariable Long id) {
-        SagaInstance saga = sagaInstanceRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.saga.notFound")));
+        SagaInstance saga = sagaService.visibleSaga(id);
         List<SagaStepLogDto> steps = sagaStepLogRepository.findBySagaInstanceIdOrderBySequenceAsc(id).stream()
                 .map(this::toDto)
                 .toList();
@@ -826,7 +825,7 @@ public class AdminController {
     public Result<PageResult<SagaInstanceDto>> getSagasByOrder(@PathVariable String orderNo,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
-        List<SagaInstanceDto> dtos = sagaInstanceRepository.findByOrderNo(orderNo).stream()
+        List<SagaInstanceDto> dtos = sagaService.visibleSagas(null, orderNo).stream()
                 .map(this::toDto)
                 .toList();
         return Result.ok(paginate(dtos, page, size), TraceContext.getOrCreate());
@@ -1405,7 +1404,7 @@ public class AdminController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
         List<AvTraceSpanDto> spans = new ArrayList<>();
-        List<SagaInstance> sagas = sagaInstanceRepository.findTop20ByOrderByCreatedAtDesc();
+        List<SagaInstance> sagas = sagaService.visibleSagas(null, null).stream().limit(20).toList();
         int idx = 0;
         for (SagaInstance saga : sagas) {
             String rootId = "saga-" + saga.getId();
@@ -1437,7 +1436,7 @@ public class AdminController {
         long payments24h = paymentRepository.countByCreatedAtAfter(since24h);
         long successPayments24h = paymentRepository.countByStatusAndCreatedAtAfter("SUCCESS", since24h);
         java.math.BigDecimal avgOrderAmount = orderRepository.avgTotalAmountSince(since24h);
-        long activeSagas = sagaInstanceRepository.countByStatus("RUNNING");
+        long activeSagas = sagaService.visibleSagas("RUNNING", null).size();
         long pendingApprovals = approvalRepository.countByStatus("PENDING");
         long openTickets = careTicketRepository.countByStatus("Open");
         long discrepancyRecords = reconciliationRecordRepository.countByStatus("DISCREPANCY");
