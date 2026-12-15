@@ -36,4 +36,10 @@ harness-check:
 	python3 scripts/ce_harness.py doctor
 	python3 scripts/scan_secrets.py
 	python3 scripts/scan_dependencies.py || true
-	python3 scripts/gitleaks_tool.py || true
+	$(MAKE) secret-check
+
+.PHONY: secret-check
+secret-check:
+	python3 scripts/gitleaks_tool.py
+	python3 -m unittest discover -s scripts/security_checks -p 'test_*.py' -v
+	python3 scripts/scan_git_secrets.py
