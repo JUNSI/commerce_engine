@@ -57,13 +57,20 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-java@v4
         with:
           java-version: ${{ env.JAVA_VERSION }}
           distribution: temurin
       - name: Resolve historical ledger when required by harness-check
         if: hashFiles('scripts/check_task_ledgers.py') != ''
-        run: git fetch --no-tags --depth=1 origin fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e
+        run: |
+          ledger=fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e
+          if ! git cat-file -e "$ledger^{commit}" 2>/dev/null; then
+            git fetch --no-tags origin "$ledger"
+          fi
+          test "$(git rev-parse --is-shallow-repository)" = false
       - name: Exercise harness and repository checks
         run: |
           python3 -m unittest scripts.tests.test_ce_harness
