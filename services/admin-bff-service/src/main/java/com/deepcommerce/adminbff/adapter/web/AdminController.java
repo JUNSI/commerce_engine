@@ -1610,114 +1610,18 @@ public class AdminController {
         return Result.ok(paginate(history, page, size), TraceContext.getOrCreate());
     }
 
+    // Legacy RPCs cannot attest the operator, workspace or reviewed version.
+    // Reject locally even while an older downstream service is still deployed.
     @RequirePermission("oc:order:handle")
     @PostMapping("/approvals/{id}/submit")
-    public Result<ApprovalDto> submitApproval(@PathVariable Long id, @RequestBody Map<String, String> request) {
-        String userId = UserContext.get() != null ? UserContext.get().getUserId() : null;
-        com.deepcommerce.proto.approval.Approval approval = approvalAdminClient.getApproval(id);
-        if (approval == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.approval.notFound"));
-        }
-        if (!"PENDING".equals(approval.getStatus())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, msg("error.approval.notPending"));
-        }
-        String fromStatus = approval.getStatus();
-        com.deepcommerce.proto.approval.Approval updated = approvalAdminClient.updateApprovalStatus(id, "OPS_REVIEW", request.get("comment"));
-        audit("APPROVAL", String.valueOf(id), "SUBMIT", "SUCCESS", fromStatus, "OPS_REVIEW");
-        log.info("Approval {} submitted for ops review by {}", id, userId);
-        return Result.ok(toDto(updated != null ? updated : approval), TraceContext.getOrCreate());
+    public void submitApproval() {
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Verified approval workflow required");
     }
 
     @RequirePermission("oc:order:intercept")
-    @PostMapping("/approvals/{id}/review")
-    public Result<ApprovalDto> reviewApproval(@PathVariable Long id, @RequestBody Map<String, String> request) {
-        String userId = UserContext.get() != null ? UserContext.get().getUserId() : null;
-        List<String> userRoles = UserContext.get() != null ? new ArrayList<>(UserContext.get().getRoles()) : List.of();
-        com.deepcommerce.proto.approval.Approval approval = approvalAdminClient.getApproval(id);
-        if (approval == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.approval.notFound"));
-        }
-        String action = request.get("action"); // "pass" or "reject"
-        String fromStatus = approval.getStatus();
-        com.deepcommerce.proto.approval.Approval updated;
-
-        if ("OPS_REVIEW".equals(fromStatus)) {
-            if (!userRoles.contains("ops_lead") && !userRoles.contains("sys_admin")) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, msg("error.approval.opsLeadRequired"));
-            }
-            if ("pass".equals(action)) {
-                updated = approvalAdminClient.updateApprovalStatus(id, "FIN_REVIEW", request.get("comment"));
-            } else {
-                updated = approvalAdminClient.reject(id, userId, request.get("comment"));
-            }
-        } else if ("FIN_REVIEW".equals(fromStatus)) {
-            if (!userRoles.contains("fin") && !userRoles.contains("sys_admin")) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, msg("error.approval.finRequired"));
-            }
-            if ("pass".equals(action)) {
-                updated = approvalAdminClient.approve(id, userId, request.get("comment"));
-            } else {
-                updated = approvalAdminClient.reject(id, userId, request.get("comment"));
-            }
-        } else {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, msg("error.approval.notReviewable", fromStatus));
-        }
-        audit("APPROVAL", String.valueOf(id), "REVIEW", "SUCCESS", fromStatus, updated != null ? updated.getStatus() : fromStatus);
-        log.info("Approval {} reviewed by {}: {} -> {}", id, userId, fromStatus, updated != null ? updated.getStatus() : fromStatus);
-        return Result.ok(toDto(updated != null ? updated : approval), TraceContext.getOrCreate());
-    }
-
-    @RequirePermission("oc:order:intercept")
-    @PostMapping("/approvals/{id}/approve")
-    public Result<Void> approve(@PathVariable Long id, @RequestBody Map<String, String> request) {
-        String userId = UserContext.get() != null ? UserContext.get().getUserId() : null;
-        com.deepcommerce.proto.approval.Approval approval = approvalAdminClient.getApproval(id);
-        if (approval == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.approval.notFound"));
-        }
-        if (!"PENDING".equals(approval.getStatus())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, msg("error.approval.alreadyProcessed"));
-        }
-        String fromStatus = approval.getStatus();
-        approvalAdminClient.approve(id, userId, request.get("comment"));
-        audit("APPROVAL", String.valueOf(id), "APPROVE", "SUCCESS", fromStatus, "APPROVED");
-        log.info("Approval {} approved by {}", id, userId);
-        return Result.ok(TraceContext.getOrCreate());
-    }
-
-    @RequirePermission("oc:order:intercept")
-    @PostMapping("/approvals/{id}/reject")
-    public Result<Void> reject(@PathVariable Long id, @RequestBody Map<String, String> request) {
-        String userId = UserContext.get() != null ? UserContext.get().getUserId() : null;
-        com.deepcommerce.proto.approval.Approval approval = approvalAdminClient.getApproval(id);
-        if (approval == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.approval.notFound"));
-        }
-        if (!"PENDING".equals(approval.getStatus())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, msg("error.approval.alreadyProcessed"));
-        }
-        String fromStatus = approval.getStatus();
-        approvalAdminClient.reject(id, userId, request.get("reason"));
-        audit("APPROVAL", String.valueOf(id), "REJECT", "SUCCESS", fromStatus, "REJECTED");
-        log.info("Approval {} rejected by {}", id, userId);
-        return Result.ok(TraceContext.getOrCreate());
-    }
-
-    private void saveHistory(Long approvalId, String fromStatus, String toStatus, String operator, String operatorRole, String comment) {
-        // TODO: ApprovalHistory creation not available via gRPC client; server manages history automatically on status changes
-    }
-
-    private void recordConfigApproval(String targetType, String targetNo, String summary) {
-        String userId = UserContext.get() != null ? UserContext.get().getUserId() : "system";
-        CreateApprovalRequest req = CreateApprovalRequest.newBuilder()
-                .setApprovalNo("CFG-" + System.currentTimeMillis())
-                .setType("CONFIG_CHANGE")
-                .setTargetType(targetType)
-                .setTargetNo(targetNo)
-                .setRequester(userId)
-                .setStatus("APPROVED")
-                .build();
-        approvalAdminClient.createApproval(req);
+    @PostMapping({"/approvals/{id}/review", "/approvals/{id}/approve", "/approvals/{id}/reject"})
+    public void reviewApproval() {
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Verified approval workflow required");
     }
 
     // ========== P1: Care Ticket (JPA persisted) ==========
@@ -1928,7 +1832,6 @@ public class AdminController {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, msg("error.featureFlagService.unavailable"));
         }
         audit("FEATURE_FLAG", String.valueOf(saved.getId()), "UPDATE", "SUCCESS");
-        recordConfigApproval("FEATURE_FLAG", String.valueOf(saved.getId()), "Updated feature flag: " + saved.getFlagKey());
         return Result.ok(toDto(saved), TraceContext.getOrCreate());
     }
 
@@ -1937,7 +1840,6 @@ public class AdminController {
     public Result<Void> deleteFeatureFlag(@PathVariable Long id) {
         featureFlagAdminClient.deleteFeatureFlag(id);
         audit("FEATURE_FLAG", String.valueOf(id), "DELETE", "SUCCESS");
-        recordConfigApproval("FEATURE_FLAG", String.valueOf(id), "Deleted feature flag #" + id);
         return Result.ok(TraceContext.getOrCreate());
     }
 
@@ -1985,7 +1887,6 @@ public class AdminController {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, msg("error.configEntryService.unavailable"));
         }
         audit("CONFIG_ENTRY", String.valueOf(saved.getId()), "UPDATE", "SUCCESS");
-        recordConfigApproval("CONFIG_ENTRY", String.valueOf(saved.getId()), "Updated config: " + saved.getConfigKey() + " = " + saved.getConfigValue());
         return Result.ok(toDto(saved), TraceContext.getOrCreate());
     }
 
@@ -1994,7 +1895,6 @@ public class AdminController {
     public Result<Void> deleteConfigEntry(@PathVariable Long id) {
         configEntryAdminClient.deleteConfigEntry(id);
         audit("CONFIG_ENTRY", String.valueOf(id), "DELETE", "SUCCESS");
-        recordConfigApproval("CONFIG_ENTRY", String.valueOf(id), "Deleted config entry #" + id);
         return Result.ok(TraceContext.getOrCreate());
     }
 
@@ -2051,7 +1951,6 @@ public class AdminController {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, msg("error.referentialService.unavailable"));
         }
         audit("REFERENTIAL", String.valueOf(saved.getId()), "UPDATE", "SUCCESS");
-        recordConfigApproval("REFERENTIAL", String.valueOf(saved.getId()), "Updated referential: " + saved.getCategory() + "/" + saved.getCode());
         return Result.ok(toDto(saved), TraceContext.getOrCreate());
     }
 
@@ -2060,7 +1959,6 @@ public class AdminController {
     public Result<Void> deleteReferential(@PathVariable Long id) {
         referentialAdminClient.deleteReferential(id);
         audit("REFERENTIAL", String.valueOf(id), "DELETE", "SUCCESS");
-        recordConfigApproval("REFERENTIAL", String.valueOf(id), "Deleted referential #" + id);
         return Result.ok(TraceContext.getOrCreate());
     }
 
@@ -2112,7 +2010,6 @@ public class AdminController {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, msg("error.complianceRuleService.unavailable"));
         }
         audit("COMPLIANCE_RULE", String.valueOf(saved.getId()), "UPDATE", "SUCCESS");
-        recordConfigApproval("COMPLIANCE_RULE", String.valueOf(saved.getId()), "Updated compliance rule: " + saved.getName());
         return Result.ok(toDto(saved), TraceContext.getOrCreate());
     }
 
@@ -2121,7 +2018,6 @@ public class AdminController {
     public Result<Void> deleteComplianceRule(@PathVariable Long id) {
         complianceRuleAdminClient.deleteComplianceRule(id);
         audit("COMPLIANCE_RULE", String.valueOf(id), "DELETE", "SUCCESS");
-        recordConfigApproval("COMPLIANCE_RULE", String.valueOf(id), "Deleted compliance rule #" + id);
         return Result.ok(TraceContext.getOrCreate());
     }
 
