@@ -11,6 +11,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
@@ -19,6 +21,8 @@ import java.util.Map;
 
 @Slf4j
 @Aspect
+// Record the outcome after the controller transaction has committed or rolled back.
+@Order(Ordered.LOWEST_PRECEDENCE - 1)
 @Component
 @RequiredArgsConstructor
 public class AuditAspect {
@@ -66,7 +70,7 @@ public class AuditAspect {
             logEntry.setEntityId(detectEntityId(args));
             logEntry.setBeforeSnapshot(truncate(before, 4000));
             logEntry.setAfterSnapshot(truncate(after, 4000));
-            logEntry.setOperator(getOperator(request));
+            logEntry.setOperator(getOperator());
             logEntry.setOperatorId(getOperatorId());
             logEntry.setIpAddress(getClientIp(request));
             logEntry.setUserAgent(request != null ? request.getHeader("User-Agent") : null);
@@ -100,12 +104,10 @@ public class AuditAspect {
         return "-";
     }
 
-    private String getOperator(HttpServletRequest request) {
-        if (request == null) return "system";
-        String user = request.getHeader("X-Admin-User");
-        if (user != null) return user;
+    private String getOperator() {
         UserContext ctx = UserContext.get();
-        return ctx != null && ctx.getUsername() != null ? ctx.getUsername() : "anonymous";
+        if (ctx == null) return "anonymous";
+        return ctx.getUsername() != null && !ctx.getUsername().isBlank() ? ctx.getUsername() : ctx.getUserId();
     }
 
     private String getOperatorId() {

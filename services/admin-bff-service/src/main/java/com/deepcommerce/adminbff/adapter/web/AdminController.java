@@ -41,6 +41,7 @@ import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -283,11 +284,21 @@ public class AdminController {
         return Result.ok(new PageResult<>(pageData, dtos.size(), page, size, (long) to < dtos.size()), TraceContext.getOrCreate());
     }
 
+    private OrderEntity visibleOrder(Long id) {
+        return orderRepository.findById(id)
+                .filter(order -> dataPermissionService.canAccessChannel(order.getChannel()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.order.notFound")));
+    }
+
+    // Check the entire selection before any transition, audit record or state change.
+    private List<OrderEntity> visibleBatch(List<Long> ids) {
+        return ids.stream().map(this::visibleOrder).toList();
+    }
+
     @RequirePermission("oc:order:view")
     @GetMapping("/orders/{id}")
     public Result<OrderDetailDto> getOrder(@PathVariable Long id) {
-        OrderEntity entity = orderRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.order.notFound")));
+        OrderEntity entity = visibleOrder(id);
         List<OrderItemDto> items = orderItemRepository.findByOrderId(id).stream()
                 .map(i -> new OrderItemDto(i.getId(), i.getSku(), i.getName(), i.getQuantity(), i.getUnitPrice(), i.getLineTotal(), i.getCurrency()))
                 .toList();
@@ -307,6 +318,9 @@ public class AdminController {
         List<Map<String, Object>> items = (List<Map<String, Object>>) request.get("items");
 
         String channel = (String) request.get("channel");
+        if (!dataPermissionService.canAccessChannel(channel)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
         OrderEntity order = new OrderEntity();
         order.setOrderNo(orderNo != null ? orderNo : "ORD" + System.currentTimeMillis());
         order.setStatus("DRAFT");
@@ -345,8 +359,7 @@ public class AdminController {
     @RequirePermission("oc:order:handle")
     @PostMapping("/orders/{id}/confirm")
     public Result<OrderDto> confirmOrder(@PathVariable Long id) {
-        OrderEntity entity = orderRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.order.notFound")));
+        OrderEntity entity = visibleOrder(id);
         String fromStatus = entity.getStatus();
         if (!orderStateMachine.canTransition(fromStatus, "CONFIRMED")) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -362,8 +375,7 @@ public class AdminController {
     @RequirePermission("oc:order:handle")
     @PostMapping("/orders/{id}/cancel")
     public Result<OrderDto> cancelOrder(@PathVariable Long id, @RequestBody Map<String, String> request) {
-        OrderEntity entity = orderRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.order.notFound")));
+        OrderEntity entity = visibleOrder(id);
         String fromStatus = entity.getStatus();
         if (!orderStateMachine.canTransition(fromStatus, "CANCELLED")) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -380,8 +392,7 @@ public class AdminController {
     @RequirePermission("oc:order:handle")
     @PostMapping("/orders/{id}/pay")
     public Result<OrderDto> payOrder(@PathVariable Long id) {
-        OrderEntity entity = orderRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.order.notFound")));
+        OrderEntity entity = visibleOrder(id);
         String fromStatus = entity.getStatus();
         if (!orderStateMachine.canTransition(fromStatus, "PAID")) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -393,14 +404,14 @@ public class AdminController {
         return Result.ok(toDto(orderRepository.save(entity)), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("oc:order:handle")
+    @Transactional
+    @RequirePermission("oc:order:bulk")
     @PostMapping("/orders/batch-confirm")
     public Result<List<OrderDto>> batchConfirmOrders(@RequestBody List<Long> ids) {
         List<OrderDto> results = new ArrayList<>();
         String userId = UserContext.get() != null ? UserContext.get().getUserId() : "system";
-        for (Long id : ids) {
-            OrderEntity entity = orderRepository.findById(id)
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.order.notFoundWithId", id)));
+        for (OrderEntity entity : visibleBatch(ids)) {
+            Long id = entity.getId();
             String fromStatus = entity.getStatus();
             if (!orderStateMachine.canTransition(fromStatus, "CONFIRMED")) continue;
             entity.setStatus("CONFIRMED");
@@ -410,7 +421,8 @@ public class AdminController {
         return Result.ok(results, TraceContext.getOrCreate());
     }
 
-    @RequirePermission("oc:order:handle")
+    @Transactional
+    @RequirePermission("oc:order:bulk")
     @PostMapping("/orders/batch-cancel")
     public Result<List<OrderDto>> batchCancelOrders(@RequestBody Map<String, Object> request) {
         @SuppressWarnings("unchecked")
@@ -418,10 +430,8 @@ public class AdminController {
         String reason = (String) request.get("reason");
         List<OrderDto> results = new ArrayList<>();
         String userId = UserContext.get() != null ? UserContext.get().getUserId() : "system";
-        for (Integer idInt : idInts) {
-            Long id = idInt.longValue();
-            OrderEntity entity = orderRepository.findById(id)
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.order.notFoundWithId", id)));
+        for (OrderEntity entity : visibleBatch(idInts.stream().map(Integer::longValue).toList())) {
+            Long id = entity.getId();
             String fromStatus = entity.getStatus();
             if (!orderStateMachine.canTransition(fromStatus, "CANCELLED")) continue;
             entity.setStatus("CANCELLED");
@@ -921,8 +931,7 @@ public class AdminController {
     @RequirePermission("oc:order:handle")
     @PostMapping("/orders/{id}/risk-decision")
     public Result<OrderDto> riskDecision(@PathVariable Long id, @RequestBody Map<String, String> request) {
-        OrderEntity entity = orderRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.order.notFound")));
+        OrderEntity entity = visibleOrder(id);
         String decision = request.get("decision");
         String reason = request.get("reason");
         String reviewer = UserContext.get() != null ? UserContext.get().getUserId() : "system";
