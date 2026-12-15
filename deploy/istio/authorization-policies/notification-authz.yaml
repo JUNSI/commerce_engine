@@ -9,8 +9,8 @@ metadata:
     deepcommerce/callee: notification
   annotations:
     deepcommerce/dependencies-version: v1.0
-    deepcommerce/allowed-callers: admin-bff
-    deepcommerce/allowed-types: sync-query
+    deepcommerce/allowed-callers: admin-bff,saga-orchestrator
+    deepcommerce/allowed-types: saga-step,sync-query
 spec:
   selector:
     matchLabels:
@@ -21,6 +21,7 @@ spec:
     - source:
         principals:
         - cluster.local/ns/default/sa/admin-bff
+        - cluster.local/ns/default/sa/saga-orchestrator
     to:
     - operation:
         methods:

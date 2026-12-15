@@ -1,0 +1,35 @@
+apiVersion: security.istio.io/v1beta1
+kind: AuthorizationPolicy
+metadata:
+  name: rwf-adapter-authz
+  namespace: default
+  labels:
+    app.kubernetes.io/managed-by: ci-dependencies-generator
+    app.kubernetes.io/part-of: commerce-engine
+    deepcommerce/callee: rwf-adapter
+  annotations:
+    deepcommerce/dependencies-version: v1.0
+    deepcommerce/allowed-callers: saga-orchestrator
+    deepcommerce/allowed-types: saga-step
+spec:
+  selector:
+    matchLabels:
+      app: rwf-adapter
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/saga-orchestrator
+    to:
+    - operation:
+        methods:
+        - GET
+        - POST
+        - PUT
+        - DELETE
+        - PATCH
+        - HEAD
+        - OPTIONS
+        paths:
+        - /*
