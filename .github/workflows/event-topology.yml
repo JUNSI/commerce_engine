@@ -28,7 +28,11 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Verify common-event with MySQL and RabbitMQ
-        run: ./mvnw -B -ntp -f platform/pom.xml -pl common-event -am clean verify
+        run: |
+          # Testcontainers 1.19.3 defaults to Docker API 1.32, below the hosted runner's minimum.
+          api=$(docker version --format '{{.Server.MinAPIVersion}}')
+          test -n "$api"
+          ./mvnw -B -ntp "-Dapi.version=$api" -f platform/pom.xml -pl common-event -am clean verify
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4
