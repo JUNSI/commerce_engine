@@ -19,6 +19,7 @@ import DevPortalPage from './pages/devportal'
 import AVPage from './pages/av'
 import SagaManagementPage from './pages/sc/SagaManagementPage'
 import SagaDesignerPage from './pages/sc/SagaDesignerPage'
+import ApprovalChainTestPage from './pages/test/ApprovalChainTestPage'
 import { useState, useEffect } from 'react'
 import api from './services/api'
 import { isSessionTimedOut, clearAuth, updateLastActivity } from './services/auth'
@@ -150,6 +151,7 @@ function AppLayout() {
         <Route path="/av/*" element={
           <PermissionGuard permission="av:view"><AVPage /></PermissionGuard>
         } />
+        <Route path="/test/approval-chain" element={<ApprovalChainTestPage />} />
       </Routes>
     </ConsoleLayout>
   )
