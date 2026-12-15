@@ -13,11 +13,30 @@ public class CanonicalMigrationManifest {
                     "V1__application_platform.sql",
                     "V22__order_ownership.sql",
                     "V23__cart_and_order_line_ownership.sql",
-                    "V27__saga_instance_ownership.sql"
+                    "V27__saga_instance_ownership.sql",
+                    "V37__mysql_event_tables.sql"
+            ),
+            "integration", List.of(
+                    "V1__application_platform.sql",
+                    "V2__transport_message_audit.sql",
+                    "V3__transport_reconciliation.sql",
+                    "V4__reliable_outbox.sql",
+                    "V5__atomic_inbox.sql",
+                    "V6__inbox_cursor_identity.sql"
+            ),
+            "management", List.of(
+                    "V1__application_platform.sql",
+                    "V2__configuration_and_approval.sql",
+                    "V3__administrative_governance.sql",
+                    "V4__reliable_outbox.sql",
+                    "V5__tenant_configuration_drafts.sql",
+                    "V6__atomic_inbox.sql",
+                    "V7__inbox_cursor_identity.sql"
             ),
             "payment", List.of(
                     "V1__application_platform.sql",
-                    "V4__payment_and_refund_ownership.sql"
+                    "V4__payment_and_refund_ownership.sql",
+                    "V8__payment_domain.sql"
             )
     );
 
