@@ -9,7 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class DraftExposureTest {
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withUserConfiguration(ConfigurationDraftPersistence.class,
-                    ManagementConfigurationDrafts.class, ManagementConfigurationDraftEndpoint.class);
+                    ManagementConfigurationDrafts.class, ManagementConfigurationDraftEndpoint.class, ManagementApprovalEndpoint.class);
 
     @Test
     void draftRoutesAndOwnershipPersistenceAreOffByDefault() {
@@ -18,7 +18,20 @@ class DraftExposureTest {
 
     @Test
     void workerCannotExposeDraftsEvenWhenSwitchIsOn() {
-        assertHidden("spring.profiles.active=management-worker", "ce.configuration-drafts.http.enabled=true");
+        assertHidden("spring.profiles.active=management-worker", "ce.configuration-drafts.http.enabled=true",
+                "ce.configuration-drafts.approvals.enabled=true");
+    }
+
+    @Test
+    void approvalsRequireBothSwitches() {
+        for (String feature : new String[]{"http", "approvals"}) {
+            new ApplicationContextRunner().withUserConfiguration(ManagementApprovalEndpoint.class)
+                    .withPropertyValues("spring.profiles.active=management-api",
+                            "ce.configuration-drafts." + feature + ".enabled=true")
+                    .run(context -> assertThat(context).hasNotFailed()
+                            .doesNotHaveBean(ManagementApprovalEndpoint.class)
+                            .doesNotHaveBean(ManagementApprovalAuthority.class));
+        }
     }
 
     private void assertHidden(String... properties) {
@@ -26,6 +39,8 @@ class DraftExposureTest {
                 .doesNotHaveBean(ConfigurationDraftPersistence.class)
                 .doesNotHaveBean(ConfigEntryOwnershipRepository.class)
                 .doesNotHaveBean(ManagementConfigurationDrafts.class)
-                .doesNotHaveBean(ManagementConfigurationDraftEndpoint.class));
+                .doesNotHaveBean(ManagementConfigurationDraftEndpoint.class)
+                .doesNotHaveBean(ManagementApprovalEndpoint.class)
+                .doesNotHaveBean(ManagementApprovalAuthority.class));
     }
 }

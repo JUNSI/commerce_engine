@@ -3,27 +3,17 @@ package com.deepcommerce.apps.management.configuration;
 import com.deepcommerce.common.web.dto.PageResult;
 import com.deepcommerce.common.web.dto.Result;
 import com.deepcommerce.configuration.domain.entity.ConfigEntry;
-import com.deepcommerce.platform.error.DcErrorCode;
-import com.deepcommerce.platform.error.DcException;
-import com.deepcommerce.platform.trace.TraceContext;
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
-import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
-import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -32,28 +22,18 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
-import org.springframework.web.server.ResponseStatusException;
-
-import java.io.IOException;
-import java.util.regex.Pattern;
 
 /** Verified operator access to the Management-owned draft workspace. */
 @RestController
 @Profile("management-api")
 @RequestMapping("/internal/management/configuration-drafts")
 @ConditionalOnProperty(prefix = "ce.configuration-drafts.http", name = "enabled", havingValue = "true")
-class ManagementConfigurationDraftEndpoint {
-    // Hibernate can report a schema-qualified constraint or H2's generated index name.
-    private static final Pattern DRAFT_KEY = Pattern.compile(
-            "(?i)^\"?(?:[a-z0-9_$]+\\.)?uk_config_draft_scope_key(?:_index_[a-z0-9]+(?= ON |$))?(?: ON |$)");
-    private static final int MAX_DRAFT_BYTES = 8192;
+class ManagementConfigurationDraftEndpoint extends DraftHttpSupport {
     private final ManagementConfigurationDrafts drafts;
-    private final ObjectMapper mapper;
 
     ManagementConfigurationDraftEndpoint(ManagementConfigurationDrafts drafts, ObjectMapper mapper) {
+        super(mapper);
         this.drafts = drafts;
-        this.mapper = mapper;
     }
 
     record Draft(long id, String key, String value, String description, long version) {
@@ -116,82 +96,5 @@ class ManagementConfigurationDraftEndpoint {
         }
         return result(HttpStatus.OK, Draft.from(drafts.updateActiveDraft(
                 authorization, id, version.longValue(), command.value(), command.description())));
-    }
-
-    private <T> T body(HttpServletRequest request, Class<T> type) {
-        try {
-            byte[] bytes = request.getInputStream().readNBytes(MAX_DRAFT_BYTES + 1);
-            if (bytes.length <= MAX_DRAFT_BYTES) {
-                T input = mapper.readerFor(type).with(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
-                        .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-                        .readValue(bytes);
-                if (input != null) {
-                    return input;
-                }
-            }
-        } catch (IOException malformed) {
-            throw invalid();
-        }
-        throw invalid();
-    }
-
-    private static void requireAdmin(String channel) {
-        if (!"ADMIN".equals(channel)) {
-            throw invalid();
-        }
-    }
-
-    private static void requirePositive(long id) {
-        if (id <= 0) {
-            throw invalid();
-        }
-    }
-
-    private static DcException invalid() {
-        return new DcException(DcErrorCode.INVALID_REQUEST);
-    }
-
-    @ExceptionHandler(DcException.class)
-    ResponseEntity<Result<Void>> failed(DcException failure) {
-        return error(switch (failure.getErrorCode()) {
-            case INVALID_REQUEST -> HttpStatus.BAD_REQUEST;
-            case FORBIDDEN -> HttpStatus.FORBIDDEN;
-            case NOT_FOUND -> HttpStatus.NOT_FOUND;
-            case CONFLICT -> HttpStatus.CONFLICT;
-            default -> failure.isRetryable() ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.INTERNAL_SERVER_ERROR;
-        });
-    }
-
-    @ExceptionHandler(ResponseStatusException.class)
-    ResponseEntity<Result<Void>> identityFailure(ResponseStatusException failure) {
-        return error(failure.getStatusCode());
-    }
-
-    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-    ResponseEntity<Result<Void>> invalidParameter() {
-        return error(HttpStatus.BAD_REQUEST);
-    }
-
-    @ExceptionHandler(DataIntegrityViolationException.class)
-    ResponseEntity<Result<Void>> constraintFailure(DataIntegrityViolationException failure) {
-        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
-            if (cause instanceof ConstraintViolationException violation) {
-                String key = violation.getConstraintName();
-                if (key != null && DRAFT_KEY.matcher(key).find()) {
-                    return error(HttpStatus.CONFLICT);
-                }
-            }
-        }
-        return error(HttpStatus.INTERNAL_SERVER_ERROR);
-    }
-
-    private static <T> ResponseEntity<Result<T>> result(HttpStatus status, T value) {
-        return ResponseEntity.status(status).cacheControl(CacheControl.noStore())
-                .body(Result.ok(value, TraceContext.getOrCreate()));
-    }
-
-    private static ResponseEntity<Result<Void>> error(HttpStatusCode status) {
-        return ResponseEntity.status(status).cacheControl(CacheControl.noStore())
-                .body(Result.error(Integer.toString(status.value()), HttpStatus.valueOf(status.value()).getReasonPhrase()));
     }
 }
