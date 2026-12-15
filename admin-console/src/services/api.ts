@@ -1,7 +1,7 @@
 import axios from 'axios'
 import { getToken, getUserId, getUserRoles, renewToken, shouldRenewToken, updateLastActivity, clearAuth } from './auth'
 
-const API_BASE = (import.meta as any).env?.VITE_API_BASE || 'http://localhost:8104'
+const API_BASE = (import.meta as any).env?.VITE_API_BASE || (window.location.host === 'localhost:5173' ? '' : 'http://localhost:8080')
 const CARE_API_BASE = (import.meta as any).env?.VITE_CARE_API_BASE || 'http://localhost:8091'
 const STORE_API_BASE = (import.meta as any).env?.VITE_STORE_API_BASE || 'http://localhost:18088'
 

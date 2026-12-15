@@ -1,5 +1,5 @@
 networks:
-  deploy_commerce-engine:
+  deploy_deploy_commerce-engine:
     external: true
 
 services:
@@ -25,18 +25,18 @@ services:
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
       - SPRING_FLYWAY_ENABLED=false
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
 
   admin-bff-service:
     image: deepcommerce/admin-bff-service:0.1.0-SNAPSHOT
     container_name: ce-admin-bff-service
     ports:
-      - "8104:8104"
+      - "8080:8080"
     volumes:
       - /Users/parker.chen/Documents/Deli/deep_commerce/commerce_engine/contracts/dependencies.yaml:/contracts/dependencies.yaml:ro
     environment:
       - SPRING_PROFILES_ACTIVE=dev
-      - SERVER_PORT=8104
+      - SERVER_PORT=8080
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
       - SPRING_RABBITMQ_USERNAME=commerce
@@ -52,8 +52,15 @@ services:
       - SPRING_FLYWAY_ENABLED=false
       - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       - SERVICE_REGISTRY_PATH=/contracts/dependencies.yaml
+      - ORDER_SERVICE_HOST=order-service
+      - PAYMENT_SERVICE_HOST=payment-service
+      - INVENTORY_SERVICE_HOST=inventory-service
+      - CART_SERVICE_HOST=cart-service
+      - CATALOG_SERVICE_HOST=catalog-service
+      - CUSTOMER_SERVICE_HOST=customer-service
+      - SAGA_ORCHESTRATOR_HOST=saga-orchestrator-service
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
 
   saga-orchestrator-service:
     image: deepcommerce/saga-orchestrator-service:0.1.0-SNAPSHOT
@@ -83,7 +90,7 @@ services:
       - GRPC_CLIENT_COMPLIANCE_SERVICE_ADDRESS=static://compliance-service:19089
       - GRPC_CLIENT_DETECTION_SERVICE_ADDRESS=static://detection-service:19090
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
 
   payment-service:
     image: deepcommerce/payment-service:0.1.0-SNAPSHOT
@@ -108,7 +115,7 @@ services:
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
       - SPRING_FLYWAY_ENABLED=false
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
 
   inventory-service:
     image: deepcommerce/inventory-service:0.1.0-SNAPSHOT
@@ -133,7 +140,7 @@ services:
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
       - SPRING_FLYWAY_ENABLED=false
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
 
   compliance-service:
     image: deepcommerce/compliance-service:0.1.0-SNAPSHOT
@@ -158,7 +165,7 @@ services:
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
       - SPRING_FLYWAY_ENABLED=false
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
 
   detection-service:
     image: deepcommerce/detection-service:0.1.0-SNAPSHOT
@@ -183,7 +190,7 @@ services:
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
       - SPRING_FLYWAY_ENABLED=false
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
 
   catalog-service:
     image: deepcommerce/catalog-service:0.1.0-SNAPSHOT
@@ -207,7 +214,7 @@ services:
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
       - SPRING_FLYWAY_ENABLED=false
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
 
   customer-service:
     image: deepcommerce/customer-service:0.1.0-SNAPSHOT
@@ -231,7 +238,7 @@ services:
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
       - SPRING_FLYWAY_ENABLED=false
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
 
   cart-service:
     image: deepcommerce/cart-service:0.1.0-SNAPSHOT
@@ -256,4 +263,4 @@ services:
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
       - SPRING_FLYWAY_ENABLED=false
     networks:
-      - deploy_commerce-engine
+      - deploy_deploy_commerce-engine
