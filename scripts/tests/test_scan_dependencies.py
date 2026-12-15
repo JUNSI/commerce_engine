@@ -45,6 +45,17 @@ class ScanEvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "disagree"):
             scan.report_counts(self.results, self.components, 0)
 
+    def test_grouping_keeps_versions_separate_and_omits_descriptions(self):
+        self.results["Results"][0]["Vulnerabilities"] = [
+            dict(PkgName="lib", InstalledVersion=v, Severity=s, Description="excluded")
+            for v, s in [("1", "HIGH"), ("1", "LOW"), ("2", "HIGH")]
+        ]
+        summary = scan.finding_summary(self.results)
+        self.assertEqual(2, summary["affected_packages"])
+        self.assertEqual({"HIGH": 2, "LOW": 1}, summary["by_severity"])
+        self.assertEqual({"HIGH": 1, "LOW": 1}, summary["packages"][0]["by_severity"])
+        self.assertNotIn("excluded", json.dumps(summary))
+
     def test_stale_database_cannot_be_used_for_acceptance(self):
         with tempfile.TemporaryDirectory() as root:
             cache = Path(root)

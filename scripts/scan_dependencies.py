@@ -2,6 +2,7 @@
 """Resolve dependency coordinates locally and scan them against a local Trivy database."""
 
 import argparse
+from collections import Counter
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -187,6 +188,21 @@ def report_counts(report, components, exit_code):
     return findings
 
 
+def finding_summary(report):
+    """Keep package counts distinct from advisory counts and omit raw descriptions."""
+    totals = Counter()
+    grouped = {}
+    for result in report["Results"]:
+        for item in result.get("Vulnerabilities") or []:
+            severity = item.get("Severity") or "UNKNOWN"
+            key = (result.get("Type", "unknown"), item["PkgName"], item["InstalledVersion"])
+            grouped.setdefault(key, Counter())[severity] += 1
+            totals[severity] += 1
+    return {"affected_packages": len(grouped), "by_severity": dict(totals),
+            "packages": [{"type": kind, "name": name, "version": version, "by_severity": dict(counts)}
+                         for (kind, name, version), counts in sorted(grouped.items())]}
+
+
 def database_metadata(cache):
     metadata = read_json(cache / "db" / "metadata.json")
 
@@ -238,7 +254,11 @@ def main():
                     "--exit-code", str(FINDINGS_EXIT), str(sbom)], directory / "trivy.log", env)
         if code not in (0, FINDINGS_EXIT):
             raise ValueError("Local vulnerability scan failed")
-        findings = report_counts(read_json(report), components, code)
+        data = read_json(report)
+        findings = report_counts(data, components, code)
+        summary = finding_summary(data)
+        (directory / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+        print("Affected packages:", summary["affected_packages"], "by severity:", summary["by_severity"])
         print(f"Scanned {len(components)} dependency coordinates: {findings} vulnerability findings")
         return code
     except (KeyError, OSError, TypeError, ValueError, subprocess.TimeoutExpired) as error:
