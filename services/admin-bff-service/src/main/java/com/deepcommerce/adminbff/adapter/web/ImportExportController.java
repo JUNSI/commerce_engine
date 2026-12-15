@@ -20,7 +20,6 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
 
 @Slf4j
@@ -36,16 +35,33 @@ public class ImportExportController {
         return messageSource.getMessage(code, args, LocaleContextHolder.getLocale());
     }
 
+    private String operator() {
+        var caller = UserContext.get();
+        if (caller == null || caller.getUserId() == null || caller.getUserId().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        return caller.getUserId();
+    }
+
+    private ImportExportJob ownedJob(Long id) {
+        String owner = operator();
+        return jobRepository.findById(id).filter(job -> owner.equals(job.getCreatedBy()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.job.notFound")));
+    }
+
     @RequirePermission("sc:config:view")
     @GetMapping("/import-export-jobs")
     public Result<PageResult<JobResp>> listJobs(
             @RequestParam(required = false) String jobType,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
-        List<ImportExportJob> list = (jobType != null && !jobType.isEmpty())
-                ? jobRepository.findByJobTypeOrderByCreatedAtDesc(jobType)
-                : jobRepository.findTop50ByOrderByCreatedAtDesc();
-        List<JobResp> dtos = list.stream().map(this::toResp).toList();
+        String owner = operator();
+        boolean typed = jobType != null && !jobType.isEmpty();
+        var rows = typed ? jobRepository.findByCreatedByAndJobTypeOrderByCreatedAtDescIdDesc(owner, jobType)
+                : jobRepository.findByCreatedByOrderByCreatedAtDescIdDesc(owner);
+        // Recheck case-sensitive identity before limiting on databases with a folding collation.
+        List<JobResp> dtos = rows.stream().filter(job -> owner.equals(job.getCreatedBy()))
+                .limit(typed ? Long.MAX_VALUE : 50).map(this::toResp).toList();
         int from = page * size;
         int to = Math.min(from + size, dtos.size());
         List<JobResp> data = from < dtos.size() ? dtos.subList(from, to) : List.of();
@@ -60,7 +76,7 @@ public class ImportExportController {
         job.setEntityType(req.entityType());
         job.setName(req.name());
         job.setStatus("PENDING");
-        job.setCreatedBy(UserContext.get().getUserId());
+        job.setCreatedBy(operator());
         ImportExportJob saved = jobRepository.save(job);
         return Result.ok(toResp(saved), TraceContext.getOrCreate());
     }
@@ -68,8 +84,10 @@ public class ImportExportController {
     @RequirePermission("sc:config:edit")
     @PostMapping("/import-jobs/{id}/upload")
     public Result<JobResp> uploadImportFile(@PathVariable Long id, @RequestParam("file") MultipartFile file) {
-        ImportExportJob job = jobRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.job.notFound")));
+        ImportExportJob job = ownedJob(id);
+        if (!"IMPORT".equals(job.getJobType())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.job.notFound"));
+        }
 
         if (file.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg("error.file.empty"));
@@ -120,28 +138,15 @@ public class ImportExportController {
     @RequirePermission("sc:config:edit")
     @PostMapping("/export-jobs")
     public Result<JobResp> createExportJob(@RequestBody JobReq req) {
-        ImportExportJob job = new ImportExportJob();
-        job.setJobType("EXPORT");
-        job.setEntityType(req.entityType());
-        job.setName(req.name());
-        job.setStatus("RUNNING");
-        job.setCreatedBy(UserContext.get().getUserId());
-        ImportExportJob saved = jobRepository.save(job);
-
-        // Simulate export processing
-        saved.setStatus("COMPLETED");
-        saved.setTotalRecords(req.recordCount() != null ? req.recordCount() : 0);
-        saved.setSuccessRecords(saved.getTotalRecords());
-        saved.setFileUrl("/api/v1/exports/" + saved.getId() + "/download");
-        saved.setCompletedAt(LocalDateTime.now());
-        saved = jobRepository.save(saved);
-        return Result.ok(toResp(saved), TraceContext.getOrCreate());
+        // The legacy BFF has no scoped export worker or download endpoint.
+        // Never claim the caller's expected count as a completed artifact.
+        throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Export unavailable");
     }
 
     @RequirePermission("sc:config:edit")
     @DeleteMapping("/import-export-jobs/{id}")
     public Result<Void> deleteJob(@PathVariable Long id) {
-        jobRepository.deleteById(id);
+        jobRepository.delete(ownedJob(id));
         return Result.ok(TraceContext.getOrCreate());
     }
 
