@@ -1,5 +1,39 @@
 # Commerce Engine execution checkpoint
 
+## 2026-12-15 · CE-Core · VS-02 / W1 order replay and adapter scope
+
+- codex/vs02-admin-consumers b1b0570e → 3fd6803fdc96ae1082d96083ae4c2ced34a49326
+  verified on origin. [Requested separate Governance review](https://github.com/JUNSI/commerce_engine/issues/5#issuecomment-7721306288).
+  #6 remains draft 30d4eb71 without review. No integration, feature activation
+  or P0 ledger change. Keep prior review boundaries.
+- Legacy Admin handoff and cancel require an exact original order number and
+  a matching verified channel before adapter lookup. Failed HTTP cancellation
+  leaves sync state intact. Controller tests with mocks and local HTTP only.
+  No external OMS, tenant binding or final business confirmation proven.
+  Existing 2xx policy and endpoint grants unchanged. Integrator has
+  ic:adapter:config, not ic:adp:edit. Do not infer a grant from this mismatch.
+- JDK17 offline .cache/vs02-adapter-{red,green,verify,scan}.log. 5/6 failed
+  before fix, 6/6 passed after. Added successful handoff then failed cancel.
+  Maven -pl services/admin-bff-service -am clean verify passed 98+3+31+14+63
+  = 209 with zero failures/errors/skips, 7 adapter cases. Admin JaCoCo
+  2164/5792. Scan exit 1 with same 92 historical findings.
+- codex/p0-06-legacy-order-read 44a9cb2152ecfdbee698c303621de48b2b4705b5
+  .cache/vs02-w1-original.YajPi5/{commerce,maven}.log. Recompiled previous
+  temporary test fixture using local E2E classpath. Full OrderApplication,
+  explicit cutover to signed synthetic Commerce, MySQL/Flyway validate,
+  RabbitMQ and Elasticsearch. OrderIntegrationTest#shouldEnforceIdempotency
+  1/1 passed including HTTP and gRPC original-number reads. Fixture exit 0,
+  one order, receipt and Outbox row each. Temporary bearer removed.
+- dbbd04ed harness 49446880078 passed. CI 49446880032 failed four scan/lint
+  jobs and Maven 152210253698. Wrapper download recovered. Default Order
+  36 tests, one failure at shouldEnforceIdempotency:103. See local
+  .cache/vs02-adapter-remote-maven-final.log. Default OrderController accepts
+  the key but calls the overload without it. Do not introduce a second
+  unscoped writer or enable checkout without trusted assignments.
+- Next verify #5/#6, follow W1 owner cutover prerequisites and scoped sync
+  record reads/writes, retries, reconciliation and logs. No implicit mapping
+  of channel to tenant. Keep 06 before 07 and High reminder before 07/12 core.
+
 ## 2026-12-15 · CE-Core · VS-02 / P0-06 Admin operation lock
 
 - codex/vs02-admin-consumers e5e399ff → b1b0570ea17cd2df4585138ca75d0caa51f9282f
