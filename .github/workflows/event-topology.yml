@@ -1,0 +1,37 @@
+name: Event topology
+
+on:
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - 'platform/common-event/**'
+      - 'platform/common-test/**'
+      - 'platform/common-core/**'
+      - 'contracts/events/**'
+      - 'platform/pom.xml'
+      - 'pom.xml'
+      - '.github/workflows/event-topology.yml'
+  push:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+jobs:
+  common-event:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify common-event with MySQL and RabbitMQ
+        run: ./mvnw -B -ntp -f platform/pom.xml -pl common-event -am clean verify
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: common-event-reports
+          path: platform/common-event/target/surefire-reports/TEST-*.xml
