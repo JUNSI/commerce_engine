@@ -1,6 +1,7 @@
 package com.deepcommerce.adminbff.adapter.web;
 
 import com.deepcommerce.adminbff.application.AuditService;
+import com.deepcommerce.adminbff.application.DataPermissionService;
 import com.deepcommerce.adminbff.domain.adapter.*;
 import com.deepcommerce.adminbff.domain.entity.OrderEntity;
 import com.deepcommerce.adminbff.domain.entity.OrderRepository;
@@ -45,6 +46,7 @@ public class AdapterProxyController {
     private final OmsSyncRecordRepository omsSyncRecordRepository;
     private final OmsSwitchHistoryRepository omsSwitchHistoryRepository;
     private final OrderRepository orderRepository;
+    private final DataPermissionService permissions;
     private final AuditService auditService;
     private final FieldMappingTransformer fieldMappingTransformer;
     private final ObjectMapper objectMapper;
@@ -737,16 +739,24 @@ public class AdapterProxyController {
         return Result.ok(result, TraceContext.getOrCreate());
     }
 
+    private OrderEntity scopedOrder(Map<String, Object> body) {
+        if (!(body.get("orderNo") instanceof String orderNo) || orderNo.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg("error.orderNo.required"));
+        }
+        return orderRepository.findByOrderNo(orderNo)
+                .filter(order -> orderNo.equals(order.getOrderNo()))
+                .filter(order -> permissions.canAccessChannel(order.getChannel()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.order.notFoundByNo", orderNo)));
+    }
+
     // ========== OMS Handoff (real order push) ==========
 
     @RequirePermission("ic:adp:edit")
     @PostMapping("/adapters/{vendor}/handoff")
     @Transactional
     public Result<Map<String, Object>> handoffOrder(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
-        String orderNo = (String) body.get("orderNo");
-        if (orderNo == null || orderNo.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg("error.orderNo.required"));
-        }
+        OrderEntity order = scopedOrder(body);
+        String orderNo = order.getOrderNo();
         Adapter adapter = adapterRepository.findByVendor(vendor)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.adapter.notFound", vendor)));
         String baseUrl = adapter.getEndpointUrl();
@@ -754,9 +764,6 @@ public class AdapterProxyController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg("error.crm.endpointNotConfigured"));
         }
 
-        // Load order data and build CE source map
-        OrderEntity order = orderRepository.findByOrderNo(orderNo)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.order.notFoundByNo", orderNo)));
         Map<String, Object> sourceMap = new LinkedHashMap<>();
         sourceMap.put("orderNo", order.getOrderNo());
         sourceMap.put("status", order.getStatus());
@@ -858,10 +865,7 @@ public class AdapterProxyController {
     @PostMapping("/adapters/{vendor}/cancel")
     @Transactional
     public Result<Map<String, Object>> cancelOrder(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
-        String orderNo = (String) body.get("orderNo");
-        if (orderNo == null || orderNo.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg("error.orderNo.required"));
-        }
+        String orderNo = scopedOrder(body).getOrderNo();
         Adapter adapter = adapterRepository.findByVendor(vendor)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.adapter.notFound", vendor)));
         String baseUrl = adapter.getEndpointUrl();
@@ -925,14 +929,13 @@ public class AdapterProxyController {
         callLog.setCreatedAt(LocalDateTime.now());
         callLogRepository.save(callLog);
 
-        // Update sync record status if exists
-        List<OmsSyncRecord> records = omsSyncRecordRepository.findByVendor(vendor).stream()
-                .filter(r -> orderNo.equals(r.getOrderNo()))
-                .toList();
-        for (OmsSyncRecord r : records) {
-            r.setStatus("CANCELLED");
-            r.setUpdatedAt(LocalDateTime.now());
-            omsSyncRecordRepository.save(r);
+        if (success) {
+            for (OmsSyncRecord record : omsSyncRecordRepository.findByVendor(vendor)) {
+                if (!orderNo.equals(record.getOrderNo())) continue;
+                record.setStatus("CANCELLED");
+                record.setUpdatedAt(LocalDateTime.now());
+                omsSyncRecordRepository.save(record);
+            }
         }
 
         Map<String, Object> result = new HashMap<>();
