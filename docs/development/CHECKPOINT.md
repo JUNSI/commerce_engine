@@ -1,5 +1,33 @@
 # Commerce Engine execution checkpoint
 
+## 2026-12-15 · CE-Core · VS-02 / P0-06 Admin operation lock
+
+- codex/vs02-admin-consumers e5e399ff → b1b0570ea17cd2df4585138ca75d0caa51f9282f
+  confirmed on origin. [Governance review requested](https://github.com/JUNSI/commerce_engine/issues/5#issuecomment-7721127426).
+  #6 draft 30d4eb71 and intervening changes still require separate review.
+  No integration, checkout activation or P0 status change.
+- Verified context required for detected resources. SET NX with TTL gates
+  execution. Per-request token compare/delete prevents stale unlock. Hide
+  locked write actions even for the same operator. Real Redis 7 + AOP proxy
+  4/5 failed before, 5/5 passed after, including overlap, replacement and retry.
+  JDK17 offline Maven -pl services/admin-bff-service -am clean verify passed
+  98+3+31+14+56 = 202, zero failures/errors/skips. Admin JaCoCo 2016/5792.
+  Local .cache/vs02-lock-{red,green,verify}.log and vs02-admin-lock-scan.log.
+  Scan exit 1, unchanged 92 historical records. No Mongo acceptance.
+- AuthController.verify and VerifiedAdminIdentityClient convey store, channel
+  and brand, no trusted tenant. Existing lock key unchanged. No fencing after
+  expiry, batch guarantee or proof of correct resource selection by the old
+  method/argument heuristic (adapter handoffOrder/cancelOrder take vendor first).
+- #1/#2 handoffs posted. #3/#4 unchanged 4d25539d/d4a47914. Base bb5f5414
+  harness 49436809160 passed. CI 49436809182 failed four lint/scan jobs and
+  Maven 152175854111 before tests (wrapper download, vs02-lock-remote-maven.log).
+  [Platform notified](https://github.com/JUNSI/commerce_engine/issues/1#issuecomment-7721065909).
+  Default OrderIntegrationTest.shouldEnforceIdempotency still open.
+- Next check #5/#6 and trace legacy adapter order consumers against trusted
+  Commerce order identity and default-mode regression. Keep disabled pending
+  verified bindings and independent review. W1 open, 06 before 07, remind
+  before High for 07/12 core implementation.
+
 ## 2026-12-15 · CE-Core · VS-02 / P0-06 Admin Saga and job isolation
 
 - codex/vs02-admin-consumers at /Users/juli/.codex/worktrees/vs02-admin-scope/commerce_engine
