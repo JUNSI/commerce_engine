@@ -32,7 +32,6 @@ public class AllowedActionsBuilder {
 
         List<String> allowed = new ArrayList<>();
         boolean locked = lockService.isLocked(entityType, entityId);
-        String lockOwner = locked ? lockService.getLockOwner(entityType, entityId) : null;
 
         for (String action : domainActions) {
             // Permission check via role
@@ -41,8 +40,7 @@ public class AllowedActionsBuilder {
                 continue;
             }
 
-            // Operation lock: remove write actions if locked by another user
-            if (locked && isWriteAction(action) && !ctx.getUserId().equals(lockOwner)) {
+            if (locked && isWriteAction(action)) {
                 continue;
             }
 
