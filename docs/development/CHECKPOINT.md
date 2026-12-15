@@ -1,5 +1,37 @@
 # Commerce Engine execution checkpoint
 
+## 2026-12-15 · CE-Core · VS-02 / P0-06 sync and reconciliation
+
+- codex/vs02-admin-consumers 3fd6803f → daf57079775787e874228fb9999e975ad8af934a
+  verified on origin. [Governance review requested](https://github.com/JUNSI/commerce_engine/issues/5#issuecomment-7721509221).
+  #6 draft 30d4eb71 and earlier deltas still require independent review.
+  No integration, activation or P0 status change.
+- Scope by exact order number, vendor and verified channel before sync paging,
+  aggregates and reconciliation. Only visible orders can be queued or retried.
+  Manual creation requires an existing order and PENDING, no supplied outcome.
+  Console trigger already checks order number. Verify any external legacy
+  manual clients before rollout. No vendor entitlement or tenant inferred.
+- JDK17 offline .cache/vs02-sync-{red,green,manual,verify,scan}.log. Red 7/7
+  failed. Green 7 passed but Surefire forced shutdown during Hibernate drop
+  after container stop. Close test context before teardown. Expanded 9 cases
+  exposed manual SUCCESS forgery. Fixed. Maven -pl services/admin-bff-service
+  -am clean verify 98+3+31+14+72 = 218 passed, no errors/failures/skips,
+  no Admin dump, normal pool shutdown. Admin JaCoCo 2259/5804 lines.
+  Direct controller + real MySQL 8 JPA tests, synthetic schema. No live OMS,
+  HTTP access matrix, migrations for this schema, UI or Mongo acceptance.
+  Redacted scan exit 1 unchanged 92 history findings.
+- Base 5357db6a harness 49448094876 passed. CI 49448094887 failed four
+  lint/scan jobs and Maven 152214480192 (Order 36, one failure at
+  shouldEnforceIdempotency:103, .cache/vs02-sync-remote-final.log).
+  On 44a9cb21 verified OrderIntegrationTest installs scopeFixture and
+  factsFixture. No concrete main-source SellingScopeAssignments,
+  CheckoutCustomerAssignment or OutboxCreationFactsProvider binding found
+  in that candidate. Recheck the composition before enabling Commerce.
+- Next check #5/#6 and W1 owner prerequisites. Trace legacy Admin call-log
+  payloads and aggregate access before releasing the adapter. No real tenant
+  proof from channel filters. Keep W1 open, 06 before 07, High reminder
+  before 07/12 core implementation.
+
 ## 2026-12-15 · CE-Core · VS-02 / W1 order replay and adapter scope
 
 - codex/vs02-admin-consumers b1b0570e → 3fd6803fdc96ae1082d96083ae4c2ced34a49326
