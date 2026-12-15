@@ -94,7 +94,7 @@ public class AvController {
             int idx = 0;
             for (CallLog cl : logs) {
                 Map<String, Object> span = new LinkedHashMap<>();
-                span.put("traceId", cl.getRequestId() != null ? cl.getRequestId() : "call-" + cl.getId());
+                span.put("traceId", "call-" + cl.getId());
                 span.put("spanId", "call-" + cl.getId());
                 span.put("parentId", null);
                 span.put("service", cl.getAdapterVendor());

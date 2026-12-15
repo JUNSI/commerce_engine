@@ -1,11 +1,14 @@
 package com.deepcommerce.adminbff.domain.audit;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import lombok.Data;
 import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.LocalDateTime;
 
+// Legacy snapshots and request metadata may contain arbitrary upstream or user content.
+@JsonIgnoreProperties({"beforeSnapshot", "afterSnapshot", "requestPath", "userAgent", "ipAddress"})
 @Data
 @Entity
 @Table(name = "admin_audit_logs", indexes = {

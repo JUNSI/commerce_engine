@@ -461,7 +461,7 @@ public class AdminController {
                 m.put("messageCount", 1);
                 m.put("status", "FAILED");
                 m.put("source", cl.getMethod());
-                m.put("error", cl.getErrorMessage() != null ? cl.getErrorMessage() : "Call failed");
+                m.put("error", "Call failed");
                 m.put("createdAt", cl.getCreatedAt() != null ? cl.getCreatedAt().toString() : LocalDateTime.now().toString());
                 m.put("simulated", true);
                 items.add(m);

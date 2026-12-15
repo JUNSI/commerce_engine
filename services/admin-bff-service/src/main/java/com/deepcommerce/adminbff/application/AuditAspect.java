@@ -11,6 +11,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
+import org.springframework.core.Ordered;
+import org.springframework.web.servlet.HandlerMapping;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
@@ -19,6 +22,8 @@ import java.util.Map;
 
 @Slf4j
 @Aspect
+// Record the outcome after the controller transaction has committed or rolled back.
+@Order(Ordered.LOWEST_PRECEDENCE - 1)
 @Component
 @RequiredArgsConstructor
 public class AuditAspect {
@@ -31,6 +36,10 @@ public class AuditAspect {
             " @annotation(org.springframework.web.bind.annotation.DeleteMapping))")
     public Object auditAround(ProceedingJoinPoint joinPoint) throws Throwable {
         String methodName = joinPoint.getSignature().getName();
+        String controller = joinPoint.getSignature().getDeclaringType().getSimpleName();
+        if ("AdapterProxyController".equals(controller) || "CrmProxyController".equals(controller)) {
+            return auditAdapter(joinPoint, methodName);
+        }
         Object[] args = joinPoint.getArgs();
         String beforeSnapshot = snapshot(args);
 
@@ -38,13 +47,45 @@ public class AuditAspect {
         try {
             result = joinPoint.proceed();
         } catch (Throwable t) {
-            recordAudit(methodName, args, beforeSnapshot, null, t.getMessage());
+            recordAudit(methodName, args, beforeSnapshot, null, "FAIL");
             throw t;
         }
 
         String afterSnapshot = snapshot(result);
         recordAudit(methodName, args, beforeSnapshot, afterSnapshot, null);
         return result;
+    }
+
+    // Proxy requests and results may contain credentials, customer data and upstream diagnostics.
+    // Never serialize them, even as a fallback when the upstream call fails.
+    private Object auditAdapter(ProceedingJoinPoint invocation, String action) throws Throwable {
+        boolean completed = false;
+        try {
+            Object result = invocation.proceed();
+            completed = true;
+            return result;
+        } finally {
+            try {
+                var entry = new AuditLog();
+                entry.setAction(action);
+                entry.setEntityType("ADAPTER");
+                entry.setEntityId("-");
+                entry.setOperator(getOperator());
+                entry.setOperatorId(getOperatorId());
+                var request = getRequest();
+                if (request != null) {
+                    Object route = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+                    if (route instanceof String pattern) entry.setRequestPath(pattern);
+                }
+                String trace = TraceContext.getOrCreate();
+                if (trace.matches("[0-9a-fA-F]{32}")) entry.setTraceId(trace);
+                // A returned handler result does not prove that a remote operation succeeded.
+                entry.setResult(completed ? "RETURNED" : "FAIL");
+                auditService.record(entry);
+            } catch (RuntimeException failure) {
+                log.error("Adapter audit recording failed ({})", failure.getClass().getSimpleName());
+            }
+        }
     }
 
     @SneakyThrows
@@ -66,7 +107,7 @@ public class AuditAspect {
             logEntry.setEntityId(detectEntityId(args));
             logEntry.setBeforeSnapshot(truncate(before, 4000));
             logEntry.setAfterSnapshot(truncate(after, 4000));
-            logEntry.setOperator(getOperator(request));
+            logEntry.setOperator(getOperator());
             logEntry.setOperatorId(getOperatorId());
             logEntry.setIpAddress(getClientIp(request));
             logEntry.setUserAgent(request != null ? request.getHeader("User-Agent") : null);
@@ -100,12 +141,10 @@ public class AuditAspect {
         return "-";
     }
 
-    private String getOperator(HttpServletRequest request) {
-        if (request == null) return "system";
-        String user = request.getHeader("X-Admin-User");
-        if (user != null) return user;
+    private String getOperator() {
         UserContext ctx = UserContext.get();
-        return ctx != null && ctx.getUsername() != null ? ctx.getUsername() : "anonymous";
+        if (ctx == null) return "anonymous";
+        return ctx.getUsername() != null && !ctx.getUsername().isBlank() ? ctx.getUsername() : ctx.getUserId();
     }
 
     private String getOperatorId() {

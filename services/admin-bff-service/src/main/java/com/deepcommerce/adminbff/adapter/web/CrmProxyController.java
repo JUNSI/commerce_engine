@@ -94,7 +94,7 @@ public class CrmProxyController {
                 Map<String, Object> transformedMap = fieldMappingTransformer.transform(sourceMap, mappings);
                 transformedRequestBody = objectMapper.writeValueAsString(transformedMap);
             } catch (Exception e) {
-                log.warn("CRM field mapping transform failed for {}: {}", vendor, e.getMessage());
+                log.warn("CRM field mapping transform failed ({})", e.getClass().getSimpleName());
             }
         }
 
@@ -121,7 +121,7 @@ public class CrmProxyController {
             }
             success = statusCode >= 200 && statusCode < 300;
         } catch (Exception e) {
-            log.warn("CRM interface test failed for {}: {}", vendor, e.getMessage());
+            log.warn("CRM interface test failed ({})", e.getClass().getSimpleName());
             responseBody = e.getMessage();
         }
         long duration = System.currentTimeMillis() - start;
@@ -134,22 +134,12 @@ public class CrmProxyController {
                 Map<String, Object> reversedMap = fieldMappingTransformer.reverseTransform(respMap, mappings);
                 displayResponseBody = objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(reversedMap);
             } catch (Exception e) {
-                log.warn("CRM field mapping reverse-transform failed for {}: {}", vendor, e.getMessage());
+                log.warn("CRM field mapping reverse-transform failed ({})", e.getClass().getSimpleName());
             }
         }
 
         // Record call log
-        CallLog callLog = new CallLog();
-        callLog.setAdapterVendor(vendor);
-        callLog.setAdapterType("CRM");
-        callLog.setMethod(method + " " + path);
-        callLog.setStatus(success ? "SUCCESS" : "FAILED");
-        callLog.setDurationMs((int) duration);
-        callLog.setRequestBody(originalRequestBody.length() > 2000 ? originalRequestBody.substring(0, 2000) : originalRequestBody);
-        callLog.setResponseBody(displayResponseBody.length() > 2000 ? displayResponseBody.substring(0, 2000) : displayResponseBody);
-        callLog.setErrorMessage(success ? null : responseBody);
-        callLog.setCreatedAt(LocalDateTime.now());
-        callLogRepository.save(callLog);
+        callLogRepository.save(CallLog.metric(vendor, "CRM", method, success, duration));
 
         Map<String, Object> result = new HashMap<>();
         result.put("success", success);
@@ -212,13 +202,12 @@ public class CrmProxyController {
             }
             success = statusCode >= 200 && statusCode < 300;
         } catch (Exception e) {
-            log.warn("CRM syncContact failed for {} customer {}: {}", vendor, customerId, e.getMessage());
+            log.warn("CRM syncContact failed ({})", e.getClass().getSimpleName());
             responseBody = e.getMessage();
         }
         long duration = System.currentTimeMillis() - start;
 
-        recordCallLog(vendor, "POST /rest/contacts/" + customerId, success, duration,
-                requestBody, responseBody, success ? null : responseBody);
+        callLogRepository.save(CallLog.metric(vendor, "CRM", "POST", success, duration));
 
         return new SyncResult(success, statusCode, duration, responseBody, !mappings.isEmpty());
     }
@@ -245,7 +234,7 @@ public class CrmProxyController {
         syncRecord.setSyncType("CONTACT_SYNC");
         syncRecord.setDirection("CE_TO_CRM");
         syncRecord.setStatus(sr.success() ? "SUCCESS" : "FAILED");
-        syncRecord.setErrorMessage(sr.success() ? null : sr.responseBody());
+        syncRecord.setErrorMessage(sr.success() ? null : "ADAPTER_CALL_FAILED");
         syncRecord.setRetryCount(0);
         syncRecord.setPayload(sr.responseBody().length() > 2000 ? sr.responseBody().substring(0, 2000) : sr.responseBody());
         crmSyncRecordRepository.save(syncRecord);
@@ -320,12 +309,12 @@ public class CrmProxyController {
             }
             success = statusCode >= 200 && statusCode < 300;
         } catch (Exception e) {
-            log.warn("CRM queryTags failed for {} customer {}: {}", vendor, customerId, e.getMessage());
+            log.warn("CRM queryTags failed ({})", e.getClass().getSimpleName());
             responseBody = e.getMessage();
         }
         long duration = System.currentTimeMillis() - start;
 
-        recordCallLog(vendor, "GET " + path, success, duration, "", responseBody, success ? null : responseBody);
+        callLogRepository.save(CallLog.metric(vendor, "CRM", "GET", success, duration));
 
         Map<String, Object> result = new HashMap<>();
         result.put("success", success);
@@ -382,12 +371,12 @@ public class CrmProxyController {
             }
             success = statusCode >= 200 && statusCode < 300;
         } catch (Exception e) {
-            log.warn("CRM {} failed for {} customer {}: {}", operation, vendor, customerId, e.getMessage());
+            log.warn("CRM tag update failed ({})", e.getClass().getSimpleName());
             responseBody = e.getMessage();
         }
         long duration = System.currentTimeMillis() - start;
 
-        recordCallLog(vendor, "POST " + path, success, duration, requestBody, responseBody, success ? null : responseBody);
+        callLogRepository.save(CallLog.metric(vendor, "CRM", "POST", success, duration));
 
         // Record sync record
         CrmSyncRecord syncRecord = new CrmSyncRecord();
@@ -396,7 +385,7 @@ public class CrmProxyController {
         syncRecord.setSyncType("TAG_SYNC");
         syncRecord.setDirection("CE_TO_CRM");
         syncRecord.setStatus(success ? "SUCCESS" : "FAILED");
-        syncRecord.setErrorMessage(success ? null : responseBody);
+        syncRecord.setErrorMessage(success ? null : "ADAPTER_CALL_FAILED");
         syncRecord.setRetryCount(0);
         syncRecord.setPayload(requestBody.length() > 2000 ? requestBody.substring(0, 2000) : requestBody);
         crmSyncRecordRepository.save(syncRecord);
@@ -465,12 +454,12 @@ public class CrmProxyController {
             }
             success = statusCode >= 200 && statusCode < 300;
         } catch (Exception e) {
-            log.warn("CRM sendCampaign failed for {} campaign {}: {}", vendor, campaignId, e.getMessage());
+            log.warn("CRM sendCampaign failed ({})", e.getClass().getSimpleName());
             responseBody = e.getMessage();
         }
         long duration = System.currentTimeMillis() - start;
 
-        recordCallLog(vendor, "POST " + path, success, duration, requestBody, responseBody, success ? null : responseBody);
+        callLogRepository.save(CallLog.metric(vendor, "CRM", "POST", success, duration));
 
         // Record sync record per customer
         for (String customerId : customerIds) {
@@ -480,7 +469,7 @@ public class CrmProxyController {
             syncRecord.setSyncType("CAMPAIGN_SEND");
             syncRecord.setDirection("CE_TO_CRM");
             syncRecord.setStatus(success ? "SUCCESS" : "FAILED");
-            syncRecord.setErrorMessage(success ? null : responseBody);
+            syncRecord.setErrorMessage(success ? null : "ADAPTER_CALL_FAILED");
             syncRecord.setRetryCount(0);
             syncRecord.setPayload(requestBody.length() > 2000 ? requestBody.substring(0, 2000) : requestBody);
             crmSyncRecordRepository.save(syncRecord);
@@ -551,12 +540,12 @@ public class CrmProxyController {
             }
             success = statusCode >= 200 && statusCode < 300;
         } catch (Exception e) {
-            log.warn("CRM trackEvent failed for {} customer {} event {}: {}", vendor, customerId, eventType, e.getMessage());
+            log.warn("CRM trackEvent failed ({})", e.getClass().getSimpleName());
             responseBody = e.getMessage();
         }
         long duration = System.currentTimeMillis() - start;
 
-        recordCallLog(vendor, "POST " + path, success, duration, requestBody, responseBody, success ? null : responseBody);
+        callLogRepository.save(CallLog.metric(vendor, "CRM", "POST", success, duration));
 
         // Record sync record
         CrmSyncRecord syncRecord = new CrmSyncRecord();
@@ -565,7 +554,7 @@ public class CrmProxyController {
         syncRecord.setSyncType("EVENT_SYNC");
         syncRecord.setDirection("CE_TO_CRM");
         syncRecord.setStatus(success ? "SUCCESS" : "FAILED");
-        syncRecord.setErrorMessage(success ? null : responseBody);
+        syncRecord.setErrorMessage(success ? null : "ADAPTER_CALL_FAILED");
         syncRecord.setRetryCount(0);
         syncRecord.setPayload(requestBody.length() > 2000 ? requestBody.substring(0, 2000) : requestBody);
         crmSyncRecordRepository.save(syncRecord);
@@ -634,12 +623,12 @@ public class CrmProxyController {
             }
             success = statusCode >= 200 && statusCode < 300;
         } catch (Exception e) {
-            log.warn("CRM syncProduct failed for {} sku {}: {}", vendor, sku, e.getMessage());
+            log.warn("CRM syncProduct failed ({})", e.getClass().getSimpleName());
             responseBody = e.getMessage();
         }
         long duration = System.currentTimeMillis() - start;
 
-        recordCallLog(vendor, "POST " + path, success, duration, requestBody, responseBody, success ? null : responseBody);
+        callLogRepository.save(CallLog.metric(vendor, "CRM", "POST", success, duration));
 
         CrmSyncRecord syncRecord = new CrmSyncRecord();
         syncRecord.setVendor(vendor);
@@ -647,7 +636,7 @@ public class CrmProxyController {
         syncRecord.setSyncType("PRODUCT_SYNC");
         syncRecord.setDirection("CE_TO_CRM");
         syncRecord.setStatus(success ? "SUCCESS" : "FAILED");
-        syncRecord.setErrorMessage(success ? null : responseBody);
+        syncRecord.setErrorMessage(success ? null : "ADAPTER_CALL_FAILED");
         syncRecord.setRetryCount(0);
         syncRecord.setPayload(requestBody.length() > 2000 ? requestBody.substring(0, 2000) : requestBody);
         crmSyncRecordRepository.save(syncRecord);
@@ -723,11 +712,11 @@ public class CrmProxyController {
                         : Map.of();
                 SyncResult sr = performContactSync(vendor, record.getCustomerId(), profile);
                 record.setStatus(sr.success() ? "SUCCESS" : "FAILED");
-                record.setErrorMessage(sr.success() ? null : sr.responseBody());
+                record.setErrorMessage(sr.success() ? null : "ADAPTER_CALL_FAILED");
             } catch (Exception e) {
-                log.warn("CRM sync retry failed for vendor {} record {}: {}", vendor, id, e.getMessage());
+                log.warn("CRM sync retry failed ({})", e.getClass().getSimpleName());
                 record.setStatus("FAILED");
-                record.setErrorMessage(e.getMessage());
+                record.setErrorMessage("ADAPTER_CALL_FAILED");
             }
         } else {
             // For other sync types, reset to PENDING (awaiting background processing)
@@ -804,7 +793,7 @@ public class CrmProxyController {
 
     @PostMapping("/crm/webhook/{vendor}")
     public Result<Map<String, Object>> receiveWebhook(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
-        log.info("[CRM Webhook] vendor={} event={}", vendor, body.get("eventType"));
+        log.info("CRM webhook received");
         String eventType = (String) body.get("eventType");
         String customerId = (String) body.get("customerId");
 
@@ -829,21 +818,6 @@ public class CrmProxyController {
 
     // ========== Private helpers ==========
 
-    private void recordCallLog(String vendor, String method, boolean success, long duration,
-                                String requestBody, String responseBody, String errorMessage) {
-        CallLog callLog = new CallLog();
-        callLog.setAdapterVendor(vendor);
-        callLog.setAdapterType("CRM");
-        callLog.setMethod(method);
-        callLog.setStatus(success ? "SUCCESS" : "FAILED");
-        callLog.setDurationMs((int) duration);
-        callLog.setRequestBody(requestBody != null && requestBody.length() > 2000 ? requestBody.substring(0, 2000) : requestBody);
-        callLog.setResponseBody(responseBody != null && responseBody.length() > 2000 ? responseBody.substring(0, 2000) : responseBody);
-        callLog.setErrorMessage(errorMessage);
-        callLog.setCreatedAt(LocalDateTime.now());
-        callLogRepository.save(callLog);
-    }
-
     private Map<String, Object> toSyncRecordMap(CrmSyncRecord r) {
         Map<String, Object> m = new HashMap<>();
         m.put("id", r.getId());
@@ -853,7 +827,7 @@ public class CrmProxyController {
         m.put("syncType", r.getSyncType());
         m.put("status", r.getStatus());
         m.put("direction", r.getDirection());
-        m.put("errorMessage", r.getErrorMessage());
+        m.put("errorMessage", r.getErrorMessage() == null ? null : "ADAPTER_CALL_FAILED");
         m.put("retryCount", r.getRetryCount());
         m.put("createdAt", r.getCreatedAt());
         m.put("updatedAt", r.getUpdatedAt());

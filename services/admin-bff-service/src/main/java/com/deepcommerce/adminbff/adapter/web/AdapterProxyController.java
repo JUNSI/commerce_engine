@@ -203,8 +203,8 @@ public class AdapterProxyController {
                 detail = "HTTP " + code + " in " + responseTimeMs + "ms";
             } catch (Exception e) {
                 responseTimeMs = (int) (System.currentTimeMillis() - start);
-                detail = "Probe failed: " + e.getMessage();
-                log.warn("Adapter {} heartbeat probe failed: {}", vendor, e.getMessage());
+                detail = "Probe failed";
+                log.warn("Adapter heartbeat failed ({})", e.getClass().getSimpleName());
             }
         }
 
@@ -223,7 +223,7 @@ public class AdapterProxyController {
 
         if (!reachable) {
             String userId = UserContext.get() != null ? UserContext.get().getUserId() : "system";
-            auditService.recordAction("ADAPTER", vendor, "HEALTH_DEGRADED", userId, "WARNING", null, detail);
+            auditService.recordAction("ADAPTER", vendor, "HEALTH_DEGRADED", userId, "WARNING");
         }
 
         return Result.ok(toAdapterMap(saved), TraceContext.getOrCreate());
@@ -532,12 +532,12 @@ public class AdapterProxyController {
         map.put("adapterVendor", c.getAdapterVendor());
         map.put("adapterType", c.getAdapterType());
         map.put("method", c.getMethod());
-        map.put("requestId", c.getRequestId());
+        map.put("requestId", "");
         map.put("status", c.getStatus());
         map.put("durationMs", c.getDurationMs() != null ? c.getDurationMs() : 0);
-        map.put("requestBody", c.getRequestBody() != null ? c.getRequestBody() : "");
-        map.put("responseBody", c.getResponseBody() != null ? c.getResponseBody() : "");
-        map.put("errorMessage", c.getErrorMessage() != null ? c.getErrorMessage() : "");
+        map.put("requestBody", "");
+        map.put("responseBody", "");
+        map.put("errorMessage", "");
         map.put("createdAt", c.getCreatedAt() != null ? c.getCreatedAt().toString() : null);
         return map;
     }
@@ -797,7 +797,7 @@ public class AdapterProxyController {
         record.setOrderNo((String) body.getOrDefault("orderNo", "SIM-" + System.currentTimeMillis()));
         record.setSyncType((String) body.getOrDefault("syncType", "ORDER_PUSH"));
         record.setStatus((String) body.getOrDefault("status", "PENDING"));
-        record.setErrorMessage((String) body.get("errorMessage"));
+        record.setErrorMessage(body.get("errorMessage") == null ? null : "ADAPTER_CALL_FAILED");
         record.setRetryCount((Integer) body.getOrDefault("retryCount", 0));
         omsSyncRecordRepository.save(record);
         return Result.ok(toSyncRecordMap(record), TraceContext.getOrCreate());
@@ -857,7 +857,7 @@ public class AdapterProxyController {
                 Map<String, Object> transformedMap = fieldMappingTransformer.transform(sourceMap, mappings);
                 transformedRequestBody = objectMapper.writeValueAsString(transformedMap);
             } catch (Exception e) {
-                log.warn("Field mapping transform failed for vendor {} request: {}", vendor, e.getMessage());
+                log.warn("Field mapping transform failed ({})", e.getClass().getSimpleName());
             }
         }
 
@@ -884,7 +884,7 @@ public class AdapterProxyController {
             }
             success = statusCode >= 200 && statusCode < 300;
         } catch (Exception e) {
-            log.warn("Interface test failed for {}: {}", vendor, e.getMessage());
+            log.warn("Interface test failed ({})", e.getClass().getSimpleName());
             responseBody = e.getMessage();
         }
         long duration = System.currentTimeMillis() - start;
@@ -897,22 +897,12 @@ public class AdapterProxyController {
                 Map<String, Object> reversedMap = fieldMappingTransformer.reverseTransform(respMap, mappings);
                 displayResponseBody = objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(reversedMap);
             } catch (Exception e) {
-                log.warn("Field mapping reverse-transform failed for vendor {} response: {}", vendor, e.getMessage());
+                log.warn("Field mapping reverse-transform failed ({})", e.getClass().getSimpleName());
             }
         }
 
         // Record call log
-        CallLog callLog = new CallLog();
-        callLog.setAdapterVendor(vendor);
-        callLog.setAdapterType(adapter.getType());
-        callLog.setMethod(method + " " + path);
-        callLog.setStatus(success ? "SUCCESS" : (statusCode > 0 ? "FAILED" : "FAILED"));
-        callLog.setDurationMs((int) duration);
-        callLog.setRequestBody(originalRequestBody.length() > 2000 ? originalRequestBody.substring(0, 2000) : originalRequestBody);
-        callLog.setResponseBody(displayResponseBody.length() > 2000 ? displayResponseBody.substring(0, 2000) : displayResponseBody);
-        callLog.setErrorMessage(success ? null : responseBody);
-        callLog.setCreatedAt(LocalDateTime.now());
-        callLogRepository.save(callLog);
+        callLogRepository.save(CallLog.metric(vendor, adapter.getType(), method, success, duration));
 
         Map<String, Object> result = new HashMap<>();
         result.put("success", success);
@@ -991,23 +981,13 @@ public class AdapterProxyController {
             }
             success = statusCode >= 200 && statusCode < 300;
         } catch (Exception e) {
-            log.warn("Handoff failed for vendor {} order {}: {}", vendor, orderNo, e.getMessage());
+            log.warn("Handoff failed ({})", e.getClass().getSimpleName());
             responseBody = e.getMessage();
         }
         long duration = System.currentTimeMillis() - start;
 
         // Record call log
-        CallLog callLog = new CallLog();
-        callLog.setAdapterVendor(vendor);
-        callLog.setAdapterType(adapter.getType());
-        callLog.setMethod(method + " " + path);
-        callLog.setStatus(success ? "SUCCESS" : "FAILED");
-        callLog.setDurationMs((int) duration);
-        callLog.setRequestBody(requestBody.length() > 2000 ? requestBody.substring(0, 2000) : requestBody);
-        callLog.setResponseBody(responseBody.length() > 2000 ? responseBody.substring(0, 2000) : responseBody);
-        callLog.setErrorMessage(success ? null : responseBody);
-        callLog.setCreatedAt(LocalDateTime.now());
-        callLogRepository.save(callLog);
+        callLogRepository.save(CallLog.metric(vendor, adapter.getType(), method, success, duration));
 
         return new HandoffResult(success, statusCode, duration, responseBody, !mappings.isEmpty());
     }
@@ -1029,7 +1009,7 @@ public class AdapterProxyController {
         syncRecord.setOrderNo(orderNo);
         syncRecord.setSyncType("ORDER_PUSH");
         syncRecord.setStatus(result.success() ? "SUCCESS" : "FAILED");
-        syncRecord.setErrorMessage(result.success() ? null : result.responseBody());
+        syncRecord.setErrorMessage(result.success() ? null : "ADAPTER_CALL_FAILED");
         syncRecord.setRetryCount(0);
         omsSyncRecordRepository.save(syncRecord);
 
@@ -1100,23 +1080,13 @@ public class AdapterProxyController {
             }
             success = statusCode >= 200 && statusCode < 300;
         } catch (Exception e) {
-            log.warn("Cancel failed for vendor {} order {}: {}", vendor, orderNo, e.getMessage());
+            log.warn("Cancel failed ({})", e.getClass().getSimpleName());
             responseBody = e.getMessage();
         }
         long duration = System.currentTimeMillis() - start;
 
         // Record call log
-        CallLog callLog = new CallLog();
-        callLog.setAdapterVendor(vendor);
-        callLog.setAdapterType(adapter.getType());
-        callLog.setMethod(method + " " + path);
-        callLog.setStatus(success ? "SUCCESS" : "FAILED");
-        callLog.setDurationMs((int) duration);
-        callLog.setRequestBody(requestBody);
-        callLog.setResponseBody(responseBody.length() > 2000 ? responseBody.substring(0, 2000) : responseBody);
-        callLog.setErrorMessage(success ? null : responseBody);
-        callLog.setCreatedAt(LocalDateTime.now());
-        callLogRepository.save(callLog);
+        callLogRepository.save(CallLog.metric(vendor, adapter.getType(), method, success, duration));
 
         // Update sync record status if exists
         List<OmsSyncRecord> records = omsSyncRecordRepository.findByVendor(vendor).stream()
@@ -1156,11 +1126,11 @@ public class AdapterProxyController {
             try {
                 HandoffResult handoff = performHandoff(vendor, record.getOrderNo());
                 record.setStatus(handoff.success() ? "SUCCESS" : "FAILED");
-                record.setErrorMessage(handoff.success() ? null : handoff.responseBody());
+                record.setErrorMessage(handoff.success() ? null : "ADAPTER_CALL_FAILED");
             } catch (Exception e) {
-                log.warn("Sync retry handoff failed for vendor {} record {}: {}", vendor, id, e.getMessage());
+                log.warn("Sync retry handoff failed ({})", e.getClass().getSimpleName());
                 record.setStatus("FAILED");
-                record.setErrorMessage(e.getMessage());
+                record.setErrorMessage("ADAPTER_CALL_FAILED");
             }
         } else {
             // For other sync types, reset to PENDING (awaiting background processing)
@@ -1316,7 +1286,7 @@ public class AdapterProxyController {
         m.put("vendor", r.getVendor());
         m.put("syncType", r.getSyncType());
         m.put("status", r.getStatus());
-        m.put("errorMessage", r.getErrorMessage());
+        m.put("errorMessage", r.getErrorMessage() == null ? null : "ADAPTER_CALL_FAILED");
         m.put("retryCount", r.getRetryCount());
         m.put("createdAt", r.getCreatedAt());
         m.put("updatedAt", r.getUpdatedAt());

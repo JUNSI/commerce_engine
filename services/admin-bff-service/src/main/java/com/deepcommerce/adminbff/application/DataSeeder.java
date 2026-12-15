@@ -850,20 +850,20 @@ public class DataSeeder implements CommandLineRunner {
 
         // ========== IC: Call Logs ==========
         if (callLogRepository.count() == 0) {
-            seedCallLog("pay-alipay", "PAY", "POST /trade/precreate", "REQ-003", "SUCCESS", 320, "{out_trade_no:ORD001}", "{qr_code:xxx}", "");
-            seedCallLog("pay-wechat", "PAY", "POST /pay/unifiedorder", "REQ-004", "SUCCESS", 280, "{out_trade_no:ORD002}", "{code_url:xxx}", "");
-            seedCallLog("logi-sf", "LOGI", "POST /route/query", "REQ-005", "SUCCESS", 150, "{waybillNo:SF001}", "{routes:[]}", "");
-            seedCallLog("sap-po", "SAP", "GET /sap/opu/odata/sap/Z_SALES_ORDER", "REQ-007", "SUCCESS", 420, "{materialNo:MAT-SKU001}", "{d:results:[]}", "");
-            seedCallLog("pay-unionpay", "PAY", "POST /gateway/api/webTransReq.do", "REQ-008", "SUCCESS", 380, "{orderId:ORD004}", "{respCode:00}", "");
-            seedCallLog("fapiao-xforce", "CAPABILITY", "POST /invoice/apply", "REQ-009", "SUCCESS", 210, "{orderNo:ORD001}", "{invoiceNo:FP001}", "");
-            seedCallLog("addr-tencent", "CAPABILITY", "GET /ws/geocoder/v1", "REQ-010", "SUCCESS", 95, "{address:北京}", "{location:{lat:39.9,lng:116.4}}", "");
+            seedCallLog("pay-alipay", "PAY", "POST", "SUCCESS", 320);
+            seedCallLog("pay-wechat", "PAY", "POST", "SUCCESS", 280);
+            seedCallLog("logi-sf", "LOGI", "POST", "SUCCESS", 150);
+            seedCallLog("sap-po", "SAP", "GET", "SUCCESS", 420);
+            seedCallLog("pay-unionpay", "PAY", "POST", "SUCCESS", 380);
+            seedCallLog("fapiao-xforce", "CAPABILITY", "POST", "SUCCESS", 210);
+            seedCallLog("addr-tencent", "CAPABILITY", "GET", "SUCCESS", 95);
             // CRM call logs
-            seedCallLog("crm-webpower", "CRM", "POST /rest/contacts/CUST001", "REQ-011", "SUCCESS", 180, "{contact_id:CUST001,full_name:Alice}", "{id:WP001,status:updated}", "");
-            seedCallLog("crm-webpower", "CRM", "POST /rest/contacts/CUST002", "REQ-012", "SUCCESS", 165, "{contact_id:CUST002,full_name:Bob}", "{id:WP002,status:created}", "");
-            seedCallLog("crm-webpower", "CRM", "POST /rest/contacts/CUST003/tags", "REQ-013", "SUCCESS", 120, "{tags:[VIP,HighValue]}", "{tags_added:2}", "");
-            seedCallLog("crm-webpower", "CRM", "POST /rest/campaigns/CAMP001/send", "REQ-014", "SUCCESS", 240, "{recipients:[CUST001,CUST002]}", "{sent:2,failed:0}", "");
-            seedCallLog("crm-webpower", "CRM", "POST /rest/events", "REQ-015", "SUCCESS", 90, "{customerId:CUST001,eventType:ORDER_COMPLETED}", "{tracked:true}", "");
-            seedCallLog("crm-webpower", "CRM", "POST /rest/contacts/CUST004", "REQ-016", "FAILED", 5000, "{contact_id:CUST004}", "", "HTTP 429, Rate limit exceeded");
+            seedCallLog("crm-webpower", "CRM", "POST", "SUCCESS", 180);
+            seedCallLog("crm-webpower", "CRM", "POST", "SUCCESS", 165);
+            seedCallLog("crm-webpower", "CRM", "POST", "SUCCESS", 120);
+            seedCallLog("crm-webpower", "CRM", "POST", "SUCCESS", 240);
+            seedCallLog("crm-webpower", "CRM", "POST", "SUCCESS", 90);
+            seedCallLog("crm-webpower", "CRM", "POST", "FAILED", 5000);
         }
 
         // ========== IC: Adapter Interface Contracts ==========
@@ -1097,19 +1097,8 @@ public class DataSeeder implements CommandLineRunner {
         fieldMappingRepository.save(fm);
     }
 
-    private void seedCallLog(String adapterVendor, String adapterType, String method, String requestId,
-                             String status, int durationMs, String requestBody, String responseBody, String errorMessage) {
-        CallLog cl = new CallLog();
-        cl.setAdapterVendor(adapterVendor);
-        cl.setAdapterType(adapterType);
-        cl.setMethod(method);
-        cl.setRequestId(requestId);
-        cl.setStatus(status);
-        cl.setDurationMs(durationMs);
-        cl.setRequestBody(requestBody);
-        cl.setResponseBody(responseBody);
-        cl.setErrorMessage(errorMessage);
-        callLogRepository.save(cl);
+    private void seedCallLog(String vendor, String type, String method, String status, int durationMs) {
+        callLogRepository.save(CallLog.metric(vendor, type, method, "SUCCESS".equals(status), durationMs));
     }
 
     private void seedAdapterInterface(String vendor, String code, String name, String method, String path, String description) {
