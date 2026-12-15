@@ -25,6 +25,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -581,39 +582,63 @@ public class AdapterProxyController {
             @PathVariable String vendor,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
-        List<Map<String, Object>> list = omsSyncRecordRepository.findTop20ByVendorOrderByCreatedAtDesc(vendor).stream()
-                .map(this::toSyncRecordMap).collect(Collectors.toList());
-        return Result.ok(paginate(list, page, size), TraceContext.getOrCreate());
+        if (page < 0 || size < 1) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid page");
+        var channels = authorizedChannels();
+        if (channels.isEmpty()) return Result.ok(paginate(List.of(), page, size), TraceContext.getOrCreate());
+        var records = omsSyncRecordRepository.visibleRecords(vendor, channels, PageRequest.of(page, size));
+        return Result.ok(PageResult.of(records.map(this::toSyncRecordMap)), TraceContext.getOrCreate());
+    }
+
+    private List<byte[]> authorizedChannels() {
+        UserContext ctx = UserContext.get();
+        if (ctx == null || ctx.getChannelScope() == null) return List.of();
+        return ctx.getChannelScope().stream().filter(permissions::canAccessChannel)
+                .map(channel -> channel.getBytes(StandardCharsets.UTF_8)).toList();
     }
 
     @RequirePermission("ic:adp:view")
     @GetMapping("/adapters/sync-summary/{vendor}")
     public Result<Map<String, Object>> syncSummary(@PathVariable String vendor) {
-        long pending = omsSyncRecordRepository.countByVendorAndStatus(vendor, "PENDING");
-        long syncing = omsSyncRecordRepository.countByVendorAndStatus(vendor, "SYNCING");
-        long failed = omsSyncRecordRepository.countByVendorAndStatus(vendor, "FAILED");
-        long success = omsSyncRecordRepository.countByVendorAndStatus(vendor, "SUCCESS");
-        long retrying = omsSyncRecordRepository.countByVendorAndStatus(vendor, "RETRYING");
+        var channels = authorizedChannels();
+        Map<String, Long> counts = new HashMap<>();
+        if (!channels.isEmpty()) {
+            for (var row : omsSyncRecordRepository.visibleCounts(vendor, channels)) {
+                counts.put(row.getStatus(), row.getTotal());
+            }
+        }
         Map<String, Object> summary = new HashMap<>();
-        summary.put("pending", pending);
-        summary.put("syncing", syncing);
-        summary.put("failed", failed);
-        summary.put("success", success);
-        summary.put("retrying", retrying);
-        summary.put("total", pending + syncing + failed + success + retrying);
+        long total = 0;
+        for (String status : List.of("PENDING", "SYNCING", "FAILED", "SUCCESS", "RETRYING")) {
+            long count = counts.getOrDefault(status, 0L);
+            summary.put(status.toLowerCase(Locale.ROOT), count);
+            total += count;
+        }
+        summary.put("total", total);
         return Result.ok(summary, TraceContext.getOrCreate());
     }
 
     @RequirePermission("ic:adp:edit")
     @PostMapping("/adapters/{vendor}/sync-records")
     public Result<Map<String, Object>> createSyncRecord(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
+        return enqueueSync(vendor, body, "ORDER_PUSH");
+    }
+
+    private Result<Map<String, Object>> enqueueSync(String vendor, Map<String, Object> body, String defaultType) {
+        String orderNo = scopedOrder(body).getOrderNo();
+        // A manual request is not evidence of an external outcome.
+        if (!"PENDING".equals(body.getOrDefault("status", "PENDING"))
+                || body.get("errorMessage") != null || !Integer.valueOf(0).equals(body.getOrDefault("retryCount", 0))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid initial sync state");
+        }
+        if (!(body.getOrDefault("syncType", defaultType) instanceof String type) || type.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid sync type");
+        }
         OmsSyncRecord record = new OmsSyncRecord();
         record.setVendor(vendor);
-        record.setOrderNo((String) body.getOrDefault("orderNo", "SIM-" + System.currentTimeMillis()));
-        record.setSyncType((String) body.getOrDefault("syncType", "ORDER_PUSH"));
-        record.setStatus((String) body.getOrDefault("status", "PENDING"));
-        record.setErrorMessage((String) body.get("errorMessage"));
-        record.setRetryCount((Integer) body.getOrDefault("retryCount", 0));
+        record.setOrderNo(orderNo);
+        record.setSyncType(type);
+        record.setStatus("PENDING");
+        record.setRetryCount(0);
         omsSyncRecordRepository.save(record);
         return Result.ok(toSyncRecordMap(record), TraceContext.getOrCreate());
     }
@@ -743,10 +768,14 @@ public class AdapterProxyController {
         if (!(body.get("orderNo") instanceof String orderNo) || orderNo.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg("error.orderNo.required"));
         }
+        return visibleOrder(orderNo).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.order.notFoundByNo", orderNo)));
+    }
+
+    private Optional<OrderEntity> visibleOrder(String orderNo) {
+        if (orderNo == null || orderNo.isBlank()) return Optional.empty();
         return orderRepository.findByOrderNo(orderNo)
                 .filter(order -> orderNo.equals(order.getOrderNo()))
-                .filter(order -> permissions.canAccessChannel(order.getChannel()))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.order.notFoundByNo", orderNo)));
+                .filter(order -> permissions.canAccessChannel(order.getChannel()));
     }
 
     // ========== OMS Handoff (real order push) ==========
@@ -931,7 +960,7 @@ public class AdapterProxyController {
 
         if (success) {
             for (OmsSyncRecord record : omsSyncRecordRepository.findByVendor(vendor)) {
-                if (!orderNo.equals(record.getOrderNo())) continue;
+                if (!vendor.equals(record.getVendor()) || !orderNo.equals(record.getOrderNo())) continue;
                 record.setStatus("CANCELLED");
                 record.setUpdatedAt(LocalDateTime.now());
                 omsSyncRecordRepository.save(record);
@@ -953,10 +982,9 @@ public class AdapterProxyController {
     @PostMapping("/adapters/{vendor}/sync-retry/{id}")
     public Result<Map<String, Object>> retrySyncRecord(@PathVariable String vendor, @PathVariable Long id) {
         OmsSyncRecord record = omsSyncRecordRepository.findById(id)
+                .filter(row -> vendor.equals(row.getVendor()))
+                .filter(row -> visibleOrder(row.getOrderNo()).isPresent())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.crm.syncRecordNotFound")));
-        if (!record.getVendor().equals(vendor)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg("error.crm.vendorMismatch"));
-        }
         record.setStatus("PENDING");
         record.setRetryCount(record.getRetryCount() != null ? record.getRetryCount() + 1 : 1);
         record.setErrorMessage(null);
@@ -968,16 +996,7 @@ public class AdapterProxyController {
     @RequirePermission("ic:adp:edit")
     @PostMapping("/adapters/{vendor}/sync-trigger")
     public Result<Map<String, Object>> triggerSync(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
-        String orderNo = (String) body.get("orderNo");
-        String syncType = (String) body.getOrDefault("syncType", "MANUAL_TRIGGER");
-        OmsSyncRecord record = new OmsSyncRecord();
-        record.setVendor(vendor);
-        record.setOrderNo(orderNo != null ? orderNo : "MANUAL-" + System.currentTimeMillis());
-        record.setSyncType(syncType);
-        record.setStatus("PENDING");
-        record.setRetryCount(0);
-        omsSyncRecordRepository.save(record);
-        return Result.ok(toSyncRecordMap(record), TraceContext.getOrCreate());
+        return enqueueSync(vendor, body, "MANUAL_TRIGGER");
     }
 
     // ========== Interface Contract CRUD ==========
@@ -1078,9 +1097,15 @@ public class AdapterProxyController {
     public Result<List<Map<String, Object>>> reconcile(@PathVariable String vendor,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "100") int size) {
-        List<OrderEntity> orders = orderRepository.findAll(PageRequest.of(page, size)).getContent();
-        List<OmsSyncRecord> syncRecords = omsSyncRecordRepository.findByVendor(vendor);
-        Map<String, OmsSyncRecord> syncMap = syncRecords.stream()
+        if (page < 0 || size < 1) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid page");
+        var channels = authorizedChannels();
+        if (channels.isEmpty()) return Result.ok(List.of(), TraceContext.getOrCreate());
+        var orders = orderRepository.visibleForReconciliation(channels, PageRequest.of(page, size));
+        if (orders.isEmpty()) return Result.ok(List.of(), TraceContext.getOrCreate());
+        var numbers = orders.stream().map(OrderEntity::getOrderNo).toList();
+        Map<String, OmsSyncRecord> syncMap = omsSyncRecordRepository
+                .findByVendorAndOrderNoInOrderByCreatedAtDescIdDesc(vendor, numbers).stream()
+                .filter(row -> vendor.equals(row.getVendor()))
                 .collect(Collectors.toMap(OmsSyncRecord::getOrderNo, r -> r, (a, b) -> a));
 
         List<Map<String, Object>> inconsistencies = new ArrayList<>();
