@@ -1985,14 +1985,16 @@ public class AdminController {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, msg("error.configEntryService.unavailable"));
         }
         audit("CONFIG_ENTRY", String.valueOf(saved.getId()), "UPDATE", "SUCCESS");
-        recordConfigApproval("CONFIG_ENTRY", String.valueOf(saved.getId()), "Updated config: " + saved.getConfigKey() + " = " + saved.getConfigValue());
+        recordConfigApproval("CONFIG_ENTRY", String.valueOf(saved.getId()), "Updated configuration entry #" + saved.getId());
         return Result.ok(toDto(saved), TraceContext.getOrCreate());
     }
 
     @RequirePermission("sc:config:edit")
     @DeleteMapping("/config-entries/{id}")
     public Result<Void> deleteConfigEntry(@PathVariable Long id) {
-        configEntryAdminClient.deleteConfigEntry(id);
+        if (!configEntryAdminClient.deleteConfigEntry(id)) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, msg("error.configEntryService.unavailable"));
+        }
         audit("CONFIG_ENTRY", String.valueOf(id), "DELETE", "SUCCESS");
         recordConfigApproval("CONFIG_ENTRY", String.valueOf(id), "Deleted config entry #" + id);
         return Result.ok(TraceContext.getOrCreate());
