@@ -1,5 +1,29 @@
 # Commerce Engine execution checkpoint
 
+## 2026-12-15 · CE-Core · VS-02 / P0-06 legacy Admin order actions
+
+- codex/vs02-admin-consumers at /Users/juli/.codex/worktrees/vs02-admin-scope/commerce_engine
+  09ff275a → 3dd310349edbe00b5357faef495faed8efd63012 verified on origin.
+  [Review requested](https://github.com/JUNSI/commerce_engine/issues/5#issuecomment-7719457432).
+  #6 still draft 30d4eb71, unreviewed. No integration or P0 advancement.
+- AdminController checks existing channel scope before detail, confirm,
+  cancel, pay, risk and create. Batch confirm/cancel require oc:order:bulk,
+  preflight every row before writes in a transaction. Shared AuditAspect
+  wraps controller transactions and uses verified operator, never X-Admin-User.
+  Review role impact and audit ordering on other controllers before integration.
+- JDK17 offline Maven, logs .cache/vs02-admin-order-*.log. Red 9/10 failed.
+  Green assumed empty history despite seeder, green2 exposed separate request
+  and status audits plus rollback of denial audit. Audit run 34/34 passed,
+  including MockMvc, H2 and mocked verifier. Mongo unavailable. Clean verify
+  -pl services/admin-bff-service -am ran 98+3+31+14+34 = 180 without failures,
+  errors or skips. Failed JaCoCo 1524/5811 lines (26%, 220 short at current
+  denominator). Scan unchanged 92 history records. No exclusions or gate changes.
+- CI 49319169870 on ffc70da5 failed four scan/lint jobs and Maven 151757459377
+  (Order 36 run, shouldEnforceIdempotency failed), harness 49319169888 passed.
+  Keep W1 open. No tenant proof or Commerce command handoff on this legacy table.
+  Next trace Admin SagaService direct order access from public routes, check
+  export job scope and review #5/#6. Keep P0-06 before 07 and High reminders.
+
 ## 2026-12-14 · CE-Core · VS-02 / W1 Saga order consumers
 
 - codex/p0-06-legacy-order-read 5a288254 → 95839ecd7adab1a846612efcd9d83c2d503b0231
