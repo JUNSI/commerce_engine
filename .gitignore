@@ -23,6 +23,8 @@
 hs_err_pid*
 replay_pid*
 
+/.cache/dependency-scan/
+
 # Maven
 target/
 pom.xml.tag
