@@ -50,7 +50,7 @@ class OmsSyncServiceTest {
         login(A);
         var service = new OmsSyncService(beans.getBeanProvider(OmsSyncGateway.class));
         mvc = MockMvcBuilders.standaloneSetup(new AdapterProxyController(null, null, null, null, null,
-                null, null, null, service, null, null, null, null, null, null, null)).build();
+                null, null, null, service, null, null, null, null, null, null)).build();
     }
 
     @AfterEach void clear() { UserContext.clear(); }

@@ -2,6 +2,7 @@ package com.deepcommerce.adminbff.adapter.web;
 
 import com.deepcommerce.adminbff.application.AuditService;
 import com.deepcommerce.adminbff.domain.adapter.*;
+import com.deepcommerce.adminbff.application.AdapterDiagnostics;
 import com.deepcommerce.adminbff.application.OmsSyncService;
 import com.deepcommerce.adminbff.application.OmsSyncGateway.Action;
 import com.deepcommerce.adminbff.infrastructure.client.CareTicketAdminClient;
@@ -12,7 +13,6 @@ import com.deepcommerce.common.web.dto.PageResult;
 import com.deepcommerce.platform.result.Result;
 import com.deepcommerce.platform.trace.TraceContext;
 import com.deepcommerce.platform.security.permission.RequirePermission;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.MessageSource;
@@ -47,8 +47,7 @@ public class AdapterProxyController {
     private final OmsSyncService sync;
     private final OmsSwitchHistoryRepository omsSwitchHistoryRepository;
     private final AuditService auditService;
-    private final FieldMappingTransformer fieldMappingTransformer;
-    private final ObjectMapper objectMapper;
+    private final AdapterDiagnostics diagnostics;
     private final CareTicketAdminClient careTicketAdminClient;
     private final CustomerAdminClient customerAdminClient;
     private final OrderAdminClient orderAdminClient;
@@ -808,96 +807,7 @@ public class AdapterProxyController {
     @RequirePermission("ic:adp:edit")
     @PostMapping("/adapters/{vendor}/test-interface")
     public Result<Map<String, Object>> testInterface(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
-        Adapter adapter = adapterRepository.findByVendor(vendor)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.adapter.notFound", vendor)));
-        String baseUrl = adapter.getEndpointUrl();
-        if (baseUrl == null || baseUrl.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg("error.crm.endpointNotConfigured"));
-        }
-        String path = (String) body.get("path");
-        String method = ((String) body.getOrDefault("httpMethod", "GET")).toUpperCase();
-        String fullUrl = baseUrl.endsWith("/") ? baseUrl + (path.startsWith("/") ? path.substring(1) : path) : baseUrl + (path.startsWith("/") ? path : "/" + path);
-
-        // P1: Load active field mappings sorted by sortOrder
-        List<FieldMapping> mappings = fieldMappingRepository.findByVendor(vendor).stream()
-                .filter(fm -> Boolean.TRUE.equals(fm.getActive()))
-                .sorted(Comparator.comparingInt(fm -> fm.getSortOrder() != null ? fm.getSortOrder() : 0))
-                .collect(Collectors.toList());
-
-        // P1: Transform request body (CE -> OMS)
-        String originalRequestBody = body.get("requestBody") != null ? body.get("requestBody").toString() : "";
-        String transformedRequestBody = originalRequestBody;
-        if (!mappings.isEmpty() && !originalRequestBody.isBlank()) {
-            try {
-                Map<String, Object> sourceMap = objectMapper.readValue(originalRequestBody, Map.class);
-                Map<String, Object> transformedMap = fieldMappingTransformer.transform(sourceMap, mappings);
-                transformedRequestBody = objectMapper.writeValueAsString(transformedMap);
-            } catch (Exception e) {
-                log.warn("Field mapping transform failed for vendor {} request: {}", vendor, e.getMessage());
-            }
-        }
-
-        long start = System.currentTimeMillis();
-        int statusCode = 0;
-        String responseBody = "";
-        boolean success = false;
-        try {
-            HttpURLConnection conn = (HttpURLConnection) new URL(fullUrl).openConnection();
-            conn.setRequestMethod(method);
-            conn.setConnectTimeout(adapter.getTimeoutMs() != null ? adapter.getTimeoutMs() : 5000);
-            conn.setReadTimeout(adapter.getTimeoutMs() != null ? adapter.getTimeoutMs() : 5000);
-            conn.setRequestProperty("Content-Type", "application/json");
-            if (body.get("headers") instanceof Map<?, ?> h) {
-                h.forEach((k, v) -> conn.setRequestProperty((String) k, (String) v));
-            }
-            if (method.equals("POST") || method.equals("PUT") || method.equals("PATCH")) {
-                conn.setDoOutput(true);
-                try (var os = conn.getOutputStream()) { os.write(transformedRequestBody.getBytes()); }
-            }
-            statusCode = conn.getResponseCode();
-            try (var is = statusCode < 400 ? conn.getInputStream() : conn.getErrorStream()) {
-                if (is != null) responseBody = new String(is.readAllBytes());
-            }
-            success = statusCode >= 200 && statusCode < 300;
-        } catch (Exception e) {
-            log.warn("Interface test failed for {}: {}", vendor, e.getMessage());
-            responseBody = e.getMessage();
-        }
-        long duration = System.currentTimeMillis() - start;
-
-        // P1: Reverse-transform response body (OMS -> CE)
-        String displayResponseBody = responseBody;
-        if (!mappings.isEmpty() && !responseBody.isBlank() && success) {
-            try {
-                Map<String, Object> respMap = objectMapper.readValue(responseBody, Map.class);
-                Map<String, Object> reversedMap = fieldMappingTransformer.reverseTransform(respMap, mappings);
-                displayResponseBody = objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(reversedMap);
-            } catch (Exception e) {
-                log.warn("Field mapping reverse-transform failed for vendor {} response: {}", vendor, e.getMessage());
-            }
-        }
-
-        // Record call log
-        CallLog callLog = new CallLog();
-        callLog.setAdapterVendor(vendor);
-        callLog.setAdapterType(adapter.getType());
-        callLog.setMethod(method + " " + path);
-        callLog.setStatus(success ? "SUCCESS" : (statusCode > 0 ? "FAILED" : "FAILED"));
-        callLog.setDurationMs((int) duration);
-        callLog.setRequestBody(originalRequestBody.length() > 2000 ? originalRequestBody.substring(0, 2000) : originalRequestBody);
-        callLog.setResponseBody(displayResponseBody.length() > 2000 ? displayResponseBody.substring(0, 2000) : displayResponseBody);
-        callLog.setErrorMessage(success ? null : responseBody);
-        callLog.setCreatedAt(LocalDateTime.now());
-        callLogRepository.save(callLog);
-
-        Map<String, Object> result = new HashMap<>();
-        result.put("success", success);
-        result.put("statusCode", statusCode);
-        result.put("durationMs", duration);
-        result.put("responseBody", displayResponseBody.length() > 2000 ? displayResponseBody.substring(0, 2000) : displayResponseBody);
-        result.put("transformedRequest", transformedRequestBody.length() > 2000 ? transformedRequestBody.substring(0, 2000) : transformedRequestBody);
-        result.put("mappingApplied", !mappings.isEmpty());
-        return Result.ok(result, TraceContext.getOrCreate());
+        return Result.ok(diagnostics.run(AdapterDiagnostics.Family.ADAPTER, vendor, body), TraceContext.getOrCreate());
     }
 
     // OMS commands are scoped in Management and transported by Integration.

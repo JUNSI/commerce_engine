@@ -98,7 +98,7 @@ class VerifiedAdminRequestTest {
             factory.registerSingleton("oms", oms);
             var sync = new OmsSyncService(factory.getBeanProvider(OmsSyncGateway.class));
             factory.registerSingleton("adapterProxy", new AdapterProxyController(null, null, null, null, null,
-                    null, null, null, sync, null, null, null, null, null, null, null));
+                    null, null, null, sync, null, null, null, null, null, null));
             for (Class<?> dependency : java.util.List.of(AdapterRepository.class, FieldMappingRepository.class,
                     CallLogRepository.class, CrmSegmentRepository.class, AdapterInterfaceRepository.class,
                     FieldMappingTransformer.class)) {
@@ -319,7 +319,7 @@ class VerifiedAdminRequestTest {
     @Import({WebMvcConfig.class, AuthInterceptor.class, VerifiedAdminIdentityClient.class,
             PermissionInterceptor.class, PermissionExceptionHandler.class,
             ResponseStatusExceptionHandler.class, FixtureController.class, ReviewModeController.class,
-            CrmProxyController.class})
+            CrmProxyController.class, com.deepcommerce.adminbff.application.AdapterDiagnostics.class})
     static class WebFixture {
     }
 
