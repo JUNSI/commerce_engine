@@ -51,10 +51,14 @@ class ApprovalAuthorityTest {
     @BeforeEach
     void setup() {
         db = new EmbeddedDatabaseBuilder().setType(EmbeddedDatabaseType.H2).generateUniqueName(true).build();
-        factory.setDataSource(db);
+        initialize(db, Map.of("hibernate.hbm2ddl.auto", "create-drop"));
+    }
+
+    void initialize(javax.sql.DataSource dataSource, Map<String, String> properties) {
+        factory.setDataSource(dataSource);
         factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
         factory.setManagedTypes(PersistenceManagedTypes.of(ApprovalInstance.class.getName(), ApprovalStep.class.getName()));
-        factory.setJpaPropertyMap(Map.of("hibernate.hbm2ddl.auto", "create-drop"));
+        factory.setJpaPropertyMap(properties);
         factory.afterPropertiesSet();
         var emf = factory.getObject();
         var repositories = new JpaRepositoryFactory(SharedEntityManagerCreator.createSharedEntityManager(emf));
@@ -70,6 +74,7 @@ class ApprovalAuthorityTest {
                 default -> null;
             };
             if (actor == null) return Optional.empty();
+            lockDraft(id);
             return Optional.of(new Access(actor, Set.of(actor.equals("viewer") ? "viewer" : "reviewer"),
                     Set.of(new Delegation("reviewer-C", "reviewer"), new Delegation("author", "reviewer")), current));
         };
@@ -77,13 +82,17 @@ class ApprovalAuthorityTest {
         service = new ApprovalService(instances, steps, beans.getBeanProvider(ApprovalAuthority.class));
     }
 
+    void lockDraft(long id) {
+        // The MySQL fixture supplies the draft row lock required by ApprovalAuthority.
+    }
+
     @AfterEach
     void close() {
         factory.destroy();
-        db.shutdown();
+        if (db != null) db.shutdown();
     }
 
-    private ApprovalInstance submit() {
+    ApprovalInstance submit() {
         return transactions.execute(tx -> service.submit("session-A", 42, 7, "fixture"));
     }
 
