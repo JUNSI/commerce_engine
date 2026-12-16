@@ -8,6 +8,7 @@
         <groupId>com.deepcommerce</groupId>
         <artifactId>commerce-engine-parent</artifactId>
         <version>0.1.0-SNAPSHOT</version>
+        <relativePath>../../pom.xml</relativePath>
     </parent>
 
     <artifactId>commerce-runtime</artifactId>
@@ -68,6 +69,11 @@
         </dependency>
 
         <!-- Test -->
+        <dependency>
+            <groupId>com.deepcommerce</groupId>
+            <artifactId>common-test</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
