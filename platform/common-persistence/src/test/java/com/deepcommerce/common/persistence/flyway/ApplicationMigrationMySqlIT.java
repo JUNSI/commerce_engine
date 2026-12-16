@@ -212,7 +212,7 @@ class ApplicationMigrationMySqlIT {
                 + " WHERE installed_rank <= 4 ORDER BY installed_rank";
         var original = jdbc.queryForList(history);
         assertEquals(4, original.size());
-        assertEquals(2, composer.prepare("commerce", db).migrate().migrationsExecuted);
+        assertEquals(3, composer.prepare("commerce", db).migrate().migrationsExecuted);
         assertEquals(0, composer.prepare("commerce", db).migrate().migrationsExecuted);
         assertEquals(original, jdbc.queryForList(history));
         assertEquals(before, jdbc.queryForList(query));
@@ -241,11 +241,49 @@ class ApplicationMigrationMySqlIT {
     }
 
     @Test
+    void principalUpgradePreservesUnknownOwnershipAndEnforcesDigestLength() throws SQLException {
+        var db = freshDatabase();
+        Flyway.configure().dataSource(db).locations("classpath:db/ce-mysql/commerce")
+                .target("38").load().migrate();
+        var jdbc = new JdbcTemplate(db);
+        jdbc.update("INSERT INTO order_ownership(order_id,order_no,tenant_id) VALUES (7,'o7','Tenant')");
+        jdbc.update("INSERT INTO cart_ownership(cart_id,tenant_id,customer_id,session_id)"
+                + " VALUES (9,'Tenant',2,'opaque-session')");
+        assertEquals(1, composer.prepare("commerce", db).migrate().migrationsExecuted);
+        assertEquals(7L, jdbc.queryForObject("SELECT order_id FROM order_ownership"
+                + " WHERE principal_key IS NULL AND order_no='o7'", Long.class));
+        assertEquals(9L, jdbc.queryForObject("SELECT cart_id FROM cart_ownership WHERE principal_key IS NULL"
+                + " AND customer_id=2 AND session_id='opaque-session'", Long.class));
+        for (String table : java.util.List.of("cart_ownership", "order_ownership")) {
+            assertThrows(org.springframework.dao.DataAccessException.class,
+                    () -> jdbc.update("UPDATE " + table + " SET principal_key=X'01'"));
+            assertEquals(1, jdbc.update("UPDATE " + table + " SET principal_key=UNHEX(SHA2('fixture',256))"));
+        }
+        assertEquals(0, composer.prepare("commerce", db).migrate().migrationsExecuted);
+        for (String table : java.util.List.of("cart_ownership", "order_ownership")) {
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM " + table
+                    + " WHERE principal_key=UNHEX(SHA2('fixture',256))", Integer.class));
+        }
+    }
+
+    @Test
+    void untrackedCartPrincipalColumnBlocksBeforeOrderAlter() throws SQLException {
+        var db = freshDatabase();
+        var jdbc = originalCommercePrefix(db);
+        jdbc.execute("ALTER TABLE cart_ownership ADD COLUMN principal_key VARBINARY(32)");
+        assertThrows(IllegalStateException.class, () -> composer.prepare("commerce", db));
+        assertEquals(4, jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.columns"
+                + " WHERE table_schema=DATABASE() AND table_name='order_ownership'"
+                + " AND column_name='principal_key'", Integer.class));
+    }
+
+    @Test
     void commerceEmptyAndRestart() throws SQLException {
         var db = freshDatabase();
-        assertEquals(6, composer.prepare("commerce", db).migrate().migrationsExecuted);
+        assertEquals(7, composer.prepare("commerce", db).migrate().migrationsExecuted);
         var jdbc = new JdbcTemplate(db);
-        assertEquals(java.util.List.of("1", "22", "23", "27", "37", "38"),
+        assertEquals(java.util.List.of("1", "22", "23", "27", "37", "38", "39"),
                 jdbc.queryForList("SELECT version FROM flyway_schema_history ORDER BY installed_rank", String.class));
         jdbc.update("INSERT INTO order_items(order_id,line_id,sku_id,qty,currency) VALUES (1,'line-A','sku',2,'CNY')");
         assertEquals("line-A", jdbc.queryForObject("SELECT line_id FROM order_items WHERE order_id=1", String.class));
