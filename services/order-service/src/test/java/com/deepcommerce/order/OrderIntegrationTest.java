@@ -23,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 // Use the application's gRPC listener. The 2.x starter's port-zero allocator
 // calls SocketUtils, which Spring Framework 6 removed.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@org.springframework.test.annotation.DirtiesContext
 class OrderIntegrationTest extends AbstractIntegrationTest {
     @Container
     static final GenericContainer<?> elasticsearch = new GenericContainer<>("elasticsearch:8.11.0")

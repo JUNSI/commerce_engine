@@ -16,6 +16,31 @@ permissions:
   contents: read
 
 jobs:
+  command-receipts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Check concurrent writes and process recovery against MySQL
+        run: |
+          api=$(docker version --format '{{.Server.MinAPIVersion}}')
+          test -n "$api"
+          ./mvnw -B -ntp "-Dapi.version=$api" -pl services/order-service -am \
+            clean test-compile org.apache.maven.plugins:maven-surefire-plugin:3.6.1:test \
+            -Dtest=CommandReceiptsMySqlTest -Dsurefire.failIfNoSpecifiedTests=false
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          suite = ET.parse('services/order-service/target/surefire-reports/'
+                           'TEST-com.deepcommerce.order.CommandReceiptsMySqlTest.xml').getroot()
+          if len(suite.findall('testcase')) < 6 or any(int(suite.attrib[k]) for k in ('failures','errors','skipped')):
+              raise SystemExit('Incomplete command receipt regressions')
+          PY
   order-idempotency:
     runs-on: ubuntu-latest
     timeout-minutes: 20
