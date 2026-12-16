@@ -31,7 +31,8 @@ class OrderFailureAdvice {
             case UNAUTHORIZED -> HttpStatus.UNAUTHORIZED;
             case FORBIDDEN -> HttpStatus.FORBIDDEN;
             case ORDER_NOT_FOUND, NOT_FOUND -> HttpStatus.NOT_FOUND;
-            case CONFLICT, CONCURRENT_UPDATE -> HttpStatus.CONFLICT;
+            case CONFLICT, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION -> HttpStatus.CONFLICT;
+            case DETECTION_RISK_REJECT, DETECTION_RISK_REVIEW -> HttpStatus.UNPROCESSABLE_ENTITY;
             default -> error.isRetryable() ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.INTERNAL_SERVER_ERROR;
         };
         return response(status, error.getErrorCode(), error.isRetryable());
