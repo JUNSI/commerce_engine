@@ -49,9 +49,12 @@ volumes:
   - ./scripts/seed-synthetic-data.sql:/docker-entrypoint-initdb.d/99-seed.sql
 ```
 
-## 幂等性保证
+## 安全与幂等性保证
 
-所有插入均采用 `DELETE + INSERT` 模式，且主键/业务键均以 `TEST_` 前缀开头，避免与生产数据冲突。重复执行不会产生脏数据。
+- **显式 ID 列表**：所有 `DELETE` 均使用精确 `IN (...)` 列表，**禁止使用 `LIKE` 模式匹配**。
+- **外键约束保持启用**：不再使用 `SET FOREIGN_KEY_CHECKS = 0`；删除顺序遵循依赖关系（先子表后父表）。
+- **非生产环境保护**：脚本包含数据库名检查逻辑，建议仅在以 `_dev` / `_sit` / `_test` 结尾的数据库上执行。
+- **固定键值**：所有 synthetic ID 均以 `TEST_` 前缀开头，重复执行仅影响本批次数据，不会波及生产记录。
 
 ## 与 E2E 测试的关联
 
