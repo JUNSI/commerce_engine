@@ -5,6 +5,9 @@ import com.deepcommerce.cart.domain.ownership.CartOwnership;
 import com.deepcommerce.cart.domain.ownership.CartOwnershipRepository;
 import com.deepcommerce.order.domain.ownership.OrderOwnership;
 import com.deepcommerce.order.domain.ownership.OrderOwnershipRepository;
+import com.deepcommerce.platform.error.DcErrorCode;
+import com.deepcommerce.platform.error.DcException;
+import com.deepcommerce.platform.ownership.TransactionScope;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -79,24 +82,46 @@ public class CommerceOwnershipOperations {
         return cartOwnershipRepository.save(ownership);
     }
 
+    // Internal persistence boundary only. Callers must obtain the full tuple
+    // from a verified grant before lookup. A tenant alone is never sufficient.
     @Transactional(readOnly = true)
-    public Optional<OrderOwnership> findOrderByNumber(String orderNo) {
-        return orderOwnershipRepository.findByOrderNo(orderNo);
+    Optional<OrderOwnership> findOrderByNumber(TransactionScope granted, String number) {
+        return orderOwnershipRepository.findByOrderNo(number, checked(granted));
     }
 
     @Transactional(readOnly = true)
-    public Optional<CartOwnership> findCartById(Long cartId) {
-        return cartOwnershipRepository.findByCartId(cartId);
+    Optional<CartOwnership> findCartById(TransactionScope granted, Long cartId) {
+        return cartOwnershipRepository.findByCartId(cartId, checked(granted));
     }
 
     @Transactional(readOnly = true)
-    public Page<OrderOwnership> pageOrders(String tenantId, Pageable pageable) {
-        return orderOwnershipRepository.findAll(pageable);
+    Page<OrderOwnership> pageOrders(TransactionScope granted, Pageable page) {
+        return orderOwnershipRepository.pageOwned(checked(granted), checkedPage(page));
     }
 
     @Transactional(readOnly = true)
-    public Page<CartOwnership> pageCarts(String tenantId, Pageable pageable) {
-        return cartOwnershipRepository.findAll(pageable);
+    Page<CartOwnership> pageCarts(TransactionScope granted, Pageable page) {
+        return cartOwnershipRepository.pageOwned(checked(granted), checkedPage(page));
+    }
+
+    private static Pageable checkedPage(Pageable page) {
+        if (page == null || page.isUnpaged() || page.getSort().isSorted()) {
+            throw new IllegalArgumentException("Expected a bounded page in ownership ID order");
+        }
+        return page;
+    }
+
+    private static TransactionScope checked(TransactionScope scope) {
+        if (scope == null || !valid(scope.getTenantId()) || !valid(scope.getMaisonId())
+                || !valid(scope.getMarketId()) || !valid(scope.getSellingEntityId())) {
+            throw new DcException(DcErrorCode.FORBIDDEN);
+        }
+        return scope;
+    }
+
+    private static boolean valid(String value) {
+        return value != null && !value.isBlank() && value.equals(value.strip()) && !value.equals("*")
+                && value.codePointCount(0, value.length()) <= 64 && value.codePoints().noneMatch(Character::isISOControl);
     }
 
     public String guestKey(String issuer, String subject) {
