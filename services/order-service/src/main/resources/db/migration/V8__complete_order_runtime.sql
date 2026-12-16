@@ -14,8 +14,6 @@ ALTER TABLE outbox_events
     ADD COLUMN event_id VARCHAR(64) COLLATE utf8mb4_bin,
     ADD COLUMN tenant_id VARCHAR(64) COLLATE utf8mb4_bin,
     ADD COLUMN source_service VARCHAR(128),
-    ADD COLUMN event_version VARCHAR(16),
-    ADD COLUMN aggregate_version BIGINT,
     ADD COLUMN release_id VARCHAR(128),
     ADD COLUMN correlation_id VARCHAR(128),
     ADD COLUMN channel VARCHAR(64),
