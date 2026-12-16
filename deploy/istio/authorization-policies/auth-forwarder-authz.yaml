@@ -9,29 +9,11 @@ metadata:
     deepcommerce/callee: auth-forwarder
   annotations:
     deepcommerce/dependencies-version: v1.0
-    deepcommerce/allowed-callers: admin-bff,bff-pos,bff-web
-    deepcommerce/allowed-types: sync-query
+    deepcommerce/allowed-callers: ''
+    deepcommerce/allowed-types: ''
 spec:
   selector:
     matchLabels:
       app: auth-forwarder
   action: ALLOW
-  rules:
-  - from:
-    - source:
-        principals:
-        - cluster.local/ns/default/sa/admin-bff
-        - cluster.local/ns/default/sa/bff-pos
-        - cluster.local/ns/default/sa/bff-web
-    to:
-    - operation:
-        methods:
-        - GET
-        - POST
-        - PUT
-        - DELETE
-        - PATCH
-        - HEAD
-        - OPTIONS
-        paths:
-        - /*
+  rules: []

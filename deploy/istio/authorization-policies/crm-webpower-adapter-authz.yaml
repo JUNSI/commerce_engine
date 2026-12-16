@@ -21,16 +21,19 @@ spec:
     - source:
         principals:
         - cluster.local/ns/default/sa/bff-crc
+    to:
+    - operation:
+        methods:
+        - GET
+        paths:
+        - /crm/segments
+  - from:
+    - source:
+        principals:
         - cluster.local/ns/default/sa/customer
     to:
     - operation:
         methods:
         - GET
-        - POST
-        - PUT
-        - DELETE
-        - PATCH
-        - HEAD
-        - OPTIONS
         paths:
-        - /*
+        - /webpower/profile
