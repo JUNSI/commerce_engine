@@ -83,6 +83,13 @@ public class CommerceOwnershipOperations {
                 scope.getMarketId(), scope.getSellingEntityId(), key);
     }
 
+    /** Derive an exact customer key for a checkout using the active selling assignments. */
+    public byte[] requireCheckoutCustomer(WriteAccess access, WriteOperation operation) {
+        if (access == null || access.caller().kind() != Kind.CUSTOMER || access.customerId().isEmpty()
+                || (operation != WriteOperation.CART_WRITE && operation != WriteOperation.ORDER_WRITE)) throw denied();
+        return requireCreation(access, operation, access.scope());
+    }
+
     private byte[] requireCreation(WriteAccess access, WriteOperation operation, TransactionScope target) {
         if (access == null || target == null) throw denied();
         access.require(operation, target);

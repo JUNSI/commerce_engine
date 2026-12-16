@@ -71,6 +71,10 @@ public class ApplicationMigrationComposer {
             }
         }
         var pending = scripts.subList(index, scripts.size());
+        if ((pending.contains("V40__checkout_cart_lineage.sql") && tables.contains("checkout_cart_lineage"))
+                || (pending.contains("V41__checkout_quote_snapshot.sql") && tables.contains("checkout_quote_snapshot"))) {
+            throw new IllegalStateException("Untracked checkout tables require explicit ownership review");
+        }
         if (pending.contains("V39__ownership_principal_keys.sql")) {
             // MySQL commits each ALTER separately. Detect conflicts on either table
             // before changing the first one, including an untracked partial upgrade.

@@ -12,7 +12,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-abstract class CommerceRuntimeFixture extends RuntimeInfrastructure {
+public abstract class CommerceRuntimeFixture extends RuntimeInfrastructure {
     @DynamicPropertySource
     static void settings(DynamicPropertyRegistry properties) {
         configure(properties, "CE_COMMERCE");
@@ -28,7 +28,7 @@ abstract class CommerceRuntimeFixture extends RuntimeInfrastructure {
     void verifyBoundaries() {
         var jdbc = context.getBean(JdbcTemplate.class);
         assertThat(jdbc.queryForList("SELECT version FROM flyway_schema_history WHERE success = 1"
-                + " ORDER BY installed_rank", String.class)).containsExactly("1", "22", "23", "27", "37", "38", "39");
+                + " ORDER BY installed_rank", String.class)).containsExactly("1", "22", "23", "27", "37", "38", "39", "40", "41");
         for (String name : List.of("orderRepository", "cartRepository", "productRepository",
                 "customerRepository", "stockRepository", "campaignRepository")) {
             assertThat(context.containsBean(name)).as(name).isTrue();
