@@ -1,6 +1,27 @@
 package com.deepcommerce.apps.commerce.ownership;
 
 import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier.Kind;
+import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier;
+import com.deepcommerce.apps.commerce.identity.CommerceIdentitySource;
+import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier.ReadOperation;
+import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier.WriteOperation;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.RSASSASigner;
+import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
+import java.util.Optional;
+import java.util.List;
+import java.util.Date;
+import java.time.Instant;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.mock.env.MockEnvironment;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import com.deepcommerce.cart.domain.ownership.CartOwnershipRepository;
 import com.deepcommerce.order.domain.ownership.OrderOwnershipRepository;
 import com.deepcommerce.platform.error.DcException;
@@ -42,7 +63,12 @@ class CommerceOwnershipReadMySqlTest {
     @EntityScan(basePackageClasses = {OrderOwnershipRepository.class, CartOwnershipRepository.class})
     @EnableJpaRepositories(basePackageClasses = {OrderOwnershipRepository.class, CartOwnershipRepository.class})
     @Import(CommerceOwnershipOperations.class)
-    static class Config {}
+    static class Config {
+        @org.springframework.context.annotation.Bean
+        SellingScopeAssignments approvedAssignments() {
+            return () -> Optional.of(new SellingScopeAssignments.Snapshot(Set.of(GRANT)));
+        }
+    }
 
     @Container
     static final MySQLContainer<?> mysql = new MySQLContainer<>("mysql:8.0.29")
@@ -67,9 +93,80 @@ class CommerceOwnershipReadMySqlTest {
 
     @Autowired CommerceOwnershipOperations reads;
     @Autowired JdbcTemplate jdbc;
+    @Autowired PlatformTransactionManager transactions;
 
     private static final TransactionScope GRANT = TransactionScope.builder()
             .tenantId("Tenant-A").maisonId("Maison").marketId("FR").sellingEntityId("Seller").build();
+
+    private record Access(CommerceIdentityVerifier.ReadAccess order, CommerceIdentityVerifier.ReadAccess cart,
+                          CommerceIdentityVerifier.WriteAccess createOrder, CommerceIdentityVerifier.WriteAccess createCart) {}
+
+    private Access signedCustomer(String subject, long customerId, TransactionScope target) throws Exception {
+        String issuer = "https://issuer.example.invalid";
+        var key = new RSAKeyGenerator(2048).keyID("test").generate();
+        var binding = new CommerceIdentitySource.Binding(target.tenantId(), Kind.CUSTOMER, issuer, "store",
+                new JWKSet(key.toPublicJWK()),
+                Set.of(new CommerceIdentitySource.ReadGrant(subject, ReadOperation.ORDER_READ, target),
+                        new CommerceIdentitySource.ReadGrant(subject, ReadOperation.CART_READ, target)),
+                Set.of(new CommerceIdentitySource.WriteGrant(subject, WriteOperation.ORDER_WRITE, target, customerId),
+                        new CommerceIdentitySource.WriteGrant(subject, WriteOperation.CART_WRITE, target, customerId)));
+        var beans = new StaticListableBeanFactory();
+        beans.addBean("authority", new CommerceIdentitySource() {
+            public Optional<Snapshot> activeSnapshot() { return Optional.of(new Snapshot(List.of(binding))); }
+            public TokenStatus status(Binding authority, String bearer, String verifiedSubject) {
+                return binding.equals(authority) && subject.equals(verifiedSubject) ? TokenStatus.ACTIVE : TokenStatus.REVOKED;
+            }
+        });
+        var verifier = new CommerceIdentityVerifier(beans.getBeanProvider(CommerceIdentitySource.class), new MockEnvironment());
+        var token = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("test").build(),
+                new JWTClaimsSet.Builder().issuer(issuer).subject(subject).audience("store").jwtID("fixture")
+                        .expirationTime(Date.from(Instant.now().plusSeconds(120))).build());
+        token.sign(new RSASSASigner(key));
+        String bearer = "Bearer " + token.serialize();
+        return new Access(verifier.authorize(bearer, target.tenantId(), Kind.CUSTOMER, ReadOperation.ORDER_READ),
+                verifier.authorize(bearer, target.tenantId(), Kind.CUSTOMER, ReadOperation.CART_READ),
+                verifier.authorizeWrite(bearer, target.tenantId(), Kind.CUSTOMER, WriteOperation.ORDER_WRITE, target),
+                verifier.authorizeWrite(bearer, target.tenantId(), Kind.CUSTOMER, WriteOperation.CART_WRITE, target));
+    }
+
+    @Test
+    void verifiedCreationIsVisibleOnlyToTheExactPrincipalAndOperation() throws Exception {
+        var owner = signedCustomer("René", 91, GRANT);
+        var other = signedCustomer("Rene", 92, GRANT);
+        reads.saveNewOrder(501, "Order-A", owner.createOrder(), GRANT);
+        reads.saveNewCart(502, owner.createCart(), GRANT);
+        assertThat(reads.order(owner.order(), "Order-A")).get().extracting("orderId").isEqualTo(501L);
+        assertThat(reads.order(owner.order(), "order-a")).isEmpty();
+        assertThat(reads.cart(owner.cart(), 502L)).isPresent();
+        assertThat(jdbc.queryForObject("SELECT customer_id FROM cart_ownership WHERE cart_id=502", Long.class)).isEqualTo(91);
+        assertThat(reads.order(other.order(), "Order-A")).isEmpty();
+        assertThat(reads.cart(other.cart(), 502L)).isEmpty();
+        assertThat(reads.orders(other.order(), PageRequest.of(0, 1)).getTotalElements()).isZero();
+        assertThat(reads.carts(owner.cart(), PageRequest.of(0, 1)).getTotalElements()).isOne();
+        assertThatThrownBy(() -> reads.order(owner.cart(), "Order-A")).isInstanceOf(DcException.class);
+        assertThatThrownBy(() -> reads.cart(owner.order(), 502L)).isInstanceOf(DcException.class);
+        assertThatThrownBy(() -> reads.saveNewCart(503, owner.createOrder(), GRANT)).isInstanceOf(DcException.class);
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void requiresApprovedScopeAndRollsBackWithCaller() throws Exception {
+        var owner = signedCustomer("owner", 99, GRANT);
+        var different = TransactionScope.builder().tenantId("Tenant-A").maisonId("Maison")
+                .marketId("FR").sellingEntityId("Other").build();
+        var unapproved = signedCustomer("owner", 99, different);
+        assertThatThrownBy(() -> reads.saveNewOrder(601, "rollback", owner.createOrder(), GRANT))
+                .isInstanceOf(org.springframework.transaction.IllegalTransactionStateException.class);
+        var tx = new TransactionTemplate(transactions);
+        for (var access : List.of(owner, unapproved)) {
+            assertThatThrownBy(() -> tx.executeWithoutResult(status -> {
+                reads.saveNewOrder(601, "rollback", owner.createOrder(), GRANT);
+                reads.saveNewCart(602, access.createCart(), different);
+            })).isInstanceOf(DcException.class);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM order_ownership WHERE order_id=601", Integer.class)).isZero();
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM cart_ownership WHERE cart_id=602", Integer.class)).isZero();
+        }
+    }
 
     private OwnershipSelection service(Set<TransactionScope> grants) {
         return new OwnershipSelection("Tenant-A", Kind.SERVICE, "issuer", "worker", grants);

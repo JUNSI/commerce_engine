@@ -34,11 +34,11 @@ jobs:
           test -n "$api"
           ./mvnw -B -ntp "-Dapi.version=$api" -pl apps/commerce-runtime -am \
             clean test-compile org.apache.maven.plugins:maven-surefire-plugin:3.6.1:test \
-            -Dtest=CommerceOwnershipReadMySqlTest -Dsurefire.failIfNoSpecifiedTests=false
+            -Dtest=CommerceOwnershipReadMySqlTest,CommerceIdentityVerifierTest,VerifiedOrderSearchAccessTest -Dsurefire.failIfNoSpecifiedTests=false
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           suite = ET.parse("apps/commerce-runtime/target/surefire-reports/"
                            "TEST-com.deepcommerce.apps.commerce.ownership.CommerceOwnershipReadMySqlTest.xml").getroot()
-          if len(suite.findall("testcase")) < 7 or any(int(suite.attrib[k]) for k in ("failures", "errors", "skipped")):
+          if len(suite.findall("testcase")) < 9 or any(int(suite.attrib[k]) for k in ("failures", "errors", "skipped")):
               raise SystemExit("Missing or unsuccessful MySQL scope checks")
           PY
