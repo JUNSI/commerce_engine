@@ -63,6 +63,8 @@ class QuotedDraftTest extends QuoteFixture {
     }
 
     @Test void failedProjectionRollsBackThenOneHundredConcurrentRetriesCommitOnce() throws Exception {
+        // HttpURLConnection throws HttpRetryException on a streamed 401 before we can assert its status.
+        http.getRestTemplate().setRequestFactory(new org.springframework.http.client.JdkClientHttpRequestFactory());
         var tx = new TransactionTemplate(manager);
         var quote = tx.execute(status -> {
             try {
