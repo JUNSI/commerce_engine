@@ -32,6 +32,7 @@ public class CartService {
     private final CartItemRepository cartItemRepository;
     private final CartEventPublisher eventPublisher;
     private final CartActionRegistry actionRegistry;
+    private final CartOwnershipService ownershipService;
 
     public Cart findById(Long id) {
         return cartRepository.findById(id)
@@ -44,11 +45,27 @@ public class CartService {
                 .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND, "Cart not found: " + cartNo));
     }
 
+    @Transactional(readOnly = true)
+    public Cart findByCartNo(String cartNo, String tenantId, String maisonId) {
+        Cart cart = findByCartNo(cartNo);
+        ownershipService.assertAccess(cart, tenantId, maisonId);
+        return cart;
+    }
+
     @Transactional
     public Cart createCart(String type, String channel, String currency, String store,
                            String customerId, String masterCartId, String boutiqueCode,
                            String createdBySalesRepId, LocalDateTime reservationExpiryDate,
                            String orderReason) {
+        return createCart(type, channel, currency, store, customerId, masterCartId, boutiqueCode,
+                createdBySalesRepId, reservationExpiryDate, orderReason, null, null, null);
+    }
+
+    @Transactional
+    public Cart createCart(String type, String channel, String currency, String store,
+                           String customerId, String masterCartId, String boutiqueCode,
+                           String createdBySalesRepId, LocalDateTime reservationExpiryDate,
+                           String orderReason, String tenantId, String maisonId, String marketId) {
         Cart cart = new Cart();
         cart.setCartNo("CRT" + UUID.randomUUID().toString().replace("-", "").substring(0, 14).toUpperCase());
         cart.setType(type != null ? type : "OnlineSales");
@@ -65,6 +82,9 @@ public class CartService {
         cart.setReservationExpiryDate(reservationExpiryDate);
         cart.setOrderReason(orderReason);
         Cart saved = cartRepository.save(cart);
+        if (tenantId != null && !tenantId.isBlank()) {
+            ownershipService.recordOwnership(saved, tenantId, maisonId, marketId);
+        }
         eventPublisher.publishCartCreated(saved.getCartNo(), saved.getType(), saved.getChannel(), customerId);
         return saved;
     }
@@ -173,7 +193,14 @@ public class CartService {
 
     @Transactional
     public Cart checkout(Long cartId, String shippingAddress, String billingAddress, String invoiceType) {
+        return checkout(cartId, shippingAddress, billingAddress, invoiceType, null, null);
+    }
+
+    @Transactional
+    public Cart checkout(Long cartId, String shippingAddress, String billingAddress, String invoiceType,
+                         String tenantId, String maisonId) {
         Cart cart = findById(cartId);
+        ownershipService.assertAccess(cart, tenantId, maisonId);
         if (!"InPreparation".equals(cart.getCartStatus())) {
             throw new DcException(DcErrorCode.INVALID_STATE_TRANSITION, "Cart is not in preparation state");
         }
@@ -211,7 +238,12 @@ public class CartService {
 
     @Transactional
     public Cart addItem(String cartNo, String skuId, int qty, String lineServices) {
-        Cart cart = findByCartNo(cartNo);
+        return addItem(cartNo, skuId, qty, lineServices, null, null);
+    }
+
+    @Transactional
+    public Cart addItem(String cartNo, String skuId, int qty, String lineServices, String tenantId, String maisonId) {
+        Cart cart = findByCartNo(cartNo, tenantId, maisonId);
         CartItem item = new CartItem();
         item.setCart(cart);
         item.setLineId("L" + UUID.randomUUID().toString().replace("-", "").substring(0, 10).toUpperCase());
@@ -227,7 +259,12 @@ public class CartService {
 
     @Transactional
     public Cart removeItem(String cartNo, String lineId) {
-        Cart cart = findByCartNo(cartNo);
+        return removeItem(cartNo, lineId, null, null);
+    }
+
+    @Transactional
+    public Cart removeItem(String cartNo, String lineId, String tenantId, String maisonId) {
+        Cart cart = findByCartNo(cartNo, tenantId, maisonId);
         List<CartItem> items = cartItemRepository.findByCartId(cart.getId());
         for (CartItem item : items) {
             if (lineId.equals(item.getLineId())) {
@@ -242,7 +279,12 @@ public class CartService {
 
     @Transactional
     public Cart updateItemQty(String cartNo, String lineId, int qty) {
-        Cart cart = findByCartNo(cartNo);
+        return updateItemQty(cartNo, lineId, qty, null, null);
+    }
+
+    @Transactional
+    public Cart updateItemQty(String cartNo, String lineId, int qty, String tenantId, String maisonId) {
+        Cart cart = findByCartNo(cartNo, tenantId, maisonId);
         List<CartItem> items = cartItemRepository.findByCartId(cart.getId());
         for (CartItem item : items) {
             if (lineId.equals(item.getLineId())) {
