@@ -6,7 +6,8 @@ import com.deepcommerce.cart.domain.ownership.CartOwnershipRepository;
 import com.deepcommerce.order.domain.ownership.OrderOwnership;
 import com.deepcommerce.order.domain.ownership.OrderOwnershipRepository;
 import jakarta.persistence.EntityManager;
-import com.deepcommerce.platform.ownership.TransactionScope;
+import com.deepcommerce.platform.error.DcErrorCode;
+import com.deepcommerce.platform.error.DcException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -18,7 +19,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Optional;
-import java.util.Set;
 
 @Slf4j
 @Component
@@ -86,23 +86,28 @@ public class CommerceOwnershipOperations {
     // Internal persistence boundary only. Callers must obtain the full tuple
     // from a verified grant before lookup. A tenant alone is never sufficient.
     @Transactional(readOnly = true)
-    Optional<OrderOwnership> findOrderByNumber(Set<TransactionScope> granted, String number) {
-        return new OwnershipSelection(granted).detail(entityManager, OrderOwnership.class, number);
+    Optional<OrderOwnership> findOrderByNumber(OwnershipSelection granted, String number) {
+        return required(granted).detail(entityManager, OrderOwnership.class, number);
     }
 
     @Transactional(readOnly = true)
-    Optional<CartOwnership> findCartById(Set<TransactionScope> granted, Long cartId) {
-        return new OwnershipSelection(granted).detail(entityManager, CartOwnership.class, cartId);
+    Optional<CartOwnership> findCartById(OwnershipSelection granted, Long cartId) {
+        return required(granted).detail(entityManager, CartOwnership.class, cartId);
     }
 
     @Transactional(readOnly = true)
-    Page<OrderOwnership> pageOrders(Set<TransactionScope> granted, Pageable page) {
-        return new OwnershipSelection(granted).page(entityManager, OrderOwnership.class, page);
+    Page<OrderOwnership> pageOrders(OwnershipSelection granted, Pageable page) {
+        return required(granted).page(entityManager, OrderOwnership.class, page);
     }
 
     @Transactional(readOnly = true)
-    Page<CartOwnership> pageCarts(Set<TransactionScope> granted, Pageable page) {
-        return new OwnershipSelection(granted).page(entityManager, CartOwnership.class, page);
+    Page<CartOwnership> pageCarts(OwnershipSelection granted, Pageable page) {
+        return required(granted).page(entityManager, CartOwnership.class, page);
+    }
+
+    private static OwnershipSelection required(OwnershipSelection granted) {
+        if (granted == null) throw new DcException(DcErrorCode.FORBIDDEN);
+        return granted;
     }
 
     public String guestKey(String issuer, String subject) {

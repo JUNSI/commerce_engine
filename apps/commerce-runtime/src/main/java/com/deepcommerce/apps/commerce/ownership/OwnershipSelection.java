@@ -1,5 +1,6 @@
 package com.deepcommerce.apps.commerce.ownership;
 
+import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier.Kind;
 import com.deepcommerce.cart.domain.ownership.CartOwnership;
 import com.deepcommerce.order.domain.ownership.OrderOwnership;
 import com.deepcommerce.platform.error.DcErrorCode;
@@ -41,18 +42,21 @@ final class OwnershipSelection {
     private final String tenant;
     private final String tuples;
 
-    OwnershipSelection(Set<TransactionScope> grants) {
+    private final byte[] principalKey;
+
+    OwnershipSelection(String authenticatedTenant, Kind kind, String issuer, String subject,
+                       Set<TransactionScope> grants) {
+        if (!valid(authenticatedTenant)) throw denied();
+        principalKey = kind == Kind.SERVICE ? null : PrincipalKey.digest(kind, issuer, subject);
         if (grants == null || grants.isEmpty()) throw denied();
         var rows = new ArrayList<List<String>>();
-        String selected = null;
         for (var scope : grants) {
             if (scope == null || !valid(scope.getTenantId()) || !valid(scope.getMaisonId())
                     || !valid(scope.getMarketId()) || !valid(scope.getSellingEntityId())) throw denied();
-            if (selected == null) selected = scope.getTenantId();
-            if (!selected.equals(scope.getTenantId())) throw denied();
+            if (!authenticatedTenant.equals(scope.getTenantId())) throw denied();
             rows.add(List.of(scope.getMaisonId(), scope.getMarketId(), scope.getSellingEntityId()));
         }
-        tenant = selected;
+        tenant = authenticatedTenant;
         try {
             tuples = JSON.writeValueAsString(rows);
         } catch (JsonProcessingException e) {
@@ -70,11 +74,12 @@ final class OwnershipSelection {
     }
 
     private Query bind(Query query) {
+        if (principalKey != null) query.setParameter("principal", principalKey);
         return query.setParameter("tenant", tenant).setParameter("tuples", tuples);
     }
 
     <T> Optional<T> detail(EntityManager em, Class<T> type, Object id) {
-        var lookup = table(type) + WHERE + (type == OrderOwnership.class
+        var lookup = from(type) + (type == OrderOwnership.class
                 ? " AND o.order_no = :id AND CAST(o.order_no AS BINARY) = CAST(:id AS BINARY)"
                 : " AND o.cart_id = :id");
         List<?> rows = bind(em.createNativeQuery("SELECT o.*" + lookup, type))
@@ -87,11 +92,15 @@ final class OwnershipSelection {
         if (page == null || page.isUnpaged() || page.getSort().isSorted()) {
             throw new IllegalArgumentException("Expected a bounded page in ownership ID order");
         }
-        var from = table(type) + WHERE;
+        var from = from(type);
         long total = ((Number) bind(em.createNativeQuery("SELECT COUNT(*)" + from)).getSingleResult()).longValue();
         List<?> rows = bind(em.createNativeQuery("SELECT o.*" + from + " ORDER BY o.id", type))
                 .setFirstResult(Math.toIntExact(page.getOffset())).setMaxResults(page.getPageSize()).getResultList();
         return new PageImpl<>(rows.stream().map(type::cast).toList(), page, total);
+    }
+
+    private String from(Class<?> type) {
+        return table(type) + WHERE + (principalKey == null ? "" : " AND o.principal_key = :principal");
     }
 
     private static String table(Class<?> type) {
