@@ -28,6 +28,15 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Bootstrap pinned Maven
+        run: |
+          for delay in 0 10 30; do
+            sleep "$delay"
+            if ./mvnw -v; then
+              exit 0
+            fi
+          done
+          exit 1
       - name: Run exact scope and pagination regressions against MySQL
         run: |
           api=$(docker version --format '{{.Server.MinAPIVersion}}')
