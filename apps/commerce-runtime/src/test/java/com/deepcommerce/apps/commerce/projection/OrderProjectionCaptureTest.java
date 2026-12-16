@@ -30,6 +30,13 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.rabbit.connection.CorrelationData;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
 import javax.sql.DataSource;
 import java.math.BigDecimal;
 import java.util.Map;
@@ -256,6 +263,82 @@ class OrderProjectionCaptureTest {
             assertThatThrownBy(() -> worker.project(event)).isInstanceOf(InboxReconciliationRequiredException.class);
             assertThat(server.writes.get()).isOne();
         }
+    }
+
+    @Test
+    void replayOnlyRegistersInExplicitApiMode() {
+        var runner = new org.springframework.boot.test.context.runner.ApplicationContextRunner()
+                .withUserConfiguration(OrderSearchReplayConfiguration.class, OrderSearchReplayCommand.class,
+                        OrderSearchReplayEndpoint.class)
+                .withBean(EntityManager.class, () -> em)
+                .withBean(JdbcTemplate.class, () -> jdbc)
+                .withBean(ObjectMapper.class, () -> new ObjectMapper())
+                .withBean(RabbitTemplate.class, () -> mock(RabbitTemplate.class));
+        runner.withPropertyValues("spring.profiles.active=commerce-api").run(ctx ->
+                assertThat(ctx).doesNotHaveBean(OrderSearchReplayEndpoint.class));
+        var enabled = runner.withPropertyValues("ce.order-search.replay.enabled=true");
+        for (var profile : java.util.List.of("commerce-worker", "commerce-api,commerce-worker")) {
+            enabled.withPropertyValues("spring.profiles.active=" + profile).run(ctx ->
+                    assertThat(ctx).doesNotHaveBean(OrderSearchReplayEndpoint.class)
+                            .doesNotHaveBean(OrderSearchReplayCommand.class));
+        }
+        enabled.withPropertyValues("spring.profiles.active=commerce-api").run(ctx ->
+                assertThat(ctx).hasSingleBean(OrderSearchReplayEndpoint.class)
+                        .hasSingleBean(OrderSearchReplayCommand.class).hasSingleBean(OrderSearchProjectionOrigin.class));
+    }
+
+    @Test
+    void replayRequiresAnExactPublishedOriginAndConfirmedPrivateRouting() throws Exception {
+        tx.executeWithoutResult(status -> assign(create(), "Maison-A"));
+        var event = original(0);
+        var rabbit = mock(RabbitTemplate.class);
+        var beans = new org.springframework.beans.factory.support.StaticListableBeanFactory();
+        var command = new OrderSearchReplayCommand(beans.getBeanProvider(OrderSearchReplayAuthority.class),
+                context.getBean(OrderSearchProjectionOrigin.class), rabbit);
+        var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders
+                .standaloneSetup(new OrderSearchReplayEndpoint(command)).build();
+        var url = "/internal/v1/order-search/events/" + event.getId() + "/replay";
+        var payload = """
+                {"tenant":"tenant-A","maison":"Maison-A","market":"CN","sellingEntity":"Seller-A"}
+                """;
+        java.util.function.Function<String, org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder>
+                request = body -> post(url).header("Authorization", "Bearer fixture")
+                        .contentType("application/json").content(body);
+        mvc.perform(request.apply(payload)).andExpect(status().isServiceUnavailable());
+        beans.addBean("replay", (OrderSearchReplayAuthority) (bearer, scope) ->
+                "Bearer fixture".equals(bearer) && "tenant-A".equals(scope.getTenantId()));
+        mvc.perform(request.apply(payload).header("Authorization", "Bearer second")).andExpect(status().isUnauthorized());
+        mvc.perform(request.apply(payload.replace("tenant-A", "tenant-B"))).andExpect(status().isForbidden());
+        mvc.perform(request.apply(payload.replace("Maison-A", "Maison-B"))).andExpect(status().isNotFound());
+        mvc.perform(request.apply(payload)).andExpect(status().isConflict());
+        verifyNoInteractions(rabbit);
+        jdbc.update("UPDATE outbox_events SET processed_at=CURRENT_TIMESTAMP");
+        var connection = mock(org.springframework.amqp.rabbit.connection.ConnectionFactory.class);
+        when(rabbit.getConnectionFactory()).thenReturn(connection);
+        when(connection.isPublisherConfirms()).thenReturn(true);
+        when(connection.isPublisherReturns()).thenReturn(true);
+        when(rabbit.isMandatoryFor(any(Message.class))).thenReturn(true);
+        var attempts = new java.util.HashSet<String>();
+        doAnswer(invocation -> {
+            Message message = invocation.getArgument(2);
+            CorrelationData correlation = invocation.getArgument(3);
+            assertThat(attempts.add(correlation.getId())).isTrue();
+            assertThat(message.getMessageProperties().getMessageId()).isEqualTo(event.getId());
+            assertThat(message.getMessageProperties().getDeliveryMode())
+                    .isEqualTo(org.springframework.amqp.core.MessageDeliveryMode.PERSISTENT);
+            var format = EventFormatProvider.getInstance().resolveFormat(JsonFormat.CONTENT_TYPE);
+            assertThat(format.deserialize(message.getBody())).isEqualTo(event);
+            if (attempts.size() == 1) correlation.setReturned(new org.springframework.amqp.core.ReturnedMessage(
+                    message, 312, "NO_ROUTE", "", OrderSearchWorkerConfiguration.QUEUE));
+            correlation.getFuture().complete(new CorrelationData.Confirm(attempts.size() != 2, null));
+            return null;
+        }).when(rabbit).send(eq(""), eq(OrderSearchWorkerConfiguration.QUEUE), any(Message.class), any(CorrelationData.class));
+        mvc.perform(request.apply(payload)).andExpect(status().isServiceUnavailable());
+        mvc.perform(request.apply(payload)).andExpect(status().isServiceUnavailable());
+        mvc.perform(request.apply(payload)).andExpect(status().isAccepted())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.eventId").value(event.getId()));
+        assertThat(attempts).hasSize(3);
+        assertThat(count("outbox_events")).isOne();
     }
 
     private Order create() {
