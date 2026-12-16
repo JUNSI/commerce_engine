@@ -2,21 +2,37 @@
 
 [CORE](CORE.md) · [PLATFORM](PLATFORM.md) · [GOVERNANCE](GOVERNANCE.md) · **FRONTEND**
 
-2026-12-15 · Version S / S0 · 基线 [main@acea2802](https://github.com/JUNSI/commerce_engine/commit/acea2802f22263cdcdff89140440e147943264ec) · 开工以最新 `origin/main` 为准。
+2026-12-16 修订 · [上版计划](https://github.com/JUNSI/commerce_engine/blob/a550e9511c2a55903fb5344da0550c4c5c76d042/docs/development/version-s/FRONTEND.md) · 新日期、分工和取舍以本版为准。
 
-**前端同事接管完整 Console、购物篮领域和交易界面。** 原 FE-01 两项补交保留，新增承担 VS-05 合成业务数据与 VS-06 拆篮后端。Java 和 UI 分 PR 提交。Platform 独立审核购物篮事务及交易契约，Governance 审核权限和审批。Core 负责最终审核、合并和复验。
+**2026-12-30 交付完整稳定的前端，2027-01-04 验收完整 Version S。** 仅覆盖产品开发与测试，以最新 `origin/main` 为准。
+
+只延后尚未实现的五类工作，包括 Developer Portal 非核心扩展、非核心列表翻新、批量操作与复制配置、高级政策编辑与复杂模拟、额外 Adapter 与外部系统扩展。已实现能力保留并回归。构建修复、基础政策比较、独立审批、双 OMS、三渠道矩阵、受控 PSP 和故障恢复仍须交付。
+
+**第一优先级是 12 月 30 日前端交付。** 保留 FE-01B、Console、VS-05 合成数据、VS-06 购物篮和 VS-08 交易界面。Java 和 UI 分 PR。原 FE-01A Inbox 测试全部转给 Governance，仅交接已有证据。Platform 审核购物篮事务，Governance 审核授权与审批，Core 终审、合并和复验。
 
 ## 直接启动
 
-> 从 JUNSI/commerce_engine 的 main 读 docs/development/version-s/FRONTEND.md。先在 [#3](https://github.com/JUNSI/commerce_engine/issues/3) 和 [#4](https://github.com/JUNSI/commerce_engine/issues/4) 核对原测试增量，按 main 实际缺口各自交付。继续 FE-02 和交易界面，可先用合成样本准备。前置通过再提交购物篮后端和真实 API 联调。每步给出分支、SHA、执行结果、阻塞和下一个可验证动作。仅推自己的分支，由 Core 终审和合并。
+> 在 [#4](https://github.com/JUNSI/commerce_engine/issues/4) 认领前端交付，先修 [#22](https://github.com/JUNSI/commerce_engine/pull/22) 揭示的构建失败并给出候选 SHA、构建和浏览器证据。然后按交易主线推进，接口阻塞直接向 [#1](https://github.com/JUNSI/commerce_engine/issues/1) 或 [#2](https://github.com/JUNSI/commerce_engine/issues/2) 索取契约和预计可用时间。已有工作保留，按独立改动提 PR 到 main。
 
-首支建议 `frontend/fe01a-inbox-tests`。原分支保留历史，后续按独立任务从 main 开分支。遇到 Java 环境或 API 未就绪，明确交给哪位负责人解决，同时推进可独立验收的组件。参考 [UX 规范](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/admin-console/UX.md) 和 [旧用例明细](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/COLLEAGUE-HANDOFF.md)，只复用尚未覆盖部分。
+首支建议 `frontend/console-build`。原分支保留历史，后续按独立任务从 main 开分支。遇到 Java 环境或 API 未就绪，明确交给哪位负责人解决，同时推进可独立验收的组件。参考 [UX 规范](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/admin-console/UX.md) 和 [旧用例明细](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/COLLEAGUE-HANDOFF.md)，只复用尚未覆盖部分。
+
+## 前端交付清单
+
+| 时间 | 要交付的结果 |
+|---|---|
+| 12/16～18 | 在干净副本复现 #22 的 14 条 TypeScript 诊断，核对缺失的 `@/data/apiData`。可复用[契约生成脚本](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/admin-console/scripts/generate-api-data.mjs)，按 main 的真实契约适配导入及类型。禁止空数据、关校验或跳过页面。恢复五项审批组件测试 |
+| 12/17～20 | 交付登录、权限、工作空间、导航、中英文、缓存隔离和失败状态。优先提供篮与原单回读的字段、并发和超时样例 |
+| 12/19～25 | 合成数据、购物篮及部分结账与 UI 分 PR。按原依赖完成报价、订单、刷新及重复提交。12/25 验证真实 Basket、Quote、Order 引用 |
+| 12/24～28 | 接支付与订单详情、授权和渠道矩阵、审批发布、连接、故障恢复与追踪。12/28 停止新增功能，转入回归 |
+| 12/29～30 | 修复阻断及严重缺陷，提交同一候选的构建、浏览器用例、视口截图、已知缺陷及 API 接入表 |
+| 12/31～01/04 | 与后端联调修复、按同一 main SHA 完成三轮 S-AC01～12，保留每轮证据 |
+
+**12/30 验收要求**　生产构建、TypeScript 和关键浏览器测试通过，零阻断和严重缺陷。登录、工作空间、配置、审批、销售、支付、订单、连接、故障与追踪的主要操作可完成，不得有白屏、死按钮、明显错位或遮挡、未捕获错误、跨品牌残留。按下文四个视口及双语验证刷新、重试、空数据、拒绝和服务不可用。逐页记录真实 CE 接入与组件样本。关键路径只有样本时保留失败项。
 
 ## 首批交付
 
 | 工作包 | 范围与接力 | 可验收条件 |
 |---|---|---|
-| MIG-07 · FE-01A · VS-04 · P0-10 AC1/2 | 对照 [4d25539d](https://github.com/JUNSI/commerce_engine/tree/4d25539dcb4974ea9e4c7530d26bacae99c7bbdb) 及 main 的 `platform/common-event/src/test/java`。与 Governance 确认 `InboxAtomicityMySqlTest`、Rabbit 入口测试的写入边界。生产逻辑和 AC3 给 Governance | 真实 MySQL 断言并发重复一次副作用、不同消费者独立、回滚后重试、v12→v11→另一 v12→v13 和类型不匹配隔离。查业务状态及游标。仅容器存活不算。已有覆盖直接交方法名与复跑证据，P0-09 未就绪时不关闭 10 |
 | MIG-06 · FE-01B · VS-12 · P0-18 展示 | 对照 [d4a47914](https://github.com/JUNSI/commerce_engine/tree/d4a4791441b71810eb5178a45575ef4b780c03a4)。修 `admin-console/src/components/ApprovalChainViewer.tsx` 和 `e2e/components/approval-chain.component.spec.ts`。逐项恢复 main 中五个跳过的用例 | 真实组件验证 pending、approved、rejected、escalated、阻断原因、ARIA 归属。多实例重复步骤 ID、重渲染、语言切换不残留。批准不等于激活。不得通过删断言或改为静态 fixture 过关 |
 | FE-02 · VS-20 | 独占 `admin-console` 路由、`src/App.tsx`、`src/main.tsx`、`src/contexts/ConsoleContext.tsx`、`src/services/api.ts`、缓存与 Playwright 配置。保留 main 现有 TopBar、布局及环境标识 | 服务端确认授权。切换工作空间或退出后清缓存、取消或丢弃迟到响应。A→B→无身份→A、同号数据、跨范围直访均有效。可区分无权、加载、空、局部失败和降级。S-AC01 |
 
@@ -41,12 +57,12 @@
 | FE-03 · VS-21、VS-22 | Governance · `WorkspacePage`、品牌列表、`CapabilityMatrix` | 两品牌三渠道对比，授权、启用、继承、停用、受限、暂不可用及未支持可区分。Group 不默认读品牌交易。S-AC02/03 |
 | FE-05 · VS-12 · P0-18 依赖 14～17 | Governance · `PolicySimulatorPage`、比较、审批链。替换本地计时器和按 eligible 拼装的审批结果 | 草稿与正式结果均来自 CE。模拟无副作用。真实提交、禁止自批、双身份审批、准备、激活、刷新及回滚。S-AC04、S-AC05、S-AC06 |
 | FE-04 · VS-14 | Platform · `IntegrationLandscapePage`、连接卡片及详情抽屉 | 授权连接随品牌刷新。能定位实际操作、版本、状态及故障，模拟来源清晰，禁止由页面生成健康结果。S-AC10 |
-| FE-06 · VS-18、VS-19 · P0-28/30 切片 | Platform 交真实交易轨迹，Governance 交理由和允许动作。接 `TracePage`、`TraceTimeline`、`OutcomePanel` | 原引用能追到报价、发布、原因、连接、外部结果和状态。失败可恢复，脱敏展示。禁止用静态时间线作为验收。完整额度、告警和自动恢复留 M。S-AC11、S-AC12 |
+| FE-06 · VS-18、VS-19 · P0-28/30 切片 | Platform 交持久事实，Governance 交脱敏查询、理由和允许动作。接 `TracePage`、`TraceTimeline`、`OutcomePanel` | 原引用能追到报价、发布、原因、连接、外部结果和状态。失败可恢复，脱敏展示。禁止用静态时间线作为验收。完整额度、告警和自动恢复留 M。S-AC11、S-AC12 |
 | VS-23、VS-24 | 向 Core 提交三轮联验所需的脚本、数据版本、断言和截图 | 中英文、键盘、Escape、抽屉焦点返回、筛选状态和 1440/1366/1280/1024 视口。合成组件、真实 API 和浏览器端到端证据分列，失败和跳过如实保留 |
 
 ## 可复验命令
 
-- 项目根目录使用 JDK 17，分别执行 `./mvnw -B -ntp -pl platform/common-event -am verify` 和 `./mvnw -B -ntp -pl services/cart-service -am verify`。准备隔离的 MySQL/RabbitMQ，检查 XML 中目标断言实际执行。
+- 购物篮 PR 在项目根目录用 JDK 17 执行 `./mvnw -B -ntp -pl services/cart-service -am verify`。检查真实 MySQL 事务和并发断言及 XML 中的执行结果。
 - `admin-console/` 下用 Node 20 和锁文件执行 `npm ci`、`npm test -- --run`、`npm run build:prod`。本地启动 `npm run preview -- --port 4173` 后运行 `npx playwright test --project=chromium-components --fail-on-flaky-tests`。先确认真实挂载和浏览器路径，解决 main 对单机 Chrome 路径的依赖。
 - 对可用的非生产服务另跑 `npx playwright test --project=chromium --fail-on-flaky-tests`。验证使用实际 CE 请求、合成授权会话、可核对的数据库事实，禁止把 setup、跳过或模拟当作实联。账号状态、trace 原件和完整日志留本机。
 
@@ -57,7 +73,6 @@
 | 原任务 | 工作项 | 对应需求 |
 |---|---|---|
 | [P0-06](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L628-L667) | 查询写入缓存异步隔离 | NFR-P-3（平台管理）、NFR-P-5（平台管理）、NFR-S-17、NFR-S-18 |
-| [P0-10](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L979-L1019) | Inbox幂等与乱序投影 | NFR-T-14、NFR-T-7、NFR-T-16、NFR-T-18、OD-9、OD-31、IR-016 |
 | [P0-11](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1027-L1067) | 购物车拆分与完整数据 | CK-1、CK-2、RB-6、RB-10、RB-11 |
 | [P0-12](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1075-L1120) | 可信报价与订单写入 | CK-1、CK-2、RB-6、RB-10、RB-11、PM-4、OD-9、OD-37 |
 | [P0-18](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1367-L1409) | 最小配置治理UI | NFR-P-3（平台管理）、NFR-P-5（平台管理）、NFR-P-6（平台管理）、NFR-M-1、CK-12 |

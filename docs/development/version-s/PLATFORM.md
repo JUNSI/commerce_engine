@@ -2,15 +2,26 @@
 
 [CORE](CORE.md) · **PLATFORM** · [GOVERNANCE](GOVERNANCE.md) · [FRONTEND](FRONTEND.md)
 
-2026-12-15 · Version S / S0 · 基线 [main@acea2802](https://github.com/JUNSI/commerce_engine/commit/acea2802f22263cdcdff89140440e147943264ec) · 开工以最新 `origin/main` 为准。
+2026-12-16 修订 · [上版计划](https://github.com/JUNSI/commerce_engine/blob/a550e9511c2a55903fb5344da0550c4c5c76d042/docs/development/version-s/PLATFORM.md) · 新日期、分工和取舍以本版为准。
+
+**2026-12-30 交付完整稳定的前端，2027-01-04 验收完整 Version S。** 仅覆盖产品开发与测试，以最新 `origin/main` 为准。
+
+只延后尚未实现的五类工作，包括 Developer Portal 非核心扩展、非核心列表翻新、批量操作与复制配置、高级政策编辑与复杂模拟、额外 Adapter 与外部系统扩展。已实现能力保留并回归。构建修复、基础政策比较、独立审批、双 OMS、三渠道矩阵、受控 PSP 和故障恢复仍须交付。
 
 **Astra A 从 Core 接管交易命令和服务端写入。** 本人负责从候选提取、实现、编写测试、修复及解决本分支冲突。Governance 复核安全、幂等和政策边界，Frontend 验证交易契约。Core 只审查、合并和复验。
 
 ## 直接启动
 
-> /goal 以 CE-Platform 身份从 main 阅读 docs/development/version-s/PLATFORM.md，在 [#1](https://github.com/JUNSI/commerce_engine/issues/1) 认领 VS-01，先复现 JDK 17、父 POM、迁移和 Payment 启动。核对 [#5](https://github.com/JUNSI/commerce_engine/issues/5) 交易接力和依赖确认，先交可以独立通过的工程 PR。按原依赖推进交易、事件、外部集成和支付，每步验证并提交精确 SHA。受阻先记录，继续未受影响的工作。只推本人任务分支，交 Core 合并。
+> 沿用已有任务，从 [#1](https://github.com/JUNSI/commerce_engine/issues/1)、[#16](https://github.com/JUNSI/commerce_engine/issues/16) 和本人待审 PR 的最后一次验证恢复。先处理 Core 退回的阻塞，同时交付可信交易入口、幂等、报价、Payment 与 OMS。不要重建已提交候选。
 
-首支建议 `platform/vs01-main-baseline`。后续按迁移、CI、装配、幂等、报价、支付逐项建 PR。常规工作 Medium / Standard。隔离、P0-07、P0-12、资金一致性使用 High，需人工切换时在开始核心实现前提示。按调用链读取 [旧检查点](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/CHECKPOINT.md) 和 [工程交接证据](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/PLATFORM-HANDOFF.md)。
+保留已有工程分支。后续按迁移、CI、装配、幂等、报价、支付逐项建 PR。常规工作 Medium / Standard。隔离、P0-07、P0-12、资金一致性使用 High，需人工切换时在开始核心实现前提示。按调用链读取 [旧检查点](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/CHECKPOINT.md) 和 [工程交接证据](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/PLATFORM-HANDOFF.md)。
+
+## 近期顺序与交接
+
+1. **12/16～18** 先消除 #11、#13、#14、#17、#19、#20 的组合阻塞，复核 #18、#21。#22 与 [#4](https://github.com/JUNSI/commerce_engine/issues/4) 配对复验，#23/#24 保留真实扫描结论并按模块整改。给前端交付登录、交易、错误和重试样例，不把新增工程工具排在业务阻塞之前。
+2. **12/18～25** 与 Governance 按 [#16](https://github.com/JUNSI/commerce_engine/issues/16) 联验可信身份与 #25 数据层。继续 #26 Outbox、#27 原订单回归。按 [#3](https://github.com/JUNSI/commerce_engine/issues/3) 向 Governance 提供固定 eventId、聚合版本和真实 RabbitMQ 样例，独立审核其 Inbox 测试。跟进启动失败与前向迁移，保留 HTTP/gRPC 原单号、100 并发及重放断言。与 Frontend 对齐篮行、报价和过期保留篮，12/25 交真实交易结果。
+3. **12/25～30** 先交受控 PSP 及回调，再完成两个 OMS 的授权切换、拒绝/超时/恢复。12/28 核对前端联调，不等待 12/30 才交接口。Platform 持久化订单、策略版本、商户、操作与外部结果，Governance 聚合查询并在服务端脱敏。
+4. **12/31～01/04** 复跑迁移、重启、幂等、支付未知、重投和故障恢复，交 Core 同一候选的三轮验收证据。
 
 ## 首个复现点 · main@acea2802
 
