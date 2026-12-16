@@ -19,8 +19,13 @@ import DevPortalPage from './pages/devportal'
 import AVPage from './pages/av'
 import SagaManagementPage from './pages/sc/SagaManagementPage'
 import SagaDesignerPage from './pages/sc/SagaDesignerPage'
-import ApprovalChainTestPage from './pages/test/ApprovalChainTestPage'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, Suspense, lazy } from 'react'
+
+// Test-only route: excluded from production builds via conditional rendering.
+// The lazy import allows Vite to code-split it out of the production bundle.
+const ApprovalChainTestPage = (import.meta as any).env?.DEV
+  ? lazy(() => import('./pages/test/ApprovalChainTestPage'))
+  : () => <Navigate to="/" replace />
 import api from './services/api'
 import { isSessionTimedOut, clearAuth, updateLastActivity } from './services/auth'
 import { useTheme } from './hooks/useTheme'
@@ -151,7 +156,13 @@ function AppLayout() {
         <Route path="/av/*" element={
           <PermissionGuard permission="av:view"><AVPage /></PermissionGuard>
         } />
-        <Route path="/test/approval-chain" element={<ApprovalChainTestPage />} />
+        {(import.meta as any).env?.DEV && (
+          <Route path="/test/approval-chain" element={
+            <Suspense fallback={<div className="p-8 text-slate-500">Loading test component...</div>}>
+              <ApprovalChainTestPage />
+            </Suspense>
+          } />
+        )}
       </Routes>
     </ConsoleLayout>
   )
