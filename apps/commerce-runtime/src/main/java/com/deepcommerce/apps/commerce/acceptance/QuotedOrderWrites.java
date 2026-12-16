@@ -63,7 +63,7 @@ class QuotedOrderWrites {
         this.jdbc = jdbc;
     }
 
-    record Accepted(String orderId, String reference, String status, boolean replayed) {}
+    record Accepted(String orderId, String reference, String status, String total, String currency, boolean replayed) {}
 
     @Transactional(rollbackFor = Exception.class)
     public Accepted accept(WriteAccess access, long cartId, UUID quoteId, String key,
@@ -79,7 +79,7 @@ class QuotedOrderWrites {
         // Recheck persisted ownership even on replay. Do not require a still-open basket or unexpired quote.
         var scope = access.scope();
         var orders = jdbc.query("""
-                SELECT o.id,o.status FROM orders o JOIN order_ownership a ON a.order_id=o.id
+                SELECT o.id,o.status,o.total_amount,o.currency FROM orders o JOIN order_ownership a ON a.order_id=o.id
                 JOIN order_checkout_quote l ON l.order_id=o.id
                 WHERE BINARY o.order_no=BINARY ? AND BINARY a.order_no=BINARY o.order_no
                   AND o.customer_id=? AND a.principal_key=? AND o.is_deleted=0
@@ -87,7 +87,8 @@ class QuotedOrderWrites {
                   AND BINARY a.market_id=BINARY ? AND BINARY a.selling_entity_id=BINARY ?
                   AND l.cart_id=? AND l.quote_id=? FOR UPDATE
                 """, (row, n) -> new Accepted(row.getString("id"), result.reference(),
-                    row.getString("status"), result.replayed()), result.reference(), customer, principal, scope.getTenantId(),
+                    row.getString("status"), row.getBigDecimal("total_amount").toPlainString(),
+                    row.getString("currency"), result.replayed()), result.reference(), customer, principal, scope.getTenantId(),
                 scope.getMaisonId(), scope.getMarketId(), scope.getSellingEntityId(), cartId, quoteId.toString());
         if (orders.size() != 1) throw new DcException(DcErrorCode.NOT_FOUND);
         return orders.get(0);

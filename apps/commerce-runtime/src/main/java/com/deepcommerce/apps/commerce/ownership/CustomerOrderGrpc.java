@@ -1,6 +1,9 @@
 package com.deepcommerce.apps.commerce.ownership;
 
+import com.deepcommerce.apps.commerce.acceptance.CustomerCheckout;
 import com.deepcommerce.platform.error.DcException;
+import com.deepcommerce.proto.order.CreateDraftRequest;
+import org.springframework.beans.factory.ObjectProvider;
 import com.deepcommerce.proto.order.GetOrderRequest;
 import com.deepcommerce.proto.order.OrderResponse;
 import com.deepcommerce.proto.order.OrderServiceGrpc;
@@ -24,13 +27,14 @@ class CustomerOrderGrpc {
     private static final Context.Key<Metadata> HEADERS = Context.key("commerce-order-read");
 
     @Bean(initMethod = "start", destroyMethod = "shutdownNow")
-    Server customerOrderServer(CustomerOrderReads reads,
+    Server customerOrderServer(CustomerOrderReads reads, ObjectProvider<CustomerCheckout> checkout,
+            @Value("${ce.commerce.checkout.grpc.enabled:false}") boolean writes,
             @Value("${ce.commerce.order-read.grpc.port}") int port,
             @Value("${ce.commerce.order-read.grpc.certificate}") File certificate,
             @Value("${ce.commerce.order-read.grpc.private-key}") File key) throws IOException {
         var credentials = TlsServerCredentials.create(certificate, key);
         return Grpc.newServerBuilderForPort(port, credentials)
-                .addService(ServerInterceptors.intercept(new Orders(reads), new RequestHeaders())).build();
+                .addService(ServerInterceptors.intercept(new Orders(reads, writes ? checkout.getObject() : null), new RequestHeaders())).build();
     }
 
     private static final class RequestHeaders implements ServerInterceptor {
@@ -53,7 +57,51 @@ class CustomerOrderGrpc {
 
     private static final class Orders extends OrderServiceGrpc.OrderServiceImplBase {
         private final CustomerOrderReads reads;
-        Orders(CustomerOrderReads reads) { this.reads = reads; }
+        private final CustomerCheckout checkout;
+        Orders(CustomerOrderReads reads, CustomerCheckout checkout) {
+            this.reads = reads;
+            this.checkout = checkout;
+        }
+
+        private static String single(String name, Status status) {
+            var headers = values(name);
+            if (headers.size() != 1 || headers.get(0).isBlank() || headers.get(0).contains(",")) {
+                throw status.asRuntimeException();
+            }
+            return headers.get(0);
+        }
+
+        @Override
+        public void createDraft(CreateDraftRequest request, StreamObserver<OrderResponse> observer) {
+            if (checkout == null) {
+                observer.onError(Status.UNIMPLEMENTED.asRuntimeException());
+                return;
+            }
+            OrderResponse response;
+            try {
+                response = checkout.createGrpc(single("authorization", Status.UNAUTHENTICATED),
+                        single("x-ce-tenant-id", Status.PERMISSION_DENIED),
+                        single("idempotency-key", Status.INVALID_ARGUMENT), request);
+            } catch (StatusRuntimeException invalid) {
+                observer.onError(invalid.getStatus().getCode().toStatus().asRuntimeException());
+                return;
+            } catch (DcException failure) {
+                var status = switch (failure.getErrorCode()) {
+                    case UNAUTHORIZED -> Status.UNAUTHENTICATED;
+                    case FORBIDDEN, NOT_FOUND -> Status.PERMISSION_DENIED;
+                    case INVALID_REQUEST -> Status.INVALID_ARGUMENT;
+                    case CONFLICT, CHECKOUT_REQUOTE_REQUIRED -> Status.FAILED_PRECONDITION;
+                    default -> failure.isRetryable() ? Status.UNAVAILABLE : Status.INTERNAL;
+                };
+                observer.onError(status.asRuntimeException());
+                return;
+            } catch (RuntimeException failure) {
+                observer.onError(Status.INTERNAL.asRuntimeException());
+                return;
+            }
+            observer.onNext(response);
+            observer.onCompleted();
+        }
 
         @Override
         public void getOrder(GetOrderRequest request, StreamObserver<OrderResponse> observer) {

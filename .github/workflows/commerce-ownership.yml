@@ -43,7 +43,7 @@ jobs:
           test -n "$api"
           ./mvnw -B -ntp "-Dapi.version=$api" -pl apps/commerce-runtime -am \
             clean test-compile org.apache.maven.plugins:maven-surefire-plugin:3.6.1:test \
-            -Dtest=CommerceOwnershipReadMySqlTest,CommerceIdentityVerifierTest,VerifiedOrderSearchAccessTest,CustomerOrderReadTransportTest,QuoteSnapshotTest,CheckoutQuoteStoreTest,QuotedDraftTest,QuotedDraftTransportTest -Dsurefire.failIfNoSpecifiedTests=false
+            -Dtest=CommerceOwnershipReadMySqlTest,CommerceIdentityVerifierTest,VerifiedOrderSearchAccessTest,CustomerOrderReadTransportTest,QuoteSnapshotTest,CheckoutQuoteStoreTest,QuotedDraftTest,QuotedDraftTransportTest,GrpcQuotedDraftTest -Dsurefire.failIfNoSpecifiedTests=false
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           suite = ET.parse("apps/commerce-runtime/target/surefire-reports/"
@@ -54,7 +54,7 @@ jobs:
                                "TEST-com.deepcommerce.apps.commerce.CustomerOrderReadTransportTest.xml").getroot()
           if not transport.findall("testcase") or any(int(transport.attrib[k]) for k in ("failures", "errors", "skipped")):
               raise SystemExit("Missing or unsuccessful HTTP and gRPC checks")
-          for suite, count in (("QuoteSnapshotTest", 3), ("CheckoutQuoteStoreTest", 13), ("QuotedDraftTest", 1), ("QuotedDraftTransportTest", 1)):
+          for suite, count in (("QuoteSnapshotTest", 3), ("CheckoutQuoteStoreTest", 13), ("QuotedDraftTest", 1), ("QuotedDraftTransportTest", 1), ("GrpcQuotedDraftTest", 1)):
               report = ET.parse("apps/commerce-runtime/target/surefire-reports/"
                                 f"TEST-com.deepcommerce.apps.commerce.acceptance.{suite}.xml").getroot()
               if len(report.findall("testcase")) < count or any(int(report.attrib[k]) for k in ("failures", "errors", "skipped")):
