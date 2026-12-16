@@ -45,6 +45,7 @@
         <module>platform/common-security</module>
         <module>platform/common-persistence</module>
         <module>platform/common-test</module>
+        <module>platform/contracts-java</module>
         <module>services/order-service</module>
         <module>services/payment-service</module>
         <module>services/inventory-service</module>
