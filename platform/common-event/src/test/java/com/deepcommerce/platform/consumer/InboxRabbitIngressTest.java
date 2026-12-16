@@ -96,7 +96,6 @@ class InboxRabbitIngressTest {
         queue = "ingress." + UUID.randomUUID();
         admin.declareQueue(QueueBuilder.durable(queue).build());
         admin.declareBinding(new Binding(queue, Binding.DestinationType.QUEUE, "domain.events", ROUTING, null));
-        admin.declareBinding(new Binding(queue, Binding.DestinationType.QUEUE, "domain.events", SERVICE + ".retry.*", null));
     }
 
     @AfterEach void cleanup() {
@@ -109,12 +108,12 @@ class InboxRabbitIngressTest {
     @Test void transientFailureRollsBackThenExistingFiveSecondRetryKeepsOriginalStoredBodyAndId() throws Exception {
         var attempts = new AtomicInteger();
         var releaseRecovery = new CountDownLatch(1);
-        start(listener(event -> {
+        start(event -> {
             int attempt = attempts.incrementAndGet();
             if (attempt > 1 && !releaseRecovery.await(12, TimeUnit.SECONDS)) throw new IllegalStateException("fixture coordination timeout");
             jdbc.update("UPDATE inbox_fixture_effects SET amount=amount+1 WHERE id=1");
             if (attempt == 1) throw new TransientDataAccessResourceException("synthetic transient database operation");
-        }));
+        });
         String eventId = "retry-" + UUID.randomUUID();
         var original = message(envelope(eventId), eventId);
         try {
@@ -140,7 +139,7 @@ class InboxRabbitIngressTest {
     @ValueSource(strings = {"json", "tenant", "type", "retry-header", "message-id", "foreign-tenant"})
     void malformedInputGoesToExistingDlqWithoutHandlerEffectOrAutomaticRetry(String invalid) throws Exception {
         var handled = new AtomicInteger();
-        start(listener(event -> { handled.incrementAndGet(); jdbc.update("UPDATE inbox_fixture_effects SET amount=amount+1 WHERE id=1"); }));
+        start(event -> { handled.incrementAndGet(); jdbc.update("UPDATE inbox_fixture_effects SET amount=amount+1 WHERE id=1"); });
         String id = "invalid-" + UUID.randomUUID();
         byte[] body = envelope(id);
         if (invalid.equals("json")) body = "{not-json".getBytes(StandardCharsets.UTF_8);
@@ -168,11 +167,11 @@ class InboxRabbitIngressTest {
     @Test void unclassifiedBusinessFailureIsQuarantinedAndExplicitReplayPreservesIdAndDeduplicates() throws Exception {
         var repaired = new AtomicBoolean();
         var handled = new AtomicInteger();
-        start(listener(event -> {
+        start(event -> {
             handled.incrementAndGet();
             jdbc.update("UPDATE inbox_fixture_effects SET amount=amount+1 WHERE id=1");
             if (!repaired.get()) throw new IllegalArgumentException("synthetic unclassified business failure");
-        }));
+        });
         String id = "replay-" + UUID.randomUUID();
         var original = message(envelope(id), id);
         sendConfirmed(original);
@@ -241,10 +240,10 @@ class InboxRabbitIngressTest {
     }
 
     @Test void exhaustedExplicitTransientFailureGoesToDlqWithOriginalIdentityAndNoEffect() throws Exception {
-        start(listener(event -> {
+        start(event -> {
             jdbc.update("UPDATE inbox_fixture_effects SET amount=amount+1 WHERE id=1");
             throw new RetryableInboxException("explicit synthetic retryable condition");
-        }));
+        });
         String id = "exhausted-" + UUID.randomUUID();
         var original = message(envelope(id), id);
         original.getMessageProperties().setHeader(InboxRabbitListener.RETRY_HEADER, 3);
@@ -292,21 +291,23 @@ class InboxRabbitIngressTest {
     }
 
     private InboxRabbitListener listener(InboxProcessor.Handler handler) {
-        return new InboxRabbitListener(inbox, rabbit, SERVICE, new InboxSubscriptionConfiguration.Subscription() {
+        return new InboxRabbitListener(inbox, rabbit, SERVICE, subscription(handler), Duration.ofSeconds(5));
+    }
+
+    private InboxSubscriptionConfiguration.Subscription subscription(InboxProcessor.Handler handler) {
+        return new InboxSubscriptionConfiguration.Subscription() {
             public String consumer() { return "fixture-consumer"; }
             public String eventType() { return TYPE; }
             public boolean accepts(io.cloudevents.CloudEvent event) {
                 return "synthetic-tenant".equals(event.getExtension("tenantid"));
             }
             public void apply(io.cloudevents.CloudEvent event) throws Exception { handler.handle(event); }
-        }, Duration.ofSeconds(5));
+        };
     }
-    private void start(InboxRabbitListener listener) {
-        container = new SimpleMessageListenerContainer(factory);
-        container.setQueueNames(queue);
-        container.setAcknowledgeMode(AcknowledgeMode.MANUAL);
-        container.setPrefetchCount(1);
-        container.setDefaultRequeueRejected(false);
+
+    private void start(InboxProcessor.Handler handler) {
+        container = new InboxSubscriptionConfiguration().inboxContainer(inbox, rabbit, subscription(handler), SERVICE, queue);
+        var listener = (ChannelAwareMessageListener) container.getMessageListener();
         container.setMessageListener((ChannelAwareMessageListener) (message, channel) -> {
             deliveredBodies.add(message.getBody().clone());
             deliveredTimes.add(System.nanoTime());

@@ -1,5 +1,6 @@
 package com.deepcommerce.platform.consumer;
 
+import com.rabbitmq.client.AMQP;
 import com.rabbitmq.client.Channel;
 import io.cloudevents.CloudEvent;
 import io.cloudevents.core.builder.CloudEventBuilder;
@@ -7,11 +8,13 @@ import io.cloudevents.core.provider.EventFormatProvider;
 import io.cloudevents.jackson.JsonFormat;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.core.AcknowledgeMode;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
+import org.springframework.amqp.rabbit.core.ChannelCallback;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -66,6 +69,21 @@ class InboxSettlementTest {
                 subscription, "fixture", "fixture.inbox");
         assertEquals(AcknowledgeMode.MANUAL, container.getAcknowledgeMode());
         assertArrayEquals(new String[]{"fixture.inbox"}, container.getQueueNames());
+    }
+
+    @Test
+    void missingRetryBindingPreventsConsumerStartup() throws Exception {
+        var container = new InboxSubscriptionConfiguration().inboxContainer(processor, publisher,
+                subscription, "fixture", "fixture.inbox");
+        when(publisher.execute(org.mockito.ArgumentMatchers.<ChannelCallback<AMQP.Queue.BindOk>>any())).thenAnswer(invocation ->
+                invocation.<ChannelCallback<?>>getArgument(0).doInRabbit(channel));
+        var failure = assertThrows(AmqpException.class, container::start);
+        assertInstanceOf(IllegalStateException.class, failure.getCause());
+        assertEquals("Inbox retry binding was not confirmed", failure.getCause().getMessage());
+        verify(channel).queueBind("fixture.inbox", "domain.events", "fixture.retry.*");
+        assertFalse(container.isRunning());
+        assertEquals(0, container.getActiveConsumerCount());
+        verifyNoInteractions(processor);
     }
 
     @Test
