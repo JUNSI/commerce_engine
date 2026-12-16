@@ -1,6 +1,9 @@
 package com.deepcommerce.adminbff.infrastructure.security;
 
 import com.deepcommerce.adminbff.adapter.web.CrmProxyController;
+import com.deepcommerce.adminbff.adapter.web.AdapterProxyController;
+import com.deepcommerce.adminbff.application.OmsSyncGateway;
+import com.deepcommerce.adminbff.application.OmsSyncService;
 import com.deepcommerce.adminbff.adapter.web.ReviewModeController;
 import com.deepcommerce.adminbff.domain.adapter.AdapterInterfaceRepository;
 import com.deepcommerce.adminbff.domain.adapter.AdapterRepository;
@@ -51,6 +54,7 @@ class VerifiedAdminRequestTest {
              "store_scope":["approved-store"],"channel_scope":[],"brand_scope":[]}
             """;
     private final CrmSyncRecordRepository syncRecords = mock(CrmSyncRecordRepository.class);
+    private final OmsSyncGateway oms = mock(OmsSyncGateway.class);
     private HttpServer verifier;
     private AnnotationConfigWebApplicationContext context;
     private MockMvc mvc;
@@ -91,6 +95,10 @@ class VerifiedAdminRequestTest {
             factory.registerSingleton("reviewModeService", reviewMode);
             factory.registerSingleton("objectMapper", new ObjectMapper());
             factory.registerSingleton("syncRecords", syncRecords);
+            factory.registerSingleton("oms", oms);
+            var sync = new OmsSyncService(factory.getBeanProvider(OmsSyncGateway.class));
+            factory.registerSingleton("adapterProxy", new AdapterProxyController(null, null, null, null, null,
+                    null, null, null, sync, null, null, null, null, null, null, null));
             for (Class<?> dependency : java.util.List.of(AdapterRepository.class, FieldMappingRepository.class,
                     CallLogRepository.class, CrmSegmentRepository.class, AdapterInterfaceRepository.class,
                     FieldMappingTransformer.class)) {
@@ -107,6 +115,36 @@ class VerifiedAdminRequestTest {
         if (context != null) context.close();
         if (verifier != null) verifier.stop(0);
         assertNull(UserContext.get());
+    }
+
+    @Test
+    void omsRetryOnReusedThreadCannotBorrowScopeFromHeadersOrThePreviousSession() throws Exception {
+        String path = "/admin/api/v1/adapters/oms/sync-retry/7";
+        String verified = """
+                {"active":true,"sub":"verified-operator","roles":["sys_admin"],"store_scope":[],
+                 "channel_scope":["WEB"],"brand_scope":[],"active_transaction_scope":
+                 {"tenant":"T","maison":"%s","market":"CN","seller":"seller"}}
+                """;
+        var seen = new java.util.ArrayList<String>();
+        when(oms.record(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(7L))).thenAnswer(call -> {
+            OmsSyncGateway.Access access = call.getArgument(0);
+            seen.add(access.scope().getMaisonId());
+            assertEquals("verified-operator", access.subject());
+            return java.util.Optional.empty();
+        });
+        for (String maison : java.util.List.of("A", "B", "anonymous", "A")) {
+            verifierBody = verified.formatted(maison);
+            var request = post(path).header("X-CE-Maison-Id", "A").header("X-Roles", "sys_admin");
+            if ("anonymous".equals(maison)) {
+                mvc.perform(request).andExpect(status().isUnauthorized());
+            } else {
+                mvc.perform(request.header("Authorization", AUTHORIZATION)).andExpect(status().isNotFound());
+            }
+            assertNull(UserContext.get());
+        }
+        assertEquals(java.util.List.of("A", "B", "A"), seen);
+        assertEquals(3, verificationCalls.get());
+        org.mockito.Mockito.verify(oms, org.mockito.Mockito.never()).submit(org.mockito.ArgumentMatchers.any());
     }
 
     @Test
