@@ -4,6 +4,7 @@ import com.deepcommerce.platform.outbox.OutboxEventRepository;
 import com.deepcommerce.platform.outbox.OutboxLeaseService;
 import com.deepcommerce.platform.outbox.OutboxRelayPoller;
 import com.deepcommerce.platform.outbox.OutboxWriter;
+import org.springframework.amqp.core.TopicExchange;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -20,6 +21,11 @@ class CommerceOutboxConfiguration {
     @Profile("commerce-worker")
     @EnableScheduling
     static class Worker {
+        @Bean
+        TopicExchange commerceDomainEvents() {
+            return new TopicExchange("domain.events", true, false);
+        }
+
         @Bean
         OutboxLeaseService outboxLeaseService(OutboxEventRepository repository, PlatformTransactionManager manager) {
             return new OutboxLeaseService(repository, manager);

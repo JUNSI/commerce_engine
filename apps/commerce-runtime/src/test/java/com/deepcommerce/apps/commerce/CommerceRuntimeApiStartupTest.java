@@ -16,6 +16,8 @@ class CommerceRuntimeApiStartupTest extends CommerceRuntimeFixture {
     @Test
     void contextLoads() {
         verifyBoundaries();
+        assertThat(context.getBeansOfType(com.deepcommerce.platform.outbox.OutboxWriter.class)).hasSize(1);
+        assertThat(context.getBeansOfType(com.deepcommerce.platform.outbox.OutboxRelayPoller.class)).isEmpty();
         assertThat(context).isInstanceOf(WebApplicationContext.class);
         assertThat(context.containsBean("commerceOrderExportWorker")).isFalse();
         assertThat(context.containsBean("orderSearchReplayCommand")).isFalse();

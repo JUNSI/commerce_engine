@@ -4,6 +4,8 @@ on:
   pull_request:
     branches: [main, develop]
     paths:
+      - 'apps/commerce-runtime/**'
+      - 'platform/common-test/**'
       - 'platform/common-event/**'
       - 'platform/common-persistence/**'
       - 'platform/common-core/**'
@@ -20,6 +22,34 @@ permissions:
   contents: read
 
 jobs:
+  commerce-outbox-roles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Check real Commerce role wiring and scheduled delivery
+        run: |
+          api=$(docker version --format '{{.Server.MinAPIVersion}}')
+          test -n "$api"
+          ./mvnw -B -ntp "-Dapi.version=$api" -pl apps/commerce-runtime -am \
+            clean test-compile org.apache.maven.plugins:maven-surefire-plugin:3.6.1:test \
+            '-Dtest=CommerceRuntimeApiStartupTest,CommerceRuntimeWorkerStartupTest' \
+            -Dsurefire.failIfNoSpecifiedTests=false
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          reports = Path('apps/commerce-runtime/target/surefire-reports')
+          for role, count in [('Api', 1), ('Worker', 2)]:
+              suite = ET.parse(reports / f'TEST-com.deepcommerce.apps.commerce.CommerceRuntime{role}StartupTest.xml').getroot()
+              if len(suite.findall('testcase')) < count or any(int(suite.attrib[k]) for k in ('failures','errors','skipped')):
+                  raise SystemExit(f'Incomplete Commerce {role} verification')
+          PY
   outbox-delivery:
     runs-on: ubuntu-latest
     timeout-minutes: 25
