@@ -2,8 +2,9 @@ package com.deepcommerce.adminbff.adapter.web;
 
 import com.deepcommerce.adminbff.application.AuditService;
 import com.deepcommerce.adminbff.domain.adapter.*;
-import com.deepcommerce.adminbff.domain.entity.OrderEntity;
-import com.deepcommerce.adminbff.domain.entity.OrderRepository;
+import com.deepcommerce.adminbff.application.AdapterDiagnostics;
+import com.deepcommerce.adminbff.application.OmsSyncService;
+import com.deepcommerce.adminbff.application.OmsSyncGateway.Action;
 import com.deepcommerce.adminbff.infrastructure.client.CareTicketAdminClient;
 import com.deepcommerce.adminbff.infrastructure.client.CustomerAdminClient;
 import com.deepcommerce.adminbff.infrastructure.client.OrderAdminClient;
@@ -12,12 +13,10 @@ import com.deepcommerce.common.web.dto.PageResult;
 import com.deepcommerce.platform.result.Result;
 import com.deepcommerce.platform.trace.TraceContext;
 import com.deepcommerce.platform.security.permission.RequirePermission;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -45,12 +44,10 @@ public class AdapterProxyController {
     private final AdapterMetricRepository adapterMetricRepository;
     private final AdapterHealthCheckRepository adapterHealthCheckRepository;
     private final AdapterConfigHistoryRepository adapterConfigHistoryRepository;
-    private final OmsSyncRecordRepository omsSyncRecordRepository;
+    private final OmsSyncService sync;
     private final OmsSwitchHistoryRepository omsSwitchHistoryRepository;
-    private final OrderRepository orderRepository;
     private final AuditService auditService;
-    private final FieldMappingTransformer fieldMappingTransformer;
-    private final ObjectMapper objectMapper;
+    private final AdapterDiagnostics diagnostics;
     private final CareTicketAdminClient careTicketAdminClient;
     private final CustomerAdminClient customerAdminClient;
     private final OrderAdminClient orderAdminClient;
@@ -766,41 +763,19 @@ public class AdapterProxyController {
             @PathVariable String vendor,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
-        List<Map<String, Object>> list = omsSyncRecordRepository.findTop20ByVendorOrderByCreatedAtDesc(vendor).stream()
-                .map(this::toSyncRecordMap).collect(Collectors.toList());
-        return Result.ok(paginate(list, page, size), TraceContext.getOrCreate());
+        return Result.ok(sync.records(vendor, page, size), TraceContext.getOrCreate());
     }
 
     @RequirePermission("ic:adp:view")
     @GetMapping("/adapters/sync-summary/{vendor}")
     public Result<Map<String, Object>> syncSummary(@PathVariable String vendor) {
-        long pending = omsSyncRecordRepository.countByVendorAndStatus(vendor, "PENDING");
-        long syncing = omsSyncRecordRepository.countByVendorAndStatus(vendor, "SYNCING");
-        long failed = omsSyncRecordRepository.countByVendorAndStatus(vendor, "FAILED");
-        long success = omsSyncRecordRepository.countByVendorAndStatus(vendor, "SUCCESS");
-        long retrying = omsSyncRecordRepository.countByVendorAndStatus(vendor, "RETRYING");
-        Map<String, Object> summary = new HashMap<>();
-        summary.put("pending", pending);
-        summary.put("syncing", syncing);
-        summary.put("failed", failed);
-        summary.put("success", success);
-        summary.put("retrying", retrying);
-        summary.put("total", pending + syncing + failed + success + retrying);
-        return Result.ok(summary, TraceContext.getOrCreate());
+        return Result.ok(sync.summary(vendor), TraceContext.getOrCreate());
     }
 
     @RequirePermission("ic:adp:edit")
     @PostMapping("/adapters/{vendor}/sync-records")
     public Result<Map<String, Object>> createSyncRecord(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
-        OmsSyncRecord record = new OmsSyncRecord();
-        record.setVendor(vendor);
-        record.setOrderNo((String) body.getOrDefault("orderNo", "SIM-" + System.currentTimeMillis()));
-        record.setSyncType((String) body.getOrDefault("syncType", "ORDER_PUSH"));
-        record.setStatus((String) body.getOrDefault("status", "PENDING"));
-        record.setErrorMessage(body.get("errorMessage") == null ? null : "ADAPTER_CALL_FAILED");
-        record.setRetryCount((Integer) body.getOrDefault("retryCount", 0));
-        omsSyncRecordRepository.save(record);
-        return Result.ok(toSyncRecordMap(record), TraceContext.getOrCreate());
+        return Result.ok(sync.request(vendor, body, Action.ENQUEUE), TraceContext.getOrCreate());
     }
 
     // ========== OMS Switch History ==========
@@ -832,329 +807,36 @@ public class AdapterProxyController {
     @RequirePermission("ic:adp:edit")
     @PostMapping("/adapters/{vendor}/test-interface")
     public Result<Map<String, Object>> testInterface(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
-        Adapter adapter = adapterRepository.findByVendor(vendor)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.adapter.notFound", vendor)));
-        String baseUrl = adapter.getEndpointUrl();
-        if (baseUrl == null || baseUrl.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg("error.crm.endpointNotConfigured"));
-        }
-        String path = (String) body.get("path");
-        String method = ((String) body.getOrDefault("httpMethod", "GET")).toUpperCase();
-        String fullUrl = baseUrl.endsWith("/") ? baseUrl + (path.startsWith("/") ? path.substring(1) : path) : baseUrl + (path.startsWith("/") ? path : "/" + path);
-
-        // P1: Load active field mappings sorted by sortOrder
-        List<FieldMapping> mappings = fieldMappingRepository.findByVendor(vendor).stream()
-                .filter(fm -> Boolean.TRUE.equals(fm.getActive()))
-                .sorted(Comparator.comparingInt(fm -> fm.getSortOrder() != null ? fm.getSortOrder() : 0))
-                .collect(Collectors.toList());
-
-        // P1: Transform request body (CE -> OMS)
-        String originalRequestBody = body.get("requestBody") != null ? body.get("requestBody").toString() : "";
-        String transformedRequestBody = originalRequestBody;
-        if (!mappings.isEmpty() && !originalRequestBody.isBlank()) {
-            try {
-                Map<String, Object> sourceMap = objectMapper.readValue(originalRequestBody, Map.class);
-                Map<String, Object> transformedMap = fieldMappingTransformer.transform(sourceMap, mappings);
-                transformedRequestBody = objectMapper.writeValueAsString(transformedMap);
-            } catch (Exception e) {
-                log.warn("Field mapping transform failed ({})", e.getClass().getSimpleName());
-            }
-        }
-
-        long start = System.currentTimeMillis();
-        int statusCode = 0;
-        String responseBody = "";
-        boolean success = false;
-        try {
-            HttpURLConnection conn = (HttpURLConnection) new URL(fullUrl).openConnection();
-            conn.setRequestMethod(method);
-            conn.setConnectTimeout(adapter.getTimeoutMs() != null ? adapter.getTimeoutMs() : 5000);
-            conn.setReadTimeout(adapter.getTimeoutMs() != null ? adapter.getTimeoutMs() : 5000);
-            conn.setRequestProperty("Content-Type", "application/json");
-            if (body.get("headers") instanceof Map<?, ?> h) {
-                h.forEach((k, v) -> conn.setRequestProperty((String) k, (String) v));
-            }
-            if (method.equals("POST") || method.equals("PUT") || method.equals("PATCH")) {
-                conn.setDoOutput(true);
-                try (var os = conn.getOutputStream()) { os.write(transformedRequestBody.getBytes()); }
-            }
-            statusCode = conn.getResponseCode();
-            try (var is = statusCode < 400 ? conn.getInputStream() : conn.getErrorStream()) {
-                if (is != null) responseBody = new String(is.readAllBytes());
-            }
-            success = statusCode >= 200 && statusCode < 300;
-        } catch (Exception e) {
-            log.warn("Interface test failed ({})", e.getClass().getSimpleName());
-            responseBody = e.getMessage();
-        }
-        long duration = System.currentTimeMillis() - start;
-
-        // P1: Reverse-transform response body (OMS -> CE)
-        String displayResponseBody = responseBody;
-        if (!mappings.isEmpty() && !responseBody.isBlank() && success) {
-            try {
-                Map<String, Object> respMap = objectMapper.readValue(responseBody, Map.class);
-                Map<String, Object> reversedMap = fieldMappingTransformer.reverseTransform(respMap, mappings);
-                displayResponseBody = objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(reversedMap);
-            } catch (Exception e) {
-                log.warn("Field mapping reverse-transform failed ({})", e.getClass().getSimpleName());
-            }
-        }
-
-        // Record call log
-        callLogRepository.save(CallLog.metric(vendor, adapter.getType(), method, success, duration));
-
-        Map<String, Object> result = new HashMap<>();
-        result.put("success", success);
-        result.put("statusCode", statusCode);
-        result.put("durationMs", duration);
-        result.put("responseBody", displayResponseBody.length() > 2000 ? displayResponseBody.substring(0, 2000) : displayResponseBody);
-        result.put("transformedRequest", transformedRequestBody.length() > 2000 ? transformedRequestBody.substring(0, 2000) : transformedRequestBody);
-        result.put("mappingApplied", !mappings.isEmpty());
-        return Result.ok(result, TraceContext.getOrCreate());
+        return Result.ok(diagnostics.run(AdapterDiagnostics.Family.ADAPTER, vendor, body), TraceContext.getOrCreate());
     }
 
-    // ========== OMS Handoff (real order push) ==========
-
-    /**
-     * Internal reusable handoff logic. Called by both the handoff endpoint and sync retry.
-     */
-    private HandoffResult performHandoff(String vendor, String orderNo) {
-        Adapter adapter = adapterRepository.findByVendor(vendor)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.adapter.notFound", vendor)));
-        String baseUrl = adapter.getEndpointUrl();
-        if (baseUrl == null || baseUrl.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg("error.crm.endpointNotConfigured"));
-        }
-
-        OrderEntity order = orderRepository.findByOrderNo(orderNo)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.order.notFoundByNo", orderNo)));
-        Map<String, Object> sourceMap = new LinkedHashMap<>();
-        sourceMap.put("orderNo", order.getOrderNo());
-        sourceMap.put("status", order.getStatus());
-        sourceMap.put("totalAmount", order.getTotalAmount());
-        sourceMap.put("currency", order.getCurrency());
-        sourceMap.put("customerId", order.getCustomerId());
-        sourceMap.put("channel", order.getChannel());
-        sourceMap.put("createdAt", order.getCreatedAt() != null ? order.getCreatedAt().toString() : null);
-
-        List<FieldMapping> mappings = fieldMappingRepository.findByVendor(vendor).stream()
-                .filter(fm -> Boolean.TRUE.equals(fm.getActive()))
-                .sorted(Comparator.comparingInt(fm -> fm.getSortOrder() != null ? fm.getSortOrder() : 0))
-                .collect(Collectors.toList());
-
-        Map<String, Object> targetMap = fieldMappingTransformer.transform(sourceMap, mappings);
-        String requestBody;
-        try {
-            requestBody = objectMapper.writeValueAsString(targetMap);
-        } catch (Exception e) {
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, msg("error.serializeOrderFailed"));
-        }
-
-        String path = "/orders/handoff";
-        String method = "POST";
-        List<AdapterInterface> ifaces = adapterInterfaceRepository.findByAdapterVendor(vendor);
-        Optional<AdapterInterface> handoffIface = ifaces.stream()
-                .filter(i -> "handoff".equals(i.getInterfaceCode()) || (i.getPath() != null && i.getPath().contains("handoff")))
-                .findFirst();
-        if (handoffIface.isPresent()) {
-            path = handoffIface.get().getPath();
-            method = handoffIface.get().getHttpMethod();
-        }
-        String fullUrl = baseUrl.endsWith("/") ? baseUrl + (path.startsWith("/") ? path.substring(1) : path) : baseUrl + (path.startsWith("/") ? path : "/" + path);
-
-        long start = System.currentTimeMillis();
-        int statusCode = 0;
-        String responseBody = "";
-        boolean success = false;
-        try {
-            HttpURLConnection conn = (HttpURLConnection) new URL(fullUrl).openConnection();
-            conn.setRequestMethod(method);
-            conn.setConnectTimeout(adapter.getTimeoutMs() != null ? adapter.getTimeoutMs() : 5000);
-            conn.setReadTimeout(adapter.getTimeoutMs() != null ? adapter.getTimeoutMs() : 5000);
-            conn.setRequestProperty("Content-Type", "application/json");
-            conn.setDoOutput(true);
-            try (var os = conn.getOutputStream()) { os.write(requestBody.getBytes()); }
-            statusCode = conn.getResponseCode();
-            try (var is = statusCode < 400 ? conn.getInputStream() : conn.getErrorStream()) {
-                if (is != null) responseBody = new String(is.readAllBytes());
-            }
-            success = statusCode >= 200 && statusCode < 300;
-        } catch (Exception e) {
-            log.warn("Handoff failed ({})", e.getClass().getSimpleName());
-            responseBody = e.getMessage();
-        }
-        long duration = System.currentTimeMillis() - start;
-
-        // Record call log
-        callLogRepository.save(CallLog.metric(vendor, adapter.getType(), method, success, duration));
-
-        return new HandoffResult(success, statusCode, duration, responseBody, !mappings.isEmpty());
-    }
-
-    private record HandoffResult(boolean success, int statusCode, long durationMs, String responseBody, boolean mappingApplied) {}
-
+    // OMS commands are scoped in Management and transported by Integration.
     @RequirePermission("ic:adp:edit")
     @PostMapping("/adapters/{vendor}/handoff")
-    @Transactional
     public Result<Map<String, Object>> handoffOrder(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
-        String orderNo = (String) body.get("orderNo");
-        if (orderNo == null || orderNo.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg("error.orderNo.required"));
-        }
-        HandoffResult result = performHandoff(vendor, orderNo);
-
-        OmsSyncRecord syncRecord = new OmsSyncRecord();
-        syncRecord.setVendor(vendor);
-        syncRecord.setOrderNo(orderNo);
-        syncRecord.setSyncType("ORDER_PUSH");
-        syncRecord.setStatus(result.success() ? "SUCCESS" : "FAILED");
-        syncRecord.setErrorMessage(result.success() ? null : "ADAPTER_CALL_FAILED");
-        syncRecord.setRetryCount(0);
-        omsSyncRecordRepository.save(syncRecord);
-
-        Map<String, Object> resp = new HashMap<>();
-        resp.put("success", result.success());
-        resp.put("statusCode", result.statusCode());
-        resp.put("durationMs", result.durationMs());
-        resp.put("orderNo", orderNo);
-        resp.put("vendor", vendor);
-        resp.put("responseBody", result.responseBody().length() > 2000 ? result.responseBody().substring(0, 2000) : result.responseBody());
-        resp.put("mappingApplied", result.mappingApplied());
-        resp.put("syncRecordId", syncRecord.getId());
-        return Result.ok(resp, TraceContext.getOrCreate());
+        return Result.ok(sync.request(vendor, body, Action.HANDOFF), TraceContext.getOrCreate());
     }
 
     // ========== OMS Cancel (compensation) ==========
 
     @RequirePermission("ic:adp:edit")
     @PostMapping("/adapters/{vendor}/cancel")
-    @Transactional
     public Result<Map<String, Object>> cancelOrder(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
-        String orderNo = (String) body.get("orderNo");
-        if (orderNo == null || orderNo.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg("error.orderNo.required"));
-        }
-        Adapter adapter = adapterRepository.findByVendor(vendor)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.adapter.notFound", vendor)));
-        String baseUrl = adapter.getEndpointUrl();
-        if (baseUrl == null || baseUrl.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg("error.crm.endpointNotConfigured"));
-        }
-
-        // Determine cancel endpoint from interface contract
-        String path = "/orders/cancel";
-        String method = "POST";
-        List<AdapterInterface> ifaces = adapterInterfaceRepository.findByAdapterVendor(vendor);
-        Optional<AdapterInterface> cancelIface = ifaces.stream()
-                .filter(i -> "cancel".equals(i.getInterfaceCode()) || (i.getPath() != null && i.getPath().contains("cancel")))
-                .findFirst();
-        if (cancelIface.isPresent()) {
-            path = cancelIface.get().getPath();
-            method = cancelIface.get().getHttpMethod();
-        }
-        String fullUrl = baseUrl.endsWith("/") ? baseUrl + (path.startsWith("/") ? path.substring(1) : path) : baseUrl + (path.startsWith("/") ? path : "/" + path);
-
-        String requestBody;
-        try {
-            requestBody = objectMapper.writeValueAsString(Map.of("orderNo", orderNo));
-        } catch (Exception e) {
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, msg("error.serializeCancelFailed"));
-        }
-
-        long start = System.currentTimeMillis();
-        int statusCode = 0;
-        String responseBody = "";
-        boolean success = false;
-        try {
-            HttpURLConnection conn = (HttpURLConnection) new URL(fullUrl).openConnection();
-            conn.setRequestMethod(method);
-            conn.setConnectTimeout(adapter.getTimeoutMs() != null ? adapter.getTimeoutMs() : 5000);
-            conn.setReadTimeout(adapter.getTimeoutMs() != null ? adapter.getTimeoutMs() : 5000);
-            conn.setRequestProperty("Content-Type", "application/json");
-            conn.setDoOutput(true);
-            try (var os = conn.getOutputStream()) { os.write(requestBody.getBytes()); }
-            statusCode = conn.getResponseCode();
-            try (var is = statusCode < 400 ? conn.getInputStream() : conn.getErrorStream()) {
-                if (is != null) responseBody = new String(is.readAllBytes());
-            }
-            success = statusCode >= 200 && statusCode < 300;
-        } catch (Exception e) {
-            log.warn("Cancel failed ({})", e.getClass().getSimpleName());
-            responseBody = e.getMessage();
-        }
-        long duration = System.currentTimeMillis() - start;
-
-        // Record call log
-        callLogRepository.save(CallLog.metric(vendor, adapter.getType(), method, success, duration));
-
-        // Update sync record status if exists
-        List<OmsSyncRecord> records = omsSyncRecordRepository.findByVendor(vendor).stream()
-                .filter(r -> orderNo.equals(r.getOrderNo()))
-                .toList();
-        for (OmsSyncRecord r : records) {
-            r.setStatus("CANCELLED");
-            r.setUpdatedAt(LocalDateTime.now());
-            omsSyncRecordRepository.save(r);
-        }
-
-        Map<String, Object> result = new HashMap<>();
-        result.put("success", success);
-        result.put("statusCode", statusCode);
-        result.put("durationMs", duration);
-        result.put("orderNo", orderNo);
-        result.put("vendor", vendor);
-        return Result.ok(result, TraceContext.getOrCreate());
+        return Result.ok(sync.request(vendor, body, Action.CANCEL), TraceContext.getOrCreate());
     }
 
     // ========== Sync Retry ==========
 
     @RequirePermission("ic:adp:edit")
     @PostMapping("/adapters/{vendor}/sync-retry/{id}")
-    @Transactional
     public Result<Map<String, Object>> retrySyncRecord(@PathVariable String vendor, @PathVariable Long id) {
-        OmsSyncRecord record = omsSyncRecordRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.crm.syncRecordNotFound")));
-        if (!record.getVendor().equals(vendor)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg("error.crm.vendorMismatch"));
-        }
-        record.setRetryCount(record.getRetryCount() != null ? record.getRetryCount() + 1 : 1);
-        record.setUpdatedAt(LocalDateTime.now());
-
-        // Real re-push for ORDER_PUSH sync records
-        if ("ORDER_PUSH".equals(record.getSyncType()) && record.getOrderNo() != null) {
-            try {
-                HandoffResult handoff = performHandoff(vendor, record.getOrderNo());
-                record.setStatus(handoff.success() ? "SUCCESS" : "FAILED");
-                record.setErrorMessage(handoff.success() ? null : "ADAPTER_CALL_FAILED");
-            } catch (Exception e) {
-                log.warn("Sync retry handoff failed ({})", e.getClass().getSimpleName());
-                record.setStatus("FAILED");
-                record.setErrorMessage("ADAPTER_CALL_FAILED");
-            }
-        } else {
-            // For other sync types, reset to PENDING (awaiting background processing)
-            record.setStatus("PENDING");
-            record.setErrorMessage(null);
-        }
-
-        omsSyncRecordRepository.save(record);
-        return Result.ok(toSyncRecordMap(record), TraceContext.getOrCreate());
+        return Result.ok(sync.retry(vendor, id), TraceContext.getOrCreate());
     }
 
     @RequirePermission("ic:adp:edit")
     @PostMapping("/adapters/{vendor}/sync-trigger")
     public Result<Map<String, Object>> triggerSync(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
-        String orderNo = (String) body.get("orderNo");
-        String syncType = (String) body.getOrDefault("syncType", "MANUAL_TRIGGER");
-        OmsSyncRecord record = new OmsSyncRecord();
-        record.setVendor(vendor);
-        record.setOrderNo(orderNo != null ? orderNo : "MANUAL-" + System.currentTimeMillis());
-        record.setSyncType(syncType);
-        record.setStatus("PENDING");
-        record.setRetryCount(0);
-        omsSyncRecordRepository.save(record);
-        return Result.ok(toSyncRecordMap(record), TraceContext.getOrCreate());
+        return Result.ok(sync.request(vendor, body, Action.ENQUEUE), TraceContext.getOrCreate());
     }
 
     // ========== Interface Contract CRUD ==========
@@ -1255,43 +937,10 @@ public class AdapterProxyController {
     public Result<List<Map<String, Object>>> reconcile(@PathVariable String vendor,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "100") int size) {
-        List<OrderEntity> orders = orderRepository.findAll(PageRequest.of(page, size)).getContent();
-        List<OmsSyncRecord> syncRecords = omsSyncRecordRepository.findByVendor(vendor);
-        Map<String, OmsSyncRecord> syncMap = syncRecords.stream()
-                .collect(Collectors.toMap(OmsSyncRecord::getOrderNo, r -> r, (a, b) -> a));
-
-        List<Map<String, Object>> inconsistencies = new ArrayList<>();
-        for (OrderEntity order : orders) {
-            OmsSyncRecord sync = syncMap.get(order.getOrderNo());
-            boolean consistent = sync != null && ("SUCCESS".equals(sync.getStatus()) || "SYNCING".equals(sync.getStatus()));
-            if (!consistent) {
-                Map<String, Object> item = new HashMap<>();
-                item.put("orderNo", order.getOrderNo());
-                item.put("ceStatus", order.getStatus());
-                item.put("omsStatus", sync != null ? sync.getStatus() : "NOT_SYNCED");
-                item.put("syncType", sync != null ? sync.getSyncType() : "-");
-                item.put("consistent", false);
-                inconsistencies.add(item);
-            }
-        }
-        return Result.ok(inconsistencies, TraceContext.getOrCreate());
+        return Result.ok(sync.reconcile(vendor, page, size), TraceContext.getOrCreate());
     }
 
     // ========== Private helpers ==========
-
-    private Map<String, Object> toSyncRecordMap(OmsSyncRecord r) {
-        Map<String, Object> m = new HashMap<>();
-        m.put("id", r.getId());
-        m.put("orderNo", r.getOrderNo());
-        m.put("vendor", r.getVendor());
-        m.put("syncType", r.getSyncType());
-        m.put("status", r.getStatus());
-        m.put("errorMessage", r.getErrorMessage() == null ? null : "ADAPTER_CALL_FAILED");
-        m.put("retryCount", r.getRetryCount());
-        m.put("createdAt", r.getCreatedAt());
-        m.put("updatedAt", r.getUpdatedAt());
-        return m;
-    }
 
     private Map<String, Object> toSwitchHistoryMap(OmsSwitchHistory h) {
         Map<String, Object> m = new HashMap<>();
