@@ -39,6 +39,6 @@ jobs:
           import xml.etree.ElementTree as ET
           suite = ET.parse("apps/commerce-runtime/target/surefire-reports/"
                            "TEST-com.deepcommerce.apps.commerce.ownership.CommerceOwnershipReadMySqlTest.xml").getroot()
-          if len(suite.findall("testcase")) < 2 or any(int(suite.attrib[k]) for k in ("failures", "errors", "skipped")):
+          if len(suite.findall("testcase")) < 5 or any(int(suite.attrib[k]) for k in ("failures", "errors", "skipped")):
               raise SystemExit("Missing or unsuccessful MySQL scope checks")
           PY
