@@ -42,6 +42,12 @@
             <artifactId>contracts-java</artifactId>
         </dependency>
 
+        <dependency>
+            <groupId>com.deepcommerce</groupId>
+            <artifactId>adapter-framework</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
         <!-- Phase 1: OMS adapters -->
         <dependency>
             <groupId>com.deepcommerce</groupId>
@@ -61,6 +67,11 @@
         </dependency>
 
         <!-- Test -->
+        <dependency>
+            <groupId>com.deepcommerce</groupId>
+            <artifactId>common-test</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>

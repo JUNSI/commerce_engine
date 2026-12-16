@@ -35,13 +35,12 @@ public class MessageAudit {
     @Column(length = 32)
     private String operation;
 
-    @Lob
     @JdbcTypeCode(SqlTypes.LONGVARCHAR)
-    @Column(nullable = false)
+    @Column(nullable = false, columnDefinition = "LONGTEXT")
     private String payload;
 
-    @Lob
     @JdbcTypeCode(SqlTypes.LONGVARCHAR)
+    @Column(columnDefinition = "LONGTEXT")
     private String responsePayload;
 
     @Column(length = 16)

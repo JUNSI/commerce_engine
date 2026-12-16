@@ -50,6 +50,17 @@
         <dependency>
             <groupId>com.deepcommerce</groupId>
             <artifactId>admin-bff-service</artifactId>
+            <!-- The composed runtime uses common-web's Brave/Zipkin bridge. -->
+            <exclusions>
+                <exclusion>
+                    <groupId>io.micrometer</groupId>
+                    <artifactId>micrometer-tracing-bridge-otel</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>io.opentelemetry</groupId>
+                    <artifactId>opentelemetry-exporter-otlp</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
         <dependency>
             <groupId>com.deepcommerce</groupId>
@@ -57,6 +68,11 @@
         </dependency>
 
         <!-- Test -->
+        <dependency>
+            <groupId>com.deepcommerce</groupId>
+            <artifactId>common-test</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
