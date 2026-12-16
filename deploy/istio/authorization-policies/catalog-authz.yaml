@@ -21,18 +21,79 @@ spec:
     - source:
         principals:
         - cluster.local/ns/default/sa/admin-bff
+    to:
+    - operation:
+        methods:
+        - GET
+        paths:
+        - /admin/api/v1/products
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/admin-bff
+    to:
+    - operation:
+        methods:
+        - GET
+        paths:
+        - /admin/api/v1/products/*
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/admin-bff
+    to:
+    - operation:
+        methods:
+        - PUT
+        paths:
+        - /admin/api/v1/products
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/admin-bff
+    to:
+    - operation:
+        methods:
+        - PUT
+        paths:
+        - /admin/api/v1/products/*
+  - from:
+    - source:
+        principals:
         - cluster.local/ns/default/sa/bff-tmall
+    to:
+    - operation:
+        methods:
+        - GET
+        paths:
+        - /products
+  - from:
+    - source:
+        principals:
         - cluster.local/ns/default/sa/bff-web
+    to:
+    - operation:
+        methods:
+        - GET
+        paths:
+        - /product-projections/search
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/bff-web
+    to:
+    - operation:
+        methods:
+        - GET
+        paths:
+        - /products
+  - from:
+    - source:
+        principals:
         - cluster.local/ns/default/sa/bff-wechat
     to:
     - operation:
         methods:
         - GET
-        - POST
-        - PUT
-        - DELETE
-        - PATCH
-        - HEAD
-        - OPTIONS
         paths:
-        - /*
+        - /products
