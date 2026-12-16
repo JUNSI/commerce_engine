@@ -3,7 +3,7 @@ package com.deepcommerce.order.adapter.web;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.trace.TraceContext;
-import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.databind.node.NullNode;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(assignableTypes = OrderController.class)
 class OrderFailureAdvice {
-    record Failure(String code, String message, @JsonInclude(JsonInclude.Include.ALWAYS) Void data,
+    record Failure(String code, String message, NullNode data,
                    String traceId, long timestamp, boolean retryable) {}
 
     @ExceptionHandler(MissingRequestHeaderException.class)
@@ -38,7 +38,7 @@ class OrderFailureAdvice {
     }
 
     private ResponseEntity<Failure> response(HttpStatus status, DcErrorCode code, boolean retryable) {
-        return ResponseEntity.status(status).body(new Failure(code.getCode(), code.getMessage(), null,
+        return ResponseEntity.status(status).body(new Failure(code.getCode(), code.getMessage(), NullNode.instance,
                 TraceContext.getOrCreate(), System.currentTimeMillis(), retryable));
     }
 }
