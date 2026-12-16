@@ -2,20 +2,19 @@ package com.deepcommerce.apps.commerce;
 
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.List;
 
-/**
- * Architecture test validating commerce-runtime module boundaries.
- */
+import static org.assertj.core.api.Assertions.assertThat;
+
 class ApplicationOwnershipArchitectureTest {
-
     @Test
     void commerceRuntime_shouldOnlyDependOnCommerceDomains() {
-        // This is a placeholder for ArchUnit-based architecture tests.
-        // In a full implementation, this would verify:
-        // 1. commerce-runtime does not depend on payment-service directly
-        // 2. commerce-runtime does not depend on management services
-        // 3. All domain packages are within the commerce scope
-        assertTrue(true, "Architecture validation placeholder");
+        var loader = CommerceRuntimeApplication.class.getClassLoader();
+        for (String path : List.of("payment/domain/repository/PaymentRepository",
+                "configuration/domain/repository/ConfigEntryRepository",
+                "adminbff/domain/adapter/CallLog",
+                "adapterframework/audit/domain/entity/MessageAudit")) {
+            assertThat(loader.getResource("com/deepcommerce/" + path + ".class")).as(path).isNull();
+        }
     }
 }
