@@ -82,6 +82,9 @@ class OrderRiskConfirmationTest extends AbstractIntegrationTest {
     }
 
     private ResponseEntity<Map> confirm() {
+        // Apache HttpClient may transparently retry 503 responses, including POST.
+        // Send precisely one transport request for each asserted risk evaluation.
+        http.getRestTemplate().setRequestFactory(new org.springframework.http.client.JdkClientHttpRequestFactory());
         var headers = new HttpHeaders();
         headers.set("Idempotency-Key", UUID.randomUUID().toString());
         headers.set("X-Channel", "WEB");
@@ -136,24 +139,25 @@ class OrderRiskConfirmationTest extends AbstractIntegrationTest {
 
     @Test void outboxFailureRollsBackCancellation() {
         draft("REJECT");
-        jdbc.execute("CREATE TRIGGER reject_event BEFORE INSERT ON outbox_events FOR EACH ROW "
-                + "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='test outbox unavailable'");
+        // Only this generated aggregate is rejected. No trigger or privileged MySQL settings required.
+        jdbc.execute("ALTER TABLE outbox_events ADD CONSTRAINT reject_event CHECK (aggregate_id <> '" + number + "')");
         try {
             assertThat(confirm().getStatusCode().is5xxServerError()).isTrue();
+            assertThat(calls.get()).isOne();
             stored("DRAFT", null);
         } finally {
-            jdbc.execute("DROP TRIGGER reject_event");
+            jdbc.execute("ALTER TABLE outbox_events DROP CHECK reject_event");
         }
     }
 
     @Test void grpcCannotAcknowledgeMissingOrRejectedOrders() throws Exception {
         draft("REJECT");
-        var channel = ManagedChannelBuilder.forAddress("127.0.0.1", 19081).usePlaintext().build();
+        var channel = ManagedChannelBuilder.forTarget("dns:///127.0.0.1:19081").usePlaintext().build();
         try {
             var client = OrderServiceGrpc.newBlockingStub(channel).withDeadlineAfter(15, TimeUnit.SECONDS);
             assertThatExceptionOfType(StatusRuntimeException.class).isThrownBy(() ->
                     client.confirm(ConfirmRequest.newBuilder().setOrderId("missing").build()))
-                    .satisfies(e -> assertThat(e.getStatus().getCode()).isEqualTo(Status.Code.NOT_FOUND));
+                    .satisfies(e -> assertThat(e.getStatus().getCode()).as(e.getStatus().toString()).isEqualTo(Status.Code.NOT_FOUND));
             assertThatExceptionOfType(StatusRuntimeException.class).isThrownBy(() ->
                     client.confirm(ConfirmRequest.newBuilder().setOrderId(number).build()))
                     .satisfies(e -> assertThat(e.getStatus().getCode()).isEqualTo(Status.Code.FAILED_PRECONDITION));
