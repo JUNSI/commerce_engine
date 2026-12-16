@@ -1,5 +1,17 @@
 package com.deepcommerce.apps.integration;
 
+import com.deepcommerce.adapterframework.audit.domain.entity.MessageAudit;
+import com.deepcommerce.adapterframework.audit.domain.repository.MessageAuditRepository;
+import com.deepcommerce.adapterframework.reconciliation.domain.entity.ReconciliationTask;
+import com.deepcommerce.adapterframework.reconciliation.domain.repository.ReconciliationTaskRepository;
+import com.deepcommerce.platform.consumer.ConsumedEvent;
+import com.deepcommerce.platform.consumer.ConsumedEventRepository;
+import com.deepcommerce.platform.dlq.DeadLetterEvent;
+import com.deepcommerce.platform.dlq.DeadLetterRepository;
+import com.deepcommerce.platform.idempotency.IdempotencyRecord;
+import com.deepcommerce.platform.idempotency.IdempotencyRecordRepository;
+import com.deepcommerce.platform.outbox.OutboxEvent;
+import com.deepcommerce.platform.outbox.OutboxEventRepository;
 import com.deepcommerce.common.persistence.config.CommonPersistenceAutoConfiguration;
 import com.deepcommerce.common.web.config.CommonWebAutoConfiguration;
 import com.deepcommerce.platform.config.CommonEventAutoConfiguration;
@@ -16,6 +28,14 @@ import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
 
 import java.util.List;
+import com.deepcommerce.common.persistence.flyway.ApplicationMigrationComposer;
+import com.deepcommerce.common.persistence.flyway.ApplicationRuntimeSettings;
+import org.springframework.boot.autoconfigure.domain.EntityScan;
+import org.springframework.boot.autoconfigure.flyway.FlywayMigrationInitializer;
+import org.springframework.boot.sql.init.dependency.DatabaseInitializationDependencyConfigurer;
+import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
+import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import javax.sql.DataSource;
 import java.util.Map;
 
 @SpringBootApplication(
@@ -34,7 +54,24 @@ import java.util.Map;
         "org.springframework.boot.autoconfigure.data.elasticsearch.ElasticsearchDataAutoConfiguration",
         "org.springframework.boot.autoconfigure.data.elasticsearch.ElasticsearchRepositoriesAutoConfiguration"
     })
-@Import({RabbitDlxTopology.class, RetryDlxTopology.class,
+@EntityScan(basePackageClasses = {
+        MessageAudit.class,
+        ReconciliationTask.class,
+        ConsumedEvent.class,
+        DeadLetterEvent.class,
+        IdempotencyRecord.class,
+        OutboxEvent.class
+})
+@EnableJpaRepositories(basePackageClasses = {
+        MessageAuditRepository.class,
+        ReconciliationTaskRepository.class,
+        ConsumedEventRepository.class,
+        DeadLetterRepository.class,
+        IdempotencyRecordRepository.class,
+        OutboxEventRepository.class
+})
+@EnableJpaAuditing
+@Import({DatabaseInitializationDependencyConfigurer.class, RabbitDlxTopology.class, RetryDlxTopology.class,
         com.deepcommerce.platform.config.RabbitEventConfig.class})
 public class IntegrationRuntimeApplication {
     private static final String CONFIG_NAME = "integration-runtime";
@@ -57,6 +94,7 @@ public class IntegrationRuntimeApplication {
     @Bean
     static BeanFactoryPostProcessor guardIntegrationRuntimeSettings(Environment environment) {
         return factory -> {
+            ApplicationRuntimeSettings.validateSchema(environment, LABEL);
             var activeProfiles = List.of(environment.getActiveProfiles());
             boolean api = activeProfiles.contains(API_PROFILE);
             boolean worker = activeProfiles.contains(WORKER_PROFILE);
@@ -70,6 +108,11 @@ public class IntegrationRuntimeApplication {
                         + " requires spring.main.web-application-type=" + expectedWebAppType);
             }
         };
+    }
+
+    @Bean
+    FlywayMigrationInitializer integrationMigration(DataSource dataSource) {
+        return new FlywayMigrationInitializer(new ApplicationMigrationComposer().prepare("integration", dataSource));
     }
 
     @Bean(initMethod = "initialize")

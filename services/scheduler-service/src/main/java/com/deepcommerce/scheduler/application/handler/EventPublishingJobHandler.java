@@ -1,7 +1,6 @@
 package com.deepcommerce.scheduler.application.handler;
 
-import com.deepcommerce.platform.outbox.OutboxEvent;
-import com.deepcommerce.platform.outbox.OutboxEventRepository;
+import com.deepcommerce.platform.outbox.OutboxWriter;
 import com.deepcommerce.scheduler.domain.entity.ScheduledJob;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -16,7 +15,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class EventPublishingJobHandler implements JobHandler {
 
-    private final OutboxEventRepository outboxRepository;
+    private final OutboxWriter outboxWriter;
 
     @Override
     public String jobType() {
@@ -24,15 +23,10 @@ public class EventPublishingJobHandler implements JobHandler {
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
     public Result handle(ScheduledJob job) throws Exception {
-        OutboxEvent event = new OutboxEvent();
-        event.setAggregateType("scheduler");
-        event.setAggregateId(String.valueOf(job.getId()));
-        event.setEventType("job.triggered.v1." + job.getJobType().toLowerCase());
-        event.setPayload(job.getPayload() != null ? job.getPayload() : "{}");
-        event.setDestination("scheduler.jobs");
-        outboxRepository.save(event);
-        log.info("Published scheduler job event: id={} type={}", job.getId(), job.getJobType());
+        outboxWriter.enqueue("scheduler", String.valueOf(job.getId()), "job.triggered.v1." + job.getJobType().toLowerCase(), job.getPayload() != null ? job.getPayload() : "{}", "scheduler.jobs");
+        log.info("Enqueued scheduler job event: id={} type={}", job.getId(), job.getJobType());
         return Result.ok();
     }
 }

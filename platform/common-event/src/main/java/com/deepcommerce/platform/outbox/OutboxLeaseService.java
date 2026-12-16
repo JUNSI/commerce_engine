@@ -1,44 +1,40 @@
 package com.deepcommerce.platform.outbox;
 
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
-
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Duration;
-import java.time.Instant;
-import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
-@Slf4j
-@Component
-@RequiredArgsConstructor
+@org.springframework.stereotype.Component
 public class OutboxLeaseService {
-
-    private final OutboxEventRepository repository;
-
     public record Claim(OutboxEvent event, String token) {}
+    private final OutboxEventRepository repository;
+    private final TransactionTemplate transaction;
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public List<Claim> claim(Duration lease) {
-        List<OutboxEvent> events = repository.lockNextClaimable();
-        long leaseUntilMicros = Instant.now().plus(lease).getEpochSecond() * 1_000_000L;
-        return events.stream()
-            .map(e -> {
-                String token = UUID.randomUUID().toString();
-                int updated = repository.claim(e.getId(), token, leaseUntilMicros);
-                if (updated > 0) {
-                    return new Claim(e, token);
-                }
-                return null;
-            })
-            .filter(c -> c != null)
-            .toList();
+    public OutboxLeaseService(OutboxEventRepository repository, PlatformTransactionManager manager) {
+        this.repository = repository;
+        transaction = new TransactionTemplate(manager);
+        transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void complete(Claim claim) {
-        repository.completeClaim(claim.event().getId(), claim.token());
+    public Optional<Claim> claim(Duration lease) {
+        if (lease.isNegative() || lease.toMillis() == 0) throw new IllegalArgumentException("lease must be positive");
+        return transaction.execute(status -> {
+            var rows = repository.lockNextClaimable();
+            if (rows.isEmpty()) return Optional.empty();
+            var token = UUID.randomUUID().toString();
+            var event = rows.get(0);
+            if (repository.claim(event.getId(), token, Math.multiplyExact(lease.toMillis(), 1000)) != 1) {
+                throw new IllegalStateException("Locked Outbox row could not be claimed");
+            }
+            return Optional.of(new Claim(event, token));
+        });
+    }
+
+    public boolean complete(Claim claim) {
+        return Boolean.TRUE.equals(transaction.execute(status ->
+                repository.completeClaim(claim.event().getId(), claim.token()) == 1));
     }
 }

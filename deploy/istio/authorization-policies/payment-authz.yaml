@@ -21,19 +21,89 @@ spec:
     - source:
         principals:
         - cluster.local/ns/default/sa/admin-bff
-        - cluster.local/ns/default/sa/bff-pos
-        - cluster.local/ns/default/sa/bff-web
-        - cluster.local/ns/default/sa/bff-wechat
-        - cluster.local/ns/default/sa/saga-orchestrator
     to:
     - operation:
         methods:
         - GET
-        - POST
-        - PUT
-        - DELETE
-        - PATCH
-        - HEAD
-        - OPTIONS
         paths:
-        - /*
+        - /admin/api/v1/payments/*
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/bff-pos
+    to:
+    - operation:
+        methods:
+        - POST
+        paths:
+        - /payments/in-store
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/bff-web
+    to:
+    - operation:
+        methods:
+        - GET
+        paths:
+        - /payments/{*}
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/bff-wechat
+    to:
+    - operation:
+        methods:
+        - POST
+        paths:
+        - /payments/wechat-prepay
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/saga-orchestrator
+    to:
+    - operation:
+        methods:
+        - POST
+        paths:
+        - /com.deepcommerce.proto.payment.PaymentService/CancelPreauth
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/saga-orchestrator
+    to:
+    - operation:
+        methods:
+        - POST
+        paths:
+        - /com.deepcommerce.proto.payment.PaymentService/Close
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/saga-orchestrator
+    to:
+    - operation:
+        methods:
+        - POST
+        paths:
+        - /com.deepcommerce.proto.payment.PaymentService/Create
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/saga-orchestrator
+    to:
+    - operation:
+        methods:
+        - POST
+        paths:
+        - /com.deepcommerce.proto.payment.PaymentService/Preauthorize
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/saga-orchestrator
+    to:
+    - operation:
+        methods:
+        - POST
+        paths:
+        - /com.deepcommerce.proto.payment.PaymentService/Refund

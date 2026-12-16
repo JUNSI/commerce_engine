@@ -1,34 +1,35 @@
 package com.deepcommerce.apps.commerce;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.amqp.rabbit.core.RabbitAdmin;
-import org.springframework.boot.autoconfigure.flyway.FlywayMigrationInitializer;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.TestPropertySource;
+import org.springframework.web.context.WebApplicationContext;
 
-@SpringBootTest(classes = CommerceRuntimeApplication.class)
+import static org.assertj.core.api.Assertions.assertThat;
+
+@SpringBootTest(classes = CommerceRuntimeApplication.class,
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {"spring.config.name=commerce-runtime", "spring.main.web-application-type=servlet"})
 @ActiveProfiles("commerce-api")
-@TestPropertySource(properties = {
-    "spring.main.web-application-type=servlet",
-    "spring.datasource.url=jdbc:h2:mem:testdb",
-    "spring.datasource.driver-class-name=org.h2.Driver",
-    "spring.datasource.username=sa",
-    "spring.datasource.password=",
-    "spring.jpa.hibernate.ddl-auto=none",
-    "spring.rabbitmq.listener.auto-startup=false"
-})
-class CommerceRuntimeApiStartupTest {
-
-    @MockBean
-    private FlywayMigrationInitializer commerceMigration;
-
-    @MockBean(name = "commerceTopology")
-    private RabbitAdmin commerceTopology;
-
+class CommerceRuntimeApiStartupTest extends CommerceRuntimeFixture {
     @Test
     void contextLoads() {
-        // Verifies API profile starts correctly with servlet web application type
+        verifyBoundaries();
+        assertThat(context.getBeansOfType(com.deepcommerce.platform.outbox.OutboxWriter.class)).hasSize(1);
+        assertThat(context.getBeansOfType(com.deepcommerce.platform.outbox.OutboxRelayPoller.class)).isEmpty();
+        assertThat(context).isInstanceOf(WebApplicationContext.class);
+        assertThat(context.containsBean("commerceOrderExportWorker")).isFalse();
+        assertThat(context.containsBean("orderSearchReplayCommand")).isFalse();
+        // A runtime without a verified checkout writer must not acknowledge an order.
+        var mappings = context.getBean("requestMappingHandlerMapping",
+                org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class);
+        assertThat(mappings.getHandlerMethods().keySet()).noneMatch(mapping ->
+                mapping.getPatternValues().contains("/api/v1/orders")
+                && (mapping.getMethodsCondition().isEmpty() || mapping.getMethodsCondition().getMethods()
+                        .contains(org.springframework.web.bind.annotation.RequestMethod.POST)));
+        var response = context.getBean(TestRestTemplate.class).getForEntity("/actuator/health", String.class);
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        assertThat(response.getBody()).contains("\"status\":\"UP\"");
     }
 }

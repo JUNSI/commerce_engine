@@ -2,6 +2,7 @@ package com.deepcommerce.apps.commerce;
 
 import com.deepcommerce.common.persistence.config.CommonPersistenceAutoConfiguration;
 import com.deepcommerce.common.persistence.flyway.ApplicationMigrationComposer;
+import com.deepcommerce.common.persistence.flyway.ApplicationRuntimeSettings;
 import com.deepcommerce.common.web.config.CommonWebAutoConfiguration;
 import com.deepcommerce.platform.config.CommonEventAutoConfiguration;
 import com.deepcommerce.platform.messaging.config.RabbitDlxTopology;
@@ -116,6 +117,7 @@ public class CommerceRuntimeApplication {
                 throw new IllegalStateException(LABEL + " profile " + (api ? API_PROFILE : WORKER_PROFILE)
                         + " requires spring.main.web-application-type=" + expectedWebAppType);
             }
+            ApplicationRuntimeSettings.validateSchema(environment, LABEL);
         };
     }
 

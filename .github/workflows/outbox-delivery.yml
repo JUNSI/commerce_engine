@@ -1,0 +1,132 @@
+name: Outbox delivery
+
+on:
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - 'apps/commerce-runtime/**'
+      - 'platform/common-test/**'
+      - 'platform/common-event/**'
+      - 'platform/common-persistence/**'
+      - 'platform/common-core/**'
+      - 'services/**'
+      - 'adapters/**'
+      - 'contracts/events/**'
+      - 'scripts/tests/fixtures/events/**'
+      - '.github/workflows/outbox-delivery.yml'
+      - '**/pom.xml'
+  push:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+jobs:
+  review-inbox:
+    # Temporary independent compatibility check for Governance PR #29.
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 26
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 54ea41700946983df842c8816a3a1b33e604a565
+          path: inbox-review
+          persist-credentials: false
+          sparse-checkout: platform/common-event
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Exercise the reviewed Inbox against the Outbox module
+        run: |
+          set -euo pipefail
+          module=platform/common-event
+          cmp "$module/pom.xml" "inbox-review/$module/pom.xml"
+          for tree in main test; do
+            path="$module/src/$tree/java/com/deepcommerce/platform/consumer"
+            cp -R "inbox-review/$path/." "$path/"
+          done
+          api=$(docker version --format '{{.Server.MinAPIVersion}}')
+          test -n "$api"
+          ./mvnw -B -ntp "-Dapi.version=$api" -f platform/pom.xml -pl common-event -am clean verify
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          reports = Path('platform/common-event/target/surefire-reports')
+          for name, count in [('consumer.InboxProcessorTest', 12), ('consumer.InboxSettlementTest', 5),
+                              ('consumer.InboxAtomicityMySqlTest', 15), ('consumer.InboxRabbitIngressTest', 12),
+                              ('outbox.OutboxDeliveryMySqlRabbitTest', 13), ('outbox.OutboxReliabilityTest', 3)]:
+              suite = ET.parse(reports / f'TEST-com.deepcommerce.platform.{name}.xml').getroot()
+              if len(suite.findall('testcase')) < count or any(int(suite.attrib[k]) for k in ('failures','errors','skipped')):
+                  raise SystemExit(f'Incomplete combined regression in {name}')
+          PY
+  commerce-outbox-roles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Check real Commerce role wiring and scheduled delivery
+        run: |
+          api=$(docker version --format '{{.Server.MinAPIVersion}}')
+          test -n "$api"
+          ./mvnw -B -ntp "-Dapi.version=$api" -pl apps/commerce-runtime -am \
+            clean test-compile org.apache.maven.plugins:maven-surefire-plugin:3.6.1:test \
+            '-Dtest=CommerceRuntimeApiStartupTest,CommerceRuntimeWorkerStartupTest' \
+            -Dsurefire.failIfNoSpecifiedTests=false
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          reports = Path('apps/commerce-runtime/target/surefire-reports')
+          for role, count in [('Api', 1), ('Worker', 2)]:
+              suite = ET.parse(reports / f'TEST-com.deepcommerce.apps.commerce.CommerceRuntime{role}StartupTest.xml').getroot()
+              if len(suite.findall('testcase')) < count or any(int(suite.attrib[k]) for k in ('failures','errors','skipped')):
+                  raise SystemExit(f'Incomplete Commerce {role} verification')
+          PY
+  outbox-delivery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify delivery using MySQL and RabbitMQ
+        run: |
+          api=$(docker version --format '{{.Server.MinAPIVersion}}')
+          test -n "$api"
+          ./mvnw -B -ntp "-Dapi.version=$api" -f platform/pom.xml -pl common-event -am clean verify
+      - name: Validate the real delivered envelope and test discovery
+        run: |
+          python -m pip install jsonschema==4.25.1
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          from jsonschema import Draft202012Validator, FormatChecker
+
+          target = Path('platform/common-event/target')
+          for name, count in [('OutboxReliabilityTest', 3), ('OutboxDeliveryMySqlRabbitTest', 13)]:
+              suite = ET.parse(target / 'surefire-reports' / f'TEST-com.deepcommerce.platform.outbox.{name}.xml').getroot()
+              if len(suite.findall('testcase')) < count or any(int(suite.attrib[k]) for k in ('failures','errors','skipped')):
+                  raise SystemExit(f'Incomplete Outbox verification in {name}')
+          schema = json.loads(Path('contracts/events/order.created.v1.json').read_text())
+          Draft202012Validator.check_schema(schema)
+          envelope = json.loads((target / 'outbox-order-created-envelope.json').read_text())
+          Draft202012Validator(schema, format_checker=FormatChecker()).validate(envelope)
+          PY
