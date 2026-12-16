@@ -41,6 +41,7 @@ import {
   User,
   Building2,
   FlaskConical,
+  ArrowRightLeft,
 } from 'lucide-react'
 import { useTheme } from '@/hooks/useTheme'
 
@@ -97,6 +98,7 @@ export default function AppMenu({
   const allMenuData = [
     { to: '/dashboard', label: t('menu.dashboard'), icon: LayoutDashboard },
     { to: '/workspace', label: t('menu.workspace'), icon: Building2, requiredPermission: 'dc:dashboard:view' },
+    { to: '/trading', label: t('menu.trading') || '交易工作台', icon: ArrowRightLeft, requiredPermission: 'oc:order:create' },
     {
       to: '/oc',
       label: t('menu.orderCenter'),

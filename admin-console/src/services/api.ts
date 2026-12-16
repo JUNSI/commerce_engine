@@ -651,4 +651,21 @@ export const authApi = {
     api.post('/admin/api/v1/auth/login', { username, password }),
 }
 
+// VS-06 placeholder APIs — replace with real endpoints when cart/quote backend is ready
+export const cartApi = {
+  get: (cartNo: string): Promise<any> => api.get(`/admin/api/v1/carts/${cartNo}`),
+  create: (body: any): Promise<any> => api.post('/admin/api/v1/carts', body),
+  addItem: (cartNo: string, body: any): Promise<any> => api.post(`/admin/api/v1/carts/${cartNo}/items`, body),
+  updateItem: (cartNo: string, lineId: string, body: any): Promise<any> => api.put(`/admin/api/v1/carts/${cartNo}/items/${lineId}`, body),
+  removeItem: (cartNo: string, lineId: string): Promise<any> => api.delete(`/admin/api/v1/carts/${cartNo}/items/${lineId}`),
+  checkout: (cartNo: string, body?: any): Promise<any> => api.post(`/admin/api/v1/carts/${cartNo}/checkout`, body),
+}
+
+export const quoteApi = {
+  list: (params?: { page?: number; size?: number }): Promise<PageResult<any>> => api.get('/admin/api/v1/quotes', { params: cleanParams(params) }),
+  get: (quoteNo: string): Promise<any> => api.get(`/admin/api/v1/quotes/${quoteNo}`),
+  create: (body: any): Promise<any> => api.post('/admin/api/v1/quotes', body),
+  convertToOrder: (quoteNo: string): Promise<any> => api.post(`/admin/api/v1/quotes/${quoteNo}/convert`),
+}
+
 export default api
