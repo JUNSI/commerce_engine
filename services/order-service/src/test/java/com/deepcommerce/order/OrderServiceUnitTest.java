@@ -129,7 +129,7 @@ class OrderServiceUnitTest {
 
         verify(stateMachine).transition(order, OrderStatusEnum.PAID);
         verify(eventPublisher).publishOrderPaid(any());
-        verify(searchEventListener).syncToElasticsearch(any());
+        verify(searchEventListener).requestProjection(order);
         assertThat(result.getStatus()).isEqualTo("PAID");
     }
 
