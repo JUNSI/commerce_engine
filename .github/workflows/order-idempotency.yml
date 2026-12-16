@@ -1,0 +1,45 @@
+name: Order idempotency
+
+on:
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - 'apps/commerce-runtime/**'
+      - 'services/order-service/**'
+      - 'platform/**'
+      - '.github/workflows/order-idempotency.yml'
+      - 'pom.xml'
+  push:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+jobs:
+  order-idempotency:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Run original order integration regression on MySQL and RabbitMQ
+        run: |
+          api=$(docker version --format '{{.Server.MinAPIVersion}}')
+          test -n "$api"
+          ./mvnw -B -ntp "-Dapi.version=$api" -pl services/order-service -am \
+            clean test-compile org.apache.maven.plugins:maven-surefire-plugin:3.6.1:test \
+            -Dtest=OrderIntegrationTest -Dsurefire.failIfNoSpecifiedTests=false
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          suite = ET.parse('services/order-service/target/surefire-reports/'
+                           'TEST-com.deepcommerce.order.OrderIntegrationTest.xml').getroot()
+          names = {case.attrib['name'] for case in suite.findall('testcase')}
+          required = {'shouldEnforceIdempotency', 'shouldCreateAndRetrieveOrder'}
+          if not required <= names or any(int(suite.attrib[k]) for k in ('failures','errors','skipped')):
+              raise SystemExit('Original order integration regressions missing or unsuccessful')
+          PY
