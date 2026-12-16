@@ -37,11 +37,15 @@ class OrderMigrationGuardTest {
         var jdbc = new JdbcTemplate(ds);
         jdbc.update("INSERT INTO order_status_history(order_id,to_status,change_reason) VALUES (42,'PAID','reason')");
         jdbc.update("INSERT INTO order_idempotency(biz_key,order_no,order_id) VALUES ('old','ORD',42)");
+        jdbc.update("INSERT INTO order_items(order_id,line_id,sku_id,qty) VALUES (42,2147483647,'old',1)");
         jdbc.update("INSERT INTO consumed_events(event_id,event_type,handler_name) VALUES ('evt','type','handler')");
         var upgrade = Flyway.configure().dataSource(ds).load();
         var guard = new OrderMigrationGuard();
         guard.migrate(upgrade);
         guard.migrate(upgrade);
+        jdbc.update("INSERT INTO order_items(order_id,line_id,sku_id,qty) VALUES (42,'line-007','new',1)");
+        assertThat(jdbc.queryForList("SELECT line_id FROM order_items WHERE order_id=42 ORDER BY id", String.class))
+                .containsExactly("2147483647", "line-007");
         assertThat(jdbc.queryForObject("SELECT reason FROM order_status_history WHERE order_id=42", String.class))
                 .isEqualTo("reason");
         assertThat(jdbc.queryForObject("SELECT order_no FROM order_idempotency WHERE biz_key='old'", String.class))
