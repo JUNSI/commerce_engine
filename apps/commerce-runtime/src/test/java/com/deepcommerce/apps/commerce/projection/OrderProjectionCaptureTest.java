@@ -9,6 +9,11 @@ import com.deepcommerce.order.domain.ownership.OrderOwnership;
 import com.deepcommerce.order.infrastructure.event.OrderProjectionSnapshot;
 import com.deepcommerce.order.infrastructure.event.OrderSearchEventListener;
 import com.deepcommerce.platform.outbox.*;
+import com.deepcommerce.platform.consumer.*;
+import io.cloudevents.CloudEvent;
+import io.cloudevents.core.builder.CloudEventBuilder;
+import io.cloudevents.core.provider.EventFormatProvider;
+import io.cloudevents.jackson.JsonFormat;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
@@ -164,6 +169,95 @@ class OrderProjectionCaptureTest {
         assertEmpty();
     }
 
+    private CloudEvent original(long revision) {
+        String id = jdbc.queryForObject("SELECT event_id FROM outbox_events WHERE aggregate_version=?", String.class, revision);
+        var envelope = context.getBean(OrderSearchProjectionOrigin.class).load(id).envelope();
+        var format = EventFormatProvider.getInstance().resolveFormat(JsonFormat.CONTENT_TYPE);
+        return format.deserialize(format.serialize(envelope));
+    }
+
+    @Test
+    void storedOriginRejectsChangedPayloadScopeHeadersAndDeletedOrders() {
+        tx.executeWithoutResult(status -> assign(create(), "Maison-A"));
+        var event = original(0);
+        var reader = new OrderSearchProjectionReader(context.getBean(OrderSearchProjectionOrigin.class));
+        assertThat(reader.read(event).maisonId()).isEqualTo("Maison-A");
+        for (var invalid : java.util.List.of(CloudEventBuilder.from(event).withId("unknown").build(),
+                CloudEventBuilder.from(event).withSubject("999").build(),
+                CloudEventBuilder.from(event).withExtension("releaseid", "other").build(),
+                CloudEventBuilder.from(event).withExtension("tenantid", "tenant-a").build(),
+                CloudEventBuilder.from(event).withExtension("aggregateversion", "1").build(),
+                CloudEventBuilder.from(event).withData("application/json", new byte[]{123,125}).build())) {
+            assertThatThrownBy(() -> reader.read(invalid)).isInstanceOf(InvalidInboxEventException.class);
+        }
+        jdbc.update("UPDATE order_ownership SET maison_id='maison-a'");
+        assertThatThrownBy(() -> reader.read(event)).isInstanceOf(InboxReconciliationRequiredException.class);
+        jdbc.update("UPDATE order_ownership SET maison_id='Maison-A'");
+        jdbc.update("UPDATE orders SET is_deleted=true");
+        assertThatThrownBy(() -> reader.read(event)).isInstanceOf(InboxReconciliationRequiredException.class);
+    }
+
+    @Test
+    void realClientRetriesOriginalAfter503AndChecksConflictsAgainstTheStoredRevision() throws Exception {
+        Long id = tx.execute(status -> {
+            var saved = create();
+            assign(saved, "Maison-A");
+            return saved.getId();
+        });
+        var first = original(0);
+        var config = new OrderSearchWorkerConfiguration();
+        var mapper = new ObjectMapper();
+        try (var server = new SearchHttpFixture();
+             var transport = config.orderSearchTransport(server.endpoint(), mapper, 2000)) {
+            var worker = config.orderSearchMaterializer(transport,
+                    new OrderSearchProjectionReader(context.getBean(OrderSearchProjectionOrigin.class)), mapper);
+            server.offline = true;
+            assertThatThrownBy(() -> worker.project(first)).isInstanceOf(RetryableInboxException.class);
+            assertThat(count("orders")).isOne();
+            assertThat(server.writes.get()).isZero();
+            server.offline = false;
+            assertThat(worker.project(first)).isEqualTo(ElasticsearchOrderProjection.Outcome.WRITTEN);
+            assertThat(server.source.get("projectionEventId").asText()).isEqualTo(first.getId());
+            assertThat(worker.project(first)).isEqualTo(ElasticsearchOrderProjection.Outcome.DUPLICATE);
+            version = 1;
+            tx.executeWithoutResult(status -> {
+                var order = em.find(Order.class, id);
+                order.setStatus("PAID");
+                listener.requestProjection(order);
+            });
+            var next = original(1);
+            assertThat(worker.project(next)).isEqualTo(ElasticsearchOrderProjection.Outcome.WRITTEN);
+            assertThat(worker.project(first)).isEqualTo(ElasticsearchOrderProjection.Outcome.SUPERSEDED);
+            assertThat(server.writes.get()).isEqualTo(2);
+            assertThat(server.source.get("status").asText()).isEqualTo("PAID");
+            assertThat(server.source.get("projectionEventId").asText()).isEqualTo(next.getId());
+            server.source.put("projectionEventId", "unproven");
+            assertThatThrownBy(() -> worker.project(first)).isInstanceOf(InboxReconciliationRequiredException.class);
+        }
+    }
+
+    @Test
+    void unsafeIndexOrModifiedSourceCannotAcknowledgeAProjection() throws Exception {
+        tx.executeWithoutResult(status -> assign(create(), "Maison-A"));
+        var event = original(0);
+        var config = new OrderSearchWorkerConfiguration();
+        var mapper = new ObjectMapper();
+        try (var server = new SearchHttpFixture();
+             var transport = config.orderSearchTransport(server.endpoint(), mapper, 2000)) {
+            var worker = config.orderSearchMaterializer(transport,
+                    new OrderSearchProjectionReader(context.getBean(OrderSearchProjectionOrigin.class)), mapper);
+            assertThatThrownBy(() -> tx.executeWithoutResult(status -> worker.project(event)))
+                    .isInstanceOf(IllegalStateException.class);
+            server.async = true;
+            assertThatThrownBy(() -> worker.project(event)).isInstanceOf(InboxReconciliationRequiredException.class);
+            assertThat(server.writes.get()).isZero();
+            server.async = false;
+            server.rewrite = true;
+            assertThatThrownBy(() -> worker.project(event)).isInstanceOf(InboxReconciliationRequiredException.class);
+            assertThat(server.writes.get()).isOne();
+        }
+    }
+
     private Order create() {
         var order = new Order();
         order.setOrderNo("SYNTHETIC");
@@ -203,6 +297,9 @@ class OrderProjectionCaptureTest {
     static class Database {
         @Bean DataSource dataSource() {
             return new DriverManagerDataSource("jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1", "sa", "");
+        }
+        @Bean OrderSearchProjectionOrigin origins(EntityManager em, JdbcTemplate jdbc, ObjectMapper mapper) {
+            return new OrderSearchProjectionOrigin(em, jdbc, mapper);
         }
         @Bean ObjectMapper mapper() { return new ObjectMapper(); }
         @Bean JdbcTemplate jdbc(DataSource ds) { return new JdbcTemplate(ds); }
