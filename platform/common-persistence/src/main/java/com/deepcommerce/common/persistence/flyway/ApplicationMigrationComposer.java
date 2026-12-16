@@ -71,6 +71,9 @@ public class ApplicationMigrationComposer {
             }
         }
         var pending = scripts.subList(index, scripts.size());
+        if (pending.contains("V44__checkout_invoice_request.sql") && tables.contains("checkout_invoice_request")) {
+            throw new IllegalStateException("Untracked checkout invoice requests");
+        }
         if ((pending.contains("V42__order_checkout_quote.sql") && tables.contains("order_checkout_quote"))
                 || (pending.contains("V43__scoped_command_receipt.sql") && tables.contains("scoped_command_receipt"))) {
             throw new IllegalStateException("Untracked order origin or receipt table");

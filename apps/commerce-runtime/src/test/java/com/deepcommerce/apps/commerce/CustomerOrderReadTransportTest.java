@@ -49,26 +49,11 @@ import static org.assertj.core.api.Assertions.*;
                 "ce.commerce.order-read.grpc.enabled=true", "ce.commerce.order-read.grpc.port=0"})
 @ActiveProfiles("commerce-api")
 class CustomerOrderReadTransportTest extends CommerceRuntimeFixture {
-    private static File certificate;
+    private static final OrderReadTls tls = new OrderReadTls();
 
     @org.springframework.test.context.DynamicPropertySource
-    static void tls(org.springframework.test.context.DynamicPropertyRegistry registry) throws Exception {
-        var dir = java.nio.file.Files.createTempDirectory("ce-order-grpc-").toFile();
-        certificate = new File(dir, "localhost.crt");
-        var key = new File(dir, "localhost.key");
-        dir.deleteOnExit();
-        certificate.deleteOnExit();
-        key.deleteOnExit();
-        var generate = new ProcessBuilder("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
-                "-keyout", key.getPath(), "-out", certificate.getPath(), "-days", "1",
-                "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost")
-                .redirectError(ProcessBuilder.Redirect.DISCARD).start();
-        if (!generate.waitFor(30, TimeUnit.SECONDS) || generate.exitValue() != 0) {
-            generate.destroyForcibly();
-            throw new IllegalStateException("Could not create test TLS credentials");
-        }
-        registry.add("ce.commerce.order-read.grpc.certificate", certificate::getAbsolutePath);
-        registry.add("ce.commerce.order-read.grpc.private-key", key::getAbsolutePath);
+    static void configureTls(org.springframework.test.context.DynamicPropertyRegistry registry) throws Exception {
+        tls.configure(registry);
     }
     private static final String ISSUER = "https://issuer.example.invalid";
     private static final String NUMBER = "TestOrder-01";
@@ -131,26 +116,17 @@ class CustomerOrderReadTransportTest extends CommerceRuntimeFixture {
                 new HttpEntity<>(headers), Map.class, number);
     }
 
-    private OrderServiceGrpc.OrderServiceBlockingStub client(ManagedChannel channel, String token, String tenant) {
-        var metadata = new Metadata();
-        if (token != null) metadata.put(Metadata.Key.of("authorization", Metadata.ASCII_STRING_MARSHALLER), token);
-        metadata.put(Metadata.Key.of("x-ce-tenant-id", Metadata.ASCII_STRING_MARSHALLER), tenant);
-        return OrderServiceGrpc.newBlockingStub(channel)
-                .withInterceptors(MetadataUtils.newAttachHeadersInterceptor(metadata)).withDeadlineAfter(10, TimeUnit.SECONDS);
-    }
-
     @Test
     void sameOriginalNumberAcrossHttpAndTlsGrpcWithNoIdentityCarryover() throws Exception {
         var owner = token("René");
         var other = token("Rene");
         create(owner);
-        var credentials = TlsChannelCredentials.newBuilder().trustManager(certificate).build();
-        var channel = Grpc.newChannelBuilderForAddress("localhost", grpc.getPort(), credentials).build();
+        var channel = tls.channel(grpc);
         try {
             var request = GetOrderRequest.newBuilder().setOrderId(NUMBER).build();
             for (var identity : Arrays.asList(owner, other, null, owner)) {
                 var httpResult = get(identity, "Tenant-A", NUMBER);
-                var stub = client(channel, identity, "Tenant-A");
+                var stub = tls.client(channel, identity, "Tenant-A");
                 if (owner.equals(identity)) {
                     assertThat(httpResult.getStatusCode()).isEqualTo(HttpStatus.OK);
                     assertThat(httpResult.getHeaders().getCacheControl()).contains("no-store");
@@ -173,10 +149,10 @@ class CustomerOrderReadTransportTest extends CommerceRuntimeFixture {
             assertThat(get(owner, "Tenant-A", "testorder-01").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
             assertThat(get(token("no-grant"), "Tenant-A", NUMBER).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
             assertThatExceptionOfType(StatusRuntimeException.class)
-                    .isThrownBy(() -> client(channel, owner, "tenant-a").getOrder(request))
+                    .isThrownBy(() -> tls.client(channel, owner, "tenant-a").getOrder(request))
                     .satisfies(e -> assertThat(e.getStatus().getCode()).isEqualTo(Status.Code.UNAUTHENTICATED));
             assertThatExceptionOfType(StatusRuntimeException.class)
-                    .isThrownBy(() -> client(channel, owner, "Tenant-A").getOrder(request.toBuilder().setOrderId("testorder-01").build()))
+                    .isThrownBy(() -> tls.client(channel, owner, "Tenant-A").getOrder(request.toBuilder().setOrderId("testorder-01").build()))
                     .satisfies(e -> assertThat(e.getStatus().getCode()).isEqualTo(Status.Code.NOT_FOUND));
             jdbc.update("UPDATE orders SET is_deleted=1 WHERE order_no=?", NUMBER);
             assertThat(get(owner, "Tenant-A", NUMBER).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);

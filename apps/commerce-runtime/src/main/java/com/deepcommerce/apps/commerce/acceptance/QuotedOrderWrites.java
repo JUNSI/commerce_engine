@@ -9,6 +9,8 @@ import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.idempotency.CommandReceipts;
 import com.deepcommerce.platform.ownership.TransactionScope;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Profile;
@@ -38,6 +40,7 @@ class QuotedOrderWrites {
         }
     }
 
+    private final ObjectMapper mapper;
     private final CommandReceipts receipts;
     private final CheckoutQuoteStore quotes;
     private final CommerceOwnershipOperations ownership;
@@ -48,7 +51,9 @@ class QuotedOrderWrites {
 
     QuotedOrderWrites(JdbcTemplate jdbc, PlatformTransactionManager manager, CheckoutQuoteStore quotes,
                       CommerceOwnershipOperations ownership, ObjectProvider<OriginSource> origins,
-                      ObjectProvider<OrderProjectionCapture> projections, EntityManager entities) {
+                      ObjectProvider<OrderProjectionCapture> projections, EntityManager entities,
+                      ObjectMapper mapper) {
+        this.mapper = mapper;
         this.receipts = new CommandReceipts(jdbc, manager);
         this.quotes = quotes;
         this.ownership = ownership;
@@ -58,35 +63,37 @@ class QuotedOrderWrites {
         this.jdbc = jdbc;
     }
 
+    record Accepted(String orderId, String reference, String status, boolean replayed) {}
+
     @Transactional(rollbackFor = Exception.class)
-    public CommandReceipts.Result accept(WriteAccess access, long cartId, UUID quoteId, String key) {
+    public Accepted accept(WriteAccess access, long cartId, UUID quoteId, String key,
+                                         CheckoutOrderInput input) {
         byte[] principal = ownership.requireCheckoutCustomer(access, WriteOperation.ORDER_WRITE);
-        if (cartId <= 0 || quoteId == null) throw new DcException(DcErrorCode.INVALID_REQUEST);
+        if (cartId <= 0 || quoteId == null || input == null || input.shippingAddress() == null) throw new DcException(DcErrorCode.INVALID_REQUEST);
         var caller = access.caller();
         long customer = access.customerId().orElseThrow();
-        byte[] digest = CommandReceipts.digest("quoted-draft-v1", Long.toString(customer),
-                Long.toString(cartId), quoteId.toString());
+        byte[] digest = CommandReceipts.digest("quoted-draft-v2", Long.toString(customer),
+                Long.toString(cartId), quoteId.toString(), java.util.HexFormat.of().formatHex(input.digest()));
         var result = receipts.execute(access.scope(), caller.issuer(), caller.kind().name(), caller.subject(),
-                "quoted-draft", key, digest, () -> persist(access, cartId, quoteId, customer));
-        if (result.replayed()) {
-            // Recheck persisted ownership even on replay. Do not require a still-open basket or unexpired quote.
-            var scope = access.scope();
-            var ids = jdbc.queryForList("""
-                    SELECT o.id FROM orders o JOIN order_ownership a ON a.order_id=o.id
-                    JOIN order_checkout_quote l ON l.order_id=o.id
-                    WHERE BINARY o.order_no=BINARY ? AND BINARY a.order_no=BINARY o.order_no
-                      AND o.customer_id=? AND a.principal_key=? AND o.is_deleted=0
-                      AND BINARY a.tenant_id=BINARY ? AND BINARY a.maison_id=BINARY ?
-                      AND BINARY a.market_id=BINARY ? AND BINARY a.selling_entity_id=BINARY ?
-                      AND l.cart_id=? AND l.quote_id=? FOR UPDATE
-                    """, Long.class, result.reference(), customer, principal, scope.getTenantId(),
-                    scope.getMaisonId(), scope.getMarketId(), scope.getSellingEntityId(), cartId, quoteId.toString());
-            if (ids.size() != 1) throw new DcException(DcErrorCode.NOT_FOUND);
-        }
-        return result;
+                "quoted-draft", key, digest, () -> persist(access, cartId, quoteId, customer, input));
+        // Recheck persisted ownership even on replay. Do not require a still-open basket or unexpired quote.
+        var scope = access.scope();
+        var orders = jdbc.query("""
+                SELECT o.id,o.status FROM orders o JOIN order_ownership a ON a.order_id=o.id
+                JOIN order_checkout_quote l ON l.order_id=o.id
+                WHERE BINARY o.order_no=BINARY ? AND BINARY a.order_no=BINARY o.order_no
+                  AND o.customer_id=? AND a.principal_key=? AND o.is_deleted=0
+                  AND BINARY a.tenant_id=BINARY ? AND BINARY a.maison_id=BINARY ?
+                  AND BINARY a.market_id=BINARY ? AND BINARY a.selling_entity_id=BINARY ?
+                  AND l.cart_id=? AND l.quote_id=? FOR UPDATE
+                """, (row, n) -> new Accepted(row.getString("id"), result.reference(),
+                    row.getString("status"), result.replayed()), result.reference(), customer, principal, scope.getTenantId(),
+                scope.getMaisonId(), scope.getMarketId(), scope.getSellingEntityId(), cartId, quoteId.toString());
+        if (orders.size() != 1) throw new DcException(DcErrorCode.NOT_FOUND);
+        return orders.get(0);
     }
 
-    private String persist(WriteAccess access, long cartId, UUID quoteId, long customer) {
+    private String persist(WriteAccess access, long cartId, UUID quoteId, long customer, CheckoutOrderInput input) {
         var source = origins.getIfUnique();
         var capture = projections.getIfUnique();
         if (source == null || capture == null) throw unavailable();
@@ -94,8 +101,12 @@ class QuotedOrderWrites {
         var origin = source.pin(access, cartId, quoteId);
         var scope = access.scope();
         if (origin == null || !scope.equals(origin.scope())) throw unavailable();
-        String channel = jdbc.queryForObject("SELECT channel FROM carts WHERE id=? FOR UPDATE", String.class, cartId);
-        if (channel == null || channel.isBlank()) throw new DcException(DcErrorCode.INVALID_REQUEST);
+        var channels = jdbc.queryForList("""
+                SELECT channel FROM carts WHERE id=? AND BINARY cart_no=BINARY ? AND BINARY channel=BINARY ?
+                FOR UPDATE
+                """, String.class, cartId, input.cartId(), input.channel());
+        if (channels.size() != 1) throw new DcException(DcErrorCode.CONFLICT);
+        var channel = channels.get(0);
 
         var order = new Order();
         order.setOrderNo(UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase(java.util.Locale.ROOT));
@@ -104,10 +115,19 @@ class QuotedOrderWrites {
         order.setGuest(false);
         order.setCustomerId(customer);
         order.setChannel(channel);
+        order.setPosId(input.posId());
+        order.setCorporateOrder(input.corporateFieldsJson() != null);
         order.setCurrency(quote.currency());
         order.setTotalAmount(quote.total());
         entities.persist(order);
         entities.flush();
+        try {
+            if (jdbc.update("UPDATE orders SET shipping_address=?,corporate_fields=? WHERE id=?",
+                    mapper.writeValueAsString(input.shippingAddress()), input.corporateFieldsJson(),
+                    order.getId()) != 1) throw unavailable();
+        } catch (JsonProcessingException failure) {
+            throw new IllegalStateException("Could not persist order details", failure);
+        }
         ownership.saveNewOrder(order.getId(), order.getOrderNo(), access, scope);
         for (var line : quote.lines()) {
             int count = jdbc.update("""
@@ -126,6 +146,12 @@ class QuotedOrderWrites {
                 FROM checkout_quote_snapshot WHERE quote_id=? AND cart_id=? AND expires_at>UTC_TIMESTAMP(6)
                 """, order.getId(), origin.releaseId(), origin.traceId(), channel, quoteId.toString(), cartId);
         if (linked != 1) throw new DcException(DcErrorCode.CHECKOUT_REQUOTE_REQUIRED);
+        if (input.invoice() != null) {
+            if (jdbc.update("""
+                    INSERT INTO checkout_invoice_request(order_id, request_body)
+                    VALUES (?,JSON_OBJECT('type',?,'title',?))
+                    """, order.getId(), input.invoice().type(), input.invoice().title()) != 1) throw unavailable();
+        }
         if (jdbc.update("""
                 UPDATE carts SET cart_status='CheckedOut',version=version+1,updated_at=UTC_TIMESTAMP(3)
                 WHERE id=? AND version=? AND cart_status='InPreparation'
