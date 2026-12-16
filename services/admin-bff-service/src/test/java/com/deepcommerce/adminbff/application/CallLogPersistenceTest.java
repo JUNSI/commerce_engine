@@ -2,6 +2,10 @@ package com.deepcommerce.adminbff.application;
 
 import com.deepcommerce.adminbff.domain.adapter.CallLog;
 import com.deepcommerce.adminbff.domain.adapter.CallLogRepository;
+import com.deepcommerce.adminbff.domain.audit.AuditLog;
+import com.deepcommerce.adminbff.domain.audit.AuditLogRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.data.domain.PageRequest;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
@@ -17,6 +21,45 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class CallLogPersistenceTest {
+    @Test
+    void oldAuditRowsRetainEvidenceButHideItInPagedViewsAndLogs() throws Exception {
+        var db = new EmbeddedDatabaseBuilder().setType(EmbeddedDatabaseType.H2).generateUniqueName(true).build();
+        var factory = new LocalContainerEntityManagerFactoryBean();
+        try {
+            factory.setDataSource(db);
+            factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
+            factory.setManagedTypes(PersistenceManagedTypes.of(AuditLog.class.getName()));
+            factory.setJpaPropertyMap(Map.of("hibernate.hbm2ddl.auto", "create-drop"));
+            factory.afterPropertiesSet();
+            var jdbc = new JdbcTemplate(db);
+            jdbc.update("""
+                    insert into admin_audit_logs (id, entity_type, entity_id, action, operator, before_snapshot,
+                        after_snapshot, ip_address, user_agent, request_path, created_at)
+                    values (42, 'CRM', 'fixture', 'SYNC', 'operator', 'private-before', 'private-after',
+                        'private-ip', 'private-agent', '/private-path', current_timestamp)
+                    """);
+            try (EntityManager em = factory.getObject().createEntityManager()) {
+                var repository = new JpaRepositoryFactory(em).getRepository(AuditLogRepository.class);
+                var mapper = new ObjectMapper().findAndRegisterModules();
+                var service = new AuditService(repository, mapper);
+                var page = PageRequest.of(0, 10);
+                for (var result : java.util.List.of(service.findByEntity("CRM", "fixture", page),
+                        service.findByOperator("operator", page))) {
+                    assertThat(result.getTotalElements()).isOne();
+                    var row = result.getContent().get(0);
+                    assertThat(row.getBeforeSnapshot()).isEqualTo("private-before");
+                    assertThat(row.toString()).isEqualTo("AuditLog(id=42)");
+                    assertThat(mapper.writeValueAsString(result.getContent())).contains("SYNC").doesNotContain("private-");
+                }
+                assertThat(jdbc.queryForObject("select after_snapshot from admin_audit_logs where id=42",
+                        String.class)).isEqualTo("private-after");
+            }
+        } finally {
+            factory.destroy();
+            db.shutdown();
+        }
+    }
+
     @Test
     void legacyColumnsStayUnmappedAndNewRowsContainOnlyMetrics() {
         var db = new EmbeddedDatabaseBuilder().setType(EmbeddedDatabaseType.H2).generateUniqueName(true).build();

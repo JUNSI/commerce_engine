@@ -45,8 +45,8 @@ public class AuditAdminGrpcService extends AuditAdminServiceGrpc.AuditAdminServi
             responseObserver.onNext(builder.build());
             responseObserver.onCompleted();
         } catch (Exception e) {
-            log.error("Failed to list audit logs", e);
-            responseObserver.onError(io.grpc.Status.INTERNAL.withDescription(e.getMessage()).asRuntimeException());
+            log.error("Failed to list audit logs ({})", e.getClass().getSimpleName());
+            responseObserver.onError(io.grpc.Status.INTERNAL.withDescription("Audit operation failed").asRuntimeException());
         }
     }
 
@@ -58,8 +58,8 @@ public class AuditAdminGrpcService extends AuditAdminServiceGrpc.AuditAdminServi
             responseObserver.onNext(toProto(auditLog));
             responseObserver.onCompleted();
         } catch (Exception e) {
-            log.error("Failed to get audit log {}", request.getId(), e);
-            responseObserver.onError(io.grpc.Status.NOT_FOUND.withDescription(e.getMessage()).asRuntimeException());
+            log.error("Failed to get audit log ({})", e.getClass().getSimpleName());
+            responseObserver.onError(io.grpc.Status.NOT_FOUND.withDescription("Audit operation failed").asRuntimeException());
         }
     }
 
@@ -83,8 +83,8 @@ public class AuditAdminGrpcService extends AuditAdminServiceGrpc.AuditAdminServi
             responseObserver.onNext(toProto(saved));
             responseObserver.onCompleted();
         } catch (Exception e) {
-            log.error("Failed to create audit log", e);
-            responseObserver.onError(io.grpc.Status.INTERNAL.withDescription(e.getMessage()).asRuntimeException());
+            log.error("Failed to create audit log ({})", e.getClass().getSimpleName());
+            responseObserver.onError(io.grpc.Status.INTERNAL.withDescription("Audit operation failed").asRuntimeException());
         }
     }
 
@@ -96,11 +96,7 @@ public class AuditAdminGrpcService extends AuditAdminServiceGrpc.AuditAdminServi
                 .setAction(a.getAction() != null ? a.getAction() : "");
         if (a.getOperator() != null) b.setOperator(a.getOperator());
         if (a.getOperatorId() != null) b.setOperatorId(a.getOperatorId());
-        if (a.getBeforeSnapshot() != null) b.setBeforeSnapshot(a.getBeforeSnapshot());
-        if (a.getAfterSnapshot() != null) b.setAfterSnapshot(a.getAfterSnapshot());
-        if (a.getIpAddress() != null) b.setIpAddress(a.getIpAddress());
-        if (a.getUserAgent() != null) b.setUserAgent(a.getUserAgent());
-        if (a.getRequestPath() != null) b.setRequestPath(a.getRequestPath());
+        // Keep historical snapshots and raw request metadata inside the audit store.
         if (a.getTraceId() != null) b.setTraceId(a.getTraceId());
         if (a.getResult() != null) b.setResult(a.getResult());
         if (a.getCreatedAt() != null) b.setCreatedAt(a.getCreatedAt().toString());

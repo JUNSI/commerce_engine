@@ -68,6 +68,9 @@ class AdapterPrivacyTest {
         entry.setRequestPath("/private/" + PRIVATE);
         entry.setIpAddress(PRIVATE);
         assertThat(mapper.writeValueAsString(entry)).contains("syncContact").doesNotContain(PRIVATE);
+        entry.setId(42L);
+        entry.setOperator(PRIVATE);
+        assertThat(entry.toString()).isEqualTo("AuditLog(id=42)");
         assertThat(entry.getBeforeSnapshot()).isEqualTo(PRIVATE);
     }
 
