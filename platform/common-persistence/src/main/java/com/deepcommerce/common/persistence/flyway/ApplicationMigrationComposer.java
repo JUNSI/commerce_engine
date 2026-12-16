@@ -71,6 +71,26 @@ public class ApplicationMigrationComposer {
             }
         }
         var pending = scripts.subList(index, scripts.size());
+        if (pending.contains("V39__ownership_principal_keys.sql")) {
+            // MySQL commits each ALTER separately. Detect conflicts on either table
+            // before changing the first one, including an untracked partial upgrade.
+            try (var statement = connection.createStatement();
+                 var rows = statement.executeQuery("""
+                         SELECT 1 FROM information_schema.columns
+                          WHERE table_schema = DATABASE() AND table_name IN ('order_ownership','cart_ownership')
+                            AND column_name = 'principal_key'
+                         UNION ALL
+                         SELECT 1 FROM information_schema.statistics
+                          WHERE table_schema = DATABASE() AND table_name IN ('order_ownership','cart_ownership')
+                            AND index_name IN ('idx_order_principal','idx_cart_principal')
+                         UNION ALL
+                         SELECT 1 FROM information_schema.table_constraints
+                          WHERE constraint_schema = DATABASE()
+                            AND constraint_name IN ('chk_order_principal_size','chk_cart_principal_size')
+                         """)) {
+                if (rows.next()) throw new IllegalStateException("Untracked principal ownership metadata");
+            }
+        }
         if (pending.contains("V8__payment_domain.sql") && tables.stream().anyMatch(
                 java.util.Set.of("payments", "refunds", "payment_rules", "reconciliation_records",
                         "payment_transactions")::contains)) {

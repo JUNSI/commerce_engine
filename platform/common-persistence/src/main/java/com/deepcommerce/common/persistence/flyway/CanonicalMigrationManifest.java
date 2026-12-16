@@ -15,7 +15,8 @@ public class CanonicalMigrationManifest {
                     "V23__cart_and_order_line_ownership.sql",
                     "V27__saga_instance_ownership.sql",
                     "V37__mysql_event_tables.sql",
-                    "V38__commerce_mapped_tables.sql"
+                    "V38__commerce_mapped_tables.sql",
+                    "V39__ownership_principal_keys.sql"
             ),
             "integration", List.of(
                     "V1__application_platform.sql",
