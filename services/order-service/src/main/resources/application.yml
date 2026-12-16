@@ -20,6 +20,7 @@ spring:
     password: commerce_pass
     driver-class-name: com.mysql.cj.jdbc.Driver
   jpa:
+    mapping-resources: order-orm.xml
     hibernate:
       ddl-auto: validate
     show-sql: false
