@@ -15,6 +15,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 class ManagementOperatorAssignmentsConfigurationTest {
     private static final String DRAFTS = "ce.management.operator-assignments.drafts";
@@ -24,6 +25,28 @@ class ManagementOperatorAssignmentsConfigurationTest {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withUserConfiguration(ManagementOperatorAssignmentsConfiguration.class);
+
+    @Test
+    void exactIdentifiersAreCheckedBeforeBuildingOrDeployingGrants() {
+        String max = "𠀀".repeat(64);
+        assertThat(scope(max, max, max, max).isValid()).isTrue();
+        assertThat(scope("Tenant-A", "default", "CN", "seller").getTenantId()).isEqualTo("Tenant-A");
+        assertThatIllegalArgumentException().isThrownBy(() -> new TenantId("default"));
+        for (String invalid : new String[]{"*", "T*B", " T", "T ", "T\nB", max + "x", "x".repeat(65), "\uD800"}) {
+            assertThatIllegalArgumentException().isThrownBy(() -> new TenantId(invalid));
+            assertThatIllegalArgumentException().isThrownBy(() -> new MaisonId(invalid));
+            assertThatIllegalArgumentException().isThrownBy(() -> new MarketId(invalid));
+            assertThatIllegalArgumentException().isThrownBy(() -> new SellingLegalEntityId(invalid));
+        }
+        for (String tenant : new String[]{"default", "T*B"}) {
+            runner.withPropertyValues(READ + ".enabled=true")
+                    .withPropertyValues(sellingGrant(READ, 0, "operator", "seller-a"))
+                    .withPropertyValues(sellingGrant(READ, 1, "other", "seller-b"))
+                    .withPropertyValues(READ + ".grants[1].tenant=" + tenant)
+                    .run(ctx -> assertThat(ctx.getBean(AdminOrderReadAssignments.class)
+                            .allows("operator", SCOPE)).isEmpty());
+        }
+    }
 
     @Test
     void deploymentSourcesAreOptInPerCapability() {
