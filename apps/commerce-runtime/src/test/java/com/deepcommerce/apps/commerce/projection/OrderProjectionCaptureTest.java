@@ -268,7 +268,7 @@ class OrderProjectionCaptureTest {
     @Test
     void replayAndReadOnlyRegisterInExplicitApiMode() {
         var runner = new org.springframework.boot.test.context.runner.ApplicationContextRunner()
-                .withUserConfiguration(OrderSearchReplayConfiguration.class, OrderSearchReplayCommand.class,
+                .withUserConfiguration(OrderSearchReplayConfiguration.class,
                         OrderSearchReplayEndpoint.class, OrderSearchReadConfiguration.class, OrderSearchReadEndpoint.class)
                 .withBean(EntityManager.class, () -> em)
                 .withBean(JdbcTemplate.class, () -> jdbc)
@@ -276,16 +276,21 @@ class OrderProjectionCaptureTest {
                 .withBean(RabbitTemplate.class, () -> mock(RabbitTemplate.class));
         runner.withPropertyValues("spring.profiles.active=commerce-api").run(ctx ->
                 assertThat(ctx).doesNotHaveBean(OrderSearchReplayEndpoint.class)
+                        .doesNotHaveBean(OrderSearchReplayCommand.class)
+                        .doesNotHaveBean(OrderSearchProjectionOrigin.class)
                         .doesNotHaveBean(OrderSearchReadEndpoint.class));
         var read = runner.withPropertyValues("ce.order-search.read.enabled=true",
                 "ce.order-search.endpoint=http://127.0.0.1:9200");
         read.withPropertyValues("spring.profiles.active=commerce-api").run(ctx ->
                 assertThat(ctx).hasSingleBean(OrderSearchReadEndpoint.class)
-                        .hasSingleBean(OrderSearchProjectionOrigin.class).doesNotHaveBean(OrderSearchReplayEndpoint.class));
+                        .hasSingleBean(OrderSearchProjectionOrigin.class).doesNotHaveBean(OrderSearchReplayCommand.class)
+                        .doesNotHaveBean(OrderSearchReplayEndpoint.class));
         read.withPropertyValues("spring.profiles.active=commerce-api", "ce.order-search.replay.enabled=true")
                 .run(ctx -> assertThat(ctx).hasSingleBean(OrderSearchProjectionOrigin.class)
                         .hasSingleBean(OrderSearchReplayEndpoint.class).hasSingleBean(OrderSearchReadEndpoint.class));
         var enabled = runner.withPropertyValues("ce.order-search.replay.enabled=true");
+        enabled.run(ctx -> assertThat(ctx).doesNotHaveBean(OrderSearchReplayCommand.class)
+                .doesNotHaveBean(OrderSearchReplayEndpoint.class).doesNotHaveBean(OrderSearchProjectionOrigin.class));
         for (var profile : java.util.List.of("commerce-worker", "commerce-api,commerce-worker")) {
             read.withPropertyValues("spring.profiles.active=" + profile).run(ctx ->
                     assertThat(ctx).doesNotHaveBean(OrderSearchReadEndpoint.class));

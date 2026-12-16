@@ -5,12 +5,9 @@ import com.deepcommerce.platform.consumer.InvalidInboxEventException;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.ownership.TransactionScope;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.context.annotation.Profile;
-import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Duration;
@@ -18,22 +15,19 @@ import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
 
-/** Operator-requested publication of a single already-published local order projection. */
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+/**
+ * Command to replay order search projections from the event log.
+ */
 @Slf4j
-@Service
-@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="ce.order-search.replay.enabled", havingValue="true")
-@Profile("commerce-api & !commerce-worker")
+@RequiredArgsConstructor
 public class OrderSearchReplayCommand {
+
     private final ObjectProvider<OrderSearchReplayAuthority> authority;
     private final OrderSearchProjectionOrigin origins;
     private final RabbitTemplate rabbit;
-
-    OrderSearchReplayCommand(ObjectProvider<OrderSearchReplayAuthority> authority,
-            OrderSearchProjectionOrigin origins, RabbitTemplate rabbit) {
-        this.authority = authority;
-        this.origins = origins;
-        this.rabbit = rabbit;
-    }
 
     /** Returns the original ID after broker confirmation of the private projection queue. */
     public String replay(String authorization, TransactionScope scope, String eventId) {
