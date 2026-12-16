@@ -55,6 +55,32 @@ jobs:
             dependencies:
               - 'contracts/dependencies.yaml'
 
+  harness:
+    name: Engineering harness
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: temurin
+      - name: Resolve historical ledger when required by harness-check
+        if: hashFiles('scripts/check_task_ledgers.py') != ''
+        run: |
+          ledger=fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e
+          if ! git cat-file -e "$ledger^{commit}" 2>/dev/null; then
+            git fetch --no-tags origin "$ledger"
+          fi
+          test "$(git rev-parse --is-shallow-repository)" = false
+      - name: Exercise harness and repository checks
+        run: |
+          python3 -m unittest scripts.tests.test_ce_harness
+          make harness-check
+
   generate-authz:
     name: Generate AuthorizationPolicy
     runs-on: ubuntu-latest
@@ -213,11 +239,11 @@ jobs:
         with:
           java-version: ${{ env.JAVA_VERSION }}
           distribution: 'temurin'
-          cache: 'maven'
-      - name: Maven Compile
-        run: ./mvnw compile -q
-      - name: Maven Test
-        run: ./mvnw test -q
+      - name: Clean reactor compile and verify (isolated repository)
+        run: |
+          api=$(docker version --format '{{.Server.MinAPIVersion}}')
+          test -n "$api"
+          ./mvnw -B -ntp "-Dapi.version=$api" -Dmaven.repo.local="$(mktemp -d)" clean verify
       - name: Upload Test Reports
         if: always()
         uses: actions/upload-artifact@v4
