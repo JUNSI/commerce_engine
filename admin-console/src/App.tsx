@@ -21,8 +21,11 @@ import SagaManagementPage from './pages/sc/SagaManagementPage'
 import SagaDesignerPage from './pages/sc/SagaDesignerPage'
 import { useState, useEffect } from 'react'
 import api from './services/api'
+import { cancelAllRequests } from './services/api'
 import { isSessionTimedOut, clearAuth, updateLastActivity } from './services/auth'
 import { useTheme } from './hooks/useTheme'
+import { queryClient } from './main'
+import { useConsole } from './contexts/ConsoleContext'
 
 function useAuth() {
   const [isLoggedIn, setIsLoggedIn] = useState(false)
@@ -46,6 +49,7 @@ function useSessionTimeout() {
     const interval = setInterval(() => {
       if (isSessionTimedOut()) {
         clearAuth()
+        queryClient.clear()
         window.location.href = '/login?reason=timeout'
       }
     }, 60_000) // check every minute
@@ -57,14 +61,44 @@ function useSessionTimeout() {
   }, [])
 }
 
+function useAuthClearedListener() {
+  useEffect(() => {
+    const handleAuthCleared = () => {
+      cancelAllRequests()
+      queryClient.clear()
+    }
+    window.addEventListener('ce:auth:cleared', handleAuthCleared)
+    return () => window.removeEventListener('ce:auth:cleared', handleAuthCleared)
+  }, [])
+}
+
+function useWorkspaceValidation() {
+  const { state } = useConsole()
+  const [validating, setValidating] = useState(true)
+  const [valid, setValid] = useState(true)
+
+  useEffect(() => {
+    // In S0, workspace validation is best-effort via local state.
+    // Real validation happens on API calls (401/403).
+    setValidating(false)
+    setValid(true)
+  }, [state.workspaceId])
+
+  return { validating, valid }
+}
+
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isLoggedIn, checked } = useAuth()
+  const { validating: workspaceValidating, valid: workspaceValid } = useWorkspaceValidation()
   const location = useLocation()
 
-  if (!checked) {
+  if (!checked || workspaceValidating) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-900 transition-colors">
-        <div className="text-sm text-slate-500">Loading...</div>
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-6 h-6 border-2 border-slate-300 border-t-primary-500 rounded-full animate-spin" />
+          <span className="text-sm text-slate-500">Loading session...</span>
+        </div>
       </div>
     )
   }
@@ -73,11 +107,29 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
     return <Navigate to="/login" state={{ from: location }} replace />
   }
 
+  if (!workspaceValid) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-900 transition-colors">
+        <div className="text-center space-y-3">
+          <h2 className="text-lg font-semibold text-slate-800 dark:text-slate-100">Workspace Access Denied</h2>
+          <p className="text-sm text-slate-500">You do not have access to the requested workspace.</p>
+          <button
+            onClick={() => { clearAuth(); queryClient.clear(); window.location.href = '/login' }}
+            className="px-4 py-2 bg-primary-600 text-white text-sm rounded-lg hover:bg-primary-700 transition-colors"
+          >
+            Return to Login
+          </button>
+        </div>
+      </div>
+    )
+  }
+
   return <>{children}</>
 }
 
 function AppLayout() {
   useSessionTimeout()
+  useAuthClearedListener()
   useTheme()
   const [degradedSources, setDegradedSources] = useState<string[]>([])
 

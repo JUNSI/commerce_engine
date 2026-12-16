@@ -5,6 +5,22 @@ const API_BASE = (import.meta as any).env?.VITE_API_BASE || (window.location.hos
 const CARE_API_BASE = (import.meta as any).env?.VITE_CARE_API_BASE || 'http://localhost:8091'
 const STORE_API_BASE = (import.meta as any).env?.VITE_STORE_API_BASE || 'http://localhost:18088'
 
+// Track active request controllers for cancellation on workspace switch / logout
+const activeControllers = new Set<AbortController>()
+
+function createCancellableConfig(config?: any) {
+  const controller = new AbortController()
+  activeControllers.add(controller)
+  return { controller, config: { ...config, signal: controller.signal } }
+}
+
+export function cancelAllRequests(): void {
+  activeControllers.forEach((c) => {
+    try { c.abort() } catch { /* ignore */ }
+  })
+  activeControllers.clear()
+}
+
 const api = axios.create({
   baseURL: API_BASE,
   timeout: 10000,
@@ -75,8 +91,31 @@ api.interceptors.request.use((config) => {
   if (roles.length > 0) {
     config.headers['X-Roles'] = roles.join(',')
   }
+  // Attach abort signal if not already present
+  if (!config.signal) {
+    const { controller, config: newConfig } = createCancellableConfig(config)
+    config.signal = newConfig.signal
+    // Tag config so response interceptor can clean up
+    ;(config as any).__abortController = controller
+  }
   return config
 })
+
+// Clean up abort controllers after requests complete
+api.interceptors.response.use(
+  (response) => {
+    const controller = (response.config as any).__abortController
+    if (controller) { activeControllers.delete(controller) }
+    return response
+  },
+  (error) => {
+    if (error.config) {
+      const controller = (error.config as any).__abortController
+      if (controller) { activeControllers.delete(controller) }
+    }
+    return Promise.reject(error)
+  }
+)
 
 api.interceptors.response.use(
   (response) => {
