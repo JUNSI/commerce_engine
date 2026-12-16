@@ -26,7 +26,7 @@ public final class CommerceIdentityVerifier {
 
     public enum ReadOperation { ORDER_READ, CART_READ }
 
-    public enum WriteOperation { ORDER_WRITE, CART_WRITE }
+    public enum WriteOperation { ORDER_WRITE, CART_WRITE, ORDER_SEARCH_REPLAY }
 
     /** One verified operation on one selling tuple. Existing records still require owner checks. */
     public static final class WriteAccess {

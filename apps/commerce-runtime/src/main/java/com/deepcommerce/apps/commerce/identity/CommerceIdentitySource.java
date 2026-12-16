@@ -74,6 +74,9 @@ public interface CommerceIdentitySource {
             }
             writes = Set.copyOf(writes);
             for (var grant : writes) {
+                if (grant.operation() == WriteOperation.ORDER_SEARCH_REPLAY && kind != Kind.SERVICE) {
+                    throw new IllegalArgumentException("Only services can receive search replay grants");
+                }
                 if (!tenant.equals(grant.scope().tenantId()) || (kind == Kind.CUSTOMER) != (grant.customerId() != null)) {
                     throw new IllegalArgumentException("Write grant must match the tenant and identity kind");
                 }

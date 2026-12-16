@@ -338,6 +338,27 @@ class CommerceIdentityVerifierTest {
                 writeBinding(CUSTOMER, "x", Set.of(first)), writeBinding(CUSTOMER, "y", Set.of(conflict)))));
     }
 
+    @Test
+    void replayRequiresDedicatedActiveServiceGrantAndExactScope() throws Exception {
+        var target = scope("A", "CN", "seller1");
+        var token = jwt(List.of("ce-service"), "worker", "id", Instant.now().plusSeconds(90));
+        var grant = new WriteGrant("worker", ORDER_SEARCH_REPLAY, target, null);
+        var verifier = verifier(withBinding(writeBinding(SERVICE, "ce-service", Set.of(grant))));
+        var authority = new VerifiedOrderSearchReplayAuthority(verifier);
+        assertTrue(authority.allows(token, target));
+        assertFalse(authority.allows(token, null));
+        assertRefused(DcErrorCode.FORBIDDEN, () -> authority.allows(token, scope("B", "CN", "seller1")));
+        assertRefused(DcErrorCode.FORBIDDEN, () -> verifier.authorizeWrite(token, TENANT, SERVICE, ORDER_WRITE, target));
+        var writer = new VerifiedOrderSearchReplayAuthority(verifier(withBinding(writeBinding(SERVICE, "ce-service",
+                Set.of(new WriteGrant("worker", ORDER_WRITE, target, null))))));
+        assertRefused(DcErrorCode.FORBIDDEN, () -> writer.allows(token, target));
+        assertRefused(DcErrorCode.UNAUTHORIZED, () -> new VerifiedOrderSearchReplayAuthority(verifier(source(REVOKED)))
+                .allows(token, target));
+        assertThrows(IllegalArgumentException.class, () -> writeBinding(GUEST, "guest", Set.of(grant)));
+        assertThrows(IllegalArgumentException.class, () -> writeBinding(CUSTOMER, "customer",
+                Set.of(new WriteGrant("worker", ORDER_SEARCH_REPLAY, target, 42L))));
+    }
+
     private static CommerceIdentitySource.Binding writeBinding(CommerceIdentityVerifier.Kind kind,
                                                                 String audience, Set<WriteGrant> writes) {
         return new CommerceIdentitySource.Binding(TENANT, kind, ISSUER, audience, new JWKSet(signer), Set.of(), writes);
