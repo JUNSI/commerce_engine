@@ -1,12 +1,15 @@
 package com.deepcommerce.configuration.domain.governance;
 
+import com.deepcommerce.platform.ownership.ScopeIdentifier;
+
 /** A channel instance and a store are separate dimensions, never substitutes for a Maison. */
 public record ConfigScope(String tenant, String maison, String channel, String instance, String store) {
     public enum Level { MAISON, CHANNEL, INSTANCE, STORE }
 
     public ConfigScope {
-        workspaceId(tenant);
-        workspaceId(maison);
+        if (!ScopeIdentifier.isTenant(tenant) || !ScopeIdentifier.isExact(maison)) {
+            throw new IllegalArgumentException("An exact tenant and Maison are required");
+        }
         if (channel != null) exact(channel);
         if (instance != null) exact(instance);
         if (store != null) exact(store);
@@ -27,14 +30,6 @@ public record ConfigScope(String tenant, String maison, String channel, String i
             case INSTANCE -> new ConfigScope(tenant, maison, channel, null, null);
             case CHANNEL, STORE -> new ConfigScope(tenant, maison, null, null, null);
         };
-    }
-
-    // Match TransactionScope.TenantId and MaisonId without limiting unrelated catalog values.
-    private static void workspaceId(String id) {
-        exact(id);
-        if (id.codePointCount(0, id.length()) > 64) {
-            throw new IllegalArgumentException("Tenant and Maison identifiers cannot exceed 64 code points");
-        }
     }
 
     static void exact(String id) {

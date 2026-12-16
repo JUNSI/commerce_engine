@@ -45,6 +45,17 @@ class ConfigurationCatalogTest {
     }
 
     @Test
+    void reservedTenantAndAmbiguousWorkspaceIdentifiersCannotEnterTheCatalog() {
+        assertThrows(IllegalArgumentException.class, () -> new ConfigScope("default", "M", null, null, null));
+        assertEquals("default", new ConfigScope("T", "default", null, null, null).maison());
+        for (String invalid : new String[]{null, "", "*", "A*B", " A", "A ", "A\nB", "\uD800"}) {
+            assertThrows(IllegalArgumentException.class, () -> new ConfigScope(invalid, "M", null, null, null));
+            assertThrows(IllegalArgumentException.class, () -> new ConfigScope("T", invalid, null, null, null));
+        }
+        assertEquals("x".repeat(128), Setting.value("x".repeat(128)).value());
+    }
+
+    @Test
     void tenantAndMaisonUseUnicodeCodePointsWithoutTruncatingOrNormalizing() {
         for (String unit : List.of("x", "珠", "𠀀")) {
             String max = unit.repeat(64);
