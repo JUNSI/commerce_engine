@@ -20,8 +20,7 @@ import AVPage from './pages/av'
 import SagaManagementPage from './pages/sc/SagaManagementPage'
 import SagaDesignerPage from './pages/sc/SagaDesignerPage'
 import { useState, useEffect } from 'react'
-import api from './services/api'
-import { cancelAllRequests } from './services/api'
+import api, { cancelAllRequests, authApi } from './services/api'
 import { isSessionTimedOut, clearAuth, updateLastActivity } from './services/auth'
 import { useTheme } from './hooks/useTheme'
 import { queryClient } from './main'
@@ -75,13 +74,37 @@ function useAuthClearedListener() {
 function useWorkspaceValidation() {
   const { state } = useConsole()
   const [validating, setValidating] = useState(true)
-  const [valid, setValid] = useState(true)
+  const [valid, setValid] = useState(false)
 
   useEffect(() => {
-    // In S0, workspace validation is best-effort via local state.
-    // Real validation happens on API calls (401/403).
-    setValidating(false)
-    setValid(true)
+    let cancelled = false
+    setValidating(true)
+    setValid(false)
+
+    authApi.validate()
+      .then((res) => {
+        if (cancelled) return
+        // If server returns a workspaceId, ensure it matches the current selection
+        const mismatch = res.workspaceId && res.workspaceId !== state.workspaceId
+        setValid(res.valid && !mismatch)
+        setValidating(false)
+      })
+      .catch((err) => {
+        if (cancelled) return
+        // 401/403 are handled by api interceptor (clears auth + redirects).
+        // For other errors, conservatively mark invalid to avoid showing stale data.
+        const status = err?.response?.status
+        if (status === 401 || status === 403) {
+          setValid(false)
+        } else {
+          // Network/server error: do not auto-claim valid.
+          // Show workspace denied so user can retry or re-login.
+          setValid(false)
+        }
+        setValidating(false)
+      })
+
+    return () => { cancelled = true }
   }, [state.workspaceId])
 
   return { validating, valid }

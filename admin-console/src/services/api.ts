@@ -688,6 +688,8 @@ export const grpcServiceApi = {
 export const authApi = {
   login: (username: string, password: string): Promise<{ success: boolean; token: string; userId: string; roles: string[]; expiresIn: number }> =>
     api.post('/admin/api/v1/auth/login', { username, password }),
+  validate: (): Promise<{ valid: boolean; workspaceId?: string; message?: string }> =>
+    api.get('/admin/api/v1/auth/validate'),
 }
 
 export default api
