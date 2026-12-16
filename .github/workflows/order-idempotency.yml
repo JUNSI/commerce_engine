@@ -33,9 +33,13 @@ jobs:
           test -n "$api"
           ./mvnw -B -ntp "-Dapi.version=$api" -pl services/order-service -am \
             clean test-compile org.apache.maven.plugins:maven-surefire-plugin:3.6.1:test \
-            -Dtest=OrderIntegrationTest -Dsurefire.failIfNoSpecifiedTests=false
+            -Dtest=OrderIntegrationTest,OrderMigrationGuardTest -Dsurefire.failIfNoSpecifiedTests=false
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
+          guard = ET.parse('services/order-service/target/surefire-reports/'
+                           'TEST-com.deepcommerce.order.OrderMigrationGuardTest.xml').getroot()
+          if len(guard.findall('testcase')) < 2 or any(int(guard.attrib[k]) for k in ('failures','errors','skipped')):
+              raise SystemExit('Incomplete MySQL migration guard checks')
           suite = ET.parse('services/order-service/target/surefire-reports/'
                            'TEST-com.deepcommerce.order.OrderIntegrationTest.xml').getroot()
           names = {case.attrib['name'] for case in suite.findall('testcase')}
