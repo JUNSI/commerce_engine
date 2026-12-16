@@ -177,6 +177,10 @@ public class CartService {
         return Map.of("pass", true, "cartId", cart.getCartNo(), "checkedAt", LocalDateTime.now().toString());
     }
 
+    public Page<Cart> findAll(Pageable pageable) {
+        return cartRepository.findAll(pageable);
+    }
+
     public Page<Cart> searchCarts(String type, String channel, String customerId,
                                    String paymentState, Pageable pageable) {
         if (customerId != null) {

@@ -7,6 +7,9 @@ import com.deepcommerce.common.web.ownership.OwnershipEnforcementFilter;
 import com.deepcommerce.platform.result.Result;
 import com.deepcommerce.platform.trace.TraceContext;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -34,6 +37,16 @@ public class CartAdminController {
                 request.createdBySalesRepId(), request.reservationExpiryDate(), request.orderReason(),
                 tenantId, maisonId, marketId);
         return Result.ok(cart, TraceContext.getOrCreate());
+    }
+
+    @GetMapping
+    public Result<Page<Cart>> list(@RequestParam(defaultValue = "0") int page,
+                                   @RequestParam(defaultValue = "10") int size,
+                                   @RequestHeader(name = OwnershipEnforcementFilter.HEADER_TENANT_ID, required = false) String tenantId,
+                                   @RequestHeader(name = OwnershipEnforcementFilter.HEADER_MAISON_ID, required = false) String maisonId) {
+        Pageable pageable = PageRequest.of(page, size);
+        Page<Cart> carts = cartService.findAll(pageable);
+        return Result.ok(carts, TraceContext.getOrCreate());
     }
 
     @GetMapping("/{cartNo}")
