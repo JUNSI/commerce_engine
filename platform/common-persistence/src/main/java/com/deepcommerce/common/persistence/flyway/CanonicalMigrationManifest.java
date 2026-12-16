@@ -18,7 +18,9 @@ public class CanonicalMigrationManifest {
                     "V38__commerce_mapped_tables.sql",
                     "V39__ownership_principal_keys.sql",
                     "V40__checkout_cart_lineage.sql",
-                    "V41__checkout_quote_snapshot.sql"
+                    "V41__checkout_quote_snapshot.sql",
+                    "V42__order_checkout_quote.sql",
+                    "V43__scoped_command_receipt.sql"
             ),
             "integration", List.of(
                     "V1__application_platform.sql",

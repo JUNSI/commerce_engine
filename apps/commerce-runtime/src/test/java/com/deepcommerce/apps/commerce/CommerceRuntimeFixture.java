@@ -28,7 +28,7 @@ public abstract class CommerceRuntimeFixture extends RuntimeInfrastructure {
     void verifyBoundaries() {
         var jdbc = context.getBean(JdbcTemplate.class);
         assertThat(jdbc.queryForList("SELECT version FROM flyway_schema_history WHERE success = 1"
-                + " ORDER BY installed_rank", String.class)).containsExactly("1", "22", "23", "27", "37", "38", "39", "40", "41");
+                + " ORDER BY installed_rank", String.class)).containsExactly("1", "22", "23", "27", "37", "38", "39", "40", "41", "42", "43");
         for (String name : List.of("orderRepository", "cartRepository", "productRepository",
                 "customerRepository", "stockRepository", "campaignRepository")) {
             assertThat(context.containsBean(name)).as(name).isTrue();

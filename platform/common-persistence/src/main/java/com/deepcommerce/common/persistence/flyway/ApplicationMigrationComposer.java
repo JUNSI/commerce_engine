@@ -71,6 +71,10 @@ public class ApplicationMigrationComposer {
             }
         }
         var pending = scripts.subList(index, scripts.size());
+        if ((pending.contains("V42__order_checkout_quote.sql") && tables.contains("order_checkout_quote"))
+                || (pending.contains("V43__scoped_command_receipt.sql") && tables.contains("scoped_command_receipt"))) {
+            throw new IllegalStateException("Untracked order origin or receipt table");
+        }
         if ((pending.contains("V40__checkout_cart_lineage.sql") && tables.contains("checkout_cart_lineage"))
                 || (pending.contains("V41__checkout_quote_snapshot.sql") && tables.contains("checkout_quote_snapshot"))) {
             throw new IllegalStateException("Untracked checkout tables require explicit ownership review");
