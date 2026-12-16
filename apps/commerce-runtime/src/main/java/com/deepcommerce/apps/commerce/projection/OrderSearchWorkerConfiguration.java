@@ -61,6 +61,10 @@ public class OrderSearchWorkerConfiguration {
     @Bean(destroyMethod="close")
     RestClientTransport orderSearchTransport(@Value("${ce.order-search.endpoint}") String endpoint, ObjectMapper mapper,
             @Value("${ce.order-search.timeout-ms:2000}") int timeout) {
+        return transport(endpoint, mapper, timeout);
+    }
+
+    static RestClientTransport transport(String endpoint, ObjectMapper mapper, int timeout) {
         var uri = URI.create(endpoint);
         if (uri.getHost() == null || !("https".equals(uri.getScheme())
                 || ("http".equals(uri.getScheme()) && "127.0.0.1".equals(uri.getHost())))

@@ -266,18 +266,29 @@ class OrderProjectionCaptureTest {
     }
 
     @Test
-    void replayOnlyRegistersInExplicitApiMode() {
+    void replayAndReadOnlyRegisterInExplicitApiMode() {
         var runner = new org.springframework.boot.test.context.runner.ApplicationContextRunner()
                 .withUserConfiguration(OrderSearchReplayConfiguration.class, OrderSearchReplayCommand.class,
-                        OrderSearchReplayEndpoint.class)
+                        OrderSearchReplayEndpoint.class, OrderSearchReadConfiguration.class, OrderSearchReadEndpoint.class)
                 .withBean(EntityManager.class, () -> em)
                 .withBean(JdbcTemplate.class, () -> jdbc)
                 .withBean(ObjectMapper.class, () -> new ObjectMapper())
                 .withBean(RabbitTemplate.class, () -> mock(RabbitTemplate.class));
         runner.withPropertyValues("spring.profiles.active=commerce-api").run(ctx ->
-                assertThat(ctx).doesNotHaveBean(OrderSearchReplayEndpoint.class));
+                assertThat(ctx).doesNotHaveBean(OrderSearchReplayEndpoint.class)
+                        .doesNotHaveBean(OrderSearchReadEndpoint.class));
+        var read = runner.withPropertyValues("ce.order-search.read.enabled=true",
+                "ce.order-search.endpoint=http://127.0.0.1:9200");
+        read.withPropertyValues("spring.profiles.active=commerce-api").run(ctx ->
+                assertThat(ctx).hasSingleBean(OrderSearchReadEndpoint.class)
+                        .hasSingleBean(OrderSearchProjectionOrigin.class).doesNotHaveBean(OrderSearchReplayEndpoint.class));
+        read.withPropertyValues("spring.profiles.active=commerce-api", "ce.order-search.replay.enabled=true")
+                .run(ctx -> assertThat(ctx).hasSingleBean(OrderSearchProjectionOrigin.class)
+                        .hasSingleBean(OrderSearchReplayEndpoint.class).hasSingleBean(OrderSearchReadEndpoint.class));
         var enabled = runner.withPropertyValues("ce.order-search.replay.enabled=true");
         for (var profile : java.util.List.of("commerce-worker", "commerce-api,commerce-worker")) {
+            read.withPropertyValues("spring.profiles.active=" + profile).run(ctx ->
+                    assertThat(ctx).doesNotHaveBean(OrderSearchReadEndpoint.class));
             enabled.withPropertyValues("spring.profiles.active=" + profile).run(ctx ->
                     assertThat(ctx).doesNotHaveBean(OrderSearchReplayEndpoint.class)
                             .doesNotHaveBean(OrderSearchReplayCommand.class));
@@ -339,6 +350,71 @@ class OrderProjectionCaptureTest {
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.eventId").value(event.getId()));
         assertThat(attempts).hasSize(3);
         assertThat(count("outbox_events")).isOne();
+    }
+
+    @Test
+    void authorizedReadRequiresCurrentUntamperedProjectionAndRechecksOwnershipAfterIo() throws Exception {
+        long orderId = tx.execute(status -> {
+            var saved = create();
+            assign(saved, "Maison-A");
+            return saved.getId();
+        });
+        var event = original(0);
+        var mapper = new ObjectMapper();
+        var origins = context.getBean(OrderSearchProjectionOrigin.class);
+        try (var server = new SearchHttpFixture();
+             var transport = OrderSearchWorkerConfiguration.transport(server.endpoint(), mapper, 2000)) {
+            var worker = new OrderSearchWorkerConfiguration().orderSearchMaterializer(transport,
+                    new OrderSearchProjectionReader(origins), mapper);
+            var beans = new org.springframework.beans.factory.support.StaticListableBeanFactory();
+            var endpoint = new OrderSearchReadEndpoint(beans.getBeanProvider(OrderSearchAccess.class), origins, transport, mapper);
+            var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(endpoint).build();
+            var payload = """
+                    {"kind":"CUSTOMER","tenant":"tenant-A","maison":"Maison-A","market":"CN",
+                     "sellingEntity":"Seller-A","orderNo":"SYNTHETIC"}
+                    """;
+            java.util.function.Function<String, org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder>
+                    request = body -> post("/api/v1/orders/search").header("Authorization", "Bearer fixture")
+                            .contentType("application/json").content(body);
+            mvc.perform(request.apply(payload)).andExpect(status().isServiceUnavailable());
+            var checks = new java.util.concurrent.atomic.AtomicInteger();
+            var revoke = new java.util.concurrent.atomic.AtomicBoolean();
+            var version = new java.util.concurrent.atomic.AtomicLong();
+            beans.addBean("authority", (OrderSearchAccess) (bearer, kind, scope, number) -> {
+                if (!"Maison-A".equals(scope.getMaisonId())) throw new com.deepcommerce.platform.error.DcException(
+                        com.deepcommerce.platform.error.DcErrorCode.FORBIDDEN);
+                return () -> {
+                    if (checks.incrementAndGet() == 2 && revoke.get()) throw new com.deepcommerce.platform.error.DcException(
+                            com.deepcommerce.platform.error.DcErrorCode.NOT_FOUND);
+                    return new OrderSearchAccess.Revision(orderId, version.get(), "DRAFT", "WEB");
+                };
+            });
+            mvc.perform(request.apply(payload.replace("Maison-A", "Maison-B"))).andExpect(status().isForbidden());
+            mvc.perform(request.apply(payload).header("Authorization", "Bearer other")).andExpect(status().isUnauthorized());
+            assertThat(server.requests.get()).isZero();
+            server.offline = true;
+            mvc.perform(request.apply(payload)).andExpect(status().isServiceUnavailable());
+            server.offline = false;
+            worker.project(event);
+            checks.set(0);
+            var response = mvc.perform(request.apply(payload)).andExpect(status().isOk()).andReturn().getResponse();
+            assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+            assertThat(mapper.readTree(response.getContentAsString())).isEqualTo(mapper.readTree("""
+                    {"orderNo":"SYNTHETIC","status":"DRAFT","channel":"WEB","version":0}
+                    """));
+            assertThat(checks.get()).isEqualTo(2);
+            checks.set(0);
+            revoke.set(true);
+            mvc.perform(request.apply(payload)).andExpect(status().isNotFound());
+            revoke.set(false);
+            version.set(1);
+            mvc.perform(request.apply(payload)).andExpect(status().isServiceUnavailable());
+            version.set(0);
+            server.source.put("maisonId", "Maison-B");
+            mvc.perform(request.apply(payload)).andExpect(status().isServiceUnavailable());
+            server.source.put("maisonId", "Maison-A").put("projectionEventId", "unknown");
+            mvc.perform(request.apply(payload)).andExpect(status().isServiceUnavailable());
+        }
     }
 
     private Order create() {

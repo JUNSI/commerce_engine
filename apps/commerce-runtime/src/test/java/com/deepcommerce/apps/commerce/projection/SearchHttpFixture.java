@@ -15,6 +15,7 @@ final class SearchHttpFixture implements AutoCloseable {
     private final HttpServer server;
     private final ObjectMapper json = new ObjectMapper();
     private final String index = ElasticsearchOrderProjection.INDEX;
+    final AtomicInteger requests = new AtomicInteger();
     final AtomicInteger writes = new AtomicInteger();
     volatile boolean offline;
     volatile boolean rewrite;
@@ -33,6 +34,7 @@ final class SearchHttpFixture implements AutoCloseable {
     String endpoint() { return "http://127.0.0.1:" + server.getAddress().getPort(); }
 
     private void handle(HttpExchange exchange) throws IOException {
+        requests.incrementAndGet();
         try (exchange) {
             exchange.getResponseHeaders().add("X-Elastic-Product", "Elasticsearch");
             exchange.getResponseHeaders().add("Content-Type", "application/json");
