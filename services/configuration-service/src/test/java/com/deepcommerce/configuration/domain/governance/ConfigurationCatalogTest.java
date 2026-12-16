@@ -45,6 +45,50 @@ class ConfigurationCatalogTest {
     }
 
     @Test
+    void tenantAndMaisonUseUnicodeCodePointsWithoutTruncatingOrNormalizing() {
+        for (String unit : List.of("x", "珠", "𠀀")) {
+            String max = unit.repeat(64);
+            String tooLong = max + unit;
+            var scope = new ConfigScope(max, max, "WEB", "001", null);
+            assertEquals(max, scope.tenant());
+            assertEquals(max, scope.maison());
+            assertEquals(new ConfigScope(max, max, null, null, null), scope.parent().parent());
+            assertThrows(IllegalArgumentException.class, () -> new ConfigScope(tooLong, max, null, null, null));
+            assertThrows(IllegalArgumentException.class, () -> new ConfigScope(max, tooLong, "WEB", null, null));
+        }
+    }
+
+    @Test
+    void sameNumberCannotTransferReadEditOrExecutionBetweenStoresAndChannelInstances() {
+        var instance = new ConfigScope("tenant", "A", "WEB", "001", null);
+        var otherChannel = new ConfigScope("tenant", "A", "APP", "001", null);
+        var sibling = new ConfigScope("tenant", "A", "WEB", "002", null);
+        var store = new ConfigScope("tenant", "A", null, null, "001");
+        var otherStore = new ConfigScope("tenant", "A", null, null, "002");
+        var targets = List.of(instance, otherChannel, sibling, store, otherStore);
+        var grants = new HashMap<ConfigScope, Grant>();
+        for (var target : targets) {
+            for (var scope = target; scope != null; scope = scope.parent()) grants.put(scope, READY_BOTH);
+        }
+        var resolver = resolver(grants, Map.of(A, Setting.value("STANDARD"), instance, Setting.value("ASSISTED")));
+        for (var allowed : targets) {
+            var catalog = catalog(resolver, assignment("operator", allowed, VIEW),
+                    assignment("operator", allowed, CONFIGURE), assignment("operator", allowed, EXECUTE));
+            var expected = allowed.equals(instance) ? "ASSISTED" : "STANDARD";
+            assertEquals(expected, catalog.requireExecution("operator", allowed, KEY, "release-8").value());
+            assertEquals(expected, catalog.matrix("operator", List.of(allowed), List.of(KEY)).get(0).effective().value());
+            assertEquals(State.DISABLED, catalog.validateDraft("operator", allowed, KEY, "release-8",
+                    Optional.of(Setting.off())).state());
+            for (var denied : targets) {
+                if (denied.equals(allowed)) continue;
+                forbidden(() -> catalog.matrix("operator", List.of(allowed, denied), List.of(KEY)));
+                forbidden(() -> catalog.validateDraft("operator", denied, KEY, "release-8", Optional.of(Setting.off())));
+                forbidden(() -> catalog.requireExecution("operator", denied, KEY, "release-8"));
+            }
+        }
+    }
+
+    @Test
     void sixCellMatrixExplainsSourceWithoutCrossingBrands() {
         var pos = channel(A, "POS");
         var app = channel(A, "APP");

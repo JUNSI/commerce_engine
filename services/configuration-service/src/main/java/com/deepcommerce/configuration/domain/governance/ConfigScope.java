@@ -5,8 +5,8 @@ public record ConfigScope(String tenant, String maison, String channel, String i
     public enum Level { MAISON, CHANNEL, INSTANCE, STORE }
 
     public ConfigScope {
-        exact(tenant);
-        exact(maison);
+        workspaceId(tenant);
+        workspaceId(maison);
         if (channel != null) exact(channel);
         if (instance != null) exact(instance);
         if (store != null) exact(store);
@@ -27,6 +27,14 @@ public record ConfigScope(String tenant, String maison, String channel, String i
             case INSTANCE -> new ConfigScope(tenant, maison, channel, null, null);
             case CHANNEL, STORE -> new ConfigScope(tenant, maison, null, null, null);
         };
+    }
+
+    // Match TransactionScope.TenantId and MaisonId without limiting unrelated catalog values.
+    private static void workspaceId(String id) {
+        exact(id);
+        if (id.codePointCount(0, id.length()) > 64) {
+            throw new IllegalArgumentException("Tenant and Maison identifiers cannot exceed 64 code points");
+        }
     }
 
     static void exact(String id) {
