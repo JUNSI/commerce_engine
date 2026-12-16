@@ -53,6 +53,17 @@ class CommerceIdentityVerifierTest {
     }
 
     @Test
+    void commerceGrantsRequireTheSameExactScopeAsOrderProjection() {
+        String max = "𠀀".repeat(64);
+        var valid = TransactionScope.builder().tenantId(max).maisonId(max).marketId(max).sellingEntityId(max).build();
+        assertEquals(valid, new CommerceIdentitySource.ReadGrant("reader", ORDER_READ, valid).scope());
+        for (String invalid : new String[]{"default", "*", "T*B", max + "x", "x".repeat(65), "\uD800"}) {
+            assertThrows(IllegalArgumentException.class, () -> TransactionScope.builder()
+                    .tenantId(invalid).maisonId("M").marketId("CN").sellingEntityId("S").build());
+        }
+    }
+
+    @Test
     void eachKindRequiresItsOwnVerifiedAudienceAndExplicitTenant() throws Exception {
         var verifier = verifier(source(ACTIVE));
         String guest = jwt(List.of("ce-guest"), "guest-session", "fixture-id", Instant.now().plusSeconds(90));
