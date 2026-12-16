@@ -20,8 +20,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Integration Test for order-service with real MySQL + RabbitMQ (Testcontainers)
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "grpc.server.port=0")
+// Use the application's gRPC listener. The 2.x starter's port-zero allocator
+// calls SocketUtils, which Spring Framework 6 removed.
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class OrderIntegrationTest extends AbstractIntegrationTest {
     @Container
     static final GenericContainer<?> elasticsearch = new GenericContainer<>("elasticsearch:8.11.0")
