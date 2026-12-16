@@ -24,7 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
-class ContractValidationTest {
+class ContractValidationTest extends OrderSearchTestInfrastructure {
 
     @Autowired
     private TestRestTemplate rest;
