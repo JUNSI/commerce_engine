@@ -12,6 +12,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Environment;
 
 import java.nio.file.Path;
+import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier.WriteOperation;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -29,8 +30,19 @@ class CommerceIdentityConfiguration {
 
     public record Read(String subject, ReadOperation operation, String maison, String market, String sellingEntity) {}
 
+    public record Write(String subject, WriteOperation operation, String maison, String market,
+                        String sellingEntity, Long customerId) {}
+
     public record Authority(String tenant, Kind kind, String issuer, String audience,
-                            Path publicJwksFile, String verifierUrl, List<Read> reads) {
+                            Path publicJwksFile, String verifierUrl, List<Read> reads, List<Write> writes) {
+        Set<CommerceIdentitySource.WriteGrant> writeGrants() {
+            if (writes == null) return Set.of();
+            return writes.stream().map(write -> new CommerceIdentitySource.WriteGrant(write.subject(), write.operation(),
+                    TransactionScope.builder().tenantId(tenant).maisonId(write.maison()).marketId(write.market())
+                            .sellingEntityId(write.sellingEntity()).build(), write.customerId()))
+                    .collect(Collectors.toUnmodifiableSet());
+        }
+
         Set<CommerceIdentitySource.ReadGrant> grants() {
             if (reads == null) return Set.of();
             return reads.stream().map(read -> new CommerceIdentitySource.ReadGrant(read.subject(), read.operation(),

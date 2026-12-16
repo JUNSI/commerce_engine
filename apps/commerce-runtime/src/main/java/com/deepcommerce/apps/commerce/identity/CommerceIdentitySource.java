@@ -5,6 +5,8 @@ import com.nimbusds.jose.jwk.JWKSet;
 
 import com.deepcommerce.platform.ownership.TransactionScope;
 import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier.ReadOperation;
+import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier.WriteOperation;
+import java.util.HashMap;
 import java.util.Set;
 import java.util.HashSet;
 import java.util.List;
@@ -26,11 +28,22 @@ public interface CommerceIdentitySource {
 
     record ReadGrant(String subject, ReadOperation operation, TransactionScope scope) {
         public ReadGrant {
-            if (!exact(subject) || operation == null || scope == null || !scope.isValid()
-                    || !exact(scope.getTenantId()) || !exact(scope.getMaisonId())
-                    || !exact(scope.getMarketId()) || !exact(scope.getSellingEntityId())) {
-                throw new IllegalArgumentException("Exact subject, operation and selling tuple required");
-            }
+            requireGrant(subject, operation, scope);
+        }
+    }
+
+    record WriteGrant(String subject, WriteOperation operation, TransactionScope scope, Long customerId) {
+        public WriteGrant {
+            requireGrant(subject, operation, scope);
+            if (customerId != null && customerId <= 0) throw new IllegalArgumentException("Invalid customer ID");
+        }
+    }
+
+    private static void requireGrant(String subject, Enum<?> operation, TransactionScope scope) {
+        if (!exact(subject) || operation == null || scope == null || !scope.isValid()
+                || !exact(scope.getTenantId()) || !exact(scope.getMaisonId())
+                || !exact(scope.getMarketId()) || !exact(scope.getSellingEntityId())) {
+            throw new IllegalArgumentException("Exact subject, operation and selling tuple required");
         }
     }
 
@@ -39,7 +52,12 @@ public interface CommerceIdentitySource {
                 && !value.contains("*") && value.codePoints().noneMatch(Character::isISOControl);
     }
 
-    record Binding(TenantId tenant, Kind kind, String issuer, String audience, JWKSet keys, Set<ReadGrant> reads) {
+    record Binding(TenantId tenant, Kind kind, String issuer, String audience, JWKSet keys,
+                   Set<ReadGrant> reads, Set<WriteGrant> writes) {
+        public Binding(TenantId tenant, Kind kind, String issuer, String audience, JWKSet keys, Set<ReadGrant> reads) {
+            this(tenant, kind, issuer, audience, keys, reads, Set.of());
+        }
+
         public Binding(TenantId tenant, Kind kind, String issuer, String audience, JWKSet keys) {
             this(tenant, kind, issuer, audience, keys, Set.of());
         }
@@ -54,6 +72,12 @@ public interface CommerceIdentitySource {
             if (reads.stream().anyMatch(grant -> !tenant.equals(grant.scope().tenantId()))) {
                 throw new IllegalArgumentException("Read grant belongs to another tenant");
             }
+            writes = Set.copyOf(writes);
+            for (var grant : writes) {
+                if (!tenant.equals(grant.scope().tenantId()) || (kind == Kind.CUSTOMER) != (grant.customerId() != null)) {
+                    throw new IllegalArgumentException("Write grant must match the tenant and identity kind");
+                }
+            }
             Objects.requireNonNull(keys, "Verification keys required");
             keys = keys.toPublicJWKSet();
             if (keys.isEmpty()) {
@@ -66,10 +90,22 @@ public interface CommerceIdentitySource {
         private record TrustAnchor(String issuer, String audience) {
         }
 
+        private record CustomerKey(TenantId tenant, String issuer, String subject) {}
+
         public Snapshot {
             bindings = List.copyOf(bindings);
             var anchors = new HashSet<TrustAnchor>();
+            var customers = new HashMap<CustomerKey, Long>();
             for (Binding binding : bindings) {
+                if (binding.kind() == Kind.CUSTOMER) {
+                    for (var grant : binding.writes()) {
+                        var key = new CustomerKey(binding.tenant(), binding.issuer(), grant.subject());
+                        var previous = customers.putIfAbsent(key, grant.customerId());
+                        if (previous != null && !previous.equals(grant.customerId())) {
+                            throw new IllegalArgumentException("Conflicting customer mapping across write grants");
+                        }
+                    }
+                }
                 if (!anchors.add(new TrustAnchor(binding.issuer(), binding.audience()))) {
                     throw new IllegalArgumentException("An issuer and audience may bind only one commerce identity scope");
                 }

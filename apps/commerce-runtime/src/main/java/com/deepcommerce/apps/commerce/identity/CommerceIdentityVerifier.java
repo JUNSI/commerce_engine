@@ -11,6 +11,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.stream.Collectors;
 import com.deepcommerce.platform.ownership.TransactionScope;
@@ -24,6 +25,30 @@ public final class CommerceIdentityVerifier {
     }
 
     public enum ReadOperation { ORDER_READ, CART_READ }
+
+    public enum WriteOperation { ORDER_WRITE, CART_WRITE }
+
+    /** One verified operation on one selling tuple. Existing records still require owner checks. */
+    public static final class WriteAccess {
+        private final Caller caller;
+        private final CommerceIdentitySource.WriteGrant grant;
+
+        private WriteAccess(Caller caller, CommerceIdentitySource.WriteGrant grant) {
+            this.caller = caller;
+            this.grant = grant;
+        }
+
+        public Caller caller() { return caller; }
+        public WriteOperation operation() { return grant.operation(); }
+        public TransactionScope scope() { return grant.scope(); }
+        public OptionalLong customerId() {
+            return grant.customerId() == null ? OptionalLong.empty() : OptionalLong.of(grant.customerId());
+        }
+
+        public void require(WriteOperation expected, TransactionScope target) {
+            if (expected != operation() || !scope().equals(target)) throw new DcException(DcErrorCode.FORBIDDEN);
+        }
+    }
 
     /** Request-local proof. Apply the tuple set AND the owner predicate before counting or paging. */
     public static final class ReadAccess {
@@ -96,6 +121,17 @@ public final class CommerceIdentityVerifier {
                 .map(CommerceIdentitySource.ReadGrant::scope).collect(Collectors.toUnmodifiableSet());
         if (scopes.isEmpty()) throw new DcException(DcErrorCode.FORBIDDEN);
         return new ReadAccess(caller, operation, scopes);
+    }
+
+    public WriteAccess authorizeWrite(String authorization, TenantId tenant, Kind requiredKind,
+                                      WriteOperation operation, TransactionScope target) {
+        var verified = verify(authorization, tenant, requiredKind);
+        var caller = verified.caller();
+        var grant = verified.binding().writes().stream()
+                .filter(candidate -> candidate.operation() == operation && candidate.subject().equals(caller.subject())
+                        && candidate.scope().equals(target))
+                .findFirst().orElseThrow(() -> new DcException(DcErrorCode.FORBIDDEN));
+        return new WriteAccess(caller, grant);
     }
 
     private record Verified(Caller caller, CommerceIdentitySource.Binding binding) {}

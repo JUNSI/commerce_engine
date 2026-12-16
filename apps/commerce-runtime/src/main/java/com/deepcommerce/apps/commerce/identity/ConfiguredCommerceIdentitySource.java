@@ -31,7 +31,8 @@ final class ConfiguredCommerceIdentitySource implements CommerceIdentitySource {
             var issuer = IdentityEndpoint.requireTrustedUri(authority.issuer(), environment);
             var verifier = IdentityEndpoint.requireTrustedUri(authority.verifierUrl(), environment);
             var binding = new Binding(authority.tenantId(), authority.kind(), issuer.toString(),
-                    authority.audience(), JwtUtils.readPublicKeys(authority.publicJwksFile()), authority.grants());
+                    authority.audience(), JwtUtils.readPublicKeys(authority.publicJwksFile()), authority.grants(),
+                    authority.writeGrants());
             bindings.add(binding);
             endpoints.put(binding, verifier);
         }
