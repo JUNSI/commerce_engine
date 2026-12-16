@@ -1,4 +1,6 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
+import { getUserId } from '@/services/auth'
+import { useConsole } from '@/contexts/ConsoleContext'
 
 export interface BasketItem {
   sku: string
@@ -8,6 +10,8 @@ export interface BasketItem {
   qty: number
   category?: string
 }
+
+export type PlacementStatus = 'idle' | 'placing' | 'placed' | 'failed' | 'unknown'
 
 export interface TradingSession {
   step: number
@@ -20,23 +24,42 @@ export interface TradingSession {
   boutiqueCode?: string
   currency?: string
   items: BasketItem[]
+  placementStatus: PlacementStatus
+  idempotencyKey?: string
+  orderNo?: string
+  errorMessage?: string
   createdAt: string
+  updatedAt: string
 }
 
-const STORAGE_KEY = 'ce:trading:session'
+function buildStorageKey(): string {
+  const userId = getUserId() || 'anonymous'
+  const workspace = localStorage.getItem('current_workspace_id') || 'default'
+  return `ce:trading:session:${userId}:${workspace}`
+}
 
 function getInitialSession(): TradingSession {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
+    const raw = localStorage.getItem(buildStorageKey())
     if (raw) {
       const parsed = JSON.parse(raw)
       if (parsed && typeof parsed.step === 'number') return parsed
     }
   } catch { /* ignore */ }
-  return { step: 0, items: [], createdAt: new Date().toISOString() }
+  return {
+    step: 0,
+    items: [],
+    placementStatus: 'idle',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  }
 }
 
 export function useTradingSession() {
+  const { state } = useConsole()
+  const workspaceId = state.workspaceId
+  const storageKey = useMemo(() => buildStorageKey(), [workspaceId])
+
   const [session, setSession] = useState<TradingSession>(getInitialSession)
   const [hydrated, setHydrated] = useState(false)
 
@@ -46,28 +69,36 @@ export function useTradingSession() {
 
   useEffect(() => {
     if (hydrated) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(session))
+      localStorage.setItem(storageKey, JSON.stringify(session))
     }
-  }, [session, hydrated])
+  }, [session, hydrated, storageKey])
 
   const setStep = useCallback((step: number) => {
-    setSession(prev => ({ ...prev, step }))
+    setSession(prev => ({ ...prev, step, updatedAt: new Date().toISOString() }))
   }, [])
 
   const setCustomer = useCallback((customer: Partial<TradingSession>) => {
-    setSession(prev => ({ ...prev, ...customer, step: Math.max(prev.step, 1) }))
+    setSession(prev => ({
+      ...prev,
+      ...customer,
+      step: Math.max(prev.step, 1),
+      updatedAt: new Date().toISOString(),
+    }))
   }, [])
 
   const addItem = useCallback((item: BasketItem) => {
     setSession(prev => {
       const existing = prev.items.find(i => i.sku === item.sku)
-      let items: BasketItem[]
-      if (existing) {
-        items = prev.items.map(i => i.sku === item.sku ? { ...i, qty: i.qty + item.qty } : i)
-      } else {
-        items = [...prev.items, item]
+      const items = existing
+        ? prev.items.map(i => i.sku === item.sku ? { ...i, qty: i.qty + item.qty } : i)
+        : [...prev.items, item]
+      return {
+        ...prev,
+        items,
+        step: Math.max(prev.step, 2),
+        placementStatus: 'idle',
+        updatedAt: new Date().toISOString(),
       }
-      return { ...prev, items, step: Math.max(prev.step, 2) }
     })
   }, [])
 
@@ -76,23 +107,81 @@ export function useTradingSession() {
       const items = qty <= 0
         ? prev.items.filter(i => i.sku !== sku)
         : prev.items.map(i => i.sku === sku ? { ...i, qty } : i)
-      return { ...prev, items }
+      return { ...prev, items, placementStatus: 'idle', updatedAt: new Date().toISOString() }
     })
   }, [])
 
   const removeItem = useCallback((sku: string) => {
-    setSession(prev => ({ ...prev, items: prev.items.filter(i => i.sku !== sku) }))
+    setSession(prev => ({
+      ...prev,
+      items: prev.items.filter(i => i.sku !== sku),
+      placementStatus: 'idle',
+      updatedAt: new Date().toISOString(),
+    }))
   }, [])
 
   const setChannelAndStore = useCallback((channel: string, storeCode: string, boutiqueCode: string, currency: string) => {
-    setSession(prev => ({ ...prev, channel, storeCode, boutiqueCode, currency, step: Math.max(prev.step, 3) }))
+    setSession(prev => ({
+      ...prev,
+      channel,
+      storeCode,
+      boutiqueCode,
+      currency,
+      step: Math.max(prev.step, 3),
+      updatedAt: new Date().toISOString(),
+    }))
+  }, [])
+
+  const startPlacement = useCallback(() => {
+    const idempotencyKey = `${session.customerExternalId || 'guest'}-${Date.now()}`
+    setSession(prev => ({
+      ...prev,
+      placementStatus: 'placing',
+      idempotencyKey,
+      errorMessage: undefined,
+      updatedAt: new Date().toISOString(),
+    }))
+    return idempotencyKey
+  }, [session.customerExternalId])
+
+  const markPlaced = useCallback((orderNo: string) => {
+    setSession(prev => ({
+      ...prev,
+      placementStatus: 'placed',
+      orderNo,
+      updatedAt: new Date().toISOString(),
+    }))
+  }, [])
+
+  const markFailed = useCallback((errorMessage: string) => {
+    setSession(prev => ({
+      ...prev,
+      placementStatus: 'failed',
+      errorMessage,
+      updatedAt: new Date().toISOString(),
+    }))
+  }, [])
+
+  const markUnknown = useCallback((errorMessage?: string) => {
+    setSession(prev => ({
+      ...prev,
+      placementStatus: 'unknown',
+      errorMessage,
+      updatedAt: new Date().toISOString(),
+    }))
   }, [])
 
   const clearSession = useCallback(() => {
-    const empty: TradingSession = { step: 0, items: [], createdAt: new Date().toISOString() }
+    const empty: TradingSession = {
+      step: 0,
+      items: [],
+      placementStatus: 'idle',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    }
     setSession(empty)
-    localStorage.removeItem(STORAGE_KEY)
-  }, [])
+    localStorage.removeItem(storageKey)
+  }, [storageKey])
 
   const totalAmount = session.items.reduce((sum, i) => sum + i.price * i.qty, 0)
 
@@ -105,6 +194,10 @@ export function useTradingSession() {
     updateQty,
     removeItem,
     setChannelAndStore,
+    startPlacement,
+    markPlaced,
+    markFailed,
+    markUnknown,
     clearSession,
     totalAmount,
     itemCount: session.items.reduce((sum, i) => sum + i.qty, 0),

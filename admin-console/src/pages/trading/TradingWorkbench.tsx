@@ -1,13 +1,13 @@
 import { useState, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useQuery, useMutation } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import {
   User, Package, ShoppingCart, CreditCard, CheckCircle, Search, Plus, Minus, Trash2,
   Store, Globe, Crown, Sparkles, Gift, Diamond, ArrowRight, RotateCcw,
-  ChevronRight, ChevronLeft, Loader2
+  ChevronRight, ChevronLeft, Loader2, AlertTriangle
 } from 'lucide-react'
 import { useTradingSession } from './hooks/useTradingSession'
-import { customerApi, productApi } from '@/services/api'
+import { customerApi, productApi, cartApi } from '@/services/api'
 import Card from '@/components/ui/Card'
 import Input from '@/components/ui/Input'
 import Button from '@/components/ui/Button'
@@ -62,7 +62,8 @@ export default function TradingWorkbench() {
   void t // used for future i18n labels
   const {
     session, setStep, setCustomer, addItem, updateQty, removeItem,
-    setChannelAndStore, clearSession, totalAmount, itemCount,
+    setChannelAndStore, startPlacement, markPlaced, markFailed, markUnknown,
+    clearSession, totalAmount, itemCount,
   } = useTradingSession()
 
   const [customerSearch, setCustomerSearch] = useState('')
@@ -70,7 +71,6 @@ export default function TradingWorkbench() {
   const [productStatus, setProductStatus] = useState('')
   const [selectedChannel, setSelectedChannel] = useState(session.channel || '')
   const [selectedStore, setSelectedStore] = useState(session.storeCode || '')
-  const [placing, setPlacing] = useState(false)
 
   const { data: customerData, isLoading: customersLoading } = useQuery({
     queryKey: ['trading-customers', customerSearch],
@@ -82,34 +82,14 @@ export default function TradingWorkbench() {
     queryFn: () => productApi.list({ page: 0, size: 50, search: productSearch || undefined, status: productStatus || undefined }),
   })
 
-  const placeOrderMut = useMutation({
-    mutationFn: async () => {
-      // TODO: replace with real cart/quote APIs when VS-06 backend is ready
-      // const payload = {
-      //   customerId: session.customerId,
-      //   customerExternalId: session.customerExternalId,
-      //   channel: session.channel,
-      //   storeCode: session.storeCode,
-      //   boutiqueCode: session.boutiqueCode,
-      //   currency: session.currency || 'CNY',
-      //   items: session.items.map(i => ({ sku: i.sku, skuName: i.name, qty: i.qty, unitPrice: i.price })),
-      // }
-      // Mock: simulate async placement
-      return new Promise<void>((resolve) => setTimeout(resolve, 1200))
-    },
-    onSuccess: () => {
-      toast.success('订单已创建（模拟）')
-      clearSession()
-      setSelectedChannel('')
-      setSelectedStore('')
-    },
-    onError: () => toast.error('下单失败，请重试'),
-  })
-
   const customers = customerData?.data || []
   const products = productData?.data || []
-
   const currentStep = session.step
+  const placing = session.placementStatus === 'placing'
+
+  // Backend readiness flag: cart/quote APIs are not yet implemented (VS-06 pending).
+  // When true, the UI shows "暂不可用" and disables placement.
+  const backendReady = false
 
   function handleSelectCustomer(c: any) {
     setCustomer({
@@ -141,13 +121,57 @@ export default function TradingWorkbench() {
     setChannelAndStore(selectedChannel, selectedStore, store?.boutiqueCode || selectedStore, 'CNY')
   }
 
-  function handlePlaceOrder() {
+  async function handlePlaceOrder() {
     if (session.items.length === 0) {
       toast.error('购物篮为空')
       return
     }
-    setPlacing(true)
-    placeOrderMut.mutate(undefined, { onSettled: () => setPlacing(false) })
+    if (!backendReady) {
+      toast.error('交易后端尚未就绪，请等待 VS-06 完成后重试')
+      return
+    }
+
+    const idempotencyKey = startPlacement()
+    try {
+      // 1. Create cart
+      const cart = await cartApi.create({
+        customerId: session.customerId,
+        customerExternalId: session.customerExternalId,
+        channel: session.channel,
+        storeCode: session.storeCode,
+        boutiqueCode: session.boutiqueCode,
+        currency: session.currency || 'CNY',
+      })
+      const cartNo = cart.cartNo
+
+      // 2. Add items
+      for (const item of session.items) {
+        await cartApi.addItem(cartNo, {
+          sku: item.sku,
+          qty: item.qty,
+          unitPrice: item.price,
+        })
+      }
+
+      // 3. Checkout -> order
+      const result = await cartApi.checkout(cartNo, { idempotencyKey })
+      if (result?.orderNo) {
+        markPlaced(result.orderNo)
+        toast.success(`订单创建成功: ${result.orderNo}`)
+      } else {
+        markUnknown('结算未返回订单号')
+        toast.warning('结算结果不明确，请稍后查看订单列表')
+      }
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || err?.message || '下单失败'
+      if (err?.code === 'ECONNABORTED' || err?.response?.status >= 500) {
+        markUnknown(msg)
+        toast.error('请求超时或服务异常，交易状态未知，请稍后查看订单列表')
+      } else {
+        markFailed(msg)
+        toast.error(msg)
+      }
+    }
   }
 
   const customerColumns = useMemo(() => [
@@ -238,10 +262,54 @@ export default function TradingWorkbench() {
               {itemCount} 件商品 / ¥{totalAmount.toLocaleString()}
             </Badge>
           )}
+          {session.placementStatus === 'placed' && session.orderNo && (
+            <Badge tone="success" className="flex items-center gap-1">
+              <CheckCircle className="w-3 h-3" />
+              订单 {session.orderNo}
+            </Badge>
+          )}
+          {session.placementStatus === 'failed' && (
+            <Badge tone="danger" className="flex items-center gap-1">
+              <AlertTriangle className="w-3 h-3" />
+              下单失败
+            </Badge>
+          )}
+          {session.placementStatus === 'unknown' && (
+            <Badge tone="warning" className="flex items-center gap-1">
+              <AlertTriangle className="w-3 h-3" />
+              状态未知
+            </Badge>
+          )}
           <button onClick={clearSession} className="text-xs text-rose-500 hover:text-rose-600 underline ml-auto">
             <RotateCcw className="w-3 h-3 inline mr-0.5" />重置交易
           </button>
         </div>
+      )}
+
+      {/* Placement result / error display */}
+      {session.placementStatus === 'failed' && session.errorMessage && (
+        <Card className="p-4 border-l-4 border-l-rose-500 bg-rose-50 dark:bg-rose-900/20">
+          <div className="text-sm text-rose-700 dark:text-rose-300 font-medium">下单失败</div>
+          <div className="text-xs text-rose-600 dark:text-rose-400 mt-1">{session.errorMessage}</div>
+          <div className="text-xs text-slate-500 mt-2">您可以修改购物篮后重试，当前会话已保留。</div>
+        </Card>
+      )}
+      {session.placementStatus === 'unknown' && (
+        <Card className="p-4 border-l-4 border-l-amber-500 bg-amber-50 dark:bg-amber-900/20">
+          <div className="text-sm text-amber-700 dark:text-amber-300 font-medium">交易状态未知</div>
+          <div className="text-xs text-amber-600 dark:text-amber-400 mt-1">
+            {session.errorMessage || '请求超时或服务异常，无法确认订单是否已生成。'}
+          </div>
+          <div className="text-xs text-slate-500 mt-2">
+            请勿重复提交。请前往订单列表确认结果，或联系管理员核实。
+          </div>
+        </Card>
+      )}
+      {session.placementStatus === 'placed' && session.orderNo && (
+        <Card className="p-4 border-l-4 border-l-emerald-500 bg-emerald-50 dark:bg-emerald-900/20">
+          <div className="text-sm text-emerald-700 dark:text-emerald-300 font-medium">订单创建成功</div>
+          <div className="text-xs text-emerald-600 dark:text-emerald-400 mt-1">订单号: {session.orderNo}</div>
+        </Card>
       )}
 
       {/* Step 0: Customer Selection */}
@@ -355,6 +423,18 @@ export default function TradingWorkbench() {
       {/* Step 3: Checkout */}
       {currentStep === 3 && (
         <div className="space-y-4">
+          {!backendReady && (
+            <Card className="p-4 border-l-4 border-l-slate-400 bg-slate-50 dark:bg-slate-800">
+              <div className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+                <AlertTriangle className="w-4 h-4" />
+                <span className="font-medium">交易后端暂不可用</span>
+              </div>
+              <div className="text-xs text-slate-500 mt-1">
+                购物篮后端（VS-06）正在开发中。您可以浏览客户和商品、编辑购物篮，但暂无法提交订单。
+              </div>
+            </Card>
+          )}
+
           {!session.channel ? (
             <div className="space-y-4">
               <h3 className="text-sm font-medium text-slate-700 dark:text-slate-300">选择渠道</h3>
@@ -437,9 +517,12 @@ export default function TradingWorkbench() {
                 <Button variant="ghost" onClick={() => { setSelectedChannel(''); setSelectedStore(''); setChannelAndStore('', '', '', '') }}>
                   <ChevronLeft className="w-4 h-4 mr-1" />重新选择渠道
                 </Button>
-                <Button onClick={handlePlaceOrder} disabled={placing || session.items.length === 0}>
+                <Button
+                  onClick={handlePlaceOrder}
+                  disabled={placing || session.items.length === 0 || !backendReady || session.placementStatus === 'placed'}
+                >
                   {placing ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <CreditCard className="w-4 h-4 mr-1" />}
-                  确认下单
+                  {session.placementStatus === 'placed' ? '已下单' : '确认下单'}
                 </Button>
               </div>
             </div>
