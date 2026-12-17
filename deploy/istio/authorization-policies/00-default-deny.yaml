@@ -7,6 +7,5 @@ metadata:
     app.kubernetes.io/managed-by: ci-dependencies-generator
     app.kubernetes.io/part-of: commerce-engine
 spec:
-  action: DENY
-  rules:
-  - {}
+  action: ALLOW
+  rules: []
