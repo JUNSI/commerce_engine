@@ -101,7 +101,7 @@ jobs:
             -Dtest=OrderIntegrationTest,OrderMigrationGuardTest,ContractValidationTest,CommandReceiptsMySqlTest -Dsurefire.failIfNoSpecifiedTests=false
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
-          for name, minimum in [('ContractValidationTest', 4), ('CommandReceiptsMySqlTest', 6)]:
+          for name, minimum in [('ContractValidationTest', 5), ('CommandReceiptsMySqlTest', 6)]:
               path = 'services/order-service/target/surefire-reports/TEST-com.deepcommerce.order.' + name + '.xml'
               report = ET.parse(path).getroot()
               if len(report.findall('testcase')) < minimum or any(int(report.attrib[k]) for k in ('failures','errors','skipped')):

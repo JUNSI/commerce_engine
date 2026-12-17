@@ -42,8 +42,17 @@ class ContractValidationTest extends OrderSearchTestInfrastructure {
 
         ResponseEntity<Map> response = rest.postForEntity("/api/v1/orders", entity, Map.class);
 
-        // 当前实现可能返回 400 或 500（取决于全局异常处理）；契约要求是 400
-        assertThat(response.getStatusCode().value()).isIn(400, 500);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getBody()).containsEntry("code", "DC-COM-001").containsKey("traceId");
+    }
+
+    @Test
+    void missingOrderReturnsCorrelatedNotFound() {
+        var response = rest.getForEntity("/api/v1/orders/" + Long.MAX_VALUE, Map.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(response.getBody()).containsEntry("code", "DC-ORD-001").containsEntry("data", null)
+                .containsKeys("message", "timestamp", "traceId");
+        assertThat((String) response.getBody().get("traceId")).isNotBlank();
     }
 
     @Test
