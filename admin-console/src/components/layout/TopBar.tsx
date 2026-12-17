@@ -1,8 +1,9 @@
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router-dom'
-import { Menu, ShoppingBag } from 'lucide-react'
+import { Menu, ShoppingBag, Moon, Sun } from 'lucide-react'
 import { colors } from '@/tokens'
 import { useConsole } from '@/contexts/ConsoleContext'
+import { useTheme } from '@/hooks/useTheme'
 
 interface TopBarProps {
   onMenuToggle?: () => void
@@ -49,6 +50,7 @@ export default function TopBar({ onMenuToggle }: TopBarProps) {
   const { t, i18n } = useTranslation()
   const location = useLocation()
   const { state } = useConsole()
+  const { isDark, toggleTheme } = useTheme()
   const header = getPageHeader(location.pathname)
 
   return (
@@ -87,6 +89,16 @@ export default function TopBar({ onMenuToggle }: TopBarProps) {
 
       {/* Right Actions */}
       <div className="flex items-center gap-2 flex-shrink-0">
+        {/* Theme Toggle */}
+        <button
+          onClick={toggleTheme}
+          className="p-2 rounded-lg text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+          title={isDark ? t('menu.lightMode') : t('menu.darkMode')}
+          aria-label={isDark ? t('menu.lightMode') : t('menu.darkMode')}
+        >
+          {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+        </button>
+
         {/* Language Switcher */}
         <button
           onClick={() => i18n.changeLanguage(i18n.language === 'zh' ? 'en' : 'zh')}

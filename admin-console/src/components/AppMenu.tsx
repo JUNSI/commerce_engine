@@ -30,21 +30,16 @@ import {
   Globe,
   Play,
   Server,
-  Languages,
   ClipboardCheck,
   Search,
   RotateCcw,
   ShieldAlert,
-  Moon,
-  Sun,
   X,
   User,
   Building2,
   FlaskConical,
   ArrowRightLeft,
 } from 'lucide-react'
-import { useTheme } from '@/hooks/useTheme'
-
 function useRolePermissions() {
   const [roles, setRoles] = useState<string[]>([])
   useEffect(() => {
@@ -77,11 +72,10 @@ export default function AppMenu({
   onMobileClose?: () => void
   collapsed?: boolean
 }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const location = useLocation()
   const roles = useRolePermissions()
   const username = useUsername()
-  const { isDark, toggleTheme } = useTheme()
   const [userMenuOpen, setUserMenuOpen] = useState(false)
 
   // Keyboard support: Escape closes mobile menu
@@ -203,11 +197,6 @@ export default function AppMenu({
 
   const toggleGroup = (to: string) => {
     setExpanded((prev) => ({ ...prev, [to]: !prev[to] }))
-  }
-
-  const toggleLang = () => {
-    const next = i18n.language === 'zh' ? 'en' : 'zh'
-    i18n.changeLanguage(next)
   }
 
   function isGroupActive(to: string, locationPath: string) {
@@ -415,27 +404,6 @@ export default function AppMenu({
           )}
         </div>
 
-        {/* Bottom Actions */}
-        <div className={`py-3 border-t border-slate-100 dark:border-slate-700 ${collapsed ? 'px-2 flex flex-col items-center gap-2' : 'px-4'}`}>
-          <div className={`flex items-center ${collapsed ? 'flex-col gap-2' : 'gap-2'}`}>
-            <button
-              onClick={toggleTheme}
-              className={`flex items-center justify-center gap-2 p-2 bg-slate-50 dark:bg-slate-800 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors ${collapsed ? 'w-9 h-9' : 'flex-1 px-3 py-2'}`}
-              title={isDark ? t('menu.lightMode') : t('menu.darkMode')}
-            >
-              {isDark ? <Sun className="w-4 h-4 flex-shrink-0" /> : <Moon className="w-4 h-4 flex-shrink-0" />}
-              {!collapsed && <span className="text-xs">{isDark ? t('menu.lightModeShort') : t('menu.darkModeShort')}</span>}
-            </button>
-            <button
-              onClick={toggleLang}
-              className={`flex items-center justify-center gap-2 p-2 bg-slate-50 dark:bg-slate-800 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors ${collapsed ? 'w-9 h-9' : 'flex-1 px-3 py-2'}`}
-              title={i18n.language === 'zh' ? 'Switch to English' : '切换为中文'}
-            >
-              <Languages className="w-4 h-4 flex-shrink-0" />
-              {!collapsed && <span className="text-xs">{i18n.language === 'zh' ? 'EN' : '中文'}</span>}
-            </button>
-          </div>
-        </div>
       </nav>
     </>
   )

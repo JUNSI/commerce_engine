@@ -87,7 +87,7 @@ export default function ResultCard({ result, dirty = false }: ResultCardProps) {
         )}
         {result.discountRate !== undefined && (
           <div className="flex gap-2">
-            <span className="text-slate-500 min-w-[80px]">Discount:</span>
+            <span className="text-slate-500 min-w-[80px]">{t('policy.discount')}:</span>
             <span className="text-emerald-700 dark:text-emerald-300 font-medium">
               {(result.discountRate * 100).toFixed(0)}%
             </span>
@@ -95,7 +95,7 @@ export default function ResultCard({ result, dirty = false }: ResultCardProps) {
         )}
         {result.finalPrice !== undefined && (
           <div className="flex gap-2">
-            <span className="text-slate-500 min-w-[80px]">Final Price:</span>
+            <span className="text-slate-500 min-w-[80px]">{t('policy.finalPrice')}:</span>
             <span className="text-slate-700 dark:text-slate-200 font-medium">
               ¥{result.finalPrice.toFixed(2)}
             </span>
@@ -111,7 +111,7 @@ export default function ResultCard({ result, dirty = false }: ResultCardProps) {
         )}
         {result.matchedChannels && result.matchedChannels.length > 0 && (
           <div className="flex gap-2 items-center flex-wrap">
-            <span className="text-slate-500 min-w-[80px]">Channels:</span>
+            <span className="text-slate-500 min-w-[80px]">{t('policy.channels')}:</span>
             <div className="flex gap-1">
               {result.matchedChannels.map((ch) => (
                 <span
