@@ -23,10 +23,10 @@ public class Stock extends AuditEntity {
     @Column(name = "warehouse_code")
     private String warehouseCode;
 
-    @Column(name = "available", nullable = false)
+    @Column(name = "quantity_available", nullable = false)
     private Integer available = 0;
 
-    @Column(name = "reserved", nullable = false)
+    @Column(name = "quantity_reserved", nullable = false)
     private Integer reserved = 0;
 
     @Column(name = "confirmed", nullable = false)
