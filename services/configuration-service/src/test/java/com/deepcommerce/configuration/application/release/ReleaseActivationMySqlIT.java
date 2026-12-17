@@ -182,6 +182,32 @@ class ReleaseActivationMySqlIT {
         assertEquals(1, receipts());
     }
 
+    @Test void synchronizedManualCommitDataSourceCannotReportActivationWithoutCommit() {
+        String id = prepare(1, null, FIRST, null);
+        ready(id);
+        var own = source;
+        var secondary = new DriverManagerDataSource(own.getUrl(), own.getUsername(), own.getPassword()) {
+            @Override public java.sql.Connection getConnection() throws java.sql.SQLException {
+                var connection = super.getConnection();
+                connection.setAutoCommit(false);
+                return connection;
+            }
+        };
+        var other = new JdbcTemplate(secondary);
+        var manager = new DataSourceTransactionManager(source);
+        var wrong = new ReleaseActivationService(other, manager, authority);
+        var outer = new org.springframework.transaction.support.TransactionTemplate(manager);
+        assertThrows(IllegalStateException.class, () -> outer.executeWithoutResult(status -> {
+            other.queryForObject("SELECT 1", Integer.class);
+            wrong.activate("publisher", 1, id);
+        }));
+        assertNull(head());
+        assertEquals(0, receipts());
+        assertEquals(id, service.activate("publisher", 1, id));
+        assertEquals(id, head());
+        assertEquals(1, receipts());
+    }
+
     @Test void receiptFailureRollsBackThePointerAndAllowsExactRetry() {
         String id = prepare(1, null, FIRST, null);
         ready(id);

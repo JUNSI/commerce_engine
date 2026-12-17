@@ -5,11 +5,10 @@ import com.deepcommerce.configuration.application.release.ReleaseAuthority.*;
 import com.deepcommerce.platform.release.ReleaseManifest.Workspace;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
-import org.springframework.jdbc.core.ConnectionCallback;
+import com.deepcommerce.common.persistence.release.ReleaseTransaction;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.Objects;
 import java.util.Optional;
@@ -82,13 +81,7 @@ public final class ReleaseActivationService {
     }
 
     private Publisher publisher(String credential, long draftId, Operation operation) {
-        if (!TransactionSynchronizationManager.isActualTransactionActive()
-                || !TransactionSynchronizationManager.hasResource(db.getDataSource())
-                || TransactionSynchronizationManager.isCurrentTransactionReadOnly()
-                // A prior query can bind this data source to an unrelated transaction for cleanup only.
-                || !Boolean.FALSE.equals(db.execute((ConnectionCallback<Boolean>) connection -> connection.getAutoCommit()))) {
-            throw new IllegalStateException("Management write transaction required");
-        }
+        ReleaseTransaction.requireWritable(transactions.getTransactionManager(), db);
         if (credential == null || credential.isBlank() || draftId <= 0) throw denied();
         var publisher = authority.lockPublisher(credential, draftId, operation).orElseThrow(ReleaseActivationService::denied);
         if (publisher.workspace() == null || publisher.subject() == null || publisher.subject().isBlank()) throw denied();
