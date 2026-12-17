@@ -1,0 +1,82 @@
+name: Platform reactor review
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  combined:
+    if: github.event.pull_request.number == 11
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: current
+          persist-credentials: false
+      # The immutable four-PR preview ends before the harness and role changes in #31.
+      # main 12356137 + #11 b8ab2383 + #13 801eb167 + #14 ac45d746 + #17 7bf423b6
+      - uses: actions/checkout@v4
+        with:
+          ref: d8a935fe21dc201c18b10eb500000b1da709f8a9
+          path: preview
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify reactor inputs and overlay the current persistence tests
+        run: |
+          for pom in pom.xml apps/{commerce,integration,management,payment}-runtime/pom.xml; do
+            cmp "current/$pom" "preview/$pom"
+          done
+          file=platform/common-persistence/src/test/java/com/deepcommerce/common/persistence/PersistenceBootstrapTest.java
+          cp "current/$file" "preview/$file"
+          git -C preview status --short
+      - name: Bootstrap wrapper
+        working-directory: preview
+        run: |
+          for delay in 0 10 30; do
+            sleep "$delay"
+            if ./mvnw -v; then exit 0; fi
+          done
+          exit 1
+      - name: Clean root verify using an isolated repository
+        working-directory: preview
+        run: |
+          api=$(docker version --format '{{.Server.MinAPIVersion}}')
+          test -n "$api"
+          ./mvnw -B -ntp "-Dapi.version=$api" -Dmaven.repo.local="$(mktemp -d)" clean verify
+      - name: Check actual coverage and test counts
+        if: always()
+        working-directory: preview
+        run: |
+          python3 - <<'PY'
+          import csv
+          import pathlib
+          import xml.etree.ElementTree as ET
+          target = pathlib.Path('platform/common-persistence/target')
+          with (target / 'site/jacoco/jacoco.csv').open() as f:
+              rows = list(csv.DictReader(f))
+          covered = sum(int(r['LINE_COVERED']) for r in rows)
+          total = covered + sum(int(r['LINE_MISSED']) for r in rows)
+          print(f"common-persistence lines {covered}/{total}")
+          if not total or 10 * covered < 3 * total:
+              raise SystemExit('Coverage below original line threshold')
+          suites = [ET.parse(f).getroot() for f in (target / 'surefire-reports').glob('TEST-*.xml')]
+          count = sum(int(s.attrib['tests']) for s in suites)
+          print(f"common-persistence tests {count}")
+          if count < 31 or any(int(s.attrib[k]) for s in suites for k in ('errors','failures','skipped')):
+              raise SystemExit('Incomplete persistence verification')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: platform-combined-coverage
+          path: |
+            preview/**/target/site/jacoco/jacoco.csv
+            preview/**/target/surefire-reports/TEST-*.xml
+          if-no-files-found: error
