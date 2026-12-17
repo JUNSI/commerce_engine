@@ -17,7 +17,7 @@ import java.util.concurrent.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Run explicitly on disposable loopback MySQL 8. The schema fixture awaits Platform migration allocation. */
+/** Run explicitly on disposable loopback MySQL 8. Exercise the proposed Management V8 before its registration on the reviewed MySQL chain. */
 class ReleaseActivationMySqlIT {
     private static final Workspace SCOPE = new Workspace("T1", "Maison");
     private static final Workspace OTHER = new Workspace("T1", "maison");
@@ -61,25 +61,9 @@ class ReleaseActivationMySqlIT {
         admin.execute("CREATE DATABASE " + schema + " CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin");
         source = new DriverManagerDataSource(url + schema + options, "ce_approval_it", password);
         db = new JdbcTemplate(source);
-        db.execute("""
-                CREATE TABLE config_release_heads (
-                  tenant_id VARCHAR(64) NOT NULL, maison_id VARCHAR(64) NOT NULL, active_id CHAR(64),
-                  PRIMARY KEY(tenant_id,maison_id)) ENGINE=InnoDB
-                """);
-        db.execute("""
-                CREATE TABLE config_releases (
-                  tenant_id VARCHAR(64) NOT NULL, maison_id VARCHAR(64) NOT NULL, release_id CHAR(64) NOT NULL,
-                  manifest BLOB NOT NULL, prepared_by VARCHAR(128) NOT NULL,
-                  PRIMARY KEY(tenant_id,maison_id,release_id)) ENGINE=InnoDB
-                """);
-        db.execute("""
-                CREATE TABLE config_release_activations (
-                  tenant_id VARCHAR(64) NOT NULL, maison_id VARCHAR(64) NOT NULL, release_id CHAR(64) NOT NULL,
-                  previous_id CHAR(64), activated_by VARCHAR(128) NOT NULL,
-                  PRIMARY KEY(tenant_id,maison_id,release_id),
-                  FOREIGN KEY(tenant_id,maison_id,release_id) REFERENCES config_releases(tenant_id,maison_id,release_id))
-                  ENGINE=InnoDB
-                """);
+        new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
+                new org.springframework.core.io.ClassPathResource("release/V8__configuration_releases.sql"))
+                .execute(source);
         db.update("INSERT INTO config_release_heads VALUES ('T1','Maison',NULL),('T1','maison',NULL)");
         service = restart();
     }
@@ -251,6 +235,10 @@ class ReleaseActivationMySqlIT {
         db.update("INSERT INTO config_release_heads VALUES ('T1','Maison',NULL)");
         String id = prepare(1, null, FIRST, null);
         ready(id);
+        assertThrows(DataAccessException.class, () ->
+                db.update("UPDATE config_releases SET manifest=? WHERE release_id=?", new byte[]{1,2}, id));
+        // Simulate storage corruption despite the database constraint to exercise the independent read check.
+        db.execute("ALTER TABLE config_releases DROP CHECK chk_config_release_digest");
         db.update("UPDATE config_releases SET manifest=? WHERE release_id=?", new byte[]{1,2}, id);
         assertThrows(IllegalStateException.class, () -> service.activate("publisher", 1, id));
         assertNull(head());
