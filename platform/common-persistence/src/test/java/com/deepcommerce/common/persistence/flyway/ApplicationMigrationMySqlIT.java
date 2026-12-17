@@ -29,6 +29,70 @@ class ApplicationMigrationMySqlIT {
     }
 
     @Test
+    void standaloneAdminPreservesDeployedOrderPrecisionAndHistory() throws Exception {
+        var db = freshDatabase();
+        var location = "filesystem:../../services/admin-bff-service/src/main/resources/db/migration";
+        Flyway.configure().dataSource(db).locations(location).target("6").load().migrate();
+        var jdbc = new JdbcTemplate(db);
+        var deployed = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "../../deploy/db-migrations/admin-bff-service/V2__admin_bff_entities.sql"));
+        int start = deployed.indexOf("CREATE TABLE IF NOT EXISTS orders (");
+        // Both deploy templates omit the precision required by MySQL for DATETIME(3).
+        jdbc.execute(deployed.substring(start, deployed.indexOf(';', start))
+                .replace("CURRENT_TIMESTAMP", "CURRENT_TIMESTAMP(3)"));
+        jdbc.update("INSERT INTO orders(order_no,status,total_amount,currency,risk_reason) "
+                + "VALUES ('A-1','PAID',123.4567,'EUR',REPEAT('x',400))");
+        var upgrade = Flyway.configure().dataSource(db).locations(location).load();
+        assertEquals(2, upgrade.migrate().migrationsExecuted);
+        assertEquals(0, upgrade.migrate().migrationsExecuted);
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM orders WHERE order_no='A-1' "
+                + "AND status='PAID' AND total_amount=123.4567 AND currency='EUR' AND LENGTH(risk_reason)=400 "
+                + "AND version=0 AND ecom_decision IS NULL AND ecom_comment IS NULL AND payment_method IS NULL",
+                Integer.class));
+    }
+
+    @Test
+    void standaloneAdminCreatesOrderProjectionOnEmptyDatabase() throws SQLException {
+        var db = freshDatabase();
+        var migrations = Flyway.configure().dataSource(db)
+                .locations("filesystem:../../services/admin-bff-service/src/main/resources/db/migration").load();
+        assertEquals(8, migrations.migrate().migrationsExecuted);
+        var jdbc = new JdbcTemplate(db);
+        jdbc.update("INSERT INTO orders(order_no,status,customer_id,total_amount,risk_decision,risk_reason,"
+                + "ecom_decision,ecom_comment,cancel_reason,payment_method) "
+                + "VALUES ('A','PAID',42,10.01,'ok','r','ok','c',NULL,'card')");
+        assertEquals(0, migrations.migrate().migrationsExecuted);
+        assertEquals("card", jdbc.queryForObject("SELECT payment_method FROM orders WHERE order_no='A'", String.class));
+    }
+
+    @Test
+    void standaloneSagaPreservesDeployedDefinitionsAndCreatesMissingRegistry() throws Exception {
+        for (boolean deployed : new boolean[]{true, false}) {
+            var db = freshDatabase();
+            var location = "filesystem:../../services/saga-orchestrator-service/src/main/resources/db/migration";
+            Flyway.configure().dataSource(db).locations(location).target("5").load().migrate();
+            var jdbc = new JdbcTemplate(db);
+            String insert = "INSERT INTO saga_definitions(saga_type,saga_name,yaml_content,version,created_by,updated_by)"
+                    + " VALUES ('S1','test','steps: []',7,'a','b')";
+            if (deployed) {
+                String legacy = java.nio.file.Files.readString(java.nio.file.Path.of(
+                        "../../deploy/db-migrations/saga-orchestrator-service/V3__saga_definitions.sql"));
+                jdbc.execute(legacy.substring(legacy.indexOf("CREATE TABLE"))
+                        .replace("CURRENT_TIMESTAMP", "CURRENT_TIMESTAMP(3)"));
+                jdbc.update(insert);
+            }
+            var upgrade = Flyway.configure().dataSource(db).locations(location).load();
+            assertEquals(1, upgrade.migrate().migrationsExecuted);
+            if (!deployed) {
+                jdbc.update(insert);
+            }
+            assertEquals(0, upgrade.migrate().migrationsExecuted);
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM saga_definitions WHERE saga_type='S1' "
+                    + "AND version=7 AND yaml_content='steps: []' AND created_by='a' AND updated_by='b'", Integer.class));
+        }
+    }
+
+    @Test
     void paymentEmptyAndRestart() throws SQLException {
         var db = freshDatabase();
         assertEquals(3, composer.prepare("payment", db).migrate().migrationsExecuted);
