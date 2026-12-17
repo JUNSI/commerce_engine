@@ -7,6 +7,7 @@ import com.deepcommerce.order.domain.repository.OrderRepository;
 import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
 import com.deepcommerce.order.domain.ownership.OrderOwnership;
 import com.deepcommerce.order.infrastructure.event.OrderProjectionSnapshot;
+import com.deepcommerce.order.infrastructure.event.OrderProjectionFacts;
 import com.deepcommerce.order.infrastructure.event.OrderSearchEventListener;
 import com.deepcommerce.platform.outbox.*;
 import com.deepcommerce.platform.consumer.*;
@@ -53,6 +54,7 @@ class OrderProjectionCaptureTest {
     private OrderSearchEventListener listener;
     private String tenant = "tenant-A";
     private long version;
+    private boolean misbound;
 
     @BeforeEach
     void start() {
@@ -62,10 +64,14 @@ class OrderProjectionCaptureTest {
                 Map.of("ce.order-search.capture-enabled", "true")));
         context.register(Database.class, OrderProjectionConfiguration.class);
         context.registerBean(OutboxCreationFactsProvider.class, () -> (type, id) -> {
-            assertThat(type).isEqualTo("order");
-            assertThat(Long.parseLong(id)).isPositive();
+            throw new AssertionError("Projection must never use the original-number publisher lookup");
+        });
+        context.registerBean(OrderProjectionFacts.class, () -> (id, number) -> {
+            assertThat(id).isPositive();
+            assertThat(jdbc.queryForObject("SELECT order_no FROM orders WHERE id=?", String.class, id))
+                    .isEqualTo(number);
             return new OutboxCreationFacts(tenant, "order-service", version,
-                    "synthetic-trace", "release-12", null, "WEB", null, null);
+                    "synthetic-trace", "release-12", null, "WEB", null, misbound ? Long.toString(id) : number);
         });
         context.refresh();
         em = SharedEntityManagerCreator.createSharedEntityManager(context.getBean(EntityManagerFactory.class));
@@ -146,6 +152,35 @@ class OrderProjectionCaptureTest {
     }
 
     @Test
+    void numericOriginalNumberMayEqualAnotherMaisonsPrimaryKeyWithoutSharingFacts() {
+        long first = tx.execute(status -> {
+            var order = create();
+            assign(order, "Maison-A");
+            return order.getId();
+        });
+        long second = tx.execute(status -> {
+            var order = create(Long.toString(first));
+            assign(order, "Maison-B");
+            return order.getId();
+        });
+        assertThat(second).isNotEqualTo(first);
+        assertThat(jdbc.queryForObject("SELECT biz_key FROM outbox_events WHERE aggregate_id=?",
+                String.class, Long.toString(second))).isEqualTo(Long.toString(first));
+        assertThat(jdbc.queryForObject("SELECT payload FROM outbox_events WHERE aggregate_id=?",
+                String.class, Long.toString(first))).contains("Maison-A").doesNotContain("Maison-B");
+        assertThat(jdbc.queryForObject("SELECT payload FROM outbox_events WHERE aggregate_id=?",
+                String.class, Long.toString(second))).contains("Maison-B").doesNotContain("Maison-A");
+    }
+
+    @Test
+    void wrongOriginalNumberCannotSupplyAnotherOrdersReleaseEvenAtTheSameVersion() {
+        misbound = true;
+        assertThatThrownBy(() -> tx.executeWithoutResult(status -> assign(create(), "Maison-A")))
+                .hasMessageContaining("pinned");
+        assertEmpty();
+    }
+
+    @Test
     void staleVersionAndExplicitRollbackLeaveNoProjectionOrOrder() {
         version = 3;
         assertThatThrownBy(() -> tx.executeWithoutResult(status -> assign(create(), "Maison-A")))
@@ -181,6 +216,22 @@ class OrderProjectionCaptureTest {
         var envelope = context.getBean(OrderSearchProjectionOrigin.class).load(id).envelope();
         var format = EventFormatProvider.getInstance().resolveFormat(JsonFormat.CONTENT_TYPE);
         return format.deserialize(format.serialize(envelope));
+    }
+
+    @Test
+    void corruptBusinessKeyBlocksReplayAndCannotBeReusedForTheSameRevision() {
+        long id = tx.execute(status -> {
+            var order = create();
+            assign(order, "Maison-A");
+            return order.getId();
+        });
+        String eventId = original(0).getId();
+        jdbc.update("UPDATE outbox_events SET biz_key=? WHERE event_id=?", Long.toString(id), eventId);
+        var origins = context.getBean(OrderSearchProjectionOrigin.class);
+        assertThatThrownBy(() -> origins.load(eventId)).isInstanceOf(InvalidInboxEventException.class);
+        assertThatThrownBy(() -> tx.executeWithoutResult(status -> listener.requestProjection(em.find(Order.class, id))))
+                .hasMessageContaining("Conflicting projection origin");
+        assertThat(count("outbox_events")).isOne();
     }
 
     @Test
@@ -489,8 +540,12 @@ class OrderProjectionCaptureTest {
     }
 
     private Order create() {
+        return create("SYNTHETIC");
+    }
+
+    private Order create(String number) {
         var order = new Order();
-        order.setOrderNo("SYNTHETIC");
+        order.setOrderNo(number);
         order.setChannel("WEB");
         order.setStatus("DRAFT");
         order.setCurrency("CNY");

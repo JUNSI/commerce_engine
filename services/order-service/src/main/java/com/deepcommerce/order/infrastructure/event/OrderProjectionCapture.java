@@ -1,7 +1,6 @@
 package com.deepcommerce.order.infrastructure.event;
 
 import com.deepcommerce.order.domain.entity.Order;
-import com.deepcommerce.platform.outbox.OutboxCreationFactsProvider;
 import com.deepcommerce.platform.outbox.OutboxWriter;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -21,11 +20,11 @@ import java.util.Objects;
 public class OrderProjectionCapture {
     private final EntityManager entities;
     private final JdbcTemplate jdbc;
-    private final ObjectProvider<OutboxCreationFactsProvider> providers;
+    private final ObjectProvider<OrderProjectionFacts> providers;
     private final ObjectProvider<OutboxWriter> writers;
     private final ObjectMapper mapper;
 
-    public OrderProjectionCapture(EntityManager entities, JdbcTemplate jdbc, ObjectProvider<OutboxCreationFactsProvider> providers,
+    public OrderProjectionCapture(EntityManager entities, JdbcTemplate jdbc, ObjectProvider<OrderProjectionFacts> providers,
             ObjectProvider<OutboxWriter> writers, ObjectMapper mapper) {
         this.entities = entities;
         this.jdbc = jdbc;
@@ -64,8 +63,9 @@ public class OrderProjectionCapture {
         var writer = writers.getIfUnique();
         if (provider == null || writer == null) throw new IllegalStateException("Trusted projection source unavailable");
         String id = order.getId().toString();
-        var facts = provider.forAggregate("order", id);
-        if (facts == null || !Objects.equals(order.getVersion(), facts.aggregateVersion())
+        var facts = provider.forProjection(order.getId(), order.getOrderNo());
+        if (facts == null || order.getOrderNo() == null || !order.getOrderNo().equals(facts.bizKey())
+                || !Objects.equals(order.getVersion(), facts.aggregateVersion())
                 || facts.traceId() == null || facts.traceId().isBlank()
                 || (facts.channel() != null && !facts.channel().equals(order.getChannel()))) {
             throw new IllegalStateException("Projection requires the pinned creation facts of this order revision");
@@ -90,12 +90,13 @@ public class OrderProjectionCapture {
         try {
             String payload = mapper.writeValueAsString(snapshot);
             var existing = jdbc.query("""
-                    SELECT event_id, payload, tenant_id, release_id, destination FROM outbox_events
+                    SELECT event_id, payload, tenant_id, release_id, biz_key, destination FROM outbox_events
                      WHERE tenant_id=? AND aggregate_type='order' AND aggregate_id=? AND aggregate_version=?
                        AND event_type=? FOR UPDATE
                     """, (rs, n) -> rs.getString("event_id") != null && !rs.getString("event_id").isBlank()
                             && payload.equals(rs.getString("payload")) && facts.tenantId().equals(rs.getString("tenant_id"))
                             && facts.releaseId().equals(rs.getString("release_id"))
+                            && order.getOrderNo().equals(rs.getString("biz_key"))
                             && OrderProjectionSnapshot.ROUTING_KEY.equals(rs.getString("destination")),
                     facts.tenantId(), id, order.getVersion(), OrderProjectionSnapshot.EVENT_TYPE);
             if (!existing.isEmpty()) {

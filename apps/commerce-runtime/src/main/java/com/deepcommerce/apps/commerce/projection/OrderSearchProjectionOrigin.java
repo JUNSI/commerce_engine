@@ -78,6 +78,7 @@ class OrderSearchProjectionOrigin {
             if (snapshot == null || !snapshot.releaseId().equals(stored.getReleaseId())
                     || (stored.getChannel() != null && !snapshot.channel().equals(stored.getChannel()))
                     || !Long.toString(snapshot.orderId()).equals(stored.getAggregateId())
+                    || !snapshot.orderNo().equals(stored.getBizKey())
                     || !snapshot.tenantId().equals(stored.getTenantId())
                     || !Objects.equals(snapshot.version(), stored.getAggregateVersion())) {
                 throw invalid();
