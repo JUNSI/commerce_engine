@@ -19,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * H2-based integration tests for cart lifecycle and tenant isolation.
+ * Default-deny: missing tenant or maison → reject.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -49,10 +50,10 @@ class CartIntegrationTest {
         Cart cart = cartService.createCart(
                 "OnlineSales", "Web", "CNY", "STORE01",
                 "CUST001", null, null, null, null, null,
-                "TENANT_A", null, null);
+                "TENANT_A", "MAISON_X", null);
 
         // Add item
-        cartService.addItem(cart.getCartNo(), "SKU001", 2, "GiftWrap", "TENANT_A", null);
+        cartService.addItem(cart.getCartNo(), "SKU001", 2, "GiftWrap", "TENANT_A", "MAISON_X");
         List<CartItem> items = cartService.findItemsByCartId(cart.getId());
         assertThat(items).hasSize(1);
         assertThat(items.get(0).getSkuId()).isEqualTo("SKU001");
@@ -60,12 +61,12 @@ class CartIntegrationTest {
 
         // Update qty
         String lineId = items.get(0).getLineId();
-        cartService.updateItemQty(cart.getCartNo(), lineId, 5, "TENANT_A", null);
+        cartService.updateItemQty(cart.getCartNo(), lineId, 5, "TENANT_A", "MAISON_X");
         items = cartService.findItemsByCartId(cart.getId());
         assertThat(items.get(0).getQty()).isEqualTo(5);
 
         // Remove item
-        cartService.removeItem(cart.getCartNo(), lineId, "TENANT_A", null);
+        cartService.removeItem(cart.getCartNo(), lineId, "TENANT_A", "MAISON_X");
         items = cartService.findItemsByCartId(cart.getId());
         assertThat(items).isEmpty();
     }
@@ -75,14 +76,14 @@ class CartIntegrationTest {
         Cart cart = cartService.createCart(
                 "OnlineSales", "Web", "CNY", "STORE01",
                 "CUST001", null, null, null, null, null,
-                "TENANT_A", null, null);
+                "TENANT_A", "MAISON_X", null);
 
-        cartService.addItem(cart.getCartNo(), "SKU001", 2, null, "TENANT_A", null);
+        cartService.addItem(cart.getCartNo(), "SKU001", 2, null, "TENANT_A", "MAISON_X");
         List<CartItem> items = cartService.findItemsByCartId(cart.getId());
         items.get(0).setUnitPriceAmount("100.00");
         // Note: item price is set directly in DB for this test; in production it comes from catalog
 
-        Cart checkedOut = cartService.checkout(cart.getId(), "Beijing", "Beijing", "Personal", "TENANT_A", null);
+        Cart checkedOut = cartService.checkout(cart.getId(), "Beijing", "Beijing", "Personal", "TENANT_A", "MAISON_X");
 
         assertThat(checkedOut.getCartStatus()).isEqualTo("CheckedOut");
         assertThat(checkedOut.getPaymentState()).isEqualTo("PendingPayment");
@@ -93,10 +94,10 @@ class CartIntegrationTest {
         Cart cart = cartService.createCart(
                 "OnlineSales", "Web", "CNY", "STORE01",
                 "CUST001", null, null, null, null, null,
-                "TENANT_A", null, null);
-        cartService.checkout(cart.getId(), "A", "B", "P", "TENANT_A", null);
+                "TENANT_A", "MAISON_X", null);
+        cartService.checkout(cart.getId(), "A", "B", "P", "TENANT_A", "MAISON_X");
 
-        assertThatThrownBy(() -> cartService.checkout(cart.getId(), "A", "B", "P", "TENANT_A", null))
+        assertThatThrownBy(() -> cartService.checkout(cart.getId(), "A", "B", "P", "TENANT_A", "MAISON_X"))
                 .isInstanceOf(DcException.class)
                 .hasMessageContaining("not in preparation state");
     }
@@ -113,7 +114,7 @@ class CartIntegrationTest {
         assertThat(found.getCartNo()).isEqualTo(cart.getCartNo());
 
         // Different tenant should fail
-        assertThatThrownBy(() -> cartService.findByCartNo(cart.getCartNo(), "TENANT_B", null))
+        assertThatThrownBy(() -> cartService.findByCartNo(cart.getCartNo(), "TENANT_B", "MAISON_X"))
                 .isInstanceOf(DcException.class)
                 .hasMessageContaining("tenant");
     }
@@ -131,14 +132,15 @@ class CartIntegrationTest {
     }
 
     @Test
-    void shouldAllowCrossMaisonWhenMaisonNotSpecified() {
+    void shouldRejectMissingMaison() {
         Cart cart = cartService.createCart(
                 "OnlineSales", "Web", "CNY", "STORE01",
                 "CUST001", null, null, null, null, null,
                 "TENANT_A", "MAISON_X", null);
 
-        // When caller does not specify maison, only tenant is checked
-        Cart found = cartService.findByCartNo(cart.getCartNo(), "TENANT_A", null);
-        assertThat(found.getCartNo()).isEqualTo(cart.getCartNo());
+        // Missing maison should be rejected (default-deny)
+        assertThatThrownBy(() -> cartService.findByCartNo(cart.getCartNo(), "TENANT_A", null))
+                .isInstanceOf(DcException.class)
+                .hasMessageContaining("Maison scope is required");
     }
 }

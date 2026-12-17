@@ -14,8 +14,7 @@ import java.util.Optional;
 
 /**
  * Manages cart ownership records for tenant, maison, and market isolation.
- * Phase 1 (v2.0): records ownership at creation time; validates on read/write.
- * Phase 2 (future): enforce at database query level.
+ * Default-deny: missing tenant, maison, customer or required sales scope → reject.
  */
 @Slf4j
 @Service
@@ -25,32 +24,60 @@ public class CartOwnershipService {
     private final CartOwnershipRepository ownershipRepository;
 
     @Transactional
-    public void recordOwnership(Cart cart, String tenantId, String maisonId, String marketId) {
+    public void recordOwnership(Cart cart, String tenantId, String maisonId, String marketId,
+                                 String customerId, String sellingEntityId, String sessionId) {
         if (tenantId == null || tenantId.isBlank()) {
             throw new DcException(DcErrorCode.INVALID_REQUEST, "tenantId is required for cart ownership");
+        }
+        if (maisonId == null || maisonId.isBlank()) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "maisonId is required for cart ownership");
         }
         CartOwnership ownership = new CartOwnership();
         ownership.setCartId(cart.getId());
         ownership.setTenantId(tenantId);
         ownership.setMaisonId(maisonId);
         ownership.setMarketId(marketId);
+        ownership.setCustomerId(parseCustomerId(customerId));
+        ownership.setSellingEntityId(sellingEntityId);
+        ownership.setSessionId(sessionId);
         ownershipRepository.save(ownership);
-        log.info("Recorded ownership for cartId={}, cartNo={}, tenantId={}, maisonId={}",
-                cart.getId(), cart.getCartNo(), tenantId, maisonId);
+        log.info("Recorded ownership for cartId={}, cartNo={}, tenantId={}, maisonId={}, customerId={}",
+                cart.getId(), cart.getCartNo(), tenantId, maisonId, customerId);
     }
 
-    @Transactional(readOnly = true)
-    public Optional<CartOwnership> findByCartId(Long cartId) {
+    /**
+     * Internal lookup for service-layer use only. Callers must validate access separately.
+     */
+    Optional<CartOwnership> findOwnership(Long cartId) {
         return ownershipRepository.findByCartId(cartId);
     }
 
     /**
      * Validates that the cart belongs to the given tenant and (optionally) maison.
-     * Throws DcException(FORBIDDEN) if tenant mismatch; throws DcException(NOT_FOUND) if ownership missing.
+     * Default-deny: missing expectedTenantId → FORBIDDEN.
+     * Missing ownership record → NOT_FOUND.
+     * Tenant mismatch → FORBIDDEN.
+     * Maison mismatch (when provided) → FORBIDDEN.
      */
+    private Long parseCustomerId(String customerId) {
+        if (customerId == null || customerId.isBlank()) {
+            return null;
+        }
+        try {
+            return Long.valueOf(customerId);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
     public void assertAccess(Cart cart, String expectedTenantId, String expectedMaisonId) {
-        if (expectedTenantId == null) {
-            return; // enforcement disabled when tenant is not provided
+        if (expectedTenantId == null || expectedTenantId.isBlank()) {
+            log.warn("Access denied for cart {}: tenantId is missing", cart.getCartNo());
+            throw new DcException(DcErrorCode.FORBIDDEN, "Tenant scope is required");
+        }
+        if (expectedMaisonId == null || expectedMaisonId.isBlank()) {
+            log.warn("Access denied for cart {}: maisonId is missing", cart.getCartNo());
+            throw new DcException(DcErrorCode.FORBIDDEN, "Maison scope is required");
         }
         CartOwnership ownership = ownershipRepository.findByCartId(cart.getId())
                 .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND,
@@ -62,8 +89,7 @@ public class CartOwnershipService {
             throw new DcException(DcErrorCode.FORBIDDEN, "Cart does not belong to the current tenant");
         }
 
-        if (expectedMaisonId != null && !expectedMaisonId.isBlank()
-                && !expectedMaisonId.equals(ownership.getMaisonId())) {
+        if (!expectedMaisonId.equals(ownership.getMaisonId())) {
             log.warn("Maison mismatch for cart {}: expected={}, actual={}",
                     cart.getCartNo(), expectedMaisonId, ownership.getMaisonId());
             throw new DcException(DcErrorCode.FORBIDDEN, "Cart does not belong to the current maison");

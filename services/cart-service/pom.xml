@@ -104,9 +104,6 @@
                     <excludes>
                         <exclude>com/deepcommerce/proto/**/*</exclude>
                         <exclude>com/deepcommerce/detection/**/*</exclude>
-                        <exclude>com/deepcommerce/cart/domain/entity/*</exclude>
-                        <exclude>com/deepcommerce/cart/domain/ownership/CartOwnership.class</exclude>
-                        <exclude>com/deepcommerce/cart/adapter/grpc/*</exclude>
                     </excludes>
                 </configuration>
             </plugin>

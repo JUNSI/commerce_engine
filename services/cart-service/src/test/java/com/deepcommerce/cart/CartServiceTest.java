@@ -48,9 +48,14 @@ class CartServiceTest {
 
     @Test
     void shouldCreateCartWithDefaults() {
-        when(cartRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(cartRepository.save(any())).thenAnswer(inv -> {
+            Cart c = inv.getArgument(0);
+            c.setId(1L);
+            return c;
+        });
 
-        Cart cart = cartService.createCart(null, null, "CNY", "STORE01", "CUST001", null, null, null, null, null);
+        Cart cart = cartService.createCart(null, null, "CNY", "STORE01", "CUST001", null, null, null, null, null,
+                "TENANT_A", "MAISON_X", "MARKET_CN");
 
         assertThat(cart.getCartNo()).startsWith("CRT");
         assertThat(cart.getType()).isEqualTo("OnlineSales");
@@ -63,9 +68,14 @@ class CartServiceTest {
 
     @Test
     void shouldCreateGuestCart() {
-        when(cartRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(cartRepository.save(any())).thenAnswer(inv -> {
+            Cart c = inv.getArgument(0);
+            c.setId(1L);
+            return c;
+        });
 
-        Cart cart = cartService.createCart("InStore", "POS", "CNY", "STORE01", null, null, null, null, null, null);
+        Cart cart = cartService.createCart("InStore", "POS", "CNY", "STORE01", null, null, null, null, null, null,
+                "TENANT_A", "MAISON_X", "MARKET_CN");
 
         assertThat(cart.getGuest()).isTrue();
         assertThat(cart.getType()).isEqualTo("InStore");
@@ -286,7 +296,7 @@ class CartServiceTest {
                 "CUST001", null, null, null, null, null, "TENANT_A", "MAISON_X", "MARKET_CN");
 
         assertThat(cart.getCartNo()).startsWith("CRT");
-        verify(ownershipService).recordOwnership(any(Cart.class), eq("TENANT_A"), eq("MAISON_X"), eq("MARKET_CN"));
+        verify(ownershipService).recordOwnership(any(Cart.class), eq("TENANT_A"), eq("MAISON_X"), eq("MARKET_CN"), eq("CUST001"), eq(null), eq(null));
     }
 
     @Test

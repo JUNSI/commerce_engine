@@ -66,6 +66,12 @@ public class CartService {
                            String customerId, String masterCartId, String boutiqueCode,
                            String createdBySalesRepId, LocalDateTime reservationExpiryDate,
                            String orderReason, String tenantId, String maisonId, String marketId) {
+        if (tenantId == null || tenantId.isBlank()) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "tenantId is required");
+        }
+        if (maisonId == null || maisonId.isBlank()) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "maisonId is required");
+        }
         Cart cart = new Cart();
         cart.setCartNo("CRT" + UUID.randomUUID().toString().replace("-", "").substring(0, 14).toUpperCase());
         cart.setType(type != null ? type : "OnlineSales");
@@ -82,9 +88,8 @@ public class CartService {
         cart.setReservationExpiryDate(reservationExpiryDate);
         cart.setOrderReason(orderReason);
         Cart saved = cartRepository.save(cart);
-        if (tenantId != null && !tenantId.isBlank()) {
-            ownershipService.recordOwnership(saved, tenantId, maisonId, marketId);
-        }
+        ownershipService.recordOwnership(saved, tenantId, maisonId, marketId,
+                customerId, null, null);
         eventPublisher.publishCartCreated(saved.getCartNo(), saved.getType(), saved.getChannel(), customerId);
         return saved;
     }
@@ -115,7 +120,15 @@ public class CartService {
 
     @Transactional
     public Cart splitCheckout(Long id, List<String> lineIds) {
+        return splitCheckout(id, lineIds, null, null);
+    }
+
+    @Transactional
+    public Cart splitCheckout(Long id, List<String> lineIds, String tenantId, String maisonId) {
         Cart masterCart = findById(id);
+        if (tenantId != null) {
+            ownershipService.assertAccess(masterCart, tenantId, maisonId);
+        }
         List<CartItem> openItems = cartItemRepository.findByCartIdAndLineStatus(id, "Open");
         List<CartItem> toCheckout = openItems.stream()
                 .filter(i -> lineIds.contains(i.getLineId()))
@@ -134,6 +147,11 @@ public class CartService {
         checkoutCart.setCartStatus("InPreparation");
         checkoutCart.setPaymentState("Pending");
         checkoutCart = cartRepository.save(checkoutCart);
+
+        // Inherit ownership from master cart
+        ownershipService.recordOwnership(checkoutCart, tenantId, maisonId, null,
+                masterCart.getCustomerId(), null, null);
+
         eventPublisher.publishCartSplit(masterCart.getCartNo(), checkoutCart.getCartNo(), toCheckout.size());
 
         for (CartItem item : toCheckout) {
