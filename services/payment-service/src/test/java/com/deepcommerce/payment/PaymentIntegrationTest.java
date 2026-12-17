@@ -28,6 +28,18 @@ class PaymentIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private TestRestTemplate restTemplate;
 
+    // Install once before any payment exists. DDL during relay updates can deadlock in MySQL.
+    @org.junit.jupiter.api.BeforeAll
+    static void prepareEventConstraint(@Autowired org.springframework.jdbc.core.JdbcTemplate jdbc) {
+        jdbc.execute("CREATE TABLE payment_test_releases AS SELECT release_id FROM outbox_events WHERE 1=0");
+        jdbc.execute("ALTER TABLE payment_test_releases ADD PRIMARY KEY (release_id)");
+        jdbc.update("INSERT INTO payment_test_releases VALUES (?)", "release-A");
+        jdbc.execute("""
+                ALTER TABLE outbox_events ADD CONSTRAINT payment_test_release_fk
+                FOREIGN KEY (release_id) REFERENCES payment_test_releases(release_id)
+                """);
+    }
+
     @Test
     void shouldCreatePaymentAndQueryByPaymentNo() {
         String idempotencyKey = UUID.randomUUID().toString();
@@ -208,17 +220,10 @@ class PaymentIntegrationTest extends AbstractIntegrationTest {
     void rejectedPaymentEventRollsBackTheEntireCommandAndAllowsRetry() {
         var headers = PaymentOrderFixtures.headers(UUID.randomUUID().toString());
         var before = counts();
-        jdbc.execute("""
-                ALTER TABLE outbox_events ADD CONSTRAINT reject_payment_probe
-                CHECK (payload NOT LIKE '%ROLLBACK%')
-                """);
-        try {
-            assertThat(send("", headers, intent("ROLLBACK", 100, "ALIPAY")).getStatusCode())
-                    .isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
-            assertThat(counts()).isEqualTo(before);
-        } finally {
-            jdbc.execute("ALTER TABLE outbox_events DROP CHECK reject_payment_probe");
-        }
+        assertThat(send("", headers, intent("ROLLBACK", 100, "ALIPAY")).getStatusCode())
+                .isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+        assertThat(counts()).isEqualTo(before);
+        jdbc.update("INSERT INTO payment_test_releases VALUES (?)", "release-retry");
         assertThat(send("", headers, intent("ROLLBACK", 100, "ALIPAY")).getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(counts()).containsExactly(before.get(0) + 1, before.get(1) + 1, before.get(2) + 1);
     }

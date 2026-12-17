@@ -39,6 +39,16 @@ class StockServiceTest {
     @InjectMocks
     private StockService stockService;
 
+    @Test
+    void reservationStateMachineMustNotAcceptUnrecognizedWireLabels() {
+        assertThat(ReservationStatus.RESERVED.canTransitionTo(ReservationStatus.CONFIRMED)).isTrue();
+        assertThat(ReservationStatus.CONFIRMED.canTransitionTo(ReservationStatus.RELEASED)).isFalse();
+        for (String legacy : List.of("ACTIVE", "CONVERTED")) {
+            assertThatThrownBy(() -> ReservationStatus.fromValue(legacy))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
     // ========== Create Stock ==========
 
     @Test
@@ -69,8 +79,12 @@ class StockServiceTest {
 
         assertThat(reservation.getSku()).isEqualTo("SKU001");
         assertThat(reservation.getQuantity()).isEqualTo(10);
-        assertThat(reservation.getStatus()).isEqualTo("ACTIVE");
+        assertThat(reservation.getStatus()).isEqualTo("RESERVED");
         assertThat(reservation.getReservationNo()).startsWith("RES");
+        assertThat(stock.getAvailable()).isEqualTo(90);
+        assertThat(stock.getReserved()).isEqualTo(10);
+        assertThat(stock.getConfirmed()).isZero();
+        verify(stockRedisService).syncToRedis("SKU001", 90, 10, 0);
         verify(stockRedisService).reserve("SKU001", 10);
         verify(eventPublisher).publishStockReserved(eq("SKU001"), any(), eq(10), eq("ORD001"));
     }
@@ -93,7 +107,7 @@ class StockServiceTest {
     @Test
     void shouldReleaseReservation() {
         Stock stock = createStock("SKU001", 90, 10, 0);
-        Reservation reservation = createReservation("RES001", "SKU001", 10, "ACTIVE");
+        Reservation reservation = createReservation("RES001", "SKU001", 10, "RESERVED");
         when(reservationRepository.findByReservationNo("RES001")).thenReturn(Optional.of(reservation));
         when(stockRedisService.exists("SKU001")).thenReturn(true);
         when(stockRepository.findBySkuId("SKU001")).thenReturn(Optional.of(stock));
@@ -110,12 +124,15 @@ class StockServiceTest {
 
     @Test
     void shouldNotReleaseAlreadyConvertedReservation() {
-        Reservation reservation = createReservation("RES001", "SKU001", 10, "CONVERTED");
+        Reservation reservation = createReservation("RES001", "SKU001", 10, "CONFIRMED");
         when(reservationRepository.findByReservationNo("RES001")).thenReturn(Optional.of(reservation));
 
         stockService.release("RES001", "test");
 
         verify(stockRedisService, never()).release(any(), anyInt());
+        assertThat(reservation.getStatus()).isEqualTo("CONFIRMED");
+        verify(reservationRepository, never()).save(any());
+        verifyNoInteractions(stockRepository, eventPublisher);
     }
 
     // ========== Convert Hold ==========
@@ -123,7 +140,7 @@ class StockServiceTest {
     @Test
     void shouldConvertHoldSuccessfully() {
         Stock stock = createStock("SKU001", 90, 10, 0);
-        Reservation reservation = createReservation("RES001", "SKU001", 10, "ACTIVE");
+        Reservation reservation = createReservation("RES001", "SKU001", 10, "RESERVED");
         when(reservationRepository.findByReservationNo("RES001")).thenReturn(Optional.of(reservation));
         when(stockRedisService.exists("SKU001")).thenReturn(true);
         when(stockRepository.findBySkuId("SKU001")).thenReturn(Optional.of(stock));
@@ -134,7 +151,7 @@ class StockServiceTest {
 
         assertThat(stock.getReserved()).isEqualTo(0);
         assertThat(stock.getConfirmed()).isEqualTo(10);
-        assertThat(result.getStatus()).isEqualTo("CONVERTED");
+        assertThat(result.getStatus()).isEqualTo("CONFIRMED");
         verify(eventPublisher).publishStockConverted("SKU001", "RES001", 10);
     }
 
@@ -152,7 +169,7 @@ class StockServiceTest {
 
     @Test
     void shouldExtendActiveReservation() {
-        Reservation reservation = createReservation("RES001", "SKU001", 10, "ACTIVE");
+        Reservation reservation = createReservation("RES001", "SKU001", 10, "RESERVED");
         reservation.setExpireAt(LocalDateTime.now().plusMinutes(30));
         when(reservationRepository.findByReservationNo("RES001")).thenReturn(Optional.of(reservation));
         when(reservationRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -259,9 +276,9 @@ class StockServiceTest {
 
     @Test
     void shouldFindExpiredReservations() {
-        Reservation expired = createReservation("RES001", "SKU001", 10, "ACTIVE");
+        Reservation expired = createReservation("RES001", "SKU001", 10, "RESERVED");
         expired.setExpireAt(LocalDateTime.now().minusMinutes(1));
-        when(reservationRepository.findByStatusAndExpireAtBefore(eq("ACTIVE"), any()))
+        when(reservationRepository.findByStatusAndExpireAtBefore(eq("RESERVED"), any()))
                 .thenReturn(List.of(expired));
 
         List<Reservation> result = stockService.findExpiredReservations();

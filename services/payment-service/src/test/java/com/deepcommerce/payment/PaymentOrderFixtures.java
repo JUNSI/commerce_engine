@@ -48,7 +48,8 @@ class PaymentOrderFixtures {
             boolean card = id == 82 || id == 83 || id == 84;
             if (action == Action.PREAUTHORIZE && !card) throw new Rejection(Failure.DENIED);
             return new Order("test-issuer", other ? "Bob" : "Alice", tenant, "Maison-A", "CN", "Seller-A",
-                    channel, id, number, "quote-" + id, "release-A", "merchant-A", card ? "CREDIT_CARD" : "ALIPAY",
+                    channel, id, number, "quote-" + id, id == 85 ? "release-retry" : "release-A",
+                    "merchant-A", card ? "CREDIT_CARD" : "ALIPAY",
                     new BigDecimal(card ? "200.00" : "100.00"), "CNY", id == 86 ? Instant.EPOCH : EXPIRES);
         };
     }

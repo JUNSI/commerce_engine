@@ -14,7 +14,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -99,7 +99,7 @@ public class PaymentOrderEndpoint {
                 .body(Result.ok(receipt, TraceContext.getOrCreate()));
     }
 
-    @ExceptionHandler({Rejection.class, DataIntegrityViolationException.class})
+    @ExceptionHandler({Rejection.class, DuplicateKeyException.class})
     ResponseEntity<?> rejection(RuntimeException ex) {
         Failure failure = ex instanceof Rejection rejected ? rejected.failure() : Failure.CONFLICT;
         int status = switch (failure) {
