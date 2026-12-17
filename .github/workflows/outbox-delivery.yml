@@ -33,7 +33,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: baf690c6ac940ea4468a4c536eb9763e79ec8e31
+          ref: 60976dbff39e30b16b206890b6919cb3d2dbd4a9
           path: inbox-review
           persist-credentials: false
           sparse-checkout: platform/common-event
@@ -57,8 +57,8 @@ jobs:
           from pathlib import Path
           import xml.etree.ElementTree as ET
           reports = Path('platform/common-event/target/surefire-reports')
-          for name, count in [('consumer.InboxProcessorTest', 12), ('consumer.InboxSettlementTest', 6),
-                              ('consumer.InboxAtomicityMySqlTest', 15), ('consumer.InboxRabbitIngressTest', 12),
+          for name, count in [('consumer.InboxProcessorTest', 15), ('consumer.InboxSettlementTest', 6),
+                              ('consumer.InboxAtomicityMySqlTest', 16), ('consumer.InboxRabbitIngressTest', 12),
                               ('outbox.OutboxDeliveryMySqlRabbitTest', 14), ('outbox.OutboxReliabilityTest', 4)]:
               suite = ET.parse(reports / f'TEST-com.deepcommerce.platform.{name}.xml').getroot()
               if len(suite.findall('testcase')) < count or any(int(suite.attrib[k]) for k in ('failures','errors','skipped')):
