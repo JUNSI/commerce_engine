@@ -12,12 +12,14 @@ import org.springframework.stereotype.Component;
 @Component
 public final class PaymentMigrationGuard implements FlywayMigrationStrategy {
     private static final List<String> SCRIPTS = List.of(
-            "V1__init.sql", "V2__outbox.sql", "V3__platform_enhancements.sql", "V4__payment_entity_schema.sql");
+            "V1__init.sql", "V2__outbox.sql", "V3__platform_enhancements.sql", "V4__payment_entity_schema.sql",
+            "V5__payment_order_commands.sql");
     private static final List<Set<String>> INTRODUCED = List.of(
             Set.of("payments", "payment_transactions"),
             Set.of("outbox_events", "consumed_events", "dead_letter_events"),
             Set.of("idempotency_records"),
-            Set.of("refunds", "reconciliation_records", "payment_rules", "inbox_aggregate_versions"));
+            Set.of("refunds", "reconciliation_records", "payment_rules", "inbox_aggregate_versions"),
+            Set.of("payment_order_commands"));
 
     @Override
     public void migrate(Flyway flyway) {

@@ -6,6 +6,7 @@ import com.deepcommerce.payment.domain.entity.Refund;
 import com.deepcommerce.platform.result.Result;
 import com.deepcommerce.platform.trace.TraceContext;
 import lombok.RequiredArgsConstructor;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -18,6 +19,7 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/payments")
+@ConditionalOnProperty(name = "ce.payment.legacy-http.enabled", havingValue = "false", matchIfMissing = true)
 @RequiredArgsConstructor
 public class PaymentController {
     private final PaymentService service;
@@ -36,12 +38,6 @@ public class PaymentController {
         Pageable pageable = PageRequest.of(page, size, Sort.by("id").descending());
         Page<Payment> payments = service.listPayments(pageable, status);
         return Result.ok(payments, TraceContext.getOrCreate());
-    }
-
-    @PostMapping
-    public Result<Payment> create(@RequestBody CreatePaymentRequest request) {
-        Payment payment = service.createPayment(request.orderNo(), request.amount(), request.currency(), request.paymentMethod());
-        return Result.ok(payment, TraceContext.getOrCreate());
     }
 
     @PostMapping("/{provider}/initiate")
@@ -127,7 +123,6 @@ public class PaymentController {
         return Result.ok(service.findByOrderNo(orderNo), TraceContext.getOrCreate());
     }
 
-    public record CreatePaymentRequest(String orderNo, BigDecimal amount, String currency, String paymentMethod) {}
     public record InitiateRequest(Long paymentId) {}
     public record MarkPaidRequest(String thirdPartyTxId) {}
     public record RefundRequest(BigDecimal amount, String reason) {}
