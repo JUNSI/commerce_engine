@@ -9,6 +9,7 @@ export interface BasketItem {
   currency: string
   qty: number
   category?: string
+  imageUrl?: string
 }
 
 export type PlacementStatus = 'idle' | 'placing' | 'placed' | 'failed' | 'unknown'
@@ -28,6 +29,11 @@ export interface TradingSession {
   idempotencyKey?: string
   orderNo?: string
   errorMessage?: string
+  remark?: string
+  paymentMethod?: string
+  deliveryMethod?: string
+  discountAmount: number
+  appliedCampaign?: { campaignNo: string; name: string; discountAmount: number } | null
   createdAt: string
   updatedAt: string
 }
@@ -50,6 +56,7 @@ function getInitialSession(): TradingSession {
     step: 0,
     items: [],
     placementStatus: 'idle',
+    discountAmount: 0,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   }
@@ -150,11 +157,28 @@ export function useTradingSession() {
     return idempotencyKey
   }, [session.customerExternalId, session.idempotencyKey, session.placementStatus])
 
+  const setRemark = useCallback((remark: string) => {
+    setSession(prev => ({ ...prev, remark, updatedAt: new Date().toISOString() }))
+  }, [])
+
+  const setPaymentMethod = useCallback((paymentMethod: string) => {
+    setSession(prev => ({ ...prev, paymentMethod, updatedAt: new Date().toISOString() }))
+  }, [])
+
+  const setDeliveryMethod = useCallback((deliveryMethod: string) => {
+    setSession(prev => ({ ...prev, deliveryMethod, updatedAt: new Date().toISOString() }))
+  }, [])
+
+  const setDiscount = useCallback((discountAmount: number, appliedCampaign?: TradingSession['appliedCampaign']) => {
+    setSession(prev => ({ ...prev, discountAmount, appliedCampaign, updatedAt: new Date().toISOString() }))
+  }, [])
+
   const clearSession = useCallback(() => {
     const empty: TradingSession = {
       step: 0,
       items: [],
       placementStatus: 'idle',
+      discountAmount: 0,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     }
@@ -203,7 +227,7 @@ export function useTradingSession() {
     }))
   }, [])
 
-  const totalAmount = session.items.reduce((sum, i) => sum + i.price * i.qty, 0)
+  const totalAmount = session.items.reduce((sum, i) => sum + i.price * i.qty, 0) - session.discountAmount
 
   return {
     session,
@@ -214,6 +238,10 @@ export function useTradingSession() {
     updateQty,
     removeItem,
     setChannelAndStore,
+    setRemark,
+    setPaymentMethod,
+    setDeliveryMethod,
+    setDiscount,
     startPlacement,
     markPlaced,
     markPlacedAndClear,

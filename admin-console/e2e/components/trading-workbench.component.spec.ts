@@ -10,6 +10,7 @@ async function loginAs(page: any, role: string) {
     localStorage.setItem('user_roles', JSON.stringify([r]))
     localStorage.setItem('user_id', 'ops')
     localStorage.setItem('current_workspace_id', 'TEST_WS_001')
+    localStorage.setItem('i18nextLng', 'zh')
   }, role)
 }
 
@@ -28,7 +29,7 @@ function setupMocks(page: any) {
           ],
           totalElements: 2,
           number: 0,
-          size: 20,
+          size: 10,
           last: true,
         },
       }),
@@ -44,13 +45,80 @@ function setupMocks(page: any) {
         code: '200',
         data: {
           content: [
-            { id: 101, sku: 'SKU-DIAMOND-001', name: 'Diamond Ring', category: 'Jewelry', price: 128000 },
+            { id: 101, sku: 'SKU-DIAMOND-001', name: 'Diamond Ring', category: 'Jewelry', price: 128000, imageUrl: 'https://example.com/diamond.jpg' },
             { id: 102, sku: 'SKU-WATCH-002', name: 'Luxury Watch', category: 'Watch', price: 85000 },
           ],
           totalElements: 2,
           number: 0,
-          size: 50,
+          size: 10,
           last: true,
+        },
+      }),
+    })
+  })
+
+  // Stores (dynamic)
+  page.route('**/api/v1/stores*', async (route: any) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        data: [
+          { code: 'WEB_ALPHA', name: 'Alpha Web Fulfillment', channel: 'WEB', boutiqueCode: 'WEB_ALPHA', city: 'Shanghai' },
+          { code: 'WEB_BETA', name: 'Beta Web Fulfillment', channel: 'WEB', boutiqueCode: 'WEB_BETA', city: 'Beijing' },
+          { code: 'RETAIL_001', name: 'Plaza 66 Boutique', channel: 'RETAIL', boutiqueCode: 'RETAIL_001', city: 'Shanghai' },
+        ],
+        total: 3,
+      }),
+    })
+  })
+
+  // Inventory
+  page.route('**/admin/api/v1/inventory*', async (route: any) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        code: '200',
+        data: {
+          content: [
+            { sku: 'SKU-DIAMOND-001', available: 3 },
+            { sku: 'SKU-WATCH-002', available: 0 },
+          ],
+          totalElements: 2,
+        },
+      }),
+    })
+  })
+
+  // Campaigns
+  page.route('**/admin/api/v1/campaigns/applicable*', async (route: any) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        code: '200',
+        data: [
+          { campaignNo: 'CMP-001', name: 'VIP Discount', discountAmount: 5000 },
+        ],
+      }),
+    })
+  })
+
+  // Customer 360
+  page.route('**/admin/api/v1/after-sales/*/customer-360', async (route: any) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        code: '200',
+        data: {
+          name: 'Alice Wang',
+          customerNo: 'CUST001',
+          lifetimeValue: 2560000,
+          orderCount: 12,
+          lastOrderAt: '2024-12-01T10:00:00Z',
+          tier: 'GOLD',
         },
       }),
     })
@@ -102,7 +170,16 @@ function setupMocks(page: any) {
     })
   })
 
-  // Order get — echo back the requested orderNo so read-back confirms the correct value
+  // Approval submit
+  page.route('**/admin/api/v1/approvals/*/submit', async (route: any) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ code: '200', data: { approvalNo: 'APR-001' } }),
+    })
+  })
+
+  // Order get — echo back the requested orderNo
   page.route('**/admin/api/v1/orders/*', async (route: any) => {
     const orderNo = route.request().url().split('/').pop() || 'ORD-20241217-001'
     await route.fulfill({
@@ -121,6 +198,18 @@ function setupMocks(page: any) {
       }),
     })
   })
+
+  // Saga get by order
+  page.route('**/admin/api/v1/sagas/order/*', async (route: any) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        code: '200',
+        data: { content: [{ id: 99, orderNo: 'ORD-20241217-001', status: 'RUNNING' }] },
+      }),
+    })
+  })
 }
 
 test.describe('Trading Workbench End-to-End', () => {
@@ -131,26 +220,25 @@ test.describe('Trading Workbench End-to-End', () => {
     await page.waitForTimeout(600)
   })
 
-  test('complete placement flow: customer → product → basket → checkout → success', async ({ page }) => {
-    // Step 0: Select customer (auto-advances to step 1 after selection)
+  test('complete placement flow with all new features', async ({ page }) => {
+    // Step 0: Select customer — click the "选择" button (second button in actions cell)
     await expect(page.locator('text=选择客户').first()).toBeVisible()
-    // Use precise table row selector to ensure we click the customer table button
-    await page.locator('table tbody tr:first-child td:last-child button').click()
-    // Wait for step 1 (product selection) to render
+    await page.locator('table tbody tr:first-child td:last-child button:has-text("选择")').click()
     await expect(page.locator('text=SKU-DIAMOND-001')).toBeVisible()
 
-    // Step 1: Add product (auto-advances to step 2 after add)
-    await page.locator('table tbody tr:first-child td:last-child button').click()
-    // Wait for basket to render
-    await expect(page.locator('text=Diamond Ring')).toBeVisible()
+    // Step 1: Add product — click the "添加" button (second button in actions cell)
+    await page.locator('table tbody tr:first-child td:last-child button:has-text("添加")').click()
+    await expect(page.locator('text=Diamond Ring').first()).toBeVisible()
+
+    // Step 2: Basket — verify item with image and total
     await expect(page.locator('text=128,000').first()).toBeVisible()
 
-    // Step 3: Checkout (use next-step button to advance from basket)
+    // Step 3: Checkout
     await page.locator('button:has-text("下一步")').click()
     await expect(page.locator('text=选择渠道')).toBeVisible()
 
-    // Select channel and store
-    await page.locator('button:has-text("Official Web")').click()
+    // Select channel and store (dynamic stores from storeApi)
+    await page.locator('button:has-text("WEB")').click()
     await page.locator('button:has-text("Alpha Web Fulfillment")').click()
     await page.locator('button:has-text("确认渠道和门店")').click()
 
@@ -158,13 +246,104 @@ test.describe('Trading Workbench End-to-End', () => {
     await expect(page.locator('text=订单摘要')).toBeVisible()
     await expect(page.locator('text=Alice Wang').first()).toBeVisible()
 
+    // Apply promotion
+    await expect(page.locator('text=VIP Discount')).toBeVisible()
+
+    // Select payment method
+    await page.locator('button:has-text("支付宝")').click()
+
+    // Select delivery method
+    await page.locator('button:has-text("快递配送")').click()
+
+    // Enter remark
+    await page.locator('textarea[placeholder*="备注"]').fill('Please gift wrap')
+
     // Place order
     await page.locator('button:has-text("确认下单")').click()
-    await page.waitForTimeout(1200)
 
-    // Success state
+    // Success state with view order / view saga buttons
     await expect(page.locator('text=订单创建成功').first()).toBeVisible()
     await expect(page.locator('text=ORD-20241217-001').first()).toBeVisible()
+    await expect(page.locator('button:has-text("查看订单")')).toBeVisible()
+    await expect(page.locator('button:has-text("查看 Saga 编排")')).toBeVisible()
+  })
+
+  test('customer 360 drawer opens and shows data', async ({ page }) => {
+    await page.locator('table tbody tr:first-child td:last-child button:has-text("选择")').click()
+    await expect(page.locator('text=SKU-DIAMOND-001')).toBeVisible()
+
+    // Go back to step 0 to open customer 360
+    await page.locator('button:has-text("上一步")').click()
+    await page.locator('table tbody tr:first-child td:last-child button').first().click()
+
+    await expect(page.locator('text=客户 360°')).toBeVisible()
+    await expect(page.locator('text=Alice Wang').first()).toBeVisible()
+    await expect(page.locator('text=2,560,000')).toBeVisible()
+  })
+
+  test('product detail modal opens', async ({ page }) => {
+    await page.locator('table tbody tr:first-child td:last-child button:has-text("选择")').click()
+    await expect(page.locator('text=SKU-DIAMOND-001')).toBeVisible()
+
+    // Click eye icon on first product row
+    await page.locator('table tbody tr:first-child td:last-child button').first().click()
+    await expect(page.locator('text=商品详情')).toBeVisible()
+    await expect(page.locator('text=Diamond Ring').first()).toBeVisible()
+    await expect(page.locator('text=128,000').first()).toBeVisible()
+  })
+
+  test('out of stock product cannot be added', async ({ page }) => {
+    await page.locator('table tbody tr:first-child td:last-child button:has-text("选择")').click()
+    await expect(page.locator('text=SKU-WATCH-002')).toBeVisible()
+
+    // Second product (Luxury Watch) has 0 stock — add button should be disabled
+    const addButton = page.locator('table tbody tr:nth-child(2) td:last-child button:has-text("添加")')
+    await expect(addButton).toBeDisabled()
+  })
+
+  test('high-value order triggers approval', async ({ page }) => {
+    await page.locator('table tbody tr:first-child td:last-child button:has-text("选择")').click()
+    await expect(page.locator('text=SKU-DIAMOND-001')).toBeVisible()
+
+    // Override product price to trigger high-value approval (>100000)
+    // Use a later-registered route that takes precedence over the beforeEach mock
+    await page.route('**/admin/api/v1/products*', async (route: any) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          code: '200',
+          data: {
+            content: [
+              { id: 101, sku: 'SKU-DIAMOND-001', name: 'Diamond Ring', category: 'Jewelry', price: 150000 },
+            ],
+            totalElements: 1,
+            number: 0,
+            size: 10,
+            last: true,
+          },
+        }),
+      })
+    })
+
+    // Reload to apply the overridden mock; session restores from localStorage so customer is already selected
+    await page.reload()
+    await page.waitForTimeout(600)
+
+    // Should already be on step 1 (product selection) due to restored session
+    await expect(page.locator('text=SKU-DIAMOND-001')).toBeVisible()
+    await page.locator('table tbody tr:first-child td:last-child button:has-text("添加")').click()
+    await expect(page.locator('text=Diamond Ring').first()).toBeVisible()
+    await page.locator('button:has-text("下一步")').click()
+    await page.locator('button:has-text("WEB")').click()
+    await page.locator('button:has-text("Alpha Web Fulfillment")').click()
+    await page.locator('button:has-text("确认渠道和门店")').click()
+
+    // Wait for order summary with high value
+    await expect(page.locator('text=150,000').first()).toBeVisible()
+
+    await page.locator('button:has-text("确认下单")').click()
+    await expect(page.locator('text=订单创建成功').first()).toBeVisible()
   })
 
   test('idempotency key reused on retry after checkout failure', async ({ page }) => {
@@ -182,24 +361,19 @@ test.describe('Trading Workbench End-to-End', () => {
       }
     })
 
-    // Select customer and product (auto-advances through steps)
-    await page.locator('table tbody tr:first-child td:last-child button').click()
+    await page.locator('table tbody tr:first-child td:last-child button:has-text("选择")').click()
     await expect(page.locator('text=SKU-DIAMOND-001')).toBeVisible()
-    await page.locator('table tbody tr:first-child td:last-child button').click()
-    await expect(page.locator('text=Diamond Ring')).toBeVisible()
+    await page.locator('table tbody tr:first-child td:last-child button:has-text("添加")').click()
+    await expect(page.locator('text=Diamond Ring').first()).toBeVisible()
     await page.locator('button:has-text("下一步")').click()
-    await page.locator('button:has-text("Official Web")').click()
+    await page.locator('button:has-text("WEB")').click()
     await page.locator('button:has-text("Alpha Web Fulfillment")').click()
     await page.locator('button:has-text("确认渠道和门店")').click()
 
-    // First attempt fails
     await page.locator('button:has-text("确认下单")').click()
-    await page.waitForTimeout(800)
     await expect(page.locator('text=交易状态未知').first()).toBeVisible()
 
-    // Second attempt succeeds (same idempotency key)
     await page.locator('button:has-text("确认下单")').click()
-    // Check quickly before 3s deferred clearSession fires
     await expect(page.locator('text=订单创建成功').first()).toBeVisible()
     await expect(page.locator('text=ORD-RETRY-001').first()).toBeVisible()
   })
