@@ -18,6 +18,7 @@ class StandaloneGrants {
     private static final String SECOND = UUID.randomUUID().toString();
     private static final String B = UUID.randomUUID().toString();
     private static final String OTHER = UUID.randomUUID().toString();
+    private static final String ROLLBACK = UUID.randomUUID().toString();
     private static final String MARKET = UUID.randomUUID().toString();
 
     static void authenticate(HttpHeaders headers, int amount) {
@@ -25,6 +26,7 @@ class StandaloneGrants {
         headers.set("X-CE-Tenant-Id", "Tenant-A");
     }
 
+    static HttpHeaders rollbackBuyer() { return headers(ROLLBACK, "Tenant-A"); }
     static HttpHeaders otherTenant() { return headers(B, "tenant-a"); }
     static HttpHeaders otherBuyer() { return headers(OTHER, "Tenant-A"); }
     static HttpHeaders otherMarket() { return headers(MARKET, "Tenant-A"); }
@@ -45,6 +47,7 @@ class StandaloneGrants {
                     "Bearer " + SECOND, buyer("bob", "Tenant-A", "CN"),
                     "Bearer " + B, buyer("alice", "tenant-a", "CN"),
                     "Bearer " + OTHER, buyer("Alice", "Tenant-A", "CN"),
+                    "Bearer " + ROLLBACK, buyer("rollback", "Tenant-A", "CN"),
                     "Bearer " + MARKET, buyer("alice", "Tenant-A", "cn"));
 
             private Buyer buyer(String subject, String tenant, String market) {
@@ -56,6 +59,7 @@ class StandaloneGrants {
                 var buyer = grants.get(authorization);
                 if (buyer == null) throw new DcException(DcErrorCode.UNAUTHORIZED);
                 if (operation == Operation.CREATE && !buyer.equals(grants.get("Bearer " + A))
+                        && !buyer.equals(grants.get("Bearer " + ROLLBACK))
                         && !buyer.equals(grants.get("Bearer " + SECOND))) {
                     throw new DcException(DcErrorCode.FORBIDDEN);
                 }
@@ -70,7 +74,8 @@ class StandaloneGrants {
                         || intent.size() != 4 || amount.compareTo(new BigDecimal(intent.get("amount").toString())) != 0) {
                     throw new DcException(DcErrorCode.FORBIDDEN);
                 }
-                return new Draft(amount, "CNY", List.of(), "test-quote-" + amount);
+                var release = "rollback".equals(buyer.subject()) ? "test-blocked" : "test-release-v1";
+                return new Draft(amount, "CNY", List.of(), "test-quote-" + release + "-" + amount, release);
             }
         };
     }

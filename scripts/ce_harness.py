@@ -9,6 +9,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+APPLICATIONS = frozenset({"commerce", "payment", "management", "integration"})
 NAMESPACES = {"mvn": "http://maven.apache.org/POM/4.0.0"}
 
 
@@ -20,7 +21,7 @@ def cmd_validate(args):
     modules = [m.text.strip() for m in tree.findall("mvn:modules/mvn:module", NAMESPACES)]
 
     violations = []
-    runtimes = {f"apps/{app}-runtime" for app in ("commerce", "payment", "integration", "management")}
+    runtimes = {f"apps/{app}-runtime" for app in APPLICATIONS}
     for required in sorted(runtimes | {"platform/contracts-java"}):
         if required not in modules or not (ROOT / required / "pom.xml").is_file():
             violations.append(f"missing reactor module: {required}")
@@ -60,7 +61,11 @@ def cmd_migrations(args):
         print(f"[harness] FAIL: missing {root}")
         return 1
     owners = {path.name for path in root.iterdir() if path.is_dir()}
-    for owner in sorted(owners | {"commerce", "payment"}):
+    if owners != APPLICATIONS:
+        print(f"[harness] FAIL: missing applications {sorted(APPLICATIONS - owners)}, "
+              f"unexpected applications {sorted(owners - APPLICATIONS)}")
+        return 1
+    for owner in sorted(APPLICATIONS):
         scripts = sorted((root / owner).rglob("*.sql"))
         if not scripts:
             print(f"[harness] FAIL: no migrations for {owner}")

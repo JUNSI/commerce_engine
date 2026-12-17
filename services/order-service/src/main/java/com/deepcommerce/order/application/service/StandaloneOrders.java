@@ -37,10 +37,12 @@ public class StandaloneOrders {
         Order result = orders.createOrder(buyer.customerId(), draft.amount(), draft.currency(), draft.items(),
                 channel, scopedKey, hash, saved -> jdbc.update("""
                         INSERT INTO order_ownership
-                            (order_id, order_no, tenant_id, maison_id, market_id, selling_entity_id, principal_key)
-                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                            (order_id, order_no, tenant_id, maison_id, market_id, selling_entity_id, principal_key,
+                             creation_release_id, creation_trace_id)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """, saved.getId(), saved.getOrderNo(), tenant, buyer.maison(), buyer.market(),
-                        buyer.sellingEntity(), principal(buyer)));
+                        buyer.sellingEntity(), principal(buyer), draft.releaseId(),
+                        com.deepcommerce.platform.trace.TraceContext.getOrCreate()));
         // Replays must already have a matching owner. Never adopt a legacy order.
         return owned(buyer, result.getOrderNo(), result);
     }

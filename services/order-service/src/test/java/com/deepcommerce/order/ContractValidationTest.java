@@ -56,8 +56,10 @@ class ContractValidationTest extends OrderSearchTestInfrastructure {
     }
 
     @Test
-    @org.springframework.test.context.jdbc.Sql(statements =
-            "ALTER TABLE order_ownership ADD COLUMN IF NOT EXISTS principal_key VARBINARY(32)")
+    @org.springframework.test.context.jdbc.Sql(statements = {
+            "ALTER TABLE order_ownership ADD COLUMN IF NOT EXISTS principal_key VARBINARY(32)",
+            "ALTER TABLE order_ownership ADD COLUMN IF NOT EXISTS creation_release_id VARCHAR(128)",
+            "ALTER TABLE order_ownership ADD COLUMN IF NOT EXISTS creation_trace_id VARCHAR(64)"})
     void shouldReturnResultEnvelopeOnSuccess() {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);

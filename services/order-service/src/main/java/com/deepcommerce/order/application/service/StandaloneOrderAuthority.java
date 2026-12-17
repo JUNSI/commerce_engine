@@ -15,7 +15,7 @@ public interface StandaloneOrderAuthority {
     Buyer verify(String authorization, String tenant, Operation operation);
 
     /** Check the entire submitted intent against a trusted quote and return server values only.
-     * The fingerprint must bind the immutable quote, lines and all accepted request fields. */
+     * The fingerprint must bind the immutable quote, pinned release, lines and all accepted request fields. */
     Draft authorizeDraft(Buyer buyer, String channel, Map<String, Object> intent);
 
     enum Operation { CREATE, READ }
@@ -31,10 +31,11 @@ public interface StandaloneOrderAuthority {
         }
     }
 
-    record Draft(BigDecimal amount, String currency, List<OrderItem> items, String fingerprint) {
+    record Draft(BigDecimal amount, String currency, List<OrderItem> items, String fingerprint, String releaseId) {
         public Draft {
             if (amount == null || currency == null || currency.isBlank()
-                    || fingerprint == null || fingerprint.isBlank()) {
+                    || fingerprint == null || fingerprint.isBlank()
+                    || releaseId == null || releaseId.isBlank() || releaseId.length() > 128) {
                 throw new DcException(DcErrorCode.FORBIDDEN);
             }
             items = List.copyOf(items);
