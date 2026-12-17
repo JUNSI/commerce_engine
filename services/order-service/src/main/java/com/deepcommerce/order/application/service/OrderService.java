@@ -45,6 +45,12 @@ public class OrderService {
      */
     public Order createOrder(Long customerId, BigDecimal amount, String currency,
                               List<OrderItem> items, String channel, String idempotencyKey, String requestHash) {
+        return createOrder(customerId, amount, currency, items, channel, idempotencyKey, requestHash, null);
+    }
+
+    public Order createOrder(Long customerId, BigDecimal amount, String currency,
+                             List<OrderItem> items, String channel, String idempotencyKey, String requestHash,
+                             java.util.function.Consumer<Order> onCreated) {
         // Idempotency check
         if (idempotencyKey != null && !idempotencyKey.isBlank()) {
             var existing = idempotencyRepository.findByBizKey(idempotencyKey);
@@ -71,6 +77,7 @@ public class OrderService {
         order.setStatus(OrderStatusEnum.DRAFT.name());
         order.setDraftOrder(true);
         Order saved = orderRepository.save(order);
+        if (onCreated != null) onCreated.accept(saved);
 
         if (items != null) {
             for (OrderItem item : items) {

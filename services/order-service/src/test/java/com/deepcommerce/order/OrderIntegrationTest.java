@@ -24,6 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 // calls SocketUtils, which Spring Framework 6 removed.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @org.springframework.test.annotation.DirtiesContext
+@org.springframework.context.annotation.Import(StandaloneGrants.class)
 class OrderIntegrationTest extends AbstractIntegrationTest {
     @Container
     static final GenericContainer<?> elasticsearch = new GenericContainer<>("elasticsearch:8.11.0")
@@ -45,6 +46,9 @@ class OrderIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private TestRestTemplate restTemplate;
 
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
     @Test
     void shouldCreateAndRetrieveOrder() {
         String idempotencyKey = UUID.randomUUID().toString();
@@ -53,6 +57,7 @@ class OrderIntegrationTest extends AbstractIntegrationTest {
         headers.set("Idempotency-Key", idempotencyKey);
         headers.set("X-Channel", "WEB");
 
+        StandaloneGrants.authenticate(headers, 100);
         Map<String, Object> request = Map.of(
             "customerId", 1,
             "amount", 100.00,
@@ -73,13 +78,40 @@ class OrderIntegrationTest extends AbstractIntegrationTest {
         String orderNo = (String) data.get("orderNo");
 
         // Retrieve order by orderNo
-        ResponseEntity<Map> getResponse = restTemplate.getForEntity(
-            "/api/v1/orders/by-order-no/" + orderNo, Map.class);
+        ResponseEntity<Map> getResponse = read(orderNo, headers);
 
         assertThat(getResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
         Map<String, Object> getData = (Map<String, Object>) getResponse.getBody().get("data");
         assertThat(getData.get("orderNo")).isEqualTo(orderNo);
         assertThat(getData.get("status")).isEqualTo("DRAFT");
+
+        for (HttpHeaders denied : java.util.List.of(StandaloneGrants.otherTenant(),
+                StandaloneGrants.otherBuyer(), StandaloneGrants.otherMarket())) {
+            var hidden = read(orderNo, denied);
+            assertThat(hidden.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+            assertThat(hidden.getBody()).containsEntry("data", null);
+        }
+        assertThat(read(orderNo, StandaloneGrants.wrongSelection()).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(read(orderNo, new HttpHeaders()).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(read(orderNo, headers).getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    private ResponseEntity<Map> read(String number, HttpHeaders headers) {
+        return restTemplate.exchange("/api/v1/orders/by-order-no/" + number, HttpMethod.GET,
+                new HttpEntity<>(headers), Map.class);
+    }
+
+    @Test
+    void deniesAnonymousAndUnquotedWrites() {
+        var headers = new HttpHeaders();
+        headers.set("Idempotency-Key", UUID.randomUUID().toString());
+        headers.set("X-Channel", "WEB");
+        var body = Map.of("customerId", 1, "amount", 200, "currency", "CNY", "items", java.util.List.of());
+        assertThat(restTemplate.postForEntity("/api/v1/orders", new HttpEntity<>(body, headers), Map.class)
+                .getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        StandaloneGrants.authenticate(headers, 100);
+        assertThat(restTemplate.postForEntity("/api/v1/orders", new HttpEntity<>(body, headers), Map.class)
+                .getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -90,6 +122,7 @@ class OrderIntegrationTest extends AbstractIntegrationTest {
         headers.set("Idempotency-Key", idempotencyKey);
         headers.set("X-Channel", "WEB");
 
+        StandaloneGrants.authenticate(headers, 200);
         Map<String, Object> request = Map.of(
             "customerId", 1,
             "amount", 200.00,
@@ -112,5 +145,13 @@ class OrderIntegrationTest extends AbstractIntegrationTest {
         String orderNo2 = (String) ((Map) response2.getBody().get("data")).get("orderNo");
 
         assertThat(orderNo1).isEqualTo(orderNo2);
+
+        assertThat(jdbc.update("UPDATE order_ownership SET principal_key = NULL WHERE order_no = ?", orderNo1))
+                .isEqualTo(1);
+        assertThat(read(orderNo1, headers).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        var orphanReplay = restTemplate.postForEntity("/api/v1/orders", entity, Map.class);
+        assertThat(orphanReplay.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM order_ownership WHERE order_no = ? AND principal_key IS NULL",
+                Integer.class, orderNo1)).isEqualTo(1);
     }
 }

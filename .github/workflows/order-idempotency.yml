@@ -68,7 +68,7 @@ jobs:
           suite = ET.parse('services/order-service/target/surefire-reports/'
                            'TEST-com.deepcommerce.order.OrderIntegrationTest.xml').getroot()
           names = {case.attrib['name'] for case in suite.findall('testcase')}
-          required = {'shouldEnforceIdempotency', 'shouldCreateAndRetrieveOrder'}
+          required = {'shouldEnforceIdempotency', 'shouldCreateAndRetrieveOrder', 'deniesAnonymousAndUnquotedWrites'}
           if not required <= names or any(int(suite.attrib[k]) for k in ('failures','errors','skipped')):
               raise SystemExit('Original order integration regressions missing or unsuccessful')
           PY

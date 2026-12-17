@@ -2,7 +2,7 @@ package com.deepcommerce.order.adapter.web;
 
 import com.deepcommerce.order.application.service.OrderService;
 import com.deepcommerce.order.domain.entity.Order;
-import com.deepcommerce.order.domain.entity.OrderItem;
+import com.deepcommerce.order.application.service.StandaloneOrders;
 import com.deepcommerce.platform.result.Result;
 import com.deepcommerce.platform.trace.TraceContext;
 import io.swagger.v3.oas.annotations.Operation;
@@ -16,7 +16,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
-import java.math.BigDecimal;
+import org.springframework.http.HttpHeaders;
 import java.util.List;
 import java.util.Map;
 
@@ -27,34 +27,37 @@ import java.util.Map;
 public class OrderController {
     private final OrderService orderService;
 
-    @Operation(
-        summary = "创建订单（含 draft 标记）",
-        description = "【幂等创建】通过 Idempotency-Key 实现精确一次创建。流程：1) 幂等性检查 → 2) 生成 16 位订单号 → 3) 初始化 DRAFT 状态 → 4) 持久化订单及行项 → 5) 记录幂等凭证 → 6) 同步 ES → 7) 发布 order.created 事件（Outbox）。下游：库存服务预留、风控异步评估。异常：DB 冲突自动回滚，ES 失败异步补偿。"
-    )
+    private final StandaloneOrders standalone;
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Result<Order> createOrder(
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @RequestHeader("X-Channel") String channel,
+            @RequestHeader HttpHeaders headers,
             @RequestBody Map<String, Object> request) {
-        Long customerId = Long.valueOf(request.get("customerId").toString());
-        BigDecimal amount = new BigDecimal(request.get("amount").toString());
-        String currency = (String) request.get("currency");
-        @SuppressWarnings("unchecked")
-        List<Map<String, Object>> itemMaps = (List<Map<String, Object>>) request.get("items");
-        List<OrderItem> items = itemMaps == null ? null : itemMaps.stream().map(m -> {
-            OrderItem i = new OrderItem();
-            i.setLineId((String) m.getOrDefault("lineId", "line-" + System.currentTimeMillis()));
-            i.setSkuId((String) m.get("sku"));
-            i.setSkuNameSnapshot((String) m.get("productName"));
-            i.setQty((Integer) m.get("quantity"));
-            i.setPriceSnapshot(new BigDecimal(m.get("unitPrice").toString()));
-            i.setLineTotal(new BigDecimal(m.get("totalPrice").toString()));
-            i.setCurrency((String) m.get("currency"));
-            return i;
-        }).toList();
-        Order order = orderService.createOrder(customerId, amount, currency, items, channel, idempotencyKey);
+        requireSingle(headers, "Idempotency-Key");
+        requireSingle(headers, "X-Channel");
+        Order order = standalone.create(requireSingle(headers, HttpHeaders.AUTHORIZATION),
+                requireSingle(headers, "X-CE-Tenant-Id"), channel, idempotencyKey, request);
         return Result.ok(order, TraceContext.getOrCreate());
+    }
+
+    @GetMapping("/by-order-no/{number}")
+    public Result<Order> byNumber(@PathVariable String number, @RequestHeader HttpHeaders headers) {
+        Order order = standalone.read(requireSingle(headers, HttpHeaders.AUTHORIZATION),
+                requireSingle(headers, "X-CE-Tenant-Id"), number);
+        return Result.ok(order, TraceContext.getOrCreate());
+    }
+
+    private static String requireSingle(HttpHeaders headers, String name) {
+        var values = headers.get(name);
+        if (values == null) return null;
+        if (values.size() != 1 || values.get(0).contains(",")) {
+            throw new com.deepcommerce.platform.error.DcException(
+                    com.deepcommerce.platform.error.DcErrorCode.INVALID_REQUEST);
+        }
+        return values.get(0);
     }
 
     @Operation(summary = "查询订单详情", description = "【只读查询】通过主键 ID 查询订单聚合根，自动加载关联 OrderItem 列表。JPA findById 直接查库，未找到抛出 404。")

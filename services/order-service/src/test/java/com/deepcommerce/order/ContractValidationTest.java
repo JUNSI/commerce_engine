@@ -24,6 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
+@org.springframework.context.annotation.Import(StandaloneGrants.class)
 class ContractValidationTest {
 
     @Autowired
@@ -46,10 +47,13 @@ class ContractValidationTest {
     }
 
     @Test
+    @org.springframework.test.context.jdbc.Sql(statements =
+            "ALTER TABLE order_ownership ADD COLUMN IF NOT EXISTS principal_key VARBINARY(32)")
     void shouldReturnResultEnvelopeOnSuccess() {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         headers.set("X-Channel", "WEB");
+        StandaloneGrants.authenticate(headers, 100);
         headers.set("Idempotency-Key", "550e8400-e29b-41d4-a716-446655440001");
         HttpEntity<Map<String, Object>> entity = new HttpEntity<>(
                 Map.of("customerId", 1, "amount", "100.00", "currency", "CNY", "items", List.of()),
@@ -57,15 +61,8 @@ class ContractValidationTest {
 
         ResponseEntity<Map> response = rest.postForEntity("/api/v1/orders", entity, Map.class);
 
-        // 订单创建可能因 DB 约束失败，但结构必须正确
-        Map body = response.getBody();
-        if (body != null && body.containsKey("code")) {
-            assertThat(body).containsKey("code");
-            assertThat(body).containsKey("message");
-            assertThat(body).containsKey("data");
-            assertThat(body).containsKey("traceId");
-            assertThat(body).containsKey("timestamp");
-        }
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(response.getBody()).containsKeys("code", "message", "data", "traceId", "timestamp");
     }
 
     @Test
