@@ -1,0 +1,56 @@
+name: Shared Java protocols
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'pom.xml'
+      - 'platform/contracts-java/**'
+      - 'contracts/proto/**'
+      - 'services/*/pom.xml'
+      - '.github/workflows/shared-java-protocols.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  protocol-reactor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Bootstrap Maven
+        run: |
+          for attempt in 1 2 3; do
+            if ./mvnw -v; then exit 0; fi
+            sleep "$((attempt * 4))"
+          done
+          exit 1
+      - name: Compile from an empty repository and verify the shared contracts
+        run: |
+          cache=$(mktemp -d)
+          ./mvnw -B -ntp "-Dmaven.repo.local=$cache" clean compile
+          ./mvnw -B -ntp "-Dmaven.repo.local=$cache" -pl platform/contracts-java -am verify
+      - name: Check generated bindings and test results
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import xml.etree.ElementTree as ET
+          root = pathlib.Path('platform/contracts-java/target')
+          for test, minimum in [('ProtoCompatibilityCheckerTest', 4), ('ProtocolWireCompatibilityTest', 219)]:
+              suite = ET.parse(root / 'surefire-reports' / f'TEST-com.deepcommerce.contracts.{test}.xml').getroot()
+              if len(suite.findall('testcase')) < minimum or any(int(suite.attrib[k]) for k in ('failures','errors','skipped')):
+                  raise SystemExit(f'Incomplete protocol checks in {test}')
+          files = {p.relative_to('contracts/proto') for p in pathlib.Path('contracts/proto').rglob('*.proto')}
+          if len(files) < 18 or any(not (root / 'classes' / p).is_file() for p in files):
+              raise SystemExit('Missing protocol resources')
+          copies = list(pathlib.Path('services').glob('*/target/generated-sources/protobuf/**/*.java'))
+          if copies:
+              raise SystemExit(f'Service generated a second set of bindings: {copies[0]}')
+          PY
