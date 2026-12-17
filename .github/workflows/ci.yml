@@ -198,6 +198,15 @@ jobs:
         with:
           java-version: ${{ env.JAVA_VERSION }}
           distribution: temurin
+      - name: Bootstrap pinned Maven
+        run: |
+          for delay in 0 10 30; do
+            sleep "$delay"
+            if ./mvnw -v; then
+              exit 0
+            fi
+          done
+          exit 1
       - name: Compile without preinstalled internal artifacts
         run: ./mvnw -B -ntp -Dmaven.repo.local="$(mktemp -d)" clean compile -Dmaven.test.skip=true
 
@@ -214,10 +223,20 @@ jobs:
           java-version: ${{ env.JAVA_VERSION }}
           distribution: 'temurin'
           cache: 'maven'
-      - name: Maven Compile
-        run: ./mvnw compile -q
-      - name: Maven Test
-        run: ./mvnw test -q
+      - name: Bootstrap pinned Maven before the single verification run
+        run: |
+          for delay in 0 10 30; do
+            sleep "$delay"
+            if ./mvnw -v; then
+              exit 0
+            fi
+          done
+          exit 1
+      - name: Clean reactor compile and verify (isolated repository)
+        run: |
+          api=$(docker version --format '{{.Server.MinAPIVersion}}')
+          test -n "$api"
+          ./mvnw -B -ntp "-Dapi.version=$api" -Dmaven.repo.local="$(mktemp -d)" clean verify
       - name: Upload Test Reports
         if: always()
         uses: actions/upload-artifact@v4

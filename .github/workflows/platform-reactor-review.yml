@@ -17,11 +17,17 @@ jobs:
         with:
           path: current
           persist-credentials: false
-      # The immutable four-PR preview ends before the harness and role changes in #31.
-      # main 12356137 + #11 b8ab2383 + #13 801eb167 + #14 ac45d746 + #17 7bf423b6
+      # Keep byte-for-byte checks against the original five #11 reactor descriptors.
       - uses: actions/checkout@v4
         with:
           ref: d8a935fe21dc201c18b10eb500000b1da709f8a9
+          path: reference
+          persist-credentials: false
+          sparse-checkout: apps
+      # #31 includes additional runtime dependencies, order migrations and #43/#45.
+      - uses: actions/checkout@v4
+        with:
+          ref: f1233a15440c8218a3637e9e571ab63943502935
           path: preview
           persist-credentials: false
       - uses: actions/setup-java@v4
@@ -31,8 +37,20 @@ jobs:
       - name: Verify reactor inputs and overlay the current persistence tests
         run: |
           for pom in pom.xml apps/{commerce,integration,management,payment}-runtime/pom.xml; do
-            cmp "current/$pom" "preview/$pom"
+            cmp "current/$pom" "reference/$pom"
           done
+          cmp current/pom.xml preview/pom.xml
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          for role in ('commerce', 'integration', 'management', 'payment'):
+              path = Path('apps', role + '-runtime', 'pom.xml')
+              def parent(tree):
+                  node = ET.parse(tree / path).getroot().find('{*}parent')
+                  return ET.tostring(node)
+              if parent(Path('current')) != parent(Path('preview')):
+                  raise SystemExit(f'Different parent for {role}')
+          PY
           file=platform/common-persistence/src/test/java/com/deepcommerce/common/persistence/PersistenceBootstrapTest.java
           cp "current/$file" "preview/$file"
           git -C preview status --short
