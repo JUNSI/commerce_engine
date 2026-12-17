@@ -3,7 +3,7 @@ package com.deepcommerce.order.adapter.web;
 import com.deepcommerce.order.application.service.OrderService;
 import com.deepcommerce.order.domain.entity.Order;
 import com.deepcommerce.order.application.service.StandaloneOrders;
-import com.deepcommerce.platform.result.Result;
+import com.deepcommerce.common.web.dto.Result;
 import com.deepcommerce.platform.trace.TraceContext;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
