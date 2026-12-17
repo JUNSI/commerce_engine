@@ -6,10 +6,11 @@ import com.deepcommerce.platform.release.ReleaseProof;
 import com.deepcommerce.platform.release.ReleaseProof.Action;
 import com.deepcommerce.platform.release.ReleaseProof.Audience;
 import com.deepcommerce.platform.release.RuntimeSnapshot;
-import org.springframework.jdbc.core.ConnectionCallback;
+import com.deepcommerce.common.persistence.release.ReleaseTransaction;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.security.PublicKey;
@@ -28,6 +29,7 @@ public final class CommerceReleaseStore {
 
     private final JdbcTemplate db;
     private final TransactionTemplate tx;
+    private final TransactionTemplate orderTransaction;
     private final Function<String, PublicKey> trustedKeys;
     private final Clock clock;
     private final Map<Use, Duration> freshness;
@@ -36,6 +38,8 @@ public final class CommerceReleaseStore {
                                 Function<String, PublicKey> trustedKeys, Clock clock, Map<Use, Duration> freshness) {
         this.db = Objects.requireNonNull(db);
         this.tx = new TransactionTemplate(manager);
+        this.orderTransaction = new TransactionTemplate(manager);
+        this.orderTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_MANDATORY);
         this.trustedKeys = Objects.requireNonNull(trustedKeys);
         this.clock = Objects.requireNonNull(clock);
         this.freshness = Map.copyOf(freshness);
@@ -106,16 +110,28 @@ public final class CommerceReleaseStore {
 
     /** Execute inside the order write transaction. Persist the returned releaseId alongside the original facts. */
     public RuntimeSnapshot pinCurrent(Workspace workspace) {
-        String id = lock(workspace, false);
-        if (id == null) throw unavailable();
-        return authorized(workspace, id, Use.NEW_ORDER);
+        return inOrderTransaction(workspace, null, Use.NEW_ORDER);
     }
 
     /** The caller supplies the immutable ID read from local order ownership, never a request parameter. */
     public RuntimeSnapshot resume(Workspace workspace, String pinnedId) {
         ReleaseManifest.digest(pinnedId);
-        lock(workspace, false);
-        return authorized(workspace, pinnedId, Use.CONTINUE_ORDER);
+        return inOrderTransaction(workspace, pinnedId, Use.CONTINUE_ORDER);
+    }
+
+    private RuntimeSnapshot inOrderTransaction(Workspace workspace, String pinnedId, Use use) {
+        // Require this manager to join the caller's transaction. Starting a separate read transaction
+        // here would release the shared lock before the order write commits.
+        try {
+            return orderTransaction.execute(status -> {
+                String current = lock(workspace, false);
+                String id = use == Use.NEW_ORDER ? current : pinnedId;
+                if (id == null) throw unavailable();
+                return authorized(workspace, id, use);
+            });
+        } catch (IllegalTransactionStateException absent) {
+            throw unavailable();
+        }
     }
 
     private RuntimeSnapshot authorized(Workspace workspace, String id, Use use) {
@@ -150,11 +166,7 @@ public final class CommerceReleaseStore {
     }
 
     private String lock(Workspace workspace, boolean exclusive) {
-        if (!TransactionSynchronizationManager.isActualTransactionActive()
-                || !TransactionSynchronizationManager.hasResource(db.getDataSource())
-                || TransactionSynchronizationManager.isCurrentTransactionReadOnly()
-                // A prior query can bind this data source to an unrelated transaction for cleanup only.
-                || !Boolean.FALSE.equals(db.execute((ConnectionCallback<Boolean>) connection -> connection.getAutoCommit()))) throw unavailable();
+        ReleaseTransaction.requireWritable(tx.getTransactionManager(), db);
         var rows = db.query("SELECT active_id FROM commerce_release_heads WHERE tenant_id=? AND maison_id=? "
                 + (exclusive ? "FOR UPDATE" : "FOR SHARE"), (rs, i) -> rs.getString(1),
                 workspace.tenant(), workspace.maison());

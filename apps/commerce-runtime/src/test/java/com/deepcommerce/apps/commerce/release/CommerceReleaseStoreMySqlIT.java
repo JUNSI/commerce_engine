@@ -144,6 +144,32 @@ class CommerceReleaseStoreMySqlIT {
         assertEquals(id, pin(store));
     }
 
+    @Test void cleanupOnlyManualCommitConnectionCannotSupplyAnOrderLock() throws Exception {
+        String id = store.prepare(bundle(1, null));
+        store.activate(proof(id, Audience.COMMERCE, Action.ACTIVATE));
+        var own = (DriverManagerDataSource) db.getDataSource();
+        var secondary = new DriverManagerDataSource(own.getUrl(), own.getUsername(), own.getPassword()) {
+            @Override public java.sql.Connection getConnection() throws java.sql.SQLException {
+                var connection = super.getConnection();
+                connection.setAutoCommit(false);
+                return connection;
+            }
+        };
+        var other = new JdbcTemplate(secondary);
+        var secondaryManager = new DataSourceTransactionManager(secondary);
+        var secondaryStore = new CommerceReleaseStore(other, secondaryManager, name -> key.getPublic(),
+                Clock.fixed(Instant.ofEpochSecond(NOW), ZoneOffset.UTC),
+                Map.of(Use.NEW_ORDER, Duration.ofMinutes(1), Use.CONTINUE_ORDER, Duration.ofMinutes(2)));
+        tx.executeWithoutResult(status -> {
+            other.queryForObject("SELECT 1", Integer.class);
+            assertTrue(org.springframework.transaction.support.TransactionSynchronizationManager.hasResource(secondary));
+            assertAll(
+                    () -> assertThrows(IllegalStateException.class, () -> secondaryStore.pinCurrent(WORKSPACE)),
+                    () -> assertThrows(IllegalStateException.class, () -> secondaryStore.resume(WORKSPACE, id)));
+        });
+        assertEquals(id, pin(store));
+    }
+
     @Test void concurrentActivationMustWaitForOrderCommit() throws Exception {
         String a = store.prepare(bundle(1, null));
         store.activate(proof(a, Audience.COMMERCE, Action.ACTIVATE));
