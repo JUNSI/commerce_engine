@@ -41,7 +41,8 @@ class PaymentMigrationGuardTest {
                 SELECT CONCAT(version, ':', script) FROM flyway_schema_history
                 WHERE success = TRUE ORDER BY installed_rank
                 """, String.class)).containsExactly("1:V1__init.sql", "2:V2__outbox.sql",
-                        "3:V3__platform_enhancements.sql", "4:V4__payment_entity_schema.sql");
+                        "3:V3__platform_enhancements.sql", "4:V4__payment_entity_schema.sql",
+                        "5:V5__payment_order_commands.sql");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payments", Integer.class)).isZero();
         jdbc.update("INSERT INTO payments (payment_no, order_id, currency, status) "
                 + "VALUES ('PMT-OLD', 91, 'CNY', 'CREATED')");
@@ -49,6 +50,18 @@ class PaymentMigrationGuardTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payments WHERE payment_no='PMT-OLD'", Integer.class))
                 .isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM refunds", Integer.class)).isZero();
+    }
+
+    @Test
+    void preservesV4RowsAndDoesNotImportLegacyPaymentsIntoTheCommandLedger() {
+        migrateTo("4");
+        jdbc.update("INSERT INTO payments (payment_no, order_id, order_no, currency, status) "
+                + "VALUES ('LEGACY-18', 19, 'O19', 'CNY', 'CREATED')");
+        guard.migrate(flyway());
+        guard.migrate(flyway());
+        assertThat(jdbc.queryForObject("SELECT order_id FROM payments WHERE payment_no='LEGACY-18'", Long.class))
+                .isEqualTo(19L);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payment_order_commands", Integer.class)).isZero();
     }
 
     @Test
@@ -149,6 +162,7 @@ class PaymentMigrationGuardTest {
             "DELETE FROM flyway_schema_history WHERE version='2'",
             "DELETE FROM flyway_schema_history",
             "CREATE TABLE refunds (id BIGINT PRIMARY KEY)",
+            "CREATE TABLE payment_order_commands (id BIGINT PRIMARY KEY)",
             "DROP TABLE payment_transactions"
     })
     void rejectsUnprovenHistoryBeforeChangingPaymentTables(String drift) {
