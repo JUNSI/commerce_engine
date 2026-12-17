@@ -47,6 +47,22 @@ class InboxAtomicityMySqlTest {
         jdbc.update("INSERT INTO inbox_fixture_effects(id,payment_no,amount,currency,status) VALUES(1,'SYNTHETIC-A',0,'CNY','PENDING'),(2,'SYNTHETIC-B',0,'CNY','PENDING')");
     }
 
+    @Test void mismatchedManagerLeavesNoReservationAndOriginalDeliveryCanRecover() {
+        var own = (DriverManagerDataSource) context.getBean(DataSource.class);
+        var separate = new DriverManagerDataSource(own.getUrl(), own.getUsername(), own.getPassword());
+        var wrong = new InboxProcessor(own, new org.springframework.jdbc.datasource.DataSourceTransactionManager(separate));
+        var message = event("wrong-manager", "tenant-A", 1);
+        assertThatThrownBy(() -> wrong.consume("orders", "fixture.changed.v1", message, ignored -> {
+            jdbc.update("UPDATE inbox_fixture_effects SET amount=42 WHERE id=1");
+            throw new IllegalStateException("late handler failure");
+        })).isInstanceOf(IllegalStateException.class).hasMessageContaining("writable transaction");
+        assertAmount(1, "0.00");
+        assertThat(count("consumed_events")).isZero();
+        assertThat(count("inbox_aggregate_versions")).isZero();
+        assertThat(consume("orders", message, ignored -> increment(1))).isEqualTo(InboxProcessor.Outcome.APPLIED);
+        assertAmount(1, "1.00");
+    }
+
     @Test void concurrentIdenticalEventsProduceOneCommittedBusinessEffect() throws Exception {
         var event = event("event-1", "tenant-A", 7);
         var ready = new CountDownLatch(8);

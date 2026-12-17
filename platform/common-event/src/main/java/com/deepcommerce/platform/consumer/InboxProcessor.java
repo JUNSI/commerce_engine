@@ -1,11 +1,13 @@
 package com.deepcommerce.platform.consumer;
 
 import com.deepcommerce.platform.cloudevents.CloudEventUtils;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.ResultSetExtractor;
 import io.cloudevents.CloudEvent;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
@@ -41,6 +43,14 @@ public class InboxProcessor {
     }
 
     private Outcome apply(Facts facts, CloudEvent event, Handler handler) {
+        // Check before the first query. An unrelated transaction can bind a connection
+        // for synchronization while leaving this DataSource in auto-commit mode.
+        if (!TransactionSynchronizationManager.isActualTransactionActive()
+                || TransactionSynchronizationManager.isCurrentTransactionReadOnly()
+                || !TransactionSynchronizationManager.hasResource(jdbc.getDataSource())
+                || !Boolean.FALSE.equals(jdbc.execute((ConnectionCallback<Boolean>) connection -> connection.getAutoCommit()))) {
+            throw new IllegalStateException("Inbox requires its own data source in a writable transaction");
+        }
         // Commerce V37 forbids unscoped history. Management and Integration retain the
         // historical event-ID collation in a generated column. Check the active catalog,
         // including when the DataSource routes this transaction to a different database.

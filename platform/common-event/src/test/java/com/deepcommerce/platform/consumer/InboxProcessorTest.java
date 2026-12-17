@@ -68,6 +68,51 @@ class InboxProcessorTest {
     }
 
     @Test
+    void unrelatedTransactionCannotAutocommitAnInboxReservation() {
+        var other = new DriverManagerDataSource("jdbc:h2:mem:" + UUID.randomUUID(), "sa", "");
+        var processor = new InboxProcessor(jdbc.getDataSource(), new DataSourceTransactionManager(other));
+        var event = buildEvent("order.created", "1");
+        var called = new AtomicBoolean();
+        assertThrows(IllegalStateException.class, () -> processor.consume("orders", "order.created", event, ignored -> {
+            called.set(true);
+            throw new IllegalStateException("handler failure");
+        }));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM consumed_events", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM inbox_aggregate_versions", Integer.class));
+        assertFalse(called.get());
+        assertEquals(InboxProcessor.Outcome.APPLIED, inboxProcessor.consume("orders", "order.created", event, ignored -> {}));
+    }
+
+    @Test
+    void synchronizedAutoCommitConnectionDoesNotProveParticipation() {
+        var other = new DriverManagerDataSource("jdbc:h2:mem:" + UUID.randomUUID(), "sa", "");
+        var manager = new DataSourceTransactionManager(other);
+        var processor = new InboxProcessor(jdbc.getDataSource(), manager);
+        var caller = new org.springframework.transaction.support.TransactionTemplate(manager);
+        var event = buildEvent("order.created", "1");
+        assertThrows(IllegalStateException.class, () -> caller.executeWithoutResult(status -> {
+            jdbc.queryForObject("SELECT 1", Integer.class);
+            assertTrue(org.springframework.transaction.support.TransactionSynchronizationManager
+                    .hasResource(jdbc.getDataSource()));
+            processor.consume("orders", "order.created", event, ignored -> fail("auto-commit handler"));
+        }));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM consumed_events", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM inbox_aggregate_versions", Integer.class));
+    }
+
+    @Test
+    void readOnlyCallerIsRejectedBeforeTheHandlerOrFirstWrite() {
+        var caller = new org.springframework.transaction.support.TransactionTemplate(
+                new DataSourceTransactionManager(jdbc.getDataSource()));
+        caller.setReadOnly(true);
+        var event = buildEvent("order.created", "1");
+        assertThrows(IllegalStateException.class, () -> caller.execute(status ->
+                inboxProcessor.consume("orders", "order.created", event, ignored -> fail("read-only handler"))));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM consumed_events", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM inbox_aggregate_versions", Integer.class));
+    }
+
+    @Test
     void consume_applied_newEvent() {
         CloudEvent event = buildEvent("order.created", "0");
         AtomicBoolean handled = new AtomicBoolean(false);
