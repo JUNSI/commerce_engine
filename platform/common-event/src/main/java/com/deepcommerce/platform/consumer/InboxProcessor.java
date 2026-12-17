@@ -5,10 +5,14 @@ import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.ResultSetExtractor;
 import io.cloudevents.CloudEvent;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.TransactionAwareDataSourceProxy;
+import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.support.TransactionSynchronizationUtils;
 
 import javax.sql.DataSource;
 import java.nio.ByteBuffer;
@@ -32,7 +36,9 @@ public class InboxProcessor {
     private final TransactionTemplate transaction;
 
     public InboxProcessor(DataSource dataSource, PlatformTransactionManager manager) {
-        jdbc = new JdbcTemplate(dataSource);
+        // Spring's local transaction managers bind the target of a transaction-aware proxy.
+        jdbc = new JdbcTemplate(dataSource instanceof TransactionAwareDataSourceProxy proxy
+                ? proxy.getTargetDataSource() : dataSource);
         transaction = new TransactionTemplate(manager);
     }
 
@@ -42,10 +48,20 @@ public class InboxProcessor {
         return transaction.execute(status -> apply(facts, event, handler));
     }
 
+    private boolean ownsInboxDataSource() {
+        var manager = transaction.getTransactionManager();
+        DataSource managed;
+        if (manager instanceof DataSourceTransactionManager local) managed = local.getDataSource();
+        else if (manager instanceof JpaTransactionManager jpa) managed = jpa.getDataSource();
+        else return false;
+        // Compare Spring resource identities. Separate pools may share the URL, schema and auto-commit setting.
+        return managed != null && TransactionSynchronizationUtils.unwrapResourceIfNecessary(managed)
+                == TransactionSynchronizationUtils.unwrapResourceIfNecessary(jdbc.getDataSource());
+    }
+
     private Outcome apply(Facts facts, CloudEvent event, Handler handler) {
-        // Check before the first query. An unrelated transaction can bind a connection
-        // for synchronization while leaving this DataSource in auto-commit mode.
-        if (!TransactionSynchronizationManager.isActualTransactionActive()
+        // A prior query can synchronize a second connection for cleanup only, even with auto-commit off.
+        if (!ownsInboxDataSource() || !TransactionSynchronizationManager.isActualTransactionActive()
                 || TransactionSynchronizationManager.isCurrentTransactionReadOnly()
                 || !TransactionSynchronizationManager.hasResource(jdbc.getDataSource())
                 || !Boolean.FALSE.equals(jdbc.execute((ConnectionCallback<Boolean>) connection -> connection.getAutoCommit()))) {

@@ -101,6 +101,44 @@ class InboxProcessorTest {
     }
 
     @Test
+    void synchronizedManualCommitConnectionIsNotOwnedByTheBusinessManager() {
+        var own = (DriverManagerDataSource) jdbc.getDataSource();
+        var secondary = new DriverManagerDataSource(own.getUrl(), own.getUsername(), own.getPassword()) {
+            @Override public java.sql.Connection getConnection() throws java.sql.SQLException {
+                var connection = super.getConnection();
+                connection.setAutoCommit(false);
+                return connection;
+            }
+        };
+        var other = new JdbcTemplate(secondary);
+        var manager = new DataSourceTransactionManager(own);
+        var outer = new org.springframework.transaction.support.TransactionTemplate(manager);
+        var wrong = new InboxProcessor(secondary, manager);
+        var event = buildEvent("order.created", "1");
+        var called = new AtomicBoolean();
+        assertThrows(IllegalStateException.class, () -> outer.executeWithoutResult(status -> {
+            other.queryForObject("SELECT 1", Integer.class);
+            assertTrue(org.springframework.transaction.support.TransactionSynchronizationManager.hasResource(secondary));
+            wrong.consume("orders", "order.created", event, ignored -> called.set(true));
+        }));
+        assertFalse(called.get());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM consumed_events", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM inbox_aggregate_versions", Integer.class));
+        assertEquals(InboxProcessor.Outcome.APPLIED, inboxProcessor.consume("orders", "order.created", event, ignored -> {}));
+    }
+
+    @Test
+    void transactionAwareProxyUsesTheManagersActualTarget() {
+        var source = jdbc.getDataSource();
+        var proxy = new org.springframework.jdbc.datasource.TransactionAwareDataSourceProxy(source);
+        var processor = new InboxProcessor(proxy, new DataSourceTransactionManager(source));
+        var event = buildEvent("order.created", "1");
+        assertEquals(InboxProcessor.Outcome.APPLIED, processor.consume("orders", "order.created", event, ignored -> {}));
+        assertEquals(InboxProcessor.Outcome.DUPLICATE, inboxProcessor.consume("orders", "order.created", event,
+                ignored -> fail("duplicate")));
+    }
+
+    @Test
     void readOnlyCallerIsRejectedBeforeTheHandlerOrFirstWrite() {
         var caller = new org.springframework.transaction.support.TransactionTemplate(
                 new DataSourceTransactionManager(jdbc.getDataSource()));

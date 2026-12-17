@@ -63,6 +63,38 @@ class InboxAtomicityMySqlTest {
         assertAmount(1, "1.00");
     }
 
+    @Test void synchronizedManualCommitConnectionCannotSplitJpaEffectsFromInbox() {
+        var own = (DriverManagerDataSource) context.getBean(DataSource.class);
+        var secondary = new DriverManagerDataSource(own.getUrl(), own.getUsername(), own.getPassword()) {
+            @Override public java.sql.Connection getConnection() throws java.sql.SQLException {
+                var connection = super.getConnection();
+                connection.setAutoCommit(false);
+                return connection;
+            }
+        };
+        var other = new JdbcTemplate(secondary);
+        var manager = context.getBean(PlatformTransactionManager.class);
+        var outer = new TransactionTemplate(manager);
+        var wrong = new InboxProcessor(secondary, manager);
+        var message = event("synchronized-only", "tenant-A", 1);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            assertThatThrownBy(() -> outer.executeWithoutResult(status -> {
+                other.queryForObject("SELECT 1", Integer.class);
+                assertThat(org.springframework.transaction.support.TransactionSynchronizationManager
+                        .hasResource(secondary)).isTrue();
+                wrong.consume("orders", message.getType(), message, ignored -> increment(1));
+            })).isInstanceOf(IllegalStateException.class).hasMessageContaining("writable transaction");
+        }
+        assertAmount(1, "0.00");
+        assertThat(count("consumed_events")).isZero();
+        assertThat(count("inbox_aggregate_versions")).isZero();
+        assertThat(consume("orders", message, ignored -> increment(1))).isEqualTo(InboxProcessor.Outcome.APPLIED);
+        assertThat(consume("orders", message, ignored -> increment(1))).isEqualTo(InboxProcessor.Outcome.DUPLICATE);
+        assertAmount(1, "1.00");
+        assertThat(count("consumed_events")).isOne();
+        assertThat(count("inbox_aggregate_versions")).isOne();
+    }
+
     @Test void concurrentIdenticalEventsProduceOneCommittedBusinessEffect() throws Exception {
         var event = event("event-1", "tenant-A", 7);
         var ready = new CountDownLatch(8);
