@@ -15,7 +15,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-class OrderControllerTest {
+class OrderControllerTest extends OrderSearchTestInfrastructure {
 
     @Autowired
     private MockMvc mockMvc;

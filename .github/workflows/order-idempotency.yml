@@ -29,6 +29,11 @@ jobs:
           java-version: '17'
       - name: Check concurrent writes and process recovery against MySQL
         run: |
+          for delay in 0 10 30; do
+            sleep "$delay"
+            if ./mvnw -v; then break; fi
+            if [ "$delay" = 30 ]; then exit 1; fi
+          done
           api=$(docker version --format '{{.Server.MinAPIVersion}}')
           test -n "$api"
           ./mvnw -B -ntp "-Dapi.version=$api" -pl services/order-service -am \
@@ -42,6 +47,10 @@ jobs:
               raise SystemExit('Incomplete command receipt regressions')
           PY
   order-idempotency:
+    strategy:
+      fail-fast: false
+      matrix:
+        candidate: [standalone, quoted-order]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -52,23 +61,60 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Run original order integration regression on MySQL and RabbitMQ
+      - uses: actions/checkout@v4
+        if: matrix.candidate == 'quoted-order'
+        with:
+          ref: c6699febe055d515e77d215ed27134e9aeba3b39
+          path: quoted
+          persist-credentials: false
+      - name: Apply only standalone order paths to the pinned Commerce candidate
+        if: matrix.candidate == 'quoted-order'
         run: |
+          src=services/order-service/src
+          main=$src/main/java/com/deepcommerce/order
+          tests=$src/test/java/com/deepcommerce/order
+          publisher=$main/adapter/amqp/OrderEventPublisher.java
+          cmp "$publisher" "quoted/$publisher"
+          files=(
+            "$main/OrderMigrationGuard.java"
+            "$main"/adapter/web/{OrderController,OrderFailureAdvice}.java
+            "$main"/application/service/{OrderService,StandaloneOrderAuthority,StandaloneOrderFacts,StandaloneOrders}.java
+            "$src"/main/resources/{application.yml,order-orm.xml}
+            "$src"/main/resources/db/migration/V{8,9,10,11,12}__*.sql
+            "$tests"/{CommandReceiptsMySqlTest,ContractValidationTest,OrderApplicationTests,OrderControllerTest}.java
+            "$tests"/{OrderIntegrationTest,OrderMigrationGuardTest,OrderSearchTestInfrastructure,StandaloneGrants}.java
+            platform/common-test/src/main/java/com/deepcommerce/platform/AbstractIntegrationTest.java
+          )
+          cp --parents "${files[@]}" quoted/
+      - name: Run original order integration regression on MySQL and RabbitMQ
+        working-directory: ${{ matrix.candidate == 'quoted-order' && 'quoted' || '.' }}
+        run: |
+          for delay in 0 10 30; do
+            sleep "$delay"
+            if ./mvnw -v; then break; fi
+            if [ "$delay" = 30 ]; then exit 1; fi
+          done
           api=$(docker version --format '{{.Server.MinAPIVersion}}')
           test -n "$api"
           ./mvnw -B -ntp "-Dapi.version=$api" -pl services/order-service -am \
             clean test-compile org.apache.maven.plugins:maven-surefire-plugin:3.6.1:test \
-            -Dtest=OrderIntegrationTest,OrderMigrationGuardTest -Dsurefire.failIfNoSpecifiedTests=false
+            -Dtest=OrderIntegrationTest,OrderMigrationGuardTest,ContractValidationTest,CommandReceiptsMySqlTest -Dsurefire.failIfNoSpecifiedTests=false
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
+          for name, minimum in [('ContractValidationTest', 4), ('CommandReceiptsMySqlTest', 6)]:
+              path = 'services/order-service/target/surefire-reports/TEST-com.deepcommerce.order.' + name + '.xml'
+              report = ET.parse(path).getroot()
+              if len(report.findall('testcase')) < minimum or any(int(report.attrib[k]) for k in ('failures','errors','skipped')):
+                  raise SystemExit('Missing or unsuccessful ' + name)
           guard = ET.parse('services/order-service/target/surefire-reports/'
                            'TEST-com.deepcommerce.order.OrderMigrationGuardTest.xml').getroot()
-          if len(guard.findall('testcase')) < 2 or any(int(guard.attrib[k]) for k in ('failures','errors','skipped')):
+          if len(guard.findall('testcase')) < 3 or any(int(guard.attrib[k]) for k in ('failures','errors','skipped')):
               raise SystemExit('Incomplete MySQL migration guard checks')
           suite = ET.parse('services/order-service/target/surefire-reports/'
                            'TEST-com.deepcommerce.order.OrderIntegrationTest.xml').getroot()
           names = {case.attrib['name'] for case in suite.findall('testcase')}
-          required = {'shouldEnforceIdempotency', 'shouldCreateAndRetrieveOrder', 'deniesAnonymousAndUnquotedWrites'}
+          required = {'shouldEnforceIdempotency', 'shouldCreateAndRetrieveOrder', 'deniesAnonymousAndUnquotedWrites',
+                      'rollsBackOrderReceiptAndOwnershipWhenOutboxInsertFails'}
           if not required <= names or any(int(suite.attrib[k]) for k in ('failures','errors','skipped')):
               raise SystemExit('Original order integration regressions missing or unsuccessful')
           PY

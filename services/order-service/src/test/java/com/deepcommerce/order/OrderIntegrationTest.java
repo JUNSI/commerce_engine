@@ -96,6 +96,38 @@ class OrderIntegrationTest extends AbstractIntegrationTest {
         assertThat(read(orderNo, headers).getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
+    @Test
+    void rollsBackOrderReceiptAndOwnershipWhenOutboxInsertFails() {
+        var headers = StandaloneGrants.rollbackBuyer();
+        headers.set("Idempotency-Key", UUID.randomUUID().toString());
+        headers.set("X-Channel", "WEB");
+        var request = new HttpEntity<>(Map.of("customerId", 1, "amount", 100, "currency", "CNY",
+                "items", java.util.List.of()), headers);
+        var before = rowCounts();
+        jdbc.execute("ALTER TABLE outbox_events ADD CONSTRAINT reject_test_release "
+                + "CHECK (release_id <> 'test-blocked')");
+        try {
+            var failure = restTemplate.postForEntity("/api/v1/orders", request, Map.class);
+            assertThat(failure.getStatusCode().isError()).isTrue();
+            assertThat(rowCounts()).isEqualTo(before);
+        } finally {
+            jdbc.execute("ALTER TABLE outbox_events DROP CHECK reject_test_release");
+        }
+        var retry = restTemplate.postForEntity("/api/v1/orders", request, Map.class);
+        assertThat(retry.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM outbox_events WHERE release_id='test-blocked'",
+                Integer.class)).isEqualTo(1);
+    }
+
+    private Map<String, Object> rowCounts() {
+        return jdbc.queryForMap("""
+                SELECT (SELECT COUNT(*) FROM orders) AS total_orders,
+                       (SELECT COUNT(*) FROM order_idempotency) AS receipts,
+                       (SELECT COUNT(*) FROM order_ownership) AS assignments,
+                       (SELECT COUNT(*) FROM outbox_events) AS events
+                """);
+    }
+
     private ResponseEntity<Map> read(String number, HttpHeaders headers) {
         return restTemplate.exchange("/api/v1/orders/by-order-no/" + number, HttpMethod.GET,
                 new HttpEntity<>(headers), Map.class);
@@ -145,6 +177,21 @@ class OrderIntegrationTest extends AbstractIntegrationTest {
         String orderNo2 = (String) ((Map) response2.getBody().get("data")).get("orderNo");
 
         assertThat(orderNo1).isEqualTo(orderNo2);
+        assertThat(read(orderNo1, headers).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM outbox_events
+                WHERE aggregate_type='order' AND aggregate_id=? AND event_type='order.created.v1'
+                """, Integer.class, orderNo1)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM orders o JOIN order_ownership a ON a.order_id=o.id
+                JOIN order_idempotency r ON r.order_id=o.id AND r.order_no=o.order_no
+                JOIN outbox_events e ON e.aggregate_id=o.order_no AND e.event_type='order.created.v1'
+                WHERE o.order_no=? AND a.tenant_id='Tenant-A' AND e.tenant_id=a.tenant_id
+                AND e.source_service='order-service' AND e.biz_key=o.order_no AND e.channel=o.channel
+                AND e.aggregate_version=o.version AND e.trace_id=a.creation_trace_id AND LENGTH(e.trace_id)>0
+                AND e.release_id=a.creation_release_id AND e.release_id='test-release-v1'
+                AND LENGTH(r.request_hash)>0 AND JSON_UNQUOTE(JSON_EXTRACT(e.payload,'$.orderNo'))=o.order_no
+                """, Integer.class, orderNo1)).isEqualTo(1);
 
         assertThat(jdbc.update("UPDATE order_ownership SET principal_key = NULL WHERE order_no = ?", orderNo1))
                 .isEqualTo(1);
