@@ -47,3 +47,32 @@ export const switchedChain = {
   ],
   currentStepIndex: 1,
 }
+
+export const chineseChain = {
+  chainId: 'CHAIN-006',
+  steps: [
+    { id: 's1', role: '初审', actor: '张三', status: 'approved', timestamp: '2024-01-15 09:30' },
+    { id: 's2', role: '合规检查', actor: '李四', status: 'rejected', timestamp: '2024-01-15 10:15', rejectionReason: '缺少静态加密' },
+    { id: 's3', role: '最终审批', status: 'pending' },
+  ],
+  currentStepIndex: 1,
+}
+
+export const duplicateChain = {
+  chainId: 'CHAIN-DUP',
+  steps: [
+    { id: 's1', role: 'Initial Review', actor: 'Alice', status: 'approved', timestamp: '2024-01-15 09:30' },
+    { id: 's2', role: 'Compliance Check', actor: 'Bob', status: 'pending', timestamp: '2024-01-15 10:00' },
+    { id: 's3', role: 'Final Approval', status: 'pending' },
+  ],
+  currentStepIndex: 1,
+}
+
+export const duplicateChainAlt = {
+  chainId: 'CHAIN-DUP',
+  steps: [
+    { id: 's1', role: 'Initial Review', actor: 'Carol', status: 'rejected', timestamp: '2024-01-15 09:30', rejectionReason: 'Different instance data' },
+    { id: 's2', role: 'Compliance Check', status: 'pending' },
+  ],
+  currentStepIndex: 0,
+}
