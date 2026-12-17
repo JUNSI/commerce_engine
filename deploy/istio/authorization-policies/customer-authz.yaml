@@ -21,22 +21,89 @@ spec:
     - source:
         principals:
         - cluster.local/ns/default/sa/admin-bff
+    to:
+    - operation:
+        methods:
+        - GET
+        paths:
+        - /admin/api/v1/customers/*
+  - from:
+    - source:
+        principals:
         - cluster.local/ns/default/sa/bff-crc
+    to:
+    - operation:
+        methods:
+        - GET
+        paths:
+        - /view360
+  - from:
+    - source:
+        principals:
         - cluster.local/ns/default/sa/bff-pos
+    to:
+    - operation:
+        methods:
+        - GET
+        paths:
+        - /customers/{*}/profile
+  - from:
+    - source:
+        principals:
         - cluster.local/ns/default/sa/bff-tmall
+    to:
+    - operation:
+        methods:
+        - GET
+        paths:
+        - /customers/tmall-binding
+  - from:
+    - source:
+        principals:
         - cluster.local/ns/default/sa/bff-web
+    to:
+    - operation:
+        methods:
+        - GET
+        paths:
+        - /addresses
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/bff-web
+    to:
+    - operation:
+        methods:
+        - GET
+        paths:
+        - /customers/{*}/profile
+  - from:
+    - source:
+        principals:
         - cluster.local/ns/default/sa/bff-wechat
+    to:
+    - operation:
+        methods:
+        - GET
+        paths:
+        - /customers/wechat-binding
+  - from:
+    - source:
+        principals:
         - cluster.local/ns/default/sa/notification
+    to:
+    - operation:
+        methods:
+        - GET
+        paths:
+        - /customers/{*}/profile
+  - from:
+    - source:
+        principals:
         - cluster.local/ns/default/sa/order
     to:
     - operation:
         methods:
         - GET
-        - POST
-        - PUT
-        - DELETE
-        - PATCH
-        - HEAD
-        - OPTIONS
         paths:
-        - /*
+        - /customers/{*}/profile
