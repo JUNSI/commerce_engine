@@ -6,7 +6,7 @@ Output: One AuthorizationPolicy per callee in deploy/istio/authorization-policie
 """
 
 import sys
-import os
+import re
 import yaml
 from collections import defaultdict
 from pathlib import Path
@@ -23,54 +23,89 @@ def load_dependencies():
     return data.get("dependencies", [])
 
 
-def group_by_callee(deps):
-    """Group dependencies by callee, collecting allowed callers and types."""
-    callee_rules = defaultdict(lambda: {"callers": set(), "types": set(), "interfaces": []})
+def registered_operations(dep):
+    """Upper bound only. A new dependency must also be explicitly reviewed."""
+    caller, callee, interface = (dep[k] for k in ("caller", "callee", "interface"))
+    if callee == "auth-forwarder" or interface == "GET ES views (TH)":
+        # No forward endpoint. Never infer verify or introspect privileges.
+        return set()
+    operations = set()
+    if " " not in interface:
+        if dep["type"] != "saga-step":
+            raise ValueError(interface)
+        for proto in (REPO_ROOT / "contracts/proto" / callee / "v1").glob("*.proto"):
+            src = re.sub(r"//[^\n]*", "", proto.read_text(encoding="utf8"))
+            package = re.search(r"package\s+([\w.]+);", src)[1]
+            for service, body in re.findall(r"service\s+(\w+)\s*\{([^}]*)\}", src):
+                if "Admin" in service:
+                    continue
+                for rpc in re.findall(r"\brpc\s+(\w+)\s*\(", body):
+                    if rpc in interface.split("/"):
+                        operations.add(f"POST /{package}.{service}/{rpc}")
+        return operations
+
+    methods = None
+    for part in interface.split(", "):
+        if " " in part:
+            methods, part = part.split()
+        if not methods or not re.fullmatch(r"/(?:[\w-]+|\{\w+\})(?:/(?:[\w-]+|\{\w+\}))*/?\*?", part):
+            raise ValueError(interface)
+        if caller == "admin-bff" and not part.startswith("/admin/api/v1/"):
+            continue  # Do not guess an omitted admin prefix.
+        path = re.sub(r"\{\w+\}", "{*}", part)
+        paths = [path]
+        if path.endswith("*") and not path.endswith("/*"):
+            paths = [path[:-1], path[:-1] + "/*"]
+        for method in methods.split("/"):
+            if method not in {"GET", "POST", "PUT", "PATCH", "DELETE"}:
+                raise ValueError(method)
+            operations.update(f"{method} {route}" for route in paths)
+    return operations
+
+
+def group_by_callee(deps, matrix):
+    rules = defaultdict(list)
+    seen = set()
     for dep in deps:
-        caller = dep.get("caller") or dep.get("subscriber")
-        callee = dep.get("callee") or dep.get("subscriber")
-        dep_type = dep.get("type", "sync-query")
-        interface = dep.get("interface", "*")
-        if not caller or not callee:
+        if dep["type"] == "event-subscription":
             continue
-        # For event-subscription, the subscriber is the callee (consumer)
-        if dep_type == "event-subscription":
-            # Event subscribers are implicit; we don't block event bus traffic via AuthZ
-            # but we document them for audit
-            continue
-        callee_rules[callee]["callers"].add(caller)
-        callee_rules[callee]["types"].add(dep_type)
-        callee_rules[callee]["interfaces"].append({
-            "caller": caller,
-            "interface": interface,
-            "timeout": dep.get("timeout", "N/A"),
-            "type": dep_type,
-        })
-    return callee_rules
-
-
-def sanitize_name(name):
-    """Sanitize service name for Kubernetes resource naming."""
-    return name.lower().replace("_", "-").replace(".", "-")[:63]
+        caller, callee = dep["caller"], dep["callee"]
+        if not all(re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", name) for name in (caller, callee)):
+            raise ValueError("Expected exact service names")
+        key = callee, caller
+        if key in seen:
+            raise ValueError(f"Duplicate dependency {key}")
+        seen.add(key)
+        grant = matrix[callee][caller]
+        if grant["interface"] != dep["interface"] or not isinstance(grant["allow"], list):
+            raise ValueError(f"Review operation matrix for {key}")
+        if not set(grant["allow"]) <= registered_operations(dep):
+            raise ValueError(f"Unregistered operation for {key}")
+        rules[callee]  # Keep a deny-by-default policy even without grants.
+        for operation in grant["allow"]:
+            method, path = operation.split()
+            rules[callee].append((caller, method, path, dep["type"]))
+    if seen != {(b, a) for b in matrix for a in matrix[b]}:
+        raise ValueError("Stale service pair in operation matrix")
+    return rules
 
 
 def generate_policy(callee, rules):
-    callers = sorted(rules["callers"])
-    types = sorted(rules["types"])
-    # Build principals list from callers
-    principals = []
-    for caller in callers:
-        # Handle wildcard patterns like oms-adapter-*
-        if "*" in caller:
-            principals.append(f"cluster.local/ns/default/sa/{caller.replace('*', '.*')}")
-        else:
-            principals.append(f"cluster.local/ns/default/sa/{caller}")
+    callers = sorted({rule[0] for rule in rules})
+    types = sorted({rule[3] for rule in rules})
+    grants = []
+    for caller, method, path, _ in sorted(rules):
+        principal = f"cluster.local/ns/default/sa/{caller}"
+        grants.append({
+            "from": [{"source": {"principals": [principal]}}],
+            "to": [{"operation": {"methods": [method], "paths": [path]}}],
+        })
 
     policy = {
         "apiVersion": "security.istio.io/v1beta1",
         "kind": "AuthorizationPolicy",
         "metadata": {
-            "name": f"{sanitize_name(callee)}-authz",
+            "name": f"{callee}-authz",
             "namespace": "default",
             "labels": {
                 "app.kubernetes.io/managed-by": "ci-dependencies-generator",
@@ -90,32 +125,14 @@ def generate_policy(callee, rules):
                 }
             },
             "action": "ALLOW",
-            "rules": [
-                {
-                    "from": [
-                        {
-                            "source": {
-                                "principals": principals
-                            }
-                        }
-                    ],
-                    "to": [
-                        {
-                            "operation": {
-                                "methods": ["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"],
-                                "paths": ["/*"],
-                            }
-                        }
-                    ],
-                }
-            ],
+            "rules": grants,
         },
     }
     return policy
 
 
 def generate_default_deny_policy():
-    """Generate a default deny policy for the mesh (audit mode in dev/sit, enforce in prod)."""
+    """An empty ALLOW matches nothing. DENY [{}] would override every grant."""
     return {
         "apiVersion": "security.istio.io/v1beta1",
         "kind": "AuthorizationPolicy",
@@ -128,8 +145,8 @@ def generate_default_deny_policy():
             },
         },
         "spec": {
-            "action": "DENY",
-            "rules": [{}],
+            "action": "ALLOW",
+            "rules": [],
         },
     }
 
@@ -146,7 +163,7 @@ def write_policies(policies, output_dir):
 
     # Write per-callee policies
     for callee, policy in sorted(policies.items()):
-        filename = f"{sanitize_name(callee)}-authz.yaml"
+        filename = f"{callee}-authz.yaml"
         filepath = output_dir / filename
         with open(filepath, "w", encoding="utf-8") as f:
             yaml.dump(policy, f, sort_keys=False, allow_unicode=True)
@@ -159,7 +176,8 @@ def main():
     deps = load_dependencies()
     print(f"Loaded {len(deps)} dependency entries")
 
-    callee_rules = group_by_callee(deps)
+    matrix = yaml.safe_load((REPO_ROOT / "contracts/mesh-operations.yaml").read_text(encoding="utf8"))
+    callee_rules = group_by_callee(deps, matrix)
     print(f"Grouped into {len(callee_rules)} callee policies")
 
     policies = {}
