@@ -92,6 +92,7 @@ jobs:
       - name: Generate AuthorizationPolicies
         run: |
           python deploy/scripts/generate-authz-policies.py deploy/istio/authorization-policies
+          python deploy/scripts/test_authz_policies.py
       - name: Validate generated policies
         run: |
           echo "=== Generated AuthorizationPolicy Files ==="
