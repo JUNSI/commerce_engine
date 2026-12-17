@@ -258,8 +258,9 @@ test.describe('Trading Workbench End-to-End', () => {
     // Enter remark
     await page.locator('textarea[placeholder*="备注"]').fill('Please gift wrap')
 
-    // Place order
+    // Place order (high-value triggers confirm dialog)
     await page.locator('button:has-text("确认下单")').click()
+    await page.getByRole('button', { name: '确认' }).last().click()
 
     // Success state with view order / view saga buttons
     await expect(page.locator('text=订单创建成功').first()).toBeVisible()
@@ -343,6 +344,7 @@ test.describe('Trading Workbench End-to-End', () => {
     await expect(page.locator('text=150,000').first()).toBeVisible()
 
     await page.locator('button:has-text("确认下单")').click()
+    await page.getByRole('button', { name: '确认' }).last().click()
     await expect(page.locator('text=订单创建成功').first()).toBeVisible()
   })
 
@@ -371,9 +373,11 @@ test.describe('Trading Workbench End-to-End', () => {
     await page.locator('button:has-text("确认渠道和门店")').click()
 
     await page.locator('button:has-text("确认下单")').click()
+    await page.getByRole('button', { name: '确认' }).last().click()
     await expect(page.locator('text=交易状态未知').first()).toBeVisible()
 
     await page.locator('button:has-text("确认下单")').click()
+    await page.getByRole('button', { name: '确认' }).last().click()
     await expect(page.locator('text=订单创建成功').first()).toBeVisible()
     await expect(page.locator('text=ORD-RETRY-001').first()).toBeVisible()
   })
