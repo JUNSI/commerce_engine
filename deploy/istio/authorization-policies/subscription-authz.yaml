@@ -21,16 +21,49 @@ spec:
     - source:
         principals:
         - cluster.local/ns/default/sa/admin-bff
+    to:
+    - operation:
+        methods:
+        - GET
+        paths:
+        - /admin/api/v1/subscriptions
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/admin-bff
+    to:
+    - operation:
+        methods:
+        - GET
+        paths:
+        - /admin/api/v1/subscriptions/*
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/admin-bff
+    to:
+    - operation:
+        methods:
+        - POST
+        paths:
+        - /admin/api/v1/subscriptions
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/admin-bff
+    to:
+    - operation:
+        methods:
+        - POST
+        paths:
+        - /admin/api/v1/subscriptions/*
+  - from:
+    - source:
+        principals:
         - cluster.local/ns/default/sa/bff-web
     to:
     - operation:
         methods:
         - GET
-        - POST
-        - PUT
-        - DELETE
-        - PATCH
-        - HEAD
-        - OPTIONS
         paths:
-        - /*
+        - /subscriptions/*

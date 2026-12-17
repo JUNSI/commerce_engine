@@ -21,17 +21,59 @@ spec:
     - source:
         principals:
         - cluster.local/ns/default/sa/admin-bff
-        - cluster.local/ns/default/sa/bff-crc
-        - cluster.local/ns/default/sa/saga-orchestrator
     to:
     - operation:
         methods:
         - GET
-        - POST
-        - PUT
-        - DELETE
-        - PATCH
-        - HEAD
-        - OPTIONS
         paths:
-        - /*
+        - /admin/api/v1/tickets
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/admin-bff
+    to:
+    - operation:
+        methods:
+        - POST
+        paths:
+        - /admin/api/v1/tickets
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/bff-crc
+    to:
+    - operation:
+        methods:
+        - GET
+        paths:
+        - /tickets/{*}
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/saga-orchestrator
+    to:
+    - operation:
+        methods:
+        - POST
+        paths:
+        - /care.v1.CareService/CheckExchangeEligibility
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/saga-orchestrator
+    to:
+    - operation:
+        methods:
+        - POST
+        paths:
+        - /care.v1.CareService/RollbackExchange
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/saga-orchestrator
+    to:
+    - operation:
+        methods:
+        - POST
+        paths:
+        - /care.v1.CareService/RollbackReturn
