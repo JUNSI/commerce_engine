@@ -422,6 +422,72 @@ class OrderProjectionCaptureTest {
         }
     }
 
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named = "CE_TEST_ES_HOME", matches = ".+")
+    void realSearchOutageAndRecovery(@org.junit.jupiter.api.io.TempDir(cleanup =
+            org.junit.jupiter.api.io.CleanupMode.ON_SUCCESS) java.nio.file.Path directory) throws Exception {
+        var mapper = new ObjectMapper();
+        var origins = context.getBean(OrderSearchProjectionOrigin.class);
+        try (var node = new LocalSearchNode(directory);
+             var transport = OrderSearchWorkerConfiguration.transport(node.endpoint(), mapper, 5000)) {
+            var worker = new OrderSearchWorkerConfiguration().orderSearchMaterializer(transport,
+                    new OrderSearchProjectionReader(origins), mapper);
+            node.start();
+            node.close();
+            long id = tx.execute(status -> {
+                var saved = create();
+                assign(saved, "Maison-A");
+                return saved.getId();
+            });
+            var first = original(0);
+            assertThatThrownBy(() -> worker.project(first)).isInstanceOf(RetryableInboxException.class);
+            assertThat(count("orders")).isOne();
+            assertThat(count("outbox_events")).isOne();
+            var beans = new org.springframework.beans.factory.support.StaticListableBeanFactory();
+            beans.addBean("access", (OrderSearchAccess) (bearer, kind, scope, number) -> {
+                if (!tenant.equals(scope.getTenantId()) || !"Maison-A".equals(scope.getMaisonId())) {
+                    throw new com.deepcommerce.platform.error.DcException(com.deepcommerce.platform.error.DcErrorCode.FORBIDDEN);
+                }
+                return () -> new OrderSearchAccess.Revision(id, version, version == 0 ? "DRAFT" : "PAID", "WEB");
+            });
+            var endpoint = new OrderSearchReadEndpoint(beans.getBeanProvider(OrderSearchAccess.class), origins, transport, mapper);
+            var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(endpoint).build();
+            String payload = """
+                    {"kind":"CUSTOMER","tenant":"tenant-A","maison":"Maison-A","market":"CN",
+                     "sellingEntity":"Seller-A","orderNo":"SYNTHETIC"}
+                    """;
+            java.util.function.Function<String, org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder>
+                    lookup = body -> post("/api/v1/orders/search").header("Authorization", "Bearer fixture")
+                            .contentType("application/json").content(body);
+            mvc.perform(lookup.apply(payload)).andExpect(status().isServiceUnavailable());
+            node.start();
+            assertThat(worker.project(original(0))).isEqualTo(ElasticsearchOrderProjection.Outcome.WRITTEN);
+            assertThat(worker.project(first)).isEqualTo(ElasticsearchOrderProjection.Outcome.DUPLICATE);
+            mvc.perform(lookup.apply(payload)).andExpect(status().isOk());
+            node.close();
+            version = 1;
+            tx.executeWithoutResult(status -> {
+                var order = em.find(Order.class, id);
+                order.setStatus("PAID");
+                listener.requestProjection(order);
+            });
+            assertThat(count("outbox_events")).isEqualTo(2);
+            assertThatThrownBy(() -> worker.project(original(1))).isInstanceOf(RetryableInboxException.class);
+            node.start();
+            assertThat(worker.project(first)).isEqualTo(ElasticsearchOrderProjection.Outcome.DUPLICATE);
+            mvc.perform(lookup.apply(payload)).andExpect(status().isServiceUnavailable());
+            assertThat(worker.project(original(1))).isEqualTo(ElasticsearchOrderProjection.Outcome.WRITTEN);
+            assertThat(worker.project(first)).isEqualTo(ElasticsearchOrderProjection.Outcome.SUPERSEDED);
+            mvc.perform(lookup.apply(payload.replace("tenant-A", "tenant-B"))).andExpect(status().isForbidden());
+            mvc.perform(lookup.apply(payload.replace("Maison-A", "Maison-B"))).andExpect(status().isForbidden());
+            var result = mvc.perform(lookup.apply(payload)).andExpect(status().isOk()).andReturn().getResponse();
+            assertThat(result.getHeader("Cache-Control")).isEqualTo("no-store");
+            assertThat(mapper.readTree(result.getContentAsString())).isEqualTo(mapper.readTree("""
+                    {"orderNo":"SYNTHETIC","status":"PAID","channel":"WEB","version":1}
+                    """));
+        }
+    }
+
     private Order create() {
         var order = new Order();
         order.setOrderNo("SYNTHETIC");
