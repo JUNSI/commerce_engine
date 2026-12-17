@@ -1,0 +1,53 @@
+name: Console candidate verification
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  review-console:
+    if: github.event.pull_request.number == 31
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: admin-console
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: 6d62b3d3995228835702af8b196b2be03dcb6362
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: admin-console/package-lock.json
+      - run: npm ci
+      - name: Require a real TypeScript diagnostic for an invalid assignment
+        shell: bash
+        run: |
+          probe=$(mktemp src/ce-type-check-XXXXXXXX.ts)
+          trap 'rm -f "$probe"' EXIT
+          echo 'export const invalid: number = "not a number";' > "$probe"
+          if ./node_modules/.bin/tsc --noEmit --pretty false > "$RUNNER_TEMP/probe.log" 2>&1; then
+            echo "::error::TypeScript accepted the invalid assignment"
+            exit 1
+          fi
+          grep -F "$probe(1,14): error TS2322:" "$RUNNER_TEMP/probe.log"
+      - name: Build with repository TypeScript and Vite settings
+        shell: bash
+        run: npm run build 2>&1 | tee "$RUNNER_TEMP/console-build.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: console-build-report
+          path: |
+            ${{ runner.temp }}/probe.log
+            ${{ runner.temp }}/console-build.log
+          if-no-files-found: error
+          retention-days: 7
+      - name: Run the candidate Vitest suite
+        run: npm test -- --run

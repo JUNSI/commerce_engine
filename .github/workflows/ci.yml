@@ -180,6 +180,15 @@ jobs:
           java-version: ${{ env.JAVA_VERSION }}
           distribution: 'temurin'
           cache: 'maven'
+      - name: Bootstrap pinned Maven
+        run: |
+          for delay in 0 10 30; do
+            sleep "$delay"
+            if ./mvnw -v; then
+              exit 0
+            fi
+          done
+          exit 1
       - name: Compile entities
         run: ./mvnw compile -q
       - name: Drift Guard Check
@@ -224,6 +233,15 @@ jobs:
         with:
           java-version: ${{ env.JAVA_VERSION }}
           distribution: temurin
+      - name: Bootstrap pinned Maven
+        run: |
+          for delay in 0 10 30; do
+            sleep "$delay"
+            if ./mvnw -v; then
+              exit 0
+            fi
+          done
+          exit 1
       - name: Compile without preinstalled internal artifacts
         run: ./mvnw -B -ntp -Dmaven.repo.local="$(mktemp -d)" clean compile -Dmaven.test.skip=true
 
@@ -253,6 +271,25 @@ jobs:
           api=$(docker version --format '{{.Server.MinAPIVersion}}')
           test -n "$api"
           ./mvnw -B -ntp "-Dapi.version=$api" -Dmaven.repo.local="$(mktemp -d)" clean verify
+      - name: Report failing module and test counts without exposing logs
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, xml.etree.ElementTree as ET
+          for report in sorted(pathlib.Path('.').glob('*/*/target/surefire-reports/TEST-*.xml')):
+              suite = ET.parse(report).getroot()
+              failed = sum(int(suite.get(key, 0)) for key in ('failures', 'errors'))
+              if failed:
+                  name = re.sub(r'[^A-Za-z0-9._-]', '_', report.stem)
+                  print(f'::warning::{name} failed={failed}')
+          for report in sorted(pathlib.Path('.').glob('*/*/target/site/jacoco/jacoco.xml')):
+              root = ET.parse(report).getroot()
+              for counter in root.findall("./counter[@type='LINE']"):
+                  hit, miss = int(counter.get('covered')), int(counter.get('missed'))
+                  if 10 * hit < 3 * (hit + miss):
+                      name = re.sub(r'[^A-Za-z0-9._-]', '_', report.parents[3].name)
+                      print(f'::warning::{name} JaCoCo lines {hit}/{hit + miss}')
+          PY
       - name: Upload Test Reports
         if: always()
         uses: actions/upload-artifact@v4
