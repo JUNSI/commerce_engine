@@ -82,8 +82,8 @@ export default function TradingWorkbench() {
     queryFn: () => productApi.list({ page: 0, size: 50, search: productSearch || undefined, status: productStatus || undefined }),
   })
 
-  const customers = customerData?.data || []
-  const products = productData?.data || []
+  const customers = (customerData as any)?.content || []
+  const products = (productData as any)?.content || []
   const currentStep = session.step
   const placing = session.placementStatus === 'placing'
 
