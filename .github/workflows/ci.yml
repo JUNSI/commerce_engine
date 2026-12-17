@@ -220,6 +220,16 @@ jobs:
         with:
           java-version: ${{ env.JAVA_VERSION }}
           distribution: 'temurin'
+          cache: 'maven'
+      - name: Bootstrap pinned Maven before the single verification run
+        run: |
+          for delay in 0 10 30; do
+            sleep "$delay"
+            if ./mvnw -v; then
+              exit 0
+            fi
+          done
+          exit 1
       - name: Clean reactor compile and verify (isolated repository)
         run: |
           api=$(docker version --format '{{.Server.MinAPIVersion}}')

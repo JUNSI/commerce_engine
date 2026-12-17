@@ -27,8 +27,29 @@ class HarnessTest(unittest.TestCase):
         self.write(self.db / "commerce/V1__init.sql")
         self.assertEqual(harness.cmd_migrations(None), 1)
 
+    def test_missing_directory_and_manifest_entry_cannot_cancel_each_other(self):
+        manifest = self.root / ("platform/common-persistence/src/main/java/com/deepcommerce/"
+                                "common/persistence/flyway/CanonicalMigrationManifest.java")
+        for missing in ("management", "integration", "payment", "commerce"):
+            with self.subTest(missing=missing), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                owners = {"commerce", "payment", "management", "integration"} - {missing}
+                for owner in owners:
+                    self.write(root / self.db.relative_to(self.root) / owner / "V1__init.sql")
+                self.write(root / manifest.relative_to(self.root),
+                           ", ".join(f'"{name}", List.of("V1__init.sql")' for name in sorted(owners)))
+                with patch.object(harness, "ROOT", root):
+                    self.assertEqual(harness.cmd_migrations(None), 1)
+                    self.assertEqual(harness.cmd_migrations(Namespace(canonical=True)), 1)
+
+    def test_unexpected_application_is_rejected(self):
+        for owner in ("commerce", "payment", "management", "integration"):
+            self.write(self.db / owner / "V1__init.sql")
+        self.write(self.db / "unexpected/V1__init.sql")
+        self.assertEqual(harness.cmd_migrations(None), 1)
+
     def test_numeric_order_and_owner_isolation(self):
-        for app in ("commerce", "payment"):
+        for app in ("commerce", "payment", "management", "integration"):
             for version in (1, 2, 10):
                 self.write(self.db / app / f"V{version}__init.sql")
         self.assertEqual(harness.cmd_migrations(None), 0)
@@ -36,7 +57,7 @@ class HarnessTest(unittest.TestCase):
         self.assertEqual(harness.cmd_migrations(None), 1)
 
     def test_invalid_name(self):
-        for app in ("commerce", "payment"):
+        for app in ("commerce", "payment", "management", "integration"):
             self.write(self.db / app / "V1__init.sql")
         self.write(self.db / "payment/V2.sql")
         self.assertEqual(harness.cmd_migrations(None), 1)
@@ -84,7 +105,7 @@ class HarnessTest(unittest.TestCase):
         base = self.root / "platform/common-persistence"
         manifest = base / "src/main/java/com/deepcommerce/common/persistence/flyway/CanonicalMigrationManifest.java"
         excluded = ["V28__inbox_enhancements.sql", "V29__outbox_enhancements.sql"]
-        for owner in ("commerce", "payment"):
+        for owner in ("commerce", "payment", "management", "integration"):
             self.write(self.db / owner / "V1__init.sql")
         for name in excluded:
             self.write(self.db / "commerce" / name)
@@ -93,7 +114,8 @@ class HarnessTest(unittest.TestCase):
         self.write(base / "pom.xml", '<project xmlns="http://maven.apache.org/POM/4.0.0">'
                    '<build><resources><resource><targetPath>db/ce-mysql/commerce</targetPath>'
                    f'<excludes>{skip}</excludes></resource></resources></build></project>')
-        valid = '"commerce", List.of("V1__init.sql", "V10__new.sql"), "payment", List.of("V1__init.sql")'
+        valid = ('"commerce", List.of("V1__init.sql", "V10__new.sql"), "payment", List.of("V1__init.sql"), '
+                 '"management", List.of("V1__init.sql"), "integration", List.of("V1__init.sql")')
         self.write(manifest, valid)
         self.assertEqual(harness.cmd_migrations(options), 0)
         for invalid in (valid.replace("payment", "other"), valid.replace("V10", "V11"),
