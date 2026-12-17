@@ -31,12 +31,13 @@ public class TransactionScope {
 
     /** Retained for existing callers. Construction validates all four identifiers. */
     public boolean isValid() {
-        return valid(tenantId) && valid(maisonId) && valid(marketId) && valid(sellingEntityId);
+        return ScopeIdentifier.isTenant(tenantId) && ScopeIdentifier.isExact(maisonId)
+                && ScopeIdentifier.isExact(marketId) && ScopeIdentifier.isExact(sellingEntityId);
     }
 
     public record TenantId(String value) {
         public TenantId {
-            requireIdentifier(value, "tenantId");
+            if (!ScopeIdentifier.isTenant(value)) throw new IllegalArgumentException("Invalid tenantId");
         }
     }
 
@@ -58,13 +59,8 @@ public class TransactionScope {
         }
     }
 
-    private static boolean valid(String value) {
-        return value != null && !value.isBlank() && value.equals(value.strip()) && !value.equals("*")
-                && value.codePointCount(0, value.length()) <= 64 && value.codePoints().noneMatch(Character::isISOControl);
-    }
-
     private static void requireIdentifier(String value, String name) {
-        if (!valid(value)) {
+        if (!ScopeIdentifier.isExact(value)) {
             throw new IllegalArgumentException("Invalid transaction scope identifier: " + name);
         }
     }
