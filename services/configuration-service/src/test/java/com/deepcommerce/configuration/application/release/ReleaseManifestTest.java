@@ -1,7 +1,8 @@
 package com.deepcommerce.configuration.application.release;
 
-import com.deepcommerce.configuration.application.release.ReleaseManifest.Components;
-import com.deepcommerce.configuration.application.release.ReleaseManifest.Workspace;
+import com.deepcommerce.platform.release.ReleaseManifest;
+import com.deepcommerce.platform.release.ReleaseManifest.Components;
+import com.deepcommerce.platform.release.ReleaseManifest.Workspace;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;

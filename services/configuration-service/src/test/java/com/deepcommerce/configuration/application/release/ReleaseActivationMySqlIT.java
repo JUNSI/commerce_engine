@@ -1,7 +1,8 @@
 package com.deepcommerce.configuration.application.release;
 
+import com.deepcommerce.platform.release.ReleaseManifest;
 import com.deepcommerce.configuration.application.release.ReleaseAuthority.*;
-import com.deepcommerce.configuration.application.release.ReleaseManifest.*;
+import com.deepcommerce.platform.release.ReleaseManifest.*;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
 import org.junit.jupiter.api.BeforeEach;

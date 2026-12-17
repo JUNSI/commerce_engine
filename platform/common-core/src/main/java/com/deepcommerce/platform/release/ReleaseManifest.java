@@ -1,4 +1,4 @@
-package com.deepcommerce.configuration.application.release;
+package com.deepcommerce.platform.release;
 
 import com.deepcommerce.platform.ownership.ScopeIdentifier;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -48,11 +48,11 @@ public record ReleaseManifest(Workspace workspace, String baseline, long draftId
         digest(groupRevision);
     }
 
-    static void digest(String value) {
+    public static void digest(String value) {
         if (value == null || !value.matches("[0-9a-f]{64}")) throw new IllegalArgumentException("SHA-256 required");
     }
 
-    byte[] encode() {
+    public byte[] encode() {
         try {
             return JSON.writeValueAsBytes(this);
         } catch (JsonProcessingException e) {
@@ -60,7 +60,7 @@ public record ReleaseManifest(Workspace workspace, String baseline, long draftId
         }
     }
 
-    static ReleaseManifest decode(byte[] stored, String expected) {
+    public static ReleaseManifest decode(byte[] stored, String expected) {
         try {
             var manifest = JSON.readValue(stored, ReleaseManifest.class);
             if (!manifest.releaseId().equals(expected) || !java.util.Arrays.equals(stored, manifest.encode())) {

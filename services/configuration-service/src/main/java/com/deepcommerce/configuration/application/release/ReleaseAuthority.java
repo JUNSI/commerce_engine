@@ -1,8 +1,9 @@
 package com.deepcommerce.configuration.application.release;
 
+import com.deepcommerce.platform.release.ReleaseManifest;
 import java.util.Optional;
 import java.util.Set;
-import com.deepcommerce.configuration.application.release.ReleaseManifest.Workspace;
+import com.deepcommerce.platform.release.ReleaseManifest.Workspace;
 
 /** Trusted local sources only. All locks are held until the Management transaction completes. */
 public interface ReleaseAuthority {
