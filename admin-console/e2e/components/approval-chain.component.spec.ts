@@ -3,7 +3,7 @@ const BASE_URL = 'http://localhost:5173'
 import { threeStepPending, rejectedChain, sodBlockedChain, escalatedChain } from '../fixtures/approval-chain.fixture'
 
 test.describe('ApprovalChainViewer component', () => {
-  test.skip('renders pending chain with correct current step and ARIA', async ({ page }) => {
+  test('renders pending chain with correct current step and ARIA', async ({ page }) => {
     await page.goto(`${BASE_URL}/login`)
     await page.evaluate((props) => {
       const token = btoa(JSON.stringify({ sub: 'ops', roles: ['sys_admin'], iat: Date.now() }))
@@ -35,7 +35,7 @@ test.describe('ApprovalChainViewer component', () => {
     await expect(page.locator('text=Awaiting').nth(0)).toBeVisible()
   })
 
-  test.skip('rejected step shows rejection reason and Rejected badge', async ({ page }) => {
+  test('rejected step shows rejection reason and Rejected badge', async ({ page }) => {
     await page.goto(`${BASE_URL}/login`)
     await page.evaluate((props) => {
       const token = btoa(JSON.stringify({ sub: 'ops', roles: ['sys_admin'], iat: Date.now() }))
@@ -60,7 +60,7 @@ test.describe('ApprovalChainViewer component', () => {
     expect(describedBy).toMatch(/^rejection-/)
   })
 
-  test.skip('SoD blocked reason only appears on blocked step', async ({ page }) => {
+  test('SoD blocked reason only appears on blocked step', async ({ page }) => {
     await page.goto(`${BASE_URL}/login`)
     await page.evaluate((props) => {
       const token = btoa(JSON.stringify({ sub: 'ops', roles: ['sys_admin'], iat: Date.now() }))
@@ -83,7 +83,7 @@ test.describe('ApprovalChainViewer component', () => {
     await expect(items).toHaveCount(3)
   })
 
-  test.skip('old state disappears when switching input props', async ({ page }) => {
+  test('old state disappears when switching input props', async ({ page }) => {
     await page.goto(`${BASE_URL}/login`)
     await page.evaluate((props) => {
       const token = btoa(JSON.stringify({ sub: 'ops', roles: ['sys_admin'], iat: Date.now() }))
@@ -112,7 +112,7 @@ test.describe('ApprovalChainViewer component', () => {
     await expect(page.locator('text=Rejected').first()).toBeVisible()
   })
 
-  test.skip('escalated status renders correctly', async ({ page }) => {
+  test('escalated status renders correctly', async ({ page }) => {
     await page.goto(`${BASE_URL}/login`)
     await page.evaluate((props) => {
       const token = btoa(JSON.stringify({ sub: 'ops', roles: ['sys_admin'], iat: Date.now() }))
