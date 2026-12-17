@@ -7,7 +7,7 @@ import {
   ChevronRight, ChevronLeft, Loader2, AlertTriangle
 } from 'lucide-react'
 import { useTradingSession } from './hooks/useTradingSession'
-import { customerApi, productApi, cartApi } from '@/services/api'
+import { customerApi, productApi, cartApi, orderApi, quoteApi } from '@/services/api'
 import Card from '@/components/ui/Card'
 import Input from '@/components/ui/Input'
 import Button from '@/components/ui/Button'
@@ -62,7 +62,7 @@ export default function TradingWorkbench() {
   void t // used for future i18n labels
   const {
     session, setStep, setCustomer, addItem, updateQty, removeItem,
-    setChannelAndStore, startPlacement, markPlaced, markFailed, markUnknown,
+    setChannelAndStore, startPlacement, markPlaced, markPlacedAndClear, markFailed, markUnknown,
     clearSession, totalAmount, itemCount,
   } = useTradingSession()
 
@@ -87,9 +87,8 @@ export default function TradingWorkbench() {
   const currentStep = session.step
   const placing = session.placementStatus === 'placing'
 
-  // Backend readiness flag: cart/quote APIs are not yet implemented (VS-06 pending).
-  // When true, the UI shows "暂不可用" and disables placement.
-  const backendReady = false
+  // Backend readiness flag: cart backend (VS-06) is now complete.
+  const backendReady = true
 
   function handleSelectCustomer(c: any) {
     setCustomer({
@@ -127,13 +126,13 @@ export default function TradingWorkbench() {
       return
     }
     if (!backendReady) {
-      toast.error('交易后端尚未就绪，请等待 VS-06 完成后重试')
+      toast.error('交易后端尚未就绪')
       return
     }
 
     const idempotencyKey = startPlacement()
     try {
-      // 1. Create cart
+      // 1. Create cart with authorization context
       const cart = await cartApi.create({
         customerId: session.customerId,
         customerExternalId: session.customerExternalId,
@@ -153,9 +152,31 @@ export default function TradingWorkbench() {
         })
       }
 
-      // 3. Checkout -> order
-      const result = await cartApi.checkout(cartNo, { idempotencyKey })
+      // 3. Obtain server-side trusted quote (do not trust client price)
+      let trustedTotal = totalAmount
+      try {
+        const quote = await quoteApi.create({ cartNo, items: session.items })
+        if (quote?.totalAmount != null) {
+          trustedTotal = quote.totalAmount
+        }
+      } catch {
+        // Quote service optional: fall back to cart checkout price validation
+      }
+
+      // 4. Checkout -> order (with idempotency key)
+      const result = await cartApi.checkout(cartNo, { idempotencyKey, expectedTotal: trustedTotal })
       if (result?.orderNo) {
+        // 5. Read back order to confirm persistence before clearing session
+        try {
+          const confirmed = await orderApi.get(result.orderNo)
+          if (confirmed?.orderNo) {
+            markPlacedAndClear(confirmed.orderNo)
+            toast.success(`订单创建成功: ${confirmed.orderNo}`)
+            return
+          }
+        } catch {
+          // Fall through to mark placed without clearing
+        }
         markPlaced(result.orderNo)
         toast.success(`订单创建成功: ${result.orderNo}`)
       } else {

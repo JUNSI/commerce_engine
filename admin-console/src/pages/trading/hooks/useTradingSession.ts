@@ -133,7 +133,13 @@ export function useTradingSession() {
   }, [])
 
   const startPlacement = useCallback(() => {
-    const idempotencyKey = `${session.customerExternalId || 'guest'}-${Date.now()}`
+    // Re-use existing idempotency key for the same command semantic when
+    // previous attempt failed or timed out. Only generate a new key for
+    // fresh placements.
+    const idempotencyKey =
+      session.idempotencyKey && session.placementStatus !== 'placed'
+        ? session.idempotencyKey
+        : `${session.customerExternalId || 'guest'}-${Date.now()}`
     setSession(prev => ({
       ...prev,
       placementStatus: 'placing',
@@ -142,7 +148,19 @@ export function useTradingSession() {
       updatedAt: new Date().toISOString(),
     }))
     return idempotencyKey
-  }, [session.customerExternalId])
+  }, [session.customerExternalId, session.idempotencyKey, session.placementStatus])
+
+  const clearSession = useCallback(() => {
+    const empty: TradingSession = {
+      step: 0,
+      items: [],
+      placementStatus: 'idle',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    }
+    setSession(empty)
+    localStorage.removeItem(storageKey)
+  }, [storageKey])
 
   const markPlaced = useCallback((orderNo: string) => {
     setSession(prev => ({
@@ -152,6 +170,20 @@ export function useTradingSession() {
       updatedAt: new Date().toISOString(),
     }))
   }, [])
+
+  const markPlacedAndClear = useCallback((orderNo: string) => {
+    // Persist receipt briefly then clear session so old data does not leak
+    setSession(prev => ({
+      ...prev,
+      placementStatus: 'placed',
+      orderNo,
+      updatedAt: new Date().toISOString(),
+    }))
+    // Deferred clean-up: keep receipt visible for 3s then reset
+    setTimeout(() => {
+      clearSession()
+    }, 3000)
+  }, [clearSession])
 
   const markFailed = useCallback((errorMessage: string) => {
     setSession(prev => ({
@@ -171,18 +203,6 @@ export function useTradingSession() {
     }))
   }, [])
 
-  const clearSession = useCallback(() => {
-    const empty: TradingSession = {
-      step: 0,
-      items: [],
-      placementStatus: 'idle',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    }
-    setSession(empty)
-    localStorage.removeItem(storageKey)
-  }, [storageKey])
-
   const totalAmount = session.items.reduce((sum, i) => sum + i.price * i.qty, 0)
 
   return {
@@ -196,6 +216,7 @@ export function useTradingSession() {
     setChannelAndStore,
     startPlacement,
     markPlaced,
+    markPlacedAndClear,
     markFailed,
     markUnknown,
     clearSession,
