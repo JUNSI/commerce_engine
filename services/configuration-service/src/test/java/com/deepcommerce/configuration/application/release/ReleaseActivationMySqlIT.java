@@ -159,6 +159,29 @@ class ReleaseActivationMySqlIT {
         assertEquals(0, receipts());
     }
 
+    @Test void synchronizedAutoCommitConnectionCannotAdvanceHeadWithoutReceipt() {
+        String id = prepare(1, null, FIRST, null);
+        ready(id);
+        db.execute("ALTER TABLE config_release_activations ADD CONSTRAINT fault CHECK (activated_by <> 'employee')");
+        var unrelated = new DriverManagerDataSource(source.getUrl(), source.getUsername(), source.getPassword());
+        var manager = new DataSourceTransactionManager(unrelated);
+        var miswired = new ReleaseActivationService(db, manager, authority);
+        var outer = new org.springframework.transaction.support.TransactionTemplate(manager);
+        var failure = assertThrows(RuntimeException.class, () -> outer.executeWithoutResult(status -> {
+            // An earlier query synchronizes this connection without enlisting it in the transaction.
+            assertNull(head());
+            assertTrue(org.springframework.transaction.support.TransactionSynchronizationManager.hasResource(source));
+            miswired.activate("publisher", 1, id);
+        }));
+        assertNull(head());
+        assertEquals(0, receipts());
+        assertInstanceOf(IllegalStateException.class, failure);
+        db.execute("ALTER TABLE config_release_activations DROP CHECK fault");
+        assertEquals(id, restart().activate("publisher", 1, id));
+        assertEquals(id, head());
+        assertEquals(1, receipts());
+    }
+
     @Test void receiptFailureRollsBackThePointerAndAllowsExactRetry() {
         String id = prepare(1, null, FIRST, null);
         ready(id);

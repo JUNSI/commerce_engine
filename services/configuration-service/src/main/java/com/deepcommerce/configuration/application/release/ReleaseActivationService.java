@@ -5,6 +5,7 @@ import com.deepcommerce.configuration.application.release.ReleaseAuthority.*;
 import com.deepcommerce.platform.release.ReleaseManifest.Workspace;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -83,7 +84,9 @@ public final class ReleaseActivationService {
     private Publisher publisher(String credential, long draftId, Operation operation) {
         if (!TransactionSynchronizationManager.isActualTransactionActive()
                 || !TransactionSynchronizationManager.hasResource(db.getDataSource())
-                || TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
+                || TransactionSynchronizationManager.isCurrentTransactionReadOnly()
+                // A prior query can bind this data source to an unrelated transaction for cleanup only.
+                || !Boolean.FALSE.equals(db.execute((ConnectionCallback<Boolean>) connection -> connection.getAutoCommit()))) {
             throw new IllegalStateException("Management write transaction required");
         }
         if (credential == null || credential.isBlank() || draftId <= 0) throw denied();
