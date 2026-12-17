@@ -82,6 +82,7 @@ api.interceptors.request.use((config) => {
   const token = getToken()
   const userId = getUserId()
   const roles = getUserRoles()
+  const workspaceId = localStorage.getItem('current_workspace_id')
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
   }
@@ -90,6 +91,9 @@ api.interceptors.request.use((config) => {
   }
   if (roles.length > 0) {
     config.headers['X-Roles'] = roles.join(',')
+  }
+  if (workspaceId) {
+    config.headers['X-Workspace-Id'] = workspaceId
   }
   // Attach abort signal if not already present
   if (!config.signal) {

@@ -81,26 +81,31 @@ function useWorkspaceValidation() {
     setValidating(true)
     setValid(false)
 
+    // No workspace selected: deny immediately without calling the server
+    if (!state.workspaceId) {
+      setValid(false)
+      setValidating(false)
+      return
+    }
+
     authApi.validate()
       .then((res) => {
         if (cancelled) return
-        // If server returns a workspaceId, ensure it matches the current selection
-        const mismatch = res.workspaceId && res.workspaceId !== state.workspaceId
-        setValid(res.valid && !mismatch)
+        // Missing workspace on either side is a denial
+        if (!res.workspaceId) {
+          setValid(false)
+          setValidating(false)
+          return
+        }
+        const mismatch = res.workspaceId !== state.workspaceId
+        setValid(res.valid === true && !mismatch)
         setValidating(false)
       })
       .catch((err) => {
         if (cancelled) return
         // 401/403 are handled by api interceptor (clears auth + redirects).
-        // For other errors, conservatively mark invalid to avoid showing stale data.
-        const status = err?.response?.status
-        if (status === 401 || status === 403) {
-          setValid(false)
-        } else {
-          // Network/server error: do not auto-claim valid.
-          // Show workspace denied so user can retry or re-login.
-          setValid(false)
-        }
+        // 503 or network errors: conservatively mark invalid.
+        setValid(false)
         setValidating(false)
       })
 
