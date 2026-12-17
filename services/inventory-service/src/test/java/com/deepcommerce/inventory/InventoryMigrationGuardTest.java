@@ -81,7 +81,7 @@ class InventoryMigrationGuardTest {
         guard.migrate(flyway());
         guard.migrate(flyway());
         assertThat(jdbc.queryForList("""
-                SELECT CONCAT_WS('/',id,sku_id,channel_id,quantity_available,quantity_reserved,confirmed,version)
+                SELECT CONCAT_WS('/',id,sku_id,channel_id,available,reserved,confirmed,version)
                 FROM stock ORDER BY id
                 """, String.class)).containsExactly("21/sku-1/A/37/4/0/8", "22/sku-1/B/19/2/0/7");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM inventory_ownership", Integer.class)).isZero();

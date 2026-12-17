@@ -1,7 +1,9 @@
--- Standalone Inventory only. V1 remains the source for available and reserved quantities.
+-- Align standalone Inventory with the shared Commerce Stock mapping without copying or resetting quantities.
 -- Preserve the old reservation_log verbatim. Its numeric order references cannot
 -- be used to manufacture trusted order numbers or live reservation commands.
 ALTER TABLE stock
+    RENAME COLUMN quantity_available TO available,
+    RENAME COLUMN quantity_reserved TO reserved,
     ADD COLUMN warehouse_code VARCHAR(255),
     ADD COLUMN confirmed INT NOT NULL DEFAULT 0;
 
