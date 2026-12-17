@@ -105,6 +105,45 @@ class CommerceReleaseStoreMySqlIT {
                 store.resume(new Workspace("T", "maison"), pinned)));
     }
 
+    private TransactionTemplate unrelatedTransaction() {
+        var source = (DriverManagerDataSource) db.getDataSource();
+        var other = new DriverManagerDataSource(source.getUrl(), source.getUsername(), source.getPassword());
+        return new TransactionTemplate(new DataSourceTransactionManager(other));
+    }
+
+    @Test void synchronizedAutoCommitConnectionCannotPinOrResumeAnOrder() throws Exception {
+        String id = store.prepare(bundle(1, null));
+        store.activate(proof(id, Audience.COMMERCE, Action.ACTIVATE));
+        unrelatedTransaction().executeWithoutResult(status -> {
+            db.queryForObject("SELECT 1", Integer.class);
+            assertTrue(org.springframework.transaction.support.TransactionSynchronizationManager
+                    .hasResource(db.getDataSource()));
+            assertAll(
+                    () -> assertThrows(IllegalStateException.class, () -> store.pinCurrent(WORKSPACE)),
+                    () -> assertThrows(IllegalStateException.class, () -> store.resume(WORKSPACE, id)));
+        });
+        assertEquals(id, pin(store));
+    }
+
+    @Test void synchronizedAutoCommitConnectionCannotLeaveAReceiptWithoutActivation() throws Exception {
+        String id = store.prepare(bundle(1, null));
+        var receipt = proof(id, Audience.COMMERCE, Action.ACTIVATE);
+        db.execute("ALTER TABLE commerce_release_heads ADD CONSTRAINT fault CHECK (active_id IS NULL)");
+        var outer = unrelatedTransaction();
+        var miswired = new CommerceReleaseStore(db, outer.getTransactionManager(), name -> key.getPublic(),
+                Clock.fixed(Instant.ofEpochSecond(NOW), ZoneOffset.UTC),
+                Map.of(Use.NEW_ORDER, Duration.ofMinutes(1), Use.CONTINUE_ORDER, Duration.ofMinutes(2)));
+        var failure = assertThrows(RuntimeException.class, () -> outer.executeWithoutResult(status -> {
+            db.queryForObject("SELECT 1", Integer.class);
+            miswired.activate(receipt);
+        }));
+        assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM commerce_release_activations", Integer.class));
+        assertInstanceOf(IllegalStateException.class, failure);
+        db.execute("ALTER TABLE commerce_release_heads DROP CHECK fault");
+        store.activate(receipt);
+        assertEquals(id, pin(store));
+    }
+
     @Test void concurrentActivationMustWaitForOrderCommit() throws Exception {
         String a = store.prepare(bundle(1, null));
         store.activate(proof(a, Audience.COMMERCE, Action.ACTIVATE));

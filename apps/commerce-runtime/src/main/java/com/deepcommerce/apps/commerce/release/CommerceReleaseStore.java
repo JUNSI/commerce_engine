@@ -6,6 +6,7 @@ import com.deepcommerce.platform.release.ReleaseProof;
 import com.deepcommerce.platform.release.ReleaseProof.Action;
 import com.deepcommerce.platform.release.ReleaseProof.Audience;
 import com.deepcommerce.platform.release.RuntimeSnapshot;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -151,7 +152,9 @@ public final class CommerceReleaseStore {
     private String lock(Workspace workspace, boolean exclusive) {
         if (!TransactionSynchronizationManager.isActualTransactionActive()
                 || !TransactionSynchronizationManager.hasResource(db.getDataSource())
-                || TransactionSynchronizationManager.isCurrentTransactionReadOnly()) throw unavailable();
+                || TransactionSynchronizationManager.isCurrentTransactionReadOnly()
+                // A prior query can bind this data source to an unrelated transaction for cleanup only.
+                || !Boolean.FALSE.equals(db.execute((ConnectionCallback<Boolean>) connection -> connection.getAutoCommit()))) throw unavailable();
         var rows = db.query("SELECT active_id FROM commerce_release_heads WHERE tenant_id=? AND maison_id=? "
                 + (exclusive ? "FOR UPDATE" : "FOR SHARE"), (rs, i) -> rs.getString(1),
                 workspace.tenant(), workspace.maison());
