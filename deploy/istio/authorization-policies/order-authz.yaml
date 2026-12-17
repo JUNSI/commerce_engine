@@ -9,7 +9,7 @@ metadata:
     deepcommerce/callee: order
   annotations:
     deepcommerce/dependencies-version: v1.0
-    deepcommerce/allowed-callers: admin-bff,bff-crc,bff-pos,bff-tmall,bff-web,bff-wechat,payment,saga-orchestrator
+    deepcommerce/allowed-callers: admin-bff,bff-crc,bff-tmall,bff-web,bff-wechat,payment,saga-orchestrator
     deepcommerce/allowed-types: saga-step,sync-query
 spec:
   selector:
@@ -21,22 +21,119 @@ spec:
     - source:
         principals:
         - cluster.local/ns/default/sa/admin-bff
-        - cluster.local/ns/default/sa/bff-crc
-        - cluster.local/ns/default/sa/bff-pos
-        - cluster.local/ns/default/sa/bff-tmall
-        - cluster.local/ns/default/sa/bff-web
-        - cluster.local/ns/default/sa/bff-wechat
-        - cluster.local/ns/default/sa/payment
-        - cluster.local/ns/default/sa/saga-orchestrator
     to:
     - operation:
         methods:
         - GET
-        - POST
-        - PUT
-        - DELETE
-        - PATCH
-        - HEAD
-        - OPTIONS
         paths:
-        - /*
+        - /admin/api/v1/orders/*
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/admin-bff
+    to:
+    - operation:
+        methods:
+        - POST
+        paths:
+        - /admin/api/v1/orders/*
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/bff-crc
+    to:
+    - operation:
+        methods:
+        - GET
+        paths:
+        - /orders/{*}
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/bff-tmall
+    to:
+    - operation:
+        methods:
+        - POST
+        paths:
+        - /tmall/orders
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/bff-web
+    to:
+    - operation:
+        methods:
+        - GET
+        paths:
+        - /orders
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/bff-web
+    to:
+    - operation:
+        methods:
+        - GET
+        paths:
+        - /orders/{*}
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/bff-wechat
+    to:
+    - operation:
+        methods:
+        - POST
+        paths:
+        - /wechat/orders
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/payment
+    to:
+    - operation:
+        methods:
+        - GET
+        paths:
+        - /orders/{*}
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/saga-orchestrator
+    to:
+    - operation:
+        methods:
+        - POST
+        paths:
+        - /com.deepcommerce.proto.order.OrderService/CancelDraft
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/saga-orchestrator
+    to:
+    - operation:
+        methods:
+        - POST
+        paths:
+        - /com.deepcommerce.proto.order.OrderService/Confirm
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/saga-orchestrator
+    to:
+    - operation:
+        methods:
+        - POST
+        paths:
+        - /com.deepcommerce.proto.order.OrderService/CreateDraft
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/saga-orchestrator
+    to:
+    - operation:
+        methods:
+        - POST
+        paths:
+        - /com.deepcommerce.proto.order.OrderService/SetRiskState
