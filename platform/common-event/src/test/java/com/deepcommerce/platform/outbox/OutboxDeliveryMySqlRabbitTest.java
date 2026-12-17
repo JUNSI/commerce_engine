@@ -122,6 +122,20 @@ class OutboxDeliveryMySqlRabbitTest {
                 .hasMessageContaining("releaseId");
     }
 
+    @Test void supplementaryTenantSurvivesMysqlLeaseAndRabbitDelivery() {
+        String tenant = "\uD840\uDC00".repeat(64);
+        var origin = new OutboxCreationFacts(tenant, "fixture-commerce", 7L, "origin-trace",
+                "approved-synthetic-release-17", null, "WEB", null, "order-7");
+        var event = transaction.execute(status ->
+                writer.append(origin, "order", "order-7", "order.created.v1", "{}", key));
+        assertThat(repository.findById(event.getId()).orElseThrow().getTenantId()).isEqualTo(tenant);
+        relay().pollAndRelay();
+        var received = rabbit.receive(queue, 5000);
+        assertThat(received).isNotNull();
+        assertThat(CloudEventUtils.toMap(decode(received))).containsEntry("tenantid", tenant);
+        assertThat(repository.findById(event.getId()).orElseThrow().getProcessedAt()).isNotNull();
+    }
+
     @Test void acknowledgedRoutedPersistentEventUsesCreationSnapshotDespiteDifferentPollingMdc() {
         var event = append(key);
         TraceContext.setTenantId("ATTACKER-POLLING-TENANT");
