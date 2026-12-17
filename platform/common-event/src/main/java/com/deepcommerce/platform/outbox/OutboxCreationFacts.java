@@ -1,12 +1,16 @@
 package com.deepcommerce.platform.outbox;
 
+import com.deepcommerce.platform.ownership.ScopeIdentifier;
+
 /** Explicit facts from the owning transaction's trusted assignment and pinned release.
  * No value is inferred from the relay thread or from a default tenant/release/version. */
 public record OutboxCreationFacts(String tenantId, String sourceService, Long aggregateVersion,
                                   String traceId, String releaseId, String correlationId,
                                   String channel, String storeCode, String bizKey) {
     public OutboxCreationFacts {
-        required(tenantId, "tenantId", 64);
+        if (!ScopeIdentifier.isTenant(tenantId)) {
+            throw new IllegalArgumentException("tenantId must be an exact, non-reserved tenant identifier");
+        }
         required(sourceService, "sourceService", 128);
         required(traceId, "traceId", 64);
         required(releaseId, "releaseId", 128);
