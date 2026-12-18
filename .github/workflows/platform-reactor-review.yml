@@ -24,10 +24,10 @@ jobs:
           path: reference
           persist-credentials: false
           sparse-checkout: apps
-      # #31 includes additional runtime dependencies, order migrations and #43/#45/#46/#48.
+      # #31 includes additional runtime dependencies, migration preflight and #27/#43/#45/#46/#48/#49.
       - uses: actions/checkout@v4
         with:
-          ref: 30d92a09e1641d5bf8c36c420a3f22f2a41a6c6a
+          ref: 64b7f370b5dc9f1c0d1cb768ebea59e35c2eefde
           path: preview
           persist-credentials: false
       - uses: actions/setup-java@v4
