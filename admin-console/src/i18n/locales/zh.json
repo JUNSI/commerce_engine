@@ -57,6 +57,7 @@
     "logout": "退出登录",
     "systemReady": "系统就绪",
     "guest": "访客",
+    "roles": "角色",
     "policy": "政策模拟",
     "trading": "交易工作台",
     "trace": "交易追踪",

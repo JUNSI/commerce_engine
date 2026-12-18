@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { NavLink, useLocation } from 'react-router-dom'
 import { hasPermission, getUserRoles } from '@/services/permissions'
 import { clearAuth, getToken, parseToken } from '@/services/auth'
+import { useTheme } from '@/hooks/useTheme'
 import {
   LayoutDashboard,
   ShoppingBag,
@@ -39,6 +40,9 @@ import {
   Building2,
   FlaskConical,
   ArrowRightLeft,
+  Moon,
+  Sun,
+  Languages,
 } from 'lucide-react'
 function useRolePermissions() {
   const [roles, setRoles] = useState<string[]>([])
@@ -58,6 +62,16 @@ function useUsername() {
   return username
 }
 
+function useEmail() {
+  const [email, setEmail] = useState<string>('')
+  useEffect(() => {
+    const token = getToken()
+    const payload = parseToken(token)
+    setEmail(payload?.email || `${payload?.sub || 'guest'}@deepcommerce.com`)
+  }, [])
+  return email
+}
+
 function canAccess(item: any, roles: string[]) {
   if (!item.requiredPermission) return true
   return hasPermission(roles, item.requiredPermission as string)
@@ -72,11 +86,14 @@ export default function AppMenu({
   onMobileClose?: () => void
   collapsed?: boolean
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const location = useLocation()
   const roles = useRolePermissions()
   const username = useUsername()
+  const email = useEmail()
+  const { isDark, toggleTheme } = useTheme()
   const [userMenuOpen, setUserMenuOpen] = useState(false)
+  const [showAllRoles, setShowAllRoles] = useState(false)
 
   // Keyboard support: Escape closes mobile menu
   useEffect(() => {
@@ -224,7 +241,7 @@ export default function AppMenu({
         <div className="fixed inset-0 bg-black/30 z-40 lg:hidden" onClick={onMobileClose} />
       )}
       <nav
-        className={`fixed left-0 top-0 h-screen bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-700 z-50 flex flex-col transition-all duration-200 ease-in-out lg:translate-x-0 ${
+        className={`fixed left-0 top-0 h-screen bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-700 z-50 flex flex-col transition-all duration-200 ease-in-out lg:top-14 lg:h-[calc(100vh-3.5rem)] lg:translate-x-0 ${
           mobileOpen ? 'translate-x-0' : '-translate-x-full'
         } ${collapsed ? 'w-16' : 'w-64'}`}
       >
@@ -237,8 +254,8 @@ export default function AppMenu({
           <X className="w-4 h-4 text-slate-500 dark:text-slate-400" />
         </button>
 
-        {/* Logo */}
-        <div className={`py-4 border-b border-slate-100 dark:border-slate-700 ${collapsed ? 'px-3 flex justify-center' : 'px-5'}`}>
+        {/* Logo — mobile only, desktop uses TopBar */}
+        <div className={`py-4 border-b border-slate-100 dark:border-slate-700 lg:hidden ${collapsed ? 'px-3 flex justify-center' : 'px-5'}`}>
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-commerce-core to-commerce-api flex items-center justify-center flex-shrink-0">
               <ShoppingBag className="w-4 h-4 text-white" />
@@ -354,13 +371,23 @@ export default function AppMenu({
         <div className={`py-3 border-t border-slate-100 dark:border-slate-700 ${collapsed ? 'px-2 flex justify-center' : 'px-4'}`}>
           {collapsed ? (
             <div className="relative group">
-              <div className="w-9 h-9 rounded-full bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center text-sm font-bold text-primary-700 dark:text-primary-400 cursor-pointer">
+              <button
+                onClick={() => setUserMenuOpen(!userMenuOpen)}
+                className="w-9 h-9 rounded-full bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center text-sm font-bold text-primary-700 dark:text-primary-400 cursor-pointer"
+              >
                 {username ? username.slice(0, 2).toUpperCase() : <User className="w-4 h-4" />}
-              </div>
-              <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2 px-2.5 py-1.5 bg-slate-800 dark:bg-slate-700 text-white text-xs rounded-md opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all whitespace-nowrap z-50">
-                {username || t('menu.guest')}
-                <div className="absolute left-0 top-1/2 -translate-x-1 -translate-y-1/2 border-4 border-transparent border-r-slate-800 dark:border-r-slate-700" />
-              </div>
+              </button>
+              {userMenuOpen && (
+                <div className="absolute left-full bottom-0 ml-2 w-56 bg-white dark:bg-slate-800 rounded-lg shadow-lg border border-slate-200 dark:border-slate-700 py-2 z-50">
+                  <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-700">
+                    <div className="text-sm font-medium text-slate-800 dark:text-slate-100">{username || t('menu.guest')}</div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400">{email}</div>
+                  </div>
+                  <button onClick={handleLogout} className="w-full text-left px-3 py-2 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700">
+                    {t('menu.logout')}
+                  </button>
+                </div>
+              )}
             </div>
           ) : (
             <>
@@ -373,31 +400,76 @@ export default function AppMenu({
                 </div>
                 <div className="flex-1 text-left min-w-0">
                   <div className="text-sm font-medium text-slate-800 dark:text-slate-100 truncate">{username || t('menu.guest')}</div>
-                  <div className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium mt-0.5 ${roleColorClass}`}>
-                    {primaryRole}
-                  </div>
                 </div>
                 <ChevronDown className={`w-4 h-4 text-slate-400 flex-shrink-0 transition-transform ${userMenuOpen ? 'rotate-180' : ''}`} />
               </button>
 
               {userMenuOpen && (
-                <div className="mt-1 px-2 space-y-1">
-                  {roles.length > 1 && (
-                    <div className="flex flex-wrap gap-1 py-1">
-                      {roles.slice(1).map(role => (
-                        <span key={role} className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
-                          {role}
+                <div className="mt-1 bg-white dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 shadow-sm py-2">
+                  {/* User identity */}
+                  <div className="px-3 py-2">
+                    <div className="text-sm font-semibold text-slate-800 dark:text-slate-100">{username || t('menu.guest')}</div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{email}</div>
+                  </div>
+
+                  {/* Roles */}
+                  {roles.length > 0 && (
+                    <div className="px-3 py-2 border-t border-slate-100 dark:border-slate-700">
+                      <div className="text-[10px] uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-1.5">{t('menu.roles')}</div>
+                      <div className="flex flex-wrap gap-1">
+                        <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium ${roleColorClass}`}>
+                          {primaryRole}
                         </span>
-                      ))}
+                        {roles.length > 1 && (
+                          <>
+                            {showAllRoles ? (
+                              roles.slice(1).map(role => (
+                                <span key={role} className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-400">
+                                  {role}
+                                </span>
+                              ))
+                            ) : (
+                              <button
+                                onClick={(e) => { e.stopPropagation(); setShowAllRoles(true) }}
+                                className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300"
+                              >
+                                +{roles.length - 1}
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </div>
                     </div>
                   )}
-                  <button
-                    onClick={handleLogout}
-                    className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
-                  >
-                    <LogOut className="w-4 h-4 flex-shrink-0" />
-                    <span>{t('menu.logout')}</span>
-                  </button>
+
+                  {/* Actions */}
+                  <div className="px-1 py-1 border-t border-slate-100 dark:border-slate-700">
+                    <button
+                      onClick={(e) => { e.stopPropagation(); toggleTheme() }}
+                      className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-md text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
+                    >
+                      {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+                      <span>{isDark ? t('menu.lightMode') : t('menu.darkMode')}</span>
+                    </button>
+                    <button
+                      onClick={(e) => { e.stopPropagation(); i18n.changeLanguage(i18n.language === 'zh' ? 'en' : 'zh') }}
+                      className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-md text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
+                    >
+                      <Languages className="w-4 h-4" />
+                      <span>{i18n.language === 'zh' ? 'English' : '中文'}</span>
+                    </button>
+                  </div>
+
+                  {/* Logout */}
+                  <div className="px-1 py-1 border-t border-slate-100 dark:border-slate-700">
+                    <button
+                      onClick={handleLogout}
+                      className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-md text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
+                    >
+                      <LogOut className="w-4 h-4" />
+                      <span>{t('menu.logout')}</span>
+                    </button>
+                  </div>
                 </div>
               )}
             </>

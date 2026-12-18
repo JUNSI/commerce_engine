@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { getUserId } from '@/services/auth'
 import { useConsole } from '@/contexts/ConsoleContext'
 
@@ -43,7 +43,8 @@ function generateUUIDv7(): string {
   const timeHex = timestamp.toString(16).padStart(12, '0')
   const randA = Math.floor(Math.random() * 0x1000).toString(16).padStart(3, '0')
   const variant = (0x8 + Math.floor(Math.random() * 4)).toString(16)
-  const randB = Array.from({ length: 12 }, () => Math.floor(Math.random() * 16).toString(16)).join('')
+  // Need 15 hex chars so that variant(1) + first3 + remaining12 = full 12-char last segment
+  const randB = Array.from({ length: 15 }, () => Math.floor(Math.random() * 16).toString(16)).join('')
   return `${timeHex.slice(0, 8)}-${timeHex.slice(8)}-7${randA}-${variant}${randB.slice(0, 3)}-${randB.slice(3)}`
 }
 
@@ -51,8 +52,10 @@ function buildStorageKey(): string {
   const userId = getUserId() || 'anonymous'
   const workspace = localStorage.getItem('current_workspace_id') || 'default'
   const tenant = localStorage.getItem('current_tenant_id') || '_'
+  const maison = localStorage.getItem('current_maison_id') || '_'
   const market = localStorage.getItem('current_market_id') || '_'
-  return `ce:trading:session:${userId}:${workspace}:${tenant}:${market}`
+  const seller = localStorage.getItem('current_seller_id') || '_'
+  return `ce:trading:session:${userId}:${workspace}:${tenant}:${maison}:${market}:${seller}`
 }
 
 function getInitialSession(): TradingSession {
@@ -76,7 +79,9 @@ function getInitialSession(): TradingSession {
 export function useTradingSession() {
   const { state } = useConsole()
   const workspaceId = state.workspaceId
-  const storageKey = useMemo(() => buildStorageKey(), [workspaceId])
+  // Build key directly from localStorage on every render so that scope
+  // changes (tenant, market, maison, seller) are always reflected.
+  const storageKey = buildStorageKey()
 
   const [session, setSession] = useState<TradingSession>(getInitialSession)
   const [hydrated, setHydrated] = useState(false)
