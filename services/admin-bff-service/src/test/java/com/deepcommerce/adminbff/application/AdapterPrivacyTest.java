@@ -136,7 +136,7 @@ class AdapterPrivacyTest {
         when(interfaces.findByAdapterVendor("fixture")).thenReturn(List.of(contract));
         var target = new CrmProxyController(messages, adapters, mappings, logs,
                 mock(CrmSyncRecordRepository.class), mock(CrmSegmentRepository.class),
-                interfaces, new FieldMappingTransformer(), mapper, diagnostics);
+                interfaces, new FieldMappingTransformer(), mapper, diagnostics, null);
         var factory = new AspectJProxyFactory(target);
         factory.addAspect(new AuditAspect(audits, mapper));
         return factory.getProxy();

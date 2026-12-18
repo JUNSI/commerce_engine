@@ -56,7 +56,6 @@ public class DataSeeder implements CommandLineRunner {
     private final AdapterMetricRepository adapterMetricRepository;
     private final AdapterHealthCheckRepository adapterHealthCheckRepository;
     private final AdapterConfigHistoryRepository adapterConfigHistoryRepository;
-    private final CrmSyncRecordRepository crmSyncRecordRepository;
     private final CrmSegmentRepository crmSegmentRepository;
 
     @Override
@@ -945,18 +944,6 @@ public class DataSeeder implements CommandLineRunner {
             seedOmsSwitchHistory("oms-sap", "oms-sap", "SAP OMF is the primary and only active OMS", "admin002");
         }
 
-        // ========== CRM: Sync Records ==========
-        if (crmSyncRecordRepository.count() == 0) {
-            seedCrmSyncRecord("crm-webpower", "CUST001", "CONTACT_SYNC", "CE_TO_CRM", "SUCCESS", null, 0, "{contact_id:CUST001,full_name:Alice}");
-            seedCrmSyncRecord("crm-webpower", "CUST002", "CONTACT_SYNC", "CE_TO_CRM", "SUCCESS", null, 0, "{contact_id:CUST002,full_name:Bob}");
-            seedCrmSyncRecord("crm-webpower", "CUST003", "CONTACT_SYNC", "CE_TO_CRM", "FAILED", "HTTP 429 Rate limit", 2, "{contact_id:CUST003,full_name:Charlie}");
-            seedCrmSyncRecord("crm-webpower", "CUST001", "TAG_SYNC", "CE_TO_CRM", "SUCCESS", null, 0, "{tags:[VIP,HighValue]}");
-            seedCrmSyncRecord("crm-webpower", "CUST002", "EVENT_SYNC", "CE_TO_CRM", "SUCCESS", null, 0, "{eventType:ORDER_COMPLETED,orderNo:ORD001}");
-            seedCrmSyncRecord("crm-webpower", "CUST001", "CAMPAIGN_SEND", "CE_TO_CRM", "SUCCESS", null, 0, "{campaignId:CAMP001}");
-            seedCrmSyncRecord("crm-webpower", "CUST004", "CONTACT_SYNC", "CE_TO_CRM", "PENDING", null, 0, "{contact_id:CUST004,full_name:Diana}");
-            seedCrmSyncRecord("crm-webpower", "CUST005", "WEBHOOK", "CRM_TO_CE", "RECEIVED", null, 0, "{eventType:CONTACT_UPDATED,customerId:CUST005}");
-        }
-
         // ========== CRM: Segments ==========
         if (crmSegmentRepository.count() == 0) {
             seedCrmSegment("crm-webpower", "SEG001", "高价值客户", "累计消费超过 10 万的客户", "SEGMENT", "{totalSpend_gte:100000}", 128, true);
@@ -967,7 +954,7 @@ public class DataSeeder implements CommandLineRunner {
             seedCrmSegment("crm-webpower", "SEG006", "北京客户", "位于北京的客户", "TAG", "{city_eq:Beijing}", 234, true);
         }
 
-        log.info("Seeding complete: {} featureFlags, {} configs, {} referentials, {} complianceRules, {} stores, {} campaigns, {} products, {} customers, {} workItems, {} approvals, {} orders, {} orderItems, {} orderStatusHistory, {} payments, {} paymentTransactions, {} stocks, {} reservations, {} careTickets, {} reconRecords, {} sagas, {} adapters, {} fieldMappings, {} callLogs, {} interfaces, {} metrics, {} healthChecks, {} configHistory, {} syncRecords, {} switchHistory, {} crmSyncRecords, {} crmSegments",
+        log.info("Seeding complete: {} featureFlags, {} configs, {} referentials, {} complianceRules, {} stores, {} campaigns, {} products, {} customers, {} workItems, {} approvals, {} orders, {} orderItems, {} orderStatusHistory, {} payments, {} paymentTransactions, {} stocks, {} reservations, {} careTickets, {} reconRecords, {} sagas, {} adapters, {} fieldMappings, {} callLogs, {} interfaces, {} metrics, {} healthChecks, {} configHistory, {} syncRecords, {} switchHistory, {} crmSegments",
                 featureFlagRepository.count(), configEntryRepository.count(), referentialRepository.count(),
                 complianceRuleRepository.count(), storeRepository.count(), campaignRepository.count(),
                 productRepository.count(), customerRepository.count(), workItemRepository.count(), approvalRepository.count(),
@@ -979,7 +966,7 @@ public class DataSeeder implements CommandLineRunner {
                 adapterInterfaceRepository.count(), adapterMetricRepository.count(),
                 adapterHealthCheckRepository.count(), adapterConfigHistoryRepository.count(),
                 omsSyncRecordRepository.count(), omsSwitchHistoryRepository.count(),
-                crmSyncRecordRepository.count(), crmSegmentRepository.count());
+                crmSegmentRepository.count());
     }
 
     private record ItemSeed(String sku, String name, int quantity, BigDecimal unitPrice) {}
@@ -1169,20 +1156,6 @@ public class DataSeeder implements CommandLineRunner {
         h.setReason(reason);
         h.setOperatedBy(operatedBy);
         omsSwitchHistoryRepository.save(h);
-    }
-
-    private void seedCrmSyncRecord(String vendor, String customerId, String syncType, String direction,
-                                    String status, String errorMessage, int retryCount, String payload) {
-        CrmSyncRecord r = new CrmSyncRecord();
-        r.setVendor(vendor);
-        r.setCustomerId(customerId);
-        r.setSyncType(syncType);
-        r.setDirection(direction);
-        r.setStatus(status);
-        r.setErrorMessage(errorMessage);
-        r.setRetryCount(retryCount);
-        r.setPayload(payload);
-        crmSyncRecordRepository.save(r);
     }
 
     private void seedCrmSegment(String vendor, String segmentId, String name, String description,

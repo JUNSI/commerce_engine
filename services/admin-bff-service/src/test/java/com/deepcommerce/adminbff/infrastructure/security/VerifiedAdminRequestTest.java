@@ -1,5 +1,7 @@
 package com.deepcommerce.adminbff.infrastructure.security;
 
+import com.deepcommerce.adminbff.application.CrmSyncGateway;
+import com.deepcommerce.adminbff.application.CrmSyncService;
 import com.deepcommerce.adminbff.adapter.web.CrmProxyController;
 import com.deepcommerce.adminbff.adapter.web.AdapterProxyController;
 import com.deepcommerce.adminbff.application.OmsSyncGateway;
@@ -53,6 +55,8 @@ class VerifiedAdminRequestTest {
             {"active":true,"sub":"verified-operator","roles":["security"],
              "store_scope":["approved-store"],"channel_scope":[],"brand_scope":[]}
             """;
+    private final CrmSyncGateway crm =
+            mock(CrmSyncGateway.class);
     private final CrmSyncRecordRepository syncRecords = mock(CrmSyncRecordRepository.class);
     private final OmsSyncGateway oms = mock(OmsSyncGateway.class);
     private HttpServer verifier;
@@ -96,6 +100,7 @@ class VerifiedAdminRequestTest {
             factory.registerSingleton("objectMapper", new ObjectMapper());
             factory.registerSingleton("syncRecords", syncRecords);
             factory.registerSingleton("oms", oms);
+            factory.registerSingleton("crm", crm);
             var sync = new OmsSyncService(factory.getBeanProvider(OmsSyncGateway.class));
             factory.registerSingleton("adapterProxy", new AdapterProxyController(null, null, null, null, null,
                     null, null, null, sync, null, null, null, null, null, null));
@@ -145,6 +150,37 @@ class VerifiedAdminRequestTest {
         assertEquals(java.util.List.of("A", "B", "A"), seen);
         assertEquals(3, verificationCalls.get());
         org.mockito.Mockito.verify(oms, org.mockito.Mockito.never()).submit(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void crmRetryOnReusedThreadCannotBorrowScopeFromHeadersOrThePreviousSession() throws Exception {
+        String path = "/admin/api/v1/crm/fixture/sync-retry/7";
+        String verified = """
+                {"active":true,"sub":"verified-operator","roles":["sys_admin"],"store_scope":[],
+                 "channel_scope":["WEB"],"brand_scope":[],"active_transaction_scope":
+                 {"tenant":"T","maison":"%s","market":"CN","seller":"seller"}}
+                """;
+        var seen = new java.util.ArrayList<String>();
+        when(crm.findForRetry(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(7L))).thenAnswer(call -> {
+            CrmSyncGateway.Access access = call.getArgument(0);
+            seen.add(access.scope().getMaisonId());
+            assertEquals("verified-operator", access.subject());
+            return java.util.Optional.empty();
+        });
+        for (String maison : java.util.List.of("A", "B", "anonymous", "A")) {
+            verifierBody = verified.formatted(maison);
+            var request = post(path).header("X-CE-Maison-Id", "A").header("X-Roles", "sys_admin");
+            if ("anonymous".equals(maison)) {
+                mvc.perform(request).andExpect(status().isUnauthorized());
+            } else {
+                mvc.perform(request.header("Authorization", AUTHORIZATION)).andExpect(status().isNotFound());
+            }
+            assertNull(UserContext.get());
+        }
+        assertEquals(java.util.List.of("A", "B", "A"), seen);
+        assertEquals(3, verificationCalls.get());
+        org.mockito.Mockito.verifyNoInteractions(syncRecords);
+        org.mockito.Mockito.verify(crm, org.mockito.Mockito.never()).enqueue(org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -319,7 +355,8 @@ class VerifiedAdminRequestTest {
     @Import({WebMvcConfig.class, AuthInterceptor.class, VerifiedAdminIdentityClient.class,
             PermissionInterceptor.class, PermissionExceptionHandler.class,
             ResponseStatusExceptionHandler.class, FixtureController.class, ReviewModeController.class,
-            CrmProxyController.class, com.deepcommerce.adminbff.application.AdapterDiagnostics.class})
+            CrmProxyController.class, CrmSyncService.class,
+            com.deepcommerce.adminbff.application.AdapterDiagnostics.class})
     static class WebFixture {
     }
 

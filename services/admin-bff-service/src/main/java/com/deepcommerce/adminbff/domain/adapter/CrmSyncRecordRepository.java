@@ -1,14 +1,8 @@
 package com.deepcommerce.adminbff.domain.adapter;
 
-import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.repository.Repository;
 
-import java.util.List;
-
-public interface CrmSyncRecordRepository extends JpaRepository<CrmSyncRecord, Long> {
-    List<CrmSyncRecord> findByVendorOrderByCreatedAtDesc(String vendor);
-    List<CrmSyncRecord> findByVendorAndStatusOrderByCreatedAtDesc(String vendor, String status);
-    List<CrmSyncRecord> findByCustomerIdOrderByCreatedAtDesc(String customerId);
-    List<CrmSyncRecord> findBySkuOrderByCreatedAtDesc(String sku);
-    List<CrmSyncRecord> findTop20ByVendorOrderByCreatedAtDesc(String vendor);
-    long countByVendorAndStatus(String vendor, String status);
+/** Legacy rows have no trusted owner. Do not use them as a read model or as commands. */
+public interface CrmSyncRecordRepository extends Repository<CrmSyncRecord, Long> {
+    CrmSyncRecord save(CrmSyncRecord record);
 }

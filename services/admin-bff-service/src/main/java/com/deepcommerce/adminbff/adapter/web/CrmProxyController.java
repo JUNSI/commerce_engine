@@ -2,7 +2,7 @@ package com.deepcommerce.adminbff.adapter.web;
 
 import com.deepcommerce.adminbff.domain.adapter.*;
 import com.deepcommerce.adminbff.application.AdapterDiagnostics;
-import com.deepcommerce.adminbff.infrastructure.security.UserContext;
+import com.deepcommerce.adminbff.application.CrmSyncService;
 import com.deepcommerce.common.web.dto.PageResult;
 import com.deepcommerce.platform.result.Result;
 import com.deepcommerce.platform.trace.TraceContext;
@@ -53,6 +53,7 @@ public class CrmProxyController {
     private final FieldMappingTransformer fieldMappingTransformer;
     private final ObjectMapper objectMapper;
     private final AdapterDiagnostics diagnostics;
+    private final CrmSyncService syncs;
 
     private String msg(String code, Object... args) {
         return messageSource.getMessage(code, args, LocaleContextHolder.getLocale());
@@ -108,7 +109,6 @@ public class CrmProxyController {
 
         long start = System.currentTimeMillis();
         int statusCode = 0;
-        String responseBody = "";
         boolean success = false;
         try {
             HttpURLConnection conn = (HttpURLConnection) new URL(fullUrl).openConnection();
@@ -119,22 +119,24 @@ public class CrmProxyController {
             conn.setDoOutput(true);
             try (var os = conn.getOutputStream()) { os.write(requestBody.getBytes()); }
             statusCode = conn.getResponseCode();
-            try (var is = statusCode < 400 ? conn.getInputStream() : conn.getErrorStream()) {
-                if (is != null) responseBody = new String(is.readAllBytes());
-            }
+            closeResponse(conn, statusCode);
             success = statusCode >= 200 && statusCode < 300;
         } catch (Exception e) {
             log.warn("CRM syncContact failed ({})", e.getClass().getSimpleName());
-            responseBody = e.getMessage();
         }
         long duration = System.currentTimeMillis() - start;
 
         callLogRepository.save(CallLog.metric(vendor, "CRM", "POST", success, duration));
 
-        return new SyncResult(success, statusCode, duration, responseBody, !mappings.isEmpty());
+        return new SyncResult(success, statusCode, duration, !mappings.isEmpty());
     }
 
-    private record SyncResult(boolean success, int statusCode, long durationMs, String responseBody, boolean mappingApplied) {}
+    private static void closeResponse(HttpURLConnection connection, int status) throws java.io.IOException {
+        var body = status < 400 ? connection.getInputStream() : connection.getErrorStream();
+        if (body != null) body.close();
+    }
+
+    private record SyncResult(boolean success, int statusCode, long durationMs, boolean mappingApplied) {}
 
     @RequirePermission("ic:adp:edit")
     @PostMapping("/crm/{vendor}/sync-contact")
@@ -158,7 +160,6 @@ public class CrmProxyController {
         syncRecord.setStatus(sr.success() ? "SUCCESS" : "FAILED");
         syncRecord.setErrorMessage(sr.success() ? null : "ADAPTER_CALL_FAILED");
         syncRecord.setRetryCount(0);
-        syncRecord.setPayload(sr.responseBody().length() > 2000 ? sr.responseBody().substring(0, 2000) : sr.responseBody());
         crmSyncRecordRepository.save(syncRecord);
 
         Map<String, Object> result = new HashMap<>();
@@ -277,7 +278,6 @@ public class CrmProxyController {
 
         long start = System.currentTimeMillis();
         int statusCode = 0;
-        String responseBody = "";
         boolean success = false;
         try {
             HttpURLConnection conn = (HttpURLConnection) new URL(fullUrl).openConnection();
@@ -288,13 +288,10 @@ public class CrmProxyController {
             conn.setDoOutput(true);
             try (var os = conn.getOutputStream()) { os.write(requestBody.getBytes()); }
             statusCode = conn.getResponseCode();
-            try (var is = statusCode < 400 ? conn.getInputStream() : conn.getErrorStream()) {
-                if (is != null) responseBody = new String(is.readAllBytes());
-            }
+            closeResponse(conn, statusCode);
             success = statusCode >= 200 && statusCode < 300;
         } catch (Exception e) {
             log.warn("CRM tag update failed ({})", e.getClass().getSimpleName());
-            responseBody = e.getMessage();
         }
         long duration = System.currentTimeMillis() - start;
 
@@ -309,7 +306,6 @@ public class CrmProxyController {
         syncRecord.setStatus(success ? "SUCCESS" : "FAILED");
         syncRecord.setErrorMessage(success ? null : "ADAPTER_CALL_FAILED");
         syncRecord.setRetryCount(0);
-        syncRecord.setPayload(requestBody.length() > 2000 ? requestBody.substring(0, 2000) : requestBody);
         crmSyncRecordRepository.save(syncRecord);
 
         Map<String, Object> result = new HashMap<>();
@@ -360,7 +356,6 @@ public class CrmProxyController {
 
         long start = System.currentTimeMillis();
         int statusCode = 0;
-        String responseBody = "";
         boolean success = false;
         try {
             HttpURLConnection conn = (HttpURLConnection) new URL(fullUrl).openConnection();
@@ -371,13 +366,10 @@ public class CrmProxyController {
             conn.setDoOutput(true);
             try (var os = conn.getOutputStream()) { os.write(requestBody.getBytes()); }
             statusCode = conn.getResponseCode();
-            try (var is = statusCode < 400 ? conn.getInputStream() : conn.getErrorStream()) {
-                if (is != null) responseBody = new String(is.readAllBytes());
-            }
+            closeResponse(conn, statusCode);
             success = statusCode >= 200 && statusCode < 300;
         } catch (Exception e) {
             log.warn("CRM sendCampaign failed ({})", e.getClass().getSimpleName());
-            responseBody = e.getMessage();
         }
         long duration = System.currentTimeMillis() - start;
 
@@ -393,7 +385,6 @@ public class CrmProxyController {
             syncRecord.setStatus(success ? "SUCCESS" : "FAILED");
             syncRecord.setErrorMessage(success ? null : "ADAPTER_CALL_FAILED");
             syncRecord.setRetryCount(0);
-            syncRecord.setPayload(requestBody.length() > 2000 ? requestBody.substring(0, 2000) : requestBody);
             crmSyncRecordRepository.save(syncRecord);
         }
 
@@ -446,7 +437,6 @@ public class CrmProxyController {
 
         long start = System.currentTimeMillis();
         int statusCode = 0;
-        String responseBody = "";
         boolean success = false;
         try {
             HttpURLConnection conn = (HttpURLConnection) new URL(fullUrl).openConnection();
@@ -457,13 +447,10 @@ public class CrmProxyController {
             conn.setDoOutput(true);
             try (var os = conn.getOutputStream()) { os.write(requestBody.getBytes()); }
             statusCode = conn.getResponseCode();
-            try (var is = statusCode < 400 ? conn.getInputStream() : conn.getErrorStream()) {
-                if (is != null) responseBody = new String(is.readAllBytes());
-            }
+            closeResponse(conn, statusCode);
             success = statusCode >= 200 && statusCode < 300;
         } catch (Exception e) {
             log.warn("CRM trackEvent failed ({})", e.getClass().getSimpleName());
-            responseBody = e.getMessage();
         }
         long duration = System.currentTimeMillis() - start;
 
@@ -478,7 +465,6 @@ public class CrmProxyController {
         syncRecord.setStatus(success ? "SUCCESS" : "FAILED");
         syncRecord.setErrorMessage(success ? null : "ADAPTER_CALL_FAILED");
         syncRecord.setRetryCount(0);
-        syncRecord.setPayload(requestBody.length() > 2000 ? requestBody.substring(0, 2000) : requestBody);
         crmSyncRecordRepository.save(syncRecord);
 
         Map<String, Object> result = new HashMap<>();
@@ -529,7 +515,6 @@ public class CrmProxyController {
 
         long start = System.currentTimeMillis();
         int statusCode = 0;
-        String responseBody = "";
         boolean success = false;
         try {
             HttpURLConnection conn = (HttpURLConnection) new URL(fullUrl).openConnection();
@@ -540,13 +525,10 @@ public class CrmProxyController {
             conn.setDoOutput(true);
             try (var os = conn.getOutputStream()) { os.write(requestBody.getBytes()); }
             statusCode = conn.getResponseCode();
-            try (var is = statusCode < 400 ? conn.getInputStream() : conn.getErrorStream()) {
-                if (is != null) responseBody = new String(is.readAllBytes());
-            }
+            closeResponse(conn, statusCode);
             success = statusCode >= 200 && statusCode < 300;
         } catch (Exception e) {
             log.warn("CRM syncProduct failed ({})", e.getClass().getSimpleName());
-            responseBody = e.getMessage();
         }
         long duration = System.currentTimeMillis() - start;
 
@@ -560,7 +542,6 @@ public class CrmProxyController {
         syncRecord.setStatus(success ? "SUCCESS" : "FAILED");
         syncRecord.setErrorMessage(success ? null : "ADAPTER_CALL_FAILED");
         syncRecord.setRetryCount(0);
-        syncRecord.setPayload(requestBody.length() > 2000 ? requestBody.substring(0, 2000) : requestBody);
         crmSyncRecordRepository.save(syncRecord);
 
         Map<String, Object> result = new HashMap<>();
@@ -577,10 +558,7 @@ public class CrmProxyController {
     @GetMapping("/crm/{vendor}/sync-records/product/{sku}")
     public Result<List<Map<String, Object>>> listProductSyncRecords(
             @PathVariable String vendor, @PathVariable String sku) {
-        List<Map<String, Object>> list = crmSyncRecordRepository.findBySkuOrderByCreatedAtDesc(sku).stream()
-                .filter(r -> r.getVendor().equals(vendor) && "PRODUCT_SYNC".equals(r.getSyncType()))
-                .map(this::toSyncRecordMap).collect(Collectors.toList());
-        return Result.ok(list, TraceContext.getOrCreate());
+        return Result.ok(syncs.productHistory(vendor, sku), TraceContext.getOrCreate());
     }
 
     // ========== CRM Sync Records ==========
@@ -591,63 +569,19 @@ public class CrmProxyController {
             @PathVariable String vendor,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
-        List<Map<String, Object>> list = crmSyncRecordRepository.findTop20ByVendorOrderByCreatedAtDesc(vendor).stream()
-                .map(this::toSyncRecordMap).collect(Collectors.toList());
-        return Result.ok(paginate(list, page, size), TraceContext.getOrCreate());
+        return Result.ok(syncs.records(vendor, page, size), TraceContext.getOrCreate());
     }
 
     @RequirePermission("ic:adp:view")
     @GetMapping("/crm/sync-summary/{vendor}")
     public Result<Map<String, Object>> syncSummary(@PathVariable String vendor) {
-        long pending = crmSyncRecordRepository.countByVendorAndStatus(vendor, "PENDING");
-        long syncing = crmSyncRecordRepository.countByVendorAndStatus(vendor, "SYNCING");
-        long failed = crmSyncRecordRepository.countByVendorAndStatus(vendor, "FAILED");
-        long success = crmSyncRecordRepository.countByVendorAndStatus(vendor, "SUCCESS");
-        long retrying = crmSyncRecordRepository.countByVendorAndStatus(vendor, "RETRYING");
-        Map<String, Object> summary = new HashMap<>();
-        summary.put("pending", pending);
-        summary.put("syncing", syncing);
-        summary.put("failed", failed);
-        summary.put("success", success);
-        summary.put("retrying", retrying);
-        summary.put("total", pending + syncing + failed + success + retrying);
-        return Result.ok(summary, TraceContext.getOrCreate());
+        return Result.ok(syncs.summary(vendor), TraceContext.getOrCreate());
     }
 
     @RequirePermission("ic:adp:edit")
     @PostMapping("/crm/{vendor}/sync-retry/{id}")
-    @Transactional
     public Result<Map<String, Object>> retrySyncRecord(@PathVariable String vendor, @PathVariable Long id) {
-        CrmSyncRecord record = crmSyncRecordRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.crm.syncRecordNotFound")));
-        if (!record.getVendor().equals(vendor)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg("error.crm.vendorMismatch"));
-        }
-        record.setRetryCount(record.getRetryCount() != null ? record.getRetryCount() + 1 : 1);
-        record.setUpdatedAt(LocalDateTime.now());
-
-        // Real retry for CONTACT_SYNC using saved payload
-        if ("CONTACT_SYNC".equals(record.getSyncType()) && record.getCustomerId() != null) {
-            try {
-                Map<String, Object> profile = record.getPayload() != null
-                        ? objectMapper.readValue(record.getPayload(), Map.class)
-                        : Map.of();
-                SyncResult sr = performContactSync(vendor, record.getCustomerId(), profile);
-                record.setStatus(sr.success() ? "SUCCESS" : "FAILED");
-                record.setErrorMessage(sr.success() ? null : "ADAPTER_CALL_FAILED");
-            } catch (Exception e) {
-                log.warn("CRM sync retry failed ({})", e.getClass().getSimpleName());
-                record.setStatus("FAILED");
-                record.setErrorMessage("ADAPTER_CALL_FAILED");
-            }
-        } else {
-            // For other sync types, reset to PENDING (awaiting background processing)
-            record.setStatus("PENDING");
-            record.setErrorMessage(null);
-        }
-
-        crmSyncRecordRepository.save(record);
-        return Result.ok(toSyncRecordMap(record), TraceContext.getOrCreate());
+        return Result.ok(syncs.retry(vendor, id), TraceContext.getOrCreate());
     }
 
     // ========== CRM Segments (Tag/Group definitions) ==========
@@ -726,7 +660,6 @@ public class CrmProxyController {
         record.setSyncType(eventType != null ? eventType : "WEBHOOK");
         record.setDirection("CRM_TO_CE");
         record.setStatus("RECEIVED");
-        record.setPayload(body.toString().length() > 2000 ? body.toString().substring(0, 2000) : body.toString());
         record.setRetryCount(0);
         crmSyncRecordRepository.save(record);
 
@@ -739,22 +672,6 @@ public class CrmProxyController {
     }
 
     // ========== Private helpers ==========
-
-    private Map<String, Object> toSyncRecordMap(CrmSyncRecord r) {
-        Map<String, Object> m = new HashMap<>();
-        m.put("id", r.getId());
-        m.put("customerId", r.getCustomerId());
-        m.put("sku", r.getSku());
-        m.put("vendor", r.getVendor());
-        m.put("syncType", r.getSyncType());
-        m.put("status", r.getStatus());
-        m.put("direction", r.getDirection());
-        m.put("errorMessage", r.getErrorMessage() == null ? null : "ADAPTER_CALL_FAILED");
-        m.put("retryCount", r.getRetryCount());
-        m.put("createdAt", r.getCreatedAt());
-        m.put("updatedAt", r.getUpdatedAt());
-        return m;
-    }
 
     private Map<String, Object> toSegmentMap(CrmSegment s) {
         Map<String, Object> m = new HashMap<>();
