@@ -65,7 +65,7 @@ const duplicateChain = {
   chainId: 'CHAIN-DUP',
   steps: [
     { id: 's1', role: 'Initial Review', actor: 'Alice', status: 'approved' as const, timestamp: '2024-01-15 09:30' },
-    { id: 's2', role: 'Compliance Check', actor: 'Bob', status: 'rejected' as const, timestamp: '2024-01-15 10:00', rejectionReason: 'Primary instance rejection' },
+    { id: 's2', role: 'Compliance Check', actor: 'Bob', status: 'rejected' as const, timestamp: '2024-01-15 10:00', rejectionReason: 'First duplicate rejection' },
     { id: 's3', role: 'Final Approval', status: 'pending' as const },
   ],
   currentStepIndex: 1,
@@ -74,10 +74,11 @@ const duplicateChain = {
 const duplicateChainAlt = {
   chainId: 'CHAIN-DUP',
   steps: [
-    { id: 's1', role: 'Initial Review', actor: 'Carol', status: 'rejected' as const, timestamp: '2024-01-15 09:30', rejectionReason: 'Secondary instance rejection' },
-    { id: 's2', role: 'Compliance Check', status: 'pending' as const },
+    { id: 's1', role: 'Initial Review', actor: 'Carol', status: 'approved' as const, timestamp: '2024-01-15 09:30' },
+    { id: 's2', role: 'Compliance Check', actor: 'Dave', status: 'rejected' as const, timestamp: '2024-01-15 10:05', rejectionReason: 'Second duplicate rejection' },
+    { id: 's3', role: 'Final Approval', status: 'pending' as const },
   ],
-  currentStepIndex: 0,
+  currentStepIndex: 1,
 }
 
 const fixtures = [
