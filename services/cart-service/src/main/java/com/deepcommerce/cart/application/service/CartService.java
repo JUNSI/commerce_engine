@@ -46,9 +46,10 @@ public class CartService {
     }
 
     @Transactional(readOnly = true)
-    public Cart findByCartNo(String cartNo, String tenantId, String maisonId) {
+    public Cart findByCartNo(String cartNo, String tenantId, String maisonId,
+                             String customerId, String marketId, String sellingEntityId) {
         Cart cart = findByCartNo(cartNo);
-        ownershipService.assertAccess(cart, tenantId, maisonId, null, null, null);
+        ownershipService.assertAccess(cart, tenantId, maisonId, customerId, marketId, sellingEntityId);
         return cart;
     }
 
@@ -120,14 +121,15 @@ public class CartService {
 
     @Transactional
     public Cart splitCheckout(Long id, List<String> lineIds) {
-        return splitCheckout(id, lineIds, null, null);
+        return splitCheckout(id, lineIds, null, null, null, null, null);
     }
 
     @Transactional
-    public Cart splitCheckout(Long id, List<String> lineIds, String tenantId, String maisonId) {
+    public Cart splitCheckout(Long id, List<String> lineIds, String tenantId, String maisonId,
+                              String customerId, String marketId, String sellingEntityId) {
         Cart masterCart = findById(id);
         if (tenantId != null) {
-            ownershipService.assertAccess(masterCart, tenantId, maisonId);
+            ownershipService.assertAccess(masterCart, tenantId, maisonId, customerId, marketId, sellingEntityId);
         }
         List<CartItem> openItems = cartItemRepository.findByCartIdAndLineStatus(id, "Open");
         List<CartItem> toCheckout = openItems.stream()
@@ -215,14 +217,15 @@ public class CartService {
 
     @Transactional
     public Cart checkout(Long cartId, String shippingAddress, String billingAddress, String invoiceType) {
-        return checkout(cartId, shippingAddress, billingAddress, invoiceType, null, null);
+        return checkout(cartId, shippingAddress, billingAddress, invoiceType, null, null, null, null, null);
     }
 
     @Transactional
     public Cart checkout(Long cartId, String shippingAddress, String billingAddress, String invoiceType,
-                         String tenantId, String maisonId) {
+                         String tenantId, String maisonId,
+                         String customerId, String marketId, String sellingEntityId) {
         Cart cart = findById(cartId);
-        ownershipService.assertAccess(cart, tenantId, maisonId, null, null, null);
+        ownershipService.assertAccess(cart, tenantId, maisonId, customerId, marketId, sellingEntityId);
         if (!"InPreparation".equals(cart.getCartStatus())) {
             throw new DcException(DcErrorCode.INVALID_STATE_TRANSITION, "Cart is not in preparation state");
         }
@@ -264,8 +267,9 @@ public class CartService {
     }
 
     @Transactional
-    public Cart addItem(String cartNo, String skuId, int qty, String lineServices, String tenantId, String maisonId) {
-        Cart cart = findByCartNo(cartNo, tenantId, maisonId);
+    public Cart addItem(String cartNo, String skuId, int qty, String lineServices, String tenantId, String maisonId,
+                        String customerId, String marketId, String sellingEntityId) {
+        Cart cart = findByCartNo(cartNo, tenantId, maisonId, customerId, marketId, sellingEntityId);
         CartItem item = new CartItem();
         item.setCart(cart);
         item.setLineId("L" + UUID.randomUUID().toString().replace("-", "").substring(0, 10).toUpperCase());
@@ -285,8 +289,9 @@ public class CartService {
     }
 
     @Transactional
-    public Cart removeItem(String cartNo, String lineId, String tenantId, String maisonId) {
-        Cart cart = findByCartNo(cartNo, tenantId, maisonId);
+    public Cart removeItem(String cartNo, String lineId, String tenantId, String maisonId,
+                           String customerId, String marketId, String sellingEntityId) {
+        Cart cart = findByCartNo(cartNo, tenantId, maisonId, customerId, marketId, sellingEntityId);
         List<CartItem> items = cartItemRepository.findByCartId(cart.getId());
         for (CartItem item : items) {
             if (lineId.equals(item.getLineId())) {
@@ -305,8 +310,9 @@ public class CartService {
     }
 
     @Transactional
-    public Cart updateItemQty(String cartNo, String lineId, int qty, String tenantId, String maisonId) {
-        Cart cart = findByCartNo(cartNo, tenantId, maisonId);
+    public Cart updateItemQty(String cartNo, String lineId, int qty, String tenantId, String maisonId,
+                              String customerId, String marketId, String sellingEntityId) {
+        Cart cart = findByCartNo(cartNo, tenantId, maisonId, customerId, marketId, sellingEntityId);
         List<CartItem> items = cartItemRepository.findByCartId(cart.getId());
         for (CartItem item : items) {
             if (lineId.equals(item.getLineId())) {
