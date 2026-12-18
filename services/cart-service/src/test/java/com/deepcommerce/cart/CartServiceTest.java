@@ -169,7 +169,7 @@ class CartServiceTest {
         when(cartRepository.findByCartNo("CRT001")).thenReturn(Optional.of(cart));
         when(cartItemRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        Cart result = cartService.addItem("CRT001", "SKU001", 2, "GiftWrap");
+        Cart result = cartService.addItem("CRT001", "SKU001", 2, "GiftWrap", "TENANT_A", "MAISON_X", "CUST001", "MARKET_CN", "SELLER_01");
 
         assertThat(result).isNotNull();
         verify(cartItemRepository).save(any(CartItem.class));
@@ -184,7 +184,7 @@ class CartServiceTest {
         when(cartRepository.findByCartNo("CRT001")).thenReturn(Optional.of(cart));
         when(cartItemRepository.findByCartId(1L)).thenReturn(List.of(item));
 
-        Cart result = cartService.removeItem("CRT001", "LINE001");
+        Cart result = cartService.removeItem("CRT001", "LINE001", "TENANT_A", "MAISON_X", "CUST001", "MARKET_CN", "SELLER_01");
 
         verify(cartItemRepository).delete(item);
         verify(eventPublisher).publishCartUpdated("CRT001", "removeItem");
@@ -198,7 +198,7 @@ class CartServiceTest {
         when(cartRepository.findByCartNo("CRT001")).thenReturn(Optional.of(cart));
         when(cartItemRepository.findByCartId(1L)).thenReturn(List.of(item));
 
-        Cart result = cartService.updateItemQty("CRT001", "LINE001", 5);
+        Cart result = cartService.updateItemQty("CRT001", "LINE001", 5, "TENANT_A", "MAISON_X", "CUST001", "MARKET_CN", "SELLER_01");
 
         assertThat(item.getQty()).isEqualTo(5);
         verify(cartItemRepository).save(item);
@@ -212,7 +212,7 @@ class CartServiceTest {
         when(cartRepository.findByCartNo("CRT001")).thenReturn(Optional.of(cart));
         when(cartItemRepository.findByCartId(1L)).thenReturn(List.of(item));
 
-        cartService.updateItemQty("CRT001", "LINE001", 0);
+        cartService.updateItemQty("CRT001", "LINE001", 0, "TENANT_A", "MAISON_X", "CUST001", "MARKET_CN", "SELLER_01");
 
         verify(cartItemRepository).delete(item);
     }
@@ -305,9 +305,9 @@ class CartServiceTest {
         cart.setCartNo("CRT001");
         when(cartRepository.findByCartNo("CRT001")).thenReturn(Optional.of(cart));
         doThrow(new DcException(com.deepcommerce.platform.error.DcErrorCode.FORBIDDEN, "Cart does not belong to the current tenant"))
-                .when(ownershipService).assertAccess(cart, "TENANT_B", null, null, null, null);
+                .when(ownershipService).assertAccess(cart, "TENANT_B", "MAISON_X", "CUST001", "MARKET_CN", "SELLER_01");
 
-        assertThatThrownBy(() -> cartService.findByCartNo("CRT001", "TENANT_B", null, null, null, null))
+        assertThatThrownBy(() -> cartService.findByCartNo("CRT001", "TENANT_B", "MAISON_X", "CUST001", "MARKET_CN", "SELLER_01"))
                 .isInstanceOf(DcException.class)
                 .hasMessageContaining("tenant");
     }

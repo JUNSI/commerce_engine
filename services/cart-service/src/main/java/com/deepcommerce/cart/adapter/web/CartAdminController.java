@@ -45,7 +45,7 @@ public class CartAdminController {
                                    @RequestHeader(name = OwnershipEnforcementFilter.HEADER_TENANT_ID, required = true) String tenantId,
                                    @RequestHeader(name = OwnershipEnforcementFilter.HEADER_MAISON_ID, required = true) String maisonId) {
         Pageable pageable = PageRequest.of(page, size);
-        Page<Cart> carts = cartService.findAll(pageable);
+        Page<Cart> carts = cartService.findAll(tenantId, maisonId, pageable);
         return Result.ok(carts, TraceContext.getOrCreate());
     }
 
@@ -54,9 +54,9 @@ public class CartAdminController {
                             @RequestHeader(name = OwnershipEnforcementFilter.HEADER_TENANT_ID, required = true) String tenantId,
                             @RequestHeader(name = OwnershipEnforcementFilter.HEADER_MAISON_ID, required = true) String maisonId,
                             @RequestHeader(name = OwnershipEnforcementFilter.HEADER_MARKET_ID, required = true) String marketId,
-                            @RequestHeader(name = OwnershipEnforcementFilter.HEADER_SELLING_ENTITY_ID, required = true) String sellingEntityId) {
-        Cart cart = cartService.findByCartNo(cartNo);
-        cart = cartService.findByCartNo(cartNo, tenantId, maisonId, cart.getCustomerId(), marketId, sellingEntityId);
+                            @RequestHeader(name = OwnershipEnforcementFilter.HEADER_SELLING_ENTITY_ID, required = true) String sellingEntityId,
+                            @RequestHeader(name = OwnershipEnforcementFilter.HEADER_CUSTOMER_ID, required = true) String customerId) {
+        Cart cart = cartService.findByCartNo(cartNo, tenantId, maisonId, customerId, marketId, sellingEntityId);
         return Result.ok(cart, TraceContext.getOrCreate());
     }
 
@@ -66,9 +66,9 @@ public class CartAdminController {
                                 @RequestHeader(name = OwnershipEnforcementFilter.HEADER_TENANT_ID, required = true) String tenantId,
                                 @RequestHeader(name = OwnershipEnforcementFilter.HEADER_MAISON_ID, required = true) String maisonId,
                                 @RequestHeader(name = OwnershipEnforcementFilter.HEADER_MARKET_ID, required = true) String marketId,
-                                @RequestHeader(name = OwnershipEnforcementFilter.HEADER_SELLING_ENTITY_ID, required = true) String sellingEntityId) {
-        Cart cart = cartService.findByCartNo(cartNo);
-        cart = cartService.addItem(cartNo, request.skuId(), request.qty(), request.lineServices(), tenantId, maisonId, cart.getCustomerId(), marketId, sellingEntityId);
+                                @RequestHeader(name = OwnershipEnforcementFilter.HEADER_SELLING_ENTITY_ID, required = true) String sellingEntityId,
+                                @RequestHeader(name = OwnershipEnforcementFilter.HEADER_CUSTOMER_ID, required = true) String customerId) {
+        Cart cart = cartService.addItem(cartNo, request.skuId(), request.qty(), request.lineServices(), tenantId, maisonId, customerId, marketId, sellingEntityId);
         return Result.ok(cart, TraceContext.getOrCreate());
     }
 
@@ -79,9 +79,9 @@ public class CartAdminController {
                                    @RequestHeader(name = OwnershipEnforcementFilter.HEADER_TENANT_ID, required = true) String tenantId,
                                    @RequestHeader(name = OwnershipEnforcementFilter.HEADER_MAISON_ID, required = true) String maisonId,
                                    @RequestHeader(name = OwnershipEnforcementFilter.HEADER_MARKET_ID, required = true) String marketId,
-                                   @RequestHeader(name = OwnershipEnforcementFilter.HEADER_SELLING_ENTITY_ID, required = true) String sellingEntityId) {
-        Cart cart = cartService.findByCartNo(cartNo);
-        cart = cartService.updateItemQty(cartNo, lineId, request.qty(), tenantId, maisonId, cart.getCustomerId(), marketId, sellingEntityId);
+                                   @RequestHeader(name = OwnershipEnforcementFilter.HEADER_SELLING_ENTITY_ID, required = true) String sellingEntityId,
+                                   @RequestHeader(name = OwnershipEnforcementFilter.HEADER_CUSTOMER_ID, required = true) String customerId) {
+        Cart cart = cartService.updateItemQty(cartNo, lineId, request.qty(), tenantId, maisonId, customerId, marketId, sellingEntityId);
         return Result.ok(cart, TraceContext.getOrCreate());
     }
 
@@ -91,9 +91,9 @@ public class CartAdminController {
                                    @RequestHeader(name = OwnershipEnforcementFilter.HEADER_TENANT_ID, required = true) String tenantId,
                                    @RequestHeader(name = OwnershipEnforcementFilter.HEADER_MAISON_ID, required = true) String maisonId,
                                    @RequestHeader(name = OwnershipEnforcementFilter.HEADER_MARKET_ID, required = true) String marketId,
-                                   @RequestHeader(name = OwnershipEnforcementFilter.HEADER_SELLING_ENTITY_ID, required = true) String sellingEntityId) {
-        Cart cart = cartService.findByCartNo(cartNo);
-        cart = cartService.removeItem(cartNo, lineId, tenantId, maisonId, cart.getCustomerId(), marketId, sellingEntityId);
+                                   @RequestHeader(name = OwnershipEnforcementFilter.HEADER_SELLING_ENTITY_ID, required = true) String sellingEntityId,
+                                   @RequestHeader(name = OwnershipEnforcementFilter.HEADER_CUSTOMER_ID, required = true) String customerId) {
+        Cart cart = cartService.removeItem(cartNo, lineId, tenantId, maisonId, customerId, marketId, sellingEntityId);
         return Result.ok(cart, TraceContext.getOrCreate());
     }
 
@@ -103,11 +103,10 @@ public class CartAdminController {
                                  @RequestHeader(name = OwnershipEnforcementFilter.HEADER_TENANT_ID, required = true) String tenantId,
                                  @RequestHeader(name = OwnershipEnforcementFilter.HEADER_MAISON_ID, required = true) String maisonId,
                                  @RequestHeader(name = OwnershipEnforcementFilter.HEADER_MARKET_ID, required = true) String marketId,
-                                 @RequestHeader(name = OwnershipEnforcementFilter.HEADER_SELLING_ENTITY_ID, required = true) String sellingEntityId) {
-        // Resolve cartNo to internal id for checkout
-        Cart cart = cartService.findByCartNo(cartNo);
-        cart = cartService.findByCartNo(cartNo, tenantId, maisonId, cart.getCustomerId(), marketId, sellingEntityId);
-        Cart checkedOut = cartService.checkout(cart.getId(), request.shippingAddress(), request.billingAddress(), request.invoiceType(), tenantId, maisonId, cart.getCustomerId(), marketId, sellingEntityId);
+                                 @RequestHeader(name = OwnershipEnforcementFilter.HEADER_SELLING_ENTITY_ID, required = true) String sellingEntityId,
+                                 @RequestHeader(name = OwnershipEnforcementFilter.HEADER_CUSTOMER_ID, required = true) String customerId) {
+        Cart cart = cartService.findByCartNo(cartNo, tenantId, maisonId, customerId, marketId, sellingEntityId);
+        Cart checkedOut = cartService.checkout(cart.getId(), request.shippingAddress(), request.billingAddress(), request.invoiceType(), tenantId, maisonId, customerId, marketId, sellingEntityId);
         return Result.ok(checkedOut, TraceContext.getOrCreate());
     }
 
@@ -116,9 +115,9 @@ public class CartAdminController {
                                             @RequestHeader(name = OwnershipEnforcementFilter.HEADER_TENANT_ID, required = true) String tenantId,
                                             @RequestHeader(name = OwnershipEnforcementFilter.HEADER_MAISON_ID, required = true) String maisonId,
                                             @RequestHeader(name = OwnershipEnforcementFilter.HEADER_MARKET_ID, required = true) String marketId,
-                                            @RequestHeader(name = OwnershipEnforcementFilter.HEADER_SELLING_ENTITY_ID, required = true) String sellingEntityId) {
-        Cart cart = cartService.findByCartNo(cartNo);
-        cart = cartService.findByCartNo(cartNo, tenantId, maisonId, cart.getCustomerId(), marketId, sellingEntityId);
+                                            @RequestHeader(name = OwnershipEnforcementFilter.HEADER_SELLING_ENTITY_ID, required = true) String sellingEntityId,
+                                            @RequestHeader(name = OwnershipEnforcementFilter.HEADER_CUSTOMER_ID, required = true) String customerId) {
+        Cart cart = cartService.findByCartNo(cartNo, tenantId, maisonId, customerId, marketId, sellingEntityId);
         List<CartItem> items = cartService.findItemsByCartId(cart.getId());
         return Result.ok(items, TraceContext.getOrCreate());
     }

@@ -143,4 +143,17 @@ class CartIntegrationTest {
                 .isInstanceOf(DcException.class)
                 .hasMessageContaining("Maison scope is required");
     }
+
+    @Test
+    void shouldRejectDifferentCustomerInSameTenantAndMaison() {
+        Cart cart = cartService.createCart(
+                "OnlineSales", "Web", "CNY", "STORE01",
+                "CUST001", null, null, null, null, null,
+                "TENANT_A", "MAISON_X", null);
+
+        // Same tenant and maison but different customer should fail
+        assertThatThrownBy(() -> cartService.findByCartNo(cart.getCartNo(), "TENANT_A", "MAISON_X", "CUST002", "MARKET_CN", "SELLER_01"))
+                .isInstanceOf(DcException.class)
+                .hasMessageContaining("customer");
+    }
 }

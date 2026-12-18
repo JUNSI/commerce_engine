@@ -55,14 +55,14 @@ class CartAdminControllerTest {
         Cart cart = new Cart();
         cart.setCartNo("CRT001");
         cart.setCustomerId("CUST001");
-        when(cartService.findByCartNo("CRT001")).thenReturn(cart);
         when(cartService.findByCartNo("CRT001", "TENANT_A", "MAISON_X", "CUST001", "MARKET_CN", "SELLER_01")).thenReturn(cart);
 
         mockMvc.perform(get("/admin/api/v1/carts/CRT001")
                         .header(OwnershipEnforcementFilter.HEADER_TENANT_ID, "TENANT_A")
                         .header(OwnershipEnforcementFilter.HEADER_MAISON_ID, "MAISON_X")
                         .header(OwnershipEnforcementFilter.HEADER_MARKET_ID, "MARKET_CN")
-                        .header(OwnershipEnforcementFilter.HEADER_SELLING_ENTITY_ID, "SELLER_01"))
+                        .header(OwnershipEnforcementFilter.HEADER_SELLING_ENTITY_ID, "SELLER_01")
+                        .header(OwnershipEnforcementFilter.HEADER_CUSTOMER_ID, "CUST001"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.cartNo").value("CRT001"));
     }
@@ -72,7 +72,6 @@ class CartAdminControllerTest {
         Cart cart = new Cart();
         cart.setCartNo("CRT001");
         cart.setCustomerId("CUST001");
-        when(cartService.findByCartNo("CRT001")).thenReturn(cart);
         when(cartService.addItem("CRT001", "SKU001", 2, "GiftWrap", "TENANT_A", "MAISON_X", "CUST001", "MARKET_CN", "SELLER_01")).thenReturn(cart);
 
         mockMvc.perform(post("/admin/api/v1/carts/CRT001/items")
@@ -80,6 +79,7 @@ class CartAdminControllerTest {
                         .header(OwnershipEnforcementFilter.HEADER_MAISON_ID, "MAISON_X")
                         .header(OwnershipEnforcementFilter.HEADER_MARKET_ID, "MARKET_CN")
                         .header(OwnershipEnforcementFilter.HEADER_SELLING_ENTITY_ID, "SELLER_01")
+                        .header(OwnershipEnforcementFilter.HEADER_CUSTOMER_ID, "CUST001")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"skuId":"SKU001","qty":2,"lineServices":"GiftWrap"}
@@ -93,7 +93,6 @@ class CartAdminControllerTest {
         Cart cart = new Cart();
         cart.setCartNo("CRT001");
         cart.setCustomerId("CUST001");
-        when(cartService.findByCartNo("CRT001")).thenReturn(cart);
         when(cartService.updateItemQty("CRT001", "LINE001", 5, "TENANT_A", "MAISON_X", "CUST001", "MARKET_CN", "SELLER_01")).thenReturn(cart);
 
         mockMvc.perform(put("/admin/api/v1/carts/CRT001/items/LINE001")
@@ -101,6 +100,7 @@ class CartAdminControllerTest {
                         .header(OwnershipEnforcementFilter.HEADER_MAISON_ID, "MAISON_X")
                         .header(OwnershipEnforcementFilter.HEADER_MARKET_ID, "MARKET_CN")
                         .header(OwnershipEnforcementFilter.HEADER_SELLING_ENTITY_ID, "SELLER_01")
+                        .header(OwnershipEnforcementFilter.HEADER_CUSTOMER_ID, "CUST001")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"qty":5}
@@ -114,14 +114,14 @@ class CartAdminControllerTest {
         Cart cart = new Cart();
         cart.setCartNo("CRT001");
         cart.setCustomerId("CUST001");
-        when(cartService.findByCartNo("CRT001")).thenReturn(cart);
         when(cartService.removeItem("CRT001", "LINE001", "TENANT_A", "MAISON_X", "CUST001", "MARKET_CN", "SELLER_01")).thenReturn(cart);
 
         mockMvc.perform(delete("/admin/api/v1/carts/CRT001/items/LINE001")
                         .header(OwnershipEnforcementFilter.HEADER_TENANT_ID, "TENANT_A")
                         .header(OwnershipEnforcementFilter.HEADER_MAISON_ID, "MAISON_X")
                         .header(OwnershipEnforcementFilter.HEADER_MARKET_ID, "MARKET_CN")
-                        .header(OwnershipEnforcementFilter.HEADER_SELLING_ENTITY_ID, "SELLER_01"))
+                        .header(OwnershipEnforcementFilter.HEADER_SELLING_ENTITY_ID, "SELLER_01")
+                        .header(OwnershipEnforcementFilter.HEADER_CUSTOMER_ID, "CUST001"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.cartNo").value("CRT001"));
     }
@@ -136,7 +136,6 @@ class CartAdminControllerTest {
         checkedOut.setCartNo("CRT001");
         checkedOut.setCartStatus("CheckedOut");
 
-        when(cartService.findByCartNo("CRT001")).thenReturn(cart);
         when(cartService.findByCartNo("CRT001", "TENANT_A", "MAISON_X", "CUST001", "MARKET_CN", "SELLER_01")).thenReturn(cart);
         when(cartService.checkout(1L, "Beijing", "Beijing", "Personal", "TENANT_A", "MAISON_X", "CUST001", "MARKET_CN", "SELLER_01")).thenReturn(checkedOut);
 
@@ -145,6 +144,7 @@ class CartAdminControllerTest {
                         .header(OwnershipEnforcementFilter.HEADER_MAISON_ID, "MAISON_X")
                         .header(OwnershipEnforcementFilter.HEADER_MARKET_ID, "MARKET_CN")
                         .header(OwnershipEnforcementFilter.HEADER_SELLING_ENTITY_ID, "SELLER_01")
+                        .header(OwnershipEnforcementFilter.HEADER_CUSTOMER_ID, "CUST001")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"shippingAddress":"Beijing","billingAddress":"Beijing","invoiceType":"Personal"}
@@ -164,7 +164,6 @@ class CartAdminControllerTest {
         item.setSkuId("SKU001");
         item.setQty(2);
 
-        when(cartService.findByCartNo("CRT001")).thenReturn(cart);
         when(cartService.findByCartNo("CRT001", "TENANT_A", "MAISON_X", "CUST001", "MARKET_CN", "SELLER_01")).thenReturn(cart);
         when(cartService.findItemsByCartId(1L)).thenReturn(List.of(item));
 
@@ -172,7 +171,8 @@ class CartAdminControllerTest {
                         .header(OwnershipEnforcementFilter.HEADER_TENANT_ID, "TENANT_A")
                         .header(OwnershipEnforcementFilter.HEADER_MAISON_ID, "MAISON_X")
                         .header(OwnershipEnforcementFilter.HEADER_MARKET_ID, "MARKET_CN")
-                        .header(OwnershipEnforcementFilter.HEADER_SELLING_ENTITY_ID, "SELLER_01"))
+                        .header(OwnershipEnforcementFilter.HEADER_SELLING_ENTITY_ID, "SELLER_01")
+                        .header(OwnershipEnforcementFilter.HEADER_CUSTOMER_ID, "CUST001"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].lineId").value("LINE001"));
     }

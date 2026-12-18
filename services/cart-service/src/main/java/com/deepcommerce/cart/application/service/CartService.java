@@ -120,11 +120,6 @@ public class CartService {
     }
 
     @Transactional
-    public Cart splitCheckout(Long id, List<String> lineIds) {
-        return splitCheckout(id, lineIds, null, null, null, null, null);
-    }
-
-    @Transactional
     public Cart splitCheckout(Long id, List<String> lineIds, String tenantId, String maisonId,
                               String customerId, String marketId, String sellingEntityId) {
         Cart masterCart = findById(id);
@@ -201,6 +196,23 @@ public class CartService {
         return cartRepository.findAll(pageable);
     }
 
+    public Page<Cart> findAll(String tenantId, String maisonId, Pageable pageable) {
+        if (tenantId == null || tenantId.isBlank() || maisonId == null || maisonId.isBlank()) {
+            throw new DcException(DcErrorCode.FORBIDDEN, "Tenant and maison scope are required for listing carts");
+        }
+        List<CartOwnership> ownerships = ownershipRepository.findByTenantIdAndMaisonId(tenantId, maisonId);
+        List<Long> cartIds = ownerships.stream().map(CartOwnership::getCartId).toList();
+        if (cartIds.isEmpty()) {
+            return Page.empty(pageable);
+        }
+        // Fetch carts by IDs and create a page manually
+        List<Cart> carts = cartRepository.findAllById(cartIds);
+        int start = (int) pageable.getOffset();
+        int end = Math.min(start + pageable.getPageSize(), carts.size());
+        List<Cart> pageContent = start < carts.size() ? carts.subList(start, end) : List.of();
+        return new org.springframework.data.domain.PageImpl<>(pageContent, pageable, carts.size());
+    }
+
     public Page<Cart> searchCarts(String type, String channel, String customerId,
                                    String paymentState, Pageable pageable) {
         if (customerId != null) {
@@ -213,11 +225,6 @@ public class CartService {
             return cartRepository.findByTypeAndChannel(type, channel, pageable);
         }
         return cartRepository.findAll(pageable);
-    }
-
-    @Transactional
-    public Cart checkout(Long cartId, String shippingAddress, String billingAddress, String invoiceType) {
-        return checkout(cartId, shippingAddress, billingAddress, invoiceType, null, null, null, null, null);
     }
 
     @Transactional
@@ -262,11 +269,6 @@ public class CartService {
     }
 
     @Transactional
-    public Cart addItem(String cartNo, String skuId, int qty, String lineServices) {
-        return addItem(cartNo, skuId, qty, lineServices, null, null);
-    }
-
-    @Transactional
     public Cart addItem(String cartNo, String skuId, int qty, String lineServices, String tenantId, String maisonId,
                         String customerId, String marketId, String sellingEntityId) {
         Cart cart = findByCartNo(cartNo, tenantId, maisonId, customerId, marketId, sellingEntityId);
@@ -284,11 +286,6 @@ public class CartService {
     }
 
     @Transactional
-    public Cart removeItem(String cartNo, String lineId) {
-        return removeItem(cartNo, lineId, null, null);
-    }
-
-    @Transactional
     public Cart removeItem(String cartNo, String lineId, String tenantId, String maisonId,
                            String customerId, String marketId, String sellingEntityId) {
         Cart cart = findByCartNo(cartNo, tenantId, maisonId, customerId, marketId, sellingEntityId);
@@ -302,11 +299,6 @@ public class CartService {
         }
         eventPublisher.publishCartUpdated(cartNo, "removeItem");
         return cart;
-    }
-
-    @Transactional
-    public Cart updateItemQty(String cartNo, String lineId, int qty) {
-        return updateItemQty(cartNo, lineId, qty, null, null);
     }
 
     @Transactional

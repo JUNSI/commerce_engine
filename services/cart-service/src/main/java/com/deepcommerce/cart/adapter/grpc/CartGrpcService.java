@@ -3,6 +3,8 @@ package com.deepcommerce.cart.adapter.grpc;
 import com.deepcommerce.cart.application.service.CartService;
 import com.deepcommerce.cart.domain.entity.Cart;
 import com.deepcommerce.cart.domain.entity.CartItem;
+import com.deepcommerce.cart.domain.ownership.CartOwnership;
+import com.deepcommerce.cart.domain.ownership.CartOwnershipRepository;
 import com.deepcommerce.proto.cart.*;
 import io.grpc.stub.StreamObserver;
 import lombok.RequiredArgsConstructor;
@@ -17,6 +19,22 @@ import java.util.List;
 public class CartGrpcService extends CartServiceGrpc.CartServiceImplBase {
 
     private final CartService cartService;
+    private final CartOwnershipRepository ownershipRepository;
+
+    private String[] resolveScope(String cartNo) {
+        Cart cart = cartService.findByCartNo(cartNo);
+        CartOwnership ownership = ownershipRepository.findByCartId(cart.getId()).orElse(null);
+        if (ownership == null) {
+            return new String[]{null, null, cart.getCustomerId(), null, null};
+        }
+        return new String[]{
+            ownership.getTenantId(),
+            ownership.getMaisonId(),
+            ownership.getCustomerId() != null ? ownership.getCustomerId().toString() : cart.getCustomerId(),
+            ownership.getMarketId(),
+            ownership.getSellingEntityId()
+        };
+    }
 
     @Override
     public void createCart(CreateCartRequest request,
@@ -55,11 +73,13 @@ public class CartGrpcService extends CartServiceGrpc.CartServiceImplBase {
     public void addItem(AddItemRequest request,
                         StreamObserver<CartResponse> responseObserver) {
         try {
+            String[] scope = resolveScope(request.getCartId());
             Cart cart = cartService.addItem(
                     request.getCartId(),
                     request.getSkuId(),
                     request.getQty(),
-                    request.getLineServices()
+                    request.getLineServices(),
+                    scope[0], scope[1], scope[2], scope[3], scope[4]
             );
             responseObserver.onNext(toResponse(cart));
             responseObserver.onCompleted();
@@ -73,7 +93,9 @@ public class CartGrpcService extends CartServiceGrpc.CartServiceImplBase {
     public void removeItem(RemoveItemRequest request,
                            StreamObserver<CartResponse> responseObserver) {
         try {
-            Cart cart = cartService.removeItem(request.getCartId(), request.getLineId());
+            String[] scope = resolveScope(request.getCartId());
+            Cart cart = cartService.removeItem(request.getCartId(), request.getLineId(),
+                scope[0], scope[1], scope[2], scope[3], scope[4]);
             responseObserver.onNext(toResponse(cart));
             responseObserver.onCompleted();
         } catch (Exception e) {
@@ -86,10 +108,12 @@ public class CartGrpcService extends CartServiceGrpc.CartServiceImplBase {
     public void updateItemQty(UpdateItemQtyRequest request,
                               StreamObserver<CartResponse> responseObserver) {
         try {
+            String[] scope = resolveScope(request.getCartId());
             Cart cart = cartService.updateItemQty(
                     request.getCartId(),
                     request.getLineId(),
-                    request.getQty()
+                    request.getQty(),
+                    scope[0], scope[1], scope[2], scope[3], scope[4]
             );
             responseObserver.onNext(toResponse(cart));
             responseObserver.onCompleted();
@@ -121,11 +145,13 @@ public class CartGrpcService extends CartServiceGrpc.CartServiceImplBase {
     public void checkout(CheckoutRequest request,
                          StreamObserver<CartResponse> responseObserver) {
         try {
+            String[] scope = resolveScope(request.getCartId());
             Cart cart = cartService.checkout(
                     cartService.findByCartNo(request.getCartId()).getId(),
                     request.getShippingAddress(),
                     request.getBillingAddress(),
-                    request.getInvoiceType()
+                    request.getInvoiceType(),
+                    scope[0], scope[1], scope[2], scope[3], scope[4]
             );
             responseObserver.onNext(toResponse(cart));
             responseObserver.onCompleted();
