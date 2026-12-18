@@ -1,6 +1,5 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { getUserId } from '@/services/auth'
-import { useConsole } from '@/contexts/ConsoleContext'
 
 export interface BasketItem {
   sku: string
@@ -77,11 +76,10 @@ function getInitialSession(): TradingSession {
 }
 
 export function useTradingSession() {
-  const { state } = useConsole()
-  const workspaceId = state.workspaceId
   // Build key directly from localStorage on every render so that scope
   // changes (tenant, market, maison, seller) are always reflected.
   const storageKey = buildStorageKey()
+  const skipNextSaveRef = useRef(false)
 
   const [session, setSession] = useState<TradingSession>(getInitialSession)
   const [hydrated, setHydrated] = useState(false)
@@ -94,6 +92,7 @@ export function useTradingSession() {
   // from a different workspace is not written into the new one.
   useEffect(() => {
     if (hydrated) {
+      skipNextSaveRef.current = true
       const raw = localStorage.getItem(storageKey)
       if (raw) {
         try {
@@ -116,9 +115,10 @@ export function useTradingSession() {
   }, [storageKey, hydrated])
 
   useEffect(() => {
-    if (hydrated) {
+    if (hydrated && !skipNextSaveRef.current) {
       localStorage.setItem(storageKey, JSON.stringify(session))
     }
+    skipNextSaveRef.current = false
   }, [session, hydrated, storageKey])
 
   const setStep = useCallback((step: number) => {
