@@ -55,7 +55,7 @@ class CrmSyncServiceTest {
         UserContext.set(UserContext.builder().userId("operator").roles(Set.of("sys_admin"))
                 .activeTransactionScope(A).channelScope(Set.of("WEB")).build());
         var service = new CrmSyncService(beans.getBeanProvider(CrmSyncGateway.class));
-        mvc = MockMvcBuilders.standaloneSetup(new CrmProxyController(null, legacy, null, null, service)).build();
+        mvc = MockMvcBuilders.standaloneSetup(new CrmProxyController(legacy, Optional.empty(), null, service)).build();
     }
 
     @AfterEach void clear() {

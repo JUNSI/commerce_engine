@@ -47,3 +47,20 @@
 Integration 的生产网关须默认关闭。开启前由 Integration 从可信来源解析唯一命令，验证供应商绑定、四元组、渠道、目标、操作和授权。活动须验证获批内容和每位收件人的同意，事件须定位唯一原始事件。不得仅凭客户与事件类型构造事件。缺失、歧义或部分不可见时拒绝整批，不读标签、不入队。
 
 计划绑定原请求、唯一渠道、所有者命令 ID 和来源版本。读取标签前复核授权和快照。写入时在同一事务内复核全部条件，按原命令和版本去重，持久化入队事实后才返回回执。来源版本与新同步记录自身的版本独立。回执校验无法撤回已提交的投递。启用前需实测撤权、同号跨域、并发重复请求、事务回滚、提交后断连和投递对账。
+
+## 分群定义
+
+管理端仅保存本地定义。criteria 是不执行的文本，active 仅表示定义状态。没有可信的成员计数或外部激活回执时，界面应显示未知。禁止用分群定义直接推断营销同意或投递资格。
+
+开关 `ce.management.crm-segments.enabled` 默认关闭。通过认证与权限检查的合法请求在未启用时返回 503。Platform 需先纳入 Management 统一迁移，参见 [候选结构](src/test/resources/management_crm_segments.sql)。默认空授权表，运行时账号只读 grants，授权写入、撤销由受控管理流程完成。旧 crm_segments 无工作区归属，不复制、不回退。停用时关闭开关，保留数据。
+
+以 `/admin/api/v1/crm/{vendor}/segments` 为根路径。服务端按已验证主体、tenant、Maison、市场、销售实体、供应商与允许渠道精确匹配一条授权。多渠道歧义、没有授权或写入时缺少 can_edit 均返回 403。授权表不能替代 ic:adp:view 或 ic:adp:edit。写事务锁定授权行并校验目标归属和版本。
+
+| 请求 | 约束 |
+| --- | --- |
+| GET ?page=0&size=10 | 每页 1 至 100 条，返回 data、total、page、size、hasNext。记录携带 id、vendor、revision、createdAt、updatedAt 及定义字段 |
+| POST | 必填 segmentId、name。可选 description、criteria、segmentType（TAG、SEGMENT、LIST、GROUP，默认 TAG）、active（默认 true）。返回 revision=1 的记录 |
+| PUT /{id}?revision={revision} | 完整替换定义，正文仅含上述定义字段，成功返回新版本 |
+| DELETE /{id}?revision={revision} | 仅删除本范围的指定版本 |
+
+表单不得回传 vendor、memberCount、id、时间戳、revision 或授权字段。缺少版本和非法输入返回 400，目标不可见返回 404，同范围重复 segmentId 或版本过期返回 409。冲突后重新加载，禁止以新版本自动覆盖。身份、工作区或渠道变化时清空表单和缓存，忽略旧请求返回值。

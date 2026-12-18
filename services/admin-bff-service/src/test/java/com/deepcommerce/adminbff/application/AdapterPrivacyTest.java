@@ -120,8 +120,8 @@ class AdapterPrivacyTest {
         UserContext.get().setActiveTransactionScope(com.deepcommerce.platform.ownership.TransactionScope.builder()
                 .tenantId("T").maisonId("A").marketId("CN").sellingEntityId("seller").build());
         UserContext.get().setChannelScope(java.util.Set.of("WEB"));
-        var target = new CrmProxyController(null, mock(CrmSyncRecordRepository.class),
-                mock(CrmSegmentRepository.class), diagnostics, syncs);
+        var target = new CrmProxyController(mock(CrmSyncRecordRepository.class),
+                java.util.Optional.empty(), diagnostics, syncs);
         var factory = new AspectJProxyFactory(target);
         factory.addAspect(new AuditAspect(audits, mapper));
         return factory.getProxy();

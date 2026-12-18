@@ -3,20 +3,18 @@ package com.deepcommerce.adminbff.adapter.web;
 import com.deepcommerce.adminbff.domain.adapter.*;
 import com.deepcommerce.adminbff.application.AdapterDiagnostics;
 import com.deepcommerce.adminbff.application.CrmSyncService;
+import com.deepcommerce.adminbff.application.ScopedCrmSegments;
 import com.deepcommerce.common.web.dto.PageResult;
 import com.deepcommerce.platform.result.Result;
 import com.deepcommerce.platform.trace.TraceContext;
 import com.deepcommerce.platform.security.permission.RequirePermission;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.MessageSource;
-import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.*;
-import java.util.stream.Collectors;
 
 /**
  * CRM 接入代理控制器 — 提供 CRM 适配器的全生命周期管理。
@@ -38,21 +36,13 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class CrmProxyController {
 
-    private final MessageSource messageSource;
     private final CrmSyncRecordRepository crmSyncRecordRepository;
-    private final CrmSegmentRepository crmSegmentRepository;
+    private final Optional<ScopedCrmSegments> segmentService;
     private final AdapterDiagnostics diagnostics;
     private final CrmSyncService syncs;
 
-    private String msg(String code, Object... args) {
-        return messageSource.getMessage(code, args, LocaleContextHolder.getLocale());
-    }
-
-    private <T> PageResult<T> paginate(List<T> list, int page, int size) {
-        int from = page * size;
-        int to = Math.min(from + size, list.size());
-        List<T> data = from < list.size() ? list.subList(from, to) : List.of();
-        return new PageResult<>(data, list.size(), page, size, (long) to < list.size());
+    private ScopedCrmSegments segments() {
+        return segmentService.orElseThrow(() -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE));
     }
 
     // ========== CRM diagnostics ==========
@@ -146,56 +136,26 @@ public class CrmProxyController {
             @PathVariable String vendor,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
-        List<Map<String, Object>> list = crmSegmentRepository.findByVendorOrderByNameAsc(vendor).stream()
-                .map(this::toSegmentMap).collect(Collectors.toList());
-        return Result.ok(paginate(list, page, size), TraceContext.getOrCreate());
+        return Result.ok(segments().list(vendor, page, size), TraceContext.getOrCreate());
     }
 
     @RequirePermission("ic:adp:edit")
     @PostMapping("/crm/{vendor}/segments")
     public Result<Map<String, Object>> createSegment(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
-        CrmSegment segment = new CrmSegment();
-        segment.setVendor(vendor);
-        segment.setSegmentId((String) body.get("segmentId"));
-        segment.setName((String) body.get("name"));
-        segment.setDescription((String) body.get("description"));
-        segment.setSegmentType((String) body.getOrDefault("segmentType", "TAG"));
-        segment.setCriteria((String) body.get("criteria"));
-        segment.setMemberCount(body.get("memberCount") != null ? ((Number) body.get("memberCount")).intValue() : 0);
-        segment.setActive((Boolean) body.getOrDefault("active", true));
-        CrmSegment saved = crmSegmentRepository.save(segment);
-        return Result.ok(toSegmentMap(saved), TraceContext.getOrCreate());
+        return Result.ok(segments().create(vendor, body), TraceContext.getOrCreate());
     }
 
     @RequirePermission("ic:adp:edit")
     @PutMapping("/crm/{vendor}/segments/{id}")
-    public Result<Map<String, Object>> updateSegment(@PathVariable String vendor, @PathVariable Long id,
-                                                      @RequestBody Map<String, Object> body) {
-        CrmSegment segment = crmSegmentRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.crm.segmentNotFound")));
-        if (!segment.getVendor().equals(vendor)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg("error.crm.vendorMismatch"));
-        }
-        if (body.get("segmentId") != null) segment.setSegmentId((String) body.get("segmentId"));
-        if (body.get("name") != null) segment.setName((String) body.get("name"));
-        if (body.get("description") != null) segment.setDescription((String) body.get("description"));
-        if (body.get("segmentType") != null) segment.setSegmentType((String) body.get("segmentType"));
-        if (body.get("criteria") != null) segment.setCriteria((String) body.get("criteria"));
-        if (body.get("memberCount") != null) segment.setMemberCount(((Number) body.get("memberCount")).intValue());
-        if (body.containsKey("active")) segment.setActive((Boolean) body.get("active"));
-        CrmSegment saved = crmSegmentRepository.save(segment);
-        return Result.ok(toSegmentMap(saved), TraceContext.getOrCreate());
+    public Result<Map<String, Object>> updateSegment(@PathVariable String vendor, @PathVariable long id,
+            @RequestParam long revision, @RequestBody Map<String, Object> body) {
+        return Result.ok(segments().replace(vendor, id, revision, body), TraceContext.getOrCreate());
     }
 
     @RequirePermission("ic:adp:edit")
     @DeleteMapping("/crm/{vendor}/segments/{id}")
-    public Result<Void> deleteSegment(@PathVariable String vendor, @PathVariable Long id) {
-        CrmSegment segment = crmSegmentRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.crm.segmentNotFound")));
-        if (!segment.getVendor().equals(vendor)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg("error.crm.vendorMismatch"));
-        }
-        crmSegmentRepository.delete(segment);
+    public Result<Void> deleteSegment(@PathVariable String vendor, @PathVariable long id, @RequestParam long revision) {
+        segments().delete(vendor, id, revision);
         return Result.ok(TraceContext.getOrCreate());
     }
 
@@ -224,23 +184,4 @@ public class CrmProxyController {
         result.put("syncRecordId", record.getId());
         return Result.ok(result, TraceContext.getOrCreate());
     }
-
-    // ========== Private helpers ==========
-
-    private Map<String, Object> toSegmentMap(CrmSegment s) {
-        Map<String, Object> m = new HashMap<>();
-        m.put("id", s.getId());
-        m.put("vendor", s.getVendor());
-        m.put("segmentId", s.getSegmentId());
-        m.put("name", s.getName());
-        m.put("description", s.getDescription());
-        m.put("segmentType", s.getSegmentType());
-        m.put("criteria", s.getCriteria());
-        m.put("memberCount", s.getMemberCount());
-        m.put("active", s.getActive());
-        m.put("createdAt", s.getCreatedAt());
-        m.put("updatedAt", s.getUpdatedAt());
-        return m;
-    }
-
 }

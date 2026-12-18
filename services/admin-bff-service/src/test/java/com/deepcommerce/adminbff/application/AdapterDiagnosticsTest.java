@@ -88,7 +88,7 @@ class AdapterDiagnosticsTest {
         var diagnostics = new AdapterDiagnostics(env, new StaticListableBeanFactory().getBeanProvider(SslBundles.class), mapper, metrics);
         var adapter = new AdapterProxyController(null, null, null, metrics, null, null, null,
                 null, null, null, diagnostics, null, null, null);
-        var crm = new CrmProxyController(null, null, null, diagnostics, null);
+        var crm = new CrmProxyController(null, java.util.Optional.empty(), diagnostics, null);
         return MockMvcBuilders.standaloneSetup(adapter, crm).build();
     }
 
