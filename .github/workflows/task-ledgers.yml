@@ -1,0 +1,29 @@
+name: Task ledgers
+
+on:
+  pull_request:
+    branches: [main, develop]
+  push:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+jobs:
+  validate-ledgers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e
+          path: .p0-reference
+          sparse-checkout: docs/development/tasks.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Verify dependency graph and pinned criteria
+        run: |
+          python3 -m unittest scripts.tests.test_task_ledgers
+          python3 scripts/check_task_ledgers.py --reference-repo .p0-reference
