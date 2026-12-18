@@ -96,6 +96,11 @@ export default function ApprovalChainViewer({
                       Awaiting
                     </span>
                   )}
+                  {step.status === 'escalated' && (
+                    <span className="text-[10px] text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded font-medium">
+                      Escalated
+                    </span>
+                  )}
                   {isRejected && (
                     <span className="text-[10px] text-rose-700 bg-rose-100 px-1.5 py-0.5 rounded font-medium">
                       Rejected
