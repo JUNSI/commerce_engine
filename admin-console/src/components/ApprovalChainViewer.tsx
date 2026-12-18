@@ -44,7 +44,7 @@ export default function ApprovalChainViewer({
           const isCurrent = idx === currentStepIndex
           const isFuture = idx > currentStepIndex
           const isRejected = step.status === 'rejected'
-          const rejectionId = isRejected ? `rejection-${step.id}` : undefined
+          const rejectionId = isRejected ? `rejection-${chainId}-${step.id}` : undefined
 
           const statusIcon =
             step.status === 'approved' ? (

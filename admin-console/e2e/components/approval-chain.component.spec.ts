@@ -122,23 +122,39 @@ test.describe('ApprovalChainViewer component', () => {
     await gotoTestPage(page)
     await selectFixture(page, 'duplicate')
 
-    // Primary instance: Alice approved in step 1, Bob pending in step 2
+    // Primary instance: Alice approved in step 1, Bob rejected in step 2
     const primary = page.locator('[data-testid="primary-instance"]')
     await expect(primary.locator('text=Alice').first()).toBeVisible()
     await expect(primary.locator('text=Bob').first()).toBeVisible()
-    await expect(primary.locator('text=Awaiting').first()).toBeVisible()
+    await expect(primary.locator('text=Rejected').first()).toBeVisible()
 
     // Secondary instance: same chainId but Carol rejected in step 1
     const secondary = page.locator('[data-testid="secondary-instance"]')
     await expect(secondary.locator('text=Carol').first()).toBeVisible()
     await expect(secondary.locator('text=Rejected').first()).toBeVisible()
-    await expect(secondary.locator('text=Different instance data').first()).toBeVisible()
+    await expect(secondary.locator('text=Secondary instance rejection').first()).toBeVisible()
 
     // Secondary should NOT have Bob (he is only in primary)
     await expect(secondary.locator('text=Bob')).not.toBeVisible()
 
     // Primary should NOT have Carol (she is only in secondary)
     await expect(primary.locator('text=Carol')).not.toBeVisible()
+
+    // Verify rejection IDs are globally unique and point to correct instance text
+    const primaryRejectedItem = primary.locator('[role="listitem"]').nth(1)
+    const primaryDescribedBy = await primaryRejectedItem.getAttribute('aria-describedby')
+    expect(primaryDescribedBy).toBe('rejection-CHAIN-DUP-s2')
+    const primaryReason = page.locator(`#${primaryDescribedBy}`)
+    await expect(primaryReason).toHaveText('Reason: Primary instance rejection')
+
+    const secondaryRejectedItem = secondary.locator('[role="listitem"]').nth(0)
+    const secondaryDescribedBy = await secondaryRejectedItem.getAttribute('aria-describedby')
+    expect(secondaryDescribedBy).toBe('rejection-CHAIN-DUP-s1')
+    const secondaryReason = page.locator(`#${secondaryDescribedBy}`)
+    await expect(secondaryReason).toHaveText('Reason: Secondary instance rejection')
+
+    // Ensure the two rejection IDs are different
+    expect(primaryDescribedBy).not.toBe(secondaryDescribedBy)
   })
 
   test('chinese content renders correctly', async ({ page }) => {

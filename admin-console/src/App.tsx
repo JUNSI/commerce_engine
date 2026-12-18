@@ -23,7 +23,8 @@ import { useState, useEffect, Suspense, lazy } from 'react'
 
 // Test-only route: excluded from production builds via conditional rendering.
 // The lazy import allows Vite to code-split it out of the production bundle.
-const ApprovalChainTestPage = (import.meta as any).env?.DEV
+const isTestRouteEnabled = (import.meta as any).env?.MODE !== 'production'
+const ApprovalChainTestPage = isTestRouteEnabled
   ? lazy(() => import('./pages/test/ApprovalChainTestPage'))
   : () => <Navigate to="/" replace />
 import api from './services/api'
