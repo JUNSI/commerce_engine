@@ -49,6 +49,18 @@ class OrderIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private org.springframework.jdbc.core.JdbcTemplate jdbc;
 
+    // No ALTER TABLE during delivery. The scheduler needs to update the same Outbox rows.
+    @org.junit.jupiter.api.BeforeAll
+    static void prepareOrderEventConstraint(@Autowired org.springframework.jdbc.core.JdbcTemplate jdbc) {
+        jdbc.execute("CREATE TABLE order_test_releases AS SELECT release_id FROM outbox_events WHERE 1=0");
+        jdbc.execute("ALTER TABLE order_test_releases ADD PRIMARY KEY (release_id)");
+        jdbc.update("INSERT INTO order_test_releases VALUES (?)", "test-release-v1");
+        jdbc.execute("""
+                ALTER TABLE outbox_events ADD CONSTRAINT order_test_release_fk
+                FOREIGN KEY (release_id) REFERENCES order_test_releases(release_id)
+                """);
+    }
+
     @Test
     void shouldCreateAndRetrieveOrder() {
         String idempotencyKey = UUID.randomUUID().toString();
@@ -104,19 +116,31 @@ class OrderIntegrationTest extends AbstractIntegrationTest {
         var request = new HttpEntity<>(Map.of("customerId", 1, "amount", 100, "currency", "CNY",
                 "items", java.util.List.of()), headers);
         var before = rowCounts();
-        jdbc.execute("ALTER TABLE outbox_events ADD CONSTRAINT reject_test_release "
-                + "CHECK (release_id <> 'test-blocked')");
-        try {
-            var failure = restTemplate.postForEntity("/api/v1/orders", request, Map.class);
-            assertThat(failure.getStatusCode().isError()).isTrue();
-            assertThat(rowCounts()).isEqualTo(before);
-        } finally {
-            jdbc.execute("ALTER TABLE outbox_events DROP CHECK reject_test_release");
-        }
+        var failure = restTemplate.postForEntity("/api/v1/orders", request, Map.class);
+        assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+        assertThat(rowCounts()).isEqualTo(before);
+
+        // Enable the exact same request without changing the grant, key or request digest.
+        assertThat(jdbc.update("INSERT INTO order_test_releases VALUES (?)", "test-blocked")).isEqualTo(1);
         var retry = restTemplate.postForEntity("/api/v1/orders", request, Map.class);
         assertThat(retry.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        var number = (String) ((Map) retry.getBody().get("data")).get("orderNo");
+        assertThat(number).isNotBlank();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM outbox_events WHERE release_id='test-blocked'",
                 Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM orders o
+                JOIN order_ownership a ON a.order_id=o.id AND a.order_no=o.order_no
+                JOIN order_idempotency r ON r.order_id=o.id AND r.order_no=o.order_no
+                JOIN outbox_events e ON e.aggregate_id=o.order_no AND e.event_type='order.created.v1'
+                WHERE o.order_no=? AND a.creation_release_id=e.release_id
+                AND e.release_id='test-blocked' AND e.tenant_id=a.tenant_id AND LENGTH(r.request_hash)>0
+                """, Integer.class, number)).isEqualTo(1);
+        var committed = rowCounts();
+        var replay = restTemplate.postForEntity("/api/v1/orders", request, Map.class);
+        assertThat(replay.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(((Map) replay.getBody().get("data")).get("orderNo")).isEqualTo(number);
+        assertThat(rowCounts()).isEqualTo(committed);
     }
 
     private Map<String, Object> rowCounts() {
