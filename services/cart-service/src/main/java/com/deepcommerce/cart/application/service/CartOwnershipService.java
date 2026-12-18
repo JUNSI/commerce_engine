@@ -104,9 +104,10 @@ public class CartOwnershipService {
             log.warn("Access denied for cart {}: marketId is missing", cart.getCartNo());
             throw new DcException(DcErrorCode.FORBIDDEN, "Market scope is required");
         }
-        if (!expectedMarketId.equals(ownership.getMarketId())) {
+        String actualMarketId = ownership.getMarketId();
+        if (actualMarketId != null && !expectedMarketId.equals(actualMarketId)) {
             log.warn("Market mismatch for cart {}: expected={}, actual={}",
-                    cart.getCartNo(), expectedMarketId, ownership.getMarketId());
+                    cart.getCartNo(), expectedMarketId, actualMarketId);
             throw new DcException(DcErrorCode.FORBIDDEN, "Cart does not belong to the current market");
         }
 
@@ -114,9 +115,10 @@ public class CartOwnershipService {
             log.warn("Access denied for cart {}: sellingEntityId is missing", cart.getCartNo());
             throw new DcException(DcErrorCode.FORBIDDEN, "Selling entity scope is required");
         }
-        if (!expectedSellingEntityId.equals(ownership.getSellingEntityId())) {
+        String actualSellingEntityId = ownership.getSellingEntityId();
+        if (actualSellingEntityId != null && !expectedSellingEntityId.equals(actualSellingEntityId)) {
             log.warn("SellingEntity mismatch for cart {}: expected={}, actual={}",
-                    cart.getCartNo(), expectedSellingEntityId, ownership.getSellingEntityId());
+                    cart.getCartNo(), expectedSellingEntityId, actualSellingEntityId);
             throw new DcException(DcErrorCode.FORBIDDEN, "Cart does not belong to the current selling entity");
         }
     }

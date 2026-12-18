@@ -5,6 +5,8 @@ import com.deepcommerce.cart.application.action.CartAction;
 import com.deepcommerce.cart.application.action.CartActionRegistry;
 import com.deepcommerce.cart.domain.entity.Cart;
 import com.deepcommerce.cart.domain.entity.CartItem;
+import com.deepcommerce.cart.domain.ownership.CartOwnership;
+import com.deepcommerce.cart.domain.ownership.CartOwnershipRepository;
 import com.deepcommerce.cart.domain.repository.CartItemRepository;
 import com.deepcommerce.cart.domain.repository.CartRepository;
 import com.deepcommerce.platform.error.DcErrorCode;
@@ -33,6 +35,7 @@ public class CartService {
     private final CartEventPublisher eventPublisher;
     private final CartActionRegistry actionRegistry;
     private final CartOwnershipService ownershipService;
+    private final CartOwnershipRepository ownershipRepository;
 
     public Cart findById(Long id) {
         return cartRepository.findById(id)
@@ -123,9 +126,7 @@ public class CartService {
     public Cart splitCheckout(Long id, List<String> lineIds, String tenantId, String maisonId,
                               String customerId, String marketId, String sellingEntityId) {
         Cart masterCart = findById(id);
-        if (tenantId != null) {
-            ownershipService.assertAccess(masterCart, tenantId, maisonId, customerId, marketId, sellingEntityId);
-        }
+        ownershipService.assertAccess(masterCart, tenantId, maisonId, customerId, marketId, sellingEntityId);
         List<CartItem> openItems = cartItemRepository.findByCartIdAndLineStatus(id, "Open");
         List<CartItem> toCheckout = openItems.stream()
                 .filter(i -> lineIds.contains(i.getLineId()))
@@ -146,8 +147,11 @@ public class CartService {
         checkoutCart = cartRepository.save(checkoutCart);
 
         // Inherit ownership from master cart
-        ownershipService.recordOwnership(checkoutCart, tenantId, maisonId, null,
-                masterCart.getCustomerId(), null, null);
+        CartOwnership masterOwnership = ownershipRepository.findByCartId(masterCart.getId()).orElse(null);
+        String inheritedMarket = masterOwnership != null ? masterOwnership.getMarketId() : marketId;
+        String inheritedSellingEntity = masterOwnership != null ? masterOwnership.getSellingEntityId() : sellingEntityId;
+        ownershipService.recordOwnership(checkoutCart, tenantId, maisonId, inheritedMarket,
+                masterCart.getCustomerId(), inheritedSellingEntity, null);
 
         eventPublisher.publishCartSplit(masterCart.getCartNo(), checkoutCart.getCartNo(), toCheckout.size());
 

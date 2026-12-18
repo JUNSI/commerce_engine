@@ -40,6 +40,7 @@ class CartServiceTest {
     @Mock private CartEventPublisher eventPublisher;
     @Mock private CartActionRegistry actionRegistry;
     @Mock private CartOwnershipService ownershipService;
+    @Mock private com.deepcommerce.cart.domain.ownership.CartOwnershipRepository ownershipRepository;
 
     @InjectMocks
     private CartService cartService;
@@ -141,7 +142,7 @@ class CartServiceTest {
         when(cartRepository.findById(1L)).thenReturn(Optional.of(cart));
         when(cartRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        Cart result = cartService.checkout(1L, "Beijing", "Beijing", "Personal");
+        Cart result = cartService.checkout(1L, "Beijing", "Beijing", "Personal", "TENANT_A", "MAISON_X", "CUST001", "MARKET_CN", "SELLER_01");
 
         assertThat(result.getCartStatus()).isEqualTo("CheckedOut");
         assertThat(result.getPaymentState()).isEqualTo("PendingPayment");
@@ -155,7 +156,7 @@ class CartServiceTest {
         Cart cart = createCart(1L, "CheckedOut");
         when(cartRepository.findById(1L)).thenReturn(Optional.of(cart));
 
-        assertThatThrownBy(() -> cartService.checkout(1L, "A", "B", "P"))
+        assertThatThrownBy(() -> cartService.checkout(1L, "A", "B", "P", "TENANT_A", "MAISON_X", "CUST001", "MARKET_CN", "SELLER_01"))
                 .isInstanceOf(DcException.class)
                 .hasMessageContaining("not in preparation state");
     }
@@ -232,7 +233,7 @@ class CartServiceTest {
         when(cartRepository.findById(1L)).thenReturn(Optional.of(cart));
         when(cartRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        Cart result = cartService.checkout(1L, "SH", "SH", "P");
+        Cart result = cartService.checkout(1L, "SH", "SH", "P", "TENANT_A", "MAISON_X", "CUST001", "MARKET_CN", "SELLER_01");
 
         assertThat(new BigDecimal(result.getTotalAmount())).isEqualTo(new BigDecimal("150.00"));
     }
@@ -250,7 +251,7 @@ class CartServiceTest {
         when(cartRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(cartItemRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        Cart checkoutCart = cartService.splitCheckout(1L, List.of("LINE001"));
+        Cart checkoutCart = cartService.splitCheckout(1L, List.of("LINE001"), "TENANT_A", "MAISON_X", "CUST001", "MARKET_CN", "SELLER_01");
 
         assertThat(checkoutCart.getType()).isEqualTo("Checkout");
         assertThat(checkoutCart.getMasterCartId()).isEqualTo("CRT001");
@@ -263,7 +264,7 @@ class CartServiceTest {
         when(cartRepository.findById(1L)).thenReturn(Optional.of(masterCart));
         when(cartItemRepository.findByCartIdAndLineStatus(1L, "Open")).thenReturn(Collections.emptyList());
 
-        assertThatThrownBy(() -> cartService.splitCheckout(1L, List.of("LINE001")))
+        assertThatThrownBy(() -> cartService.splitCheckout(1L, List.of("LINE001"), "TENANT_A", "MAISON_X", "CUST001", "MARKET_CN", "SELLER_01"))
                 .isInstanceOf(DcException.class)
                 .hasMessageContaining("No valid lines to checkout");
     }

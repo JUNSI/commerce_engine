@@ -33,7 +33,7 @@ class CartIntegrationTest {
     void shouldCreateCartAndRecordOwnership() {
         Cart cart = cartService.createCart(
                 "OnlineSales", "Web", "CNY", "STORE01",
-                "CUST001", null, null, null, null, null,
+                "1", null, null, null, null, null,
                 "TENANT_A", "MAISON_X", "MARKET_CN");
 
         assertThat(cart.getCartNo()).startsWith("CRT");
@@ -49,7 +49,7 @@ class CartIntegrationTest {
     void shouldAddUpdateRemoveItems() {
         Cart cart = cartService.createCart(
                 "OnlineSales", "Web", "CNY", "STORE01",
-                "CUST001", null, null, null, null, null,
+                "1", null, null, null, null, null,
                 "TENANT_A", "MAISON_X", null);
 
         // Add item
@@ -75,7 +75,7 @@ class CartIntegrationTest {
     void shouldCheckoutCartWithItems() {
         Cart cart = cartService.createCart(
                 "OnlineSales", "Web", "CNY", "STORE01",
-                "CUST001", null, null, null, null, null,
+                "1", null, null, null, null, null,
                 "TENANT_A", "MAISON_X", null);
 
         cartService.addItem(cart.getCartNo(), "SKU001", 2, null, "TENANT_A", "MAISON_X", cart.getCustomerId(), "MARKET_CN", "SELLER_01");
@@ -93,7 +93,7 @@ class CartIntegrationTest {
     void shouldRejectCheckoutForNonPreparationCart() {
         Cart cart = cartService.createCart(
                 "OnlineSales", "Web", "CNY", "STORE01",
-                "CUST001", null, null, null, null, null,
+                "1", null, null, null, null, null,
                 "TENANT_A", "MAISON_X", null);
         cartService.checkout(cart.getId(), "A", "B", "P", "TENANT_A", "MAISON_X", cart.getCustomerId(), "MARKET_CN", "SELLER_01");
 
@@ -106,7 +106,7 @@ class CartIntegrationTest {
     void shouldEnforceTenantIsolationOnRead() {
         Cart cart = cartService.createCart(
                 "OnlineSales", "Web", "CNY", "STORE01",
-                "CUST001", null, null, null, null, null,
+                "1", null, null, null, null, null,
                 "TENANT_A", "MAISON_X", null);
 
         // Same tenant should succeed
@@ -123,7 +123,7 @@ class CartIntegrationTest {
     void shouldEnforceMaisonIsolation() {
         Cart cart = cartService.createCart(
                 "OnlineSales", "Web", "CNY", "STORE01",
-                "CUST001", null, null, null, null, null,
+                "1", null, null, null, null, null,
                 "TENANT_A", "MAISON_X", null);
 
         assertThatThrownBy(() -> cartService.findByCartNo(cart.getCartNo(), "TENANT_A", "MAISON_Y", cart.getCustomerId(), "MARKET_CN", "SELLER_01"))
@@ -135,7 +135,7 @@ class CartIntegrationTest {
     void shouldRejectMissingMaison() {
         Cart cart = cartService.createCart(
                 "OnlineSales", "Web", "CNY", "STORE01",
-                "CUST001", null, null, null, null, null,
+                "1", null, null, null, null, null,
                 "TENANT_A", "MAISON_X", null);
 
         // Missing maison should be rejected (default-deny)
@@ -148,11 +148,11 @@ class CartIntegrationTest {
     void shouldRejectDifferentCustomerInSameTenantAndMaison() {
         Cart cart = cartService.createCart(
                 "OnlineSales", "Web", "CNY", "STORE01",
-                "CUST001", null, null, null, null, null,
+                "1", null, null, null, null, null,
                 "TENANT_A", "MAISON_X", null);
 
         // Same tenant and maison but different customer should fail
-        assertThatThrownBy(() -> cartService.findByCartNo(cart.getCartNo(), "TENANT_A", "MAISON_X", "CUST002", "MARKET_CN", "SELLER_01"))
+        assertThatThrownBy(() -> cartService.findByCartNo(cart.getCartNo(), "TENANT_A", "MAISON_X", "2", "MARKET_CN", "SELLER_01"))
                 .isInstanceOf(DcException.class)
                 .hasMessageContaining("customer");
     }
