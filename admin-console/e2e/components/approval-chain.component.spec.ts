@@ -64,7 +64,11 @@ test.describe('ApprovalChainViewer component', () => {
     // ARIA: aria-describedby points to rejection reason
     const rejectedItem = viewer.locator('[role="listitem"]').nth(1)
     const describedBy = await rejectedItem.getAttribute('aria-describedby')
-    expect(describedBy).toMatch(/^rejection-/)
+    expect(describedBy).toBeTruthy()
+
+    // Verify the described element exists and contains the rejection text
+    const reasonElement = page.locator(`[id="${describedBy}"]`)
+    await expect(reasonElement).toContainText('Missing encryption at rest')
   })
 
   test('SoD blocked reason only appears on blocked step', async ({ page }) => {
@@ -147,13 +151,13 @@ test.describe('ApprovalChainViewer component', () => {
     const primaryRejectedItem = primary.locator('[role="listitem"]').nth(1)
     const primaryDescribedBy = await primaryRejectedItem.getAttribute('aria-describedby')
     expect(primaryDescribedBy).toMatch(/rejection-CHAIN-DUP-s2$/)
-    const primaryReason = page.locator(`#${CSS.escape(primaryDescribedBy)}`)
+    const primaryReason = page.locator(`[id="${primaryDescribedBy}"]`)
     await expect(primaryReason).toHaveText('Reason: First duplicate rejection')
 
     const secondaryRejectedItem = secondary.locator('[role="listitem"]').nth(1)
     const secondaryDescribedBy = await secondaryRejectedItem.getAttribute('aria-describedby')
     expect(secondaryDescribedBy).toMatch(/rejection-CHAIN-DUP-s2$/)
-    const secondaryReason = page.locator(`#${CSS.escape(secondaryDescribedBy)}`)
+    const secondaryReason = page.locator(`[id="${secondaryDescribedBy}"]`)
     await expect(secondaryReason).toHaveText('Reason: Second duplicate rejection')
 
     // Ensure the two rejection IDs are different (instance prefix makes them unique)
