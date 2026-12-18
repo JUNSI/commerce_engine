@@ -1,6 +1,6 @@
-# CRM 同步记录和人工重试
+# CRM 同步、标签查询和人工重试
 
-管理端保留原有四条路径。请求必须携带单一 Bearer 凭据。服务端从在线验证结果获取操作人、当前 tenant、Maison、市场、销售法律实体及渠道范围。请求头和正文不能补充授权。查询要求 `ic:adp:view`，重试要求 `ic:adp:edit`。
+请求必须携带单一 Bearer 凭据。服务端从在线验证结果获取操作人、当前 tenant、Maison、市场、销售法律实体及渠道范围。请求头和正文不能补充授权。查询要求 `ic:adp:view`，首次提交和重试要求 `ic:adp:edit`。
 
 | 相对于 `/admin/api/v1/crm` 的请求 | 操作 | 成功响应的 `data` |
 | --- | --- | --- |
@@ -22,8 +22,28 @@
 
 ## Integration 接线和验收
 
-当前未注册生产 CrmSyncGateway，四条路径在权限通过后返回 503。禁止从旧 crm_sync_records 推断归属或重放 payload。没有后台模拟投递，首次 CRM 请求与其他适配器接口仍需各自验证。
+当前未注册生产 CrmSyncGateway，下列及上述路径的合法请求在权限通过后返回 503。禁止从旧 crm_sync_records 推断归属或重放 payload。没有后台模拟投递。
 
 1. 唯一网关从可信服务身份建立连接。Integration 独立校验主体、操作、四元组、渠道和供应商。按精确标识匹配，在查询、排序、分页和计数前限制范围。列表与总数使用同一快照。按 SKU 查询也须满足全部范围。
 2. 人工重试仅处理出站 FAILED 记录。命令所有者在同一事务内复核授权、原命令、记录标识、归属、当前状态与版本。按原命令与版本去重，持久化入队事实后返回原请求和同一绑定的新版本，重试次数增加一次。最终送达依赖渠道确认。
 3. 联验同号跨租户、跨 Maison、大小写与重音差异，授权撤销、并发点击、提交后断连、事务回滚和重复投递。需要真实数据源与消息回执，BFF 的模拟网关测试仅证明请求和回执校验。
+
+## 首次同步与标签查询
+
+路径均相对于 `/admin/api/v1/crm/{vendor}`。标识按原文精确匹配。列表要求 1 至 100 个不重复的有效标识。以下写操作只返回 `data.syncRecordId` 和 `data.status=PENDING`。客户端需从同步记录查询最终状态，超时或 503 后先对账。
+
+| 方法及路径 | 请求正文 | 操作 |
+| --- | --- | --- |
+| POST /sync-contact | customerId | CONTACT |
+| POST /contacts/{customerId}/tags | tags 数组 | ADD_TAGS |
+| POST /contacts/{customerId}/tags/remove | tags 数组 | REMOVE_TAGS |
+| GET /contacts/{customerId}/tags | 无，返回 customerId 和 tags 数组 | READ_TAGS |
+| POST /campaigns/{campaignId}/send | customerIds 数组 | CAMPAIGN |
+| POST /track-event | customerId、eventType | EVENT |
+| POST /sync-product | sku | PRODUCT |
+
+仅兼容旧商品页的 name、price、category、status 展示字段，服务端忽略这些值。profile、content、properties、自报范围和其他扩展字段返回 400。
+
+Integration 的生产网关须默认关闭。开启前由 Integration 从可信来源解析唯一命令，验证供应商绑定、四元组、渠道、目标、操作和授权。活动须验证获批内容和每位收件人的同意，事件须定位唯一原始事件。不得仅凭客户与事件类型构造事件。缺失、歧义或部分不可见时拒绝整批，不读标签、不入队。
+
+计划绑定原请求、唯一渠道、所有者命令 ID 和来源版本。读取标签前复核授权和快照。写入时在同一事务内复核全部条件，按原命令和版本去重，持久化入队事实后才返回回执。来源版本与新同步记录自身的版本独立。回执校验无法撤回已提交的投递。启用前需实测撤权、同号跨域、并发重复请求、事务回滚、提交后断连和投递对账。

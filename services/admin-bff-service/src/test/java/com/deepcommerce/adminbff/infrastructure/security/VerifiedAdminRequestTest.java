@@ -184,6 +184,40 @@ class VerifiedAdminRequestTest {
     }
 
     @Test
+    void crmSubmissionOnReusedThreadCannotBorrowScopeFromHeadersOrThePreviousSession() throws Exception {
+        String path = "/admin/api/v1/crm/fixture/sync-contact";
+        String verified = """
+                {"active":true,"sub":"verified-operator","roles":["sys_admin"],"store_scope":[],
+                 "channel_scope":["WEB"],"brand_scope":[],"active_transaction_scope":
+                 {"tenant":"T","maison":"%s","market":"CN","seller":"seller"}}
+                """;
+        var seen = new java.util.ArrayList<String>();
+        when(crm.resolve(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> {
+            CrmSyncGateway.Intent intent = call.getArgument(0);
+            var access = intent.access();
+            assertEquals(CrmSyncGateway.Operation.CONTACT, access.operation());
+            seen.add(access.scope().getMaisonId());
+            assertEquals("verified-operator", access.subject());
+            return java.util.Optional.empty();
+        });
+        for (String maison : java.util.List.of("A", "B", "anonymous", "A")) {
+            verifierBody = verified.formatted(maison);
+            var request = post(path).contentType("application/json").content("{\"customerId\":\"same\"}")
+                    .header("X-CE-Maison-Id", "A").header("X-Roles", "sys_admin");
+            if ("anonymous".equals(maison)) {
+                mvc.perform(request).andExpect(status().isUnauthorized());
+            } else {
+                mvc.perform(request.header("Authorization", AUTHORIZATION)).andExpect(status().isNotFound());
+            }
+            assertNull(UserContext.get());
+        }
+        assertEquals(java.util.List.of("A", "B", "A"), seen);
+        assertEquals(3, verificationCalls.get());
+        org.mockito.Mockito.verifyNoInteractions(syncRecords);
+        org.mockito.Mockito.verify(crm, org.mockito.Mockito.never()).submit(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
     void unverifiedIdentityHeadersDoNotSupplyAnActor() throws Exception {
         mvc.perform(get("/admin/api/v1/fixture").header("X-User-Id", "unverified")
                         .header("X-Roles", "sys_admin"))

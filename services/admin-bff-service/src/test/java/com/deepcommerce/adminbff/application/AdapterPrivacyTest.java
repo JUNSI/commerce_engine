@@ -9,16 +9,13 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
-import org.springframework.context.support.StaticMessageSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -75,25 +72,27 @@ class AdapterPrivacyTest {
     }
 
     @Test
-    void crmFailureKeepsOnlyMetricsAndAuditsTheHandlerWithoutPayloads() throws Exception {
-        var adapter = new Adapter();
-        adapter.setEndpointUrl("invalid-scheme://fixture.invalid");
-        when(adapters.findByVendor("fixture")).thenReturn(Optional.of(adapter));
-        controller().syncContact("fixture", Map.of("customerId", "fixture", "profileData", PRIVATE));
-        var saved = ArgumentCaptor.forClass(CallLog.class);
-        verify(logs).save(saved.capture());
-        assertThat(saved.getValue().getStatus()).isEqualTo("FAILED");
-        assertThat(mapper.writeValueAsString(saved.getValue())).doesNotContain(PRIVATE);
+    void crmSubmissionAuditsTheHandlerWithoutPersistingTheCustomerOrTransport() throws Exception {
+        var syncs = mock(CrmSyncService.class);
+        when(syncs.contact("fixture", Map.of("customerId", PRIVATE))).thenReturn(Map.of("status", "PENDING"));
+        controller("sync-contact", null, syncs).syncContact("fixture", Map.of("customerId", PRIVATE));
+        verify(syncs).contact("fixture", Map.of("customerId", PRIVATE));
+        verifyNoInteractions(logs, adapters);
+        var failure = CallLog.metric("fixture", "CRM", "POST /customers/" + PRIVATE, false, 1);
+        assertThat(failure.getStatus()).isEqualTo("FAILED");
+        assertThat(mapper.writeValueAsString(failure)).doesNotContain(PRIVATE);
         assertAudit("RETURNED");
     }
 
     @Test
     void thrownFailuresKeepTheirOutcomeWithoutSavingRequestHeadersOrArguments() {
-        when(adapters.findByVendor("fixture")).thenReturn(Optional.empty());
-        var controller = controller();
-        assertThatThrownBy(() -> controller.syncContact("fixture", Map.of("customerId", "fixture", "profileData", PRIVATE)))
-                .isInstanceOf(ResponseStatusException.class);
-        verifyNoInteractions(logs);
+        var syncs = new CrmSyncService(new org.springframework.beans.factory.support.StaticListableBeanFactory()
+                .getBeanProvider(CrmSyncGateway.class));
+        var controller = controller("sync-contact", null, syncs);
+        assertThatThrownBy(() -> controller.syncContact("fixture", Map.of("customerId", PRIVATE)))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        failure -> assertThat(failure.getStatusCode().value()).isEqualTo(503));
+        verifyNoInteractions(logs, adapters);
         assertAudit("FAIL");
     }
 
@@ -102,11 +101,7 @@ class AdapterPrivacyTest {
         var diagnostics = new AdapterDiagnostics(new org.springframework.mock.env.MockEnvironment(),
                 new org.springframework.beans.factory.support.StaticListableBeanFactory()
                         .getBeanProvider(org.springframework.boot.ssl.SslBundles.class), mapper, java.util.Optional.empty());
-        var controller = controller("test-interface", diagnostics);
-        UserContext.get().setRoles(java.util.Set.of("sys_admin"));
-        UserContext.get().setActiveTransactionScope(com.deepcommerce.platform.ownership.TransactionScope.builder()
-                .tenantId("T").maisonId("A").marketId("CN").sellingEntityId("seller").build());
-        UserContext.get().setChannelScope(java.util.Set.of("WEB"));
+        var controller = controller("test-interface", diagnostics, null);
         assertThatThrownBy(() -> controller.testInterface("fixture", Map.of("requestBody", PRIVATE,
                 "headers", Map.of("Authorization", PRIVATE)))).isInstanceOfSatisfying(ResponseStatusException.class,
                 failure -> assertThat(failure.getStatusCode().value()).isEqualTo(400));
@@ -114,29 +109,19 @@ class AdapterPrivacyTest {
         assertAudit("FAIL", "test-interface");
     }
 
-    private CrmProxyController controller() {
-        return controller("sync-contact", null);
-    }
-
-    private CrmProxyController controller(String operation, AdapterDiagnostics diagnostics) {
+    private CrmProxyController controller(String operation, AdapterDiagnostics diagnostics, CrmSyncService syncs) {
         var request = new MockHttpServletRequest("POST", "/actual/" + PRIVATE);
         request.addHeader("X-Admin-User", PRIVATE);
         request.addHeader("User-Agent", PRIVATE);
         request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, "/crm/{vendor}/" + operation);
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
         UserContext.set(UserContext.builder().userId("fixture-actor").build());
-        var mappings = mock(FieldMappingRepository.class);
-        when(mappings.findByVendor("fixture")).thenReturn(List.of());
-        var messages = new StaticMessageSource();
-        messages.addMessage("error.crm.adapterNotFound", java.util.Locale.getDefault(), "Unknown adapter");
-        var interfaces = mock(AdapterInterfaceRepository.class);
-        var contract = new AdapterInterface();
-        contract.setInterfaceCode("syncContact");
-        contract.setPath("/contacts/{customerId}");
-        when(interfaces.findByAdapterVendor("fixture")).thenReturn(List.of(contract));
-        var target = new CrmProxyController(messages, adapters, mappings, logs,
-                mock(CrmSyncRecordRepository.class), mock(CrmSegmentRepository.class),
-                interfaces, new FieldMappingTransformer(), mapper, diagnostics, null);
+        UserContext.get().setRoles(java.util.Set.of("sys_admin"));
+        UserContext.get().setActiveTransactionScope(com.deepcommerce.platform.ownership.TransactionScope.builder()
+                .tenantId("T").maisonId("A").marketId("CN").sellingEntityId("seller").build());
+        UserContext.get().setChannelScope(java.util.Set.of("WEB"));
+        var target = new CrmProxyController(null, mock(CrmSyncRecordRepository.class),
+                mock(CrmSegmentRepository.class), diagnostics, syncs);
         var factory = new AspectJProxyFactory(target);
         factory.addAspect(new AuditAspect(audits, mapper));
         return factory.getProxy();

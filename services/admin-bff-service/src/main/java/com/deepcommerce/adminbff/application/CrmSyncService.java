@@ -13,6 +13,8 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 @Service
 public final class CrmSyncService {
@@ -37,7 +39,10 @@ public final class CrmSyncService {
         var channels = user.getChannelScope();
         if (scope == null || !scope.isValid() || channels == null || channels.isEmpty()
                 || !channels.stream().allMatch(ScopeIdentifier::isExact)
-                || !user.hasPermission(operation == Operation.RETRY ? "ic:adp:edit" : "ic:adp:view")) {
+                || !user.hasPermission(switch (operation) {
+                    case LIST, PRODUCT_HISTORY, SUMMARY, READ_TAGS -> "ic:adp:view";
+                    case RETRY, CONTACT, ADD_TAGS, REMOVE_TAGS, CAMPAIGN, EVENT, PRODUCT -> "ic:adp:edit";
+                })) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
         if (!ScopeIdentifier.isExact(vendor)) throw invalid();
@@ -54,6 +59,91 @@ public final class CrmSyncService {
                 || (key.type() == Type.PRODUCT_SYNC && !ScopeIdentifier.isExact(key.sku()))
                 || (key.type() == Type.CONTACT_SYNC && !ScopeIdentifier.isExact(key.customerId()))) throw unavailable();
         return key;
+    }
+
+    private static String identifier(Object value) {
+        if (!(value instanceof String id) || !ScopeIdentifier.isExact(id)) throw invalid();
+        return id;
+    }
+
+    private static List<String> identifiers(Object value) {
+        if (!(value instanceof List<?> items) || items.isEmpty() || items.size() > 100) throw invalid();
+        var ids = items.stream().map(CrmSyncService::identifier).toList();
+        if (new HashSet<>(ids).size() != ids.size()) throw invalid();
+        return ids;
+    }
+
+    private static void fields(Map<String, Object> body, String... allowed) {
+        if (body == null || !Set.of(allowed).containsAll(body.keySet())) throw invalid();
+    }
+
+    public Map<String, Object> contact(String vendor, Map<String, Object> body) {
+        var access = access(vendor, Operation.CONTACT);
+        fields(body, "customerId");
+        return submit(new Intent(access, identifier(body.get("customerId")), null, null, null,
+                List.of(), List.of()), Type.CONTACT_SYNC);
+    }
+
+    public Map<String, Object> product(String vendor, Map<String, Object> body) {
+        var access = access(vendor, Operation.PRODUCT);
+        // Legacy console display fields never override the authoritative product.
+        fields(body, "sku", "name", "price", "category", "status");
+        return submit(new Intent(access, null, identifier(body.get("sku")), null, null,
+                List.of(), List.of()), Type.PRODUCT_SYNC);
+    }
+
+    public Map<String, Object> event(String vendor, Map<String, Object> body) {
+        var access = access(vendor, Operation.EVENT);
+        fields(body, "customerId", "eventType");
+        return submit(new Intent(access, identifier(body.get("customerId")), null, null,
+                identifier(body.get("eventType")), List.of(), List.of()), Type.EVENT_SYNC);
+    }
+
+    public Map<String, Object> campaign(String vendor, String campaignId, Map<String, Object> body) {
+        var access = access(vendor, Operation.CAMPAIGN);
+        fields(body, "customerIds");
+        return submit(new Intent(access, null, null, identifier(campaignId), null,
+                List.of(), identifiers(body.get("customerIds"))), Type.CAMPAIGN_SEND);
+    }
+
+    public Map<String, Object> changeTags(String vendor, String customerId, Map<String, Object> body, boolean remove) {
+        var access = access(vendor, remove ? Operation.REMOVE_TAGS : Operation.ADD_TAGS);
+        fields(body, "tags");
+        return submit(new Intent(access, identifier(customerId), null, null, null,
+                identifiers(body.get("tags")), List.of()), Type.TAG_SYNC);
+    }
+
+    private static Plan resolve(CrmSyncGateway gateway, Intent intent) {
+        var plan = gateway.resolve(intent).orElseThrow(CrmSyncService::hidden);
+        if (!intent.equals(plan.intent()) || !ScopeIdentifier.isExact(plan.channel())
+                || !intent.access().channels().contains(plan.channel())) throw hidden();
+        if (!ScopeIdentifier.isExact(plan.commandId()) || plan.revision() < 0) throw unavailable();
+        return plan;
+    }
+
+    public Map<String, Object> tags(String vendor, String customerId) {
+        var intent = new Intent(access(vendor, Operation.READ_TAGS), identifier(customerId),
+                null, null, null, List.of(), List.of());
+        var gateway = gateway();
+        var plan = resolve(gateway, intent);
+        var result = gateway.readTags(plan);
+        if (result == null || !plan.equals(result.plan())
+                || !result.values().stream().allMatch(ScopeIdentifier::isExact)
+                || new HashSet<>(result.values()).size() != result.values().size()) throw unavailable();
+        return Map.of("customerId", customerId, "tags", result.values());
+    }
+
+    private Map<String, Object> submit(Intent intent, Type type) {
+        var gateway = gateway();
+        var plan = resolve(gateway, intent);
+        var receipt = gateway.submit(plan);
+        if (receipt == null || !plan.equals(receipt.plan())) throw unavailable();
+        var saved = receipt.accepted();
+        var key = validate(intent.access(), saved);
+        if (key.type() != type || !plan.channel().equals(key.channel()) || !plan.commandId().equals(key.commandId())
+                || !Objects.equals(intent.customerId(), key.customerId()) || !Objects.equals(intent.sku(), key.sku())
+                || saved.state() != State.PENDING || saved.retryCount() != 0) throw unavailable();
+        return Map.of("syncRecordId", key.id(), "status", saved.state().name());
     }
 
     public PageResult<Map<String, Object>> records(String vendor, int page, int size) {

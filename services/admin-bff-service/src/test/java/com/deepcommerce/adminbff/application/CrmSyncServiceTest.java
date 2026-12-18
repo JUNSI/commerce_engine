@@ -55,8 +55,7 @@ class CrmSyncServiceTest {
         UserContext.set(UserContext.builder().userId("operator").roles(Set.of("sys_admin"))
                 .activeTransactionScope(A).channelScope(Set.of("WEB")).build());
         var service = new CrmSyncService(beans.getBeanProvider(CrmSyncGateway.class));
-        mvc = MockMvcBuilders.standaloneSetup(new CrmProxyController(null, null, null, null, legacy,
-                null, null, null, null, null, service)).build();
+        mvc = MockMvcBuilders.standaloneSetup(new CrmProxyController(null, legacy, null, null, service)).build();
     }
 
     @AfterEach void clear() {
@@ -159,5 +158,121 @@ class CrmSyncServiceTest {
             mvc.perform(post(RETRY)).andExpect(status().isConflict());
         }
         verify(gateway, never()).enqueue(any());
+    }
+
+    private static final String CRM = ROOT + "crm/";
+    private static final String TAGS = "contacts/c1/tags";
+
+    private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder send(
+            String path, String body) {
+        return post(CRM + path).contentType("application/json").content(body);
+    }
+
+    private static Plan plan(Intent intent) {
+        return new Plan(intent, "WEB", "private-command", 9);
+    }
+
+    @Test void noInitialDispatchWithoutOneOwnerAndCompleteVerifiedScope() throws Exception {
+        var request = send("sync-contact", "{\"customerId\":\"c1\"}");
+        mvc.perform(request).andExpect(status().isServiceUnavailable());
+        beans.addBean("integration", gateway);
+        UserContext.get().setRoles(Set.of("ops"));
+        mvc.perform(request).andExpect(status().isForbidden());
+        UserContext.get().setRoles(Set.of("sys_admin"));
+        UserContext.get().setActiveTransactionScope(null);
+        mvc.perform(request).andExpect(status().isForbidden());
+        mvc.perform(get(CRM + TAGS)).andExpect(status().isForbidden());
+        UserContext.clear();
+        mvc.perform(request).andExpect(status().isUnauthorized());
+        verifyNoInteractions(gateway);
+    }
+
+    @Test void rejectsArbitraryPayloadsAndMalformedOrDuplicateTargetsBeforeResolution() throws Exception {
+        beans.addBean("integration", gateway);
+        for (var request : List.of(
+                send("sync-contact", "{\"customerId\":\"c1\",\"profile\":{}}"),
+                send("sync-product", "{\"sku\":\"s\",\"tenant\":\"B\"}"),
+                send("track-event", "{\"customerId\":\"c1\",\"eventType\":\"*\"}"),
+                send(TAGS, "{\"tags\":[1]}"), send(TAGS, "{\"tags\":[]}"),
+                send("campaigns/x/send", "{\"customerIds\":[\"a\",\"a\"]}"),
+                send("campaigns/x/send", "{\"customerIds\":[\"a\",\" b\"]}"))) {
+            mvc.perform(request).andExpect(status().isBadRequest());
+        }
+        verifyNoInteractions(gateway);
+    }
+
+    @Test void refusesChangedRecipientsScopeChannelAndRevisionBeforeSubmission() throws Exception {
+        beans.addBean("integration", gateway);
+        var intent = new Intent(access(Operation.CAMPAIGN), null, null, "x", null, List.of(), List.of("a", "b"));
+        var other = new Access("operator", scope("Tenant", "B"), Set.of("WEB"), "crm", Operation.CAMPAIGN);
+        when(gateway.resolve(intent)).thenReturn(Optional.empty())
+                .thenReturn(Optional.of(plan(new Intent(intent.access(), null, null, "x", null,
+                        List.of(), List.of("a")))))
+                .thenReturn(Optional.of(plan(new Intent(other, null, null, "x", null, List.of(), intent.recipients()))))
+                .thenReturn(Optional.of(new Plan(intent, "STORE", "cmd", 2)))
+                .thenReturn(Optional.of(new Plan(intent, "WEB", "cmd", -1)));
+        var request = send("campaigns/x/send", "{\"customerIds\":[\"a\",\"b\"]}");
+        for (int i = 0; i < 4; i++) mvc.perform(request).andExpect(status().isNotFound());
+        mvc.perform(request).andExpect(status().isServiceUnavailable());
+        verify(gateway, never()).submit(any());
+    }
+
+    @Test void approvedReferencesOnlyAndAcceptanceIsNeverDelivery() throws Exception {
+        beans.addBean("integration", gateway);
+        when(gateway.resolve(any())).thenAnswer(call -> Optional.of(plan(call.getArgument(0))));
+        when(gateway.submit(any())).thenAnswer(call -> {
+            Plan plan = call.getArgument(0);
+            var i = plan.intent();
+            Type type = switch (i.access().operation()) {
+                case CONTACT -> Type.CONTACT_SYNC;
+                case PRODUCT -> Type.PRODUCT_SYNC;
+                case EVENT -> Type.EVENT_SYNC;
+                case CAMPAIGN -> Type.CAMPAIGN_SEND;
+                case ADD_TAGS, REMOVE_TAGS -> Type.TAG_SYNC;
+                default -> throw new AssertionError();
+            };
+            var binding = new Binding(7, A, "WEB", "crm", type, plan.commandId(), i.customerId(), i.sku());
+            return new Submission(plan, row(binding, State.PENDING, 0, 1));
+        });
+        for (var request : List.of(send("sync-contact", "{\"customerId\":\"c1\"}"),
+                send("sync-product", "{\"sku\":\"Cafe\",\"name\":\"private\"}"),
+                send("track-event", "{\"customerId\":\"c1\",\"eventType\":\"visit\"}"),
+                send(TAGS, "{\"tags\":[\"vip\"]}"), send(TAGS + "/remove", "{\"tags\":[\"vip\"]}"),
+                send("campaigns/x/send", "{\"customerIds\":[\"a\",\"b\"]}"))) {
+            mvc.perform(request).andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("PENDING"))
+                    .andExpect(jsonPath("$.data.syncRecordId").value(7))
+                    .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("private"))));
+        }
+        verify(gateway).submit(plan(new Intent(access(Operation.PRODUCT), null, "Cafe", null, null, List.of(), List.of())));
+        for (var op : List.of(Operation.ADD_TAGS, Operation.REMOVE_TAGS)) {
+            verify(gateway).submit(plan(new Intent(access(op), "c1", null, null, null, List.of("vip"), List.of())));
+        }
+    }
+
+    @Test void refusesWrongProductPrematureSuccessOrStaleReceipt() throws Exception {
+        beans.addBean("integration", gateway);
+        var intent = new Intent(access(Operation.PRODUCT), null, "Cafe", null, null, List.of(), List.of());
+        var plan = plan(intent);
+        when(gateway.resolve(intent)).thenReturn(Optional.of(plan));
+        when(gateway.submit(plan)).thenReturn(
+                new Submission(plan, row(key(A, "WEB", "crm", "Café"), State.PENDING, 0, 1)),
+                new Submission(plan, row(ORIGINAL, State.SUCCESS, 0, 1)),
+                new Submission(new Plan(intent, "WEB", plan.commandId(), 8), row(ORIGINAL, State.PENDING, 0, 1)));
+        for (int i = 0; i < 3; i++) {
+            mvc.perform(send("sync-product", "{\"sku\":\"Cafe\"}")).andExpect(status().isServiceUnavailable());
+        }
+    }
+
+    @Test void tagReadRequiresAnExactCorrelatedSnapshotAndNeverEnqueues() throws Exception {
+        beans.addBean("integration", gateway);
+        var intent = new Intent(access(Operation.READ_TAGS), "c1", null, null, null, List.of(), List.of());
+        var plan = plan(intent);
+        when(gateway.resolve(intent)).thenReturn(Optional.of(plan));
+        when(gateway.readTags(plan)).thenReturn(new Tags(new Plan(intent, "WEB", "other", 9), List.of("hidden")),
+                new Tags(plan, List.of("*")), new Tags(plan, List.of("vip")));
+        mvc.perform(get(CRM + TAGS)).andExpect(status().isServiceUnavailable());
+        mvc.perform(get(CRM + TAGS)).andExpect(status().isServiceUnavailable());
+        mvc.perform(get(CRM + TAGS)).andExpect(status().isOk()).andExpect(jsonPath("$.data.tags[0]").value("vip"));
+        verify(gateway, never()).submit(any());
     }
 }
