@@ -48,7 +48,7 @@ public class CartService {
     @Transactional(readOnly = true)
     public Cart findByCartNo(String cartNo, String tenantId, String maisonId) {
         Cart cart = findByCartNo(cartNo);
-        ownershipService.assertAccess(cart, tenantId, maisonId);
+        ownershipService.assertAccess(cart, tenantId, maisonId, null, null, null);
         return cart;
     }
 
@@ -222,7 +222,7 @@ public class CartService {
     public Cart checkout(Long cartId, String shippingAddress, String billingAddress, String invoiceType,
                          String tenantId, String maisonId) {
         Cart cart = findById(cartId);
-        ownershipService.assertAccess(cart, tenantId, maisonId);
+        ownershipService.assertAccess(cart, tenantId, maisonId, null, null, null);
         if (!"InPreparation".equals(cart.getCartStatus())) {
             throw new DcException(DcErrorCode.INVALID_STATE_TRANSITION, "Cart is not in preparation state");
         }

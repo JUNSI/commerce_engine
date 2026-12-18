@@ -305,7 +305,7 @@ class CartServiceTest {
         cart.setCartNo("CRT001");
         when(cartRepository.findByCartNo("CRT001")).thenReturn(Optional.of(cart));
         doThrow(new DcException(com.deepcommerce.platform.error.DcErrorCode.FORBIDDEN, "Cart does not belong to the current tenant"))
-                .when(ownershipService).assertAccess(cart, "TENANT_B", null);
+                .when(ownershipService).assertAccess(cart, "TENANT_B", null, null, null, null);
 
         assertThatThrownBy(() -> cartService.findByCartNo("CRT001", "TENANT_B", null))
                 .isInstanceOf(DcException.class)
