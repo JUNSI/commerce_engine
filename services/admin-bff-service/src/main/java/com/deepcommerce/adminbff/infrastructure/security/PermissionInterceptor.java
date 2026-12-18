@@ -37,8 +37,8 @@ public class PermissionInterceptor implements HandlerInterceptor {
 
         UserContext ctx = UserContext.get();
         if (ctx == null || ctx.getUserId() == null || ctx.getUserId().isBlank()) {
-            log.warn("Permission denied: anonymous access to {} {} (required={})",
-                    request.getMethod(), request.getRequestURI(), reqPerm.value());
+            log.warn("Permission denied: anonymous for {}.{}",
+                    hm.getBeanType().getSimpleName(), hm.getMethod().getName());
             throw new DcException(DcErrorCode.UNAUTHORIZED, "Authentication required");
         }
 
@@ -48,8 +48,8 @@ public class PermissionInterceptor implements HandlerInterceptor {
         }
 
         if (!ctx.hasPermission(reqPerm.value())) {
-            log.warn("Permission denied: user={} role={} attempted {} {} (required={})",
-                    ctx.getUserId(), ctx.getRoles(), request.getMethod(), request.getRequestURI(), reqPerm.value());
+            log.warn("Permission denied: insufficient permission for {}.{}",
+                    hm.getBeanType().getSimpleName(), hm.getMethod().getName());
             throw new DcException(DcErrorCode.FORBIDDEN, "Permission denied: " + reqPerm.value());
         }
 
