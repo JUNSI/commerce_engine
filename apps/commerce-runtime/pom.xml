@@ -41,6 +41,12 @@
             <artifactId>contracts-java</artifactId>
         </dependency>
 
+        <dependency>
+            <groupId>com.deepcommerce</groupId>
+            <artifactId>continuity-module</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
         <!-- Phase 1: core commerce domains -->
         <dependency>
             <groupId>com.deepcommerce</groupId>
