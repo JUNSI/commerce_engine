@@ -694,11 +694,21 @@ export const grpcServiceApi = {
   list: (): Promise<any[]> => api.get('/admin/api/v1/grpc-services'),
 }
 
+function getValidateParams() {
+  return {
+    workspaceId: localStorage.getItem('current_workspace_id') || undefined,
+    tenantId: localStorage.getItem('current_tenant_id') || undefined,
+    maisonId: localStorage.getItem('current_maison_id') || undefined,
+    marketId: localStorage.getItem('current_market_id') || undefined,
+    sellerId: localStorage.getItem('current_seller_id') || undefined,
+  }
+}
+
 export const authApi = {
   login: (username: string, password: string): Promise<{ success: boolean; token: string; userId: string; roles: string[]; expiresIn: number }> =>
     api.post('/admin/api/v1/auth/login', { username, password }),
   validate: (): Promise<{ valid: boolean; workspaceId?: string; userId?: string; tenantId?: string; maisonId?: string; marketId?: string; sellerId?: string; message?: string }> =>
-    api.get('/admin/api/v1/auth/validate'),
+    api.get('/admin/api/v1/auth/validate', { params: getValidateParams() }),
 }
 
 export default api

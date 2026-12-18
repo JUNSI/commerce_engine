@@ -71,17 +71,6 @@ function useAuthClearedListener() {
   }, [])
 }
 
-function useForbiddenListener() {
-  useEffect(() => {
-    const handleForbidden = () => {
-      cancelAllRequests()
-      queryClient.clear()
-    }
-    window.addEventListener('ce:auth:forbidden', handleForbidden)
-    return () => window.removeEventListener('ce:auth:forbidden', handleForbidden)
-  }, [])
-}
-
 function getCurrentScope() {
   return {
     userId: localStorage.getItem('user_id') || undefined,
@@ -96,6 +85,12 @@ function scopesMatch(
   a: { userId?: string; tenantId?: string; maisonId?: string; marketId?: string; sellerId?: string },
   b: { userId?: string; tenantId?: string; maisonId?: string; marketId?: string; sellerId?: string }
 ): boolean {
+  // All fields must be present on both sides; undefined === undefined is not a match.
+  if (!a.userId || !b.userId) return false
+  if (!a.tenantId || !b.tenantId) return false
+  if (!a.maisonId || !b.maisonId) return false
+  if (!a.marketId || !b.marketId) return false
+  if (!a.sellerId || !b.sellerId) return false
   return (
     a.userId === b.userId &&
     a.tenantId === b.tenantId &&
@@ -111,10 +106,32 @@ function useWorkspaceValidation() {
   const [valid, setValid] = useState(false)
   const [generation, setGeneration] = useState(0)
 
+  // Derive a scope key from localStorage so that tenant/maison/market/seller
+  // changes trigger re-validation just like workspace changes.
+  const scopeKey = [
+    state.workspaceId,
+    localStorage.getItem('current_tenant_id'),
+    localStorage.getItem('current_maison_id'),
+    localStorage.getItem('current_market_id'),
+    localStorage.getItem('current_seller_id'),
+  ].join('|')
+
   // Bump generation when workspace or scope changes so stale responses are ignored
   useEffect(() => {
     setGeneration((g) => g + 1)
-  }, [state.workspaceId])
+  }, [scopeKey])
+
+  // Listen for global 403 to invalidate the current session immediately
+  useEffect(() => {
+    const handleForbidden = () => {
+      setValid(false)
+      setValidating(false)
+      cancelAllRequests()
+      queryClient.clear()
+    }
+    window.addEventListener('ce:auth:forbidden', handleForbidden)
+    return () => window.removeEventListener('ce:auth:forbidden', handleForbidden)
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -134,8 +151,8 @@ function useWorkspaceValidation() {
     authApi.validate()
       .then((res) => {
         if (cancelled || currentGen !== generation) return
-        // Missing workspace on either side is a denial
-        if (!res.workspaceId) {
+        // All required fields must be present; missing anything is a denial
+        if (!res.workspaceId || !res.userId || !res.tenantId || !res.maisonId || !res.marketId || !res.sellerId) {
           setValid(false)
           setValidating(false)
           return
@@ -151,7 +168,7 @@ function useWorkspaceValidation() {
       .catch(() => {
         if (cancelled || currentGen !== generation) return
         // 401 is handled by api interceptor (clears auth + redirects).
-        // 403 is handled by ce:auth:forbidden event.
+        // 403 is handled by ce:auth:forbidden listener above.
         // 503 or network errors: conservatively mark invalid.
         setValid(false)
         setValidating(false)
@@ -206,7 +223,6 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 function AppLayout() {
   useSessionTimeout()
   useAuthClearedListener()
-  useForbiddenListener()
   useTheme()
   const [degradedSources, setDegradedSources] = useState<string[]>([])
 
