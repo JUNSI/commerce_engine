@@ -38,10 +38,21 @@ export interface TradingSession {
   updatedAt: string
 }
 
+function generateUUIDv7(): string {
+  const timestamp = Date.now()
+  const timeHex = timestamp.toString(16).padStart(12, '0')
+  const randA = Math.floor(Math.random() * 0x1000).toString(16).padStart(3, '0')
+  const variant = (0x8 + Math.floor(Math.random() * 4)).toString(16)
+  const randB = Array.from({ length: 12 }, () => Math.floor(Math.random() * 16).toString(16)).join('')
+  return `${timeHex.slice(0, 8)}-${timeHex.slice(8)}-7${randA}-${variant}${randB.slice(0, 3)}-${randB.slice(3)}`
+}
+
 function buildStorageKey(): string {
   const userId = getUserId() || 'anonymous'
   const workspace = localStorage.getItem('current_workspace_id') || 'default'
-  return `ce:trading:session:${userId}:${workspace}`
+  const tenant = localStorage.getItem('current_tenant_id') || '_'
+  const market = localStorage.getItem('current_market_id') || '_'
+  return `ce:trading:session:${userId}:${workspace}:${tenant}:${market}`
 }
 
 function getInitialSession(): TradingSession {
@@ -73,6 +84,31 @@ export function useTradingSession() {
   useEffect(() => {
     setHydrated(true)
   }, [])
+
+  // Reload session when workspace/scope changes so old session
+  // from a different workspace is not written into the new one.
+  useEffect(() => {
+    if (hydrated) {
+      const raw = localStorage.getItem(storageKey)
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw)
+          if (parsed && typeof parsed.step === 'number') {
+            setSession(parsed)
+            return
+          }
+        } catch { /* ignore */ }
+      }
+      setSession({
+        step: 0,
+        items: [],
+        placementStatus: 'idle',
+        discountAmount: 0,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      })
+    }
+  }, [storageKey, hydrated])
 
   useEffect(() => {
     if (hydrated) {
@@ -146,7 +182,7 @@ export function useTradingSession() {
     const idempotencyKey =
       session.idempotencyKey && session.placementStatus !== 'placed'
         ? session.idempotencyKey
-        : `${session.customerExternalId || 'guest'}-${Date.now()}`
+        : generateUUIDv7()
     setSession(prev => ({
       ...prev,
       placementStatus: 'placing',
@@ -155,7 +191,7 @@ export function useTradingSession() {
       updatedAt: new Date().toISOString(),
     }))
     return idempotencyKey
-  }, [session.customerExternalId, session.idempotencyKey, session.placementStatus])
+  }, [session.idempotencyKey, session.placementStatus])
 
   const setRemark = useCallback((remark: string) => {
     setSession(prev => ({ ...prev, remark, updatedAt: new Date().toISOString() }))
