@@ -5,6 +5,8 @@ import java.sql.SQLException;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -26,6 +28,53 @@ class ApplicationMigrationMySqlIT {
         }
         db.setDatabaseName(schema);
         return db;
+    }
+
+    @ParameterizedTest(name = "{0} after V{1} must not adopt {2}")
+    @CsvSource({
+            "commerce, 1, order_ownership",
+            "commerce, 1, order_line_stock_snapshot",
+            "commerce, 1, cart_ownership",
+            "commerce, 1, saga_instance_ownership",
+            "payment, 1, payment_ownership",
+            "payment, 1, refund_ownership",
+            "management, 1, config_entries",
+            "management, 2, role_permissions",
+            "management, 4, config_entry_ownership",
+            "management, 5, inbox_aggregate_versions",
+            "integration, 1, message_audits",
+            "integration, 2, reconciliation_discrepancies",
+            "integration, 4, inbox_aggregate_versions"
+    })
+    void rejectsUntrackedTablesBeforeAnyPendingDdl(String owner, String target, String table) throws SQLException {
+        var db = freshDatabase();
+        Flyway.configure().dataSource(db)
+                .locations("classpath:" + new ApplicationMigrationManifest().directory(owner))
+                .placeholders(java.util.Map.of("ce_application_owner", owner, "ce_schema_scope", "application"))
+                .target(target).load().migrate();
+        var jdbc = new JdbcTemplate(db);
+        jdbc.execute("CREATE TABLE " + table + " (id BIGINT PRIMARY KEY, marker VARCHAR(32) NOT NULL)");
+        jdbc.update("INSERT INTO " + table + " VALUES (42, 'existing')");
+        String history = "SELECT * FROM flyway_schema_history ORDER BY installed_rank";
+        var beforeHistory = jdbc.queryForList(history);
+        var beforeTables = tableDefinitions(jdbc);
+
+        var failure = assertThrows(IllegalStateException.class, () -> composer.prepare(owner, db));
+
+        assertTrue(failure.getMessage().contains(table), failure::getMessage);
+        assertEquals(beforeHistory, jdbc.queryForList(history));
+        assertEquals(beforeTables, tableDefinitions(jdbc));
+        assertEquals(java.util.List.of("existing"),
+                jdbc.queryForList("SELECT marker FROM " + table + " WHERE id = 42", String.class));
+    }
+
+    private java.util.Map<String, String> tableDefinitions(JdbcTemplate jdbc) {
+        var definitions = new java.util.TreeMap<String, String>();
+        for (String table : jdbc.queryForList("SHOW TABLES", String.class)) {
+            definitions.put(table, jdbc.queryForObject("SHOW CREATE TABLE `" + table + "`",
+                    (rs, row) -> rs.getString(2)));
+        }
+        return definitions;
     }
 
     @Test
