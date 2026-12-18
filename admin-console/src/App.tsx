@@ -71,13 +71,54 @@ function useAuthClearedListener() {
   }, [])
 }
 
+function useForbiddenListener() {
+  useEffect(() => {
+    const handleForbidden = () => {
+      cancelAllRequests()
+      queryClient.clear()
+    }
+    window.addEventListener('ce:auth:forbidden', handleForbidden)
+    return () => window.removeEventListener('ce:auth:forbidden', handleForbidden)
+  }, [])
+}
+
+function getCurrentScope() {
+  return {
+    userId: localStorage.getItem('user_id') || undefined,
+    tenantId: localStorage.getItem('current_tenant_id') || undefined,
+    maisonId: localStorage.getItem('current_maison_id') || undefined,
+    marketId: localStorage.getItem('current_market_id') || undefined,
+    sellerId: localStorage.getItem('current_seller_id') || undefined,
+  }
+}
+
+function scopesMatch(
+  a: { userId?: string; tenantId?: string; maisonId?: string; marketId?: string; sellerId?: string },
+  b: { userId?: string; tenantId?: string; maisonId?: string; marketId?: string; sellerId?: string }
+): boolean {
+  return (
+    a.userId === b.userId &&
+    a.tenantId === b.tenantId &&
+    a.maisonId === b.maisonId &&
+    a.marketId === b.marketId &&
+    a.sellerId === b.sellerId
+  )
+}
+
 function useWorkspaceValidation() {
   const { state } = useConsole()
   const [validating, setValidating] = useState(true)
   const [valid, setValid] = useState(false)
+  const [generation, setGeneration] = useState(0)
+
+  // Bump generation when workspace or scope changes so stale responses are ignored
+  useEffect(() => {
+    setGeneration((g) => g + 1)
+  }, [state.workspaceId])
 
   useEffect(() => {
     let cancelled = false
+    const currentGen = generation
     setValidating(true)
     setValid(false)
 
@@ -88,29 +129,36 @@ function useWorkspaceValidation() {
       return
     }
 
+    const currentScope = getCurrentScope()
+
     authApi.validate()
       .then((res) => {
-        if (cancelled) return
+        if (cancelled || currentGen !== generation) return
         // Missing workspace on either side is a denial
         if (!res.workspaceId) {
           setValid(false)
           setValidating(false)
           return
         }
-        const mismatch = res.workspaceId !== state.workspaceId
-        setValid(res.valid === true && !mismatch)
+        const workspaceMismatch = res.workspaceId !== state.workspaceId
+        const scopeMismatch = !scopesMatch(
+          { userId: res.userId, tenantId: res.tenantId, maisonId: res.maisonId, marketId: res.marketId, sellerId: res.sellerId },
+          currentScope
+        )
+        setValid(res.valid === true && !workspaceMismatch && !scopeMismatch)
         setValidating(false)
       })
-      .catch((err) => {
-        if (cancelled) return
-        // 401/403 are handled by api interceptor (clears auth + redirects).
+      .catch(() => {
+        if (cancelled || currentGen !== generation) return
+        // 401 is handled by api interceptor (clears auth + redirects).
+        // 403 is handled by ce:auth:forbidden event.
         // 503 or network errors: conservatively mark invalid.
         setValid(false)
         setValidating(false)
       })
 
     return () => { cancelled = true }
-  }, [state.workspaceId])
+  }, [state.workspaceId, generation])
 
   return { validating, valid }
 }
@@ -158,6 +206,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 function AppLayout() {
   useSessionTimeout()
   useAuthClearedListener()
+  useForbiddenListener()
   useTheme()
   const [degradedSources, setDegradedSources] = useState<string[]>([])
 

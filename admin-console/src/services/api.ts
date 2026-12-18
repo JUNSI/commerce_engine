@@ -133,10 +133,15 @@ api.interceptors.response.use(
     return data as any
   },
   (error) => {
-    if (error.response?.status === 401 || error.response?.status === 403) {
+    const status = error.response?.status
+    if (status === 401) {
       clearAuth()
       window.location.href = '/login'
+    } else if (status === 403) {
+      // 403: clear protected content but do not logout; let the app re-prompt workspace selection
+      window.dispatchEvent(new CustomEvent('ce:auth:forbidden'))
     }
+    // 503 and other errors: reject and let callers handle conservatively
     return Promise.reject(error)
   }
 )
@@ -692,7 +697,7 @@ export const grpcServiceApi = {
 export const authApi = {
   login: (username: string, password: string): Promise<{ success: boolean; token: string; userId: string; roles: string[]; expiresIn: number }> =>
     api.post('/admin/api/v1/auth/login', { username, password }),
-  validate: (): Promise<{ valid: boolean; workspaceId?: string; message?: string }> =>
+  validate: (): Promise<{ valid: boolean; workspaceId?: string; userId?: string; tenantId?: string; maisonId?: string; marketId?: string; sellerId?: string; message?: string }> =>
     api.get('/admin/api/v1/auth/validate'),
 }
 
