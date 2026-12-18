@@ -20,6 +20,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -82,19 +83,17 @@ public class ApprovalService {
         if (action != Operation.APPROVE && action != Operation.REJECT && action != Operation.DELEGATE) throw denied();
         var access = access(authorization, draftId, action);
         var instance = locked(access.revision(), number);
-        var now = LocalDateTime.now(ZoneOffset.UTC);
         if (!"PENDING".equals(instance.getStatus()) || !Objects.equals(instance.getCurrentStep(), expectedStep)
                 || expectedStep < 0 || expectedStep >= instance.getTotalSteps()
-                || instance.getExpiresAt() == null || !instance.getExpiresAt().isAfter(now)) throw conflict();
+                || instance.getCompletedAt() != null || instance.getResult() != null) throw conflict();
         var actor = access.subject();
         if (actor.equals(instance.getInitiator())) throw denied();
-        var steps = stepRepository.findByInstanceIdOrderByStepOrderAsc(instance.getId());
-        if (steps.size() != instance.getTotalSteps()) throw conflict();
+        var steps = checkedSteps(instance, access.revision(), expectedStep);
         var step = steps.get(expectedStep);
         var stage = access.revision().stages().get(expectedStep);
-        if (!Objects.equals(step.getStepOrder(), expectedStep) || !"PENDING".equals(step.getStatus())
-                || !stage.role().equals(step.getRole()) || !Objects.equals(stage.assignee(), step.getAssignee())
-                || step.getDueAt() == null || !step.getDueAt().isAfter(now)) throw conflict();
+        // Lock waits count against both deadlines.
+        var now = LocalDateTime.now(ZoneOffset.UTC);
+        if (!step.getDueAt().isAfter(now) || !instance.getExpiresAt().isAfter(now)) throw conflict();
         var assigned = step.getDelegatee() == null ? stage.assignee() : step.getDelegatee();
         if (!access.roles().contains(stage.role()) || (assigned != null && !assigned.equals(actor))) throw denied();
         if (action == Operation.DELEGATE) {
@@ -131,7 +130,49 @@ public class ApprovalService {
     public void requirePublishable(String authorization, long draftId, String number) {
         var revision = access(authorization, draftId, Operation.PUBLISH).revision();
         var instance = locked(revision, number);
-        if (!"APPROVED".equals(instance.getStatus()) || instance.getCompletedAt() == null) throw conflict();
+        int count = revision.stages().size();
+        if (!"APPROVED".equals(instance.getStatus()) || !"APPROVED".equals(instance.getResult())
+                || !Objects.equals(instance.getCurrentStep(), count - 1) || instance.getCompletedAt() == null) {
+            throw conflict();
+        }
+        var steps = checkedSteps(instance, revision, count);
+        if (!instance.getCompletedAt().equals(steps.get(count - 1).getDecidedAt())) throw conflict();
+    }
+
+    /** Lock in draft -> instance -> step order. The header alone is never evidence of a completed chain. */
+    private List<ApprovalStep> checkedSteps(ApprovalInstance instance, Revision revision, int completed) {
+        var steps = stepRepository.lockSteps(instance.getId());
+        var opened = instance.getStartedAt();
+        var expires = instance.getExpiresAt();
+        if (steps.size() != revision.stages().size() || opened == null || expires == null
+                || !expires.isAfter(opened)) throw conflict();
+        for (int i = 0; i < steps.size(); i++) {
+            var stage = revision.stages().get(i);
+            var step = steps.get(i);
+            if (!Objects.equals(step.getStepOrder(), i) || !stage.role().equals(step.getRole())
+                    || instance.getInitiator().equals(stage.assignee())) throw conflict();
+            if (i <= completed && !opened.plusHours(stage.timeoutHours()).equals(step.getDueAt())) throw conflict();
+            if (i < completed) {
+                var reviewer = step.getAssignee();
+                var delegate = step.getDelegatee();
+                var at = step.getDecidedAt();
+                if (!"APPROVED".equals(step.getStatus()) || !"APPROVED".equals(step.getAction())
+                        || !identifier(reviewer) || reviewer.equals(instance.getInitiator())
+                        || (delegate != null && !delegate.equals(reviewer))
+                        || (delegate == null && stage.assignee() != null && !stage.assignee().equals(reviewer))
+                        || at == null || at.isBefore(opened) || !at.isBefore(step.getDueAt()) || !at.isBefore(expires)) {
+                    throw conflict();
+                }
+                opened = at;
+            } else {
+                boolean current = i == completed;
+                if (!(current ? "PENDING" : "WAITING").equals(step.getStatus())
+                        || !Objects.equals(stage.assignee(), step.getAssignee())
+                        || step.getAction() != null || step.getDecidedAt() != null
+                        || (!current && (step.getDelegatee() != null || step.getDueAt() != null))) throw conflict();
+            }
+        }
+        return steps;
     }
 
     private ApprovalInstance locked(Revision revision, String number) {
@@ -147,9 +188,9 @@ public class ApprovalService {
 
     private Access access(String authorization, long draftId, Operation action) {
         if (authorization == null || authorization.isBlank() || draftId <= 0) throw denied();
-        var authority = authorities.getIfUnique();
-        if (authority == null) throw new DcException(DcErrorCode.INTERNAL_ERROR, true);
-        var access = authority.authorizeAndLock(authorization, draftId, action).orElseThrow(ApprovalService::denied);
+        var candidates = authorities.stream().limit(2).toList();
+        if (candidates.size() != 1) throw new DcException(DcErrorCode.INTERNAL_ERROR, true);
+        var access = candidates.get(0).authorizeAndLock(authorization, draftId, action).orElseThrow(ApprovalService::denied);
         var r = access.revision();
         if (!identifier(access.subject()) || r == null || r.draftId() != draftId || !identifier(r.tenant())
                 || !identifier(r.maison()) || !identifier(r.chain()) || r.chain().length() > 32
