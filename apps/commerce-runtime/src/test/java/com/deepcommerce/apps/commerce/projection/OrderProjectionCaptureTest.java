@@ -355,6 +355,73 @@ class OrderProjectionCaptureTest {
     }
 
     @Test
+    void malformedCredentialsAndAmbiguousTargetsNeverReachEitherAuthority() throws Exception {
+        var beans = new org.springframework.beans.factory.support.StaticListableBeanFactory();
+        var read = mock(OrderSearchAccess.class);
+        var replay = mock(OrderSearchReplayAuthority.class);
+        var rabbit = mock(RabbitTemplate.class);
+        var origins = context.getBean(OrderSearchProjectionOrigin.class);
+        beans.addBean("read", read);
+        beans.addBean("replay", replay);
+        var command = new OrderSearchReplayCommand(beans.getBeanProvider(OrderSearchReplayAuthority.class), origins, rabbit);
+        var mapper = new ObjectMapper();
+        try (var server = new SearchHttpFixture();
+             var transport = OrderSearchWorkerConfiguration.transport(server.endpoint(), mapper, 2000)) {
+            var endpoint = new OrderSearchReadEndpoint(beans.getBeanProvider(OrderSearchAccess.class), origins, transport, mapper);
+            var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(
+                    endpoint, new OrderSearchReplayEndpoint(command)).build();
+            for (boolean lookup : new boolean[]{false, true}) {
+                String url = lookup ? "/api/v1/orders/search" : "/internal/v1/order-search/events/event/replay";
+                String body = """
+                        {"tenant":"tenant-A","maison":"Maison-A","market":"CN","sellingEntity":"Seller-A"%s}
+                        """.formatted(lookup ? ",\"kind\":\"CUSTOMER\",\"orderNo\":\"SYNTHETIC\"" : "");
+                for (String header : java.util.List.of("Basic fixture", "Bearer ", "Bearer a b", "Bearer a,b")) {
+                    mvc.perform(post(url).contentType("application/json").content(body).header("Authorization", header))
+                            .andExpect(status().isUnauthorized());
+                }
+                for (String bad : java.util.List.of(body.replace("tenant-A", "default"), body.replace("Maison-A", "*"),
+                        body.replace("\"CN\"", "1"), body.replace("\"maison\":\"Maison-A\",", ""),
+                        body.replace("Seller-A", "Seller-A "), body.replace("{", "{\"tenant\":\"B\","),
+                        body.replace("{", "{\"payload\":true,"), body + "{}",
+                        lookup ? body.replace("\"CUSTOMER\"", "0") : body.replace("\"CN\"", "null"))) {
+                    var response = mvc.perform(post(url).contentType("application/json").content(bad)
+                                    .header("Authorization", "Bearer fixture"))
+                            .andExpect(status().isBadRequest()).andReturn().getResponse();
+                    assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+                    assertThat(response.getContentAsByteArray()).isEmpty();
+                }
+            }
+            assertThat(server.requests.get()).isZero();
+            verifyNoInteractions(read, replay, rabbit);
+        }
+    }
+
+    @Test
+    void replayRevocationBeforePublicationAndAmbiguousAuthorityNeverSend() throws Exception {
+        tx.executeWithoutResult(status -> assign(create(), "Maison-A"));
+        var event = original(0);
+        jdbc.update("UPDATE outbox_events SET processed_at=CURRENT_TIMESTAMP");
+        var rabbit = mock(RabbitTemplate.class);
+        var beans = new org.springframework.beans.factory.support.StaticListableBeanFactory();
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        beans.addBean("replay", (OrderSearchReplayAuthority) (bearer, scope) -> calls.incrementAndGet() == 1);
+        var command = new OrderSearchReplayCommand(beans.getBeanProvider(OrderSearchReplayAuthority.class),
+                context.getBean(OrderSearchProjectionOrigin.class), rabbit);
+        var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders
+                .standaloneSetup(new OrderSearchReplayEndpoint(command)).build();
+        var request = post("/internal/v1/order-search/events/" + event.getId() + "/replay")
+                .header("Authorization", "Bearer fixture").contentType("application/json").content("""
+                        {"tenant":"tenant-A","maison":"Maison-A","market":"CN","sellingEntity":"Seller-A"}
+                        """);
+        mvc.perform(request).andExpect(status().isForbidden());
+        assertThat(calls.get()).isEqualTo(2);
+        beans.addBean("second", (OrderSearchReplayAuthority) (bearer, scope) -> true);
+        mvc.perform(request).andExpect(status().isServiceUnavailable());
+        assertThat(calls.get()).isEqualTo(2);
+        verifyNoInteractions(rabbit);
+    }
+
+    @Test
     void replayRequiresAnExactPublishedOriginAndConfirmedPrivateRouting() throws Exception {
         tx.executeWithoutResult(status -> assign(create(), "Maison-A"));
         var event = original(0);
@@ -435,10 +502,13 @@ class OrderProjectionCaptureTest {
             mvc.perform(request.apply(payload)).andExpect(status().isServiceUnavailable());
             var checks = new java.util.concurrent.atomic.AtomicInteger();
             var revoke = new java.util.concurrent.atomic.AtomicBoolean();
+            var remainingGrants = new java.util.concurrent.atomic.AtomicInteger(100);
             var version = new java.util.concurrent.atomic.AtomicLong();
             beans.addBean("authority", (OrderSearchAccess) (bearer, kind, scope, number) -> {
-                if (!"Maison-A".equals(scope.getMaisonId())) throw new com.deepcommerce.platform.error.DcException(
+                if (remainingGrants.getAndDecrement() <= 0 || !"Maison-A".equals(scope.getMaisonId())) {
+                    throw new com.deepcommerce.platform.error.DcException(
                         com.deepcommerce.platform.error.DcErrorCode.FORBIDDEN);
+                }
                 return () -> {
                     if (checks.incrementAndGet() == 2 && revoke.get()) throw new com.deepcommerce.platform.error.DcException(
                             com.deepcommerce.platform.error.DcErrorCode.NOT_FOUND);
@@ -463,6 +533,11 @@ class OrderProjectionCaptureTest {
             revoke.set(true);
             mvc.perform(request.apply(payload)).andExpect(status().isNotFound());
             revoke.set(false);
+            remainingGrants.set(1);
+            var denied = mvc.perform(request.apply(payload)).andExpect(status().isForbidden()).andReturn().getResponse();
+            assertThat(denied.getContentAsByteArray()).isEmpty();
+            assertThat(denied.getHeader("Cache-Control")).isEqualTo("no-store");
+            remainingGrants.set(100);
             version.set(1);
             mvc.perform(request.apply(payload)).andExpect(status().isServiceUnavailable());
             version.set(0);

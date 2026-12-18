@@ -31,13 +31,15 @@ public class OrderSearchReplayCommand {
 
     /** Returns the original ID after broker confirmation of the private projection queue. */
     public String replay(String authorization, TransactionScope scope, String eventId) {
-        if (authorization == null || authorization.isBlank() || scope == null) {
+        if (!OrderSearchRequest.validBearer(authorization)) throw new DcException(DcErrorCode.UNAUTHORIZED);
+        if (!OrderSearchRequest.validScope(scope)) {
             throw new DcException(DcErrorCode.FORBIDDEN);
         }
-        var grant = authority.getIfUnique();
-        if (grant == null) {
+        var candidates = authority.stream().limit(2).toList();
+        if (candidates.size() != 1) {
             throw unavailable();
         }
+        var grant = candidates.get(0);
         if (!grant.allows(authorization, scope)) {
             throw new DcException(DcErrorCode.FORBIDDEN);
         }
@@ -62,22 +64,22 @@ public class OrderSearchReplayCommand {
         if (!source.published()) {
             throw new DcException(DcErrorCode.CONFLICT);
         }
+        if (!grant.allows(authorization, scope)) throw new DcException(DcErrorCode.FORBIDDEN);
         try {
             var receipt = ConfirmedOutboxPublisher.publish(rabbit, "", OrderSearchWorkerConfiguration.QUEUE,
                     source.envelope(), UUID.randomUUID().toString(), Duration.ofSeconds(5));
             if (!receipt.routed()) {
-                log.warn("Order search replay did not reach the queue for event {} (ack {}, returned {})",
-                        eventId, receipt.acknowledged(), receipt.returned());
+                log.warn("Order search replay unrouted (ack {}, returned {})",
+                        receipt.acknowledged(), receipt.returned());
                 throw unavailable();
             }
-            log.info("Order search replay routed for tenant {} with original event {}",
-                    scope.getTenantId(), source.envelope().getId());
+            log.info("Order search replay routed");
             return source.envelope().getId();
         } catch (InterruptedException failure) {
             Thread.currentThread().interrupt();
             throw unavailable();
         } catch (ExecutionException | TimeoutException | AmqpException | IllegalStateException failure) {
-            log.warn("Order search replay broker failure for event {} ({})", eventId, failure.getClass().getSimpleName());
+            log.warn("Order search replay broker failure ({})", failure.getClass().getSimpleName());
             throw unavailable();
         }
     }

@@ -3,10 +3,8 @@ package com.deepcommerce.apps.commerce.projection;
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import co.elastic.clients.json.JsonData;
 import co.elastic.clients.transport.rest_client.RestClientTransport;
-import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier.Kind;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
-import com.deepcommerce.platform.ownership.TransactionScope;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -20,14 +18,12 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.web.bind.annotation.*;
 
 import java.io.IOException;
-import java.util.Collections;
 
 /** Exact-number lookup. A stale, unavailable or unverifiable projection cannot be presented as a missing order. */
 @RestController
 @Profile("commerce-api & !commerce-worker")
 @ConditionalOnProperty(name = "ce.order-search.read.enabled", havingValue = "true")
 class OrderSearchReadEndpoint {
-    record Lookup(Kind kind, String tenant, String maison, String market, String sellingEntity, String orderNo) {}
     record Match(String orderNo, String status, String channel, long version) {}
 
     private final ObjectProvider<OrderSearchAccess> access;
@@ -43,22 +39,22 @@ class OrderSearchReadEndpoint {
         this.mapper = mapper.copy().enable(DeserializationFeature.USE_LONG_FOR_INTS);
     }
 
-    @PostMapping("/api/v1/orders/search")
-    ResponseEntity<Match> search(@RequestBody Lookup lookup, HttpServletRequest request) {
-        var headers = Collections.list(request.getHeaders("Authorization"));
-        if (headers.size() != 1 || headers.get(0).contains(",")) return error(401);
-        TransactionScope scope;
+    @PostMapping(consumes = "application/json", value = "/api/v1/orders/search")
+    ResponseEntity<Match> search(@RequestBody byte[] body, HttpServletRequest request) {
+        var bearer = OrderSearchRequest.bearer(request);
+        if (bearer == null) return error(401);
+        OrderSearchRequest lookup;
         try {
-            scope = TransactionScope.builder().tenantId(lookup.tenant()).maisonId(lookup.maison())
-                    .marketId(lookup.market()).sellingEntityId(lookup.sellingEntity()).build();
-        } catch (IllegalArgumentException invalid) {
+            lookup = OrderSearchRequest.parse(body, true);
+        } catch (IOException | IllegalArgumentException invalid) {
             return error(400);
         }
+        var scope = lookup.scope();
         try {
-            var authority = access.getIfUnique();
-            if (authority == null || TransactionSynchronizationManager.isActualTransactionActive()) return error(503);
-            var selection = authority.authorize(headers.get(0), lookup.kind(), scope, lookup.orderNo());
-            var revision = selection.current();
+            var candidates = access.stream().limit(2).toList();
+            if (candidates.size() != 1 || TransactionSynchronizationManager.isActualTransactionActive()) return error(503);
+            var authority = candidates.get(0);
+            var revision = authority.authorize(bearer, lookup.kind(), scope, lookup.orderNo()).current();
             var id = ElasticsearchOrderProjection.documentId(scope.getTenantId(), revision.orderId());
             var index = ElasticsearchOrderProjection.INDEX;
             var hit = client.get(get -> get.index(index).id(id), JsonData.class);
@@ -71,11 +67,14 @@ class OrderSearchReadEndpoint {
             ObjectNode expected = mapper.valueToTree(pinned);
             expected.put("projectionEventId", event.textValue());
             if (!expected.equals(source) || pinned.orderId() != revision.orderId()
-                    || pinned.version() != revision.version() || !pinned.tenantId().equals(lookup.tenant())
-                    || !pinned.maisonId().equals(lookup.maison()) || !pinned.marketId().equals(lookup.market())
-                    || !pinned.sellingLegalEntityId().equals(lookup.sellingEntity())
+                    || pinned.version() != revision.version() || !pinned.tenantId().equals(scope.getTenantId())
+                    || !pinned.maisonId().equals(scope.getMaisonId()) || !pinned.marketId().equals(scope.getMarketId())
+                    || !pinned.sellingLegalEntityId().equals(scope.getSellingEntityId())
                     || !pinned.orderNo().equals(lookup.orderNo()) || !pinned.status().equals(revision.status())
-                    || !pinned.channel().equals(revision.channel()) || !revision.equals(selection.current())) return error(503);
+                    || !pinned.channel().equals(revision.channel())) return error(503);
+            // The original selection may cache a principal whose access was revoked during I/O.
+            var current = authority.authorize(bearer, lookup.kind(), scope, lookup.orderNo()).current();
+            if (!revision.equals(current)) return error(503);
             return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                     .body(new Match(pinned.orderNo(), pinned.status(), pinned.channel(), pinned.version()));
         } catch (DcException denied) {
