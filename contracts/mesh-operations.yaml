@@ -1,0 +1,437 @@
+# Reviewed together with dependencies.yaml. Empty lists grant no access.
+# Never infer a route from a service name or a missing RPC.
+adapter-framework:
+  admin-bff:
+    allow:
+    - GET /admin/api/v1/adapters
+    - GET /admin/api/v1/adapters/*
+    - POST /admin/api/v1/adapters
+    - POST /admin/api/v1/adapters/*
+    interface: GET/POST /admin/api/v1/adapters*
+addr-tencent-adapter:
+  address:
+    allow:
+    - POST /tencent/parse
+    interface: POST /tencent/parse
+address:
+  admin-bff:
+    allow:
+    - GET /admin/api/v1/addresses
+    - GET /admin/api/v1/addresses/*
+    - POST /admin/api/v1/addresses
+    - POST /admin/api/v1/addresses/*
+    interface: GET/POST /admin/api/v1/addresses*
+  bff-web:
+    allow:
+    - GET /addresses/*
+    interface: GET /addresses/*
+auth-forwarder:
+  admin-bff:
+    allow: []
+    interface: POST /admin/api/v1/auth/forward
+  bff-pos:
+    allow: []
+    interface: POST /auth/forward
+  bff-web:
+    allow: []
+    interface: POST /auth/forward
+campaign:
+  admin-bff:
+    allow:
+    - GET /admin/api/v1/campaigns
+    - GET /admin/api/v1/campaigns/*
+    - POST /admin/api/v1/campaigns
+    - POST /admin/api/v1/campaigns/*
+    interface: GET/POST /admin/api/v1/campaigns*
+  bff-crc:
+    allow:
+    - GET /points/{*}
+    interface: GET /points/{customerId}
+  bff-pos:
+    allow:
+    - GET /points/{*}
+    interface: GET /points/{customerId}
+  bff-web:
+    allow:
+    - GET /points/{*}
+    - POST /trials
+    interface: POST /trials, GET /points/{customerId}
+  saga-orchestrator:
+    allow: []
+    interface: ValidateRules/CreateCampaign/ApplyToCart/GenerateReport
+care:
+  admin-bff:
+    allow:
+    - GET /admin/api/v1/tickets
+    - POST /admin/api/v1/tickets
+    interface: GET/POST /admin/api/v1/tickets, /returns, /refunds
+  bff-crc:
+    allow:
+    - GET /tickets/{*}
+    interface: GET /tickets/{customerId}
+  saga-orchestrator:
+    allow:
+    - POST /care.v1.CareService/CheckExchangeEligibility
+    - POST /care.v1.CareService/RollbackExchange
+    - POST /care.v1.CareService/RollbackReturn
+    interface: CheckExchangeEligibility/RollbackExchange/RollbackReturn/ValidateReturn
+cart:
+  bff-pos:
+    allow:
+    - GET /in-store/*
+    - POST /in-store/*
+    interface: GET/POST /in-store/*
+  bff-web:
+    allow:
+    - GET /carts/*
+    - POST /carts/*
+    interface: GET/POST /carts/*
+  saga-orchestrator:
+    allow:
+    - POST /com.deepcommerce.proto.cart.CartService/Close
+    interface: Create/Close
+catalog:
+  admin-bff:
+    allow:
+    - GET /admin/api/v1/products
+    - GET /admin/api/v1/products/*
+    - PUT /admin/api/v1/products
+    - PUT /admin/api/v1/products/*
+    interface: GET/PUT /admin/api/v1/products*
+  bff-tmall:
+    allow:
+    - GET /products
+    interface: GET /products
+  bff-web:
+    allow:
+    - GET /product-projections/search
+    - GET /products
+    interface: GET /products, /product-projections/search
+  bff-wechat:
+    allow:
+    - GET /products
+    interface: GET /products
+  saga-orchestrator:
+    allow: []
+    interface: ValidateBackInStock/CreateBackInStock/CloseBackInStock
+compliance:
+  bff-web:
+    allow:
+    - POST /carts/{*}/identity-check
+    - POST /compliance/validate
+    interface: POST /compliance/validate, /carts/{id}/identity-check
+  cart:
+    allow:
+    - POST /compliance/validate
+    interface: POST /compliance/validate
+  saga-orchestrator:
+    allow:
+    - POST /compliance.v1.ComplianceService/ComplianceCheck
+    interface: ComplianceCheck
+configuration:
+  admin-bff:
+    allow:
+    - GET /admin/api/v1/config/*
+    - POST /admin/api/v1/config/*
+    interface: GET/POST /admin/api/v1/config/*
+crm-webpower-adapter:
+  bff-crc:
+    allow:
+    - GET /crm/segments
+    interface: GET /crm/segments
+  customer:
+    allow:
+    - GET /webpower/profile
+    interface: GET /webpower/profile
+customer:
+  admin-bff:
+    allow:
+    - GET /admin/api/v1/customers/*
+    interface: GET /admin/api/v1/customers/*
+  bff-crc:
+    allow:
+    - GET /view360
+    interface: GET /view360
+  bff-pos:
+    allow:
+    - GET /customers/{*}/profile
+    interface: GET /customers/{id}/profile
+  bff-tmall:
+    allow:
+    - GET /customers/tmall-binding
+    interface: GET /customers/tmall-binding
+  bff-web:
+    allow:
+    - GET /addresses
+    - GET /customers/{*}/profile
+    interface: GET /customers/{id}/profile, /addresses
+  bff-wechat:
+    allow:
+    - GET /customers/wechat-binding
+    interface: GET /customers/wechat-binding
+  notification:
+    allow:
+    - GET /customers/{*}/profile
+    interface: GET /customers/{id}/profile
+  order:
+    allow:
+    - GET /customers/{*}/profile
+    interface: GET /customers/{id}/profile
+delivery:
+  admin-bff:
+    allow:
+    - GET /admin/api/v1/shipping-methods
+    - GET /admin/api/v1/shipping-methods/*
+    interface: GET /admin/api/v1/shipping-methods*
+  bff-web:
+    allow:
+    - GET /shipping-methods
+    interface: GET /shipping-methods
+detection:
+  admin-bff:
+    allow:
+    - GET /admin/api/v1/risks
+    - GET /admin/api/v1/risks/*
+    - POST /admin/api/v1/risks
+    - POST /admin/api/v1/risks/*
+    interface: GET/POST /admin/api/v1/risks*
+  saga-orchestrator:
+    allow:
+    - POST /detection.v1.RiskService/RiskCheck
+    interface: RiskCheck/PreAuthCheck/RealTimeCheck
+fapiao:
+  admin-bff:
+    allow:
+    - GET /admin/api/v1/fapiao
+    - GET /admin/api/v1/fapiao/*
+    - POST /admin/api/v1/fapiao
+    - POST /admin/api/v1/fapiao/*
+    interface: GET/POST /admin/api/v1/fapiao*
+  bff-web:
+    allow:
+    - GET /fapiao/*
+    interface: GET /fapiao/*
+  saga-orchestrator:
+    allow: []
+    interface: ValidateDuplicate/ApplyInvoice/UpdateInvoiceStatus
+fapiao-xforce-adapter:
+  fapiao:
+    allow:
+    - POST /xforce/issue
+    interface: POST /xforce/issue
+import-export:
+  admin-bff:
+    allow:
+    - POST /admin/api/v1/imports
+    interface: POST /admin/api/v1/imports, /exports
+inventory:
+  admin-bff:
+    allow:
+    - GET /admin/api/v1/inventory/*
+    - POST /admin/api/v1/inventory/*
+    interface: GET/POST /admin/api/v1/inventory/*
+  bff-pos:
+    allow:
+    - GET /inventory/availability
+    interface: GET /inventory/availability
+  bff-tmall:
+    allow:
+    - GET /inventory/availability
+    interface: GET /inventory/availability
+  bff-web:
+    allow:
+    - GET /inventory/availability
+    interface: GET /inventory/availability
+  bff-wechat:
+    allow:
+    - GET /inventory/availability
+    interface: GET /inventory/availability
+  campaign:
+    allow:
+    - GET /inventory/availability
+    interface: GET /inventory/availability
+  cart:
+    allow:
+    - GET /inventory/availability
+    interface: GET /inventory/availability
+  order:
+    allow:
+    - GET /inventory/availability
+    interface: GET /inventory/availability
+  saga-orchestrator:
+    allow:
+    - POST /com.deepcommerce.proto.inventory.InventoryService/ConvertHold
+    - POST /com.deepcommerce.proto.inventory.InventoryService/ExtendReservation
+    - POST /com.deepcommerce.proto.inventory.InventoryService/Release
+    - POST /com.deepcommerce.proto.inventory.InventoryService/Reserve
+    interface: Reserve/Release/ConvertHold/ExtendReservation/ReserveReplacement
+map-matchbox-adapter:
+  address:
+    allow:
+    - GET /matchbox/geocode
+    interface: GET /matchbox/geocode
+notification:
+  admin-bff:
+    allow:
+    - GET /admin/api/v1/notifications
+    - GET /admin/api/v1/notifications/*
+    - POST /admin/api/v1/notifications
+    - POST /admin/api/v1/notifications/*
+    interface: GET/POST /admin/api/v1/notifications*
+  saga-orchestrator:
+    allow: []
+    interface: SendApprovalResult/SendInvoiceReady/SendBackInStock/GetDetails/ValidateResend/Resend/UpdateResendHistory
+oms-sap-adapter:
+  order:
+    allow:
+    - POST /sap/handoff
+    interface: POST /sap/handoff
+order:
+  admin-bff:
+    allow:
+    - GET /admin/api/v1/orders/*
+    - POST /admin/api/v1/orders/*
+    interface: GET/POST /admin/api/v1/orders/*
+  bff-crc:
+    allow:
+    - GET /orders/{*}
+    interface: GET /orders/{customerId}
+  bff-pos:
+    allow: []
+    interface: GET ES views (TH)
+  bff-tmall:
+    allow:
+    - POST /tmall/orders
+    interface: POST /tmall/orders
+  bff-web:
+    allow:
+    - GET /orders
+    - GET /orders/{*}
+    interface: GET /orders/{id}, /orders
+  bff-wechat:
+    allow:
+    - POST /wechat/orders
+    interface: POST /wechat/orders
+  payment:
+    allow:
+    - GET /orders/{*}
+    interface: GET /orders/{id}
+  saga-orchestrator:
+    allow:
+    - POST /com.deepcommerce.proto.order.OrderService/CancelDraft
+    - POST /com.deepcommerce.proto.order.OrderService/Confirm
+    - POST /com.deepcommerce.proto.order.OrderService/CreateDraft
+    - POST /com.deepcommerce.proto.order.OrderService/SetRiskState
+    interface: Confirm/CancelDraft/CreateDraft/SetRiskState/SubmitApproval/ApplyEcomDecision/UpdateRiskDecision/ValidateEdit/CreateStagedEdit/PreviewEdit/ApplyEdit/SyncEditToOms/CheckReplacementEligible/CreateReplacementOrder/MarkReplaced/HandoffToOms/CreateMasterBasket/LinkClientToBasket/AddLineItems/CreateCheckoutBasket/CreateReservationOrder/HandoffRetailToOms
+pay-alipay-adapter:
+  payment:
+    allow:
+    - POST /alipay/create
+    interface: POST /alipay/create
+pay-cod-adapter:
+  payment:
+    allow:
+    - POST /cod/confirm
+    interface: POST /cod/confirm
+pay-wechat-adapter:
+  payment:
+    allow:
+    - POST /wechat/create
+    interface: POST /wechat/create
+payment:
+  admin-bff:
+    allow:
+    - GET /admin/api/v1/payments/*
+    interface: GET /admin/api/v1/payments/*
+  bff-pos:
+    allow:
+    - POST /payments/in-store
+    interface: POST /payments/in-store
+  bff-web:
+    allow:
+    - GET /payments/{*}
+    interface: GET /payments/{id}
+  bff-wechat:
+    allow:
+    - POST /payments/wechat-prepay
+    interface: POST /payments/wechat-prepay
+  saga-orchestrator:
+    allow:
+    - POST /com.deepcommerce.proto.payment.PaymentService/CancelPreauth
+    - POST /com.deepcommerce.proto.payment.PaymentService/Close
+    - POST /com.deepcommerce.proto.payment.PaymentService/Create
+    - POST /com.deepcommerce.proto.payment.PaymentService/Preauthorize
+    - POST /com.deepcommerce.proto.payment.PaymentService/Refund
+    interface: Create/Close/Refund/Exchange/Preauthorize/CancelPreauth/CheckEligibility/Initiate/ConfirmPayment/ConfirmRetailPayment
+referential:
+  admin-bff:
+    allow:
+    - GET /admin/api/v1/referentials
+    - GET /admin/api/v1/referentials/*
+    - POST /admin/api/v1/referentials
+    - POST /admin/api/v1/referentials/*
+    interface: GET/POST /admin/api/v1/referentials*
+retail-document:
+  admin-bff:
+    allow:
+    - GET /admin/api/v1/retail-documents
+    - GET /admin/api/v1/retail-documents/*
+    - POST /admin/api/v1/retail-documents
+    - POST /admin/api/v1/retail-documents/*
+    interface: GET/POST /admin/api/v1/retail-documents*
+rwf-adapter:
+  saga-orchestrator:
+    allow:
+    - POST /rwf/execute
+    interface: POST /rwf/execute
+saga-orchestrator:
+  admin-bff:
+    allow:
+    - GET /admin/api/v1/sagas
+    - GET /admin/api/v1/sagas/*
+    - POST /admin/api/v1/sagas
+    - POST /admin/api/v1/sagas/*
+    interface: GET/POST /admin/api/v1/sagas*
+sap-po-adapter:
+  retail-document:
+    allow:
+    - POST /sap/po/create
+    interface: POST /sap/po/create
+scheduler:
+  admin-bff:
+    allow:
+    - GET /admin/api/v1/scheduler
+    - GET /admin/api/v1/scheduler/*
+    - POST /admin/api/v1/scheduler
+    - POST /admin/api/v1/scheduler/*
+    interface: GET/POST /admin/api/v1/scheduler*
+store:
+  admin-bff:
+    allow:
+    - GET /admin/api/v1/stores
+    - GET /admin/api/v1/stores/*
+    - POST /admin/api/v1/stores
+    - POST /admin/api/v1/stores/*
+    interface: GET/POST /admin/api/v1/stores*
+  bff-web:
+    allow:
+    - GET /channels
+    - GET /channels/{*}/edd
+    interface: GET /channels, /channels/{id}/edd
+subscription:
+  admin-bff:
+    allow:
+    - GET /admin/api/v1/subscriptions
+    - GET /admin/api/v1/subscriptions/*
+    - POST /admin/api/v1/subscriptions
+    - POST /admin/api/v1/subscriptions/*
+    interface: GET/POST /admin/api/v1/subscriptions*
+  bff-web:
+    allow:
+    - GET /subscriptions/*
+    interface: GET /subscriptions/*
+swse-adapter:
+  scheduler:
+    allow:
+    - POST /swse/invoke
+    interface: POST /swse/invoke

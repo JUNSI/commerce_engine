@@ -1,0 +1,29 @@
+apiVersion: security.istio.io/v1beta1
+kind: AuthorizationPolicy
+metadata:
+  name: sap-po-adapter-authz
+  namespace: default
+  labels:
+    app.kubernetes.io/managed-by: ci-dependencies-generator
+    app.kubernetes.io/part-of: commerce-engine
+    deepcommerce/callee: sap-po-adapter
+  annotations:
+    deepcommerce/dependencies-version: v1.0
+    deepcommerce/allowed-callers: retail-document
+    deepcommerce/allowed-types: sync-query
+spec:
+  selector:
+    matchLabels:
+      app: sap-po-adapter
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/retail-document
+    to:
+    - operation:
+        methods:
+        - POST
+        paths:
+        - /sap/po/create
