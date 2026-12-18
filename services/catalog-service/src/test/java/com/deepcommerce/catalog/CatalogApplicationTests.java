@@ -20,6 +20,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -44,11 +45,19 @@ class CatalogApplicationTests {
             .waitingFor(Wait.forHttp("/_cluster/health?wait_for_status=yellow").forStatusCode(200))
             .withStartupTimeout(Duration.ofMinutes(2));
 
+    // Exercise the same LIKE escape rules as the deployed Hibernate MySQL dialect.
+    @Container
+    static final MySQLContainer<?> mysql = new MySQLContainer<>("mysql:8.0.29");
+
     @Container
     static final GenericContainer<?> mongo = new GenericContainer<>("mongo:6.0").withExposedPorts(27017);
 
     @DynamicPropertySource
     static void repositories(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", mysql::getJdbcUrl);
+        registry.add("spring.datasource.username", mysql::getUsername);
+        registry.add("spring.datasource.password", mysql::getPassword);
+        registry.add("spring.datasource.driver-class-name", mysql::getDriverClassName);
         registry.add("spring.elasticsearch.uris",
                 () -> "http://" + elasticsearch.getHost() + ":" + elasticsearch.getMappedPort(9200));
         registry.add("spring.data.mongodb.uri", () -> "mongodb://" + mongo.getHost() + ":"
