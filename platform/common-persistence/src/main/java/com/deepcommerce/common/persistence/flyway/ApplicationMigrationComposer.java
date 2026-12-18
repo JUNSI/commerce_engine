@@ -71,6 +71,15 @@ public class ApplicationMigrationComposer {
             }
         }
         var pending = scripts.subList(index, scripts.size());
+        // MySQL commits DDL statement by statement. Check the entire remaining chain
+        // before Flyway can change an index/column or silently adopt an existing table.
+        for (String script : pending) {
+            for (String table : createdTables(script)) {
+                if (tables.contains(table)) {
+                    throw new IllegalStateException("Untracked table " + table + " before " + script);
+                }
+            }
+        }
         if (pending.contains("V39__ownership_principal_keys.sql")) {
             // MySQL commits each ALTER separately. Detect conflicts on either table
             // before changing the first one, including an untracked partial upgrade.
@@ -91,25 +100,32 @@ public class ApplicationMigrationComposer {
                 if (rows.next()) throw new IllegalStateException("Untracked principal ownership metadata");
             }
         }
-        if (pending.contains("V8__payment_domain.sql") && tables.stream().anyMatch(
-                java.util.Set.of("payments", "refunds", "payment_rules", "reconciliation_records",
-                        "payment_transactions")::contains)) {
-            throw new IllegalStateException("Existing payment tables require explicit ownership review");
-        }
-        if (pending.contains("V37__mysql_event_tables.sql") && tables.stream().anyMatch(
-                java.util.Set.of("consumed_events", "outbox_events", "inbox_aggregate_versions")::contains)) {
-            throw new IllegalStateException("Existing event tables require explicit ownership review");
-        }
-        if (pending.contains("V38__commerce_mapped_tables.sql") && tables.stream().anyMatch(
-                java.util.Set.of("orders", "order_items", "order_idempotency",
-                        "order_status_history", "products", "carts",
-                        "cart_items", "customer_addresses", "customer_consents",
-                        "customer_pii_records", "customers", "social_bindings",
-                        "campaigns", "stock", "reservations",
-                        "back_in_stock_registrations", "campaign_ownership", "inventory_ownership",
-                        "scoped_command_receipts", "dead_letter_events", "idempotency_records")::contains)) {
-            throw new IllegalStateException("Existing Commerce tables require explicit ownership review");
-        }
         if (index == 0) throw new IllegalStateException("Empty history on nonempty catalog");
+    }
+
+    private static List<String> createdTables(String script) {
+        return switch (script) {
+            case "V22__order_ownership.sql" -> List.of("order_ownership", "order_line_stock_snapshot");
+            case "V23__cart_and_order_line_ownership.sql" -> List.of("cart_ownership");
+            case "V27__saga_instance_ownership.sql" -> List.of("saga_instance_ownership");
+            case "V4__payment_and_refund_ownership.sql" -> List.of("payment_ownership", "refund_ownership");
+            case "V2__configuration_and_approval.sql" -> List.of("config_entries", "feature_flags",
+                    "compliance_rules", "approval_chains", "approval_instances", "approval_steps", "config_history");
+            case "V3__administrative_governance.sql" -> List.of("admin_audit_logs", "roles",
+                    "permissions", "role_permissions");
+            case "V5__tenant_configuration_drafts.sql" -> List.of("config_entry_ownership");
+            case "V2__transport_message_audit.sql" -> List.of("message_audits");
+            case "V3__transport_reconciliation.sql" -> List.of("reconciliation_tasks", "reconciliation_discrepancies");
+            case "V5__atomic_inbox.sql", "V6__atomic_inbox.sql" -> List.of("inbox_aggregate_versions");
+            case "V8__payment_domain.sql" -> List.of("payments", "refunds", "payment_rules",
+                    "reconciliation_records", "payment_transactions");
+            case "V37__mysql_event_tables.sql" -> List.of("consumed_events", "outbox_events", "inbox_aggregate_versions");
+            case "V38__commerce_mapped_tables.sql" -> List.of("orders", "order_items", "order_idempotency",
+                    "order_status_history", "products", "carts", "cart_items", "customer_addresses",
+                    "customer_consents", "customer_pii_records", "customers", "social_bindings", "campaigns",
+                    "stock", "reservations", "back_in_stock_registrations", "campaign_ownership",
+                    "inventory_ownership", "scoped_command_receipts", "dead_letter_events", "idempotency_records");
+            default -> List.of();
+        };
     }
 }
