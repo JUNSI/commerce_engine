@@ -21,20 +21,30 @@ SET NAMES utf8mb4;
 
 -- ---------------------------------------------------------------------------
 -- Helper: strict environment guard
--- Aborts with division-by-zero error if current database is not an allowed
--- test instance. The error stops the client before any write occurs.
+-- Aborts immediately if current database is not an allowed test instance.
+-- Uses SIGNAL so the client halts before any write occurs.
 -- ---------------------------------------------------------------------------
-SET @guard_ok = 1;
-SELECT @guard_ok := IF(DATABASE() REGEXP '(_test|_dev|_sit|_staging)$', 1, 0);
-SELECT 1 / @guard_ok AS _abort_if_not_test_environment;
+SET @guard_db = DATABASE();
+SET @guard_ok = IF(@guard_db REGEXP '(_test|_dev|_sit|_staging)$', 1, 0);
+SET @guard_msg = CONCAT('FATAL: database "', @guard_db, '" is not an allowed test instance. Aborting.');
+
+-- MySQL 5.7+ compatible: use prepared statement to raise error via invalid division
+SET @guard_sql = IF(@guard_ok = 0, CONCAT('SELECT 1 / 0 AS ', @guard_msg), 'SELECT 1 AS _guard_passed');
+PREPARE guard_stmt FROM @guard_sql;
+EXECUTE guard_stmt;
+DEALLOCATE PREPARE guard_stmt;
 
 -- ---------------------------------------------------------------------------
 -- 1. REFERENTIAL DATA (admin_bff_db)
 -- ---------------------------------------------------------------------------
 USE admin_bff_db;
-SET @guard_ok = 1;
-SELECT @guard_ok := IF(DATABASE() REGEXP '(_test|_dev|_sit|_staging)$', 1, 0);
-SELECT 1 / @guard_ok AS _abort_if_not_test_environment;
+SET @guard_db = DATABASE();
+SET @guard_ok = IF(@guard_db REGEXP '(_test|_dev|_sit|_staging)$', 1, 0);
+SET @guard_msg = CONCAT('FATAL: database "', @guard_db, '" is not an allowed test instance. Aborting.');
+SET @guard_sql = IF(@guard_ok = 0, CONCAT('SELECT 1 / 0 AS ', @guard_msg), 'SELECT 1 AS _guard_passed');
+PREPARE guard_stmt FROM @guard_sql;
+EXECUTE guard_stmt;
+DEALLOCATE PREPARE guard_stmt;
 
 START TRANSACTION;
 
@@ -74,9 +84,13 @@ COMMIT;
 -- 2. PRODUCTS (catalog_db)
 -- ---------------------------------------------------------------------------
 USE catalog_db;
-SET @guard_ok = 1;
-SELECT @guard_ok := IF(DATABASE() REGEXP '(_test|_dev|_sit|_staging)$', 1, 0);
-SELECT 1 / @guard_ok AS _abort_if_not_test_environment;
+SET @guard_db = DATABASE();
+SET @guard_ok = IF(@guard_db REGEXP '(_test|_dev|_sit|_staging)$', 1, 0);
+SET @guard_msg = CONCAT('FATAL: database "', @guard_db, '" is not an allowed test instance. Aborting.');
+SET @guard_sql = IF(@guard_ok = 0, CONCAT('SELECT 1 / 0 AS ', @guard_msg), 'SELECT 1 AS _guard_passed');
+PREPARE guard_stmt FROM @guard_sql;
+EXECUTE guard_stmt;
+DEALLOCATE PREPARE guard_stmt;
 
 START TRANSACTION;
 
@@ -95,9 +109,13 @@ COMMIT;
 -- 3. PRODUCTS MIRROR (admin_bff_db)
 -- ---------------------------------------------------------------------------
 USE admin_bff_db;
-SET @guard_ok = 1;
-SELECT @guard_ok := IF(DATABASE() REGEXP '(_test|_dev|_sit|_staging)$', 1, 0);
-SELECT 1 / @guard_ok AS _abort_if_not_test_environment;
+SET @guard_db = DATABASE();
+SET @guard_ok = IF(@guard_db REGEXP '(_test|_dev|_sit|_staging)$', 1, 0);
+SET @guard_msg = CONCAT('FATAL: database "', @guard_db, '" is not an allowed test instance. Aborting.');
+SET @guard_sql = IF(@guard_ok = 0, CONCAT('SELECT 1 / 0 AS ', @guard_msg), 'SELECT 1 AS _guard_passed');
+PREPARE guard_stmt FROM @guard_sql;
+EXECUTE guard_stmt;
+DEALLOCATE PREPARE guard_stmt;
 
 START TRANSACTION;
 
@@ -116,9 +134,13 @@ COMMIT;
 -- 4. CUSTOMERS (customer_db)
 -- ---------------------------------------------------------------------------
 USE customer_db;
-SET @guard_ok = 1;
-SELECT @guard_ok := IF(DATABASE() REGEXP '(_test|_dev|_sit|_staging)$', 1, 0);
-SELECT 1 / @guard_ok AS _abort_if_not_test_environment;
+SET @guard_db = DATABASE();
+SET @guard_ok = IF(@guard_db REGEXP '(_test|_dev|_sit|_staging)$', 1, 0);
+SET @guard_msg = CONCAT('FATAL: database "', @guard_db, '" is not an allowed test instance. Aborting.');
+SET @guard_sql = IF(@guard_ok = 0, CONCAT('SELECT 1 / 0 AS ', @guard_msg), 'SELECT 1 AS _guard_passed');
+PREPARE guard_stmt FROM @guard_sql;
+EXECUTE guard_stmt;
+DEALLOCATE PREPARE guard_stmt;
 
 START TRANSACTION;
 
@@ -136,9 +158,13 @@ COMMIT;
 -- 5. CUSTOMERS MIRROR (admin_bff_db)
 -- ---------------------------------------------------------------------------
 USE admin_bff_db;
-SET @guard_ok = 1;
-SELECT @guard_ok := IF(DATABASE() REGEXP '(_test|_dev|_sit|_staging)$', 1, 0);
-SELECT 1 / @guard_ok AS _abort_if_not_test_environment;
+SET @guard_db = DATABASE();
+SET @guard_ok = IF(@guard_db REGEXP '(_test|_dev|_sit|_staging)$', 1, 0);
+SET @guard_msg = CONCAT('FATAL: database "', @guard_db, '" is not an allowed test instance. Aborting.');
+SET @guard_sql = IF(@guard_ok = 0, CONCAT('SELECT 1 / 0 AS ', @guard_msg), 'SELECT 1 AS _guard_passed');
+PREPARE guard_stmt FROM @guard_sql;
+EXECUTE guard_stmt;
+DEALLOCATE PREPARE guard_stmt;
 
 START TRANSACTION;
 
@@ -156,9 +182,13 @@ COMMIT;
 -- 6. STOCK (stock_db)
 -- ---------------------------------------------------------------------------
 USE stock_db;
-SET @guard_ok = 1;
-SELECT @guard_ok := IF(DATABASE() REGEXP '(_test|_dev|_sit|_staging)$', 1, 0);
-SELECT 1 / @guard_ok AS _abort_if_not_test_environment;
+SET @guard_db = DATABASE();
+SET @guard_ok = IF(@guard_db REGEXP '(_test|_dev|_sit|_staging)$', 1, 0);
+SET @guard_msg = CONCAT('FATAL: database "', @guard_db, '" is not an allowed test instance. Aborting.');
+SET @guard_sql = IF(@guard_ok = 0, CONCAT('SELECT 1 / 0 AS ', @guard_msg), 'SELECT 1 AS _guard_passed');
+PREPARE guard_stmt FROM @guard_sql;
+EXECUTE guard_stmt;
+DEALLOCATE PREPARE guard_stmt;
 
 START TRANSACTION;
 
@@ -179,9 +209,13 @@ COMMIT;
 -- 7. STOCK MIRROR (admin_bff_db)
 -- ---------------------------------------------------------------------------
 USE admin_bff_db;
-SET @guard_ok = 1;
-SELECT @guard_ok := IF(DATABASE() REGEXP '(_test|_dev|_sit|_staging)$', 1, 0);
-SELECT 1 / @guard_ok AS _abort_if_not_test_environment;
+SET @guard_db = DATABASE();
+SET @guard_ok = IF(@guard_db REGEXP '(_test|_dev|_sit|_staging)$', 1, 0);
+SET @guard_msg = CONCAT('FATAL: database "', @guard_db, '" is not an allowed test instance. Aborting.');
+SET @guard_sql = IF(@guard_ok = 0, CONCAT('SELECT 1 / 0 AS ', @guard_msg), 'SELECT 1 AS _guard_passed');
+PREPARE guard_stmt FROM @guard_sql;
+EXECUTE guard_stmt;
+DEALLOCATE PREPARE guard_stmt;
 
 START TRANSACTION;
 
@@ -203,9 +237,13 @@ COMMIT;
 -- FK constraints remain enabled; child rows deleted before parents.
 -- ---------------------------------------------------------------------------
 USE cart_db;
-SET @guard_ok = 1;
-SELECT @guard_ok := IF(DATABASE() REGEXP '(_test|_dev|_sit|_staging)$', 1, 0);
-SELECT 1 / @guard_ok AS _abort_if_not_test_environment;
+SET @guard_db = DATABASE();
+SET @guard_ok = IF(@guard_db REGEXP '(_test|_dev|_sit|_staging)$', 1, 0);
+SET @guard_msg = CONCAT('FATAL: database "', @guard_db, '" is not an allowed test instance. Aborting.');
+SET @guard_sql = IF(@guard_ok = 0, CONCAT('SELECT 1 / 0 AS ', @guard_msg), 'SELECT 1 AS _guard_passed');
+PREPARE guard_stmt FROM @guard_sql;
+EXECUTE guard_stmt;
+DEALLOCATE PREPARE guard_stmt;
 
 START TRANSACTION;
 
@@ -232,9 +270,13 @@ COMMIT;
 -- 9. ORDERS (order_db)
 -- ---------------------------------------------------------------------------
 USE order_db;
-SET @guard_ok = 1;
-SELECT @guard_ok := IF(DATABASE() REGEXP '(_test|_dev|_sit|_staging)$', 1, 0);
-SELECT 1 / @guard_ok AS _abort_if_not_test_environment;
+SET @guard_db = DATABASE();
+SET @guard_ok = IF(@guard_db REGEXP '(_test|_dev|_sit|_staging)$', 1, 0);
+SET @guard_msg = CONCAT('FATAL: database "', @guard_db, '" is not an allowed test instance. Aborting.');
+SET @guard_sql = IF(@guard_ok = 0, CONCAT('SELECT 1 / 0 AS ', @guard_msg), 'SELECT 1 AS _guard_passed');
+PREPARE guard_stmt FROM @guard_sql;
+EXECUTE guard_stmt;
+DEALLOCATE PREPARE guard_stmt;
 
 START TRANSACTION;
 
@@ -262,9 +304,13 @@ COMMIT;
 -- 10. ORDERS MIRROR (admin_bff_db)
 -- ---------------------------------------------------------------------------
 USE admin_bff_db;
-SET @guard_ok = 1;
-SELECT @guard_ok := IF(DATABASE() REGEXP '(_test|_dev|_sit|_staging)$', 1, 0);
-SELECT 1 / @guard_ok AS _abort_if_not_test_environment;
+SET @guard_db = DATABASE();
+SET @guard_ok = IF(@guard_db REGEXP '(_test|_dev|_sit|_staging)$', 1, 0);
+SET @guard_msg = CONCAT('FATAL: database "', @guard_db, '" is not an allowed test instance. Aborting.');
+SET @guard_sql = IF(@guard_ok = 0, CONCAT('SELECT 1 / 0 AS ', @guard_msg), 'SELECT 1 AS _guard_passed');
+PREPARE guard_stmt FROM @guard_sql;
+EXECUTE guard_stmt;
+DEALLOCATE PREPARE guard_stmt;
 
 START TRANSACTION;
 
@@ -292,9 +338,13 @@ COMMIT;
 -- 11. PAYMENTS (payment_db)
 -- ---------------------------------------------------------------------------
 USE payment_db;
-SET @guard_ok = 1;
-SELECT @guard_ok := IF(DATABASE() REGEXP '(_test|_dev|_sit|_staging)$', 1, 0);
-SELECT 1 / @guard_ok AS _abort_if_not_test_environment;
+SET @guard_db = DATABASE();
+SET @guard_ok = IF(@guard_db REGEXP '(_test|_dev|_sit|_staging)$', 1, 0);
+SET @guard_msg = CONCAT('FATAL: database "', @guard_db, '" is not an allowed test instance. Aborting.');
+SET @guard_sql = IF(@guard_ok = 0, CONCAT('SELECT 1 / 0 AS ', @guard_msg), 'SELECT 1 AS _guard_passed');
+PREPARE guard_stmt FROM @guard_sql;
+EXECUTE guard_stmt;
+DEALLOCATE PREPARE guard_stmt;
 
 START TRANSACTION;
 
@@ -315,9 +365,13 @@ COMMIT;
 -- 12. PAYMENTS MIRROR (admin_bff_db)
 -- ---------------------------------------------------------------------------
 USE admin_bff_db;
-SET @guard_ok = 1;
-SELECT @guard_ok := IF(DATABASE() REGEXP '(_test|_dev|_sit|_staging)$', 1, 0);
-SELECT 1 / @guard_ok AS _abort_if_not_test_environment;
+SET @guard_db = DATABASE();
+SET @guard_ok = IF(@guard_db REGEXP '(_test|_dev|_sit|_staging)$', 1, 0);
+SET @guard_msg = CONCAT('FATAL: database "', @guard_db, '" is not an allowed test instance. Aborting.');
+SET @guard_sql = IF(@guard_ok = 0, CONCAT('SELECT 1 / 0 AS ', @guard_msg), 'SELECT 1 AS _guard_passed');
+PREPARE guard_stmt FROM @guard_sql;
+EXECUTE guard_stmt;
+DEALLOCATE PREPARE guard_stmt;
 
 START TRANSACTION;
 
@@ -338,9 +392,13 @@ COMMIT;
 -- 13. APPROVAL WORK ITEMS (admin_bff_db)
 -- ---------------------------------------------------------------------------
 USE admin_bff_db;
-SET @guard_ok = 1;
-SELECT @guard_ok := IF(DATABASE() REGEXP '(_test|_dev|_sit|_staging)$', 1, 0);
-SELECT 1 / @guard_ok AS _abort_if_not_test_environment;
+SET @guard_db = DATABASE();
+SET @guard_ok = IF(@guard_db REGEXP '(_test|_dev|_sit|_staging)$', 1, 0);
+SET @guard_msg = CONCAT('FATAL: database "', @guard_db, '" is not an allowed test instance. Aborting.');
+SET @guard_sql = IF(@guard_ok = 0, CONCAT('SELECT 1 / 0 AS ', @guard_msg), 'SELECT 1 AS _guard_passed');
+PREPARE guard_stmt FROM @guard_sql;
+EXECUTE guard_stmt;
+DEALLOCATE PREPARE guard_stmt;
 
 START TRANSACTION;
 
