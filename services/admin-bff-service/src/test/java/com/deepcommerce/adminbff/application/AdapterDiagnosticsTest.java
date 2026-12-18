@@ -17,10 +17,12 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.net.InetSocketAddress;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -80,9 +82,11 @@ class AdapterDiagnosticsTest {
                         .marketId("CN").sellingEntityId("Seller").build()).build());
     }
 
-    private MockMvc mvc() {
-        var diagnostics = new AdapterDiagnostics(env, new StaticListableBeanFactory().getBeanProvider(SslBundles.class), mapper);
-        var adapter = new AdapterProxyController(null, null, null, null, null, null, null, null,
+    private MockMvc mvc() { return mvc(Optional.empty()); }
+
+    private MockMvc mvc(Optional<ScopedCallMetrics> metrics) {
+        var diagnostics = new AdapterDiagnostics(env, new StaticListableBeanFactory().getBeanProvider(SslBundles.class), mapper, metrics);
+        var adapter = new AdapterProxyController(null, null, null, metrics, null, null, null,
                 null, null, null, diagnostics, null, null, null);
         var crm = new CrmProxyController(null, null, null, null, null, null, null, null, mapper, diagnostics, null);
         return MockMvcBuilders.standaloneSetup(adapter, crm).build();
@@ -133,6 +137,24 @@ class AdapterDiagnosticsTest {
             mvc.perform(post(ADAPTER).contentType("application/json").content(PLAN)).andExpect(status().isBadGateway());
         }
         assertEquals(3, calls.get());
+    }
+
+    @Test void onlyCorrelatedReceiptsReachTheAuthorizedDatabaseView() throws Exception {
+        var db = ScopedCallMetricsTest.database();
+        var mvc = mvc(Optional.of(new ScopedCallMetrics(db)));
+        mvc.perform(post(ADAPTER).contentType("application/json").content(PLAN)).andExpect(status().isOk());
+        mode = "wrong";
+        mvc.perform(post(ADAPTER).contentType("application/json").content(PLAN)).andExpect(status().isBadGateway());
+        mode = "failed";
+        mvc.perform(post(ADAPTER).contentType("application/json").content(PLAN)).andExpect(status().isOk());
+        mvc.perform(get(ROOT + "call-logs/oms")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(2))
+                .andExpect(jsonPath("$.data.data[0].status").value("FAILED"))
+                .andExpect(jsonPath("$.data.data[1].status").value("SUCCESS"))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("private-marker"))));
+        login("B");
+        mvc.perform(get(ROOT + "call-logs/oms")).andExpect(jsonPath("$.data.total").value(0));
+        assertEquals(2, db.getJdbcTemplate().queryForObject("SELECT COUNT(*) FROM management_call_metrics", Integer.class));
     }
 
     @Test void disabledAndMixedProfileCannotCallTestTransport() throws Exception {

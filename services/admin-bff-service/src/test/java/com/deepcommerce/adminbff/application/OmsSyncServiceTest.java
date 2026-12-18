@@ -49,7 +49,7 @@ class OmsSyncServiceTest {
     @BeforeEach void setup() {
         login(A);
         var service = new OmsSyncService(beans.getBeanProvider(OmsSyncGateway.class));
-        mvc = MockMvcBuilders.standaloneSetup(new AdapterProxyController(null, null, null, null, null,
+        mvc = MockMvcBuilders.standaloneSetup(new AdapterProxyController(null, null, null, java.util.Optional.empty(),
                 null, null, null, service, null, null, null, null, null, null)).build();
     }
 

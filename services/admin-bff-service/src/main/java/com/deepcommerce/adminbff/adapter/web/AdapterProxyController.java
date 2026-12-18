@@ -1,6 +1,7 @@
 package com.deepcommerce.adminbff.adapter.web;
 
 import com.deepcommerce.adminbff.application.AuditService;
+import com.deepcommerce.adminbff.application.ScopedCallMetrics;
 import com.deepcommerce.adminbff.domain.adapter.*;
 import com.deepcommerce.adminbff.application.AdapterDiagnostics;
 import com.deepcommerce.adminbff.application.OmsSyncService;
@@ -22,8 +23,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.time.LocalDateTime;
@@ -39,9 +38,8 @@ public class AdapterProxyController {
     private final MessageSource messageSource;
     private final AdapterRepository adapterRepository;
     private final FieldMappingRepository fieldMappingRepository;
-    private final CallLogRepository callLogRepository;
+    private final Optional<ScopedCallMetrics> callMetrics;
     private final AdapterInterfaceRepository adapterInterfaceRepository;
-    private final AdapterMetricRepository adapterMetricRepository;
     private final AdapterHealthCheckRepository adapterHealthCheckRepository;
     private final AdapterConfigHistoryRepository adapterConfigHistoryRepository;
     private final OmsSyncService sync;
@@ -127,6 +125,7 @@ public class AdapterProxyController {
     @RequirePermission("ic:adp:view")
     @GetMapping("/adapters/{vendor}")
     public Result<Map<String, Object>> getAdapter(@PathVariable String vendor) {
+        var windows = callMetrics.map(store -> store.windows(vendor, 0, 24).getData());
         Adapter adapter = adapterRepository.findByVendor(vendor)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.adapter.notFound", vendor)));
         Map<String, Object> map = toAdapterMap(adapter);
@@ -136,8 +135,6 @@ public class AdapterProxyController {
                 .map(this::toInterfaceMap).collect(Collectors.toList());
         List<Map<String, Object>> fieldMappings = fieldMappingRepository.findByVendor(vendor).stream()
                 .map(this::toFieldMap).collect(Collectors.toList());
-        List<Map<String, Object>> metrics = adapterMetricRepository.findTop24ByAdapterVendorOrderByWindowStartDesc(vendor).stream()
-                .map(this::toMetricMap).collect(Collectors.toList());
         List<Map<String, Object>> healthHistory = adapterHealthCheckRepository.findTop30ByAdapterVendorOrderByCheckedAtDesc(vendor).stream()
                 .map(this::toHealthMap).collect(Collectors.toList());
         List<Map<String, Object>> configHistory = adapterConfigHistoryRepository.findByAdapterVendorOrderByChangedAtDesc(vendor).stream()
@@ -146,7 +143,7 @@ public class AdapterProxyController {
         Map<String, Object> enriched = new java.util.HashMap<>(map);
         enriched.put("interfaces", interfaces);
         enriched.put("fieldMappings", fieldMappings);
-        enriched.put("metrics", metrics);
+        windows.ifPresent(rows -> enriched.put("metrics", rows));
         enriched.put("healthHistory", healthHistory);
         enriched.put("configHistory", configHistory);
         return Result.ok(enriched, TraceContext.getOrCreate());
@@ -243,9 +240,7 @@ public class AdapterProxyController {
             @PathVariable String vendor,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
-        List<Map<String, Object>> list = adapterMetricRepository.findTop24ByAdapterVendorOrderByWindowStartDesc(vendor).stream()
-                .map(this::toMetricMap).collect(Collectors.toList());
-        return Result.ok(paginate(list, page, size), TraceContext.getOrCreate());
+        return Result.ok(metrics().windows(vendor, page, size), TraceContext.getOrCreate());
     }
 
     @RequirePermission("ic:adp:view")
@@ -273,33 +268,7 @@ public class AdapterProxyController {
     @RequirePermission("ic:mon:view")
     @GetMapping("/adapters/aggregate/metrics")
     public Result<Map<String, Object>> aggregateMetrics() {
-        List<Adapter> all = adapterRepository.findAll();
-        int total = all.size();
-        int up = (int) all.stream().filter(a -> "UP".equals(a.getHealthStatus())).count();
-        int down = (int) all.stream().filter(a -> "DOWN".equals(a.getHealthStatus()) || "DISABLED".equals(a.getHealthStatus())).count();
-        int degraded = (int) all.stream().filter(a -> "DEGRADED".equals(a.getHealthStatus())).count();
-
-        // Aggregate call stats from recent call logs
-        List<CallLog> recentLogs = callLogRepository.findTop50ByOrderByCreatedAtDesc();
-        int totalCalls = recentLogs.size();
-        int successCalls = (int) recentLogs.stream().filter(l -> "SUCCESS".equals(l.getStatus())).count();
-        int failCalls = totalCalls - successCalls;
-        double avgLatency = recentLogs.stream().filter(l -> l.getDurationMs() != null)
-                .mapToInt(CallLog::getDurationMs).average().orElse(0);
-
-        Map<String, Object> result = new java.util.HashMap<>();
-        result.put("totalAdapters", total);
-        result.put("up", up);
-        result.put("down", down);
-        result.put("degraded", degraded);
-        result.put("totalCalls", totalCalls);
-        result.put("successCalls", successCalls);
-        result.put("failCalls", failCalls);
-        result.put("avgLatencyMs", BigDecimal.valueOf(avgLatency).setScale(1, RoundingMode.HALF_UP));
-        result.put("successRate", totalCalls > 0
-                ? BigDecimal.valueOf((double) successCalls / totalCalls * 100).setScale(1, RoundingMode.HALF_UP)
-                : BigDecimal.ZERO);
-        return Result.ok(result, TraceContext.getOrCreate());
+        return Result.ok(metrics().aggregate(), TraceContext.getOrCreate());
     }
 
     // ========== Private helpers ==========
@@ -346,22 +315,6 @@ public class AdapterProxyController {
         map.put("description", i.getDescription());
         map.put("status", i.getStatus());
         map.put("createdAt", i.getCreatedAt() != null ? i.getCreatedAt().toString() : null);
-        return map;
-    }
-
-    private Map<String, Object> toMetricMap(AdapterMetric m) {
-        Map<String, Object> map = new java.util.HashMap<>();
-        map.put("id", m.getId());
-        map.put("adapterVendor", m.getAdapterVendor());
-        map.put("windowStart", m.getWindowStart() != null ? m.getWindowStart().toString() : null);
-        map.put("windowEnd", m.getWindowEnd() != null ? m.getWindowEnd().toString() : null);
-        map.put("totalCalls", m.getTotalCalls());
-        map.put("successCalls", m.getSuccessCalls());
-        map.put("failureCalls", m.getFailureCalls());
-        map.put("successRate", m.getSuccessRate());
-        map.put("avgLatencyMs", m.getAvgLatencyMs());
-        map.put("p99LatencyMs", m.getP99LatencyMs());
-        map.put("qps", m.getQps());
         return map;
     }
 
@@ -498,6 +451,10 @@ public class AdapterProxyController {
         return map;
     }
 
+    private ScopedCallMetrics metrics() {
+        return callMetrics.orElseThrow(() -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE));
+    }
+
     // ========== Call Logs ==========
 
     @RequirePermission("ic:mon:view")
@@ -505,10 +462,7 @@ public class AdapterProxyController {
     public Result<PageResult<Map<String, Object>>> listCallLogs(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
-        List<Map<String, Object>> list = callLogRepository.findTop50ByOrderByCreatedAtDesc().stream()
-                .map(this::toCallLogMap)
-                .collect(Collectors.toList());
-        return Result.ok(paginate(list, page, size), TraceContext.getOrCreate());
+        return Result.ok(metrics().logs(null, page, size), TraceContext.getOrCreate());
     }
 
     @RequirePermission("ic:mon:view")
@@ -517,26 +471,7 @@ public class AdapterProxyController {
             @PathVariable String vendor,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
-        List<Map<String, Object>> list = callLogRepository.findByAdapterVendorOrderByCreatedAtDesc(vendor).stream()
-                .map(this::toCallLogMap)
-                .collect(Collectors.toList());
-        return Result.ok(paginate(list, page, size), TraceContext.getOrCreate());
-    }
-
-    private Map<String, Object> toCallLogMap(CallLog c) {
-        Map<String, Object> map = new java.util.HashMap<>();
-        map.put("id", c.getId());
-        map.put("adapterVendor", c.getAdapterVendor());
-        map.put("adapterType", c.getAdapterType());
-        map.put("method", c.getMethod());
-        map.put("requestId", "");
-        map.put("status", c.getStatus());
-        map.put("durationMs", c.getDurationMs() != null ? c.getDurationMs() : 0);
-        map.put("requestBody", "");
-        map.put("responseBody", "");
-        map.put("errorMessage", "");
-        map.put("createdAt", c.getCreatedAt() != null ? c.getCreatedAt().toString() : null);
-        return map;
+        return Result.ok(metrics().logs(vendor, page, size), TraceContext.getOrCreate());
     }
 
     // ========== Legacy placeholders ==========

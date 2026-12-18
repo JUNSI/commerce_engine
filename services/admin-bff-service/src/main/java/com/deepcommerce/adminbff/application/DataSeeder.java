@@ -49,11 +49,9 @@ public class DataSeeder implements CommandLineRunner {
     private final SagaStepLogRepository sagaStepLogRepository;
     private final AdapterRepository adapterRepository;
     private final FieldMappingRepository fieldMappingRepository;
-    private final CallLogRepository callLogRepository;
     private final OmsSyncRecordRepository omsSyncRecordRepository;
     private final OmsSwitchHistoryRepository omsSwitchHistoryRepository;
     private final AdapterInterfaceRepository adapterInterfaceRepository;
-    private final AdapterMetricRepository adapterMetricRepository;
     private final AdapterHealthCheckRepository adapterHealthCheckRepository;
     private final AdapterConfigHistoryRepository adapterConfigHistoryRepository;
     private final CrmSegmentRepository crmSegmentRepository;
@@ -847,24 +845,6 @@ public class DataSeeder implements CommandLineRunner {
             seedFieldMapping("CRM", "crm-webpower", "registrationDate", "created_at", "DATE_FORMAT", 10);
         }
 
-        // ========== IC: Call Logs ==========
-        if (callLogRepository.count() == 0) {
-            seedCallLog("pay-alipay", "PAY", "POST", "SUCCESS", 320);
-            seedCallLog("pay-wechat", "PAY", "POST", "SUCCESS", 280);
-            seedCallLog("logi-sf", "LOGI", "POST", "SUCCESS", 150);
-            seedCallLog("sap-po", "SAP", "GET", "SUCCESS", 420);
-            seedCallLog("pay-unionpay", "PAY", "POST", "SUCCESS", 380);
-            seedCallLog("fapiao-xforce", "CAPABILITY", "POST", "SUCCESS", 210);
-            seedCallLog("addr-tencent", "CAPABILITY", "GET", "SUCCESS", 95);
-            // CRM call logs
-            seedCallLog("crm-webpower", "CRM", "POST", "SUCCESS", 180);
-            seedCallLog("crm-webpower", "CRM", "POST", "SUCCESS", 165);
-            seedCallLog("crm-webpower", "CRM", "POST", "SUCCESS", 120);
-            seedCallLog("crm-webpower", "CRM", "POST", "SUCCESS", 240);
-            seedCallLog("crm-webpower", "CRM", "POST", "SUCCESS", 90);
-            seedCallLog("crm-webpower", "CRM", "POST", "FAILED", 5000);
-        }
-
         // ========== IC: Adapter Interface Contracts ==========
         if (adapterInterfaceRepository.count() == 0) {
             seedAdapterInterface("pay-alipay", "precreate", "扫码预下单", "POST", "/trade/precreate", "生成支付宝支付二维码");
@@ -888,26 +868,6 @@ public class DataSeeder implements CommandLineRunner {
             seedAdapterInterface("crm-webpower", "queryTags", "查询标签", "GET", "/rest/contacts/{customerId}/tags", "查询联系人标签");
             seedAdapterInterface("crm-webpower", "sendCampaign", "发送营销活动", "POST", "/rest/campaigns/{campaignId}/send", "触发营销活动发送");
             seedAdapterInterface("crm-webpower", "trackEvent", "事件追踪", "POST", "/rest/events", "上报客户行为事件");
-        }
-
-        // ========== IC: Adapter Runtime Metrics (last 6 hours) ==========
-        if (adapterMetricRepository.count() == 0) {
-            LocalDateTime now = LocalDateTime.now();
-            for (int i = 5; i >= 0; i--) {
-                LocalDateTime start = now.minusHours(i).withMinute(0).withSecond(0).withNano(0);
-                LocalDateTime end = start.plusHours(1);
-                seedAdapterMetric("pay-alipay", start, end, 3500, 3493, 7, new BigDecimal("99.80"), 220, 380, 58);
-                seedAdapterMetric("pay-wechat", start, end, 2800, 2786, 14, new BigDecimal("99.50"), 195, 340, 47);
-                seedAdapterMetric("logi-sf", start, end, 800, 792, 8, new BigDecimal("99.00"), 140, 280, 13);
-                seedAdapterMetric("sap-po", start, end, 150, 144, 6, new BigDecimal("96.00"), 520, 1200, 3);
-            }
-            // DEGRADED adapters removed: only actively used adapters are seeded
-            // CRM adapter metrics
-            for (int i = 5; i >= 0; i--) {
-                LocalDateTime start = now.minusHours(i).withMinute(0).withSecond(0).withNano(0);
-                LocalDateTime end = start.plusHours(1);
-                seedAdapterMetric("crm-webpower", start, end, 600, 594, 6, new BigDecimal("99.00"), 150, 280, 10);
-            }
         }
 
         // ========== IC: Adapter Health Check History ==========
@@ -954,7 +914,7 @@ public class DataSeeder implements CommandLineRunner {
             seedCrmSegment("crm-webpower", "SEG006", "北京客户", "位于北京的客户", "TAG", "{city_eq:Beijing}", 234, true);
         }
 
-        log.info("Seeding complete: {} featureFlags, {} configs, {} referentials, {} complianceRules, {} stores, {} campaigns, {} products, {} customers, {} workItems, {} approvals, {} orders, {} orderItems, {} orderStatusHistory, {} payments, {} paymentTransactions, {} stocks, {} reservations, {} careTickets, {} reconRecords, {} sagas, {} adapters, {} fieldMappings, {} callLogs, {} interfaces, {} metrics, {} healthChecks, {} configHistory, {} syncRecords, {} switchHistory, {} crmSegments",
+        log.info("Seeding complete: {} featureFlags, {} configs, {} referentials, {} complianceRules, {} stores, {} campaigns, {} products, {} customers, {} workItems, {} approvals, {} orders, {} orderItems, {} orderStatusHistory, {} payments, {} paymentTransactions, {} stocks, {} reservations, {} careTickets, {} reconRecords, {} sagas, {} adapters, {} fieldMappings, {} interfaces, {} healthChecks, {} configHistory, {} syncRecords, {} switchHistory, {} crmSegments",
                 featureFlagRepository.count(), configEntryRepository.count(), referentialRepository.count(),
                 complianceRuleRepository.count(), storeRepository.count(), campaignRepository.count(),
                 productRepository.count(), customerRepository.count(), workItemRepository.count(), approvalRepository.count(),
@@ -962,8 +922,8 @@ public class DataSeeder implements CommandLineRunner {
                 paymentRepository.count(), paymentTransactionRepository.count(),
                 stockRepository.count(), reservationRepository.count(), careTicketRepository.count(),
                 reconciliationRecordRepository.count(), sagaInstanceRepository.count(),
-                adapterRepository.count(), fieldMappingRepository.count(), callLogRepository.count(),
-                adapterInterfaceRepository.count(), adapterMetricRepository.count(),
+                adapterRepository.count(), fieldMappingRepository.count(),
+                adapterInterfaceRepository.count(),
                 adapterHealthCheckRepository.count(), adapterConfigHistoryRepository.count(),
                 omsSyncRecordRepository.count(), omsSwitchHistoryRepository.count(),
                 crmSegmentRepository.count());
@@ -1084,10 +1044,6 @@ public class DataSeeder implements CommandLineRunner {
         fieldMappingRepository.save(fm);
     }
 
-    private void seedCallLog(String vendor, String type, String method, String status, int durationMs) {
-        callLogRepository.save(CallLog.metric(vendor, type, method, "SUCCESS".equals(status), durationMs));
-    }
-
     private void seedAdapterInterface(String vendor, String code, String name, String method, String path, String description) {
         AdapterInterface i = new AdapterInterface();
         i.setAdapterVendor(vendor);
@@ -1098,22 +1054,6 @@ public class DataSeeder implements CommandLineRunner {
         i.setDescription(description);
         i.setStatus("ACTIVE");
         adapterInterfaceRepository.save(i);
-    }
-
-    private void seedAdapterMetric(String vendor, LocalDateTime start, LocalDateTime end,
-                                   int total, int success, int fail, BigDecimal rate, int avgLat, int p99, int qps) {
-        AdapterMetric m = new AdapterMetric();
-        m.setAdapterVendor(vendor);
-        m.setWindowStart(start);
-        m.setWindowEnd(end);
-        m.setTotalCalls(total);
-        m.setSuccessCalls(success);
-        m.setFailureCalls(fail);
-        m.setSuccessRate(rate);
-        m.setAvgLatencyMs(avgLat);
-        m.setP99LatencyMs(p99);
-        m.setQps(qps);
-        adapterMetricRepository.save(m);
     }
 
     private void seedAdapterHealth(String vendor, String type, String url, String result, String detail, int rtMs) {

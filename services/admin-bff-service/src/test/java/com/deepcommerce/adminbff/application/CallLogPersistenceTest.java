@@ -87,14 +87,15 @@ class CallLogPersistenceTest {
             factory.afterPropertiesSet();
             try (EntityManager em = factory.getObject().createEntityManager()) {
                 var repository = new JpaRepositoryFactory(em).getRepository(CallLogRepository.class);
-                var historical = repository.findTop50ByOrderByCreatedAtDesc().get(0);
+                var historical = em.createQuery("select c from CallLog c", CallLog.class).getSingleResult();
                 assertThat(historical.getMethod()).isEqualTo("GET");
                 assertThat(historical.getDurationMs()).isEqualTo(55);
                 em.getTransaction().begin();
                 var saved = repository.save(CallLog.metric("fixture", "CRM", "POST /private/new", true, 12));
                 em.getTransaction().commit();
                 em.clear();
-                assertThat(repository.findByAdapterVendorOrderByCreatedAtDesc("fixture"))
+                assertThat(em.createQuery("select c from CallLog c where c.adapterVendor = :vendor", CallLog.class)
+                        .setParameter("vendor", "fixture").getResultList())
                         .extracting(CallLog::getMethod).containsExactlyInAnyOrder("GET", "POST");
                 assertThat(jdbc.queryForObject("""
                         select count(*) from call_logs where id = ? and method = 'POST' and status = 'SUCCESS'

@@ -3,6 +3,7 @@ package com.deepcommerce.adminbff.application;
 import com.deepcommerce.adminbff.infrastructure.security.UserContext;
 import com.deepcommerce.platform.http.BoundedResponseBody;
 import com.deepcommerce.platform.jwt.IdentityEndpoint;
+import com.deepcommerce.platform.ownership.ScopeIdentifier;
 import com.deepcommerce.platform.ownership.TransactionScope;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -19,12 +20,12 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.Optional;
 
 /** Only Integration can resolve an approved diagnostic plan to a transport, destination and synthetic payload. */
 @Service
@@ -40,20 +41,22 @@ public final class AdapterDiagnostics {
         void validate() {
             scope();
             for (var part : List.of(subject, tenant, maison, market, seller, channel, vendor, planId)) {
-                if (part.isBlank() || !part.equals(part.strip()) || part.contains("*")
-                        || part.codePoints().anyMatch(Character::isISOControl)) throw new IllegalArgumentException("Invalid grant");
+                if (!ScopeIdentifier.isExact(part)) throw new IllegalArgumentException("Invalid grant");
             }
             if (family == null || !planId.matches("[A-Za-z0-9_-]{1,64}")) throw new IllegalArgumentException("Invalid plan");
         }
     }
     public record Settings(String endpoint, String sslBundle, List<Grant> grants) {}
 
+    private final Optional<ScopedCallMetrics> metrics;
     private final ObjectMapper mapper;
     private final List<Grant> grants;
     private final HttpClient client;
     private final URI endpoint;
 
-    public AdapterDiagnostics(Environment environment, ObjectProvider<SslBundles> bundles, ObjectMapper mapper) {
+    public AdapterDiagnostics(Environment environment, ObjectProvider<SslBundles> bundles, ObjectMapper mapper,
+                              Optional<ScopedCallMetrics> metrics) {
+        this.metrics = metrics;
         this.mapper = mapper;
         if (!environment.getProperty("ce.adapter-diagnostics.enabled", Boolean.class, false)) {
             grants = List.of();
@@ -96,7 +99,7 @@ public final class AdapterDiagnostics {
                 && g.subject().equals(user.getUserId()) && g.scope().equals(scope) && g.planId().equals(plan)
                 && user.getChannelScope().contains(g.channel())).toList();
         if (matches.size() != 1) throw error(HttpStatus.FORBIDDEN);
-        var attempt = UUID.randomUUID().toString();
+        var attempt = UUID.randomUUID();
         try {
             var request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(5))
                     .header("Content-Type", "application/json")
@@ -107,13 +110,14 @@ public final class AdapterDiagnostics {
             if (response.statusCode() != 200) throw error(HttpStatus.BAD_GATEWAY);
             JsonNode receipt = mapper.readerFor(JsonNode.class).with(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY,
                     DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readValue(response.body());
-            if (receipt == null || !receipt.isObject() || !attempt.equals(receipt.path("attemptId").textValue())
+            if (receipt == null || !receipt.isObject() || !attempt.toString().equals(receipt.path("attemptId").textValue())
                     || !plan.equals(receipt.path("planId").textValue())
                     || !receipt.path("statusCode").isInt()) throw error(HttpStatus.BAD_GATEWAY);
             int status = receipt.path("statusCode").intValue();
             if (status < 200 || status > 599) throw error(HttpStatus.BAD_GATEWAY);
-            return Map.of("success", status < 300, "statusCode", status,
-                    "durationMs", Duration.ofNanos(System.nanoTime() - start).toMillis());
+            long duration = Duration.ofNanos(System.nanoTime() - start).toMillis();
+            metrics.ifPresent(store -> store.record(matches.get(0), attempt, status, duration));
+            return Map.of("success", status < 300, "statusCode", status, "durationMs", duration);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw error(HttpStatus.SERVICE_UNAVAILABLE);

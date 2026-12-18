@@ -1,10 +1,8 @@
 package com.deepcommerce.adminbff.domain.adapter;
 
-import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.repository.Repository;
 
-import java.util.List;
-
-public interface CallLogRepository extends JpaRepository<CallLog, Long> {
-    List<CallLog> findTop50ByOrderByCreatedAtDesc();
-    List<CallLog> findByAdapterVendorOrderByCreatedAtDesc(String adapterVendor);
+/** Historical rows have no trusted scope. Keep the legacy writer only. */
+public interface CallLogRepository extends Repository<CallLog, Long> {
+    CallLog save(CallLog metric);
 }

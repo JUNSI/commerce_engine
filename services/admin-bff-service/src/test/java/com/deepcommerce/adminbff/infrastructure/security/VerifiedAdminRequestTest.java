@@ -102,7 +102,7 @@ class VerifiedAdminRequestTest {
             factory.registerSingleton("oms", oms);
             factory.registerSingleton("crm", crm);
             var sync = new OmsSyncService(factory.getBeanProvider(OmsSyncGateway.class));
-            factory.registerSingleton("adapterProxy", new AdapterProxyController(null, null, null, null, null,
+            factory.registerSingleton("adapterProxy", new AdapterProxyController(null, null, null, java.util.Optional.empty(),
                     null, null, null, sync, null, null, null, null, null, null));
             for (Class<?> dependency : java.util.List.of(AdapterRepository.class, FieldMappingRepository.class,
                     CallLogRepository.class, CrmSegmentRepository.class, AdapterInterfaceRepository.class,

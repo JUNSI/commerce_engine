@@ -101,7 +101,7 @@ class AdapterPrivacyTest {
     void deniedDiagnosticDoesNotCaptureCallerPayloadOrHeaders() {
         var diagnostics = new AdapterDiagnostics(new org.springframework.mock.env.MockEnvironment(),
                 new org.springframework.beans.factory.support.StaticListableBeanFactory()
-                        .getBeanProvider(org.springframework.boot.ssl.SslBundles.class), mapper);
+                        .getBeanProvider(org.springframework.boot.ssl.SslBundles.class), mapper, java.util.Optional.empty());
         var controller = controller("test-interface", diagnostics);
         UserContext.get().setRoles(java.util.Set.of("sys_admin"));
         UserContext.get().setActiveTransactionScope(com.deepcommerce.platform.ownership.TransactionScope.builder()
