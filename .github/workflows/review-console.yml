@@ -19,13 +19,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: 6d62b3d3995228835702af8b196b2be03dcb6362
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: admin-console/package-lock.json
       - run: npm ci
+      - run: npm run check:api-data
       - name: Require a real TypeScript diagnostic for an invalid assignment
         shell: bash
         run: |
@@ -40,6 +40,8 @@ jobs:
       - name: Build with repository TypeScript and Vite settings
         shell: bash
         run: npm run build 2>&1 | tee "$RUNNER_TEMP/console-build.log"
+      - name: Build production console with mocks disabled
+        run: npm run build:prod
       - uses: actions/upload-artifact@v4
         if: always()
         with:

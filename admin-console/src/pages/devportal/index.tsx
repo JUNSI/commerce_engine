@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import type { ApiGroup, ApiEndpoint } from '@/data/apiData'
+import type { ApiGroup, ApiEndpoint } from '@/generated/apiData'
 import ApiCatalog from './ApiCatalog'
 import ApiPlayground from './ApiPlayground'
 import EventCatalog from './EventCatalog'
