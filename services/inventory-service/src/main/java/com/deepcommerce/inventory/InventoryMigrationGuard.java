@@ -3,6 +3,7 @@ package com.deepcommerce.inventory;
 import java.util.List;
 import java.util.Set;
 
+import com.deepcommerce.common.persistence.flyway.StandaloneUpgradePreflight;
 import org.flywaydb.core.Flyway;
 import org.springframework.boot.autoconfigure.flyway.FlywayMigrationStrategy;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -40,6 +41,11 @@ public final class InventoryMigrationGuard implements FlywayMigrationStrategy {
         if (applied > 0 && applied < 4
                 && Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM reservation_log)", Boolean.class))) {
             throw new IllegalStateException("Legacy reservation_log requires reconciliation before Inventory V4");
+        }
+        if (applied > 0 && applied < 4) {
+            StandaloneUpgradePreflight.requireLegacyTable(jdbc, "stock", Set.of("id", "sku_id", "channel_id",
+                    "quantity_available", "quantity_reserved", "version", "created_at", "updated_at"), Set.of());
+            StandaloneUpgradePreflight.requireLegacyEvents(jdbc, applied);
         }
         flyway.migrate();
     }

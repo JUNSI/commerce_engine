@@ -139,6 +139,37 @@ class InventoryMigrationGuardTest {
         assertThatThrownBy(() -> guard.migrate(flyway())).isInstanceOf(FlywayValidateException.class);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "ALTER TABLE outbox_events ADD COLUMN lease_token VARCHAR(64)",
+            "ALTER TABLE outbox_events ADD INDEX idx_outbox_lease (id)",
+            "ALTER TABLE consumed_events ADD COLUMN aggregate_version BIGINT",
+            "ALTER TABLE consumed_events ADD INDEX idx_inbox_aggregate (id)",
+            "ALTER TABLE stock ADD COLUMN reserved INT",
+            "ALTER TABLE stock ADD COLUMN warehouse_code VARCHAR(255)"
+    })
+    void rejectsPendingConflictsBeforeRenamingStock(String change) {
+        migrateTo("3");
+        jdbc.update("""
+                INSERT INTO stock (id,sku_id,channel_id,quantity_available,quantity_reserved,version)
+                VALUES (21,'sku-1','A',37,4,8), (22,'sku-1','B',19,2,7)
+                """);
+        jdbc.execute(change);
+        var history = jdbc.queryForList("SELECT * FROM flyway_schema_history ORDER BY installed_rank");
+        var stock = jdbc.queryForMap("SHOW CREATE TABLE stock");
+        var outbox = jdbc.queryForMap("SHOW CREATE TABLE outbox_events");
+
+        assertThatThrownBy(() -> guard.migrate(flyway())).isInstanceOf(IllegalStateException.class);
+        assertThat(jdbc.queryForMap("SHOW CREATE TABLE stock")).isEqualTo(stock);
+        assertThat(jdbc.queryForMap("SHOW CREATE TABLE outbox_events")).isEqualTo(outbox);
+        assertThat(jdbc.queryForList("SELECT * FROM flyway_schema_history ORDER BY installed_rank")).isEqualTo(history);
+        assertThat(jdbc.queryForList("SHOW TABLES LIKE 'reservations'")).isEmpty();
+        assertThat(jdbc.queryForList("""
+                SELECT CONCAT_WS('/',id,sku_id,channel_id,quantity_available,quantity_reserved,version)
+                FROM stock ORDER BY id
+                """, String.class)).containsExactly("21/sku-1/A/37/4/8", "22/sku-1/B/19/2/7");
+    }
+
     private Flyway flyway() {
         return Flyway.configure().dataSource(source).baselineOnMigrate(false).load();
     }

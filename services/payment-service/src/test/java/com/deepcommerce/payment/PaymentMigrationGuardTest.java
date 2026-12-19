@@ -193,6 +193,44 @@ class PaymentMigrationGuardTest {
         Flyway.configure().dataSource(source).locations("classpath:db/migration").target(target).load().migrate();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "ALTER TABLE outbox_events ADD COLUMN lease_token VARCHAR(64)",
+            "ALTER TABLE outbox_events ADD INDEX idx_outbox_lease (id)",
+            "ALTER TABLE consumed_events ADD COLUMN aggregate_version BIGINT",
+            "ALTER TABLE consumed_events ADD INDEX idx_inbox_aggregate (id)",
+            "ALTER TABLE payment_transactions ADD COLUMN tx_no VARCHAR(64)",
+            "ALTER TABLE payment_transactions ADD INDEX uk_payment_transaction_no (id)",
+            "ALTER TABLE payment_transactions ADD CONSTRAINT chk_transaction_identity CHECK (payment_id > 0)",
+            "ALTER TABLE payments ADD COLUMN order_no VARCHAR(255)"
+    })
+    void rejectsPendingConflictsBeforeChangingLegacyPayments(String change) {
+        migrateTo("3");
+        jdbc.update("""
+                INSERT INTO payments(id,payment_no,order_id,amount,currency,status,version)
+                VALUES (17,'PM-17',91,123.45,'CNY','CREATED',6)
+                """);
+        jdbc.update("""
+                INSERT INTO payment_transactions(payment_id,sub_no,txn_type,amount)
+                VALUES (17,'SUB-01','CAPTURE',123.45)
+                """);
+        jdbc.execute(change);
+        var history = jdbc.queryForList("SELECT * FROM flyway_schema_history ORDER BY installed_rank");
+        var payments = jdbc.queryForMap("SHOW CREATE TABLE payments");
+        var transactions = jdbc.queryForMap("SHOW CREATE TABLE payment_transactions");
+
+        assertThatThrownBy(() -> guard.migrate(flyway())).isInstanceOf(IllegalStateException.class);
+        assertThat(jdbc.queryForMap("SHOW CREATE TABLE payments")).isEqualTo(payments);
+        assertThat(jdbc.queryForMap("SHOW CREATE TABLE payment_transactions")).isEqualTo(transactions);
+        assertThat(jdbc.queryForList("SELECT * FROM flyway_schema_history ORDER BY installed_rank")).isEqualTo(history);
+        assertThat(jdbc.queryForList("SHOW TABLES LIKE 'refunds'")).isEmpty();
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM payments p JOIN payment_transactions t ON p.id=t.payment_id
+                WHERE p.payment_no='PM-17' AND p.currency='CNY' AND p.amount=123.45 AND p.version=6
+                AND t.sub_no='SUB-01' AND t.txn_type='CAPTURE' AND t.amount=123.45
+                """, Integer.class)).isOne();
+    }
+
     private Flyway flyway() {
         return Flyway.configure().dataSource(source).locations("classpath:db/migration").baselineOnMigrate(false).load();
     }

@@ -3,6 +3,7 @@ package com.deepcommerce.payment;
 import java.util.List;
 import java.util.Set;
 
+import com.deepcommerce.common.persistence.flyway.StandaloneUpgradePreflight;
 import org.flywaydb.core.Flyway;
 import org.springframework.boot.autoconfigure.flyway.FlywayMigrationStrategy;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -36,6 +37,26 @@ public final class PaymentMigrationGuard implements FlywayMigrationStrategy {
                             + (hasHistory ? " inconsistent with migration history" : " without Flyway history")
                             + " requires manual review");
                 }
+            }
+        }
+        if (applied < 4) {
+            if (jdbc.queryForObject("""
+                    SELECT EXISTS(SELECT 1 FROM information_schema.table_constraints
+                    WHERE constraint_schema = DATABASE() AND constraint_type = 'CHECK'
+                    AND LOWER(constraint_name) = 'chk_transaction_identity')
+                    """, Boolean.class)) {
+                throw new IllegalStateException("Existing chk_transaction_identity requires manual review");
+            }
+            if (applied > 0) {
+                StandaloneUpgradePreflight.requireLegacyTable(jdbc, "payments", Set.of("id", "payment_no", "order_id",
+                        "provider", "method", "capture_type", "status", "amount", "currency", "third_party_trade_no",
+                        "idempotency_key", "integration_type", "payment_link", "expiry_date", "antifraud_decision",
+                        "antifraud_provider", "manual_accept", "version", "created_at", "updated_at"),
+                        Set.of("idx_payment_order_no"));
+                StandaloneUpgradePreflight.requireLegacyTable(jdbc, "payment_transactions", Set.of("id", "payment_id",
+                        "sub_no", "txn_type", "status", "amount", "provider_txn_id", "occurred_at"),
+                        Set.of("uk_payment_transaction_no"));
+                StandaloneUpgradePreflight.requireLegacyEvents(jdbc, applied);
             }
         }
         flyway.migrate();
