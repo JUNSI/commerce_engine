@@ -182,7 +182,7 @@ export default function AvailabilityPanel({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <PackageSearch className="h-4 w-4 text-primary-600 dark:text-primary-200" aria-hidden="true" />
+          <PackageSearch className="h-4 w-4 text-status-info dark:text-primary-200" aria-hidden="true" />
           <h2 id="availability-title" className="text-base font-semibold text-surface-ink">
             {t('integration.availabilityTitle')}
           </h2>

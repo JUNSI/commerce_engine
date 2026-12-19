@@ -41,7 +41,7 @@ export default function ActionButton({
     : variant === 'primary'
     ? 'bg-primary-600 text-white hover:bg-primary-700'
     : variant === 'danger'
-    ? 'bg-status-error text-white hover:opacity-90'
+    ? 'bg-status-error-solid text-white hover:opacity-90'
     : 'bg-surface-card text-surface-ink border border-surface-border hover:bg-surface-subtle'
   const isClickable = !disabled && !loading && !conflict
   const tooltip = conflict ? (conflictReason || disabledReason) : disabledReason

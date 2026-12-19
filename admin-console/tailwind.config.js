@@ -43,6 +43,7 @@ export default {
           success: 'rgb(var(--status-success) / <alpha-value>)',
           warning: 'rgb(var(--status-warning) / <alpha-value>)',
           error: 'rgb(var(--status-error) / <alpha-value>)',
+          'error-solid': 'rgb(var(--status-error-solid) / <alpha-value>)',
           info: 'rgb(var(--status-info) / <alpha-value>)',
           'success-bg': 'rgb(var(--status-success-bg) / <alpha-value>)',
           'warning-bg': 'rgb(var(--status-warning-bg) / <alpha-value>)',

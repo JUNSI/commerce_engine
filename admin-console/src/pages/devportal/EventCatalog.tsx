@@ -342,8 +342,7 @@ export default function EventCatalog() {
                   </dl>
                   <p className="text-xs text-surface-muted break-words">
                     {t('devportal.eventSchemaLimitation', {
-                      defaultValue:
-                        '后端当前仅提供示例载荷，未提供正式 JSON Schema；下方字段为根据示例推导的参考信息，不代表权威契约。',
+                      defaultValue: '后端当前仅提供示例载荷，未提供正式 JSON Schema；下方字段为根据示例推导的参考信息，不代表权威契约。',
                     })}
                   </p>
                 </div>

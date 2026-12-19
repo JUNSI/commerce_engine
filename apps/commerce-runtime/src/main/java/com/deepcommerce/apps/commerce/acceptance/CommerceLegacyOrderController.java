@@ -1,6 +1,10 @@
 package com.deepcommerce.apps.commerce.acceptance;
 
 import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier;
+import com.deepcommerce.apps.commerce.quote.OrderQuoteLink;
+import com.deepcommerce.apps.commerce.quote.OrderQuoteLinkRepository;
+import com.deepcommerce.apps.commerce.quote.Quote;
+import com.deepcommerce.apps.commerce.quote.QuoteRepository;
 import com.deepcommerce.order.domain.entity.Order;
 import com.deepcommerce.order.domain.entity.OrderItem;
 import com.deepcommerce.order.domain.ownership.OrderOwnership;
@@ -54,6 +58,9 @@ public class CommerceLegacyOrderController {
     private final OrderOwnershipRepository orderOwnershipRepository;
     private final OutboxWriter outboxWriter;
     private final ObjectMapper objectMapper;
+    private final QuoteRepository quoteRepository;
+    private final OrderQuoteLinkRepository orderQuoteLinkRepository;
+    private final OrderRiskDecisionRepository riskDecisionRepository;
 
     private TransactionScope authorize(String authorization) {
         CommerceIdentityVerifier.Caller caller;
@@ -258,20 +265,52 @@ public class CommerceLegacyOrderController {
         try {
             TransactionScope scope = authorize(authorization);
             Order order = requireScopedOrder(scope, id);
-            String decision = request.get("decision") == null ? "" : request.get("decision").trim().toUpperCase(Locale.ROOT);
-            if (!List.of("PASS", "REVIEW", "REJECT", "MANUALREVIEW", "MANUALACCEPT", "MANUALREJECT").contains(decision)) {
-                throw new DcException(DcErrorCode.INVALID_REQUEST, "Unsupported risk decision: " + decision);
+            String raw = request.get("decision") == null ? "" : request.get("decision").trim().toUpperCase(Locale.ROOT);
+            String decision = switch (raw) {
+                case "APPROVE", "ACCEPT", "MANUALACCEPT" -> "PASS";
+                case "MANUALREJECT" -> "REJECT";
+                case "MANUALREVIEW" -> "REVIEW";
+                default -> raw;
+            };
+            if (!List.of("PASS", "REVIEW", "REJECT").contains(decision)) {
+                throw new DcException(DcErrorCode.INVALID_REQUEST, "Unsupported risk decision: " + raw);
             }
-            order.setRiskDecision(decision.startsWith("MANUAL") ? decision.substring(6) : decision);
+            String currentStatus = order.getStatus() == null ? "" : order.getStatus().toUpperCase(Locale.ROOT);
+            if (List.of("CANCELLED", "COMPLETED", "RETURNED", "FULFILLED").contains(currentStatus)) {
+                throw new DcException(DcErrorCode.INVALID_STATE_TRANSITION,
+                    "Risk decision is not allowed for order in status " + order.getStatus());
+            }
+            String reason = request.get("reason");
+            if ("REJECT".equals(decision) && (reason == null || reason.isBlank())) {
+                throw new DcException(DcErrorCode.INVALID_REQUEST, "A rejection reason is required");
+            }
+            order.setRiskDecision(decision);
             order.setRiskReviewer("admin");
             order.setRiskReviewAt(Instant.now());
-            if ("REJECT".equals(decision) || "MANUALREJECT".equals(decision)) {
-                cancelInternal(scope, order, request.get("reason"));
-            } else if ("REVIEW".equals(decision) || "MANUALREVIEW".equals(decision)) {
+            if ("REJECT".equals(decision)) {
+                cancelInternal(scope, order, reason);
+                updateQuoteStatus(scope.getTenantId(), order.getOrderNo(), "REJECTED");
+            } else if ("REVIEW".equals(decision)) {
                 order.setStatus("RISK_REVIEW");
                 orderRepository.save(order);
+                updateQuoteStatus(scope.getTenantId(), order.getOrderNo(), "PENDING_REVIEW");
             } else {
+                // Manual acceptance releases the risk hold: pending/risk-unavailable orders
+                // become payable drafts and the bound quote snapshot is consumed exactly once.
+                if (List.of("PENDING_REVIEW", "RISK_REVIEW", "RISK_UNAVAILABLE").contains(currentStatus)) {
+                    order.setStatus("DRAFT");
+                }
                 Order saved = orderRepository.save(order);
+                updateQuoteStatus(scope.getTenantId(), saved.getOrderNo(), "CONSUMED");
+                OrderRiskDecision fact = new OrderRiskDecision();
+                fact.setTenantId(scope.getTenantId());
+                fact.setOrderNo(saved.getOrderNo());
+                fact.setQuoteNo(resolveQuoteNo(scope.getTenantId(), saved.getOrderNo()));
+                fact.setDecision("PASS");
+                fact.setProvider("MANUAL_REVIEW");
+                fact.setReason(reason);
+                fact.setSimulated(false);
+                riskDecisionRepository.save(fact);
                 enqueue(saved.getOrderNo(), "order.risk.released.v1", Map.of(
                     "orderNo", saved.getOrderNo(), "riskDecision", saved.getRiskDecision()));
             }
@@ -633,6 +672,25 @@ public class CommerceLegacyOrderController {
         } catch (IllegalStateException e) {
             return scopeError(e);
         }
+    }
+
+    private String resolveQuoteNo(String tenantId, String orderNo) {
+        try {
+            return orderQuoteLinkRepository.findByTenantIdAndOrderNo(tenantId, orderNo)
+                .map(OrderQuoteLink::getQuoteNo).orElse(null);
+        } catch (RuntimeException e) {
+            log.warn("Unable to resolve quote link for order {}: {}", orderNo, e.getMessage());
+            return null;
+        }
+    }
+
+    private void updateQuoteStatus(String tenantId, String orderNo, String status) {
+        String quoteNo = resolveQuoteNo(tenantId, orderNo);
+        if (quoteNo == null) return;
+        quoteRepository.findByQuoteNo(quoteNo).ifPresent(quote -> {
+            quote.setStatus(status);
+            quoteRepository.save(quote);
+        });
     }
 
     private Map<String, Object> orderView(Order order) {

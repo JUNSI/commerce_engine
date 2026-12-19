@@ -110,7 +110,7 @@ export default function ServiceDetailDrawer({ serviceName, onClose, onSelectServ
             <button
               type="button"
               onClick={() => onSelectService(String(fromName))}
-              className="min-h-[28px] text-left font-medium text-primary-600 hover:underline break-all"
+              className="min-h-[28px] text-left font-medium text-status-info hover:underline break-all"
             >
               {String(fromLabel || fromName)}
             </button>
@@ -122,7 +122,7 @@ export default function ServiceDetailDrawer({ serviceName, onClose, onSelectServ
             <button
               type="button"
               onClick={() => onSelectService(String(toName))}
-              className="min-h-[28px] text-left font-medium text-primary-600 hover:underline break-all"
+              className="min-h-[28px] text-left font-medium text-status-info hover:underline break-all"
             >
               {String(toLabel || toName)}
             </button>
@@ -242,7 +242,7 @@ export default function ServiceDetailDrawer({ serviceName, onClose, onSelectServ
                         href={String(docsUrl)}
                         target="_blank"
                         rel="noreferrer noopener"
-                        className="inline-flex items-center gap-1 text-primary-600 hover:underline"
+                        className="inline-flex items-center gap-1 text-status-info hover:underline"
                       >
                         <BookOpen className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                         {String(docsUrl)}

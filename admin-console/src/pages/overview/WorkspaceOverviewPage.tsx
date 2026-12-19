@@ -256,7 +256,7 @@ export default function WorkspaceOverviewPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
             <div className={cardClass}>
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-primary-50 flex items-center justify-center text-primary-600">
+                <div className="w-10 h-10 rounded-lg bg-status-info-bg flex items-center justify-center text-status-info">
                   <Store className="w-5 h-5" aria-hidden="true" />
                 </div>
                 <div>
@@ -393,7 +393,7 @@ export default function WorkspaceOverviewPage() {
                       onClick={() => navigate(item.to)}
                       className="text-left rounded-lg border border-surface-border p-4 hover:border-primary-300 hover:bg-surface-subtle/60 transition-colors min-h-[44px]"
                     >
-                      <Icon className="w-4 h-4 text-primary-600 mb-2" aria-hidden="true" />
+                      <Icon className="w-4 h-4 text-status-info mb-2" aria-hidden="true" />
                       <div className="text-sm font-medium text-surface-ink">{item.label}</div>
                       <div className="text-xs text-surface-muted mt-1">{item.desc}</div>
                     </button>
@@ -468,7 +468,7 @@ export default function WorkspaceOverviewPage() {
             </div>
             <div className={cardClass}>
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-primary-50 flex items-center justify-center text-primary-600">
+                <div className="w-10 h-10 rounded-lg bg-status-info-bg flex items-center justify-center text-status-info">
                   <Activity className="w-5 h-5" aria-hidden="true" />
                 </div>
                 <div>
@@ -591,7 +591,7 @@ export default function WorkspaceOverviewPage() {
                       onClick={() => navigate(item.to)}
                       className="text-left rounded-lg border border-surface-border p-4 hover:border-primary-300 hover:bg-surface-subtle/60 transition-colors min-h-[44px]"
                     >
-                      <Icon className="w-4 h-4 text-primary-600 mb-2" aria-hidden="true" />
+                      <Icon className="w-4 h-4 text-status-info mb-2" aria-hidden="true" />
                       <div className="text-sm font-medium text-surface-ink">{item.label}</div>
                       <div className="text-xs text-surface-muted mt-1">{item.desc}</div>
                     </button>

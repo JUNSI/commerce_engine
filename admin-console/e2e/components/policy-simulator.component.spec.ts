@@ -65,6 +65,6 @@ test.describe('Policy Simulator', () => {
     const dialog = page.getByRole('dialog')
     await dialog.locator('#approval-comment').fill('Reviewed by independent approver')
     await dialog.getByRole('button', { name: 'Approve' }).click()
-    await expect(page.getByText(/Separation of duties: the creator cannot approve/)).toBeVisible()
+    await expect(dialog.getByRole('alert')).toContainText(/Separation of duties: the creator cannot approve/)
   })
 })

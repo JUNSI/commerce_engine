@@ -1,18 +1,16 @@
+import ApprovalChainViewer, { type ApprovalStep } from '@/components/ApprovalChainViewer'
 import { useMemo, useState } from 'react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  ArrowRight,
   CheckCircle,
-  Clock,
   Download,
   History,
   Lock,
   RefreshCw,
   Search,
   Send,
-  User,
   XCircle,
 } from 'lucide-react'
 import { usePermission } from '@/hooks/usePermission'
@@ -735,27 +733,26 @@ function ApprovalTab() {
         onClose={() => setHistoryModal(null)}
         footer={<Button size="sm" variant="secondary" onClick={() => setHistoryModal(null)}>{t('common.close')}</Button>}
       >
-        <div className="space-y-4 max-h-[400px] overflow-y-auto pr-2">
+        <div className="space-y-4 max-h-[480px] overflow-y-auto pr-2">
           {(historyModal?.history?.length || 0) === 0 ? (
             <EmptyState variant="empty" compact description={t('sc.noHistory')} />
           ) : (
-            historyModal?.history?.map((h: any) => (
-              <div key={h.id ?? `${h.fromStatus}-${h.toStatus}-${h.createdAt}`} className="relative pl-6 pb-4 border-l-2 border-surface-border last:border-0">
-                <div className="absolute -left-[9px] top-0 w-4 h-4 rounded-full bg-primary-500 border-2 border-surface-card" />
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2 text-sm flex-wrap">
-                    <StatusBadge tone={statusTone(h.toStatus)} label={statusLabel(h.toStatus)} size="sm" />
-                    <ArrowRight className="w-3 h-3 text-surface-muted" aria-hidden="true" />
-                    <span className="text-surface-muted text-xs">{statusLabel(h.fromStatus)}</span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-3 text-xs text-surface-muted">
-                    <span className="flex items-center gap-1"><User className="w-3 h-3" aria-hidden="true" />{h.operator} ({h.operatorRole})</span>
-                    <span className="flex items-center gap-1"><Clock className="w-3 h-3" aria-hidden="true" />{formatDateTime(h.createdAt)}</span>
-                  </div>
-                  {h.comment && <p className="text-sm text-surface-secondary bg-surface-subtle rounded-md px-2 py-1 break-words">{h.comment}</p>}
-                </div>
-              </div>
-            ))
+            <ApprovalChainViewer
+              chainId={historyModal?.row?.approvalNo || String(historyModal?.row?.id || '')}
+              steps={(historyModal?.history || []).map((h: any, index: number): ApprovalStep => {
+                const rejected = String(h.toStatus || '').toUpperCase() === 'REJECTED'
+                return {
+                  id: String(h.id ?? `${h.fromStatus}-${h.toStatus}-${index}`),
+                  role: `${statusLabel(h.fromStatus)} → ${statusLabel(h.toStatus)}`,
+                  actor: h.operator ? `${h.operator}${h.operatorRole ? ` (${h.operatorRole})` : ''}` : undefined,
+                  status: rejected ? 'rejected' : 'approved',
+                  timestamp: h.createdAt ? formatDateTime(h.createdAt) : undefined,
+                  rejectionReason: rejected ? (h.comment || undefined) : undefined,
+                  note: !rejected ? (h.comment || undefined) : undefined,
+                }
+              })}
+              currentStepIndex={Math.max(0, (historyModal?.history?.length || 1) - 1)}
+            />
           )}
         </div>
       </Modal>

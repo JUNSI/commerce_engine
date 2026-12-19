@@ -159,8 +159,8 @@ export default function IntegrationLandscape({
               >
                 <span>{label}</span>
                 <span
-                  className={`rounded-full px-1.5 py-0.5 text-[11px] tabular-nums ${
-                    active ? 'bg-white/20 text-white' : 'bg-surface-subtle text-surface-muted'
+                  className={`rounded-full px-1.5 py-0.5 text-xs tabular-nums ${
+                    active ? 'bg-surface-card/20 text-white' : 'bg-surface-subtle text-surface-muted'
                   }`}
                 >
                   {count}

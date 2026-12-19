@@ -67,7 +67,7 @@ export default function ConfirmDialog({
             disabled={busy}
             onClick={onConfirm}
             className={`inline-flex min-h-[40px] items-center justify-center px-4 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-50 ${
-              danger ? 'bg-status-error hover:opacity-90' : 'bg-primary-600 hover:bg-primary-700'
+              danger ? 'bg-status-error-solid hover:opacity-90' : 'bg-primary-600 hover:bg-primary-700'
             }`}
           >
             {busy ? t('common.processing') : (confirmLabel || t('common.confirm'))}

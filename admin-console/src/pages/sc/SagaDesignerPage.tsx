@@ -1300,7 +1300,7 @@ export default function SagaDesignerPage() {
           onClick={() => setRightPanelMode(tab.key)}
           className={`flex-1 min-h-[40px] px-2 py-2 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500 ${
             rightPanelMode === tab.key
-              ? 'text-primary-700 border-b-2 border-primary-500'
+              ? 'text-status-info border-b-2 border-primary-500'
               : 'text-surface-secondary hover:text-surface-ink'
           }`}
         >
@@ -1632,7 +1632,7 @@ export default function SagaDesignerPage() {
           {/* Canvas */}
           <div
             ref={flowWrapperRef}
-            className={`flex-1 min-w-0 relative min-h-[320px] ${isDraggingFromPalette ? 'bg-primary-50/30' : 'bg-surface-page/40'}`}
+            className={`flex-1 min-w-0 relative min-h-[320px] ${isDraggingFromPalette ? 'bg-status-info-bg/30' : 'bg-surface-page/40'}`}
             onDragOver={onDragOver}
             onDrop={onDrop}
           >
@@ -1697,7 +1697,7 @@ export default function SagaDesignerPage() {
                       onDragEnd={onDragEnd}
                       onClick={() => addStep('async')}
                       title={t('sd.paletteHint', { defaultValue: 'Click or drag to add a step' })}
-                      className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-lg bg-primary-50 border border-primary-200 text-primary-700 text-xs font-medium cursor-grab active:cursor-grabbing hover:opacity-90 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                      className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-lg bg-status-info-bg border border-status-info-border text-status-info text-xs font-medium cursor-grab active:cursor-grabbing hover:opacity-90 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
                     >
                       <Clock className="w-3.5 h-3.5" aria-hidden="true" />
                       {t('sd.asyncStep')}

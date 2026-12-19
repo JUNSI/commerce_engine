@@ -346,7 +346,7 @@ export default function AppMenu({
                     onClick={closeMobile}
                     className={`flex items-center justify-center rounded-lg p-2.5 min-h-[44px] transition-colors ${
                       active
-                        ? 'bg-primary-50 text-primary-700'
+                        ? 'bg-status-info-bg text-status-info'
                         : 'text-surface-muted hover:bg-surface-subtle hover:text-surface-ink'
                     }`}
                   >
@@ -371,7 +371,7 @@ export default function AppMenu({
                     onClick={() => setFlyoutKey((prev) => (prev === item.to ? null : item.to))}
                     className={`w-full flex items-center justify-center rounded-lg p-2.5 min-h-[44px] transition-colors ${
                       active
-                        ? 'bg-primary-50 text-primary-700'
+                        ? 'bg-status-info-bg text-status-info'
                         : 'text-surface-muted hover:bg-surface-subtle hover:text-surface-ink'
                     }`}
                   >
@@ -396,7 +396,7 @@ export default function AppMenu({
                             to={child.to}
                             onClick={() => { setFlyoutKey(null); closeMobile() }}
                             className={`flex items-center gap-2 rounded-lg px-3 py-2 min-h-[40px] text-sm ${
-                              pathActive(child.to) ? 'bg-primary-50 text-primary-700 font-medium' : 'text-surface-ink hover:bg-surface-subtle'
+                              pathActive(child.to) ? 'bg-status-info-bg text-status-info font-medium' : 'text-surface-ink hover:bg-surface-subtle'
                             }`}
                           >
                             <ChildIcon className="w-4 h-4" aria-hidden="true" />
@@ -419,7 +419,7 @@ export default function AppMenu({
                   onClick={closeMobile}
                   className={`flex items-center gap-3 rounded-lg px-3 min-h-[44px] py-2 text-sm font-medium transition-colors ${
                     active
-                      ? 'bg-primary-50 text-primary-700'
+                      ? 'bg-status-info-bg text-status-info'
                       : 'text-surface-muted hover:bg-surface-subtle hover:text-surface-ink'
                   }`}
                 >
@@ -438,7 +438,7 @@ export default function AppMenu({
                   onClick={() => setExpanded((prev) => ({ ...prev, [item.to]: !prev[item.to] }))}
                   className={`w-full flex items-center justify-between gap-2 rounded-lg px-3 min-h-[44px] py-2 text-sm font-medium transition-colors ${
                     active
-                      ? 'bg-primary-50/70 text-primary-700'
+                      ? 'bg-status-info-bg/70 text-status-info'
                       : 'text-surface-muted hover:bg-surface-subtle hover:text-surface-ink'
                   }`}
                 >
@@ -463,7 +463,7 @@ export default function AppMenu({
                           onClick={closeMobile}
                           className={`flex items-center gap-2 rounded-md px-3 min-h-[40px] py-2 text-sm transition-colors ${
                             childActive
-                              ? 'bg-primary-50 text-primary-700 font-medium'
+                              ? 'bg-status-info-bg text-status-info font-medium'
                               : 'text-surface-muted hover:bg-surface-subtle hover:text-surface-ink'
                           }`}
                         >

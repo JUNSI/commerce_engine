@@ -17,7 +17,6 @@ interface DevPortalRoute {
   id: TabId
   path: string
   labelKey: string
-  defaultLabel: string
   permission: string
 }
 
@@ -26,28 +25,24 @@ const DEV_PORTAL_ROUTES: readonly DevPortalRoute[] = [
     id: 'apis',
     path: '/devportal/apis',
     labelKey: 'devportal.tabApis',
-    defaultLabel: 'API 目录',
     permission: 'dp:api:view',
   },
   {
     id: 'playground',
     path: '/devportal/playground',
     labelKey: 'devportal.tabPlayground',
-    defaultLabel: 'Playground 调试台',
     permission: 'dp:api:playground',
   },
   {
     id: 'events',
     path: '/devportal/events',
     labelKey: 'devportal.tabEvents',
-    defaultLabel: '事件目录',
     permission: 'dp:api:view',
   },
   {
     id: 'grpc',
     path: '/devportal/grpc',
     labelKey: 'devportal.tabGrpc',
-    defaultLabel: 'gRPC 目录',
     permission: 'dp:api:view',
   },
 ] as const
@@ -116,7 +111,7 @@ export default function DevPortalPage() {
                     : 'text-surface-secondary hover:bg-surface-subtle hover:text-surface-ink'
                 }`}
               >
-                {t(route.labelKey, { defaultValue: route.defaultLabel })}
+                {t(route.labelKey)}
               </Link>
             )
           })}

@@ -52,7 +52,7 @@ export default function PaymentTab() {
   const methodStats = useMemo(() => {
     const map = new Map<string, { total: number; succeeded: number }>()
     intents.forEach((i: any) => {
-      const key = i.paymentMethod || tx('oc.unknownMethod', '未指定', 'Unspecified')
+      const key = i.paymentMethod || tx('oc.unknownMethod')
       const prev = map.get(key) || { total: 0, succeeded: 0 }
       prev.total += 1
       if (i.status === 'SUCCEEDED') prev.succeeded += 1
@@ -63,7 +63,7 @@ export default function PaymentTab() {
 
   const columns = [
     {
-      title: tx('oc.intentNo', '支付意图号', 'Intent No'),
+      title: tx('oc.intentNo'),
       dataIndex: 'intentNo',
       key: 'intentNo',
       render: (v: string) => <span className="font-mono text-xs font-medium break-all">{v}</span>,
@@ -76,7 +76,7 @@ export default function PaymentTab() {
         v ? (
           <button
             type="button"
-            className="font-mono text-xs text-primary-700 hover:underline dark:text-status-info break-all text-left"
+            className="font-mono text-xs text-status-info hover:underline dark:text-status-info break-all text-left"
             onClick={(e) => {
               e.stopPropagation()
               navigate(`/oc/orders/${encodeURIComponent(v)}`, { state: { from: location.pathname + location.search } })
@@ -105,18 +105,18 @@ export default function PaymentTab() {
       render: (v?: string) => v || '—',
     },
     {
-      title: tx('oc.merchant', '商户', 'Merchant'),
+      title: tx('oc.merchant'),
       dataIndex: 'merchantId',
       key: 'merchantId',
       render: (v?: string) => <span className="text-xs break-all">{v || '—'}</span>,
     },
     {
-      title: tx('oc.attemptCount', '尝试次数', 'Attempts'),
+      title: tx('oc.attemptCount'),
       key: 'attemptCount',
       render: (_: any, r: any) => r.attemptCount ?? r.attempts?.length ?? 0,
     },
     {
-      title: tx('oc.sourceTag', '来源/模拟', 'Source / simulated'),
+      title: tx('oc.sourceTag'),
       key: 'simulated',
       render: (_: any, r: any) => (r.simulated ? <Badge tone="warning" size="sm">{t('integration.simulated')}</Badge> : <span className="text-xs text-surface-muted">—</span>),
     },
@@ -144,11 +144,7 @@ export default function PaymentTab() {
         <div className="flex items-start gap-2">
           <Info className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
           <span>
-            {tx(
-              'oc.paymentReadOnlyBanner',
-              '支付监控为只读视图：展示 payment-intent 支付事实。旧“创建支付 / 标记已支付 / 退款”入口已移除；退款流程延后至 M 阶段。发起或查询支付请前往销售工作区。',
-              'Payment monitoring is read-only and shows payment-intent facts. Legacy "create payment / mark paid / refund" actions are removed; refunds are deferred to the M phase. Use the Sales Workspace to create or query payments.',
-            )}
+            {tx('oc.paymentReadOnlyBanner')}
           </span>
         </div>
         <Button size="sm" variant="secondary" onClick={() => navigate('/commerce')} className="shrink-0">
@@ -157,22 +153,18 @@ export default function PaymentTab() {
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
-        <Card className="p-3"><div className="text-xl font-bold text-surface-ink">{stats.total}</div><div className="text-xs text-surface-muted">{tx('oc.intentTotal', '支付意图总数', 'Total intents')}</div></Card>
+        <Card className="p-3"><div className="text-xl font-bold text-surface-ink">{stats.total}</div><div className="text-xs text-surface-muted">{tx('oc.intentTotal')}</div></Card>
         <Card className="p-3"><div className="text-xl font-bold text-status-success">{stats.succeeded}</div><div className="text-xs text-surface-muted">{t('oc.success')}</div></Card>
-        <Card className="p-3"><div className="text-xl font-bold text-status-warning">{stats.processing}</div><div className="text-xs text-surface-muted">{tx('oc.intentProcessing', '处理中/已创建', 'Processing / created')}</div></Card>
-        <Card className="p-3"><div className="text-xl font-bold text-status-warning">{stats.unknown}</div><div className="text-xs text-surface-muted">{tx('oc.intentUnknown', '结果未知', 'Unknown')}</div></Card>
-        <Card className="p-3"><div className="text-xl font-bold text-status-error">{stats.failed}</div><div className="text-xs text-surface-muted">{tx('oc.intentFailedClosed', '失败/关闭', 'Failed / closed')}</div></Card>
+        <Card className="p-3"><div className="text-xl font-bold text-status-warning">{stats.processing}</div><div className="text-xs text-surface-muted">{tx('oc.intentProcessing')}</div></Card>
+        <Card className="p-3"><div className="text-xl font-bold text-status-warning">{stats.unknown}</div><div className="text-xs text-surface-muted">{tx('oc.intentUnknown')}</div></Card>
+        <Card className="p-3"><div className="text-xl font-bold text-status-error">{stats.failed}</div><div className="text-xs text-surface-muted">{tx('oc.intentFailedClosed')}</div></Card>
       </div>
       <p className="text-xs text-surface-muted">
-        {tx(
-          'oc.paymentStatsScope',
-          '统计口径：当前接口返回的全部支付意图（服务端暂未提供分页/时间窗聚合，本页未按当前分页切片统计）。',
-          'Scope: all payment intents returned by the API (server does not expose pagination/time-window aggregation yet; stats are not computed from the visible page only).',
-        )}
+        {tx('oc.paymentStatsScope')}
       </p>
 
       {methodStats.length > 0 && (
-        <Card title={tx('oc.paymentMethodDistribution', '支付方式分布（全部返回意图）', 'Payment method distribution (all returned intents)')}>
+        <Card title={tx('oc.paymentMethodDistribution')}>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
             {methodStats.map((m) => (
               <div key={m.method} className="rounded-lg border border-surface-border p-3">
@@ -181,7 +173,7 @@ export default function PaymentTab() {
                   <Badge tone="default" size="sm">{m.total} {t('oc.transactions')}</Badge>
                 </div>
                 <div className="text-xs text-surface-muted">
-                  {tx('oc.successDenominator', '成功', 'Succeeded')}: {m.succeeded} / {m.total}
+                  {tx('oc.successDenominator')}: {m.succeeded} / {m.total}
                 </div>
               </div>
             ))}
@@ -194,7 +186,7 @@ export default function PaymentTab() {
           <div className="w-full sm:w-52">
             <Select
               label={t('oc.status')}
-              aria-label={tx('oc.filterByStatus', '按状态筛选', 'Filter by status')}
+              aria-label={tx('oc.filterByStatus')}
               value={statusFilter}
               onChange={(value) => {
                 setStatusFilter(value)
@@ -217,24 +209,22 @@ export default function PaymentTab() {
           dataSource={pageRows}
           rowKey="intentNo"
           loading={isLoading}
-          error={isError ? apiErrorMessage(error, t, tx('oc.paymentIntentLoadFailed', '支付意图加载失败', 'Failed to load payment intents')) : null}
+          error={isError ? apiErrorMessage(error, t, tx('oc.paymentIntentLoadFailed')) : null}
           onRetry={() => refetch()}
-          caption={tx('oc.paymentMonitorReadOnly', '支付意图只读监控', 'Read-only payment intent monitor')}
+          caption={tx('oc.paymentMonitorReadOnly')}
           empty={
             <EmptyState
               variant="empty"
               compact
-              title={tx('oc.noPaymentIntents', '暂无支付意图', 'No payment intents')}
-              description={tx('oc.noPaymentIntentsDesc', '支付意图只能由销售工作区的可信报价/订单创建；本页不提供直接创建支付入口。', 'Payment intents can only be created from a trusted quote/order in the Sales Workspace; direct payment creation is not available here.')}
+              title={tx('oc.noPaymentIntents')}
+              description={tx('oc.noPaymentIntentsDesc')}
             />
           }
         />
 
         <div className="flex flex-wrap items-center justify-between gap-2 mt-3 text-xs text-surface-muted">
           <span>
-            {tx('oc.clientPagingNotice', `当前筛选 {shown} / {total} 条，客户端分页（接口一次返回全部意图）`, `Showing {shown} of {total} filtered intents; client-side paging (API returns all intents)`)
-              .replace('{shown}', String(filtered.length))
-              .replace('{total}', String(intents.length))}
+            {t('oc.clientPagingNotice', { shown: filtered.length, total: intents.length })}
           </span>
           {filtered.length > pageSize && (
             <div className="flex items-center gap-2">
@@ -249,14 +239,14 @@ export default function PaymentTab() {
       <Modal
         open={!!detailIntent}
         onClose={() => setDetailIntent(null)}
-        title={detailIntent ? `${tx('oc.paymentIntentDetail', '支付意图详情', 'Payment intent detail')} · ${detailIntent.intentNo}` : ''}
+        title={detailIntent ? `${tx('oc.paymentIntentDetail')} · ${detailIntent.intentNo}` : ''}
         size="2xl"
       >
         {detailIntent && (
           <div className="space-y-4 text-sm">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="rounded-lg bg-surface-subtle p-3 flex justify-between gap-3">
-                <span className="text-surface-muted">{tx('oc.intentNo', '支付意图号', 'Intent No')}</span>
+                <span className="text-surface-muted">{tx('oc.intentNo')}</span>
                 <span className="font-mono text-xs break-all text-right">{detailIntent.intentNo}</span>
               </div>
               <div className="rounded-lg bg-surface-subtle p-3 flex justify-between gap-3">
@@ -280,15 +270,15 @@ export default function PaymentTab() {
                 <span>{detailIntent.paymentMethod || '—'}</span>
               </div>
               <div className="rounded-lg bg-surface-subtle p-3 flex justify-between gap-3">
-                <span className="text-surface-muted">{tx('oc.merchant', '商户', 'Merchant')}</span>
+                <span className="text-surface-muted">{tx('oc.merchant')}</span>
                 <span className="text-xs break-all text-right">{detailIntent.merchantId || '—'}</span>
               </div>
               <div className="rounded-lg bg-surface-subtle p-3 flex justify-between gap-3">
-                <span className="text-surface-muted">{tx('oc.sourceTag', '来源/模拟', 'Source / simulated')}</span>
+                <span className="text-surface-muted">{tx('oc.sourceTag')}</span>
                 {detailIntent.simulated ? <Badge tone="warning" size="sm">{t('integration.simulated')}</Badge> : <span className="text-xs text-surface-muted">—</span>}
               </div>
               <div className="rounded-lg bg-surface-subtle p-3 flex justify-between gap-3">
-                <span className="text-surface-muted">{tx('oc.policyRelease', '政策发布号', 'Policy release')}</span>
+                <span className="text-surface-muted">{tx('oc.policyRelease')}</span>
                 <span className="font-mono text-xs break-all text-right">{detailIntent.policyReleaseId || '—'}</span>
               </div>
               <div className="rounded-lg bg-surface-subtle p-3 flex justify-between gap-3">
@@ -304,7 +294,7 @@ export default function PaymentTab() {
 
             <div>
               <h3 className="text-xs font-semibold uppercase tracking-wide text-surface-muted mb-2">
-                {tx('oc.attemptHistory', '支付尝试记录', 'Payment attempts')}
+                {tx('oc.attemptHistory')}
               </h3>
               {Array.isArray(detailIntent.attempts) && detailIntent.attempts.length > 0 ? (
                 <div className="overflow-x-auto rounded-lg border border-surface-border">
@@ -314,8 +304,8 @@ export default function PaymentTab() {
                         <th scope="col" className="px-2 py-1.5 text-left">{t('commerce.attemptNo')}</th>
                         <th scope="col" className="px-2 py-1.5 text-left">{t('commerce.provider')}</th>
                         <th scope="col" className="px-2 py-1.5 text-left">{t('oc.status')}</th>
-                        <th scope="col" className="px-2 py-1.5 text-left">{tx('oc.providerReference', '渠道引用', 'Provider ref')}</th>
-                        <th scope="col" className="px-2 py-1.5 text-left">{tx('oc.responseCode', '响应码', 'Response code')}</th>
+                        <th scope="col" className="px-2 py-1.5 text-left">{tx('oc.providerReference')}</th>
+                        <th scope="col" className="px-2 py-1.5 text-left">{tx('oc.responseCode')}</th>
                         <th scope="col" className="px-2 py-1.5 text-left">{t('oc.createdAt')}</th>
                       </tr>
                     </thead>
@@ -334,7 +324,7 @@ export default function PaymentTab() {
                   </table>
                 </div>
               ) : (
-                <p className="text-xs text-surface-muted">{tx('oc.noAttempts', '暂无支付尝试记录', 'No payment attempts')}</p>
+                <p className="text-xs text-surface-muted">{tx('oc.noAttempts')}</p>
               )}
             </div>
           </div>

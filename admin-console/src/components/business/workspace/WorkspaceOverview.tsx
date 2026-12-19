@@ -1,7 +1,16 @@
 import { Building2, Check, Store } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import Badge from '@/components/ui/Badge'
-import type { Workspace } from './WorkspaceSelector'
+export interface Workspace {
+  id: string
+  name: string
+  type?: string
+  tenantId?: string
+  maisonId?: string
+  description?: string
+  synthetic?: boolean
+  brands?: Array<{ id: string; name: string }>
+}
 
 interface WorkspaceOverviewProps {
   workspaces: Workspace[]
@@ -30,11 +39,11 @@ export default function WorkspaceOverview({ workspaces, currentWorkspaceId, onSe
             }`}
           >
             <div className="flex items-center gap-3 mb-3">
-              <div className="w-10 h-10 rounded-lg bg-primary-50 flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-lg bg-status-info-bg flex items-center justify-center shrink-0">
                 {workspace.type === 'group' ? (
-                  <Building2 className="w-5 h-5 text-primary-600" aria-hidden="true" />
+                  <Building2 className="w-5 h-5 text-status-info" aria-hidden="true" />
                 ) : (
-                  <Store className="w-5 h-5 text-primary-600" aria-hidden="true" />
+                  <Store className="w-5 h-5 text-status-info" aria-hidden="true" />
                 )}
               </div>
               <div className="min-w-0 flex-1">

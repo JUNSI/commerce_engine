@@ -1095,8 +1095,8 @@ export default function SalesWorkspacePage() {
   if (isGroup) {
     return (
       <div className="space-y-4">
-        <h1 className="text-xl font-semibold text-surface-ink dark:text-slate-100">{t('commerce.title')}</h1>
-        <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-status-warning flex gap-2">
+        <h1 className="text-xl font-semibold text-surface-ink ">{t('commerce.title')}</h1>
+        <div className="rounded-xl border border-status-warning-border bg-status-warning-bg p-5 text-sm text-status-warning flex gap-2">
           <AlertTriangle className="w-5 h-5 flex-shrink-0" />
           <span>{t('commerce.groupRestricted')}</span>
         </div>
@@ -1146,11 +1146,11 @@ export default function SalesWorkspacePage() {
         </div>
       )}
 
-      <section data-testid="basket-section" className="rounded-xl border border-surface-border bg-white dark:bg-slate-900 dark:border-slate-700 p-5 space-y-4">
+      <section data-testid="basket-section" className="rounded-xl border border-surface-border bg-surface-card p-5 space-y-4">
         <div className="flex items-center gap-2">
-          <span className="w-6 h-6 rounded-full bg-primary-600 text-white text-[11px] font-semibold flex items-center justify-center">1</span>
-          <UserRound className="w-4 h-4 text-primary-600" />
-          <h2 className="text-sm font-semibold text-surface-ink dark:text-slate-100">{t('commerce.basketSection')}</h2>
+          <span className="w-6 h-6 rounded-full bg-primary-600 text-white text-xs font-semibold flex items-center justify-center">1</span>
+          <UserRound className="w-4 h-4 text-status-info" />
+          <h2 className="text-sm font-semibold text-surface-ink ">{t('commerce.basketSection')}</h2>
         </div>
         <p className="text-xs text-surface-muted">{t('commerce.basketHint')}</p>
         {referenceError && (
@@ -1220,7 +1220,7 @@ export default function SalesWorkspacePage() {
                 id="sales-sku"
                 value={sku}
                 onChange={(e) => setSku(e.target.value)}
-                className="w-full rounded-lg border border-surface-border bg-white dark:bg-slate-800 px-3 py-2 text-sm text-surface-ink dark:text-slate-200"
+                className="w-full rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink "
               >
                 {productOptions.length === 0 && <option value="">{t('common.noData')}</option>}
                 {productOptions.map((item: any) => (
@@ -1238,7 +1238,7 @@ export default function SalesWorkspacePage() {
                 min={1}
                 value={quantity}
                 onChange={(e) => setQuantity(Math.max(1, parseInt(e.target.value) || 1))}
-                className="w-full rounded-lg border border-surface-border bg-white dark:bg-slate-800 px-3 py-2 text-sm text-surface-ink dark:text-slate-200"
+                className="w-full rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink "
               />
             </div>
             <div className="xl:col-span-2">
@@ -1249,7 +1249,7 @@ export default function SalesWorkspacePage() {
                 value={lineServices}
                 onChange={(e) => setLineServices(e.target.value)}
                 placeholder="GIFT_WRAP"
-                className="w-full rounded-lg border border-surface-border bg-white dark:bg-slate-800 px-3 py-2 text-sm text-surface-ink dark:text-slate-200"
+                className="w-full rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink "
               />
             </div>
             <div className="xl:col-span-3 flex flex-wrap gap-2 items-center">
@@ -1280,18 +1280,18 @@ export default function SalesWorkspacePage() {
           </div>
         )}
         {basketError && (
-          <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-status-error">{basketError}</div>
+          <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-sm text-status-error">{basketError}</div>
         )}
         {basketNotice && (
-          <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-status-success flex items-center gap-1.5">
+          <div className="rounded-lg border border-status-success-border bg-status-success-bg px-3 py-2 text-xs text-status-success flex items-center gap-1.5">
             <CheckCircle2 className="w-3.5 h-3.5" /> {basketNotice}
           </div>
         )}
         {master && (
           <div className="space-y-3 text-xs" data-testid="basket-detail">
-            <div className="flex flex-wrap items-center gap-3 rounded-lg border border-surface-border bg-surface-page dark:bg-slate-800 p-3">
+            <div className="flex flex-wrap items-center gap-3 rounded-lg border border-surface-border bg-surface-page p-3">
               <span className="font-medium">{t('commerce.basketId')}:</span>
-              <span data-testid="basket-id" className="font-mono font-semibold text-surface-ink dark:text-slate-100">{master.cartNo}</span>
+              <span data-testid="basket-id" className="font-mono font-semibold text-surface-ink ">{master.cartNo}</span>
               <CopyButton value={master.cartNo || ''} />
               <span className="text-surface-muted">{t('commerce.status')}: {master.cartStatus}</span>
               <span className="text-surface-muted">{t('commerce.store')}: {master.store || selectedStore?.name || '-'}</span>
@@ -1299,8 +1299,8 @@ export default function SalesWorkspacePage() {
             </div>
             {masterItems.length > 0 ? (
               <div className="overflow-x-auto">
-                <table className="w-full text-xs bg-white dark:bg-slate-900 rounded-lg border border-surface-border overflow-hidden">
-                  <thead className="bg-surface-page dark:bg-slate-800">
+                <table className="w-full text-xs bg-surface-card rounded-lg border border-surface-border overflow-hidden">
+                  <thead className="bg-surface-page ">
                     <tr>
                       <th className="px-2 py-2 text-left">{t('commerce.selectLine')}</th>
                       <th className="px-2 py-2 text-left">Line ID</th>
@@ -1411,10 +1411,10 @@ export default function SalesWorkspacePage() {
           </div>
         )}
         {checkout && (
-          <div className="space-y-3 text-xs rounded-lg border border-emerald-200 bg-emerald-50 p-3" data-testid="checkout-detail">
+          <div className="space-y-3 text-xs rounded-lg border border-status-success-border bg-status-success-bg p-3" data-testid="checkout-detail">
             <div className="flex flex-wrap items-center gap-3">
               <span className="font-medium">{t('commerce.checkoutId')}:</span>
-              <span data-testid="checkout-id" className="font-mono font-semibold text-surface-ink dark:text-slate-100">{checkout.cartNo}</span>
+              <span data-testid="checkout-id" className="font-mono font-semibold text-surface-ink ">{checkout.cartNo}</span>
               <CopyButton value={checkout.cartNo || ''} />
               <span className="text-surface-muted">{t('commerce.total')}: {formatMoney(checkout.totalAmount || '0', checkout.currency || 'CNY')}</span>
               <span className="text-surface-muted">{t('commerce.basketReference')}: {checkout.masterCartId || master?.cartNo || '-'}</span>
@@ -1423,7 +1423,7 @@ export default function SalesWorkspacePage() {
               <div className="font-medium text-surface-muted mb-1">{t('commerce.checkoutLines')} ({checkoutItems.length})</div>
               <div className="flex flex-wrap gap-2">
                 {checkoutItems.map((line) => (
-                  <span key={line.lineId} className="px-2 py-1 rounded bg-white border border-emerald-200 font-mono">
+                  <span key={line.lineId} className="px-2 py-1 rounded bg-surface-card border border-status-success-border font-mono">
                     {line.skuId} × {line.qty} · {line.lineId} · {t('commerce.masterLine')}: {line.masterCartLineId || '-'}
                   </span>
                 ))}
@@ -1433,8 +1433,8 @@ export default function SalesWorkspacePage() {
               <div>
                 <div className="font-medium text-surface-muted mb-1 flex items-center gap-1"><Link2 className="w-3 h-3" /> {t('commerce.lineLinks')}</div>
                 <div className="overflow-x-auto">
-                  <table className="w-full text-xs bg-white dark:bg-slate-900 rounded border border-surface-border overflow-hidden" data-testid="line-links-table">
-                    <thead className="bg-surface-page dark:bg-slate-800">
+                  <table className="w-full text-xs bg-surface-card rounded border border-surface-border overflow-hidden" data-testid="line-links-table">
+                    <thead className="bg-surface-page ">
                       <tr>
                         <th className="px-2 py-1.5 text-left">{t('commerce.masterLine')}</th>
                         <th className="px-2 py-1.5 text-left">{t('commerce.checkoutLine')}</th>
@@ -1462,7 +1462,7 @@ export default function SalesWorkspacePage() {
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="w-6 h-6 rounded-full bg-primary-600 text-white text-xs font-semibold flex items-center justify-center">2</span>
-            <ShoppingBag className="w-4 h-4 text-primary-600" aria-hidden="true" />
+            <ShoppingBag className="w-4 h-4 text-status-info" aria-hidden="true" />
             <h2 className="text-sm font-semibold text-surface-ink">{t('commerce.quoteSection')}</h2>
           </div>
           {reference && (
@@ -1616,17 +1616,17 @@ export default function SalesWorkspacePage() {
         )}
       </section>
 
-      <section className="rounded-xl border border-surface-border bg-white dark:bg-slate-900 dark:border-slate-700 p-5 space-y-3">
+      <section className="rounded-xl border border-surface-border bg-surface-card p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="w-6 h-6 rounded-full bg-surface-page dark:bg-slate-800 text-surface-muted text-[11px] font-semibold flex items-center justify-center">3</span>
-            <ReceiptText className="w-4 h-4 text-primary-600" />
-            <h2 className="text-sm font-semibold text-surface-ink dark:text-slate-100">{t('commerce.orderReadback')}</h2>
+            <span className="w-6 h-6 rounded-full bg-surface-page text-surface-muted text-xs font-semibold flex items-center justify-center">3</span>
+            <ReceiptText className="w-4 h-4 text-status-info" />
+            <h2 className="text-sm font-semibold text-surface-ink ">{t('commerce.orderReadback')}</h2>
           </div>
           <button
             onClick={() => void lookupOrder(savedOrderNo || order?.orderNo || '')}
             disabled={orderLoading || !(savedOrderNo || order?.orderNo)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-surface-border text-xs font-medium text-surface-ink dark:text-slate-200 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-surface-border text-xs font-medium text-surface-ink disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${orderLoading ? 'animate-spin' : ''}`} />
             {t('commerce.requeryOrder')}
@@ -1636,17 +1636,17 @@ export default function SalesWorkspacePage() {
           {t('commerce.lastOrder')}: <span className="font-mono">{savedOrderNo || '-'}</span>
         </p>
         {orderLookupError && (
-          <div role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-status-warning">
+          <div role="alert" className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
             {orderLookupError}
           </div>
         )}
       </section>
 
-      <section className="rounded-xl border border-surface-border bg-white dark:bg-slate-900 dark:border-slate-700 p-5 space-y-4">
+      <section className="rounded-xl border border-surface-border bg-surface-card p-5 space-y-4">
         <div className="flex items-center gap-2">
-          <span className="w-6 h-6 rounded-full bg-primary-600 text-white text-[11px] font-semibold flex items-center justify-center">4</span>
-          <CreditCard className="w-4 h-4 text-primary-600" />
-          <h2 className="text-sm font-semibold text-surface-ink dark:text-slate-100">{t('commerce.paymentSection')}</h2>
+          <span className="w-6 h-6 rounded-full bg-primary-600 text-white text-xs font-semibold flex items-center justify-center">4</span>
+          <CreditCard className="w-4 h-4 text-status-info" />
+          <h2 className="text-sm font-semibold text-surface-ink ">{t('commerce.paymentSection')}</h2>
         </div>
         {!intent && (
           <div className="space-y-3">
@@ -1850,7 +1850,7 @@ export default function SalesWorkspacePage() {
       <section id="continuity" className="rounded-xl border border-surface-border bg-surface-card p-5 space-y-4">
         <div className="flex items-center gap-2">
           <span className="w-6 h-6 rounded-full bg-surface-subtle text-surface-muted text-xs font-semibold flex items-center justify-center">5</span>
-          <Clock className="w-4 h-4 text-primary-600" aria-hidden="true" />
+          <Clock className="w-4 h-4 text-status-info" aria-hidden="true" />
           <h2 className="text-sm font-semibold text-surface-ink">{t('commerce.continuitySection')}</h2>
         </div>
         <div className="flex flex-wrap items-end gap-2">

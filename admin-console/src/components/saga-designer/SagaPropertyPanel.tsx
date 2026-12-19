@@ -127,13 +127,13 @@ export default function SagaPropertyPanel({
           onClick={() => setActiveTab('definition')}
           className={`flex-1 min-h-[40px] px-3 py-2 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500 ${
             activeTab === 'definition'
-              ? 'text-primary-700 border-b-2 border-primary-500'
+              ? 'text-status-info border-b-2 border-primary-500'
               : 'text-surface-secondary hover:text-surface-ink'
           }`}
         >
           {t('sd.sagaProperties')}
           {definitionIssueCount > 0 && (
-            <span className="ml-1 inline-flex items-center justify-center min-w-4 h-4 px-1 rounded-full bg-status-error text-white text-[10px]">
+            <span className="ml-1 inline-flex items-center justify-center min-w-4 h-4 px-1 rounded-full bg-status-error-solid text-white text-xs">
               {definitionIssueCount}
             </span>
           )}
@@ -147,13 +147,13 @@ export default function SagaPropertyPanel({
           onClick={() => setActiveTab('step')}
           className={`flex-1 min-h-[40px] px-3 py-2 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500 ${
             activeTab === 'step'
-              ? 'text-primary-700 border-b-2 border-primary-500'
+              ? 'text-status-info border-b-2 border-primary-500'
               : 'text-surface-secondary hover:text-surface-ink'
           }`}
         >
           {t('sd.stepProperties')}
           {stepIssueCount > 0 && (
-            <span className="ml-1 inline-flex items-center justify-center min-w-4 h-4 px-1 rounded-full bg-status-error text-white text-[10px]">
+            <span className="ml-1 inline-flex items-center justify-center min-w-4 h-4 px-1 rounded-full bg-status-error-solid text-white text-xs">
               {stepIssueCount}
             </span>
           )}
@@ -314,7 +314,7 @@ function DefinitionForm({
               </Badge>
             )}
           </div>
-          <dl className="grid grid-cols-1 gap-1 text-[11px] text-surface-muted">
+          <dl className="grid grid-cols-1 gap-1 text-xs text-surface-muted">
             {governance.runtimeSource && (
               <div className="flex gap-2">
                 <dt className="shrink-0">{t('sd.runtimeSource', { defaultValue: 'Runtime source' })}:</dt>
@@ -700,7 +700,7 @@ function StepForm({
         <div className="block text-xs font-medium text-surface-secondary mb-1">
           {t('sd.onResult')}
         </div>
-        <p className="text-[11px] text-surface-muted mb-1.5">
+        <p className="text-xs text-surface-muted mb-1.5">
           {t('sd.onResultHint', {
             defaultValue: 'Routing is persisted as on_result mappings; use next, pause, fallback, compensate-all or another step as the target.',
           })}

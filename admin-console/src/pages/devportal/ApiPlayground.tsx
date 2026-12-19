@@ -19,6 +19,7 @@ import Card from '@/components/ui/Card'
 import IconButton from '@/components/ui/IconButton'
 import Input from '@/components/ui/Input'
 import PageState from '@/components/PageState'
+import { formatDateTime } from '@/utils/format'
 import Select from '@/components/ui/Select'
 import TextArea from '@/components/ui/TextArea'
 import { usePermission } from '@/hooks/usePermission'
@@ -1026,7 +1027,7 @@ function ApiPlaygroundInner({ group: fallbackGroup, endpoint: fallbackEndpoint }
                         })}
                       </span>
                       <span className="text-surface-muted break-all">
-                        {new Date(response.receivedAt).toLocaleString()}
+                        {formatDateTime(response.receivedAt)}
                       </span>
                     </div>
                     <div className="min-w-0">
@@ -1131,8 +1132,8 @@ function ApiPlaygroundInner({ group: fallbackGroup, endpoint: fallbackEndpoint }
                   <p className="text-xs text-surface-muted mt-1 break-all">
                     {t('devportal.historyMeta', {
                       service: entry.service,
-                      time: new Date(entry.timestamp).toLocaleString(),
-                      defaultValue: `service=${entry.service} · ${new Date(entry.timestamp).toLocaleString()}`,
+                      time: formatDateTime(String(entry.timestamp || '')),
+                      defaultValue: `service=${entry.service} · ${formatDateTime(String(entry.timestamp || ''))}`,
                     })}
                     {entry.durationMs !== undefined &&
                       ` · ${t('devportal.durationShort', { ms: entry.durationMs, defaultValue: `${entry.durationMs} ms` })}`}

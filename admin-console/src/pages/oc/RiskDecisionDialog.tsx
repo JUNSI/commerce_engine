@@ -106,8 +106,8 @@ export default function RiskDecisionDialog({ open, order, onClose, onUpdated }: 
       const approved = variables.decision !== 'MANUALREJECT' && variables.decision !== 'REJECT'
       toast.success(
         approved
-          ? tx('oc.riskDecisionApproved', '风控已通过并提交，订单状态已刷新', 'Risk approved and submitted; order refreshed')
-          : tx('oc.riskDecisionRejected', '已驳回并取消订单', 'Risk rejected; order cancelled'),
+          ? tx('oc.riskDecisionApproved')
+          : tx('oc.riskDecisionRejected'),
       )
       setConfirm(null)
       onUpdated?.()
@@ -123,7 +123,7 @@ export default function RiskDecisionDialog({ open, order, onClose, onUpdated }: 
   const busy = riskMutation.isPending
   const handleRequestDecision = (kind: ConfirmKind) => {
     if (!reason.trim()) {
-      setFormError(tx('oc.reviewReasonRequired', '请填写复核意见/原因', 'Review reason is required'))
+      setFormError(tx('oc.reviewReasonRequired'))
       return
     }
     setFormError(null)
@@ -136,24 +136,16 @@ export default function RiskDecisionDialog({ open, order, onClose, onUpdated }: 
   const confirmDecision = confirm === 'approve' ? 'PASS' : 'REJECT'
   const confirmTitle =
     confirm === 'approve'
-      ? tx('oc.riskApproveConfirmTitle', '通过订单 {{orderNo}}？', 'Approve order {{orderNo}}?', )
-      : tx('oc.riskRejectConfirmTitle', '驳回订单 {{orderNo}}？', 'Reject order {{orderNo}}?')
+      ? tx('oc.riskApproveConfirmTitle')
+      : tx('oc.riskRejectConfirmTitle')
   const confirmMessage =
     confirm === 'approve'
-      ? tx(
-          'oc.riskApproveConfirmMessage',
-          '将通过人工复核并释放风控，订单可继续履约与支付。',
-          'The order will be manually approved and risk-released so fulfilment/payment can continue.',
-        )
-      : tx(
-          'oc.riskRejectConfirmMessage',
-          '驳回将取消该订单。此操作不可撤销，请确认已核对风险原因。',
-          'Rejecting will cancel this order. This cannot be undone; make sure the risk reason has been verified.',
-        )
+      ? tx('oc.riskApproveConfirmMessage')
+      : tx('oc.riskRejectConfirmMessage')
   const confirmLabelText =
     confirm === 'approve'
-      ? tx('oc.riskApproveAction', '通过并释放', 'Approve & release')
-      : tx('oc.riskRejectAction', '驳回并取消', 'Reject & cancel')
+      ? tx('oc.riskApproveAction')
+      : tx('oc.riskRejectAction')
 
   if (!open || !order) return null
 
@@ -168,8 +160,8 @@ export default function RiskDecisionDialog({ open, order, onClose, onUpdated }: 
       >
         <ShieldX className="w-4 h-4" aria-hidden="true" />
         {isUnavailable
-          ? tx('oc.manualRejectCancel', '人工驳回并取消', 'Manual reject & cancel')
-          : tx('oc.riskRejectAction', '驳回并取消', 'Reject & cancel')}
+          ? tx('oc.manualRejectCancel')
+          : tx('oc.riskRejectAction')}
       </Button>
       <Button
         size="sm"
@@ -179,8 +171,8 @@ export default function RiskDecisionDialog({ open, order, onClose, onUpdated }: 
       >
         <ShieldCheck className="w-4 h-4" aria-hidden="true" />
         {isUnavailable
-          ? tx('oc.manualFallbackApprove', '人工兜底通过', 'Manual fallback approve')
-          : tx('oc.riskApproveAction', '通过并释放', 'Approve & release')}
+          ? tx('oc.manualFallbackApprove')
+          : tx('oc.riskApproveAction')}
       </Button>
     </div>
   ) : (
@@ -194,7 +186,7 @@ export default function RiskDecisionDialog({ open, order, onClose, onUpdated }: 
       <Modal
         open={open}
         onClose={() => !busy && onClose()}
-        title={tx('oc.riskReviewDialogTitle', '风控复核 · {{orderNo}}', 'Risk review · {{orderNo}}').replace('{{orderNo}}', order.orderNo)}
+        title={tx('oc.riskReviewDialogTitle').replace('{{orderNo}}', order.orderNo)}
         size="2xl"
         busy={busy}
         footer={footer}
@@ -202,7 +194,7 @@ export default function RiskDecisionDialog({ open, order, onClose, onUpdated }: 
         <div className="space-y-4">
           {detailQuery.isError && (
             <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error flex flex-wrap items-center justify-between gap-2">
-              <span>{apiErrorMessage(detailQuery.error, t, tx('oc.orderDetailLoadFailed', '订单详情加载失败', 'Failed to load order detail'))}</span>
+              <span>{apiErrorMessage(detailQuery.error, t, tx('oc.orderDetailLoadFailed'))}</span>
               <Button size="sm" variant="secondary" onClick={() => detailQuery.refetch()}>{t('common.retry')}</Button>
             </div>
           )}
@@ -213,21 +205,17 @@ export default function RiskDecisionDialog({ open, order, onClose, onUpdated }: 
           )}
           {!canRiskHandle && (
             <div role="status" className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
-              {tx('oc.riskNoPermission', '当前角色只读，需要风控处置权限（oc:risk:handle）', 'Read-only: risk handling permission (oc:risk:handle) is required')}
+              {tx('oc.riskNoPermission')}
             </div>
           )}
           {isUnavailable && (
             <div role="status" className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning space-y-1">
               <div className="flex items-center gap-1.5 font-medium">
                 <AlertTriangle className="w-4 h-4" aria-hidden="true" />
-                {tx('oc.riskUnavailableHint', '风控服务不可用（RPC_ERROR / RISK_UNAVAILABLE），订单尚未进入可支付状态。', 'Risk service is unavailable (RPC_ERROR / RISK_UNAVAILABLE); the order is not payable yet.')}
+                {tx('oc.riskUnavailableHint')}
               </div>
               <p>
-                {tx(
-                  'oc.riskUnavailableNextStep',
-                  '后端暂未提供“重试风控”接口：可人工兜底通过、人工驳回取消，或前往销售工作区重新查询订单风控结果。',
-                  'The backend does not expose a retry-risk endpoint yet: use manual fallback approve, manual reject/cancel, or re-query the order in the Sales Workspace.',
-                )}
+                {tx('oc.riskUnavailableNextStep')}
               </p>
             </div>
           )}
@@ -257,14 +245,14 @@ export default function RiskDecisionDialog({ open, order, onClose, onUpdated }: 
                 <span className="text-surface-ink">{detail?.customerId ?? order.customerId ?? '—'}</span>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-surface-muted">{tx('oc.riskProvider', '风控提供方', 'Risk provider')}</span>
+                <span className="text-surface-muted">{tx('oc.riskProvider')}</span>
                 <span className="text-surface-ink break-all">{riskProvider || '—'}</span>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-surface-muted">{tx('oc.riskSimulated', '是否模拟', 'Simulated')}</span>
+                <span className="text-surface-muted">{tx('oc.riskSimulated')}</span>
                 {riskSimulated == null ? <span className="text-xs text-surface-muted">—</span> : (
                   <Badge tone={riskSimulated ? 'warning' : 'default'} size="sm">
-                    {riskSimulated ? t('integration.simulated') : tx('oc.no', '否', 'No')}
+                    {riskSimulated ? t('integration.simulated') : tx('oc.no')}
                   </Badge>
                 )}
               </div>
@@ -276,11 +264,11 @@ export default function RiskDecisionDialog({ open, order, onClose, onUpdated }: 
           </div>
 
           <div className="rounded-lg border border-surface-border p-3 space-y-2 text-sm">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-surface-muted">{tx('oc.riskContext', '风险上下文', 'Risk context')}</h3>
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-surface-muted">{tx('oc.riskContext')}</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
               <div className="rounded-md bg-surface-subtle p-2">
                 <div className="text-surface-muted mb-1">{t('oc.riskReason')}</div>
-                <div className="text-surface-ink break-words">{riskReason || tx('oc.notProvided', '未返回', 'Not provided')}</div>
+                <div className="text-surface-ink break-words">{riskReason || tx('oc.notProvided')}</div>
               </div>
               <div className="rounded-md bg-surface-subtle p-2">
                 <div className="text-surface-muted mb-1">{t('oc.riskReviewer')}</div>
@@ -291,11 +279,11 @@ export default function RiskDecisionDialog({ open, order, onClose, onUpdated }: 
                 <div className="text-surface-ink">{formatDateTime(detail?.riskReviewAt)}</div>
               </div>
               <div className="rounded-md bg-surface-subtle p-2">
-                <div className="text-surface-muted mb-1">{tx('oc.quotepolicyRefs', '报价 / 政策引用', 'Quote / policy references')}</div>
+                <div className="text-surface-muted mb-1">{tx('oc.quotepolicyRefs')}</div>
                 <div className="font-mono text-surface-ink break-all space-y-0.5">
-                  <div>{tx('oc.quoteNo', '报价号', 'Quote No')}: {runtime?.quoteNo || detail?.quoteNo || '—'}</div>
-                  <div>{tx('oc.policyVersion', '政策版本', 'Policy version')}: {runtime?.policyVersion || detail?.policyVersion || '—'}</div>
-                  <div>{tx('oc.policyRelease', '政策发布号', 'Policy release')}: {runtime?.policyReleaseId || detail?.policyReleaseId || '—'}</div>
+                  <div>{tx('oc.quoteNo')}: {runtime?.quoteNo || detail?.quoteNo || '—'}</div>
+                  <div>{tx('oc.policyVersion')}: {runtime?.policyVersion || detail?.policyVersion || '—'}</div>
+                  <div>{tx('oc.policyRelease')}: {runtime?.policyReleaseId || detail?.policyReleaseId || '—'}</div>
                 </div>
               </div>
             </div>
@@ -306,7 +294,7 @@ export default function RiskDecisionDialog({ open, order, onClose, onUpdated }: 
             {detailQuery.isLoading ? (
               <div className="text-xs text-surface-muted py-2">{t('common.loading')}</div>
             ) : items.length === 0 ? (
-              <div className="text-xs text-surface-muted py-2">{tx('oc.noItems', '暂无商品明细', 'No line items returned')}</div>
+              <div className="text-xs text-surface-muted py-2">{tx('oc.noItems')}</div>
             ) : (
               <div className="overflow-x-auto rounded-lg border border-surface-border">
                 <table className="w-full text-xs">
@@ -336,17 +324,17 @@ export default function RiskDecisionDialog({ open, order, onClose, onUpdated }: 
           <div className="rounded-lg border border-surface-border p-3 space-y-2">
             <h3 className="text-xs font-semibold uppercase tracking-wide text-surface-muted flex items-center gap-1.5">
               <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
-              {tx('oc.paymentIntentFacts', '支付意图事实（只读）', 'Payment intent facts (read-only)')}
+              {tx('oc.paymentIntentFacts')}
             </h3>
             {intentsQuery.isLoading ? (
               <div className="text-xs text-surface-muted">{t('common.loading')}</div>
             ) : intentsQuery.isError ? (
               <div className="flex items-center justify-between gap-2 text-xs text-status-error">
-                <span>{apiErrorMessage(intentsQuery.error, t, tx('oc.paymentIntentLoadFailed', '支付意图加载失败', 'Failed to load payment intents'))}</span>
+                <span>{apiErrorMessage(intentsQuery.error, t, tx('oc.paymentIntentLoadFailed'))}</span>
                 <Button size="sm" variant="secondary" onClick={() => intentsQuery.refetch()}>{t('common.retry')}</Button>
               </div>
             ) : intents.length === 0 ? (
-              <div className="text-xs text-surface-muted">{tx('oc.noPaymentIntents', '暂无支付意图', 'No payment intents')}</div>
+              <div className="text-xs text-surface-muted">{tx('oc.noPaymentIntents')}</div>
             ) : (
               <div className="space-y-2">
                 {intents.map((intent: any) => (
@@ -358,9 +346,9 @@ export default function RiskDecisionDialog({ open, order, onClose, onUpdated }: 
                       <span className="ml-auto font-medium">{formatMoney(intent.amount, intent.currency)}</span>
                     </div>
                     <div className="text-surface-muted break-all">
-                      {intent.merchantId ? `${tx('oc.merchant', '商户', 'Merchant')}: ${intent.merchantId} · ` : ''}
-                      {intent.paymentMethod ? `${tx('oc.method', '支付方式', 'Method')}: ${intent.paymentMethod} · ` : ''}
-                      {tx('oc.attemptCount', '尝试次数', 'Attempts')}: {intent.attemptCount ?? intent.attempts?.length ?? 0}
+                      {intent.merchantId ? `${tx('oc.merchant')}: ${intent.merchantId} · ` : ''}
+                      {intent.paymentMethod ? `${tx('oc.method')}: ${intent.paymentMethod} · ` : ''}
+                      {tx('oc.attemptCount')}: {intent.attemptCount ?? intent.attempts?.length ?? 0}
                     </div>
                     {Array.isArray(intent.attempts) && intent.attempts.length > 0 && (
                       <div className="text-surface-muted">
@@ -374,9 +362,9 @@ export default function RiskDecisionDialog({ open, order, onClose, onUpdated }: 
           </div>
 
           <div className="rounded-lg border border-surface-border p-3 space-y-1">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-surface-muted">{tx('oc.reviewHistory', '复核历史', 'Review history')}</h3>
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-surface-muted">{tx('oc.reviewHistory')}</h3>
             {history.length === 0 ? (
-              <div className="text-xs text-surface-muted">{tx('oc.noReviewHistory', '暂无历史记录（后端未返回历史明细）', 'No history returned by backend')}</div>
+              <div className="text-xs text-surface-muted">{tx('oc.noReviewHistory')}</div>
             ) : (
               <div className="space-y-1 text-xs">
                 {history.map((h: any, idx: number) => (
@@ -395,7 +383,7 @@ export default function RiskDecisionDialog({ open, order, onClose, onUpdated }: 
           {actionable && canRiskHandle && (
             <div className="space-y-2">
               <TextArea
-                label={tx('oc.reviewReasonLabel', '复核意见（必填）', 'Review reason (required)')}
+                label={tx('oc.reviewReasonLabel')}
                 value={reason}
                 onChange={(e) => {
                   setReason(e.target.value)
@@ -405,8 +393,8 @@ export default function RiskDecisionDialog({ open, order, onClose, onUpdated }: 
                 rows={3}
                 required
                 error={formError || undefined}
-                hint={tx('oc.reviewReasonHint', '通过或驳回均会记录该意见用于审计。', 'This reason is recorded for audit on approve or reject.')}
-                placeholder={tx('oc.reviewReasonPlaceholder', '请说明复核依据，例如风险原因、人工核实结果…', 'Explain the review basis, e.g. risk reason, manual verification result…')}
+                hint={tx('oc.reviewReasonHint')}
+                placeholder={tx('oc.reviewReasonPlaceholder')}
                 disabled={busy}
               />
             </div>
@@ -414,7 +402,7 @@ export default function RiskDecisionDialog({ open, order, onClose, onUpdated }: 
 
           {!actionable && statusLabel('order', status) && (
             <div className="text-xs text-surface-muted">
-              {tx('oc.riskNotActionable', '当前订单状态无需风控处置（仅 PENDING_REVIEW / RISK_REVIEW / RISK_UNAVAILABLE 可处置）。', 'The current order status does not require a risk decision (only PENDING_REVIEW / RISK_REVIEW / RISK_UNAVAILABLE are actionable).')}
+              {tx('oc.riskNotActionable')}
             </div>
           )}
         </div>

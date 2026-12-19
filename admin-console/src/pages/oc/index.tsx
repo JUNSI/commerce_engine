@@ -31,7 +31,7 @@ import PermissionGuard from '@/components/PermissionGuard'
 
 function ProductTab() {
   const { t } = useTranslation()
-  const tx = (key: string, fallback: string) => { const v = t(key); return v === key ? fallback : v }
+  const tx = (key: string, _fallback?: string) => t(key)
   const txd = useTx()
   const canSyncProduct = usePermission('ic:adapter:config')
   const qc = useQueryClient()
@@ -105,10 +105,10 @@ function ProductTab() {
 
   const getHealth = (p: any) => {
     const { available, reserved } = getInvSummaryFromProduct(p)
-    if (available === 0 && reserved === 0) return { label: t('oc.outOfStock') || '缺货', tone: 'danger' as const, cls: 'text-red-600' }
-    if (available <= 2) return { label: t('oc.lowStock') || '低库存', tone: 'warning' as const, cls: 'text-orange-600' }
-    if (available < reserved) return { label: t('oc.overReserved') || '超预留', tone: 'danger' as const, cls: 'text-red-600' }
-    return { label: t('oc.inStock') || '有货', tone: 'success' as const, cls: 'text-emerald-600' }
+    if (available === 0 && reserved === 0) return { label: t('oc.outOfStock'), tone: 'danger' as const, cls: 'text-status-error' }
+    if (available <= 2) return { label: t('oc.lowStock'), tone: 'warning' as const, cls: 'text-status-warning' }
+    if (available < reserved) return { label: t('oc.overReserved'), tone: 'danger' as const, cls: 'text-status-error' }
+    return { label: t('oc.inStock'), tone: 'success' as const, cls: 'text-status-success' }
   }
 
   const statusBadge = (status: string) => {
@@ -135,7 +135,7 @@ function ProductTab() {
   }
 
   const columns = [
-    { title: 'SKU', key: 'sku', dataIndex: 'sku', render: (v: string) => <span className="font-medium text-slate-800 text-xs font-mono">{v}</span> },
+    { title: 'SKU', key: 'sku', dataIndex: 'sku', render: (v: string) => <span className="font-medium text-surface-ink text-xs font-mono">{v}</span> },
     { title: t('oc.name'), key: 'name', dataIndex: 'name', render: (v: string) => <span className="text-sm">{v}</span> },
     { title: t('oc.category'), key: 'category', dataIndex: 'category', render: (v?: string) => v || '—' },
     { title: t('oc.price'), key: 'price', dataIndex: 'price', render: (v: number) => <span className="font-medium">{formatMoney(v)}</span> },
@@ -143,12 +143,12 @@ function ProductTab() {
     { title: t('oc.skuInventory'), key: 'inventory', render: (_: any, r: any) => {
       const s = getInvSummaryFromProduct(r)
       const h = getHealth(r)
-      if (s.count === 0) return <span className="text-xs text-slate-400">—</span>
+      if (s.count === 0) return <span className="text-xs text-surface-muted">—</span>
       return (
         <div className="text-xs">
           <div className="flex gap-2">
-            <span className="text-emerald-600">{t('oc.availableQty')}: {s.available}</span>
-            <span className="text-amber-600">{t('oc.reservedQty')}: {s.reserved}</span>
+            <span className="text-status-success">{t('oc.availableQty')}: {s.available}</span>
+            <span className="text-status-warning">{t('oc.reservedQty')}: {s.reserved}</span>
           </div>
           <span className={`font-medium ${h.cls}`}>{h.label}</span>
         </div>
@@ -159,17 +159,17 @@ function ProductTab() {
   const openDetail = (p: any) => { setSelectedProduct(p); setDetailTab('info'); setModalOpen(true) }
 
   const getBrandColor = (brand?: string) => {
-    if (!brand) return 'bg-slate-200'
-    const colors = ['bg-red-100 text-red-700','bg-orange-100 text-orange-700','bg-amber-100 text-amber-700','bg-emerald-100 text-emerald-700','bg-teal-100 text-teal-700','bg-cyan-100 text-cyan-700','bg-blue-100 text-blue-700','bg-indigo-100 text-indigo-700','bg-violet-100 text-violet-700','bg-purple-100 text-purple-700','bg-fuchsia-100 text-fuchsia-700','bg-rose-100 text-rose-700']
+    if (!brand) return 'bg-surface-border'
+    const colors = ['bg-status-error-bg text-status-error','bg-status-warning-bg text-status-warning','bg-status-warning-bg text-status-warning','bg-status-success-bg text-status-success','bg-status-success-bg text-status-success','bg-status-info-bg text-status-info','bg-status-info-bg text-status-info','bg-status-info-bg text-status-info','bg-status-info-bg text-status-info','bg-status-info-bg text-status-info','bg-status-info-bg text-status-info','bg-status-error-bg text-status-error']
     let hash = 0; for (let i = 0; i < brand.length; i++) hash = brand.charCodeAt(i) + ((hash << 5) - hash)
     return colors[Math.abs(hash) % colors.length]
   }
 
   const syncStatusConfig = (p: any) => {
     const s = getSyncStatus(p)
-    if (s === 'SYNCED') return { icon: <CheckCircle2 className="w-5 h-5" />, tone: 'text-emerald-700 bg-emerald-50 border-emerald-200', title: tx('oc.synced', '已同步'), desc: tx('oc.syncedDesc', 'CRM 与 CE 数据完全一致') }
-    if (s === 'PENDING') return { icon: <Clock className="w-5 h-5" />, tone: 'text-amber-700 bg-amber-50 border-amber-200', title: tx('oc.pendingSync', '待同步'), desc: tx('oc.pendingDesc', '等待同步至 CE') }
-    return { icon: <AlertCircle className="w-5 h-5" />, tone: 'text-red-700 bg-red-50 border-red-200', title: tx('oc.diffDetected', '发现差异'), desc: tx('oc.diffDesc', '字段存在不一致') }
+    if (s === 'SYNCED') return { icon: <CheckCircle2 className="w-5 h-5" />, tone: 'text-status-success bg-status-success-bg border-status-success-border', title: tx('oc.synced'), desc: tx('oc.syncedDesc') }
+    if (s === 'PENDING') return { icon: <Clock className="w-5 h-5" />, tone: 'text-status-warning bg-status-warning-bg border-status-warning-border', title: tx('oc.pendingSync'), desc: tx('oc.pendingDesc') }
+    return { icon: <AlertCircle className="w-5 h-5" />, tone: 'text-status-error bg-status-error-bg border-status-error-border', title: tx('oc.diffDetected'), desc: tx('oc.diffDesc') }
   }
 
   const invItemsForSku = selectedProduct ? (invBySku[selectedProduct.sku] || []) : []
@@ -179,11 +179,11 @@ function ProductTab() {
     <div className="space-y-6">
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         <Card className="p-3"><div className="text-xl font-bold text-surface-ink">{stats.total}</div><div className="text-xs text-surface-muted">{t('oc.totalProducts')}</div></Card>
-        <Card className="p-3"><div className="text-xl font-bold text-status-success">{stats.synced}</div><div className="text-xs text-surface-muted">{t('oc.synced')} · {txd('oc.currentPageOnly', '当前页', 'current page')}</div></Card>
-        <Card className="p-3"><div className="text-xl font-bold text-status-warning">{stats.pending}</div><div className="text-xs text-surface-muted">{t('oc.pending')} · {txd('oc.currentPageOnly', '当前页', 'current page')}</div></Card>
-        <Card className="p-3"><div className="text-xl font-bold text-status-error">{stats.diff}</div><div className="text-xs text-surface-muted">{t('oc.diffDetected')} · {txd('oc.currentPageOnly', '当前页', 'current page')}</div></Card>
-        <Card className="p-3"><div className="text-xl font-bold text-status-error">{stats.stockout}</div><div className="text-xs text-surface-muted">{t('oc.stockoutSkus')} · {txd('oc.currentPageOnly', '当前页', 'current page')}</div></Card>
-        <Card className="p-3"><div className="text-xl font-bold text-status-warning">{stats.lowStock}</div><div className="text-xs text-surface-muted">{t('oc.lowStockSkus')} · {txd('oc.currentPageOnly', '当前页', 'current page')}</div></Card>
+        <Card className="p-3"><div className="text-xl font-bold text-status-success">{stats.synced}</div><div className="text-xs text-surface-muted">{t('oc.synced')} · {txd('oc.currentPageOnly')}</div></Card>
+        <Card className="p-3"><div className="text-xl font-bold text-status-warning">{stats.pending}</div><div className="text-xs text-surface-muted">{t('oc.pending')} · {txd('oc.currentPageOnly')}</div></Card>
+        <Card className="p-3"><div className="text-xl font-bold text-status-error">{stats.diff}</div><div className="text-xs text-surface-muted">{t('oc.diffDetected')} · {txd('oc.currentPageOnly')}</div></Card>
+        <Card className="p-3"><div className="text-xl font-bold text-status-error">{stats.stockout}</div><div className="text-xs text-surface-muted">{t('oc.stockoutSkus')} · {txd('oc.currentPageOnly')}</div></Card>
+        <Card className="p-3"><div className="text-xl font-bold text-status-warning">{stats.lowStock}</div><div className="text-xs text-surface-muted">{t('oc.lowStockSkus')} · {txd('oc.currentPageOnly')}</div></Card>
       </div>
 
       <div className="flex flex-wrap items-end gap-3">
@@ -200,18 +200,18 @@ function ProductTab() {
       </div>
 
       <DataTable columns={columns} dataSource={products} rowKey="id" loading={isLoading}
-        error={isError ? apiErrorMessage(error, t, txd('oc.productsLoadFailed', '商品列表加载失败', 'Failed to load products')) : null}
+        error={isError ? apiErrorMessage(error, t, txd('oc.productsLoadFailed')) : null}
         onRetry={() => refetch()}
-        empty={<div className="py-8 text-center text-sm text-surface-muted">{txd('oc.noProducts', '暂无商品数据', 'No products')}</div>}
+        empty={<div className="py-8 text-center text-sm text-surface-muted">{txd('oc.noProducts')}</div>}
         pagination={{ current: page, pageSize, total, onChange: setPage }} onRowClick={openDetail} />
 
       <Drawer open={modalOpen} onClose={() => setModalOpen(false)} title={selectedProduct?.name || t('oc.productDetail')} width={720}>
         {selectedProduct ? (
           <div className="space-y-4">
             {/* Tabs */}
-            <div className="flex border-b border-slate-200">
-              {[{k:'info',l:t('oc.tabProductInfo')||'商品信息'},{k:'inventory',l:t('oc.tabInventory')||'库存分布'},{k:'reservations',l:t('oc.tabReservations')||'预留记录'}].map(tab => (
-                <button key={tab.k} type="button" aria-pressed={detailTab === tab.k} onClick={() => setDetailTab(tab.k as any)} className={`min-h-[40px] px-4 py-2 text-sm font-medium border-b-2 transition-colors ${detailTab===tab.k?'border-primary-600 text-primary-700 dark:text-status-info':'border-transparent text-surface-secondary hover:text-surface-ink'}`}>{tab.l}</button>
+            <div className="flex border-b border-surface-border">
+              {[{k:'info',l:t('oc.tabProductInfo')},{k:'inventory',l:t('oc.tabInventory')},{k:'reservations',l:t('oc.tabReservations')}].map(tab => (
+                <button key={tab.k} type="button" aria-pressed={detailTab === tab.k} onClick={() => setDetailTab(tab.k as any)} className={`min-h-[40px] px-4 py-2 text-sm font-medium border-b-2 transition-colors ${detailTab===tab.k?'border-primary-600 text-status-info dark:text-status-info':'border-transparent text-surface-secondary hover:text-surface-ink'}`}>{tab.l}</button>
               ))}
             </div>
 
@@ -219,93 +219,93 @@ function ProductTab() {
             {detailTab === 'info' && (
               <div className="space-y-5">
                 <div className="flex gap-4">
-                  <div className="w-28 h-28 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center flex-shrink-0">
-                    {selectedProduct.imageUrl ? <img src={selectedProduct.imageUrl} alt={selectedProduct.name} className="w-full h-full object-cover rounded-xl" /> : <div className="flex flex-col items-center gap-1 text-slate-400"><Package className="w-8 h-8" /><span className="text-[10px]">{tx('oc.noImage','暂无图片')}</span></div>}
+                  <div className="w-28 h-28 rounded-xl bg-surface-subtle border border-surface-border flex items-center justify-center flex-shrink-0">
+                    {selectedProduct.imageUrl ? <img src={selectedProduct.imageUrl} alt={selectedProduct.name} className="w-full h-full object-cover rounded-xl" /> : <div className="flex flex-col items-center gap-1 text-surface-muted"><Package className="w-8 h-8" /><span className="text-xs">{tx('oc.noImage')}</span></div>}
                   </div>
                   <div className="flex-1 min-w-0 space-y-2">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs font-mono text-slate-500 bg-slate-100 px-2 py-0.5 rounded">{selectedProduct.sku}</span>
+                      <span className="text-xs font-mono text-surface-muted bg-surface-subtle px-2 py-0.5 rounded">{selectedProduct.sku}</span>
                       {selectedProduct.brand && <span className={`text-xs font-medium px-2 py-0.5 rounded ${getBrandColor(selectedProduct.brand)}`}>{selectedProduct.brand}</span>}
                       {statusBadge(selectedProduct.status)}{syncBadge(getSyncStatus(selectedProduct))}
                     </div>
-                    <h4 className="text-base font-semibold text-slate-800 truncate">{selectedProduct.name}</h4>
+                    <h4 className="text-base font-semibold text-surface-ink truncate">{selectedProduct.name}</h4>
                     <p className="text-xl font-bold text-surface-ink">{formatMoney(selectedProduct.price)}</p>
                   </div>
                 </div>
                 {(() => { const cfg = syncStatusConfig(selectedProduct); return <div className={`flex items-start gap-3 p-3 rounded-lg border ${cfg.tone}`}>{cfg.icon}<div><p className="text-sm font-semibold">{cfg.title}</p><p className="text-xs opacity-80 mt-0.5">{cfg.desc}</p></div></div> })()}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <DetailItem icon={<Hash className="w-3.5 h-3.5" />} label="SPU ID" value={selectedProduct.spuId} mono />
-                  <DetailItem icon={<Layers className="w-3.5 h-3.5" />} label={t('oc.category')||'分类'} value={selectedProduct.category} />
-                  <DetailItem icon={<Tag className="w-3.5 h-3.5" />} label={t('oc.tags')||'标签'} value={selectedProduct.tags} />
-                  <DetailItem icon={<FileText className="w-3.5 h-3.5" />} label={t('oc.description')||'描述'} value={selectedProduct.description} />
-                  <DetailItem icon={<FileText className="w-3.5 h-3.5" />} label={t('oc.attributes')||'属性'} value={selectedProduct.attributes} mono />
-                  <DetailItem icon={<Calendar className="w-3.5 h-3.5" />} label={t('oc.createdAt')||'创建时间'} value={formatDateTime(selectedProduct.createdAt)} />
-                  <DetailItem icon={<Calendar className="w-3.5 h-3.5" />} label={t('oc.updatedAt')||'更新时间'} value={formatDateTime(selectedProduct.updatedAt)} />
+                  <DetailItem icon={<Layers className="w-3.5 h-3.5" />} label={t('oc.category')} value={selectedProduct.category} />
+                  <DetailItem icon={<Tag className="w-3.5 h-3.5" />} label={t('oc.tags')} value={selectedProduct.tags} />
+                  <DetailItem icon={<FileText className="w-3.5 h-3.5" />} label={t('oc.description')} value={selectedProduct.description} />
+                  <DetailItem icon={<FileText className="w-3.5 h-3.5" />} label={t('oc.attributes')} value={selectedProduct.attributes} mono />
+                  <DetailItem icon={<Calendar className="w-3.5 h-3.5" />} label={t('oc.createdAt')} value={formatDateTime(selectedProduct.createdAt)} />
+                  <DetailItem icon={<Calendar className="w-3.5 h-3.5" />} label={t('oc.updatedAt')} value={formatDateTime(selectedProduct.updatedAt)} />
                 </div>
 
                 {/* Luxury Features */}
                 {selectedProduct.serialNumber && (
-                  <div className="border border-slate-200 rounded-lg p-3">
-                    <p className="text-sm font-semibold text-slate-800 mb-2">{t('oc.luxuryFeatures') || '奢侈品特性'}</p>
+                  <div className="border border-surface-border rounded-lg p-3">
+                    <p className="text-sm font-semibold text-surface-ink mb-2">{t('oc.luxuryFeatures')}</p>
                     <div className="grid grid-cols-2 gap-2 text-xs">
-                      <div className="p-2 rounded bg-slate-50">
-                        <div className="text-[10px] text-slate-400">{t('oc.serialNumber') || '序列号'}</div>
-                        <div className="font-mono text-slate-700">{selectedProduct.serialNumber}</div>
+                      <div className="p-2 rounded bg-surface-subtle">
+                        <div className="text-xs text-surface-muted">{t('oc.serialNumber')}</div>
+                        <div className="font-mono text-surface-secondary">{selectedProduct.serialNumber}</div>
                       </div>
-                      <div className="p-2 rounded bg-slate-50">
-                        <div className="text-[10px] text-slate-400">{t('oc.vipReserved') || 'VIP预留'}</div>
-                        <div className={`font-medium ${selectedProduct.vipReserved ? 'text-amber-700' : 'text-slate-600'}`}>{selectedProduct.vipReserved ? (t('oc.yes') || '是') : (t('oc.no') || '否')}</div>
+                      <div className="p-2 rounded bg-surface-subtle">
+                        <div className="text-xs text-surface-muted">{t('oc.vipReserved')}</div>
+                        <div className={`font-medium ${selectedProduct.vipReserved ? 'text-status-warning' : 'text-surface-secondary'}`}>{selectedProduct.vipReserved ? (t('oc.yes')) : (t('oc.no'))}</div>
                       </div>
-                      <div className="p-2 rounded bg-slate-50">
-                        <div className="text-[10px] text-slate-400">{t('oc.trialLocked') || '试戴锁定'}</div>
-                        <div className={`font-medium ${selectedProduct.trialLocked ? 'text-red-700' : 'text-slate-600'}`}>{selectedProduct.trialLocked ? (t('oc.locked') || '锁定中') : (t('oc.unlocked') || '未锁定')}</div>
+                      <div className="p-2 rounded bg-surface-subtle">
+                        <div className="text-xs text-surface-muted">{t('oc.trialLocked')}</div>
+                        <div className={`font-medium ${selectedProduct.trialLocked ? 'text-status-error' : 'text-surface-secondary'}`}>{selectedProduct.trialLocked ? (t('oc.locked')) : (t('oc.unlocked'))}</div>
                       </div>
                     </div>
                   </div>
                 )}
                 {crmVendor && (
-                  <div className="flex items-center justify-between p-3 rounded-lg bg-slate-50 border border-slate-200">
+                  <div className="flex items-center justify-between p-3 rounded-lg bg-surface-subtle border border-surface-border">
                     <div className="flex items-center gap-2">
-                      <RefreshCw className="w-4 h-4 text-slate-500" />
-                      <span className="text-xs font-medium text-slate-700">{tx('oc.crmSyncAction', 'CRM 同步')}</span>
-                      <span className="text-[10px] text-slate-400">({crmVendor})</span>
+                      <RefreshCw className="w-4 h-4 text-surface-muted" />
+                      <span className="text-xs font-medium text-surface-secondary">{tx('oc.crmSyncAction')}</span>
+                      <span className="text-xs text-surface-muted">({crmVendor})</span>
                     </div>
                     <div className="flex flex-col items-end gap-1">
                       <button
                         type="button"
                         onClick={() => syncProductMut.mutate()}
                         disabled={syncProductMut.isPending || !canSyncProduct}
-                        title={!canSyncProduct ? txd('oc.crmSyncPermissionHint', '需要 ic:adapter:config 权限', 'Requires ic:adapter:config permission') : undefined}
+                        title={!canSyncProduct ? txd('oc.crmSyncPermissionHint') : undefined}
                         className="text-xs min-h-[36px] px-3 py-1.5 rounded-md bg-primary-600 text-white hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
                       >
                         {syncProductMut.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
-                        {tx('oc.triggerSync', '触发同步')}
+                        {tx('oc.triggerSync')}
                       </button>
-                      {!canSyncProduct && <span className="text-[10px] text-surface-muted">{txd('oc.crmSyncPermissionHint', '需要 ic:adapter:config 权限', 'Requires ic:adapter:config permission')}</span>}
+                      {!canSyncProduct && <span className="text-xs text-surface-muted">{txd('oc.crmSyncPermissionHint')}</span>}
                     </div>
                   </div>
                 )}
 
                 {productSyncRecords.length > 0 && (
                   <div className="space-y-2">
-                    <p className="text-xs font-semibold text-slate-700">{t('oc.syncHistory') || '同步历史'}</p>
-                    <div className="border border-slate-200 rounded-lg overflow-hidden">
+                    <p className="text-xs font-semibold text-surface-secondary">{t('oc.syncHistory')}</p>
+                    <div className="border border-surface-border rounded-lg overflow-hidden">
                       <table className="w-full text-xs">
-                        <thead className="bg-slate-50 text-slate-600 font-semibold">
+                        <thead className="bg-surface-subtle text-surface-secondary font-semibold">
                           <tr>
-                            <th className="px-2 py-1.5 text-left">{t('oc.syncType') || '类型'}</th>
+                            <th className="px-2 py-1.5 text-left">{t('oc.syncType')}</th>
                             <th className="px-2 py-1.5 text-left">{t('oc.status')}</th>
-                            <th className="px-2 py-1.5 text-left">{t('oc.direction') || '方向'}</th>
-                            <th className="px-2 py-1.5 text-right">{t('oc.retryCount') || '重试'}</th>
+                            <th className="px-2 py-1.5 text-left">{t('oc.direction')}</th>
+                            <th className="px-2 py-1.5 text-right">{t('oc.retryCount')}</th>
                             <th className="px-2 py-1.5 text-left">{t('oc.createdAt')}</th>
                           </tr>
                         </thead>
                         <tbody>
                           {productSyncRecords.map((r: any) => (
-                            <tr key={r.id} className="border-t border-slate-100">
+                            <tr key={r.id} className="border-t border-surface-border">
                               <td className="px-2 py-1.5">{r.syncType || '—'}</td>
                               <td className="px-2 py-1.5">
-                                <Badge tone={r.status==='SUCCESS'?'success':r.status==='FAILED'?'danger':'warning'} className="text-[10px]">{r.status}</Badge>
+                                <Badge tone={r.status==='SUCCESS'?'success':r.status==='FAILED'?'danger':'warning'} className="text-xs">{r.status}</Badge>
                               </td>
                               <td className="px-2 py-1.5">{r.direction || '—'}</td>
                               <td className="px-2 py-1.5 text-right">{r.retryCount ?? 0}</td>
@@ -319,9 +319,9 @@ function ProductTab() {
                 )}
 
                 {getSyncStatus(selectedProduct)==='DIFF' && (
-                  <div className="p-3 rounded-lg bg-red-50 border border-red-200">
-                    <p className="text-xs font-semibold text-red-700 mb-1">{t('oc.diffFields')||'差异字段'}</p>
-                    <p className="text-xs text-red-600">{t('oc.diffFieldsDesc')||'该商品在 CRM 源系统中的状态与 CE 平台不一致。可能差异包括：价格、库存、描述或分类变更尚未同步。建议触发手动同步或检查接入配置。'}</p>
+                  <div className="p-3 rounded-lg bg-status-error-bg border border-status-error-border">
+                    <p className="text-xs font-semibold text-status-error mb-1">{t('oc.diffFields')}</p>
+                    <p className="text-xs text-status-error">{t('oc.diffFieldsDesc')}</p>
                   </div>
                 )}
               </div>
@@ -338,34 +338,34 @@ function ProductTab() {
                       {showSummary && (
                         <div className="grid grid-cols-4 gap-3">
                           {[
-                            { label: t('oc.totalWarehouses')||'覆盖仓/店', value: s.count, color: 'text-slate-700' },
-                            { label: t('oc.availableQty')||'可用', value: s.available, color: 'text-emerald-700' },
-                            { label: t('oc.reservedQty')||'预留', value: s.reserved, color: 'text-amber-700' },
-                            { label: t('oc.lockedQty')||'锁定', value: s.locked, color: 'text-red-700' },
+                            { label: t('oc.totalWarehouses'), value: s.count, color: 'text-surface-secondary' },
+                            { label: t('oc.availableQty'), value: s.available, color: 'text-status-success' },
+                            { label: t('oc.reservedQty'), value: s.reserved, color: 'text-status-warning' },
+                            { label: t('oc.lockedQty'), value: s.locked, color: 'text-status-error' },
                           ].map(c => (
-                            <Card key={c.label} className="p-3"><div className={`text-lg font-bold ${c.color}`}>{c.value}</div><div className="text-xs text-slate-500">{c.label}</div></Card>
+                            <Card key={c.label} className="p-3"><div className={`text-lg font-bold ${c.color}`}>{c.value}</div><div className="text-xs text-surface-muted">{c.label}</div></Card>
                           ))}
                         </div>
                       )}
                       {invItemsForSku.length === 0 ? (
-                        <div className="flex flex-col items-center justify-center py-8 text-slate-400 border border-dashed border-slate-200 rounded-lg">
+                        <div className="flex flex-col items-center justify-center py-8 text-surface-muted border border-dashed border-surface-border rounded-lg">
                           <Package className="w-6 h-6 mb-2" />
-                          <span className="text-sm">{t('oc.noInventoryDetail') || '暂无详细仓库分布记录'}</span>
-                          <span className="text-xs text-slate-400 mt-1">{t('oc.noInventoryDetailDesc') || '数据来自汇总接口，详细仓库分布暂未同步'}</span>
+                          <span className="text-sm">{t('oc.noInventoryDetail')}</span>
+                          <span className="text-xs text-surface-muted mt-1">{t('oc.noInventoryDetailDesc')}</span>
                         </div>
                       ) : (
-                        <div className="border border-slate-200 rounded-lg overflow-hidden">
+                        <div className="border border-surface-border rounded-lg overflow-hidden">
                           <table className="w-full text-sm">
-                            <thead className="bg-slate-50 text-slate-600 font-semibold text-xs">
-                              <tr><th className="px-3 py-2 text-left">{t('oc.warehouse')||'仓库/门店'}</th><th className="px-3 py-2 text-right">{t('oc.availableQty')}</th><th className="px-3 py-2 text-right">{t('oc.reservedQty')}</th><th className="px-3 py-2 text-right">{t('oc.lockedQty')}</th><th className="px-3 py-2 text-right">{t('oc.totalQty')}</th></tr>
+                            <thead className="bg-surface-subtle text-surface-secondary font-semibold text-xs">
+                              <tr><th className="px-3 py-2 text-left">{t('oc.warehouse')}</th><th className="px-3 py-2 text-right">{t('oc.availableQty')}</th><th className="px-3 py-2 text-right">{t('oc.reservedQty')}</th><th className="px-3 py-2 text-right">{t('oc.lockedQty')}</th><th className="px-3 py-2 text-right">{t('oc.totalQty')}</th></tr>
                             </thead>
                             <tbody>
                               {invItemsForSku.map((item: any) => (
-                                <tr key={item.id} className="border-t border-slate-100">
+                                <tr key={item.id} className="border-t border-surface-border">
                                   <td className="px-3 py-2 font-medium">{item.warehouseCode}</td>
-                                  <td className="px-3 py-2 text-right text-emerald-600">{item.available ?? item.availableQty ?? 0}</td>
-                                  <td className="px-3 py-2 text-right text-amber-600">{item.reserved ?? item.reservedQty ?? 0}</td>
-                                  <td className="px-3 py-2 text-right text-red-600">{item.confirmed ?? item.lockedQty ?? 0}</td>
+                                  <td className="px-3 py-2 text-right text-status-success">{item.available ?? item.availableQty ?? 0}</td>
+                                  <td className="px-3 py-2 text-right text-status-warning">{item.reserved ?? item.reservedQty ?? 0}</td>
+                                  <td className="px-3 py-2 text-right text-status-error">{item.confirmed ?? item.lockedQty ?? 0}</td>
                                   <td className="px-3 py-2 text-right font-medium">{(item.available ?? item.availableQty ?? 0)+(item.reserved ?? item.reservedQty ?? 0)+(item.confirmed ?? item.lockedQty ?? 0)}</td>
                                 </tr>
                               ))}
@@ -383,14 +383,14 @@ function ProductTab() {
             {detailTab === 'reservations' && (
               <div className="space-y-4">
                 {resItemsForSku.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center py-12 text-slate-400">
+                  <div className="flex flex-col items-center justify-center py-12 text-surface-muted">
                     <Lock className="w-8 h-8 mb-2" />
-                    <span className="text-sm">{t('oc.noReservations') || '暂无预留记录'}</span>
+                    <span className="text-sm">{t('oc.noReservations')}</span>
                   </div>
                 ) : (
-                  <div className="border border-slate-200 rounded-lg overflow-hidden">
+                  <div className="border border-surface-border rounded-lg overflow-hidden">
                     <table className="w-full text-sm">
-                      <thead className="bg-slate-50 text-slate-600 font-semibold text-xs">
+                      <thead className="bg-surface-subtle text-surface-secondary font-semibold text-xs">
                         <tr>
                           <th className="px-3 py-2 text-left">{t('oc.reservationNo')}</th>
                           <th className="px-3 py-2 text-left">{t('oc.orderNo')}</th>
@@ -401,11 +401,11 @@ function ProductTab() {
                       </thead>
                       <tbody>
                         {resItemsForSku.map((r: any) => (
-                          <tr key={r.id} className="border-t border-slate-100">
+                          <tr key={r.id} className="border-t border-surface-border">
                             <td className="px-3 py-2 font-mono text-xs">{r.reservationNo}</td>
                             <td className="px-3 py-2 text-xs">{r.orderNo || '—'}</td>
                             <td className="px-3 py-2 text-right">{r.qty}</td>
-                            <td className="px-3 py-2"><Badge tone={r.status==='RESERVED'?'info':r.status==='RELEASED'?'success':'warning'} className="text-[10px]">{(()=>{const tr=t(`oc.${r.status}`); const map:Record<string,string>={RESERVED:'已预留',CONFIRMED:'已确认',RELEASED:'已释放'}; return tr!==`oc.${r.status}`?tr:(map[r.status]||r.status)})()}</Badge></td>
+                            <td className="px-3 py-2"><Badge tone={r.status==='RESERVED'?'info':r.status==='RELEASED'?'success':'warning'} className="text-xs">{t(`oc.reservationStatuses.${r.status}`, { defaultValue: r.status })}</Badge></td>
                             <td className="px-3 py-2 text-xs text-surface-muted">{formatDateTime(r.expiredAt)}</td>
                           </tr>
                         ))}
@@ -417,7 +417,7 @@ function ProductTab() {
             )}
           </div>
         ) : (
-          <div className="flex items-center justify-center py-12 text-slate-400"><Loader2 className="w-5 h-5 animate-spin mr-2" />{t('common.loading')||'加载中...'}</div>
+          <div className="flex items-center justify-center py-12 text-surface-muted"><Loader2 className="w-5 h-5 animate-spin mr-2" />{t('common.loading')}</div>
         )}
       </Drawer>
     </div>
@@ -429,7 +429,7 @@ function DetailItem({ icon, label, value, mono }: { icon: React.ReactNode; label
     <div className="flex items-start gap-2 p-2.5 rounded-lg bg-surface-subtle border border-surface-border">
       <span className="text-surface-muted mt-0.5 shrink-0">{icon}</span>
       <div className="min-w-0">
-        <p className="text-[11px] text-surface-muted mb-0.5">{label}</p>
+        <p className="text-xs text-surface-muted mb-0.5">{label}</p>
         <p className={`text-xs text-surface-ink ${mono ? 'font-mono' : 'font-medium'} break-all`}>{value || '—'}</p>
       </div>
     </div>
@@ -483,7 +483,7 @@ function CustomerTab() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-surface-muted">
-        <span role="status">{txd('oc.customerTotalServer', '服务端共有 {{total}} 位客户', '{{total}} customer(s) from server').replace('{{total}}', String(total))}</span>
+        <span role="status">{txd('oc.customerTotalServer').replace('{{total}}', String(total))}</span>
       </div>
 
       <div className="flex flex-wrap items-end gap-3">
@@ -510,9 +510,9 @@ function CustomerTab() {
         dataSource={customers}
         rowKey="id"
         loading={isLoading}
-        error={isError ? apiErrorMessage(error, t, txd('oc.customersLoadFailed', '客户列表加载失败', 'Failed to load customers')) : null}
+        error={isError ? apiErrorMessage(error, t, txd('oc.customersLoadFailed')) : null}
         onRetry={() => refetch()}
-        empty={<div className="py-8 text-center text-sm text-surface-muted">{txd('oc.noCustomers', '暂无客户数据', 'No customers')}</div>}
+        empty={<div className="py-8 text-center text-sm text-surface-muted">{txd('oc.noCustomers')}</div>}
         pagination={{
           current: page,
           pageSize,
@@ -526,7 +526,7 @@ function CustomerTab() {
         {selectedCustomer ? (
           <div className="space-y-5">
             <div className="flex items-center gap-3">
-              <div className="w-14 h-14 rounded-full bg-primary-100 dark:bg-primary-800 flex items-center justify-center text-primary-600 dark:text-primary-100">
+              <div className="w-14 h-14 rounded-full bg-status-info-bg dark:bg-primary-800 flex items-center justify-center text-status-info dark:text-primary-100">
                 <User className="w-7 h-7" aria-hidden="true" />
               </div>
               <div>
@@ -627,15 +627,15 @@ function CampaignTab() {
 
   const campaignTypeIcon = (ct: string) => {
     switch (ct) {
-      case 'PRIVATE_SALON': return <Crown className="w-3.5 h-3.5 text-amber-500" />
-      case 'PREVIEW': return <Eye className="w-3.5 h-3.5 text-violet-500" />
-      case 'LIMITED_DROP': return <Diamond className="w-3.5 h-3.5 text-cyan-500" />
-      case 'FLASH_SALE': return <Sparkles className="w-3.5 h-3.5 text-rose-500" />
-      case 'BESPOKE': return <Wrench className="w-3.5 h-3.5 text-slate-500" />
-      case 'MEMBER_EXCLUSIVE': return <Users className="w-3.5 h-3.5 text-blue-500" />
-      case 'CROSS_BRAND': return <Gift className="w-3.5 h-3.5 text-emerald-500" />
-      case 'PRE_SALE': return <Clock className="w-3.5 h-3.5 text-amber-500" />
-      default: return <Tag className="w-3.5 h-3.5 text-slate-400" />
+      case 'PRIVATE_SALON': return <Crown className="w-3.5 h-3.5 text-status-warning" />
+      case 'PREVIEW': return <Eye className="w-3.5 h-3.5 text-status-info" />
+      case 'LIMITED_DROP': return <Diamond className="w-3.5 h-3.5 text-status-info" />
+      case 'FLASH_SALE': return <Sparkles className="w-3.5 h-3.5 text-status-error" />
+      case 'BESPOKE': return <Wrench className="w-3.5 h-3.5 text-surface-muted" />
+      case 'MEMBER_EXCLUSIVE': return <Users className="w-3.5 h-3.5 text-status-info" />
+      case 'CROSS_BRAND': return <Gift className="w-3.5 h-3.5 text-status-success" />
+      case 'PRE_SALE': return <Clock className="w-3.5 h-3.5 text-status-warning" />
+      default: return <Tag className="w-3.5 h-3.5 text-surface-muted" />
     }
   }
   const accessTypeBadge = (at: string) => {
@@ -662,21 +662,21 @@ function CampaignTab() {
   }
 
   const columns = [
-    { title: t('oc.code'), key: 'code', dataIndex: 'code', render: (v: string) => <span className="font-medium text-slate-800 text-xs font-mono">{v}</span> },
+    { title: t('oc.code'), key: 'code', dataIndex: 'code', render: (v: string) => <span className="font-medium text-surface-ink text-xs font-mono">{v}</span> },
     { title: t('oc.name'), key: 'name', dataIndex: 'name', render: (v: string) => <span className="text-sm font-medium">{v}</span> },
     { title: t('oc.campaignType'), key: 'campaignType', render: (_: any, r: any) => (
       <div className="flex items-center gap-1.5">
         {campaignTypeIcon(r.campaignType)}
-        <span className="text-xs font-medium text-slate-700">{t(`oc.${r.campaignType}`) || r.campaignType}</span>
+        <span className="text-xs font-medium text-surface-secondary">{t(`oc.${r.campaignType}`) || r.campaignType}</span>
       </div>
     )},
     { title: t('oc.accessType'), key: 'accessType', render: (_: any, r: any) => accessTypeBadge(r.accessType) },
     { title: t('oc.approvalStage'), key: 'approvalStage', render: (_: any, r: any) => approvalStageBadge(r.approvalStage) },
-    { title: 'GMV', key: 'gmv', render: (_: any, r: any) => <span className="text-xs font-medium text-slate-700">{fmtMoney(r.gmv)}</span> },
+    { title: 'GMV', key: 'gmv', render: (_: any, r: any) => <span className="text-xs font-medium text-surface-secondary">{fmtMoney(r.gmv)}</span> },
     { title: t('oc.appointmentCount'), key: 'appointment', render: (_: any, r: any) => (
-      <span className="text-xs text-slate-600">{fmtNumber(r.appointmentCount)} / {fmtNumber(r.checkInCount)}</span>
+      <span className="text-xs text-surface-secondary">{fmtNumber(r.appointmentCount)} / {fmtNumber(r.checkInCount)}</span>
     )},
-    { title: 'ROI', key: 'roi', render: (_: any, r: any) => <span className={`text-xs font-medium ${(r.roi || 0) >= 3 ? 'text-emerald-600' : (r.roi || 0) >= 1.5 ? 'text-blue-600' : 'text-amber-600'}`}>{r.roi != null ? `${r.roi}x` : '—'}</span> },
+    { title: 'ROI', key: 'roi', render: (_: any, r: any) => <span className={`text-xs font-medium ${(r.roi || 0) >= 3 ? 'text-status-success' : (r.roi || 0) >= 1.5 ? 'text-status-info' : 'text-status-warning'}`}>{r.roi != null ? `${r.roi}x` : '—'}</span> },
     { title: t('common.actions'), key: 'actions', render: (_: any, r: any) => (
       <div className="flex gap-1" onClick={e => e.stopPropagation()}>
         {canEditCampaign && r.approvalStage === 'DRAFT' && (
@@ -685,7 +685,7 @@ function CampaignTab() {
         {canEditCampaign ? (
           <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); setFormError(null); setDetailOpen(false); setEditing(r); setModalOpen(true) }}>{t('common.edit')}</Button>
         ) : (
-          <span className="text-xs text-surface-muted px-2">{txd('oc.readOnly', '只读', 'Read-only')}</span>
+          <span className="text-xs text-surface-muted px-2">{txd('oc.readOnly')}</span>
         )}
       </div>
     )},
@@ -697,7 +697,7 @@ function CampaignTab() {
   const handleSave = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (!canEditCampaign) {
-      setFormError(txd('oc.campaignEditDenied', '当前角色没有活动编辑权限（oc:order:edit）', 'Missing permission oc:order:edit for campaign changes'))
+      setFormError(txd('oc.campaignEditDenied'))
       return
     }
     const fd = new FormData(e.currentTarget)
@@ -708,15 +708,15 @@ function CampaignTab() {
     const discountType = String(fd.get('type') || '')
     const discountValue = Number(fd.get('value'))
     const validationErrors: string[] = []
-    if (!code) validationErrors.push(txd('oc.campaignCodeRequired', '活动编码必填', 'Campaign code is required'))
-    if (!name) validationErrors.push(txd('oc.campaignNameRequired', '活动名称必填', 'Campaign name is required'))
-    if (!Number.isFinite(discountValue) || discountValue < 0) validationErrors.push(txd('oc.campaignValueInvalid', '优惠值必须为非负数字', 'Discount value must be a non-negative number'))
-    if (discountType === 'PERCENTAGE' && discountValue > 100) validationErrors.push(txd('oc.campaignPercentRange', '百分比优惠不能超过 100%', 'Percentage discount cannot exceed 100%'))
-    if (!startAt || !endAt) validationErrors.push(txd('oc.campaignTimeRequired', '开始和结束时间必填', 'Start and end time are required'))
-    if (startAt && endAt && new Date(endAt).getTime() <= new Date(startAt).getTime()) validationErrors.push(txd('oc.campaignTimeRange', '结束时间必须晚于开始时间', 'End time must be after start time'))
+    if (!code) validationErrors.push(txd('oc.campaignCodeRequired'))
+    if (!name) validationErrors.push(txd('oc.campaignNameRequired'))
+    if (!Number.isFinite(discountValue) || discountValue < 0) validationErrors.push(txd('oc.campaignValueInvalid'))
+    if (discountType === 'PERCENTAGE' && discountValue > 100) validationErrors.push(txd('oc.campaignPercentRange'))
+    if (!startAt || !endAt) validationErrors.push(txd('oc.campaignTimeRequired'))
+    if (startAt && endAt && new Date(endAt).getTime() <= new Date(startAt).getTime()) validationErrors.push(txd('oc.campaignTimeRange'))
     if (preSale) {
       const dv = fd.get('depositValue') ? Number(fd.get('depositValue')) : NaN
-      if (!Number.isFinite(dv) || dv < 0) validationErrors.push(txd('oc.campaignDepositInvalid', '预售定金数额无效', 'Invalid pre-sale deposit value'))
+      if (!Number.isFinite(dv) || dv < 0) validationErrors.push(txd('oc.campaignDepositInvalid'))
     }
     if (validationErrors.length > 0) {
       setFormError(validationErrors.join('；'))
@@ -768,17 +768,17 @@ function CampaignTab() {
       {/* Stats: only total is server-side; other cards are explicitly current-page estimates */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         <Card className="p-3"><div className="text-xl font-bold text-surface-ink">{stats.total}</div><div className="text-xs text-surface-muted">{t('oc.totalCampaigns')}</div></Card>
-        <Card className="p-3"><div className="text-xl font-bold text-status-success">{stats.running}</div><div className="text-xs text-surface-muted">{txd('oc.running', '进行中', 'Running')} · {txd('oc.currentPageOnly', '当前页', 'current page')}</div></Card>
-        <Card className="p-3"><div className="text-xl font-bold text-surface-ink">{fmtNumber(stats.totalAppointments)}</div><div className="text-xs text-surface-muted">{txd('oc.totalAppointments', '累计预约', 'Appointments')} · {txd('oc.currentPageOnly', '当前页', 'current page')}</div></Card>
-        <Card className="p-3"><div className="text-xl font-bold text-status-warning">{fmtPercent(stats.avgCheckInRate)}</div><div className="text-xs text-surface-muted">{txd('oc.avgCheckInRate', '平均到店率', 'Avg check-in rate')} · {txd('oc.currentPageOnly', '当前页', 'current page')}</div></Card>
-        <Card className="p-3"><div className="text-xl font-bold text-status-info">{fmtMoney(campaigns.reduce((sum: number, c: any) => sum + (c.gmv || 0), 0))}</div><div className="text-xs text-surface-muted">{txd('oc.totalCampaignGmv', '累计活动 GMV', 'Campaign GMV')} · {txd('oc.currentPageOnly', '当前页', 'current page')}</div></Card>
+        <Card className="p-3"><div className="text-xl font-bold text-status-success">{stats.running}</div><div className="text-xs text-surface-muted">{txd('oc.running')} · {txd('oc.currentPageOnly')}</div></Card>
+        <Card className="p-3"><div className="text-xl font-bold text-surface-ink">{fmtNumber(stats.totalAppointments)}</div><div className="text-xs text-surface-muted">{txd('oc.totalAppointments')} · {txd('oc.currentPageOnly')}</div></Card>
+        <Card className="p-3"><div className="text-xl font-bold text-status-warning">{fmtPercent(stats.avgCheckInRate)}</div><div className="text-xs text-surface-muted">{txd('oc.avgCheckInRate')} · {txd('oc.currentPageOnly')}</div></Card>
+        <Card className="p-3"><div className="text-xl font-bold text-status-info">{fmtMoney(campaigns.reduce((sum: number, c: any) => sum + (c.gmv || 0), 0))}</div><div className="text-xs text-surface-muted">{txd('oc.totalCampaignGmv')} · {txd('oc.currentPageOnly')}</div></Card>
       </div>
       <p className="text-xs text-surface-muted">
-        {txd('oc.campaignFilterScopeNote', '类型/准入/审批筛选与上述分布指标均基于当前页数据；总数来自服务端。', 'Type/access/approval filters and distribution stats apply to the current page only; total comes from the server.')}
+        {txd('oc.campaignFilterScopeNote')}
       </p>
       {!canEditCampaign && (
         <div role="status" className="rounded-lg border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
-          {txd('oc.campaignReadOnlyHint', '当前角色只读：需要 oc:order:edit 才能新增、编辑或发布活动。', 'Read-only: oc:order:edit is required to create, edit or publish campaigns.')}
+          {txd('oc.campaignReadOnlyHint')}
         </div>
       )}
       {publishError && (
@@ -791,7 +791,7 @@ function CampaignTab() {
       {/* Filters */}
       <div className="flex items-end gap-3 flex-wrap">
         <div className="w-full sm:w-44">
-          <select aria-label={txd('oc.campaignType', '活动形式', 'Campaign type')} value={typeFilter} onChange={e => { setTypeFilter(e.target.value); setPage(1) }} className="w-full min-h-[40px] text-sm border border-surface-border rounded-lg px-3 py-2 bg-surface-card text-surface-ink">
+          <select aria-label={txd('oc.campaignType')} value={typeFilter} onChange={e => { setTypeFilter(e.target.value); setPage(1) }} className="w-full min-h-[40px] text-sm border border-surface-border rounded-lg px-3 py-2 bg-surface-card text-surface-ink">
             <option value="">{t('oc.allTypes')}</option>
             {['PRIVATE_SALON','PREVIEW','LIMITED_DROP','FLASH_SALE','BESPOKE','MEMBER_EXCLUSIVE','CROSS_BRAND','PRE_SALE'].map(v => <option key={v} value={v}>{t(`oc.${v}`)}</option>)}
           </select>
@@ -818,9 +818,9 @@ function CampaignTab() {
       </div>
 
       <DataTable columns={columns} dataSource={campaigns} rowKey="id" loading={isLoading}
-        error={isError ? apiErrorMessage(error, t, txd('oc.campaignsLoadFailed', '活动列表加载失败', 'Failed to load campaigns')) : null}
+        error={isError ? apiErrorMessage(error, t, txd('oc.campaignsLoadFailed')) : null}
         onRetry={() => refetch()}
-        empty={<div className="py-8 text-center text-sm text-surface-muted">{txd('oc.noCampaigns', '暂无活动数据', 'No campaigns')}</div>}
+        empty={<div className="py-8 text-center text-sm text-surface-muted">{txd('oc.noCampaigns')}</div>}
         pagination={{ current: page, pageSize, total, onChange: setPage }} onRowClick={openDetail} />
 
       {/* Edit / Add Modal */}
@@ -831,48 +831,48 @@ function CampaignTab() {
           )}
           {/* Basic Info */}
           <div className="space-y-3">
-            <h4 className="text-sm font-semibold text-surface-ink flex items-center gap-2"><span className="w-1 h-4 bg-primary-500 rounded-full" />{txd('oc.basicInfo', '基本信息', 'Basic information')}</h4>
+            <h4 className="text-sm font-semibold text-surface-ink flex items-center gap-2"><span className="w-1 h-4 bg-primary-500 rounded-full" />{txd('oc.basicInfo')}</h4>
             <div className="grid grid-cols-2 gap-3">
-              <div><label className="text-xs font-medium text-slate-500 uppercase tracking-wide block mb-1.5">{t('oc.code')}</label><Input name="code" defaultValue={editing?.code || ''} required className="text-sm" /></div>
-              <div><label className="text-xs font-medium text-slate-500 uppercase tracking-wide block mb-1.5">{t('oc.name')}</label><Input name="name" defaultValue={editing?.name || ''} required className="text-sm" /></div>
+              <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.code')}</label><Input name="code" defaultValue={editing?.code || ''} required className="text-sm" /></div>
+              <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.name')}</label><Input name="name" defaultValue={editing?.name || ''} required className="text-sm" /></div>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <div><label className="text-xs font-medium text-slate-500 uppercase tracking-wide block mb-1.5">{t('oc.campaignType')}</label>
-                <select aria-label={t('oc.campaignType')} name="campaignType" defaultValue={editing?.campaignType || 'FLASH_SALE'} className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 bg-white outline-none">
+              <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.campaignType')}</label>
+                <select aria-label={t('oc.campaignType')} name="campaignType" defaultValue={editing?.campaignType || 'FLASH_SALE'} className="w-full text-sm border border-surface-border rounded-lg px-3 py-2 bg-surface-card outline-none">
                   {['PRIVATE_SALON','PREVIEW','LIMITED_DROP','FLASH_SALE','BESPOKE','MEMBER_EXCLUSIVE','CROSS_BRAND','PRE_SALE'].map(v => <option key={v} value={v}>{t(`oc.${v}`)}</option>)}
                 </select>
               </div>
-              <div><label className="text-xs font-medium text-slate-500 uppercase tracking-wide block mb-1.5">{t('oc.accessType')}</label>
-                <select aria-label={t('oc.accessType')} name="accessType" defaultValue={editing?.accessType || 'PUBLIC'} className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 bg-white outline-none">
+              <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.accessType')}</label>
+                <select aria-label={t('oc.accessType')} name="accessType" defaultValue={editing?.accessType || 'PUBLIC'} className="w-full text-sm border border-surface-border rounded-lg px-3 py-2 bg-surface-card outline-none">
                   {['PUBLIC','MEMBER','VIP','VIC','INVITED','EARLY_ACCESS'].map(v => <option key={v} value={v}>{t(`oc.${v}`)}</option>)}
                 </select>
               </div>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <div><label className="text-xs font-medium text-slate-500 uppercase tracking-wide block mb-1.5">{t('oc.campaignManager')}</label><Input name="campaignManager" defaultValue={editing?.campaignManager || ''} className="text-sm" /></div>
-              <div><label className="text-xs font-medium text-slate-500 uppercase tracking-wide block mb-1.5">{t('oc.brandDirector')}</label><Input name="brandDirector" defaultValue={editing?.brandDirector || ''} className="text-sm" /></div>
+              <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.campaignManager')}</label><Input name="campaignManager" defaultValue={editing?.campaignManager || ''} className="text-sm" /></div>
+              <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.brandDirector')}</label><Input name="brandDirector" defaultValue={editing?.brandDirector || ''} className="text-sm" /></div>
             </div>
           </div>
 
           {/* Discount Rule */}
           <div className="space-y-3">
-            <h4 className="text-sm font-semibold text-surface-ink flex items-center gap-2"><span className="w-1 h-4 bg-emerald-500 rounded-full" />{txd('oc.discountRule', '优惠规则', 'Discount rule')}</h4>
+            <h4 className="text-sm font-semibold text-surface-ink flex items-center gap-2"><span className="w-1 h-4 bg-status-success rounded-full" />{txd('oc.discountRule')}</h4>
             <div className="grid grid-cols-2 gap-3">
-              <div><label className="text-xs font-medium text-slate-500 uppercase tracking-wide block mb-1.5">{t('oc.type')}</label>
-                <select aria-label={t('oc.type')} name="type" defaultValue={editing?.type || 'PERCENTAGE'} className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 bg-white outline-none">
+              <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.type')}</label>
+                <select aria-label={t('oc.type')} name="type" defaultValue={editing?.type || 'PERCENTAGE'} className="w-full text-sm border border-surface-border rounded-lg px-3 py-2 bg-surface-card outline-none">
                   <option value="PERCENTAGE">{t('oc.percentage')}</option><option value="FIXED_AMOUNT">{t('oc.fixedAmount')}</option>
                 </select>
               </div>
-              <div><label className="text-xs font-medium text-slate-500 uppercase tracking-wide block mb-1.5">{t('oc.value')}</label><Input name="value" type="number" defaultValue={editing?.value || 0} required className="text-sm" /></div>
+              <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.value')}</label><Input name="value" type="number" defaultValue={editing?.value || 0} required className="text-sm" /></div>
             </div>
             <div>
-              <label className="text-xs font-medium text-slate-500 uppercase tracking-wide block mb-1.5">{t('oc.status')}</label>
+              <label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.status')}</label>
               <div className="flex gap-3">
-                <label className="flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-200 bg-white cursor-pointer hover:bg-slate-50 transition-colors">
-                  <input type="radio" name="status" value="ACTIVE" defaultChecked={!editing || editing.status === 'ACTIVE'} className="text-primary-600" /><span className="text-sm text-slate-700">{t('oc.active')}</span>
+                <label className="flex items-center gap-2 px-4 py-2 rounded-lg border border-surface-border bg-surface-card cursor-pointer hover:bg-surface-subtle transition-colors">
+                  <input type="radio" name="status" value="ACTIVE" defaultChecked={!editing || editing.status === 'ACTIVE'} className="text-status-info" /><span className="text-sm text-surface-secondary">{t('oc.active')}</span>
                 </label>
-                <label className="flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-200 bg-white cursor-pointer hover:bg-slate-50 transition-colors">
-                  <input type="radio" name="status" value="INACTIVE" defaultChecked={editing?.status === 'INACTIVE'} className="text-primary-600" /><span className="text-sm text-slate-700">{t('oc.inactive')}</span>
+                <label className="flex items-center gap-2 px-4 py-2 rounded-lg border border-surface-border bg-surface-card cursor-pointer hover:bg-surface-subtle transition-colors">
+                  <input type="radio" name="status" value="INACTIVE" defaultChecked={editing?.status === 'INACTIVE'} className="text-status-info" /><span className="text-sm text-surface-secondary">{t('oc.inactive')}</span>
                 </label>
               </div>
             </div>
@@ -880,10 +880,10 @@ function CampaignTab() {
 
           {/* Time Range */}
           <div className="space-y-3">
-            <h4 className="text-sm font-semibold text-surface-ink flex items-center gap-2"><span className="w-1 h-4 bg-amber-500 rounded-full" />{txd('oc.campaignTime', '活动时间', 'Campaign period')}</h4>
+            <h4 className="text-sm font-semibold text-surface-ink flex items-center gap-2"><span className="w-1 h-4 bg-status-warning rounded-full" />{txd('oc.campaignTime')}</h4>
             <div className="grid grid-cols-2 gap-3">
-              <div><label className="text-xs font-medium text-slate-500 uppercase tracking-wide block mb-1.5">{t('oc.startAt')}</label><Input name="startAt" type="datetime-local" defaultValue={editing?.startAt ? editing.startAt.slice(0, 16) : ''} required className="text-sm" /></div>
-              <div><label className="text-xs font-medium text-slate-500 uppercase tracking-wide block mb-1.5">{t('oc.endAt')}</label><Input name="endAt" type="datetime-local" defaultValue={editing?.endAt ? editing.endAt.slice(0, 16) : ''} required className="text-sm" /></div>
+              <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.startAt')}</label><Input name="startAt" type="datetime-local" defaultValue={editing?.startAt ? editing.startAt.slice(0, 16) : ''} required className="text-sm" /></div>
+              <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.endAt')}</label><Input name="endAt" type="datetime-local" defaultValue={editing?.endAt ? editing.endAt.slice(0, 16) : ''} required className="text-sm" /></div>
             </div>
           </div>
 
@@ -891,23 +891,23 @@ function CampaignTab() {
           <div className={`rounded-xl border transition-colors ${preSale ? 'border-status-warning-border bg-status-warning-bg' : 'border-surface-border bg-surface-subtle'}`}>
             <div className="p-4">
               <div className="flex items-center justify-between mb-3">
-                <h4 className="text-sm font-semibold text-surface-ink flex items-center gap-2"><span className={`w-1 h-4 rounded-full ${preSale ? 'bg-amber-500' : 'bg-slate-300'}`} />{txd('oc.preSaleSettings', '预售设置', 'Pre-sale settings')}<span className="text-xs font-normal text-surface-muted">({t('common.optional')})</span></h4>
-                <Switch checked={preSale} onChange={setPreSale} aria-label={txd('oc.preSaleSettings', '预售设置', 'Pre-sale settings')} />
+                <h4 className="text-sm font-semibold text-surface-ink flex items-center gap-2"><span className={`w-1 h-4 rounded-full ${preSale ? 'bg-status-warning' : 'bg-surface-border-strong'}`} />{txd('oc.preSaleSettings')}<span className="text-xs font-normal text-surface-muted">({t('common.optional')})</span></h4>
+                <Switch checked={preSale} onChange={setPreSale} aria-label={txd('oc.preSaleSettings')} />
               </div>
               {preSale && (
-                <div className="space-y-3 pt-2 border-t border-amber-100">
+                <div className="space-y-3 pt-2 border-t border-status-warning-border">
                   <div className="grid grid-cols-3 gap-3">
-                    <div><label className="text-xs font-medium text-slate-500 uppercase tracking-wide block mb-1.5">{t('oc.depositType')}</label>
-                      <select aria-label={t('oc.depositType')} name="depositType" defaultValue={editing?.depositType || 'PERCENTAGE'} className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 bg-white outline-none">
+                    <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.depositType')}</label>
+                      <select aria-label={t('oc.depositType')} name="depositType" defaultValue={editing?.depositType || 'PERCENTAGE'} className="w-full text-sm border border-surface-border rounded-lg px-3 py-2 bg-surface-card outline-none">
                         <option value="PERCENTAGE">{t('oc.percentage')}</option><option value="FIXED_AMOUNT">{t('oc.fixedAmount')}</option>
                       </select>
                     </div>
-                    <div><label className="text-xs font-medium text-slate-500 uppercase tracking-wide block mb-1.5">{t('oc.depositValue')}</label><Input name="depositValue" type="number" step="0.01" defaultValue={editing?.depositValue || ''} className="text-sm" /></div>
-                    <div><label className="text-xs font-medium text-slate-500 uppercase tracking-wide block mb-1.5">{t('oc.depositDueDays')}</label><Input name="depositDueDays" type="number" defaultValue={editing?.depositDueDays || ''} className="text-sm" /></div>
+                    <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.depositValue')}</label><Input name="depositValue" type="number" step="0.01" defaultValue={editing?.depositValue || ''} className="text-sm" /></div>
+                    <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.depositDueDays')}</label><Input name="depositDueDays" type="number" defaultValue={editing?.depositDueDays || ''} className="text-sm" /></div>
                   </div>
                   <div className="grid grid-cols-2 gap-3">
-                    <div><label className="text-xs font-medium text-slate-500 uppercase tracking-wide block mb-1.5">{t('oc.finalPaymentDueDays')}</label><Input name="finalPaymentDueDays" type="number" defaultValue={editing?.finalPaymentDueDays || ''} className="text-sm" /></div>
-                    <div><label className="text-xs font-medium text-slate-500 uppercase tracking-wide block mb-1.5">{t('oc.applicableBoutiques')}</label><Input name="applicableBoutiques" placeholder="B001,B002" defaultValue={editing?.applicableBoutiques || ''} className="text-sm" /></div>
+                    <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.finalPaymentDueDays')}</label><Input name="finalPaymentDueDays" type="number" defaultValue={editing?.finalPaymentDueDays || ''} className="text-sm" /></div>
+                    <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.applicableBoutiques')}</label><Input name="applicableBoutiques" placeholder="B001,B002" defaultValue={editing?.applicableBoutiques || ''} className="text-sm" /></div>
                   </div>
                 </div>
               )}
@@ -916,44 +916,44 @@ function CampaignTab() {
 
           {/* CMS Display Settings */}
           <div className="space-y-3">
-            <h4 className="text-sm font-semibold text-surface-ink flex items-center gap-2"><span className="w-1 h-4 bg-pink-500 rounded-full" />{t('oc.displaySettings')}</h4>
+            <h4 className="text-sm font-semibold text-surface-ink flex items-center gap-2"><span className="w-1 h-4 bg-status-info rounded-full" />{t('oc.displaySettings')}</h4>
             <div className="grid grid-cols-2 gap-3">
-              <div><label className="text-xs font-medium text-slate-500 uppercase tracking-wide block mb-1.5">{t('oc.coverImage') || '封面图 URL'}</label><Input name="coverImage" defaultValue={editing?.coverImage || ''} placeholder="https://cdn..." className="text-sm" /></div>
-              <div><label className="text-xs font-medium text-slate-500 uppercase tracking-wide block mb-1.5">{t('oc.cmsPageUrl') || 'CMS 页面链接'}</label><Input name="cmsPageUrl" defaultValue={editing?.cmsPageUrl || ''} placeholder="https://..." className="text-sm" /></div>
+              <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.coverImage')}</label><Input name="coverImage" defaultValue={editing?.coverImage || ''} placeholder="https://cdn..." className="text-sm" /></div>
+              <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.cmsPageUrl')}</label><Input name="cmsPageUrl" defaultValue={editing?.cmsPageUrl || ''} placeholder="https://..." className="text-sm" /></div>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <div><label className="text-xs font-medium text-slate-500 uppercase tracking-wide block mb-1.5">{t('oc.shareTitle') || '分享标题'}</label><Input name="shareTitle" defaultValue={editing?.shareTitle || ''} className="text-sm" /></div>
-              <div><label className="text-xs font-medium text-slate-500 uppercase tracking-wide block mb-1.5">{t('oc.shareImage') || '分享图 URL'}</label><Input name="shareImage" defaultValue={editing?.shareImage || ''} className="text-sm" /></div>
+              <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.shareTitle')}</label><Input name="shareTitle" defaultValue={editing?.shareTitle || ''} className="text-sm" /></div>
+              <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.shareImage')}</label><Input name="shareImage" defaultValue={editing?.shareImage || ''} className="text-sm" /></div>
             </div>
-            <div><label className="text-xs font-medium text-slate-500 uppercase tracking-wide block mb-1.5">{t('oc.shareDesc') || '分享描述'}</label><Input name="shareDesc" defaultValue={editing?.shareDesc || ''} className="text-sm" /></div>
+            <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.shareDesc')}</label><Input name="shareDesc" defaultValue={editing?.shareDesc || ''} className="text-sm" /></div>
             <div className="grid grid-cols-2 gap-3">
-              <div><label className="text-xs font-medium text-slate-500 uppercase tracking-wide block mb-1.5">{t('oc.tags') || '展示标签'}</label><Input name="tags" defaultValue={editing?.tags || ''} placeholder="新品首发, 限时" className="text-sm" /></div>
-              <div><label className="text-xs font-medium text-slate-500 uppercase tracking-wide block mb-1.5">{t('oc.sortOrder') || '排序权重'}</label><Input name="sortOrder" type="number" defaultValue={editing?.sortOrder ?? 0} className="text-sm" /></div>
+              <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.tags')}</label><Input name="tags" defaultValue={editing?.tags || ''} placeholder="新品首发, 限时" className="text-sm" /></div>
+              <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.sortOrder')}</label><Input name="sortOrder" type="number" defaultValue={editing?.sortOrder ?? 0} className="text-sm" /></div>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <div><label className="text-xs font-medium text-slate-500 uppercase tracking-wide block mb-1.5">{t('oc.displayStatus') || '展示状态'}</label>
-                <select aria-label={t('oc.displayStatus')} name="displayStatus" defaultValue={editing?.displayStatus || 'VISIBLE'} className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 bg-white outline-none">
-                  <option value="VISIBLE">{t('oc.visible') || '展示'}</option>
-                  <option value="HIDDEN">{t('oc.hidden') || '隐藏'}</option>
-                  <option value="SCHEDULED">{t('oc.scheduled') || '定时'}</option>
+              <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.displayStatus')}</label>
+                <select aria-label={t('oc.displayStatus')} name="displayStatus" defaultValue={editing?.displayStatus || 'VISIBLE'} className="w-full text-sm border border-surface-border rounded-lg px-3 py-2 bg-surface-card outline-none">
+                  <option value="VISIBLE">{t('oc.visible')}</option>
+                  <option value="HIDDEN">{t('oc.hidden')}</option>
+                  <option value="SCHEDULED">{t('oc.scheduled')}</option>
                 </select>
               </div>
-              <div><label className="text-xs font-medium text-slate-500 uppercase tracking-wide block mb-1.5">{t('oc.enrollmentType') || '报名方式'}</label>
-                <select aria-label={t('oc.enrollmentType')} name="enrollmentType" defaultValue={editing?.enrollmentType || 'NONE'} className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 bg-white outline-none">
-                  <option value="NONE">{t('oc.none') || '无需报名'}</option>
-                  <option value="REGISTER">{t('oc.register') || '注册登记'}</option>
-                  <option value="RESERVE">{t('oc.reserve') || '预约'}</option>
-                  <option value="CLAIM">{t('oc.claim') || '领取'}</option>
+              <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.enrollmentType')}</label>
+                <select aria-label={t('oc.enrollmentType')} name="enrollmentType" defaultValue={editing?.enrollmentType || 'NONE'} className="w-full text-sm border border-surface-border rounded-lg px-3 py-2 bg-surface-card outline-none">
+                  <option value="NONE">{t('oc.none')}</option>
+                  <option value="REGISTER">{t('oc.register')}</option>
+                  <option value="RESERVE">{t('oc.reserve')}</option>
+                  <option value="CLAIM">{t('oc.claim')}</option>
                 </select>
               </div>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <div><label className="text-xs font-medium text-slate-500 uppercase tracking-wide block mb-1.5">{t('oc.enrollmentStartAt') || '报名开始'}</label><Input name="enrollmentStartAt" type="datetime-local" defaultValue={editing?.enrollmentStartAt ? editing.enrollmentStartAt.slice(0, 16) : ''} className="text-sm" /></div>
-              <div><label className="text-xs font-medium text-slate-500 uppercase tracking-wide block mb-1.5">{t('oc.enrollmentEndAt') || '报名截止'}</label><Input name="enrollmentEndAt" type="datetime-local" defaultValue={editing?.enrollmentEndAt ? editing.enrollmentEndAt.slice(0, 16) : ''} className="text-sm" /></div>
+              <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.enrollmentStartAt')}</label><Input name="enrollmentStartAt" type="datetime-local" defaultValue={editing?.enrollmentStartAt ? editing.enrollmentStartAt.slice(0, 16) : ''} className="text-sm" /></div>
+              <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.enrollmentEndAt')}</label><Input name="enrollmentEndAt" type="datetime-local" defaultValue={editing?.enrollmentEndAt ? editing.enrollmentEndAt.slice(0, 16) : ''} className="text-sm" /></div>
             </div>
             <div className="flex items-center gap-3 pt-1">
               <Switch checked={featured} onChange={setFeatured} aria-label={t('oc.featured')} />
-              <span className="text-sm text-slate-700">{t('oc.featured') || '首页推荐'}</span>
+              <span className="text-sm text-surface-secondary">{t('oc.featured')}</span>
             </div>
           </div>
 
@@ -973,7 +973,7 @@ function CampaignTab() {
               {approvalStageBadge(detailCampaign.approvalStage)}
               {accessTypeBadge(detailCampaign.accessType)}
               {detailCampaign.preSale && <Badge tone="warning" className="text-xs">{t('oc.preSale')}</Badge>}
-              <div className="flex items-center gap-1 text-xs text-slate-500 ml-auto">
+              <div className="flex items-center gap-1 text-xs text-surface-muted ml-auto">
                 <User className="w-3 h-3" />{detailCampaign.campaignManager || '—'}
                 <span className="mx-1">·</span>
                 <Crown className="w-3 h-3" />{detailCampaign.brandDirector || '—'}
@@ -982,9 +982,9 @@ function CampaignTab() {
 
             {/* Luxury Performance Metrics */}
             <div>
-              <h4 className="text-sm font-semibold text-slate-800 mb-3 flex items-center gap-2"><BarChart3 className="w-4 h-4 text-primary-500" />{t('oc.luxuryMetrics')}</h4>
+              <h4 className="text-sm font-semibold text-surface-ink mb-3 flex items-center gap-2"><BarChart3 className="w-4 h-4 text-primary-500" />{t('oc.luxuryMetrics')}</h4>
               <div className="grid grid-cols-3 gap-3">
-                <Card className="p-3"><div className="text-xs text-surface-muted mb-1">{txd('oc.campaignGmv', '活动 GMV', 'Campaign GMV')}</div><div className="text-lg font-bold text-status-success">{fmtMoney(detailCampaign.gmv)}</div></Card>
+                <Card className="p-3"><div className="text-xs text-surface-muted mb-1">{txd('oc.campaignGmv')}</div><div className="text-lg font-bold text-status-success">{fmtMoney(detailCampaign.gmv)}</div></Card>
                 <Card className="p-3"><div className="text-xs text-surface-muted mb-1">{t('oc.avgOrderValue')}</div><div className="text-lg font-bold text-status-info">{fmtMoney(detailCampaign.orderCount ? (detailCampaign.gmv || 0) / detailCampaign.orderCount : 0)}</div></Card>
                 <Card className="p-3"><div className="text-xs text-surface-muted mb-1">ROI</div><div className="text-lg font-bold text-surface-ink">{detailCampaign.roi != null ? `${detailCampaign.roi}x` : '—'}</div></Card>
                 <Card className="p-3"><div className="text-xs text-surface-muted mb-1">{t('oc.newCustomerCount')}</div><div className="text-lg font-bold text-status-warning">{fmtNumber(detailCampaign.newCustomerCount)}</div></Card>
@@ -995,36 +995,36 @@ function CampaignTab() {
 
             {/* Appointment & Check-in */}
             <div className="grid grid-cols-2 gap-4">
-              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+              <div className="p-3 rounded-lg bg-surface-subtle border border-surface-border">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-sm font-medium text-slate-700 flex items-center gap-1.5"><Calendar className="w-3.5 h-3.5" />{t('oc.appointmentCount')} / {t('oc.checkInCount')}</span>
-                  <span className="text-xs text-slate-500">{fmtNumber(detailCampaign.appointmentCount)} / {fmtNumber(detailCampaign.checkInCount)}</span>
+                  <span className="text-sm font-medium text-surface-secondary flex items-center gap-1.5"><Calendar className="w-3.5 h-3.5" />{t('oc.appointmentCount')} / {t('oc.checkInCount')}</span>
+                  <span className="text-xs text-surface-muted">{fmtNumber(detailCampaign.appointmentCount)} / {fmtNumber(detailCampaign.checkInCount)}</span>
                 </div>
-                <div className="w-full bg-slate-200 rounded-full h-2">
-                  <div className="h-2 rounded-full bg-violet-500 transition-all" style={{ width: `${Math.min(100, (detailCampaign.checkInCount || 0) / Math.max(1, detailCampaign.appointmentCount || 1) * 100)}%` }} />
+                <div className="w-full bg-surface-border rounded-full h-2">
+                  <div className="h-2 rounded-full bg-status-info transition-all" style={{ width: `${Math.min(100, (detailCampaign.checkInCount || 0) / Math.max(1, detailCampaign.appointmentCount || 1) * 100)}%` }} />
                 </div>
-                <div className="text-right text-xs text-slate-500 mt-1">{t('oc.appointmentRate')}: {fmtPercent((detailCampaign.checkInCount || 0) / Math.max(1, detailCampaign.appointmentCount || 1))}</div>
+                <div className="text-right text-xs text-surface-muted mt-1">{t('oc.appointmentRate')}: {fmtPercent((detailCampaign.checkInCount || 0) / Math.max(1, detailCampaign.appointmentCount || 1))}</div>
               </div>
-              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+              <div className="p-3 rounded-lg bg-surface-subtle border border-surface-border">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-sm font-medium text-slate-700 flex items-center gap-1.5"><Package className="w-3.5 h-3.5" />{t('oc.inventoryReservation')}</span>
-                  <span className="text-xs text-slate-500">{fmtNumber(detailCampaign.inventoryLocked)} SKU</span>
+                  <span className="text-sm font-medium text-surface-secondary flex items-center gap-1.5"><Package className="w-3.5 h-3.5" />{t('oc.inventoryReservation')}</span>
+                  <span className="text-xs text-surface-muted">{fmtNumber(detailCampaign.inventoryLocked)} SKU</span>
                 </div>
-                <div className="text-xs text-surface-muted">{txd('oc.inventoryReservationDesc', '为该活动预留的库存数量，防止超卖', 'Inventory qty reserved for this campaign to prevent overselling')}</div>
+                <div className="text-xs text-surface-muted">{txd('oc.inventoryReservationDesc')}</div>
               </div>
             </div>
 
             {/* Budget */}
             {detailCampaign.budget != null && (
-              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+              <div className="p-3 rounded-lg bg-surface-subtle border border-surface-border">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-sm font-medium text-surface-secondary">{txd('oc.budgetUsage', '预算消耗', 'Budget usage')}</span>
-                  <span className="text-xs text-slate-500">{fmtMoney(detailCampaign.actualCost)} / {fmtMoney(detailCampaign.budget)}</span>
+                  <span className="text-sm font-medium text-surface-secondary">{txd('oc.budgetUsage')}</span>
+                  <span className="text-xs text-surface-muted">{fmtMoney(detailCampaign.actualCost)} / {fmtMoney(detailCampaign.budget)}</span>
                 </div>
-                <div className="w-full bg-slate-200 rounded-full h-2">
-                  <div className={`h-2 rounded-full transition-all ${(budgetUsage(detailCampaign) || 0) > 90 ? 'bg-red-500' : (budgetUsage(detailCampaign) || 0) > 70 ? 'bg-amber-500' : 'bg-emerald-500'}`} style={{ width: `${Math.min(100, budgetUsage(detailCampaign) || 0)}%` }} />
+                <div className="w-full bg-surface-border rounded-full h-2">
+                  <div className={`h-2 rounded-full transition-all ${(budgetUsage(detailCampaign) || 0) > 90 ? 'bg-status-error' : (budgetUsage(detailCampaign) || 0) > 70 ? 'bg-status-warning' : 'bg-status-success'}`} style={{ width: `${Math.min(100, budgetUsage(detailCampaign) || 0)}%` }} />
                 </div>
-                <div className="text-right text-xs text-slate-500 mt-1">{budgetUsage(detailCampaign)}%</div>
+                <div className="text-right text-xs text-surface-muted mt-1">{budgetUsage(detailCampaign)}%</div>
               </div>
             )}
 
@@ -1032,39 +1032,39 @@ function CampaignTab() {
             <div className="grid grid-cols-2 gap-3">
               <DetailItem icon={<Hash className="w-3.5 h-3.5" />} label={t('oc.code')} value={detailCampaign.code} mono />
               <DetailItem icon={campaignTypeIcon(detailCampaign.campaignType)} label={t('oc.campaignType')} value={t(`oc.${detailCampaign.campaignType}`) || detailCampaign.campaignType} />
-              <DetailItem icon={<Tag className="w-3.5 h-3.5" />} label={txd('oc.discountStrength', '优惠力度', 'Discount')} value={detailCampaign.type === 'PERCENTAGE' ? `${detailCampaign.value}% OFF` : formatMoney(detailCampaign.value)} />
+              <DetailItem icon={<Tag className="w-3.5 h-3.5" />} label={txd('oc.discountStrength')} value={detailCampaign.type === 'PERCENTAGE' ? `${detailCampaign.value}% OFF` : formatMoney(detailCampaign.value)} />
               <DetailItem icon={<Calendar className="w-3.5 h-3.5" />} label={t('oc.startAt')} value={formatDateTime(detailCampaign.startAt)} />
               <DetailItem icon={<Calendar className="w-3.5 h-3.5" />} label={t('oc.endAt')} value={formatDateTime(detailCampaign.endAt)} />
-              <DetailItem icon={<FileText className="w-3.5 h-3.5" />} label={t('oc.applicableBoutiques')} value={detailCampaign.applicableBoutiques || txd('oc.allStores', '全部门店', 'All boutiques')} />
+              <DetailItem icon={<FileText className="w-3.5 h-3.5" />} label={t('oc.applicableBoutiques')} value={detailCampaign.applicableBoutiques || txd('oc.allStores')} />
             </div>
 
             {/* Audience */}
-            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-              <p className="text-sm font-medium text-slate-700 mb-2 flex items-center gap-1.5"><Target className="w-3.5 h-3.5" />{t('oc.audienceTargeting')}</p>
+            <div className="p-3 rounded-lg bg-surface-subtle border border-surface-border">
+              <p className="text-sm font-medium text-surface-secondary mb-2 flex items-center gap-1.5"><Target className="w-3.5 h-3.5" />{t('oc.audienceTargeting')}</p>
               <div className="flex flex-wrap gap-2">
                 <Badge tone={detailCampaign.accessType === 'PUBLIC' ? 'default' : detailCampaign.accessType === 'VIP' ? 'warning' : detailCampaign.accessType === 'VIC' ? 'danger' : 'info'} className="text-xs">{t(`oc.${detailCampaign.accessType}`) || detailCampaign.accessType}</Badge>
-                {(detailCampaign.targetAudience || txd('oc.defaultAudience', '新客, 老客, VIP', 'New, Existing, VIP')).split(',').map((tag: string) => (
-                  <span key={tag.trim()} className="text-xs px-2 py-1 rounded-full bg-white border border-slate-200 text-slate-600">{tag.trim()}</span>
+                {(detailCampaign.targetAudience || txd('oc.defaultAudience')).split(',').map((tag: string) => (
+                  <span key={tag.trim()} className="text-xs px-2 py-1 rounded-full bg-surface-card border border-surface-border text-surface-secondary">{tag.trim()}</span>
                 ))}
               </div>
             </div>
 
             {/* Pre-sale */}
             {detailCampaign.preSale && (
-              <div className="p-3 rounded-lg bg-amber-50 border border-amber-200">
-                <p className="text-sm font-semibold text-status-warning mb-2">{txd('oc.preSaleRules', '预售规则', 'Pre-sale rules')}</p>
+              <div className="p-3 rounded-lg bg-status-warning-bg border border-status-warning-border">
+                <p className="text-sm font-semibold text-status-warning mb-2">{txd('oc.preSaleRules')}</p>
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   <DetailItem icon={<FileText className="w-3 h-3" />} label={t('oc.depositType')} value={detailCampaign.depositType === 'PERCENTAGE' ? t('oc.percentage') : t('oc.fixedAmount')} />
                   <DetailItem icon={<Tag className="w-3 h-3" />} label={t('oc.depositValue')} value={detailCampaign.depositType === 'PERCENTAGE' ? `${detailCampaign.depositValue}%` : formatMoney(detailCampaign.depositValue)} />
-                  <DetailItem icon={<Clock className="w-3 h-3" />} label={t('oc.depositDueDays')} value={detailCampaign.depositDueDays != null ? `${detailCampaign.depositDueDays} ${txd('oc.days', '天', 'days')}` : undefined} />
-                  <DetailItem icon={<Clock className="w-3 h-3" />} label={t('oc.finalPaymentDueDays')} value={detailCampaign.finalPaymentDueDays != null ? `${detailCampaign.finalPaymentDueDays} ${txd('oc.days', '天', 'days')}` : undefined} />
+                  <DetailItem icon={<Clock className="w-3 h-3" />} label={t('oc.depositDueDays')} value={detailCampaign.depositDueDays != null ? `${detailCampaign.depositDueDays} ${txd('oc.days')}` : undefined} />
+                  <DetailItem icon={<Clock className="w-3 h-3" />} label={t('oc.finalPaymentDueDays')} value={detailCampaign.finalPaymentDueDays != null ? `${detailCampaign.finalPaymentDueDays} ${txd('oc.days')}` : undefined} />
                 </div>
               </div>
             )}
 
             {detailCampaign.description && (
-              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-                <p className="text-sm font-medium text-surface-secondary mb-1">{txd('oc.campaignDescription', '活动说明', 'Campaign description')}</p>
+              <div className="p-3 rounded-lg bg-surface-subtle border border-surface-border">
+                <p className="text-sm font-medium text-surface-secondary mb-1">{txd('oc.campaignDescription')}</p>
                 <p className="text-xs text-surface-secondary">{detailCampaign.description}</p>
               </div>
             )}
@@ -1073,8 +1073,8 @@ function CampaignTab() {
             <div className="p-3 rounded-lg bg-surface-subtle border border-surface-border">
               <p className="text-sm font-semibold text-surface-ink mb-2">{t('oc.displaySettings')}</p>
               <div className="grid grid-cols-2 gap-2 text-xs">
-                <DetailItem icon={<ImageIcon className="w-3 h-3" />} label={t('oc.coverImage')} value={detailCampaign.coverImage ? <a href={detailCampaign.coverImage} target="_blank" rel="noreferrer" className="text-primary-700 dark:text-status-info underline">{txd('oc.view', '查看', 'View')}</a> : '—'} />
-                <DetailItem icon={<Link className="w-3 h-3" />} label={t('oc.cmsPageUrl')} value={detailCampaign.cmsPageUrl ? <a href={detailCampaign.cmsPageUrl} target="_blank" rel="noreferrer" className="text-primary-700 dark:text-status-info underline">{txd('oc.open', '打开', 'Open')}</a> : '—'} />
+                <DetailItem icon={<ImageIcon className="w-3 h-3" />} label={t('oc.coverImage')} value={detailCampaign.coverImage ? <a href={detailCampaign.coverImage} target="_blank" rel="noreferrer" className="text-status-info dark:text-status-info underline">{txd('oc.view')}</a> : '—'} />
+                <DetailItem icon={<Link className="w-3 h-3" />} label={t('oc.cmsPageUrl')} value={detailCampaign.cmsPageUrl ? <a href={detailCampaign.cmsPageUrl} target="_blank" rel="noreferrer" className="text-status-info dark:text-status-info underline">{txd('oc.open')}</a> : '—'} />
                 <DetailItem icon={<Share2 className="w-3 h-3" />} label={t('oc.shareTitle')} value={detailCampaign.shareTitle || '—'} />
                 <DetailItem icon={<Tag className="w-3 h-3" />} label={t('oc.tags')} value={detailCampaign.tags || '—'} />
                 <DetailItem icon={<ArrowUpDown className="w-3 h-3" />} label={t('oc.sortOrder')} value={detailCampaign.sortOrder != null ? String(detailCampaign.sortOrder) : '—'} />
@@ -1117,9 +1117,9 @@ function StoreTab() {
     <div className="space-y-4">
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <Card className="p-3"><div className="text-xl font-bold text-surface-ink">{stats.total}</div><div className="text-xs text-surface-muted">{t('oc.totalStores')}</div></Card>
-        <Card className="p-3"><div className="text-xl font-bold text-status-success">{stats.active}</div><div className="text-xs text-surface-muted">{t('oc.active')} · {txd('oc.currentPageOnly', '当前页', 'current page')}</div></Card>
-        <Card className="p-3"><div className="text-xl font-bold text-surface-muted">{stats.inactive}</div><div className="text-xs text-surface-muted">{t('oc.inactive')} · {txd('oc.currentPageOnly', '当前页', 'current page')}</div></Card>
-        <Card className="p-3"><div className="text-xl font-bold text-status-info">{stats.pickup}</div><div className="text-xs text-surface-muted">{t('oc.pickupEnabled')} · {txd('oc.currentPageOnly', '当前页', 'current page')}</div></Card>
+        <Card className="p-3"><div className="text-xl font-bold text-status-success">{stats.active}</div><div className="text-xs text-surface-muted">{t('oc.active')} · {txd('oc.currentPageOnly')}</div></Card>
+        <Card className="p-3"><div className="text-xl font-bold text-surface-muted">{stats.inactive}</div><div className="text-xs text-surface-muted">{t('oc.inactive')} · {txd('oc.currentPageOnly')}</div></Card>
+        <Card className="p-3"><div className="text-xl font-bold text-status-info">{stats.pickup}</div><div className="text-xs text-surface-muted">{t('oc.pickupEnabled')} · {txd('oc.currentPageOnly')}</div></Card>
       </div>
 
       <div className="flex justify-end">
@@ -1128,7 +1128,7 @@ function StoreTab() {
 
       {isError ? (
         <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-3 text-sm text-status-error flex flex-wrap items-center justify-between gap-2">
-          <span>{apiErrorMessage(error, t, txd('oc.storesLoadFailed', '门店列表加载失败', 'Failed to load stores'))}</span>
+          <span>{apiErrorMessage(error, t, txd('oc.storesLoadFailed'))}</span>
           <Button size="sm" variant="secondary" onClick={() => refetch()}>{t('common.retry')}</Button>
         </div>
       ) : isLoading ? (
@@ -1154,7 +1154,7 @@ function StoreTab() {
           ))}
           {stores.length === 0 && (
             <div className="flex flex-col items-center justify-center py-12 text-surface-muted">
-              <span className="text-sm">{txd('oc.noStores', '暂无门店数据', 'No stores')}</span>
+              <span className="text-sm">{txd('oc.noStores')}</span>
             </div>
           )}
         </div>
@@ -1194,9 +1194,9 @@ function ReservationTab() {
         dataSource={data?.data || []}
         rowKey="id"
         loading={isLoading}
-        error={isError ? apiErrorMessage(error, t, txd('oc.reservationsLoadFailed', '预留记录加载失败', 'Failed to load reservations')) : null}
+        error={isError ? apiErrorMessage(error, t, txd('oc.reservationsLoadFailed')) : null}
         onRetry={() => refetch()}
-        empty={<div className="py-8 text-center text-sm text-surface-muted">{txd('oc.noReservations', '暂无预留记录', 'No reservations')}</div>}
+        empty={<div className="py-8 text-center text-sm text-surface-muted">{txd('oc.noReservations')}</div>}
         pagination={{ current: page + 1, pageSize: size, total: data?.total || 0, onChange: (p) => setPage(p - 1) }}
       />
     </div>
@@ -1229,9 +1229,9 @@ function InventoryTab() {
     <div className="space-y-4">
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <Card className="p-3"><div className="text-xl font-bold text-surface-ink">{stats.totalSkus}</div><div className="text-xs text-surface-muted">{t('oc.totalSkus')}</div></Card>
-        <Card className="p-3"><div className="text-xl font-bold text-status-success">{stats.totalAvailable}</div><div className="text-xs text-surface-muted">{t('oc.available')} · {txd('oc.currentPageOnly', '当前页', 'current page')}</div></Card>
-        <Card className="p-3"><div className="text-xl font-bold text-status-warning">{stats.totalReserved}</div><div className="text-xs text-surface-muted">{t('oc.reserved')} · {txd('oc.currentPageOnly', '当前页', 'current page')}</div></Card>
-        <Card className="p-3"><div className="text-xl font-bold text-status-error">{stats.totalLocked}</div><div className="text-xs text-surface-muted">{t('oc.locked')} · {txd('oc.currentPageOnly', '当前页', 'current page')}</div></Card>
+        <Card className="p-3"><div className="text-xl font-bold text-status-success">{stats.totalAvailable}</div><div className="text-xs text-surface-muted">{t('oc.available')} · {txd('oc.currentPageOnly')}</div></Card>
+        <Card className="p-3"><div className="text-xl font-bold text-status-warning">{stats.totalReserved}</div><div className="text-xs text-surface-muted">{t('oc.reserved')} · {txd('oc.currentPageOnly')}</div></Card>
+        <Card className="p-3"><div className="text-xl font-bold text-status-error">{stats.totalLocked}</div><div className="text-xs text-surface-muted">{t('oc.locked')} · {txd('oc.currentPageOnly')}</div></Card>
       </div>
 
       <Card className="p-5">
@@ -1241,13 +1241,13 @@ function InventoryTab() {
         </div>
         {isError ? (
           <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error flex flex-wrap items-center justify-between gap-2">
-            <span>{apiErrorMessage(error, t, txd('oc.inventoryLoadFailed', '库存列表加载失败', 'Failed to load inventory'))}</span>
+            <span>{apiErrorMessage(error, t, txd('oc.inventoryLoadFailed'))}</span>
             <Button size="sm" variant="secondary" onClick={() => refetch()}>{t('common.retry')}</Button>
           </div>
         ) : invLoading ? (
           <div className="flex items-center justify-center py-8 text-surface-muted"><Loader2 className="w-6 h-6 animate-spin mr-2" aria-hidden="true" />{t('common.loading')}</div>
         ) : inventory.length === 0 ? (
-          <div className="py-8 text-center text-sm text-surface-muted">{txd('oc.noInventory', '暂无库存记录', 'No inventory records')}</div>
+          <div className="py-8 text-center text-sm text-surface-muted">{txd('oc.noInventory')}</div>
         ) : (
           <div className="space-y-3">
             {inventory.map((item: any) => (
@@ -1264,7 +1264,7 @@ function InventoryTab() {
                     {' · '}{t('oc.total')}: <span className="font-medium">{(item.availableQty || 0) + (item.reservedQty || 0) + (item.lockedQty || 0)}</span>
                   </div>
                 </div>
-                <Badge tone="info" size="sm">{txd('oc.inventoryServiceData', '库存服务数据', 'Inventory service data')}</Badge>
+                <Badge tone="info" size="sm">{txd('oc.inventoryServiceData')}</Badge>
               </div>
             ))}
           </div>
@@ -1348,7 +1348,7 @@ function ReconciliationTab() {
   }
 
   const renderActions = (row: any) => {
-    if (!canHandle) return <span className="text-xs text-surface-muted">{txd('oc.readOnly', '只读', 'Read-only')}</span>
+    if (!canHandle) return <span className="text-xs text-surface-muted">{txd('oc.readOnly')}</span>
     const btns: React.ReactNode[] = []
     if (row.status === 'DISCREPANCY') {
       btns.push(<Button key="confirm" size="sm" variant="secondary" onClick={() => openAction(row, 'confirm')} disabled={busy}><CheckCircle className="w-3.5 h-3.5 mr-1" aria-hidden="true" />{t('oc.confirmDiff')}</Button>)
@@ -1366,7 +1366,7 @@ function ReconciliationTab() {
     { title: t('oc.id'), dataIndex: 'id', key: 'id' },
     { title: t('ic.reconciliationNo'), dataIndex: 'reconciliationNo', key: 'reconciliationNo' },
     { title: t('ic.channel'), dataIndex: 'channel', key: 'channel' },
-    { title: t('ic.adapter'), dataIndex: 'adapterVendor', key: 'adapterVendor', render: (v: string) => v ? <a href={`/ic/landscape?tab=adapters&detail=${v}`} className="text-primary-700 dark:text-status-info hover:underline text-sm break-all">{v}</a> : '-' },
+    { title: t('ic.adapter'), dataIndex: 'adapterVendor', key: 'adapterVendor', render: (v: string) => v ? <a href={`/ic/landscape?tab=adapters&detail=${v}`} className="text-status-info dark:text-status-info hover:underline text-sm break-all">{v}</a> : '-' },
     { title: t('oc.orderNo'), dataIndex: 'orderNo', key: 'orderNo' },
     { title: t('ic.platform'), dataIndex: 'platformAmount', key: 'platformAmount', render: (v: number) => formatMoney(v) },
     { title: t('ic.channelAmt'), dataIndex: 'channelAmount', key: 'channelAmount', render: (v: number) => formatMoney(v) },
@@ -1389,7 +1389,7 @@ function ReconciliationTab() {
       <div className="space-y-3">
         {!canHandle && (
           <div role="status" className="rounded-lg border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
-            {txd('oc.financeReadOnlyHint', '当前角色只读：需要 oc:payment:handle 才能确认、调账或关账。', 'Read-only: oc:payment:handle is required to confirm, adjust or close records.')}
+            {txd('oc.financeReadOnlyHint')}
           </div>
         )}
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -1411,9 +1411,9 @@ function ReconciliationTab() {
           dataSource={data?.data || []}
           rowKey="id"
           loading={isLoading}
-          error={isError ? apiErrorMessage(error, t, txd('oc.reconciliationLoadFailed', '对账记录加载失败', 'Failed to load reconciliation records')) : null}
+          error={isError ? apiErrorMessage(error, t, txd('oc.reconciliationLoadFailed')) : null}
           onRetry={() => refetch()}
-          empty={<div className="py-8 text-center text-sm text-surface-muted">{txd('oc.noReconciliation', '暂无对账记录', 'No reconciliation records')}</div>}
+          empty={<div className="py-8 text-center text-sm text-surface-muted">{txd('oc.noReconciliation')}</div>}
           pagination={data ? { current: page + 1, pageSize: size, total: data.total, onChange: (p) => setPage(p - 1) } : undefined}
         />
       </div>
@@ -1490,14 +1490,14 @@ function DiscrepancyTab() {
     <>
       {!canHandle && (
         <div role="status" className="mb-3 rounded-lg border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
-          {txd('oc.financeReadOnlyHint', '当前角色只读：需要 oc:payment:handle 才能确认差异。', 'Read-only: oc:payment:handle is required to confirm discrepancies.')}
+          {txd('oc.financeReadOnlyHint')}
         </div>
       )}
       <DataTable
         columns={[
           { title: t('ic.reconciliationNo'), dataIndex: 'reconciliationNo', key: 'reconciliationNo' },
           { title: t('ic.channel'), dataIndex: 'channel', key: 'channel' },
-          { title: t('ic.adapter'), dataIndex: 'adapterVendor', key: 'adapterVendor', render: (v: string) => v ? <a href={`/ic/landscape?tab=adapters&detail=${v}`} className="text-primary-700 dark:text-status-info hover:underline text-sm break-all">{v}</a> : '-' },
+          { title: t('ic.adapter'), dataIndex: 'adapterVendor', key: 'adapterVendor', render: (v: string) => v ? <a href={`/ic/landscape?tab=adapters&detail=${v}`} className="text-status-info dark:text-status-info hover:underline text-sm break-all">{v}</a> : '-' },
           { title: t('oc.orderNo'), dataIndex: 'orderNo', key: 'orderNo' },
           { title: t('ic.diff'), dataIndex: 'diffAmount', key: 'diffAmount', render: (v: number) => <span className="text-status-error font-medium">{formatMoney(v)}</span> },
           { title: t('ic.status'), dataIndex: 'status', key: 'status', render: (s: string) => <Badge tone="danger" size="sm">{s}</Badge> },
@@ -1515,9 +1515,9 @@ function DiscrepancyTab() {
         dataSource={discrepancies}
         rowKey="id"
         loading={isLoading}
-        error={isError ? apiErrorMessage(error, t, txd('oc.discrepancyLoadFailed', '差异工单加载失败', 'Failed to load discrepancies')) : null}
+        error={isError ? apiErrorMessage(error, t, txd('oc.discrepancyLoadFailed')) : null}
         onRetry={() => refetch()}
-        empty={<div className="py-8 text-center text-sm text-surface-muted">{txd('oc.noDiscrepancy', '暂无差异工单', 'No discrepancies')}</div>}
+        empty={<div className="py-8 text-center text-sm text-surface-muted">{txd('oc.noDiscrepancy')}</div>}
         pagination={{ current: page + 1, pageSize: size, total: data?.total || 0, onChange: (p) => setPage(p - 1) }}
       />
       <Modal
@@ -1579,7 +1579,7 @@ function AfterSalesDomainTab() {
             aria-selected={subTab === tab.key}
             onClick={() => setSubTab(tab.key)}
             className={`min-h-[40px] px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
-              subTab === tab.key ? 'border-primary-600 text-primary-700 dark:text-status-info' : 'border-transparent text-surface-secondary hover:text-surface-ink'
+              subTab === tab.key ? 'border-primary-600 text-status-info dark:text-status-info' : 'border-transparent text-surface-secondary hover:text-surface-ink'
             }`}
           >
             {tab.label}
@@ -1620,7 +1620,7 @@ function TradingDomainTab() {
             aria-selected={subTab === tab.key}
             onClick={() => setSubTab(tab.key)}
             className={`min-h-[40px] px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
-              subTab === tab.key ? 'border-primary-600 text-primary-700 dark:text-status-info' : 'border-transparent text-surface-secondary hover:text-surface-ink'
+              subTab === tab.key ? 'border-primary-600 text-status-info dark:text-status-info' : 'border-transparent text-surface-secondary hover:text-surface-ink'
             }`}
           >
             {tab.label}
@@ -1660,7 +1660,7 @@ function FinanceDomainTab() {
             aria-selected={subTab === tab.key}
             onClick={() => setSubTab(tab.key)}
             className={`min-h-[40px] px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
-              subTab === tab.key ? 'border-primary-600 text-primary-700 dark:text-status-info' : 'border-transparent text-surface-secondary hover:text-surface-ink'
+              subTab === tab.key ? 'border-primary-600 text-status-info dark:text-status-info' : 'border-transparent text-surface-secondary hover:text-surface-ink'
             }`}
           >
             {tab.label}
@@ -1694,12 +1694,12 @@ export default function OCPage() {
   const headerConfig: Record<string, { title: string; subtitle: string; permission: string }> = {
     orders: {
       title: t('menu.orderMgmt'),
-      subtitle: tx('oc.tradingDomainSubtitle', '管理订单全生命周期、支付状态及风控复核', 'Manage order lifecycle, payment status and risk review'),
+      subtitle: tx('oc.tradingDomainSubtitle'),
       permission: 'oc:order:view',
     },
     'risk-review': {
       title: t('menu.riskReview'),
-      subtitle: tx('oc.riskReviewUnifiedSubtitle', '统一风控待办：PENDING_REVIEW / RISK_REVIEW / RISK_UNAVAILABLE', 'Unified risk queue: PENDING_REVIEW / RISK_REVIEW / RISK_UNAVAILABLE'),
+      subtitle: tx('oc.riskReviewUnifiedSubtitle'),
       permission: 'oc:order:view',
     },
     products: {
@@ -1709,7 +1709,7 @@ export default function OCPage() {
     },
     customers: {
       title: t('menu.customerMgmt'),
-      subtitle: tx('oc.customerMgmtSubtitle', '查看客户主数据、会员等级与同步状态', 'View customer master data, tiers and sync status'),
+      subtitle: tx('oc.customerMgmtSubtitle'),
       permission: 'oc:customer:view',
     },
     campaigns: {
@@ -1765,12 +1765,12 @@ export default function OCPage() {
       <div className="space-y-4">
         <PageState
           state="empty"
-          title={tx('oc.notFoundTitle', '页面不存在', 'Page not found')}
-          description={tx('oc.notFoundDesc', '该 OC 子页面不存在或已迁移，请从菜单进入。', 'This OC sub-page does not exist or has moved; use the navigation menu.')}
+          title={tx('oc.notFoundTitle')}
+          description={tx('oc.notFoundDesc')}
         />
         <div className="flex justify-center">
           <Button size="sm" variant="secondary" onClick={() => navigate('/oc/orders', { replace: true })}>
-            {tx('oc.backToOrders', '返回订单列表', 'Back to orders')}
+            {tx('oc.backToOrders')}
           </Button>
         </div>
       </div>

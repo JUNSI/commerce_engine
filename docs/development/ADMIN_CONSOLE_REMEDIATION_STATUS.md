@@ -1,0 +1,65 @@
+# Admin Console Remediation Status (Batch 0–2)
+
+- **Reference review**: `docs/archi/Admin-Console-UX-Design-Review_v1.0.md`
+- **Date**: 2026-12-20
+- **Scope**: Admin Console (React/Vite), Admin BFF, Configuration/Management runtime, Saga Orchestrator, Integration Runtime, Commerce Runtime risk-release path, shared security Role definitions.
+- **Decision records**: `docs/development/DECISIONS.md` D-28 – D-36.
+
+## Completed
+
+### Batch 0 — P0 stop-bleed
+- Group/Maison workspace boundary enforced at API edge (`WorkspaceBoundaryInterceptor`) and UI routes/menus; Group commercial data/write endpoints rejected; Group governance endpoints retained.
+- Canonical RBAC in `platform/common-security/.../Role.java`, mirrored in `admin-console/src/services/permissions.ts`; fail-closed `PermissionInterceptor`; explicit permissions on Av/ApiDiscovery/ApiProxy/PendingEvent/ReturnRefund/CRM/Integration; legacy `ic:adp:*` removed; PermissionController read-only, legacy DB-mutating role/permission endpoints return 410.
+- Workspace switching transactional; Login deep-link return, session timeout warning, password visibility, localized dev roles; TopBar/mobile menu focus trap and touch targets.
+- Data authenticity: no fake health/refund/payment/success; structured infrastructure health probes with timeout/cache/no GET side effects; simulator capability labels; explicit AsyncState loading/error/empty/degraded.
+- Policy lifecycle: single JSON source preserves unknown sections; Group hard constraints; Draft → Validate → Independent Approve (SoD) → Prepare → Activate/Revoke/Rollback; approval comment required (audited/persisted); approval history drawer with localized `ApprovalChainViewer`; no active release empty state.
+- Sales Workspace: split basket/checkout quantity controls, stale quote/order/intent detection, stable idempotency keys, checkout lineage display, UNKNOWN outcome only via original-reference query, partial restore with per-item failures, permission-gated write actions, simulator environment flag.
+- Risk review: unified `PENDING_REVIEW / RISK_REVIEW / RISK_UNAVAILABLE` queue, `PASS/REVIEW/REJECT` contract, reason required, manual risk release normalization (D-35), order detail tabs and status dictionary.
+- Integration: Integration Runtime is single authority for landscape/OMS authorization/switch history/availability; switch requires Maison scope, reason, target authorization/health, cross-Maison conflict check, idempotency and audit; Group read-only; payment connectors read-only; complete typed availability fields; OpenAPI updated; legacy adapter write endpoints return 410 and runtime hooks reject payment connectors.
+- Governance: Saga versioned snapshots (V6 idempotent migration) with validate/dry-run/impact/SoD approve/prepare/activate/rollback; save cannot overwrite live runtime; legacy config/compliance/referential/feature-flag writes return 410 and no auto-APPROVED; audit redaction/filtering/export.
+- Design system P0: root ThemeProvider, CSS variable semantic tokens (light/dark), unified Dialog/Modal/Drawer/Confirm/Toast/DataTable/PageHeader/PageState/StatusBadge, antd static confirm/message removed, no 10px text, 390px TopBar fixes, focus/ESC/focus-return semantics.
+
+### Batch 1 — P1 governance and experience closure
+- Shell/overview/workspace/policy/sales/OC/IC/DC/SC/Trace/AV/DevPortal saga pages upgraded in parallel sub-domains: server pagination/search/filtering, URL-synced tabs/filters, explicit loading/error/empty/stale states, permission-gated actions, responsive layouts, dark-safe tokens, accessible dialogs/tables/tabs.
+- OC payment monitor is read-only payment-intent facts; legacy direct pay/confirm-refund flows removed; returns flow covers approve/pickup/receive/inspect with M-phase refund disabled; after-sales removes fabricated assignees and current-page fake stats; order detail exposes runtime quote/cart/checkout/policy references and real risk/payment facts.
+- Integration shell consolidates `/ic/landscape` tabs (`overview/oms/adapters/runtime`), deep links (`?tab=&detail=&type=`), legacy redirects preserve params; switch wizard/impact/reason/history; health never shown healthy without probe.
+- Service Registry: server pagination/search, detail drawer with relations, event-edge topology with keyboard access, YAML validate/diff/confirm/backup/restore with dirty guard and read-only mode.
+- Saga UI: server list/search/filter, preview/version history, governance lifecycle dialogs, deterministic YAML round-trip with validation, responsive inspector/drawer/bottom sheet, dirty guards, no `@ts-nocheck`.
+- Trace/AV: trace timeline outcome IDs, allowed actions registry, copy/navigation, URL/deep links, recent reference tenant/workspace bucket isolation, request sequence/Abort handling, mobile technical details; AV real views + clearly labelled Lab sample pages; legacy `/av/trace` redirect; no fake replay/MTTR/root-cause.
+- DevPortal: catalog dynamic/static fallback state machine with honest source/updated timestamp, OpenAPI `$ref`/schema rendering, URL-persisted Playground via BFF proxy only with history/cancel/JSON validation/cURL, Event/gRPC reference definitions labelled static, responsive single-column drill-down.
+- SC: approvals SoD/role checks and `ApprovalChainViewer` history, read-only authoritative permissions view, config/compliance/referential read-only governance surfaces, audit filters/export/pagination.
+- Governance contracts: policy audit history and manual risk release normalization (see D-35).
+
+### Batch 2 — P2/P3 design system, accessibility, responsive, i18n, engineering gates
+- Token migration: removed legacy `slate-*`, `bg-white`, raw hex in className, text below 12px, and `t() || fallback` patterns; semantic status/danger-solid tokens for AA contrast; primary active states use semantic info tokens.
+- i18n: zh/en parity gate (3,345 keys), static `t('key')` resolution check, devportal keys moved into `devportal` namespace, date formatting unified on `formatDateTime` in DevPortal.
+- Engineering: `ErrorBoundary`, React Query retry/background-polling defaults, `check-frontend-hygiene.mjs` gate, `npm run verify` script, removed dead `Dashboard`, `MaskedField`, `TraceView`, duplicate `WorkspaceSelector`; added accessibility/responsive and Saga governance E2E specs; `.gitignore` unignores `admin-console/src/data/` and ignores generated Playwright `.auth` tokens.
+- Accessibility/responsive regression coverage: one visible h1 per route, accessible names for interactive controls/dialogs, control labels, no duplicate ids, no page-level horizontal overflow 360–1440px across representative Maison/Group routes, dark-theme WCAG AA checks on Login and key pages.
+- Legacy status/styling cleanup and localization in OC trade state helpers and policy approval chain component.
+
+## Verification Run
+
+| Gate | Result |
+|---|---|
+| Backend compile (`./mvnw clean compile -Dmaven.test.skip=true`) | PASS |
+| Backend tests (`common-security`, `admin-bff-service`, `configuration-service`, `saga-orchestrator-service`, `integration-runtime`, `commerce-runtime`; `-Djacoco.skip=true`) | 176 tests passed (plus 2 new risk-release tests passed) |
+| `make harness-check` | PASS (`validate`, `migrations`, `doctor`, `scan_secrets`); Trivy and gitleaks not installed (skipped) |
+| Frontend `npm run verify` (`check:i18n`, `check:hygiene`, `tsc`, Vitest 30 tests, `build:prod`) | PASS |
+| Playwright full suite (component + role/approval/masked-field, 119 tests) | PASS (run against local dev server with mocks/storage state) |
+| Local H2 stack + `admin-console/scripts/run-ui-smoke.mjs` | PASS (login/workspace/policy/integration/availability/sales/quote/order/payment UNKNOWN query/continuity/trace/403/language/responsive/logout) |
+
+## Not Verified / External Gates
+
+These remain blocked or require the target environment and are **not** claimed as passed:
+
+- Real MySQL Flyway migrations and least-privilege DB verification; Docker/Testcontainers-dependent tests (e.g. PaymentIntegrationTest) and `common-event` Docker tests.
+- Trivy dependency scan and gitleaks secret scan (tools not installed locally).
+- Helm/Kubernetes/Istio/NetworkPolicy and real ingress topology.
+- Keycloak/Vault/SIEM/Kong/WAF integration.
+- Real PSP/OMS/SAP/CRM endpoints, callback verification at provider side, RabbitMQ/Elasticsearch failure recovery.
+- Three consecutive formal S-AC01–12 runs in target environment.
+- Phase M real refund/return funds flow (API returns 501 and UI remains disabled with M-phase notice).
+- JaCoCo coverage threshold was skipped in targeted test runs and is not reported as coverage gate pass.
+- Code-splitting chunk size warning (>500 kB) remains advisory; no functional failure.
+
+Local H2/simulator/mock evidence is functional evidence only, per D-34.

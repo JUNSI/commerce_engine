@@ -82,7 +82,7 @@ export default function RiskReviewTab() {
       render: (v: string, row: any) => (
         <button
           type="button"
-          className="font-mono text-xs font-medium text-primary-700 hover:underline dark:text-status-info"
+          className="font-mono text-xs font-medium text-status-info hover:underline dark:text-status-info"
           onClick={(e) => {
             e.stopPropagation()
             navigate(`/oc/orders/${row.id}`, { state: { from: location.pathname + location.search } })
@@ -155,7 +155,7 @@ export default function RiskReviewTab() {
               </Button>
             )}
             {actionable && !canRiskHandle && (
-              <Badge tone="default" size="sm">{tx('oc.readOnly', '只读', 'Read-only')}</Badge>
+              <Badge tone="default" size="sm">{tx('oc.readOnly')}</Badge>
             )}
           </div>
         )
@@ -169,11 +169,7 @@ export default function RiskReviewTab() {
         <div>
           <h2 className="text-base sm:text-lg font-semibold text-surface-ink">{t('oc.riskReviewWorkbench')}</h2>
           <p className="text-sm text-surface-muted">
-            {tx(
-              'oc.riskReviewUnifiedSubtitle',
-              '统一风控待办：包含 PENDING_REVIEW、RISK_REVIEW 与 RISK_UNAVAILABLE（风控不可用）订单',
-              'Unified risk queue: includes PENDING_REVIEW, RISK_REVIEW and RISK_UNAVAILABLE orders',
-            )}
+            {tx('oc.riskReviewUnifiedSubtitle')}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -183,7 +179,7 @@ export default function RiskReviewTab() {
           </Button>
           <div className="w-52">
             <Select
-              aria-label={tx('oc.filterByStatus', '按状态筛选', 'Filter by status')}
+              aria-label={tx('oc.filterByStatus')}
               value={statusFilter}
               onChange={(value) => {
                 setPage(1)
@@ -203,7 +199,7 @@ export default function RiskReviewTab() {
 
       {orderNoParam && (
         <div role="status" className="rounded-lg border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info flex flex-wrap items-center justify-between gap-2">
-          <span>{tx('oc.riskDeepLinkHint', '正在定位订单 {{orderNo}} 的风控待办', 'Locating risk task for order {{orderNo}}').replace('{{orderNo}}', orderNoParam)}</span>
+          <span>{tx('oc.riskDeepLinkHint').replace('{{orderNo}}', orderNoParam)}</span>
           <button
             type="button"
             className="underline"
@@ -219,7 +215,7 @@ export default function RiskReviewTab() {
 
       {!canRiskHandle && (
         <div role="status" className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
-          {tx('oc.riskNoPermission', '当前角色只读，需要风控处置权限（oc:risk:handle）', 'Read-only: risk handling permission (oc:risk:handle) is required')}
+          {tx('oc.riskNoPermission')}
         </div>
       )}
 
@@ -228,15 +224,15 @@ export default function RiskReviewTab() {
         dataSource={orders}
         rowKey="id"
         loading={isLoading}
-        error={isError ? apiErrorMessage(error, t, tx('oc.riskQueueLoadFailed', '风控队列加载失败', 'Failed to load risk queue')) : null}
+        error={isError ? apiErrorMessage(error, t, tx('oc.riskQueueLoadFailed')) : null}
         onRetry={() => refetch()}
         caption={t('oc.riskReviewWorkbench')}
         empty={
           <EmptyState
             variant="empty"
             compact
-            title={tx('oc.noRiskOrders', '暂无待处置风控订单', 'No risk orders awaiting action')}
-            description={tx('oc.noRiskOrdersDesc', '当前筛选条件下没有 PENDING_REVIEW / RISK_REVIEW / RISK_UNAVAILABLE 订单。', 'No PENDING_REVIEW / RISK_REVIEW / RISK_UNAVAILABLE orders match the current filter.')}
+            title={tx('oc.noRiskOrders')}
+            description={tx('oc.noRiskOrdersDesc')}
           />
         }
         pagination={

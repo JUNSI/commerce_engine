@@ -8,3 +8,6 @@ coverage/
 
 # Local env
 .env.local
+
+# Playwright storage state (generated local dev tokens)
+e2e/.auth/

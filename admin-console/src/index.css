@@ -14,10 +14,11 @@
     --surface-ink: 24 35 48;
     --surface-secondary: 86 101 116;
     --surface-muted: 86 101 116;
-    --surface-disabled: 140 152 164;
+    --surface-disabled: 95 111 127;
     --status-success: 22 118 83;
     --status-warning: 152 96 10;
     --status-error: 185 56 56;
+    --status-error-solid: 185 56 56;
     --status-info: 40 95 165;
     --status-success-bg: 236 253 245;
     --status-warning-bg: 255 251 235;
@@ -43,10 +44,11 @@
     --surface-ink: 230 237 245;
     --surface-secondary: 184 199 214;
     --surface-muted: 147 168 188;
-    --surface-disabled: 107 124 143;
+    --surface-disabled: 148 163 184;
     --status-success: 74 222 128;
     --status-warning: 251 191 36;
     --status-error: 248 113 113;
+    --status-error-solid: 185 28 28;
     --status-info: 96 165 250;
     --status-success-bg: 16 55 43;
     --status-warning-bg: 63 45 19;

@@ -18,6 +18,7 @@ import Button from '@/components/ui/Button'
 import Card from '@/components/ui/Card'
 import IconButton from '@/components/ui/IconButton'
 import PageState from '@/components/PageState'
+import { formatDateTime } from '@/utils/format'
 import SagaFlowViewer from '@/components/saga-designer/SagaFlowViewer'
 import { usePermission } from '@/hooks/usePermission'
 import { useApiCatalog } from './useApiCatalog'
@@ -44,9 +45,7 @@ function statusTone(status: string): 'success' | 'warning' | 'info' | 'default' 
 function formatUpdatedAt(value: string | null): string {
   if (!value) return '—'
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  return date.toLocaleString()
+  return formatDateTime(value, { dateOnly: false })
 }
 
 function filterGroups(groups: ApiGroup[], rawQuery: string): ApiGroup[] {

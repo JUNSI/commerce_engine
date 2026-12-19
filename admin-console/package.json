@@ -12,7 +12,9 @@
     "test": "vitest",
     "generate": "node scripts/generate-api-client.js",
     "check:i18n": "node scripts/check-i18n-parity.mjs",
-    "smoke:ui": "node scripts/run-ui-smoke.mjs"
+    "smoke:ui": "node scripts/run-ui-smoke.mjs",
+    "check:hygiene": "node scripts/check-frontend-hygiene.mjs",
+    "verify": "npm run check:i18n && npm run check:hygiene && npx tsc --noEmit && npm test -- --run && npm run build:prod"
   },
   "dependencies": {
     "@ant-design/icons": "^5.2.0",

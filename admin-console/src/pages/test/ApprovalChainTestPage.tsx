@@ -98,7 +98,7 @@ export default function ApprovalChainTestPage() {
   return (
     <div className="p-8 max-w-2xl">
       <div className="mb-4">
-        <label htmlFor="fixture-select" className="text-sm font-medium text-slate-700 mr-2">
+        <label htmlFor="fixture-select" className="text-sm font-medium text-surface-secondary mr-2">
           Fixture:
         </label>
         <select
@@ -106,7 +106,7 @@ export default function ApprovalChainTestPage() {
           data-testid="fixture-select"
           value={selectedKey}
           onChange={(e) => setSelectedKey(e.target.value)}
-          className="border border-slate-300 rounded px-2 py-1 text-sm"
+          className="border border-surface-border rounded px-2 py-1 text-sm"
         >
           {fixtures.map((f) => (
             <option key={f.key} value={f.key}>

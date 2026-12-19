@@ -395,7 +395,7 @@ function SubgraphModal({ open, serviceName, nodes, edges, onClose, onOpenService
           <button
             type="button"
             onClick={() => onOpenService(node.id)}
-            className="min-h-[28px] text-left font-medium text-primary-600 hover:underline break-all"
+            className="min-h-[28px] text-left font-medium text-status-info hover:underline break-all"
           >
             {label}
           </button>
@@ -444,7 +444,7 @@ function SubgraphModal({ open, serviceName, nodes, edges, onClose, onOpenService
           <span>
             {t('sc.registry.topology.upstreamLabel', { defaultValue: 'Upstream (incoming)' })}: {upstreamNodes.length}
           </span>
-          <span className="font-medium text-primary-600 break-all">{centerLabel}</span>
+          <span className="font-medium text-status-info break-all">{centerLabel}</span>
           <span>
             {t('sc.registry.topology.downstreamLabel', { defaultValue: 'Downstream (outgoing)' })}: {downstreamNodes.length}
           </span>

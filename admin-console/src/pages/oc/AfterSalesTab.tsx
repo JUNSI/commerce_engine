@@ -38,7 +38,7 @@ function DetailItem({ icon, label, value, mono }: { icon: React.ReactNode; label
     <div className="flex items-start gap-2 p-2.5 rounded-lg bg-surface-subtle border border-surface-border">
       <span className="text-surface-muted mt-0.5 shrink-0">{icon}</span>
       <div className="min-w-0">
-        <p className="text-[11px] text-surface-muted mb-0.5">{label}</p>
+        <p className="text-xs text-surface-muted mb-0.5">{label}</p>
         <p className={`text-xs text-surface-ink break-all ${mono ? 'font-mono' : 'font-medium'}`}>{value || '—'}</p>
       </div>
     </div>
@@ -60,7 +60,7 @@ function Customer360Card({ ticketId }: { ticketId?: number }) {
   if (isLoading) {
     return (
       <div className="border border-surface-border rounded-lg p-3">
-        <p className="text-sm font-semibold text-surface-ink mb-2">{tx('oc.customer360', '客户 360°', 'Customer 360°')}</p>
+        <p className="text-sm font-semibold text-surface-ink mb-2">{tx('oc.customer360')}</p>
         <div className="space-y-2">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-full bg-surface-subtle animate-pulse" />
@@ -83,9 +83,9 @@ function Customer360Card({ ticketId }: { ticketId?: number }) {
   if (error || !customer) {
     return (
       <div className="border border-surface-border rounded-lg p-3">
-        <p className="text-sm font-semibold text-surface-ink mb-2">{tx('oc.customer360', '客户 360°', 'Customer 360°')}</p>
+        <p className="text-sm font-semibold text-surface-ink mb-2">{tx('oc.customer360')}</p>
         <div className="p-3 rounded bg-status-error-bg border border-status-error-border text-xs text-status-error flex items-center justify-between gap-2">
-          <span>{tx('oc.customer360Error', '客户数据加载失败', 'Failed to load customer data')}</span>
+          <span>{tx('oc.customer360Error')}</span>
           <button type="button" onClick={() => refetch()} className="underline min-h-[32px] px-2">{t('common.retry')}</button>
         </div>
       </div>
@@ -97,9 +97,9 @@ function Customer360Card({ ticketId }: { ticketId?: number }) {
 
   return (
     <div className="border border-surface-border rounded-lg p-3">
-      <p className="text-sm font-semibold text-surface-ink mb-2">{tx('oc.customer360', '客户 360°', 'Customer 360°')}</p>
+      <p className="text-sm font-semibold text-surface-ink mb-2">{tx('oc.customer360')}</p>
       <div className="flex items-center gap-3 mb-3">
-        <div className="w-10 h-10 rounded-full bg-primary-100 dark:bg-primary-800 text-primary-700 dark:text-primary-100 flex items-center justify-center text-sm font-bold">
+        <div className="w-10 h-10 rounded-full bg-status-info-bg dark:bg-primary-800 text-status-info dark:text-primary-100 flex items-center justify-center text-sm font-bold">
           {initials}
         </div>
         <div className="flex-1 min-w-0">
@@ -112,25 +112,25 @@ function Customer360Card({ ticketId }: { ticketId?: number }) {
       </div>
       <div className="grid grid-cols-2 gap-2 text-xs">
         <div className="p-2 rounded bg-surface-subtle">
-          <div className="text-[10px] text-surface-muted">{tx('oc.orderCount', '订单数', 'Orders')}</div>
+          <div className="text-xs text-surface-muted">{tx('oc.orderCount')}</div>
           <div className="font-medium text-surface-ink">{orderStats?.count ?? 0}</div>
         </div>
         <div className="p-2 rounded bg-surface-subtle">
-          <div className="text-[10px] text-surface-muted">{tx('oc.lifetimeValue', '累计消费', 'Lifetime value')}</div>
+          <div className="text-xs text-surface-muted">{tx('oc.lifetimeValue')}</div>
           <div className="font-medium text-surface-ink">{formatMoney(orderStats?.totalSpent ?? 0, 'CNY')}</div>
         </div>
         <div className="p-2 rounded bg-surface-subtle">
-          <div className="text-[10px] text-surface-muted">{tx('oc.lastOrderAt', '最近订单', 'Last order')}</div>
+          <div className="text-xs text-surface-muted">{tx('oc.lastOrderAt')}</div>
           <div className="font-medium text-surface-ink">{formatDateTime(orderStats?.lastOrderAt)}</div>
         </div>
         <div className="p-2 rounded bg-surface-subtle">
-          <div className="text-[10px] text-surface-muted">{tx('oc.lastOrderStatus', '订单状态', 'Last order status')}</div>
+          <div className="text-xs text-surface-muted">{tx('oc.lastOrderStatus')}</div>
           <div className="font-medium text-surface-ink">{orderStats?.lastOrderStatus ? <StatusPill category="order" status={orderStats.lastOrderStatus} size="sm" /> : '—'}</div>
         </div>
       </div>
       {recentOrders.length > 0 && (
         <div className="mt-2 pt-2 border-t border-surface-border">
-          <p className="text-[10px] text-surface-muted mb-1">{tx('oc.recentOrders', '近期订单', 'Recent orders')}</p>
+          <p className="text-xs text-surface-muted mb-1">{tx('oc.recentOrders')}</p>
           <div className="space-y-1">
             {recentOrders.map((o: any, idx: number) => (
               <div key={o.orderNo ?? idx} className="flex items-center justify-between gap-2 text-xs">
@@ -215,7 +215,7 @@ export default function AfterSalesTab() {
       const result = await afterSalesApi.batchUpdateStatus([ticket.id], targetStatus)
       if (targetStatus === 'Closed' && reason?.trim()) {
         try {
-          await afterSalesApi.addComment(ticket.id, { content: `[${tx('oc.closeReason', '关闭原因', 'Close reason')}] ${reason.trim()}` })
+          await afterSalesApi.addComment(ticket.id, { content: `[${tx('oc.closeReason')}] ${reason.trim()}` })
         } catch {
           // status transition already succeeded; comment persistence failure should not hide that
         }
@@ -243,7 +243,7 @@ export default function AfterSalesTab() {
       Promise.all(ids.map((id) => afterSalesApi.update(id, { assignedTo }))),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['careTickets'] })
-      toast.success(tx('oc.assignedUpdated', '指派已更新', 'Assignment updated'))
+      toast.success(tx('oc.assignedUpdated'))
       setSelectedIds(new Set())
       setBatchAssignOpen(false)
       setAssignName('')
@@ -339,7 +339,7 @@ export default function AfterSalesTab() {
   const confirmTransition = () => {
     if (!transitionState) return
     if (transitionState.targetStatus === 'Closed' && !transitionReason.trim()) {
-      setTransitionError(tx('oc.closeReasonRequired', '关闭原因必填', 'Close reason is required'))
+      setTransitionError(tx('oc.closeReasonRequired'))
       return
     }
     transitionMut.mutate({
@@ -365,14 +365,14 @@ export default function AfterSalesTab() {
     if (!transitionState?.ticket?.__batchIds) return
     const ids: number[] = transitionState.ticket.__batchIds
     if (transitionState.targetStatus === 'Closed' && !transitionReason.trim()) {
-      setTransitionError(tx('oc.closeReasonRequired', '关闭原因必填', 'Close reason is required'))
+      setTransitionError(tx('oc.closeReasonRequired'))
       return
     }
     setBatchBusy(true)
     try {
       await afterSalesApi.batchUpdateStatus(ids, transitionState.targetStatus)
       if (transitionState.targetStatus === 'Closed' && transitionReason.trim()) {
-        const note = `[${tx('oc.closeReason', '关闭原因', 'Close reason')}] ${transitionReason.trim()}`
+        const note = `[${tx('oc.closeReason')}] ${transitionReason.trim()}`
         await Promise.all(ids.map((id) => afterSalesApi.addComment(id, { content: note }).catch(() => undefined)))
         qc.invalidateQueries({ queryKey: ['careTicketComments'] })
       }
@@ -410,16 +410,16 @@ export default function AfterSalesTab() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-xs">
         <span className="text-surface-secondary" role="status">
-          {tx('oc.careServerTotalPrefix', '当前筛选共', 'Filtered total:')} <strong className="text-surface-ink">{total}</strong> {tx('oc.careServerTotalSuffix', '个工单（服务端总数，不随分页变化）', 'ticket(s) (server total, stable across pages)')}
+          {tx('oc.careServerTotalPrefix')} <strong className="text-surface-ink">{total}</strong> {tx('oc.careServerTotalSuffix')}
         </span>
         <span className="text-surface-muted">
-          {tx('oc.slaEstimateNote', 'SLA 列为前端按优先级估算（P0 4h / P1 24h / P2 72h），非服务端 SLA 截止时间。', 'SLA column is a frontend estimate by priority (P0 4h / P1 24h / P2 72h), not a server SLA deadline.')}
+          {tx('oc.slaEstimateNote')}
         </span>
       </div>
 
       {!canHandle && (
         <div role="status" className="rounded-lg border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
-          {tx('oc.careReadOnlyHint', '当前角色只读：需要 oc:care:handle 才能审批、预约取件、收货或质检。', 'Read-only: oc:care:handle is required to approve, schedule pickup, receive or inspect.')}
+          {tx('oc.careReadOnlyHint')}
         </div>
       )}
 
@@ -428,7 +428,7 @@ export default function AfterSalesTab() {
           <div className="w-full sm:w-44">
             <Select
               label={t('oc.status')}
-              aria-label={tx('oc.filterByStatus', '按状态筛选', 'Filter by status')}
+              aria-label={tx('oc.filterByStatus')}
               value={statusFilter}
               onChange={(value) => { setStatusFilter(value); setPage(1) }}
               options={[
@@ -440,7 +440,7 @@ export default function AfterSalesTab() {
           <div className="w-full sm:w-72">
             <Input
               label={t('common.search')}
-              aria-label={tx('oc.searchTicketsAria', '搜索工单号、订单号或主题', 'Search ticket, order or subject')}
+              aria-label={tx('oc.searchTicketsAria')}
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') { setSearchQuery(searchInput.trim()); setPage(1) } }}
@@ -469,9 +469,9 @@ export default function AfterSalesTab() {
       </div>
 
       {selectedIds.size > 0 && canHandle && (
-        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-primary-200 dark:border-primary-700 bg-primary-50 dark:bg-primary-900/30 px-3 py-2">
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-status-info-border dark:border-primary-700 bg-status-info-bg dark:bg-primary-900/30 px-3 py-2">
           <span className="text-sm font-medium text-primary-800 dark:text-primary-100">
-            {tx('oc.selectedCountPrefix', '已选择', 'Selected')} {selectedIds.size} {tx('oc.selectedCountSuffix', '项', 'item(s)')}
+            {tx('oc.selectedCountPrefix')} {selectedIds.size} {tx('oc.selectedCountSuffix')}
           </span>
           <div className="w-48">
             <select
@@ -485,7 +485,7 @@ export default function AfterSalesTab() {
             </select>
           </div>
           <Button size="sm" variant="secondary" onClick={() => { setAssignName(''); setAssignError(null); setBatchAssignOpen(true) }}>
-            {tx('oc.batchAssign', '批量指派', 'Batch assign')}
+            {tx('oc.batchAssign')}
           </Button>
           <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setSelectedIds(new Set())}>
             {t('oc.clearSelection')}
@@ -511,7 +511,7 @@ export default function AfterSalesTab() {
             render: (_: any, r: any) => (
               <input
                 type="checkbox"
-                aria-label={`${tx('oc.selectTicket', '选择工单', 'Select ticket')} ${r.ticketNo}`}
+                aria-label={`${tx('oc.selectTicket')} ${r.ticketNo}`}
                 checked={selectedIds.has(r.id)}
                 onChange={() => toggleSelect(r.id)}
                 onClick={(e) => e.stopPropagation()}
@@ -528,7 +528,7 @@ export default function AfterSalesTab() {
               v ? (
                 <button
                   type="button"
-                  className="text-primary-700 dark:text-status-info hover:underline text-xs font-mono break-all text-left"
+                  className="text-status-info dark:text-status-info hover:underline text-xs font-mono break-all text-left"
                   onClick={(e) => { e.stopPropagation(); orderSearchLink(v) }}
                 >
                   {v}
@@ -540,11 +540,11 @@ export default function AfterSalesTab() {
           { title: t('oc.priority'), key: 'priority', dataIndex: 'priority', render: (v: string) => <Badge tone={v === 'P0' ? 'danger' : v === 'P1' ? 'warning' : 'default'} size="sm">{v}</Badge> },
           { title: t('oc.status'), key: 'status', dataIndex: 'status', render: (v: string) => <StatusPill category="care" status={v} size="sm" /> },
           {
-            title: tx('oc.slaEstimatedColumn', 'SLA（前端估算）', 'SLA (frontend estimate)'),
+            title: tx('oc.slaEstimatedColumn'),
             key: 'sla',
             render: (_: any, r: any) => {
-              if (isOverdue(r)) return <Badge tone="danger" size="sm">{tx('oc.slaOverdueEstimated', '已超时（估算）', 'Overdue (est.)')}</Badge>
-              if (isNearOverdue(r)) return <Badge tone="warning" size="sm">{tx('oc.slaNearOverdueEstimated', '即将超时（估算）', 'Near due (est.)')}</Badge>
+              if (isOverdue(r)) return <Badge tone="danger" size="sm">{tx('oc.slaOverdueEstimated')}</Badge>
+              if (isNearOverdue(r)) return <Badge tone="warning" size="sm">{tx('oc.slaNearOverdueEstimated')}</Badge>
               return <span className="text-xs text-surface-muted">—</span>
             },
           },
@@ -580,7 +580,7 @@ export default function AfterSalesTab() {
         dataSource={tickets}
         rowKey="id"
         loading={ticketsQuery.isLoading}
-        error={ticketsQuery.isError ? apiErrorMessage(ticketsQuery.error, t, tx('oc.ticketsLoadFailed', '售后工单加载失败', 'Failed to load care tickets')) : null}
+        error={ticketsQuery.isError ? apiErrorMessage(ticketsQuery.error, t, tx('oc.ticketsLoadFailed')) : null}
         onRetry={() => ticketsQuery.refetch()}
         onRowClick={openDetail}
         rowLabel={(r: any) => `${t('oc.ticketDetail')} ${r.ticketNo || ''}`}
@@ -637,14 +637,14 @@ export default function AfterSalesTab() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <DetailItem icon={<Hash className="w-3.5 h-3.5" />} label={t('oc.order')} value={
                 detailTicket.orderNo ? (
-                  <button type="button" className="text-primary-700 dark:text-status-info hover:underline text-xs font-mono break-all text-left" onClick={() => orderSearchLink(detailTicket.orderNo)}>{detailTicket.orderNo}</button>
+                  <button type="button" className="text-status-info dark:text-status-info hover:underline text-xs font-mono break-all text-left" onClick={() => orderSearchLink(detailTicket.orderNo)}>{detailTicket.orderNo}</button>
                 ) : undefined
               } />
               <DetailItem icon={<User className="w-3.5 h-3.5" />} label={t('oc.assigned')} value={detailTicket.assignedTo || t('oc.unassigned')} />
               <DetailItem icon={<Calendar className="w-3.5 h-3.5" />} label={t('oc.createdAt')} value={formatDateTime(detailTicket.createdAt)} />
               <DetailItem icon={<Calendar className="w-3.5 h-3.5" />} label={t('oc.updatedAt')} value={formatDateTime(detailTicket.updatedAt)} />
               <DetailItem icon={<FileText className="w-3.5 h-3.5" />} label={t('oc.returnReason')} value={detailTicket.returnReason} />
-              <DetailItem icon={<ShieldAlert className="w-3.5 h-3.5" />} label={t('oc.refundStatus')} value={detailTicket.refundStatus || tx('oc.notProvidedShort', '—', '—')} />
+              <DetailItem icon={<ShieldAlert className="w-3.5 h-3.5" />} label={t('oc.refundStatus')} value={detailTicket.refundStatus || tx('oc.notProvidedShort')} />
             </div>
 
             {detailTicket.syncDiffs && detailTicket.syncDiffs.length > 0 && (
@@ -661,11 +661,11 @@ export default function AfterSalesTab() {
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                         <div className="p-2 rounded bg-surface-card border border-surface-border">
-                          <div className="text-[10px] text-surface-muted mb-1">{t('oc.crmValue')}</div>
+                          <div className="text-xs text-surface-muted mb-1">{t('oc.crmValue')}</div>
                           <div className="text-surface-secondary line-through decoration-status-error">{diff.crmValue || '—'}</div>
                         </div>
                         <div className="p-2 rounded bg-surface-card border border-surface-border">
-                          <div className="text-[10px] text-surface-muted mb-1">{t('oc.ceValue')}</div>
+                          <div className="text-xs text-surface-muted mb-1">{t('oc.ceValue')}</div>
                           <div className="text-status-success font-medium">{diff.ceValue || '—'}</div>
                         </div>
                       </div>
@@ -688,7 +688,7 @@ export default function AfterSalesTab() {
               <p className="text-sm font-semibold text-surface-ink mb-2">{t('oc.comments')} <span className="text-xs font-normal text-surface-muted">({comments.length})</span></p>
               {commentsQuery.isError ? (
                 <div role="alert" className="text-xs text-status-error flex items-center justify-between gap-2 mb-2">
-                  <span>{apiErrorMessage(commentsQuery.error, t, tx('oc.commentsLoadFailed', '评论加载失败', 'Failed to load comments'))}</span>
+                  <span>{apiErrorMessage(commentsQuery.error, t, tx('oc.commentsLoadFailed'))}</span>
                   <Button size="sm" variant="secondary" onClick={() => commentsQuery.refetch()}>{t('common.retry')}</Button>
                 </div>
               ) : (
@@ -734,11 +734,11 @@ export default function AfterSalesTab() {
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                   <p className="text-sm font-semibold text-surface-ink">{t('oc.linkedDocuments')}</p>
                   <Button size="sm" variant="ghost" onClick={() => navigate('/oc/aftersales?tab=returns')}>
-                    {tx('oc.viewReturns', '查看退换货列表', 'View returns')}
+                    {tx('oc.viewReturns')}
                   </Button>
                 </div>
                 <p className="text-xs text-surface-muted mb-2">
-                  {tx('oc.linkedDocHonestHint', '此处仅登记退货/换货申请，不触发 Saga、不执行退款；将按订单号查询真实订单。', 'This only registers a return/exchange request; it does not trigger a saga or refund and looks up the real order by order number.')}
+                  {tx('oc.linkedDocHonestHint')}
                 </p>
                 <div className="flex items-center gap-2 flex-wrap">
                   <Button size="sm" variant="secondary" onClick={() => { setLinkedDocError(null); setLinkedDoc({ type: 'RETURN' }) }}>
@@ -768,7 +768,7 @@ export default function AfterSalesTab() {
               <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">{linkedDocError}</div>
             )}
             <div className="rounded-lg border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
-              {tx('oc.linkedDocNoSagaHint', '仅登记退货/换货申请，不触发退换货 Saga，也不执行退款。', 'This only registers the return/exchange request; it does not trigger a return saga or execute a refund.')}
+              {tx('oc.linkedDocNoSagaHint')}
             </div>
             <div className="space-y-1 text-sm">
               <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.ticketNo')}</span><span className="font-mono text-xs">{detailTicket.ticketNo}</span></div>
@@ -780,14 +780,14 @@ export default function AfterSalesTab() {
               <p className="text-xs text-surface-muted">{t('common.loading')}</p>
             ) : linkedOrderQuery.isError ? (
               <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">
-                {tx('oc.orderLookupFailedForReturn', '无法查询到真实订单，已阻止使用工单 ID 创建退货单。', 'Could not resolve the real order; creating a return with the ticket id is blocked.')}
+                {tx('oc.orderLookupFailedForReturn')}
               </div>
             ) : linkedOrderQuery.data ? (
               <div className="rounded-lg border border-surface-border bg-surface-subtle p-3 grid grid-cols-2 gap-2 text-xs">
                 <div><div className="text-surface-muted">{t('oc.orderId')}</div><div className="font-mono text-surface-ink break-all">{linkedOrderQuery.data.orderId}</div></div>
                 <div><div className="text-surface-muted">{t('oc.customerId')}</div><div className="text-surface-ink break-all">{linkedOrderQuery.data.customerId}</div></div>
-                <div><div className="text-surface-muted">{tx('oc.currency', '币种', 'Currency')}</div><div className="text-surface-ink">{linkedOrderQuery.data.currency}</div></div>
-                <div><div className="text-surface-muted">{tx('oc.refundableAmount', '可退金额', 'Refundable amount')}</div><div className="font-medium text-surface-ink">{formatMoney(linkedOrderQuery.data.totalAmount, linkedOrderQuery.data.currency)}</div></div>
+                <div><div className="text-surface-muted">{tx('oc.currency')}</div><div className="text-surface-ink">{linkedOrderQuery.data.currency}</div></div>
+                <div><div className="text-surface-muted">{tx('oc.refundableAmount')}</div><div className="font-medium text-surface-ink">{formatMoney(linkedOrderQuery.data.totalAmount, linkedOrderQuery.data.currency)}</div></div>
               </div>
             ) : null}
             <div className="flex justify-end gap-2 pt-2">
@@ -805,12 +805,12 @@ export default function AfterSalesTab() {
                     orderId: order.orderId,
                     customerId: order.customerId,
                     returnType: linkedDoc.type,
-                    reason: detailTicket.subject || tx('oc.afterSalesLinkedDocReason', '售后创建退换货申请', 'after-sales return/exchange request'),
+                    reason: detailTicket.subject || tx('oc.afterSalesLinkedDocReason'),
                     refundAmount: order.totalAmount,
                   })
                 }}
               >
-                {tx('oc.registerReturn', '登记退货/换货申请', 'Register return/exchange')}
+                {tx('oc.registerReturn')}
               </Button>
             </div>
           </div>
@@ -839,7 +839,7 @@ export default function AfterSalesTab() {
             placeholder={t('oc.assigneePlaceholder')}
             required
             disabled={assignMut.isPending}
-            hint={tx('oc.batchAssignHint', '将把完整姓名一次提交给所有选中工单。', 'The complete assignee name is submitted once for all selected tickets.')}
+            hint={tx('oc.batchAssignHint')}
           />
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setBatchAssignOpen(false)} disabled={assignMut.isPending}>{t('common.cancel')}</Button>
@@ -849,7 +849,7 @@ export default function AfterSalesTab() {
               onClick={() => {
                 const name = assignName.trim()
                 if (!name) {
-                  setAssignError(tx('oc.assigneeRequired', '请输入指派对象姓名', 'Assignee name is required'))
+                  setAssignError(tx('oc.assigneeRequired'))
                   return
                 }
                 assignMut.mutate({ ids: Array.from(selectedIds), assignedTo: name })
@@ -1004,7 +1004,7 @@ export default function AfterSalesTab() {
         )}
         {transitionState?.targetStatus === 'Closed' && (
           <p className="text-xs text-surface-muted mt-2">
-            {tx('oc.closeReasonRecordedAsComment', '关闭原因会作为工单备注记录。', 'The close reason is recorded as a ticket comment.')}
+            {tx('oc.closeReasonRecordedAsComment')}
           </p>
         )}
       </ConfirmDialog>

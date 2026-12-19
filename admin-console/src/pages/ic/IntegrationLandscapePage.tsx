@@ -323,7 +323,7 @@ export default function IntegrationLandscapePage() {
           <Badge tone={isGroup ? 'default' : 'info'} size="sm">
             {workspaceTypeLabel || '-'} · {workspace?.name || '-'}
           </Badge>
-          {scopeId && <span className="font-mono text-[11px] text-surface-muted">{scopeId}</span>}
+          {scopeId && <span className="font-mono text-xs text-surface-muted">{scopeId}</span>}
         </span>
         <span className="flex flex-wrap items-center gap-1.5">
           <span className="text-surface-muted">{t('integration.environment')}:</span>

@@ -83,7 +83,7 @@ export default function OrderTab() {
         <button
           type="button"
           onClick={() => openDetail(row)}
-          className="font-mono text-xs font-medium text-primary-700 hover:underline dark:text-status-info text-left break-all"
+          className="font-mono text-xs font-medium text-status-info hover:underline dark:text-status-info text-left break-all"
         >
           {v}
         </button>
@@ -91,7 +91,7 @@ export default function OrderTab() {
     },
     { title: t('oc.status'), key: 'status', dataIndex: 'status', render: (v: string) => <StatusPill category="order" status={v} size="sm" /> },
     { title: t('oc.riskDecision'), key: 'riskDecision', dataIndex: 'riskDecision', render: (v?: string) => <StatusPill category="risk" status={v} size="sm" /> },
-    { title: tx('oc.legacyPaymentStatus', '支付状态（遗留表）', 'Payment status (legacy)'), key: 'paymentStatus', dataIndex: 'paymentStatus', render: (v?: string) => <StatusPill category="payment" status={v} size="sm" /> },
+    { title: tx('oc.legacyPaymentStatus'), key: 'paymentStatus', dataIndex: 'paymentStatus', render: (v?: string) => <StatusPill category="payment" status={v} size="sm" /> },
     { title: t('oc.channel'), key: 'channel', dataIndex: 'channel', render: (v?: string) => v || '—' },
     { title: t('oc.customerId'), key: 'customerId', dataIndex: 'customerId', render: (v?: number) => (v != null ? v : '—') },
     { title: t('oc.customerExternalId'), key: 'customerExternalId', dataIndex: 'customerExternalId', render: (v?: string) => <span className="text-xs break-all">{v || '—'}</span> },
@@ -115,7 +115,7 @@ export default function OrderTab() {
               onClick={() => navigate(`/oc/risk-review?orderNo=${encodeURIComponent(r.orderNo)}${r.status ? `&status=${encodeURIComponent(r.status)}` : ''}`)}
             >
               <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />
-              {tx('oc.goRiskReview', '去复核', 'Review risk')}
+              {tx('oc.goRiskReview')}
             </Button>
           )}
         </div>
@@ -138,7 +138,7 @@ export default function OrderTab() {
           <div className="w-full sm:w-72">
             <Input
               label={t('common.search')}
-              aria-label={tx('oc.searchOrdersAria', '按订单号搜索订单', 'Search orders by order number')}
+              aria-label={tx('oc.searchOrdersAria')}
               placeholder={t('oc.searchOrders')}
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
@@ -151,7 +151,7 @@ export default function OrderTab() {
           </Button>
         </div>
         <p className="text-xs text-surface-muted" role="status">
-          {tx('oc.serverResultCount', '共 {{total}} 条（服务端筛选结果）', '{{total}} result(s) from server-side filtering').replace('{{total}}', String(total))}
+          {tx('oc.serverResultCount').replace('{{total}}', String(total))}
         </p>
       </div>
 
@@ -160,15 +160,15 @@ export default function OrderTab() {
         dataSource={orders}
         rowKey="id"
         loading={isLoading}
-        error={isError ? apiErrorMessage(error, t, tx('oc.ordersLoadFailed', '订单列表加载失败', 'Failed to load orders')) : null}
+        error={isError ? apiErrorMessage(error, t, tx('oc.ordersLoadFailed')) : null}
         onRetry={() => refetch()}
         caption={t('menu.orderMgmt')}
         empty={
           <EmptyState
             variant="empty"
             compact
-            title={tx('oc.noOrders', '暂无订单', 'No orders')}
-            description={tx('oc.noOrdersDesc', '当前筛选条件下暂无订单；可前往销售工作区通过可信报价创建订单。', 'No orders match the current filters. Create one from a trusted quote in the Sales Workspace.')}
+            title={tx('oc.noOrders')}
+            description={tx('oc.noOrdersDesc')}
           />
         }
         pagination={{
@@ -182,7 +182,7 @@ export default function OrderTab() {
       <div className="flex justify-end">
         <Button size="sm" variant="secondary" onClick={() => navigate('/commerce')}>
           <Search className="w-3.5 h-3.5" aria-hidden="true" />
-          {tx('oc.goCreateOrder', '去销售工作区创建订单', 'Create order in Sales Workspace')}
+          {tx('oc.goCreateOrder')}
         </Button>
       </div>
     </div>

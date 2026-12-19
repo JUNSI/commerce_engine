@@ -94,18 +94,18 @@ function NodeContent({
                 title={t('sd.issueCount', { count: issueCount, defaultValue: '{{count}} issue(s)' })}
               >
                 <AlertCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                <span className="text-[10px] font-medium">{issueCount}</span>
+                <span className="text-xs font-medium">{issueCount}</span>
               </span>
             )}
           </div>
-          {step.service && <div className="text-[10px] text-surface-muted truncate">{step.service}</div>}
+          {step.service && <div className="text-xs text-surface-muted truncate">{step.service}</div>}
         </div>
       </div>
       {description && (
-        <div className="mt-1.5 text-[10px] text-surface-muted line-clamp-2">{description}</div>
+        <div className="mt-1.5 text-xs text-surface-muted line-clamp-2">{description}</div>
       )}
       {step.action && (
-        <div className="mt-1.5 text-[10px] text-surface-secondary truncate">
+        <div className="mt-1.5 text-xs text-surface-secondary truncate">
           <span className="font-mono bg-surface-subtle px-1 rounded">{step.action}</span>
         </div>
       )}
@@ -114,7 +114,7 @@ function NodeContent({
           {routingEntries.slice(0, 3).map(([key, value]) => (
             <span
               key={key}
-              className="inline-flex max-w-full items-center gap-1 rounded bg-status-info-bg px-1.5 py-0.5 text-[10px] text-status-info"
+              className="inline-flex max-w-full items-center gap-1 rounded bg-status-info-bg px-1.5 py-0.5 text-xs text-status-info"
             >
               <span className="font-medium">{key}</span>
               <span aria-hidden="true">→</span>
@@ -122,17 +122,17 @@ function NodeContent({
             </span>
           ))}
           {routingEntries.length > 3 && (
-            <span className="text-[10px] text-surface-muted">+{routingEntries.length - 3}</span>
+            <span className="text-xs text-surface-muted">+{routingEntries.length - 3}</span>
           )}
         </div>
       )}
       {step.compensation && (
-        <div className="mt-1.5 text-[10px] text-status-error truncate">
+        <div className="mt-1.5 text-xs text-status-error truncate">
           ↶ {step.compensation}
         </div>
       )}
       {(step.timeout || step.retry !== undefined) && (
-        <div className="mt-1 flex items-center gap-2 text-[10px] text-surface-muted">
+        <div className="mt-1 flex items-center gap-2 text-xs text-surface-muted">
           {step.timeout && <span>⏱ {step.timeout}</span>}
           {step.retry !== undefined && (
             <span>{t('sd.retryCount', { count: step.retry, defaultValue: 'retry {{count}}' })}</span>
@@ -202,7 +202,7 @@ export const SagaAsyncNode = memo(function SagaAsyncNode(props: NodeProps<SagaRf
       icon={Clock}
       iconColor="bg-primary-500"
       borderColor="border-primary-300"
-      bgColor="bg-primary-50"
+      bgColor="bg-status-info-bg"
       selected={props.selected}
     />
   )

@@ -100,7 +100,7 @@ export default function OmsBindingPanel({
       >
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <Server className="h-4 w-4 text-primary-600 dark:text-primary-200" aria-hidden="true" />
+            <Server className="h-4 w-4 text-status-info dark:text-primary-200" aria-hidden="true" />
             <h2 id="current-oms-title" className="text-base font-semibold text-surface-ink">
               {t('integration.currentOmsBinding', { defaultValue: 'Current OMS Binding' })}
             </h2>
@@ -200,7 +200,7 @@ export default function OmsBindingPanel({
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <ShieldAlert className="h-4 w-4 text-primary-600 dark:text-primary-200" aria-hidden="true" />
+            <ShieldAlert className="h-4 w-4 text-status-info dark:text-primary-200" aria-hidden="true" />
             <h2 id="oms-matrix-title" className="text-base font-semibold text-surface-ink">
               {t('integration.omsAuthorizationMatrix', { defaultValue: 'OMS Authorization & Switchability' })}
             </h2>
@@ -327,7 +327,7 @@ export default function OmsBindingPanel({
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <History className="h-4 w-4 text-primary-600 dark:text-primary-200" aria-hidden="true" />
+            <History className="h-4 w-4 text-status-info dark:text-primary-200" aria-hidden="true" />
             <h2 id="oms-history-title" className="text-base font-semibold text-surface-ink">
               {t('integration.historyTitle', { defaultValue: 'OMS Switch History' })}
             </h2>
@@ -393,7 +393,7 @@ export default function OmsBindingPanel({
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-medium text-surface-ink">{fromName}</span>
                     <ArrowRightLeft className="h-3.5 w-3.5 text-surface-muted" aria-hidden="true" />
-                    <span className="text-sm font-medium text-primary-700 dark:text-primary-200">{toName}</span>
+                    <span className="text-sm font-medium text-status-info dark:text-primary-200">{toName}</span>
                     {row.idempotent && (
                       <Badge tone="default" size="sm">
                         {t('integration.historyIdempotent', { defaultValue: 'Idempotent' })}

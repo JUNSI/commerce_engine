@@ -130,7 +130,7 @@ export default function DependenciesTab({ onOpenService }: DependenciesTabProps)
               name: String(label || raw),
               defaultValue: 'View service details for {{name}}',
             })}
-            className="min-h-[32px] text-left text-primary-600 hover:underline"
+            className="min-h-[32px] text-left text-status-info hover:underline"
           >
             <span className="font-medium break-words">{String(label || raw)}</span>
             {label && label !== raw && (
@@ -155,7 +155,7 @@ export default function DependenciesTab({ onOpenService }: DependenciesTabProps)
                 name: String(label),
                 defaultValue: 'View service details for {{name}}',
               })}
-              className="min-h-[32px] text-left text-primary-600 hover:underline"
+              className="min-h-[32px] text-left text-status-info hover:underline"
             >
               <span className="font-medium break-words">{String(label)}</span>
               {label !== raw && (

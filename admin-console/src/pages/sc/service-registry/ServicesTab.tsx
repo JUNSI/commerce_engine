@@ -105,7 +105,7 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
                 name: displayName,
                 defaultValue: 'View service details for {{name}}',
               })}
-              className="inline-flex items-center gap-2 text-left font-medium text-primary-600 hover:underline min-h-[32px]"
+              className="inline-flex items-center gap-2 text-left font-medium text-status-info hover:underline min-h-[32px]"
             >
               <Server className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span className="break-words">{displayName}</span>
@@ -121,7 +121,7 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
                 href={docsUrl}
                 target="_blank"
                 rel="noreferrer noopener"
-                className="mt-1 inline-flex items-center gap-1 text-xs text-primary-600 hover:underline break-all"
+                className="mt-1 inline-flex items-center gap-1 text-xs text-status-info hover:underline break-all"
               >
                 <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
                 {t('sc.registry.services.docsUrl', { defaultValue: 'Documentation' })}

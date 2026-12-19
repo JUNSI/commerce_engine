@@ -87,7 +87,7 @@ function ImpactSummary({ sagaType }: { sagaType: string }) {
           ))}
         </div>
       )}
-      <p className={`text-[11px] ${safe ? 'text-surface-muted' : 'text-status-warning'}`}>
+      <p className={`text-xs ${safe ? 'text-surface-muted' : 'text-status-warning'}`}>
         {safe
           ? t('sd.safeToDeactivate', { defaultValue: 'No active saga instances depend on this definition.' })
           : t('sd.unsafeToDeactivate', { defaultValue: 'Active instances exist; deactivation will be rejected until they finish.' })}
@@ -176,9 +176,9 @@ export default function SagaVersionHistory({
                   <div className="text-xs text-surface-ink">{row.sagaName}</div>
                 )}
                 {row.description && (
-                  <div className="text-[11px] text-surface-muted break-words">{row.description}</div>
+                  <div className="text-xs text-surface-muted break-words">{row.description}</div>
                 )}
-                <dl className="grid grid-cols-1 gap-1 text-[11px] text-surface-muted">
+                <dl className="grid grid-cols-1 gap-1 text-xs text-surface-muted">
                   <div className="flex items-center gap-1.5">
                     <User className="w-3 h-3 shrink-0" aria-hidden="true" />
                     <span>
@@ -233,12 +233,12 @@ export default function SagaVersionHistory({
                   )}
                 </dl>
                 {row.approvalComment && (
-                  <div className="text-[11px] text-surface-secondary break-words">
+                  <div className="text-xs text-surface-secondary break-words">
                     {t('sd.approvalCommentLabel', { defaultValue: 'Approval comment' })}: {row.approvalComment}
                   </div>
                 )}
                 {row.contentHash && (
-                  <div className="text-[10px] font-mono text-surface-muted truncate" title={row.contentHash}>
+                  <div className="text-xs font-mono text-surface-muted truncate" title={row.contentHash}>
                     sha256:{row.contentHash.slice(0, 16)}…
                   </div>
                 )}
@@ -253,7 +253,7 @@ export default function SagaVersionHistory({
                     onClick={() => onSelectVersion?.(row)}
                     className={`w-full text-left rounded-lg border p-3 space-y-1.5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
                       selected
-                        ? 'border-primary-500 bg-primary-50/60'
+                        ? 'border-primary-500 bg-status-info-bg/60'
                         : 'border-surface-border bg-surface-card hover:bg-surface-subtle/60'
                     }`}
                   >
@@ -262,7 +262,7 @@ export default function SagaVersionHistory({
                 ) : (
                   <div
                     className={`rounded-lg border p-3 space-y-1.5 ${
-                      selected ? 'border-primary-500 bg-primary-50/60' : 'border-surface-border bg-surface-card'
+                      selected ? 'border-primary-500 bg-status-info-bg/60' : 'border-surface-border bg-surface-card'
                     }`}
                   >
                     {content}

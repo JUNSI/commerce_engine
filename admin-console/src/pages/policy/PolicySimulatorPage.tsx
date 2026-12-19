@@ -18,6 +18,8 @@ import ResultCard, { type PolicyResult } from '@/components/business/policy/Resu
 import PolicyComparison from '@/components/business/policy/PolicyComparison'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import Dialog from '@/components/ui/Dialog'
+import Drawer from '@/components/ui/Drawer'
+import ApprovalChainViewer, { type ApprovalStep } from '@/components/ApprovalChainViewer'
 import Button from '@/components/ui/Button'
 import ActionButton from '@/components/ActionButton'
 import StatusBadge from '@/components/ui/StatusBadge'
@@ -244,6 +246,10 @@ export default function PolicySimulatorPage() {
   const [approvalComment, setApprovalComment] = useState('')
   const [approvalError, setApprovalError] = useState<string | null>(null)
   const [approvalBusy, setApprovalBusy] = useState(false)
+  const [historyTarget, setHistoryTarget] = useState<any | null>(null)
+  const [historyRows, setHistoryRows] = useState<any[]>([])
+  const [historyLoading, setHistoryLoading] = useState(false)
+  const [historyError, setHistoryError] = useState<string | null>(null)
 
   useEffect(() => {
     let active = true
@@ -501,6 +507,37 @@ export default function PolicySimulatorPage() {
       setBusy(null)
     }
   }
+
+  const openHistory = async (release: any) => {
+    setHistoryTarget(release)
+    setHistoryRows([])
+    setHistoryError(null)
+    setHistoryLoading(true)
+    try {
+      const rows = await policyReleaseApi.audit(release.releaseNo)
+      setHistoryRows(Array.isArray(rows) ? rows : [])
+    } catch (err: any) {
+      setHistoryError(apiErrorMessage(err, t, 'policy.historyLoadFailed'))
+    } finally {
+      setHistoryLoading(false)
+    }
+  }
+
+  const historySteps = (): ApprovalStep[] => historyRows.map((row, index) => {
+    const action = String(row.action || '').toUpperCase()
+    const roleKey = `policy.auditRole.${action.toLowerCase()}`
+    const role = t(roleKey, { defaultValue: action || '—' })
+    const rejected = action === 'REVOKE'
+    return {
+      id: String(row.id ?? `${action}-${index}`),
+      role,
+      actor: row.actor || undefined,
+      status: rejected ? 'rejected' : 'approved',
+      timestamp: row.createdAt ? formatDateTime(row.createdAt) : undefined,
+      rejectionReason: rejected ? (row.comment || undefined) : undefined,
+      note: !rejected ? (row.comment || undefined) : undefined,
+    }
+  })
 
   const openApproval = (release: any) => {
     setApprovalTarget(release)
@@ -861,7 +898,7 @@ export default function PolicySimulatorPage() {
                         key={method}
                         title={!allowed ? t('policy.groupConstraintLocked', { defaultValue: 'Locked by Group hard constraint' }) : undefined}
                         className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs ${
-                          !allowed ? 'border-surface-border text-surface-disabled cursor-not-allowed' : checked ? 'border-primary-300 bg-primary-50 text-primary-700 cursor-pointer' : 'border-surface-border text-surface-muted cursor-pointer'
+                          !allowed ? 'border-surface-border text-surface-disabled cursor-not-allowed' : checked ? 'border-primary-300 bg-status-info-bg text-status-info cursor-pointer' : 'border-surface-border text-surface-muted cursor-pointer'
                         }`}
                       >
                         <input
@@ -979,7 +1016,7 @@ export default function PolicySimulatorPage() {
                   {CHANNELS.map((ch) => {
                     const checked = form.discountChannels.includes(ch)
                     return (
-                      <label key={ch} className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer ${checked ? 'border-primary-300 bg-primary-50 text-primary-700' : 'border-surface-border text-surface-muted'}`}>
+                      <label key={ch} className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer ${checked ? 'border-primary-300 bg-status-info-bg text-status-info' : 'border-surface-border text-surface-muted'}`}>
                         <input
                           type="checkbox"
                           className="accent-primary-600"
@@ -1210,6 +1247,13 @@ export default function PolicySimulatorPage() {
                                   )}
                                 />
                               )}
+                              <ActionButton
+                                label={t('policy.history', { defaultValue: 'History' })}
+                                size="sm"
+                                variant="ghost"
+                                disabled={busy !== null}
+                                onClick={() => void openHistory(release)}
+                              />
                               {release.status !== 'DRAFT' && can('policy:release:verify') && (
                                 <ActionButton
                                   label={t('policy.verify')}
@@ -1320,6 +1364,37 @@ export default function PolicySimulatorPage() {
           )}
         </div>
       </Dialog>
+
+      <Drawer
+        open={!!historyTarget}
+        onClose={() => setHistoryTarget(null)}
+        title={t('policy.historyTitle', { releaseNo: historyTarget?.releaseNo || '', defaultValue: 'Approval history · {{releaseNo}}' })}
+        description={historyTarget?.status ? t(`policy.statuses.${historyTarget.status}`, { defaultValue: historyTarget.status }) : undefined}
+        width={640}
+        footer={
+          <Button variant="secondary" onClick={() => setHistoryTarget(null)}>
+            {t('common.close')}
+          </Button>
+        }
+      >
+        {historyLoading ? (
+          <EmptyState variant="loading" description={t('common.loading')} />
+        ) : historyError ? (
+          <EmptyState
+            variant="error"
+            description={historyError}
+            onRetry={() => historyTarget && void openHistory(historyTarget)}
+          />
+        ) : historyRows.length === 0 ? (
+          <EmptyState variant="empty" description={t('policy.historyEmpty', { defaultValue: 'No approval or lifecycle actions recorded yet.' })} />
+        ) : (
+          <ApprovalChainViewer
+            chainId={historyTarget?.releaseNo || ''}
+            steps={historySteps()}
+            currentStepIndex={Math.max(0, historyRows.length - 1)}
+          />
+        )}
+      </Drawer>
     </div>
   )
 }

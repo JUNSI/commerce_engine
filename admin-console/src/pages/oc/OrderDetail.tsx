@@ -107,14 +107,14 @@ function StatusTimeline({ status, history }: { status: string; history: any[] })
       {status === 'REJECTED' && (
         <div role="status" className="flex items-center gap-2 rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-status-error">
           <XCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span className="text-sm font-medium">{tx('oc.orderRiskRejected', '订单被风控拒绝并已取消', 'Order rejected by risk control and cancelled')}</span>
+          <span className="text-sm font-medium">{tx('oc.orderRiskRejected')}</span>
         </div>
       )}
       {(status === 'PENDING_REVIEW' || status === 'RISK_REVIEW') && (
         <div role="status" className="flex items-center gap-2 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-status-warning">
           <ShieldAlert className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span className="text-sm font-medium">
-            {tx('oc.orderPendingRiskReviewHint', '订单等待人工风控复核，尚未进入支付/履约主流程。', 'Order is awaiting manual risk review and has not entered the payment/fulfilment flow.')}
+            {tx('oc.orderPendingRiskReviewHint')}
           </span>
         </div>
       )}
@@ -122,20 +122,20 @@ function StatusTimeline({ status, history }: { status: string; history: any[] })
         <div role="alert" className="flex items-start gap-2 rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-status-error">
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
           <span className="text-sm font-medium">
-            {tx('oc.orderRiskUnavailableHint', '风控服务不可用，订单未进入可支付状态；请在风控复核中人工兜底或驳回取消。', 'Risk service is unavailable; the order is not payable. Use manual fallback or reject/cancel in risk review.')}
+            {tx('oc.orderRiskUnavailableHint')}
           </span>
         </div>
       )}
       {isBranch && (
         <div role="status" className="flex items-center gap-2 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-status-warning">
           <RefreshCw className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span className="text-sm font-medium">{tx('oc.orderAfterSalesBranch', '订单处于售后分支：', 'Order is in after-sales branch: ')}{statusLabel('order', status)}</span>
+          <span className="text-sm font-medium">{tx('oc.orderAfterSalesBranch')}{statusLabel('order', status)}</span>
         </div>
       )}
       {!knownStatus && (
         <div role="status" className="flex items-center gap-2 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-status-warning">
           <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span className="text-sm font-medium">{tx('oc.orderUnknownStatusHint', '遇到未识别的订单状态：', 'Unrecognized order status: ')}{status}</span>
+          <span className="text-sm font-medium">{tx('oc.orderUnknownStatusHint')}{status}</span>
         </div>
       )}
 
@@ -159,7 +159,7 @@ function StatusTimeline({ status, history }: { status: string; history: any[] })
                   >
                     {active && !current ? <Check className="w-4 h-4" aria-hidden="true" /> : idx + 1}
                   </div>
-                  <span className={`text-xs mt-1 font-medium text-center leading-tight ${current ? 'text-primary-700 dark:text-status-info' : active ? 'text-surface-ink' : 'text-surface-muted'}`}>
+                  <span className={`text-xs mt-1 font-medium text-center leading-tight ${current ? 'text-status-info dark:text-status-info' : active ? 'text-surface-ink' : 'text-surface-muted'}`}>
                     {statusLabel('order', key)}
                   </span>
                 </div>
@@ -173,7 +173,7 @@ function StatusTimeline({ status, history }: { status: string; history: any[] })
       </div>
 
       <div className="flex flex-wrap items-center gap-2 text-xs text-surface-muted">
-        <span>{tx('oc.currentStatus', '当前状态', 'Current status')}:</span>
+        <span>{tx('oc.currentStatus')}:</span>
         <StatusPill category="order" status={status} size="sm" />
       </div>
 
@@ -205,7 +205,7 @@ function BusinessLifecycleTimeline({ order, steps }: { order: any; steps: any[] 
   const phases = [
     { key: 'basketCreated', label: t('oc.phaseBasketCreated'), icon: ShoppingCart, system: 'CE-Cart', integrated: true },
     { key: 'inventoryConfirmed', label: t('oc.phaseInventoryConfirmed'), icon: Package, system: 'CE-Inventory', integrated: true },
-    { key: 'riskChecked', label: tx('oc.phaseRiskChecked', '风控检查', 'Risk check'), icon: ShieldAlert, system: 'CE-Risk', integrated: true },
+    { key: 'riskChecked', label: tx('oc.phaseRiskChecked'), icon: ShieldAlert, system: 'CE-Risk', integrated: true },
     { key: 'paymentCompleted', label: t('oc.phasePaymentCompleted'), icon: CreditCard, system: 'CE-Payment', integrated: true },
     { key: 'invoiceIssued', label: t('oc.phaseInvoiceIssued'), icon: FileText, system: 'CE-Fapiao', integrated: false },
     { key: 'omsHandoff', label: t('oc.phaseOmsHandoff'), icon: Truck, system: 'OMS', integrated: true },
@@ -293,12 +293,12 @@ function BusinessLifecycleTimeline({ order, steps }: { order: any; steps: any[] 
                   >
                     <Icon className="w-4 h-4" aria-hidden="true" />
                   </div>
-                  <span className={`text-xs mt-1 font-medium text-center leading-tight ${isCurrent ? 'text-primary-700 dark:text-status-info' : 'text-surface-secondary'}`}>
+                  <span className={`text-xs mt-1 font-medium text-center leading-tight ${isCurrent ? 'text-status-info dark:text-status-info' : 'text-surface-secondary'}`}>
                     {phase.label}
                   </span>
-                  <span className="text-[10px] text-surface-muted">{phase.system}</span>
+                  <span className="text-xs text-surface-muted">{phase.system}</span>
                   {!phase.integrated && (
-                    <span className="text-[10px] text-surface-muted mt-0.5">{tx('oc.phaseNotIntegrated', '未接入', 'Not integrated')}</span>
+                    <span className="text-xs text-surface-muted mt-0.5">{tx('oc.phaseNotIntegrated')}</span>
                   )}
                 </div>
                 {idx < phases.length - 1 && (
@@ -320,10 +320,10 @@ function SagaTimeline({ saga, steps, timeline }: { saga: any; steps: any[]; time
   if (!saga) return null
 
   const stepLabel = (s?: string) => {
-    if (s === 'SUCCESS' || s === 'COMPLETED') return tx('oc.stepSuccess', '成功', 'Success')
-    if (s === 'FAILED') return tx('oc.stepFailed', '失败', 'Failed')
-    if (s === 'PENDING') return tx('oc.stepPending', '待确认', 'Pending')
-    return tx('oc.stepUnknown', '状态未知/待确认', 'Unknown / pending')
+    if (s === 'SUCCESS' || s === 'COMPLETED') return tx('oc.stepSuccess')
+    if (s === 'FAILED') return tx('oc.stepFailed')
+    if (s === 'PENDING') return tx('oc.stepPending')
+    return tx('oc.stepUnknown')
   }
 
   const displaySteps = timeline?.events
@@ -368,7 +368,7 @@ function SagaTimeline({ saga, steps, timeline }: { saga: any; steps: any[]; time
         <h3 className="text-sm font-semibold text-surface-ink">{t('oc.sagaExecutionChain')}</h3>
         <div className="flex flex-wrap items-center gap-2">
           {timeline && (
-            <Badge tone="default" size="sm">{tx('oc.orchestratorTimeline', '编排器时间线', 'Orchestrator timeline')}</Badge>
+            <Badge tone="default" size="sm">{tx('oc.orchestratorTimeline')}</Badge>
           )}
           <StatusPill category="saga" status={saga.status} size="sm" />
         </div>
@@ -377,7 +377,7 @@ function SagaTimeline({ saga, steps, timeline }: { saga: any; steps: any[]; time
       <div className="overflow-x-auto pb-2">
         <div className="flex items-start gap-3 min-w-max">
           {displaySteps.length === 0 && (
-            <p className="text-xs text-surface-muted">{tx('oc.noSagaSteps', '暂无步骤记录', 'No step records')}</p>
+            <p className="text-xs text-surface-muted">{tx('oc.noSagaSteps')}</p>
           )}
           {displaySteps.map((step: any, idx: number) => (
             <div key={idx} className="flex items-start gap-3">
@@ -394,7 +394,7 @@ function SagaTimeline({ saga, steps, timeline }: { saga: any; steps: any[]; time
                 <div className="text-xs text-surface-muted mb-1">{stepLabel(step.status)}</div>
                 <div className="text-xs text-surface-muted mb-2 space-y-0.5">
                   {step.startedAt && <div>{formatDateTime(step.startedAt)}</div>}
-                  {step.completedAt && <div>{tx('oc.completedLabel', '完成时间', 'Completed')}: {formatDateTime(step.completedAt)}</div>}
+                  {step.completedAt && <div>{tx('oc.completedLabel')}: {formatDateTime(step.completedAt)}</div>}
                 </div>
                 {step.errorMessage && (
                   <div className="text-xs text-status-error bg-surface-card rounded px-2 py-1 mb-2 flex items-start gap-1 border border-status-error-border">
@@ -406,7 +406,7 @@ function SagaTimeline({ saga, steps, timeline }: { saga: any; steps: any[]; time
                   <button
                     type="button"
                     onClick={() => setExpandedStep(expandedStep === idx ? null : idx)}
-                    className="flex items-center gap-1 text-xs text-primary-700 dark:text-status-info font-medium mt-1"
+                    className="flex items-center gap-1 text-xs text-status-info dark:text-status-info font-medium mt-1"
                   >
                     {expandedStep === idx ? <ChevronUp className="w-3 h-3" aria-hidden="true" /> : <ChevronDown className="w-3 h-3" aria-hidden="true" />}
                     {expandedStep === idx ? t('oc.collapseData') : t('oc.viewDataFlow')}
@@ -416,14 +416,14 @@ function SagaTimeline({ saga, steps, timeline }: { saga: any; steps: any[]; time
                   <div className="mt-2 space-y-2">
                     {step.inputData && (
                       <div>
-                        <div className="text-[10px] font-semibold text-surface-muted uppercase tracking-wider mb-1">{t('oc.input')}</div>
-                        <pre className="text-[10px] bg-surface-card border border-surface-border rounded p-2 overflow-x-auto text-surface-secondary">{formatJson(step.inputData)}</pre>
+                        <div className="text-xs font-semibold text-surface-muted uppercase tracking-wider mb-1">{t('oc.input')}</div>
+                        <pre className="text-xs bg-surface-card border border-surface-border rounded p-2 overflow-x-auto text-surface-secondary">{formatJson(step.inputData)}</pre>
                       </div>
                     )}
                     {step.outputData && (
                       <div>
-                        <div className="text-[10px] font-semibold text-surface-muted uppercase tracking-wider mb-1">{t('oc.output')}</div>
-                        <pre className="text-[10px] bg-surface-card border border-surface-border rounded p-2 overflow-x-auto text-surface-secondary">{formatJson(step.outputData)}</pre>
+                        <div className="text-xs font-semibold text-surface-muted uppercase tracking-wider mb-1">{t('oc.output')}</div>
+                        <pre className="text-xs bg-surface-card border border-surface-border rounded p-2 overflow-x-auto text-surface-secondary">{formatJson(step.outputData)}</pre>
                       </div>
                     )}
                   </div>
@@ -446,9 +446,8 @@ type OrderTabKey = 'overview' | 'items' | 'payments' | 'risk' | 'tracking'
 type ActionKind = 'confirm' | 'cancel' | 'startSaga'
 
 export default function OrderDetail() {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const tx = useTx()
-  const isEnglish = (i18n.resolvedLanguage || i18n.language || 'zh').toLowerCase().startsWith('en')
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -618,7 +617,7 @@ export default function OrderDetail() {
     if (statusCode === 404) {
       return (
         <div className="space-y-4">
-          <PageState state="empty" title={t('oc.orderNotFound')} description={tx('oc.orderNotFoundDesc', '订单不存在或当前工作空间无权访问。', 'The order does not exist or is outside this workspace scope.')} />
+          <PageState state="empty" title={t('oc.orderNotFound')} description={tx('oc.orderNotFoundDesc')} />
           <div className="flex justify-center">
             <Button variant="secondary" onClick={() => navigate('/oc/orders')}>{t('oc.backToOrders')}</Button>
           </div>
@@ -628,7 +627,7 @@ export default function OrderDetail() {
     return (
       <PageState
         state="error"
-        title={tx('oc.orderDetailLoadFailed', '订单详情加载失败', 'Failed to load order detail')}
+        title={tx('oc.orderDetailLoadFailed')}
         description={apiErrorMessage(err, t)}
         onRetry={() => orderQuery.refetch()}
       />
@@ -657,23 +656,23 @@ export default function OrderDetail() {
   const actionBusy = confirmMut.isPending || cancelMut.isPending || startSagaMut.isPending
   const actionTitle =
     actionState === 'confirm'
-      ? tx('oc.confirmOrderTitle', '确认草稿订单 {{orderNo}}？', 'Confirm draft order {{orderNo}}?').replace('{{orderNo}}', orderData.orderNo)
+      ? tx('oc.confirmOrderTitle').replace('{{orderNo}}', orderData.orderNo)
       : actionState === 'cancel'
         ? t('common.cancelOrderTitle')
-        : tx('oc.startSagaTitle', '启动结账 Saga {{orderNo}}？', 'Start checkout saga for {{orderNo}}?').replace('{{orderNo}}', orderData.orderNo)
+        : tx('oc.startSagaTitle').replace('{{orderNo}}', orderData.orderNo)
   const actionMessage =
     actionState === 'confirm'
-      ? tx('oc.confirmOrderConfirmMessage', '确认后将执行风控检查并进入已确认状态（仅 DRAFT 订单可用）。', 'Confirming runs the risk check and moves this DRAFT order to CONFIRMED.')
+      ? tx('oc.confirmOrderConfirmMessage')
       : actionState === 'cancel'
         ? t('common.cancelOrderContent', { orderNo: orderData.orderNo })
-        : tx('oc.startSagaConfirmMessage', '将为该订单启动结账 Saga 编排流程。', 'This will start the checkout saga orchestration for the order.')
+        : tx('oc.startSagaConfirmMessage')
 
   const handleActionConfirm = () => {
     if (actionState === 'confirm') {
       confirmMut.mutate()
     } else if (actionState === 'cancel') {
       if (!actionReason.trim()) {
-        setActionError(tx('oc.cancelReasonRequired', '请填写取消原因', 'Cancellation reason is required'))
+        setActionError(tx('oc.cancelReasonRequired'))
         return
       }
       cancelMut.mutate(actionReason.trim())
@@ -683,11 +682,11 @@ export default function OrderDetail() {
   }
 
   const tabs: Array<{ key: OrderTabKey; label: string; count?: number }> = [
-    { key: 'overview', label: tx('oc.overviewTab', '概览', 'Overview') },
-    { key: 'items', label: tx('oc.itemsTab', '商品', 'Items'), count: items.length },
-    { key: 'payments', label: tx('oc.paymentsTab', '支付与意图', 'Payments & intents'), count: intents.length },
-    { key: 'risk', label: tx('oc.riskTab', '风控', 'Risk') },
-    { key: 'tracking', label: tx('oc.trackingTab', '追踪', 'Tracking'), count: sagas.length },
+    { key: 'overview', label: tx('oc.overviewTab') },
+    { key: 'items', label: tx('oc.itemsTab'), count: items.length },
+    { key: 'payments', label: tx('oc.paymentsTab'), count: intents.length },
+    { key: 'risk', label: tx('oc.riskTab') },
+    { key: 'tracking', label: tx('oc.trackingTab'), count: sagas.length },
   ]
 
   const refRow = (label: string, value?: string | null) => (
@@ -704,7 +703,7 @@ export default function OrderDetail() {
     <div className="space-y-6">
       <PageHeader
         title={t('oc.orderDetailTitle', { orderNo: orderData.orderNo })}
-        subtitle={tx('oc.orderDetailSubtitle', '统一订单聚合视图：状态时间线、商品行引用、支付意图与风控事实', 'Unified order view: status timeline, line references, payment intents and risk facts')}
+        subtitle={tx('oc.orderDetailSubtitle')}
         breadcrumb={`${t('menu.commerce')} / ${t('menu.orderMgmt')}`}
         meta={
           <>
@@ -713,7 +712,7 @@ export default function OrderDetail() {
             {orderData.orderType && <Badge tone={orderData.orderType === 'PRE_SALE' ? 'warning' : 'default'} size="sm">{orderData.orderType === 'PRE_SALE' ? t('oc.preSale') : orderData.orderType}</Badge>}
             {orderData.omsId && (
               <Badge tone="default" size="sm">
-                {tx('oc.omsAssigned', 'OMS 已接手', 'OMS assigned')}
+                {tx('oc.omsAssigned')}
               </Badge>
             )}
           </>
@@ -732,7 +731,7 @@ export default function OrderDetail() {
         }
       />
 
-      <div role="tablist" aria-label={tx('oc.orderDetailTabs', '订单详情分区', 'Order detail sections')} className="flex flex-wrap gap-1 border-b border-surface-border">
+      <div role="tablist" aria-label={tx('oc.orderDetailTabs')} className="flex flex-wrap gap-1 border-b border-surface-border">
         {tabs.map((tab) => {
           const selected = activeTab === tab.key
           return (
@@ -746,13 +745,13 @@ export default function OrderDetail() {
               onClick={() => setTab(tab.key)}
               className={`min-h-[40px] px-3 py-2 text-sm font-medium border-b-2 transition-colors inline-flex items-center gap-1.5 ${
                 selected
-                  ? 'border-primary-600 text-primary-700 dark:text-status-info'
+                  ? 'border-primary-600 text-status-info dark:text-status-info'
                   : 'border-transparent text-surface-secondary hover:text-surface-ink'
               }`}
             >
               {tab.label}
               {typeof tab.count === 'number' && tab.count > 0 && (
-                <span className="rounded-full bg-surface-subtle px-1.5 py-0.5 text-[10px] text-surface-secondary">{tab.count}</span>
+                <span className="rounded-full bg-surface-subtle px-1.5 py-0.5 text-xs text-surface-secondary">{tab.count}</span>
               )}
             </button>
           )
@@ -770,35 +769,35 @@ export default function OrderDetail() {
             </Card>
             <Card>
               <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                <h3 className="text-sm font-semibold text-surface-ink">{tx('oc.tradeReferences', '报价 / 购物篮 / 政策引用', 'Quote / basket / policy references')}</h3>
+                <h3 className="text-sm font-semibold text-surface-ink">{tx('oc.tradeReferences')}</h3>
                 <Button size="sm" variant="secondary" onClick={() => navigate('/commerce')}>
-                  {tx('oc.openSalesWorkspace', '前往销售工作区', 'Open Sales Workspace')}
+                  {tx('oc.openSalesWorkspace')}
                 </Button>
               </div>
               {runtimeQuery.isLoading ? (
                 <p className="text-xs text-surface-muted">{t('common.loading')}</p>
               ) : runtimeQuery.isError ? (
                 <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
-                  <span>{tx('oc.runtimeRefsUnavailable', '运行时订单引用不可用（不影响基础订单信息）。', 'Runtime order references are unavailable (base order info is unaffected).')}</span>
+                  <span>{tx('oc.runtimeRefsUnavailable')}</span>
                   <Button size="sm" variant="secondary" onClick={() => runtimeQuery.refetch()}>{t('common.retry')}</Button>
                 </div>
               ) : !runtime?.quoteNo && !runtime?.cartId && !runtime?.checkoutCartId ? (
-                <p className="text-xs text-surface-muted">{tx('oc.noRuntimeRefs', '运行时未返回报价/购物篮引用（可能为遗留订单或跨服务不可用）。', 'No quote/basket references returned by runtime (legacy order or cross-service data unavailable).')}</p>
+                <p className="text-xs text-surface-muted">{tx('oc.noRuntimeRefs')}</p>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6">
                   <div>
                     {refRow(t('commerce.quoteNo'), runtime?.quoteNo)}
                     {refRow(t('commerce.basketId', { defaultValue: '购物篮' }), runtime?.cartId)}
                     {refRow(t('commerce.checkoutId'), runtime?.checkoutCartId)}
-                    {refRow(tx('oc.priceSource', '价格来源', 'Price source'), runtime?.priceSource)}
-                    {refRow(tx('oc.priceSourceVersion', '价格来源版本', 'Price source version'), runtime?.priceSourceVersion)}
+                    {refRow(tx('oc.priceSource'), runtime?.priceSource)}
+                    {refRow(tx('oc.priceSourceVersion'), runtime?.priceSourceVersion)}
                   </div>
                   <div>
-                    {refRow(tx('oc.policyRelease', '政策发布号', 'Policy release'), runtime?.policyReleaseId)}
-                    {refRow(tx('oc.policyVersion', '政策版本', 'Policy version'), runtime?.policyVersion)}
-                    {refRow(tx('oc.policySource', '政策来源', 'Policy source'), runtime?.policySource)}
-                    {refRow(tx('oc.policyVerifiedAt', '政策校验时间', 'Policy verified at'), formatDateTime(runtime?.policyVerifiedAt))}
-                    {refRow(tx('oc.quoteHash', '报价内容哈希', 'Quote content hash'), runtime?.quoteContentHash)}
+                    {refRow(tx('oc.policyRelease'), runtime?.policyReleaseId)}
+                    {refRow(tx('oc.policyVersion'), runtime?.policyVersion)}
+                    {refRow(tx('oc.policySource'), runtime?.policySource)}
+                    {refRow(tx('oc.policyVerifiedAt'), formatDateTime(runtime?.policyVerifiedAt))}
+                    {refRow(tx('oc.quoteHash'), runtime?.quoteContentHash)}
                   </div>
                 </div>
               )}
@@ -811,7 +810,7 @@ export default function OrderDetail() {
               <div className="space-y-2">
                 {!canHandle && (
                   <div role="status" className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
-                    {tx('oc.orderReadOnlyHint', '当前角色只读，需要 oc:order:handle 才能执行订单操作。', 'Read-only: oc:order:handle is required for order actions.')}
+                    {tx('oc.orderReadOnlyHint')}
                   </div>
                 )}
                 {canHandle && status === 'DRAFT' && (
@@ -829,14 +828,10 @@ export default function OrderDetail() {
                 {(status === 'PENDING_PAYMENT' || status === 'WAITING_CALLBACK') && (
                   <div className="rounded-lg border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info space-y-2">
                     <p>
-                      {tx(
-                        'oc.paymentDrivenByRuntime',
-                        '支付状态只能由 payment-intent / 验签回调驱动；后台已移除“确认支付”和“模拟支付成功”。',
-                        'Payment status is driven only by payment-intent / verified callbacks; legacy "confirm payment" and "simulate success" are removed.',
-                      )}
+                      {tx('oc.paymentDrivenByRuntime')}
                     </p>
                     <Button size="sm" variant="secondary" className="w-full" onClick={() => setTab('payments')}>
-                      {tx('oc.viewPaymentIntents', '查看支付意图', 'View payment intents')}
+                      {tx('oc.viewPaymentIntents')}
                     </Button>
                   </div>
                 )}
@@ -852,8 +847,8 @@ export default function OrderDetail() {
                   >
                     <ShieldCheck className="w-4 h-4" aria-hidden="true" />
                     {canRiskHandle
-                      ? tx('oc.openRiskDecision', '风控复核 / 处置', 'Risk review / decide')
-                      : tx('oc.openRiskWorkbench', '前往风控工作台', 'Open risk workbench')}
+                      ? tx('oc.openRiskDecision')
+                      : tx('oc.openRiskWorkbench')}
                   </Button>
                 )}
                 {riskActionable && (
@@ -863,7 +858,7 @@ export default function OrderDetail() {
                     className="w-full"
                     onClick={() => navigate(`/oc/risk-review?orderNo=${encodeURIComponent(orderData.orderNo)}`)}
                   >
-                    {tx('oc.openRiskWorkbench', '前往风控工作台', 'Open risk workbench')}
+                    {tx('oc.openRiskWorkbench')}
                   </Button>
                 )}
 
@@ -885,12 +880,12 @@ export default function OrderDetail() {
                     </Button>
                   ) : (
                     <div className="space-y-1">
-                      <Button size="sm" variant="ghost" className="w-full" disabled title={tx('oc.cancelUnavailable', '当前不可取消', 'Cancellation unavailable')}>
+                      <Button size="sm" variant="ghost" className="w-full" disabled title={tx('oc.cancelUnavailable')}>
                         <XCircle className="w-4 h-4" aria-hidden="true" />
                         {t('oc.cancelOrder')}
                       </Button>
                       <p className="text-xs text-surface-muted">
-                        {isEnglish ? (cancelInfo.reasonEn || 'Cancellation unavailable') : (cancelInfo.reasonZh || '当前不可取消')}
+                        {t(cancelInfo.reasonKey || 'oc.cancelReasons.unavailable')}
                       </p>
                     </div>
                   )
@@ -905,7 +900,7 @@ export default function OrderDetail() {
                 {orderData.externalOrderNumber && <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.externalOrderNo')}</span><span className="text-surface-ink break-all text-right">{orderData.externalOrderNumber}</span></div>}
                 <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.channel')}</span><span className="text-surface-ink">{orderData.channel || '—'}</span></div>
                 <div className="flex justify-between items-center gap-3"><span className="text-surface-muted">{t('oc.status')}</span><StatusPill category="order" status={status} size="sm" /></div>
-                {orderData.paymentStatus && <div className="flex justify-between items-center gap-3"><span className="text-surface-muted">{tx('oc.legacyPaymentStatus', '支付状态（遗留表）', 'Payment status (legacy)')}</span><StatusPill category="payment" status={orderData.paymentStatus} size="sm" /></div>}
+                {orderData.paymentStatus && <div className="flex justify-between items-center gap-3"><span className="text-surface-muted">{tx('oc.legacyPaymentStatus')}</span><StatusPill category="payment" status={orderData.paymentStatus} size="sm" /></div>}
                 <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.sourceSystem')}</span><span className="text-surface-ink">{orderData.sourceSystem || '—'}</span></div>
                 <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.totalAmount')}</span><span className="font-medium text-surface-ink">{formatMoney(orderData.totalAmount, orderData.currency)}</span></div>
                 <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.createdAtLabel')}</span><span className="text-surface-ink text-xs">{formatDateTime(orderData.createdAt)}</span></div>
@@ -990,7 +985,7 @@ export default function OrderDetail() {
           <Card>
             <h3 className="text-sm font-semibold text-surface-ink mb-3">{t('oc.orderItems')}</h3>
             {items.length === 0 ? (
-              <p className="text-xs text-surface-muted">{tx('oc.noItems', '暂无商品明细', 'No line items returned')}</p>
+              <p className="text-xs text-surface-muted">{tx('oc.noItems')}</p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[680px] text-sm">
@@ -1001,7 +996,7 @@ export default function OrderDetail() {
                       <th scope="col" className="text-right px-3 py-2 font-medium text-surface-secondary">{t('oc.qty')}</th>
                       <th scope="col" className="text-right px-3 py-2 font-medium text-surface-secondary">{t('oc.unitPrice')}</th>
                       <th scope="col" className="text-right px-3 py-2 font-medium text-surface-secondary">{t('oc.lineTotal')}</th>
-                      <th scope="col" className="text-left px-3 py-2 font-medium text-surface-secondary">{tx('oc.lineRefs', '行引用', 'Line refs')}</th>
+                      <th scope="col" className="text-left px-3 py-2 font-medium text-surface-secondary">{tx('oc.lineRefs')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1015,7 +1010,7 @@ export default function OrderDetail() {
                           <td className="px-3 py-2 text-right text-surface-secondary">{item.quantity}</td>
                           <td className="px-3 py-2 text-right text-surface-secondary">{formatMoney(item.unitPrice, item.currency || orderData.currency)}</td>
                           <td className="px-3 py-2 text-right font-medium text-surface-ink">{formatMoney(item.lineTotal, item.currency || orderData.currency)}</td>
-                          <td className="px-3 py-2 text-[11px] font-mono text-surface-muted break-all">
+                          <td className="px-3 py-2 text-xs font-mono text-surface-muted break-all">
                             {refs.length > 0 ? refs.join(' / ') : '—'}
                           </td>
                         </tr>
@@ -1033,21 +1028,17 @@ export default function OrderDetail() {
         <div role="tabpanel" id="order-panel-payments" aria-labelledby="order-tab-payments" className="space-y-6">
           {(status === 'PENDING_PAYMENT' || status === 'WAITING_CALLBACK') && (
             <div role="status" className="rounded-lg border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
-              {tx(
-                'oc.paymentPendingHonestHint',
-                '订单等待支付运行时完成支付意图或验签回调；后台不提供“确认支付”或“模拟支付成功”入口。',
-                'The order is awaiting a payment intent result or verified callback; legacy admin "confirm payment" / "simulate success" actions are not available.',
-              )}
+              {tx('oc.paymentPendingHonestHint')}
             </div>
           )}
           <Card>
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
               <h3 className="text-sm font-semibold text-surface-ink flex items-center gap-2">
                 <CreditCard className="w-4 h-4 text-surface-muted" aria-hidden="true" />
-                {tx('oc.paymentIntentFacts', '支付意图事实（只读）', 'Payment intent facts (read-only)')}
+                {tx('oc.paymentIntentFacts')}
               </h3>
               <Button size="sm" variant="secondary" onClick={() => navigate('/commerce')}>
-                {tx('oc.openSalesWorkspacePayment', '去销售工作区发起/查询支付', 'Open Sales Workspace for payments')}
+                {tx('oc.openSalesWorkspacePayment')}
               </Button>
             </div>
             <p className="text-xs text-surface-muted mb-3">
@@ -1057,29 +1048,29 @@ export default function OrderDetail() {
               <div className="flex items-center gap-2 text-xs text-surface-muted"><Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />{t('common.loading')}</div>
             ) : intentsQuery.isError ? (
               <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">
-                <span>{apiErrorMessage(intentsQuery.error, t, tx('oc.paymentIntentLoadFailed', '支付意图加载失败', 'Failed to load payment intents'))}</span>
+                <span>{apiErrorMessage(intentsQuery.error, t, tx('oc.paymentIntentLoadFailed'))}</span>
                 <Button size="sm" variant="secondary" onClick={() => intentsQuery.refetch()}>{t('common.retry')}</Button>
               </div>
             ) : intents.length === 0 ? (
-              <p className="text-xs text-surface-muted">{tx('oc.noPaymentIntents', '暂无支付意图', 'No payment intents')}</p>
+              <p className="text-xs text-surface-muted">{tx('oc.noPaymentIntents')}</p>
             ) : (
               <div className="space-y-3">
                 {intents.map((intent: any) => (
                   <div key={intent.intentNo} className="rounded-lg border border-surface-border p-3 space-y-3">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-xs font-medium text-surface-ink break-all">{intent.intentNo}</span>
-                      <CopyButton value={intent.intentNo} label={tx('oc.intentNo', '支付意图号', 'Intent No')} />
+                      <CopyButton value={intent.intentNo} label={tx('oc.intentNo')} />
                       <StatusPill category="intent" status={intent.status} size="sm" />
                       {intent.simulated && <Badge tone="warning" size="sm">{t('integration.simulated')}</Badge>}
                       <span className="ml-auto font-medium text-sm text-surface-ink">{formatMoney(intent.amount, intent.currency)}</span>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs text-surface-secondary">
-                      <div><span className="text-surface-muted">{tx('oc.merchant', '商户', 'Merchant')}: </span>{intent.merchantId || '—'}</div>
-                      <div><span className="text-surface-muted">{tx('oc.method', '支付方式', 'Method')}: </span>{intent.paymentMethod || '—'}</div>
-                      <div><span className="text-surface-muted">{tx('oc.lastFailureType', '最近失败类型', 'Last failure')}: </span>{intent.lastFailureType || '—'}</div>
-                      <div><span className="text-surface-muted">{tx('oc.policyRelease', '政策发布号', 'Policy release')}: </span>{intent.policyReleaseId || '—'}</div>
-                      <div><span className="text-surface-muted">{tx('oc.policyVersion', '政策版本', 'Policy version')}: </span>{intent.policyVersion || '—'}</div>
-                      <div><span className="text-surface-muted">{tx('oc.paymentNo', '支付单号', 'Payment No')}: </span>{intent.paymentNo || '—'}</div>
+                      <div><span className="text-surface-muted">{tx('oc.merchant')}: </span>{intent.merchantId || '—'}</div>
+                      <div><span className="text-surface-muted">{tx('oc.method')}: </span>{intent.paymentMethod || '—'}</div>
+                      <div><span className="text-surface-muted">{tx('oc.lastFailureType')}: </span>{intent.lastFailureType || '—'}</div>
+                      <div><span className="text-surface-muted">{tx('oc.policyRelease')}: </span>{intent.policyReleaseId || '—'}</div>
+                      <div><span className="text-surface-muted">{tx('oc.policyVersion')}: </span>{intent.policyVersion || '—'}</div>
+                      <div><span className="text-surface-muted">{tx('oc.paymentNo')}: </span>{intent.paymentNo || '—'}</div>
                     </div>
                     {intent.refund?.allowed === false && (
                       <div className="rounded-md border border-status-info-border bg-status-info-bg px-2 py-1 text-xs text-status-info">
@@ -1094,8 +1085,8 @@ export default function OrderDetail() {
                               <th scope="col" className="px-2 py-1.5 text-left">{t('commerce.attemptNo')}</th>
                               <th scope="col" className="px-2 py-1.5 text-left">{t('commerce.provider')}</th>
                               <th scope="col" className="px-2 py-1.5 text-left">{t('oc.status')}</th>
-                              <th scope="col" className="px-2 py-1.5 text-left">{tx('oc.providerReference', '渠道引用', 'Provider ref')}</th>
-                              <th scope="col" className="px-2 py-1.5 text-left">{tx('oc.responseCode', '响应码', 'Response code')}</th>
+                              <th scope="col" className="px-2 py-1.5 text-left">{tx('oc.providerReference')}</th>
+                              <th scope="col" className="px-2 py-1.5 text-left">{tx('oc.responseCode')}</th>
                               <th scope="col" className="px-2 py-1.5 text-left">{t('oc.createdAt')}</th>
                             </tr>
                           </thead>
@@ -1121,12 +1112,12 @@ export default function OrderDetail() {
           </Card>
 
           <Card>
-            <h3 className="text-sm font-semibold text-surface-ink mb-1">{tx('oc.legacyPaymentsReadOnly', '关联支付记录（遗留表，只读）', 'Related payments (legacy table, read-only)')}</h3>
+            <h3 className="text-sm font-semibold text-surface-ink mb-1">{tx('oc.legacyPaymentsReadOnly')}</h3>
             <p className="text-xs text-surface-muted mb-3">
-              {tx('oc.legacyPaymentsNotice', '以下记录来自 admin-bff 遗留支付表，可能与支付运行时不一致；请以支付意图事实为准。', 'These records come from the legacy admin-bff payment table and may differ from the payment runtime; treat payment intent facts as authoritative.')}
+              {tx('oc.legacyPaymentsNotice')}
             </p>
             {legacyPayments.length === 0 ? (
-              <p className="text-xs text-surface-muted">{tx('oc.noLegacyPayments', '遗留表暂无支付记录', 'No legacy payment records')}</p>
+              <p className="text-xs text-surface-muted">{tx('oc.noLegacyPayments')}</p>
             ) : (
               <div className="space-y-2">
                 {legacyPayments.map((p: any) => (
@@ -1162,12 +1153,12 @@ export default function OrderDetail() {
                     variant="secondary"
                     onClick={() => navigate(`/oc/risk-review?orderNo=${encodeURIComponent(orderData.orderNo)}&status=${encodeURIComponent(status)}`)}
                   >
-                    {tx('oc.openRiskWorkbench', '前往风控工作台', 'Open risk workbench')}
+                    {tx('oc.openRiskWorkbench')}
                   </Button>
                   {canRiskHandle && (
                     <Button size="sm" onClick={() => setRiskDialogOpen(true)}>
                       <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-                      {tx('oc.openRiskDecision', '风控复核 / 处置', 'Risk review / decide')}
+                      {tx('oc.openRiskDecision')}
                     </Button>
                   )}
                 </div>
@@ -1188,11 +1179,11 @@ export default function OrderDetail() {
                   <span className="text-surface-ink text-xs text-right">{formatDateTime(orderData.riskReviewAt)}</span>
                 </div>
                 <div className="flex justify-between items-center gap-3 rounded-lg bg-surface-subtle px-3 py-2">
-                  <span className="text-surface-muted">{tx('oc.riskProvider', '风控提供方', 'Risk provider')}</span>
+                  <span className="text-surface-muted">{tx('oc.riskProvider')}</span>
                   <span className="text-surface-ink text-xs break-all text-right">{runtime?.riskProvider || '—'}</span>
                 </div>
                 <div className="flex justify-between items-center gap-3 rounded-lg bg-surface-subtle px-3 py-2">
-                  <span className="text-surface-muted">{tx('oc.riskSimulated', '是否模拟', 'Simulated')}</span>
+                  <span className="text-surface-muted">{tx('oc.riskSimulated')}</span>
                   {runtime?.riskSimulated == null ? <span className="text-xs text-surface-muted">—</span> : (
                     <Badge tone={runtime.riskSimulated ? 'warning' : 'default'} size="sm">
                       {runtime.riskSimulated ? t('integration.simulated') : t('oc.no')}
@@ -1201,15 +1192,15 @@ export default function OrderDetail() {
                 </div>
                 <div className="sm:col-span-2 rounded-lg bg-surface-subtle px-3 py-2">
                   <div className="text-surface-muted text-xs mb-1">{t('oc.riskReason')}</div>
-                  <div className="text-surface-ink break-words">{riskReason || tx('oc.notProvided', '未返回', 'Not provided')}</div>
+                  <div className="text-surface-ink break-words">{riskReason || tx('oc.notProvided')}</div>
                 </div>
               </div>
             ) : (
-              <p className="text-xs text-surface-muted">{tx('oc.noRiskInfo', '暂无风控决策记录', 'No risk decision recorded')}</p>
+              <p className="text-xs text-surface-muted">{tx('oc.noRiskInfo')}</p>
             )}
             {!canRiskHandle && riskActionable && (
               <div role="status" className="mt-3 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
-                {tx('oc.riskNoPermission', '当前角色只读，需要风控处置权限（oc:risk:handle）', 'Read-only: risk handling permission (oc:risk:handle) is required')}
+                {tx('oc.riskNoPermission')}
               </div>
             )}
           </Card>
@@ -1217,7 +1208,7 @@ export default function OrderDetail() {
           <Card>
             <h3 className="text-sm font-semibold text-surface-ink mb-3">{t('oc.relatedRiskReviews')}</h3>
             {riskReviews.length === 0 ? (
-              <p className="text-xs text-surface-muted">{tx('oc.noRelatedRiskReviews', '暂无关联风控记录', 'No related risk review records')}</p>
+              <p className="text-xs text-surface-muted">{tx('oc.noRelatedRiskReviews')}</p>
             ) : (
               <div className="space-y-2">
                 {riskReviews.map((r: any, idx: number) => (
@@ -1247,7 +1238,7 @@ export default function OrderDetail() {
               <div className="flex items-center gap-2 text-xs text-surface-muted"><Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />{t('common.loading')}</div>
             ) : sagasQuery.isError ? (
               <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">
-                <span>{apiErrorMessage(sagasQuery.error, t, tx('oc.sagaLoadFailed', 'Saga 记录加载失败', 'Failed to load saga records'))}</span>
+                <span>{apiErrorMessage(sagasQuery.error, t, tx('oc.sagaLoadFailed'))}</span>
                 <Button size="sm" variant="secondary" onClick={() => sagasQuery.refetch()}>{t('common.retry')}</Button>
               </div>
             ) : !saga ? (
@@ -1255,8 +1246,8 @@ export default function OrderDetail() {
                 <PageState
                   state="empty"
                   compact
-                  title={tx('oc.noSagaRecords', '暂无 Saga 编排记录', 'No saga orchestration records')}
-                  description={tx('oc.noSagaRecordsDesc', '新交易主流程由报价/订单/支付意图驱动；Saga 仅作为遗留编排追踪。', 'New commerce flows are driven by quote/order/payment intents; saga is legacy orchestration tracking only.')}
+                  title={tx('oc.noSagaRecords')}
+                  description={tx('oc.noSagaRecordsDesc')}
                 />
                 {canHandle && status === 'CONFIRMED' && (
                   <div className="flex justify-center">
@@ -1303,7 +1294,7 @@ export default function OrderDetail() {
             }}
             rows={3}
             required
-            placeholder={tx('oc.cancelReasonPlaceholder', '请填写取消原因…', 'Enter cancellation reason…')}
+            placeholder={tx('oc.cancelReasonPlaceholder')}
             disabled={actionBusy}
           />
         )}

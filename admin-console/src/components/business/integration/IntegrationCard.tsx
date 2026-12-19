@@ -74,7 +74,7 @@ export default function IntegrationCard({
       className="relative flex h-full flex-col rounded-xl border border-surface-border bg-surface-card p-4 text-surface-ink shadow-xs transition-shadow hover:shadow-md"
     >
       <div className="flex min-w-0 items-start gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-surface-subtle text-primary-600 dark:text-primary-200">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-surface-subtle text-status-info dark:text-primary-200">
           <Icon className="h-5 w-5" aria-hidden="true" />
         </div>
         <div className="min-w-0 flex-1">
@@ -86,7 +86,7 @@ export default function IntegrationCard({
             {connector.id && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="break-all font-mono text-[11px]">{connector.id}</span>
+                <span className="break-all font-mono text-xs">{connector.id}</span>
               </>
             )}
           </div>

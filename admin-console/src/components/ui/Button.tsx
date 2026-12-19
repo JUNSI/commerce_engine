@@ -11,7 +11,7 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 const variantMap = {
   primary: 'bg-primary-600 text-white hover:bg-primary-700 focus-visible:ring-primary-500 border border-transparent',
   secondary: 'bg-surface-card text-surface-ink border border-surface-border hover:bg-surface-subtle focus-visible:ring-primary-500',
-  danger: 'bg-status-error text-white hover:opacity-90 focus-visible:ring-status-error border border-transparent',
+  danger: 'bg-status-error-solid text-white hover:opacity-90 focus-visible:ring-status-error border border-transparent',
   ghost: 'bg-transparent text-surface-secondary hover:bg-surface-subtle hover:text-surface-ink focus-visible:ring-primary-500 border border-transparent',
 }
 

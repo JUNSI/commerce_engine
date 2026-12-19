@@ -30,7 +30,7 @@ export default function Switch({ checked, onChange, disabled, label, id, ...aria
           } ${disabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}
         >
           <span
-            className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+            className={`inline-block h-4 w-4 transform rounded-full bg-surface-card shadow-xs transition-transform ${
               checked ? 'translate-x-6' : 'translate-x-1'
             }`}
           />
@@ -54,7 +54,7 @@ export default function Switch({ checked, onChange, disabled, label, id, ...aria
       } ${disabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}
     >
       <span
-        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+        className={`inline-block h-4 w-4 transform rounded-full bg-surface-card shadow-xs transition-transform ${
           checked ? 'translate-x-6' : 'translate-x-1'
         }`}
       />

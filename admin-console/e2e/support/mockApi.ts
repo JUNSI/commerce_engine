@@ -193,7 +193,7 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
     const releaseNo = url.match(/policy-releases\/([^/]+)\//)?.[1] || 'REL-DRAFT-001'
     if (url.includes('/verify')) {
       await fulfill(route, { releaseNo, valid: true, signatureValid: true, hashValid: true, expired: false })
-    } else if (url.includes('/approve') && releaseNo === 'REL-DRAFT-001') {
+    } else if (url.includes('/approve') && (releaseNo === 'REL-DRAFT-001' || releaseNo === 'REL-NEW-001')) {
       await route.fulfill({
         status: 403,
         contentType: 'application/json',
@@ -303,6 +303,31 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
       await fulfill(route, { data: [], total: 0, page: 0, size: 10, hasNext: false })
     })
   }
+  await page.route(/\/admin\/api\/v1\/sagas\/definitions\?/, async (route) => {
+    await fulfill(route, {
+      data: [
+        { sagaType: 'place-order', sagaName: 'Place Order', status: 'ACTIVE', active: true, latestVersion: 2, activeVersion: 2, description: 'Trusted quote order flow', updatedAt: '2026-12-19T10:00:00', updatedBy: 'admin', activeInstanceCount: 0 },
+        { sagaType: 'payment', sagaName: 'Payment', status: 'DRAFT', active: false, latestVersion: 1, activeVersion: 1, description: 'Payment intent flow', updatedAt: '2026-12-19T11:00:00', updatedBy: 'admin' },
+      ],
+      total: 2, page: 0, size: 20, hasNext: false,
+    })
+  })
+  await page.route(/\/admin\/api\/v1\/sagas\/definitions\/place-order\/impact$/, async (route) => {
+    await fulfill(route, { sagaType: 'place-order', activeInstances: 0, safeToChange: true, byStatus: {} })
+  })
+  await page.route(/\/admin\/api\/v1\/sagas\/definitions\/place-order\/versions$/, async (route) => {
+    await fulfill(route, [
+      { version: 2, status: 'ACTIVE', sagaType: 'place-order', sagaName: 'Place Order', createdBy: 'admin', createdAt: '2026-12-19T10:00:00', yamlContent: 'type: place-order\nname: Place Order\ndescription: Trusted quote order flow\nsteps:\n  - id: compliance-check\n    name: compliance-check\n    type: sync\n    service: compliance-service\n    action: complianceCheck\n    compensateAction: rollbackCompliance' },
+      { version: 1, status: 'SUPERSEDED', sagaType: 'place-order', sagaName: 'Place Order', createdBy: 'admin', createdAt: '2026-12-18T10:00:00', yamlContent: 'type: place-order\nname: Place Order\ndescription: Trusted quote order flow\nsteps:\n  - id: compliance-check\n    name: compliance-check\n    type: sync\n    service: compliance-service\n    action: complianceCheck\n    compensateAction: rollbackCompliance' },
+    ])
+  })
+  await page.route(/\/admin\/api\/v1\/sagas\/definitions\/place-order$/, async (route) => {
+    if (route.request().method() === 'GET') {
+      await fulfill(route, { sagaType: 'place-order', sagaName: 'Place Order', status: 'ACTIVE', active: true, latestVersion: 2, activeVersion: 2, description: 'Trusted quote order flow', updatedBy: 'admin', updatedAt: '2026-12-19T10:00:00', yamlContent: 'type: place-order\nname: Place Order\ndescription: Trusted quote order flow\nsteps:\n  - id: compliance-check\n    name: compliance-check\n    type: sync\n    service: compliance-service\n    action: complianceCheck\n    compensateAction: rollbackCompliance' })
+    } else {
+      await fulfill(route, { sagaType: 'place-order', status: 'DRAFT', version: 3 })
+    }
+  })
 }
 
 export async function loginAsMock(page: Page, role = 'sys_admin', workspaceId = 'maison-cartier') {

@@ -240,7 +240,7 @@ export default function TopBar({ onMenuToggle }: TopBarProps) {
           title={currentLang === 'zh' ? t('language.switchToEnglish') : t('language.switchToChinese')}
         >
           <Languages className="w-4 h-4" aria-hidden="true" />
-          <span className="hidden lg:inline">{currentLang === 'zh' ? '中文' : 'English'}</span>
+          <span className="hidden lg:inline">{t(`language.${currentLang}`)}</span>
         </button>
 
         <span className="hidden sm:block h-6 w-px bg-surface-border mx-0.5" aria-hidden="true" />
@@ -257,7 +257,7 @@ export default function TopBar({ onMenuToggle }: TopBarProps) {
             aria-expanded={userMenuOpen}
             aria-label={`${t('topbar.accountMenu')}: ${username} ${roleLabel}`}
           >
-            <span className="w-8 h-8 rounded-full bg-primary-50 text-primary-700 flex items-center justify-center text-xs font-semibold flex-shrink-0">
+            <span className="w-8 h-8 rounded-full bg-status-info-bg text-status-info flex items-center justify-center text-xs font-semibold flex-shrink-0">
               {getInitials(username)}
             </span>
             <span className="hidden md:flex flex-col items-start leading-tight max-w-[130px]">
@@ -291,7 +291,7 @@ export default function TopBar({ onMenuToggle }: TopBarProps) {
                   className="w-full min-h-[40px] flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-surface-ink hover:bg-surface-subtle sm:hidden"
                 >
                   <Languages className="w-4 h-4" aria-hidden="true" />
-                  {currentLang === 'zh' ? 'English' : '中文'}
+                  {currentLang === 'zh' ? t('language.en') : t('language.zh')}
                 </button>
                 <button
                   ref={(el) => { menuItemRefs.current[1] = el }}

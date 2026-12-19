@@ -245,7 +245,7 @@ function SagaVersionsDrawer({
                 <summary className="cursor-pointer text-xs font-medium text-surface-secondary">
                   {t('sm.viewVersionYaml', { defaultValue: 'View YAML snapshot' })}
                 </summary>
-                <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-all text-[11px] font-mono text-surface-secondary">
+                <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-all text-xs font-mono text-surface-secondary">
                   {selected.yamlContent}
                 </pre>
               </details>
@@ -401,7 +401,7 @@ export default function SagaManagementPage() {
       render: (value: string, row) => (
         <div className="text-xs text-surface-muted whitespace-nowrap">
           <div>{formatDateTime(value)}</div>
-          {row.updatedBy && <div className="text-[11px] text-surface-muted/80">{row.updatedBy}</div>}
+          {row.updatedBy && <div className="text-xs text-surface-muted/80">{row.updatedBy}</div>}
         </div>
       ),
     },

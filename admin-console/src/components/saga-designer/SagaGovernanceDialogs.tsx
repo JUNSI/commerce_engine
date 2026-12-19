@@ -154,12 +154,12 @@ export function SagaDeactivateDialog({
         {impactQuery.isError && (
           <div className="space-y-1.5">
             <InlineError message={formatSagaError(impactQuery.error, t, 'sd.impactLoadFailed')} />
-            <p className="text-[11px] text-surface-muted">
+            <p className="text-xs text-surface-muted">
               {t('sd.impactUnknownNote', {
                 defaultValue: 'Impact could not be loaded; the server will still reject deactivation when active instances exist.',
               })}
             </p>
-            <button type="button" className="text-xs underline font-medium text-primary-600" onClick={() => void impactQuery.refetch()}>
+            <button type="button" className="text-xs underline font-medium text-status-info" onClick={() => void impactQuery.refetch()}>
               {t('common.retry')}
             </button>
           </div>
