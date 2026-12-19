@@ -27,8 +27,10 @@ public class RabbitEventConfig {
     public RabbitTemplate rabbitTemplate(ConnectionFactory connectionFactory, MessageConverter messageConverter) {
         RabbitTemplate template = new RabbitTemplate(connectionFactory);
         template.setMessageConverter(messageConverter);
+        template.setMandatory(true);
         if (connectionFactory instanceof CachingConnectionFactory ccf) {
             ccf.setPublisherConfirmType(CachingConnectionFactory.ConfirmType.CORRELATED);
+            ccf.setPublisherReturns(true);
             template.setConfirmCallback((correlation, ack, reason) -> {
                 if (!ack) {
                     log.error("Outbox publish NACK: correlation={}, reason={}", correlation, reason);

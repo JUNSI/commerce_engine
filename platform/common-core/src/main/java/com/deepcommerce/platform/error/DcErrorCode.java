@@ -15,6 +15,7 @@ public enum DcErrorCode {
     ORDER_NOT_FOUND("DC-ORD-001", "Order not found"),
     ORDER_STATUS_INVALID("DC-ORD-002", "Invalid order status transition"),
     INVALID_STATE_TRANSITION("DC-ORD-004", "Invalid state transition"),
+    CHECKOUT_REQUOTE_REQUIRED("DC-ORD-006", "Checkout requires a new quote"),
     CONCURRENT_UPDATE("DC-ORD-005", "Concurrent update conflict"),
     ORDER_IDEMPOTENT("DC-ORD-003", "Duplicate order request"),
     PAYMENT_FAILED("DC-PAY-001", "Payment processing failed"),

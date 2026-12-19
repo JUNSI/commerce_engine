@@ -1,11 +1,9 @@
 package com.deepcommerce.catalog.adapter.amqp;
 
-import com.deepcommerce.platform.outbox.OutboxEvent;
-import com.deepcommerce.platform.outbox.OutboxEventRepository;
+import com.deepcommerce.platform.outbox.OutboxWriter;
 import com.deepcommerce.platform.trace.TraceContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
-import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -20,18 +18,15 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class CatalogEventPublisher {
 
-    private final OutboxEventRepository outboxRepository;
+    private final OutboxWriter outboxWriter;
     private final ObjectMapper objectMapper;
 
-    @SneakyThrows
     private void saveEvent(String eventType, String aggregateId, Map<String, Object> payload) {
-        OutboxEvent event = new OutboxEvent();
-        event.setAggregateType("catalog");
-        event.setAggregateId(aggregateId);
-        event.setEventType(eventType);
-        event.setPayload(objectMapper.writeValueAsString(payload));
-        event.setDestination("catalog.events");
-        outboxRepository.save(event);
+        try {
+            outboxWriter.enqueue("catalog", aggregateId, eventType, objectMapper.writeValueAsString(payload), "catalog.events");
+        } catch (com.fasterxml.jackson.core.JsonProcessingException failure) {
+            throw new IllegalArgumentException("Cannot serialize event payload", failure);
+        }
         log.debug("Outbox event saved: type={} aggregateId={}", eventType, aggregateId);
     }
 
