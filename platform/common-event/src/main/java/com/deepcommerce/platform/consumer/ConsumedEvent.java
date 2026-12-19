@@ -3,6 +3,8 @@ package com.deepcommerce.platform.consumer;
 import jakarta.persistence.*;
 import lombok.Data;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 
@@ -55,6 +57,7 @@ public class ConsumedEvent {
 
     @Column(name = "outcome", length = 16)
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
     private InboxOutcome outcome = InboxOutcome.PENDING;
 
     @CreationTimestamp
