@@ -1,14 +1,8 @@
-# Default-deny baseline for the commerce-engine namespace.
-# Istio ALLOW policies are additive: a selector-less ALLOW policy with an empty
-# rule list (rules: []) matches no request, so a workload is only reachable when a
-# per-service ALLOW policy explicitly permits its caller. Do NOT use action: DENY
-# with rules: [{}] here - DENY rules take precedence over ALLOW and would block
-# every service, including callers explicitly listed in the service policies.
 apiVersion: security.istio.io/v1beta1
 kind: AuthorizationPolicy
 metadata:
   name: default-deny-all
-  namespace: commerce-engine
+  namespace: default
   labels:
     app.kubernetes.io/managed-by: ci-dependencies-generator
     app.kubernetes.io/part-of: commerce-engine
