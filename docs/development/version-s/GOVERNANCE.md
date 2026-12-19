@@ -2,7 +2,7 @@
 
 [CORE](CORE.md) · [PLATFORM](PLATFORM.md) · **GOVERNANCE** · [FRONTEND](FRONTEND.md)
 
-2026-12-17 修订 · [上版计划](https://github.com/JUNSI/commerce_engine/blob/1235613700f4164388990a72d71563929c2494d1/docs/development/version-s/GOVERNANCE.md) · 本版更新同步规则和交审顺序，保留原范围、依赖及验收标准。
+2026-12-19 执行版 · [总入口](../README.md) · [当前 Goal](../EXECUTION.md) · [上版计划](https://github.com/JUNSI/commerce_engine/blob/1266707c15e6ec368107b153d565478f845671df/docs/development/version-s/GOVERNANCE.md) · 仅更新引用和恢复指引，分工、依赖及验收标准不变。
 
 **2026-12-30 交付完整稳定的前端，2027-01-04 验收完整 Version S。** 仅覆盖产品开发与测试，以最新 `origin/main` 为准。
 
@@ -12,7 +12,7 @@
 
 ## 直接启动
 
-> 保留现有 Goal。先同步远端，按 [#2](https://github.com/JUNSI/commerce_engine/issues/2)、[#3](https://github.com/JUNSI/commerce_engine/issues/3)、[#16](https://github.com/JUNSI/commerce_engine/issues/16) 恢复。第一项完成 [#14](https://github.com/JUNSI/commerce_engine/pull/14) 最新 HEAD 的正式独立审核。随后解除 [#32](https://github.com/JUNSI/commerce_engine/pull/32)、[#33](https://github.com/JUNSI/commerce_engine/pull/33) 的授权和审批依赖，推进身份、Inbox 和治理。
+> 先核对最新 main 和已有证据。按 [#2](https://github.com/JUNSI/commerce_engine/issues/2)、[#3](https://github.com/JUNSI/commerce_engine/issues/3)、[#16](https://github.com/JUNSI/commerce_engine/issues/16) 恢复。核对 [#32](https://github.com/JUNSI/commerce_engine/pull/32)、[#33](https://github.com/JUNSI/commerce_engine/pull/33) 授权及审批依赖，继续身份、Inbox 和治理。已合入或被替代的步骤只核对证据，按实际差异补测。
 
 ## 同步 main 与交审
 
@@ -35,7 +35,7 @@ git diff --stat HEAD...origin/main
 
 ## 积压 PR 的处理顺序
 
-1. **先审 [#14](https://github.com/JUNSI/commerce_engine/pull/14)。** 以 [Platform 补充说明](https://github.com/JUNSI/commerce_engine/pull/14#issuecomment-7790489146) 为线索，核对最新 HEAD。独立复验主体与方法、HTTP 路径、RPC、支付边界、默认拒绝、八对未授权关系（含三对 auth-forwarder）和 bff-web 实际路径。未启用项列前置，[#37](https://github.com/JUNSI/commerce_engine/pull/37) 新调用另行核准。通过请正式 Approve，有阻塞请 Request changes，列出位置、影响和复验条件。将完整 SHA 与结论告知 [#5](https://github.com/JUNSI/commerce_engine/issues/5)，旧版 COMMENTED 不算批准。
+1. **授权回归参考 [#14](https://github.com/JUNSI/commerce_engine/pull/14)。** 以 [Platform 补充说明](https://github.com/JUNSI/commerce_engine/pull/14#issuecomment-7790489146) 为线索。该 PR 已合入，后续授权变更在新 HEAD 独立复验主体与方法、HTTP 路径、RPC、支付边界、默认拒绝、八对未授权关系（含三对 auth-forwarder）和 bff-web 实际路径。未启用项列前置，[#37](https://github.com/JUNSI/commerce_engine/pull/37) 新调用另行核准。通过请正式 Approve，有阻塞请 Request changes，列出位置、影响和复验条件。将完整 SHA 与结论告知 [#5](https://github.com/JUNSI/commerce_engine/issues/5)，旧版 COMMENTED 不算批准。
 2. **解除前端阻塞。** 在 [#4](https://github.com/JUNSI/commerce_engine/issues/4) 提供服务端工作区授权的接口、请求、响应和拒绝样例，说明哪些尚未启用。复核 [#32](https://github.com/JUNSI/commerce_engine/pull/32) 审批、拒绝、升级及激活的区分，[#33](https://github.com/JUNSI/commerce_engine/pull/33) 要求身份和目标范围精确匹配，缺失拒绝，切换、退出和迟到响应无残留。
 3. **收口既有分支。** [#14](https://github.com/JUNSI/commerce_engine/pull/14) 合入后同步受影响分支。[#7](https://github.com/JUNSI/commerce_engine/pull/7)、[#8](https://github.com/JUNSI/commerce_engine/pull/8)、[#28](https://github.com/JUNSI/commerce_engine/pull/28) 与 [#16](https://github.com/JUNSI/commerce_engine/issues/16)、[#25](https://github.com/JUNSI/commerce_engine/pull/25) 联验。[#3](https://github.com/JUNSI/commerce_engine/issues/3) 对照 [#26](https://github.com/JUNSI/commerce_engine/pull/26)、[#29](https://github.com/JUNSI/commerce_engine/pull/29) 的最新组合复核已有证据，[#30](https://github.com/JUNSI/commerce_engine/pull/30) 单独验证真实搜索恢复。按原依赖推进 [#9](https://github.com/JUNSI/commerce_engine/pull/9)、[#15](https://github.com/JUNSI/commerce_engine/pull/15)、[#10](https://github.com/JUNSI/commerce_engine/pull/10)、[#12](https://github.com/JUNSI/commerce_engine/pull/12)、[#40](https://github.com/JUNSI/commerce_engine/pull/40)，核对准备、激活、回滚及原版本恢复。
 
@@ -79,21 +79,21 @@ git diff --stat HEAD...origin/main
 
 | 原任务 | 工作项 | 对应需求 |
 |---|---|---|
-| [P0-04](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L417-L454) | 主体、授权关联与交易快照 | NFR-P-3（平台管理）、NFR-P-5（平台管理）、NFR-S-17、NFR-S-18 |
-| [P0-05](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L516-L555) | 可信身份与防伪造Header | IR-018、NFR-T-8、NFR-T-17、NFR-P-2（平台管理）、NFR-P-4（平台管理） |
-| [P0-06](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L628-L667) | 查询写入缓存异步隔离 | NFR-P-3（平台管理）、NFR-P-5（平台管理）、NFR-S-17、NFR-S-18 |
-| [P0-10](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L979-L1019) | Inbox幂等与乱序投影 | NFR-T-14、NFR-T-7、NFR-T-16、NFR-T-18、OD-9、OD-31、IR-016 |
-| [P0-13](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1128-L1171) | 消除Admin BFF交易双写 | NFR-T-19、NFR-P-1（平台管理）、OD-9、OD-37 |
-| [P0-14](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1179-L1219) | 配置定义继承和Group硬约束 | NFR-P-3（平台管理）、NFR-P-5（平台管理）、NFR-P-6（平台管理）、NFR-M-1、CK-12、NFR-S-9 |
-| [P0-15](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1227-L1267) | 可信审批与职责分离 | NFR-P-6（平台管理）、NFR-P-3（平台管理）、NFR-S-9、CK-12 |
-| [P0-16](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1275-L1314) | 不可变发布与协调激活 | NFR-P-6（平台管理）、NFR-S-9、CK-12 |
-| [P0-17](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1322-L1359) | 运行时固定版本与配置故障兜底 | NFR-P-6（平台管理）、NFR-S-9、NFR-T-18 |
-| [P0-18](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1367-L1409) | 最小配置治理UI | NFR-P-3（平台管理）、NFR-P-5（平台管理）、NFR-P-6（平台管理）、NFR-M-1、CK-12 |
-| [P0-25](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1704-L1742) | 按操作决策的连续性策略 | NFR-T-18、NFR-P-6（平台管理） |
+| [P0-04](../p0-tasks.json#L121-L160) | 主体、授权关联与交易快照 | NFR-P-3（平台管理）、NFR-P-5（平台管理）、NFR-S-17、NFR-S-18 |
+| [P0-05](../p0-tasks.json#L161-L202) | 可信身份与防伪造Header | IR-018、NFR-T-8、NFR-T-17、NFR-P-2（平台管理）、NFR-P-4（平台管理） |
+| [P0-06](../p0-tasks.json#L203-L244) | 查询写入缓存异步隔离 | NFR-P-3（平台管理）、NFR-P-5（平台管理）、NFR-S-17、NFR-S-18 |
+| [P0-10](../p0-tasks.json#L376-L418) | Inbox幂等与乱序投影 | NFR-T-14、NFR-T-7、NFR-T-16、NFR-T-18、OD-9、OD-31、IR-016 |
+| [P0-13](../p0-tasks.json#L510-L555) | 消除Admin BFF交易双写 | NFR-T-19、NFR-P-1（平台管理）、OD-9、OD-37 |
+| [P0-14](../p0-tasks.json#L556-L598) | 配置定义继承和Group硬约束 | NFR-P-3（平台管理）、NFR-P-5（平台管理）、NFR-P-6（平台管理）、NFR-M-1、CK-12、NFR-S-9 |
+| [P0-15](../p0-tasks.json#L599-L641) | 可信审批与职责分离 | NFR-P-6（平台管理）、NFR-P-3（平台管理）、NFR-S-9、CK-12 |
+| [P0-16](../p0-tasks.json#L642-L683) | 不可变发布与协调激活 | NFR-P-6（平台管理）、NFR-S-9、CK-12 |
+| [P0-17](../p0-tasks.json#L684-L723) | 运行时固定版本与配置故障兜底 | NFR-P-6（平台管理）、NFR-S-9、NFR-T-18 |
+| [P0-18](../p0-tasks.json#L724-L768) | 最小配置治理UI | NFR-P-3（平台管理）、NFR-P-5（平台管理）、NFR-P-6（平台管理）、NFR-M-1、CK-12 |
+| [P0-25](../p0-tasks.json#L1026-L1066) | 按操作决策的连续性策略 | NFR-T-18、NFR-P-6（平台管理） |
 
 ## 工作方式与提交
 
-- 以 [CORE.md](CORE.md) 的依赖表、主干顺序及 S-AC 为共同检查表。[原任务台账](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json) 保留 priority、requirements、files、depends_on 和全部 AC。[Version S](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/VERSION-S.md) 与 [执行准则](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/EXECUTION.md) 提供产品与技术约束。以本版分工和 main 为准，不沿用旧分支目标、旧 owner 或已验收状态。
+- 以 [CORE.md](CORE.md) 的依赖表、主干顺序及 S-AC 为共同检查表。[原任务台账](../p0-tasks.json) 保留 priority、requirements、files、depends_on 和全部 AC。[Version S](../VERSION-S.md) 与 [执行准则](../EXECUTION.md) 提供产品与技术约束。以本版分工和 main 为准，不沿用旧分支目标、旧 owner 或已验收状态。
 - 各用自己的账号和副本。候选按 SHA 和路径提取并注明来源。禁止强推、覆盖其他人的工作或整支合入旧候选。
 - 开工在原 Issue 留角色、基线 SHA、分支、写入路径、前置和下一验证。依赖请求写明接收角色、字段或失败样本、影响与并行项。每次可验证步骤更新状态、SHA、结果、阻塞及下一步。提交 PR 到 main，关联 VS/P0/AC、实测数量、失败与跳过、风险和回退。仅贴脱敏摘要，完整日志留本机。
 - [仓库规则](../../../AGENTS.md) 适用。验证包含 `git diff --check`、JDK 17 下 `./mvnw clean compile -Dmaven.test.skip=true`、`make harness-check` 和本计划要求的有效测试。编译不计测试，核对报告中的实际执行数。风险高的改动要求独立复核精确 SHA，作者修冲突并复测，Core 负责终审、合并和合入后复验。不得直接推 main。

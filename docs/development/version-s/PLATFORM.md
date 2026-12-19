@@ -2,7 +2,7 @@
 
 [CORE](CORE.md) · **PLATFORM** · [GOVERNANCE](GOVERNANCE.md) · [FRONTEND](FRONTEND.md)
 
-2026-12-17 修订 · [上版计划](https://github.com/JUNSI/commerce_engine/blob/1235613700f4164388990a72d71563929c2494d1/docs/development/version-s/PLATFORM.md) · 本版更新同步规则和交审顺序，保留原范围、依赖及验收标准。
+2026-12-19 执行版 · [总入口](../README.md) · [当前 Goal](../EXECUTION.md) · [上版计划](https://github.com/JUNSI/commerce_engine/blob/1266707c15e6ec368107b153d565478f845671df/docs/development/version-s/PLATFORM.md) · 仅更新引用和恢复指引，分工、依赖及验收标准不变。
 
 **2026-12-30 交付完整稳定的前端，2027-01-04 验收完整 Version S。** 仅覆盖产品开发与测试，以最新 `origin/main` 为准。
 
@@ -12,7 +12,7 @@
 
 ## 直接启动
 
-> 保留现有 Goal。先同步远端，按 [#1](https://github.com/JUNSI/commerce_engine/issues/1)、[#16](https://github.com/JUNSI/commerce_engine/issues/16) 和本人 PR 的最新状态恢复。优先配合 [#14](https://github.com/JUNSI/commerce_engine/pull/14) 复审，随后收口 [#18](https://github.com/JUNSI/commerce_engine/pull/18)、[#21](https://github.com/JUNSI/commerce_engine/pull/21)。等待期间推进根构建、旧入口回归及 [#36](https://github.com/JUNSI/commerce_engine/pull/36) 组合验证。
+> 先核对最新 main 和已有证据。按 [#1](https://github.com/JUNSI/commerce_engine/issues/1)、[#16](https://github.com/JUNSI/commerce_engine/issues/16) 和本人 PR 最新状态恢复。核对 [#31](https://github.com/JUNSI/commerce_engine/pull/31) 组合与各独立 PR 的重叠和回归，联验 [#36](https://github.com/JUNSI/commerce_engine/pull/36) 与报价订单，复核旧入口。已合入或被替代的步骤只核对证据，按实际差异补测。
 
 ## 同步 main 与交审
 
@@ -35,7 +35,7 @@ git diff --stat HEAD...origin/main
 
 ## 近期顺序与交接
 
-1. **12/18 前先解公共阻塞。** 保持 [#14](https://github.com/JUNSI/commerce_engine/pull/14) 已送审 HEAD，优先回复 Governance 对调用主体、路径、支付与默认拒绝的意见。[#37](https://github.com/JUNSI/commerce_engine/pull/37) 风控调用单列核准，未启用调用保持拒绝。[#14](https://github.com/JUNSI/commerce_engine/pull/14) 合入后立即同步受影响分支，先复跑 [#18](https://github.com/JUNSI/commerce_engine/pull/18) 的台账与依赖和 [#21](https://github.com/JUNSI/commerce_engine/pull/21) 的事件校验（64 个 Schema），两单均须重新通过授权生成。分别通知 Core。
+1. **首轮公共依赖已合入。** [#14](https://github.com/JUNSI/commerce_engine/pull/14)、[#18](https://github.com/JUNSI/commerce_engine/pull/18)、[#21](https://github.com/JUNSI/commerce_engine/pull/21) 作为授权、台账及 64 个事件 Schema 的回归基线。同步受影响分支，按差异复验。[#37](https://github.com/JUNSI/commerce_engine/pull/37) 风控调用单列核准，未启用调用保持拒绝。
 2. **等待审核期间并行推进。** 按下表处理工程和交易阻塞。12/18 给 [#4](https://github.com/JUNSI/commerce_engine/issues/4) 登录、交易、错误及重试样例。12/22 支持选行及购物篮联验。12/25 验证报价、订单和原号回读。
 
 | 顺序 | 工作 | 复验要求 |
@@ -86,28 +86,28 @@ JDK 17、Maven 3.10.1 下，用隔离的依赖仓库复现。先核对四个 app
 
 | 原任务 | 工作项 | 对应需求 |
 |---|---|---|
-| [P0-01](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L8-L41) | 统一数据库迁移入口，解决版本冲突 | NFR-T-20、NFR-I-3、NFR-I-7 |
-| [P0-02](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L124-L160) | 有效 CI 质量门禁 | NFR-T-20、NFR-S-3 |
-| [P0-03](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L306-L341) | 四应用五角色装配骨架 | NFR-T-19 |
-| [P0-04](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L417-L454) | 主体、授权关联与交易快照 | NFR-P-3（平台管理）、NFR-P-5（平台管理）、NFR-S-17、NFR-S-18 |
-| [P0-05](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L516-L555) | 可信身份与防伪造Header | IR-018、NFR-T-8、NFR-T-17、NFR-P-2（平台管理）、NFR-P-4（平台管理） |
-| [P0-06](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L628-L667) | 查询写入缓存异步隔离 | NFR-P-3（平台管理）、NFR-P-5（平台管理）、NFR-S-17、NFR-S-18 |
-| [P0-07](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L675-L715) | 统一请求和命令幂等 | CK-1、CK-2、IR-001、NFR-T-18 |
-| [P0-08](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L723-L766) | 类型化连接器结果与故障分类 | IR-000、NFR-T-1、NFR-T-2、NFR-T-5、NFR-T-6、NFR-T-10、NFR-T-11、NFR-T-12、NFR-T-15 |
-| [P0-09](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L841-L880) | 可靠Outbox发布 | NFR-T-14、NFR-T-7、NFR-T-16、NFR-T-18 |
-| [P0-12](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1075-L1120) | 可信报价与订单写入 | CK-1、CK-2、RB-6、RB-10、RB-11、PM-4、OD-9、OD-37 |
-| [P0-19](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1417-L1456) | 可恢复Worker状态机 | NFR-P-6（平台管理）、NFR-T-18 |
-| [P0-20](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1464-L1505) | 真实动作与补偿 | NFR-P-6（平台管理）、NFR-T-18 |
-| [P0-21](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1513-L1552) | 支付创建路由查询 | CK-14、FT-1、IR-005 |
-| [P0-22](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1560-L1598) | 回调核验与支付收敛 | CK-14、FT-1、IR-005 |
-| [P0-24](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1654-L1696) | OMS库存接口和可售投影 | IV-1、IV-3、IV-9、IV-10、IR-015 |
-| [P0-25](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1704-L1742) | 按操作决策的连续性策略 | NFR-T-18、NFR-P-6（平台管理） |
-| [P0-30](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1941-L1981) | 业务连续性指标追踪告警 | NFR-T-7、NFR-T-9、NFR-T-16、NFR-T-18、NFR-O-1 |
-| [P0-31](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1989-L2033) | 目标部署和数据库权限 | NFR-T-19、NFR-I-3、NFR-I-4、NFR-I-7 |
+| [P0-01](../p0-tasks.json#L8-L43) | 统一数据库迁移入口，解决版本冲突 | NFR-T-20、NFR-I-3、NFR-I-7 |
+| [P0-02](../p0-tasks.json#L44-L82) | 有效 CI 质量门禁 | NFR-T-20、NFR-S-3 |
+| [P0-03](../p0-tasks.json#L83-L120) | 四应用五角色装配骨架 | NFR-T-19 |
+| [P0-04](../p0-tasks.json#L121-L160) | 主体、授权关联与交易快照 | NFR-P-3（平台管理）、NFR-P-5（平台管理）、NFR-S-17、NFR-S-18 |
+| [P0-05](../p0-tasks.json#L161-L202) | 可信身份与防伪造Header | IR-018、NFR-T-8、NFR-T-17、NFR-P-2（平台管理）、NFR-P-4（平台管理） |
+| [P0-06](../p0-tasks.json#L203-L244) | 查询写入缓存异步隔离 | NFR-P-3（平台管理）、NFR-P-5（平台管理）、NFR-S-17、NFR-S-18 |
+| [P0-07](../p0-tasks.json#L245-L287) | 统一请求和命令幂等 | CK-1、CK-2、IR-001、NFR-T-18 |
+| [P0-08](../p0-tasks.json#L288-L333) | 类型化连接器结果与故障分类 | IR-000、NFR-T-1、NFR-T-2、NFR-T-5、NFR-T-6、NFR-T-10、NFR-T-11、NFR-T-12、NFR-T-15 |
+| [P0-09](../p0-tasks.json#L334-L375) | 可靠Outbox发布 | NFR-T-14、NFR-T-7、NFR-T-16、NFR-T-18 |
+| [P0-12](../p0-tasks.json#L462-L509) | 可信报价与订单写入 | CK-1、CK-2、RB-6、RB-10、RB-11、PM-4、OD-9、OD-37 |
+| [P0-19](../p0-tasks.json#L769-L810) | 可恢复Worker状态机 | NFR-P-6（平台管理）、NFR-T-18 |
+| [P0-20](../p0-tasks.json#L811-L854) | 真实动作与补偿 | NFR-P-6（平台管理）、NFR-T-18 |
+| [P0-21](../p0-tasks.json#L855-L896) | 支付创建路由查询 | CK-14、FT-1、IR-005 |
+| [P0-22](../p0-tasks.json#L897-L937) | 回调核验与支付收敛 | CK-14、FT-1、IR-005 |
+| [P0-24](../p0-tasks.json#L981-L1025) | OMS库存接口和可售投影 | IV-1、IV-3、IV-9、IV-10、IR-015 |
+| [P0-25](../p0-tasks.json#L1026-L1066) | 按操作决策的连续性策略 | NFR-T-18、NFR-P-6（平台管理） |
+| [P0-30](../p0-tasks.json#L1238-L1280) | 业务连续性指标追踪告警 | NFR-T-7、NFR-T-9、NFR-T-16、NFR-T-18、NFR-O-1 |
+| [P0-31](../p0-tasks.json#L1281-L1327) | 目标部署和数据库权限 | NFR-T-19、NFR-I-3、NFR-I-4、NFR-I-7 |
 
 ## 工作方式与提交
 
-- 以 [CORE.md](CORE.md) 的依赖表、主干顺序及 S-AC 为共同检查表。[原任务台账](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json) 保留 priority、requirements、files、depends_on 和全部 AC。[Version S](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/VERSION-S.md) 与 [执行准则](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/EXECUTION.md) 提供产品与技术约束。以本版分工和 main 为准，不沿用旧分支目标、旧 owner 或已验收状态。
+- 以 [CORE.md](CORE.md) 的依赖表、主干顺序及 S-AC 为共同检查表。[原任务台账](../p0-tasks.json) 保留 priority、requirements、files、depends_on 和全部 AC。[Version S](../VERSION-S.md) 与 [执行准则](../EXECUTION.md) 提供产品与技术约束。以本版分工和 main 为准，不沿用旧分支目标、旧 owner 或已验收状态。
 - 各用自己的账号和副本。候选按 SHA 和路径提取并注明来源。禁止强推、覆盖其他人的工作或整支合入旧候选。
 - 开工在原 Issue 留角色、基线 SHA、分支、写入路径、前置和下一验证。依赖请求写明接收角色、字段或失败样本、影响与并行项。每次可验证步骤更新状态、SHA、结果、阻塞及下一步。提交 PR 到 main，关联 VS/P0/AC、实测数量、失败与跳过、风险和回退。仅贴脱敏摘要，完整日志留本机。
 - [仓库规则](../../../AGENTS.md) 适用。验证包含 `git diff --check`、JDK 17 下 `./mvnw clean compile -Dmaven.test.skip=true`、`make harness-check` 和本计划要求的有效测试。编译不计测试，核对报告中的实际执行数。风险高的改动要求独立复核精确 SHA，作者修冲突并复测，Core 负责终审、合并和合入后复验。不得直接推 main。
