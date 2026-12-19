@@ -19,7 +19,7 @@ import DevPortalPage from './pages/devportal'
 import AVPage from './pages/av'
 import SagaManagementPage from './pages/sc/SagaManagementPage'
 import SagaDesignerPage from './pages/sc/SagaDesignerPage'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import api, { cancelAllRequests, authApi } from './services/api'
 import { isSessionTimedOut, clearAuth, updateLastActivity } from './services/auth'
 import { useTheme } from './hooks/useTheme'
@@ -105,11 +105,14 @@ function useWorkspaceValidation() {
   const [validating, setValidating] = useState(true)
   const [valid, setValid] = useState(false)
   const [generation, setGeneration] = useState(0)
+  // Ref always holds the latest generation so closures read the current value.
+  const genRef = useRef(0)
 
-  // Derive a scope key from localStorage so that tenant/maison/market/seller
+  // Derive a scope key from localStorage so that user/tenant/maison/market/seller
   // changes trigger re-validation just like workspace changes.
   const scopeKey = [
     state.workspaceId,
+    localStorage.getItem('user_id'),
     localStorage.getItem('current_tenant_id'),
     localStorage.getItem('current_maison_id'),
     localStorage.getItem('current_market_id'),
@@ -118,7 +121,11 @@ function useWorkspaceValidation() {
 
   // Bump generation when workspace or scope changes so stale responses are ignored
   useEffect(() => {
-    setGeneration((g) => g + 1)
+    setGeneration((g) => {
+      const next = g + 1
+      genRef.current = next
+      return next
+    })
   }, [scopeKey])
 
   // Listen for global 403 to invalidate the current session immediately
@@ -135,7 +142,7 @@ function useWorkspaceValidation() {
 
   useEffect(() => {
     let cancelled = false
-    const currentGen = generation
+    const sentGen = genRef.current
     setValidating(true)
     setValid(false)
 
@@ -150,23 +157,25 @@ function useWorkspaceValidation() {
 
     authApi.validate()
       .then((res) => {
-        if (cancelled || currentGen !== generation) return
+        // Reject stale responses: if generation changed while the request was in flight,
+        // the result belongs to a previous scope/user and must not be delivered.
+        if (cancelled || sentGen !== genRef.current) return
         // All required fields must be present; missing anything is a denial
-        if (!res.workspaceId || !res.userId || !res.tenantId || !res.maisonId || !res.marketId || !res.sellerId) {
+        if (!res.workspaceId || !res.userId || !res.tenant || !res.maison || !res.market || !res.seller) {
           setValid(false)
           setValidating(false)
           return
         }
         const workspaceMismatch = res.workspaceId !== state.workspaceId
         const scopeMismatch = !scopesMatch(
-          { userId: res.userId, tenantId: res.tenantId, maisonId: res.maisonId, marketId: res.marketId, sellerId: res.sellerId },
+          { userId: res.userId, tenantId: res.tenant, maisonId: res.maison, marketId: res.market, sellerId: res.seller },
           currentScope
         )
         setValid(res.valid === true && !workspaceMismatch && !scopeMismatch)
         setValidating(false)
       })
       .catch(() => {
-        if (cancelled || currentGen !== generation) return
+        if (cancelled || sentGen !== genRef.current) return
         // 401 is handled by api interceptor (clears auth + redirects).
         // 403 is handled by ce:auth:forbidden listener above.
         // 503 or network errors: conservatively mark invalid.
