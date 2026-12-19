@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { CheckCircle2, XCircle, Clock, User, ArrowRight } from 'lucide-react'
 
 interface ApprovalStep {
@@ -26,6 +27,7 @@ export default function ApprovalChainViewer({
   steps,
   currentStepIndex = 0,
 }: ApprovalChainViewerProps) {
+  const instanceId = useId()
   return (
     <div
       className="bg-white rounded-xl border border-slate-200 p-4"
@@ -44,7 +46,7 @@ export default function ApprovalChainViewer({
           const isCurrent = idx === currentStepIndex
           const isFuture = idx > currentStepIndex
           const isRejected = step.status === 'rejected'
-          const rejectionId = isRejected ? `rejection-${step.id}` : undefined
+          const rejectionId = isRejected ? `${instanceId}-rejection-${chainId}-${step.id}` : undefined
 
           const statusIcon =
             step.status === 'approved' ? (
@@ -92,6 +94,11 @@ export default function ApprovalChainViewer({
                   {isCurrent && step.status === 'pending' && (
                     <span className="text-[10px] text-primary-700 bg-primary-100 px-1.5 py-0.5 rounded animate-pulse">
                       Awaiting
+                    </span>
+                  )}
+                  {step.status === 'escalated' && (
+                    <span className="text-[10px] text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded font-medium">
+                      Escalated
                     </span>
                   )}
                   {isRejected && (
