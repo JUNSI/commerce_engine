@@ -60,8 +60,10 @@ public final class ConfigurationCatalog {
         return resolver.preview(scope, change);
     }
 
-    public void requireActivation(String subject, ConfigScope maison, String key) {
-        authorized(subject, maison, key, Action.ACTIVATE).requireActivationAllowed(maison);
+    public void requireActivation(String subject, ConfigScope maison, String key, String expectedRelease) {
+        var resolver = authorized(subject, maison, key, Action.ACTIVATE);
+        if (!release.equals(expectedRelease)) throw new DcException(DcErrorCode.CONFLICT);
+        resolver.requireActivationAllowed(maison);
     }
 
     public Effective requireExecution(String subject, ConfigScope scope, String key, String pinnedRelease) {
@@ -73,7 +75,8 @@ public final class ConfigurationCatalog {
     }
 
     private EffectiveConfigResolver authorized(String subject, ConfigScope target, String key, Action action) {
-        if (subject == null || subject.isBlank() || target == null || key == null || !definitions.containsKey(key)
+        if (!ConfigScope.isExact(subject) || target == null || !ConfigScope.isExact(key)
+                || !definitions.containsKey(key)
                 || !assignments.contains(new Assignment(subject, target, key, action))) {
             throw new DcException(DcErrorCode.FORBIDDEN);
         }

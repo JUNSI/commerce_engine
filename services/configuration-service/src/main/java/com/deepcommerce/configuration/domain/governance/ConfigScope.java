@@ -32,10 +32,13 @@ public record ConfigScope(String tenant, String maison, String channel, String i
         };
     }
 
+    static boolean isExact(String id) {
+        return id != null && !id.isBlank() && id.equals(id.strip()) && !id.contains("*")
+                && id.codePoints().noneMatch(cp -> Character.isISOControl(cp)
+                        || Character.getType(cp) == Character.SURROGATE);
+    }
+
     static void exact(String id) {
-        if (id == null || id.isBlank() || !id.equals(id.strip()) || id.contains("*")
-                || id.codePoints().anyMatch(Character::isISOControl)) {
-            throw new IllegalArgumentException("An exact identifier is required");
-        }
+        if (!isExact(id)) throw new IllegalArgumentException("An exact identifier is required");
     }
 }

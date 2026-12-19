@@ -147,13 +147,83 @@ class ConfigurationCatalogTest {
                 Set.of(), Map.of(A, Setting.value("STANDARD")));
         var catalog = catalog(disabled, assignment("operator", A, ACTIVATE),
                 assignment("operator", B, ACTIVATE), assignment("operator", WEB, EXECUTE));
-        catalog.requireActivation("operator", A, KEY);
-        forbidden(() -> catalog.requireActivation("operator", B, KEY));
+        catalog.requireActivation("operator", A, KEY, "release-8");
+        forbidden(() -> catalog.requireActivation("operator", B, KEY, "release-8"));
         forbidden(() -> catalog.requireExecution("operator", WEB, KEY, "release-8"));
         assertEquals(Reason.MAISON_NOT_ENABLED, disabled.resolve(WEB).reason());
         var ungranted = resolver(Map.of(A, READY_BOTH), Map.of(A, Setting.value("STANDARD")));
         assertEquals(Reason.NOT_GRANTED, ungranted.resolve(WEB).reason());
         forbidden(() -> ungranted.preview(WEB, Optional.of(Setting.value("STANDARD"))));
+    }
+
+    @Test
+    void activationRequiresAnAuthorizedExactRevisionBeforeEvaluatingValues() {
+        var inactive = new EffectiveConfigResolver(POLICY, "release-8", Map.of(A, READY_BOTH),
+                Set.of(), Map.of(A, Setting.value("STANDARD")));
+        var catalog = catalog(inactive, assignment("operator", A, ACTIVATE), assignment("viewer", A, VIEW));
+        for (String stale : new String[]{null, "", "release-7", "RELEASE-8"}) {
+            forbidden(() -> catalog.requireActivation("viewer", A, KEY, stale));
+            assertEquals(DcErrorCode.CONFLICT, assertThrows(DcException.class,
+                    () -> catalog.requireActivation("operator", A, KEY, stale)).getErrorCode());
+        }
+        catalog.requireActivation("operator", A, KEY, "release-8");
+        assertEquals(Reason.MAISON_NOT_ENABLED, inactive.resolve(A).reason());
+    }
+
+    @Test
+    void validUnsetAndDisabledValuesNeverBecomeExecutionPermission() {
+        for (Map<ConfigScope, Setting> settings : List.of(Map.<ConfigScope, Setting>of(), Map.of(A, Setting.off()))) {
+            var catalog = catalog(resolver(Map.of(A, READY_BOTH), settings),
+                    assignment("operator", A, ACTIVATE), assignment("operator", A, EXECUTE));
+            catalog.requireActivation("operator", A, KEY, "release-8");
+            forbidden(() -> catalog.requireExecution("operator", A, KEY, "release-8"));
+        }
+    }
+
+    @Test
+    void activationChecksDormantMaisonSettingAgainstTheCurrentGroupGrant() {
+        var limited = new Grant(READY, Set.of("STANDARD"));
+        var inactive = new EffectiveConfigResolver(POLICY, "release-8", Map.of(A, limited, B, READY_BOTH),
+                Set.of(), Map.of(A, Setting.value("ASSISTED"), B, Setting.value("ASSISTED")));
+        var catalog = catalog(inactive, assignment("operator", A, ACTIVATE), assignment("operator", B, ACTIVATE));
+        assertEquals(Reason.MAISON_NOT_ENABLED, inactive.resolve(A).reason());
+        forbidden(() -> catalog.requireActivation("operator", A, KEY, "release-8"));
+        catalog.requireActivation("operator", B, KEY, "release-8");
+        assertEquals(Reason.MAISON_NOT_ENABLED, inactive.resolve(B).reason());
+    }
+
+    @Test
+    void activationRejectsAnInheritedDefaultOutsideTheGrantAndIllegalLocalOverrides() {
+        var technical = new ConfigDefinition(KEY, Owner.GROUP_TECHNICAL, Type.CHOICE, Risk.STANDARD,
+                Set.of(CHANNEL), VALUES, "STANDARD", false);
+        var inherited = new EffectiveConfigResolver(technical, "release-8",
+                Map.of(A, new Grant(READY, Set.of("ASSISTED"))), Set.of(), Map.of());
+        var illegal = new EffectiveConfigResolver(technical, "release-8", Map.of(A, READY_BOTH),
+                Set.of(), Map.of(A, Setting.value("ASSISTED")));
+        for (var resolver : List.of(inherited, illegal)) {
+            var catalog = catalog(resolver, assignment("operator", A, ACTIVATE));
+            forbidden(() -> catalog.requireActivation("operator", A, KEY, "release-8"));
+        }
+    }
+
+    @Test
+    void malformedUnicodeCannotAliasAChannelStoreSubjectOrReleaseDuringEncoding() {
+        for (String invalid : List.of("A\uD800", "B\uDC00")) {
+            assertThrows(IllegalArgumentException.class, () -> channel(A, invalid));
+            assertThrows(IllegalArgumentException.class, () -> new ConfigScope("tenant", "A", "WEB", invalid, null));
+            assertThrows(IllegalArgumentException.class, () -> new ConfigScope("tenant", "A", null, null, invalid));
+            assertThrows(IllegalArgumentException.class, () -> assignment(invalid, A, ACTIVATE));
+            assertThrows(IllegalArgumentException.class, () -> new ConfigurationCatalog(invalid, List.of(), Set.of()));
+            assertThrows(IllegalArgumentException.class, () -> Setting.value(invalid));
+        }
+    }
+
+    @Test
+    void malformedCallerIsDeniedWithoutRevealingWhetherAKeyExists() {
+        var catalog = catalog(resolver(Map.of(A, READY_BOTH), Map.of()), assignment("operator", A, VIEW));
+        for (String key : List.of(KEY, "unknown")) {
+            forbidden(() -> catalog.matrix("operator*", List.of(A), List.of(key)));
+        }
     }
 
     @Test
@@ -170,6 +240,38 @@ class ConfigurationCatalogTest {
                 Map.of(A, new Grant(READY, Set.of("STANDARD")), WEB, READY_BOTH), Set.of(A), Map.of());
         forbidden(() -> limited.preview(WEB, Optional.of(Setting.value("ASSISTED"))));
         forbidden(() -> limited.preview(WEB, Optional.of(Setting.value("UNKNOWN"))));
+    }
+
+    @Test
+    void removingAChannelOverrideRestoresTheDisabledTechnicalDefaultWithoutMutatingLive() {
+        var domain = Set.of("true", "false");
+        var grant = new Grant(READY, domain);
+        var technical = new ConfigDefinition(KEY, Owner.GROUP_TECHNICAL, Type.BOOLEAN, Risk.HIGH,
+                Set.of(CHANNEL), domain, "false", false);
+        var resolver = new EffectiveConfigResolver(technical, "release-8", Map.of(A, grant, WEB, grant),
+                Set.of(A), Map.of(WEB, Setting.value("true")));
+        var catalog = catalog(resolver, assignment("editor", WEB, CONFIGURE), assignment("sale", WEB, EXECUTE));
+        var preview = catalog.validateDraft("editor", WEB, KEY, "release-8", Optional.empty());
+        assertEquals(State.DISABLED, preview.state());
+        assertEquals(Reason.SWITCHED_OFF, preview.reason());
+        assertEquals("false", preview.value());
+        assertFalse(preview.enabled());
+        assertNull(preview.source());
+        assertEquals("true", catalog.requireExecution("sale", WEB, KEY, "release-8").value());
+    }
+
+    @Test
+    void invalidCatalogMetadataCannotGrantNewValuesOrMoveActivationToAChannel() {
+        assertThrows(IllegalArgumentException.class, () -> resolver(
+                Map.of(A, new Grant(READY, Set.of("UNKNOWN"))), Map.of()));
+        assertThrows(IllegalArgumentException.class, () -> new EffectiveConfigResolver(POLICY, "release-8",
+                Map.of(A, READY_BOTH, WEB, READY_BOTH), Set.of(WEB), Map.of()));
+        assertThrows(IllegalArgumentException.class, () -> new ConfigDefinition(KEY, Owner.GROUP_TECHNICAL,
+                Type.BOOLEAN, Risk.HIGH, Set.of(), Set.of("TRUE", "false"), "false", false));
+        assertThrows(IllegalArgumentException.class, () -> new ConfigDefinition(KEY, Owner.GROUP_TECHNICAL,
+                Type.CHOICE, Risk.HIGH, Set.of(MAISON), VALUES, "STANDARD", true));
+        assertThrows(IllegalArgumentException.class, () -> new ConfigDefinition(KEY, Owner.EXTERNAL,
+                Type.CHOICE, Risk.HIGH, Set.of(STORE), VALUES, null, false));
     }
 
     @Test

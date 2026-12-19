@@ -81,6 +81,10 @@ public final class EffectiveConfigResolver {
         if (!enabledMaisons.contains(path.get(0))) {
             return denied(target, State.RESTRICTED, Reason.MAISON_NOT_ENABLED);
         }
+        return resolveGranted(target, path);
+    }
+
+    private Effective resolveGranted(ConfigScope target, List<ConfigScope> path) {
         String value = definition.groupDefault();
         ConfigScope source = null;
         for (var scope : path) {
@@ -139,10 +143,12 @@ public final class EffectiveConfigResolver {
     }
 
     /** Activation changes are separate from value overrides and require an explicit Group resource grant. */
-    public void requireActivationAllowed(ConfigScope maison) {
+    void requireActivationAllowed(ConfigScope maison) {
         var grant = grants.get(maison);
         if (maison.level() != ConfigScope.Level.MAISON || grant == null || grant.availability() != Availability.READY
                 || definition.owner() == Owner.EXTERNAL || definition.locked()) throw forbidden();
+        // The live switch is still off. Check the value that would become visible without flipping it.
+        if (resolveGranted(maison, List.of(maison)).reason() == Reason.INVALID_OVERRIDE) throw forbidden();
     }
 
     private boolean permitted(ConfigScope scope, String value) {
