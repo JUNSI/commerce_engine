@@ -88,4 +88,58 @@ class UsubscriptionApplicationTests extends AbstractIntegrationTest {
         assertThat(subscriptions.findById(id).getCancelReason()).isEqualTo("test");
         assertThat(subscriptions.findDueForBilling(due.plusMonths(2))).isEmpty();
     }
+
+    @Test
+    void invalidUpdatesCannotChangeTheScheduleAndOmittedCycleKeepsQuarterly() {
+        var start = LocalDateTime.of(2031, 1, 31, 10, 0);
+        var created = createPlan("quarterly", start);
+        var id = created.getId();
+        var due = start.plusMonths(3);
+        assertThat(created.getNextBillingAt()).isEqualTo(due);
+        for (String invalid : new String[]{" ", "weekly", "Monthly", "monthly "}) {
+            var patch = new Subscription();
+            patch.setBillingCycle(invalid);
+            patch.setPlanName("must not persist");
+            assertThat(assertThrows(DcException.class, () -> subscriptions.update(id, patch)).getErrorCode())
+                    .isEqualTo(DcErrorCode.INVALID_REQUEST);
+            var unchanged = subscriptions.findById(id);
+            assertThat(unchanged.getPlanName()).isEqualTo("Test");
+            assertThat(unchanged.getBillingCycle()).isEqualTo("quarterly");
+            assertThat(unchanged.getNextBillingAt()).isEqualTo(due);
+            assertThat(unchanged.getVersion()).isEqualTo(created.getVersion());
+        }
+        var patch = new Subscription();
+        patch.setPlanName("Updated");
+        assertThat(subscriptions.update(id, patch).getBillingCycle()).isEqualTo("quarterly");
+        assertThat(subscriptions.renew(id).getNextBillingAt()).isEqualTo(due.plusMonths(3));
+        patch.setBillingCycle("yearly");
+        subscriptions.update(id, patch);
+        assertThat(subscriptions.renew(id).getNextBillingAt()).isEqualTo(due.plusMonths(3).plusYears(1));
+    }
+
+    @Test
+    void invalidStoredCycleCannotEnterDueListOrAdvanceAsMonthly() {
+        var start = LocalDateTime.of(2032, 2, 29, 9, 0);
+        var valid = createPlan("yearly", start);
+        var invalid = createPlan("yearly", start);
+        var due = LocalDateTime.of(2033, 2, 28, 9, 0);
+        assertThat(valid.getNextBillingAt()).isEqualTo(due);
+        var jdbc = new JdbcTemplate(flyway.getConfiguration().getDataSource());
+        jdbc.update("UPDATE subscriptions SET billing_cycle='unknown' WHERE id=?", invalid.getId());
+        assertThat(assertThrows(DcException.class, () -> subscriptions.renew(invalid.getId())).getErrorCode())
+                .isEqualTo(DcErrorCode.INVALID_REQUEST);
+        assertThat(subscriptions.findById(invalid.getId()).getNextBillingAt()).isEqualTo(due);
+        assertThat(subscriptions.findDueForBilling(due)).extracting(Subscription::getId)
+                .contains(valid.getId()).doesNotContain(invalid.getId());
+    }
+
+    private Subscription createPlan(String cycle, LocalDateTime start) {
+        var plan = new Subscription();
+        plan.setCustomerId("TEST-CYCLE");
+        plan.setPlanCode("TEST");
+        plan.setPlanName("Test");
+        plan.setBillingCycle(cycle);
+        plan.setStartedAt(start);
+        return subscriptions.create(plan);
+    }
 }

@@ -52,4 +52,17 @@ class SubscriptionServiceTest {
         assertThat(entity.getStartedAt()).isNotNull();
         assertThat(entity.getNextBillingAt()).isEqualTo(entity.getStartedAt().plusMonths(1));
     }
+
+    @Test
+    void providedDueDateCannotBypassCycleValidation() {
+        for (String cycle : new String[]{"weekly", "MONTHLY", " yearly ", ""}) {
+            var plan = new Subscription();
+            plan.setBillingCycle(cycle);
+            plan.setNextBillingAt(java.time.LocalDateTime.of(2030, 1, 1, 0, 0));
+            assertThat(assertThrows(DcException.class, () -> service.create(plan)).getErrorCode())
+                    .isEqualTo(DcErrorCode.INVALID_REQUEST);
+            assertThat(plan.getSubscriptionNo()).isNull();
+        }
+        verifyNoInteractions(repository);
+    }
 }
