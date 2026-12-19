@@ -75,6 +75,13 @@ public class ApprovalAdminGrpcService extends ApprovalAdminServiceGrpc.ApprovalA
 
     @Override
     public void createApproval(CreateApprovalRequest request, StreamObserver<com.deepcommerce.proto.approval.Approval> responseObserver) {
+        if (request.getStatus() != null
+            && ("APPROVED".equalsIgnoreCase(request.getStatus()) || "REJECTED".equalsIgnoreCase(request.getStatus()))) {
+            responseObserver.onError(io.grpc.Status.PERMISSION_DENIED
+                .withDescription("Approvals must start in a non-terminal status; use approve/reject with verified actor")
+                .asRuntimeException());
+            return;
+        }
         try {
             com.deepcommerce.admindomain.domain.approval.Approval a = new com.deepcommerce.admindomain.domain.approval.Approval();
             a.setApprovalNo(request.getApprovalNo());
@@ -95,9 +102,21 @@ public class ApprovalAdminGrpcService extends ApprovalAdminServiceGrpc.ApprovalA
 
     @Override
     public void updateApprovalStatus(UpdateApprovalStatusRequest request, StreamObserver<com.deepcommerce.proto.approval.Approval> responseObserver) {
+        if (request.getStatus() != null
+            && ("APPROVED".equalsIgnoreCase(request.getStatus()) || "REJECTED".equalsIgnoreCase(request.getStatus()))) {
+            responseObserver.onError(io.grpc.Status.PERMISSION_DENIED
+                .withDescription("Terminal approval status requires approve/reject with separation of duties")
+                .asRuntimeException());
+            return;
+        }
         try {
             com.deepcommerce.admindomain.domain.approval.Approval a = approvalRepository.findById(request.getId())
                     .orElseThrow(() -> new RuntimeException("Approval not found: " + request.getId()));
+            if ("APPROVED".equalsIgnoreCase(a.getStatus()) || "REJECTED".equalsIgnoreCase(a.getStatus())) {
+                responseObserver.onError(io.grpc.Status.FAILED_PRECONDITION
+                    .withDescription("Approval is already terminal").asRuntimeException());
+                return;
+            }
             String oldStatus = a.getStatus();
             a.setStatus(request.getStatus());
             if (request.getComment() != null && !request.getComment().isEmpty()) {
@@ -121,9 +140,25 @@ public class ApprovalAdminGrpcService extends ApprovalAdminServiceGrpc.ApprovalA
 
     @Override
     public void approve(ApproveRequest request, StreamObserver<com.deepcommerce.proto.approval.Approval> responseObserver) {
+        if (request.getApprover() == null || request.getApprover().isBlank()) {
+            responseObserver.onError(io.grpc.Status.PERMISSION_DENIED
+                .withDescription("Verified approver identity is required").asRuntimeException());
+            return;
+        }
         try {
             com.deepcommerce.admindomain.domain.approval.Approval a = approvalRepository.findById(request.getId())
                     .orElseThrow(() -> new RuntimeException("Approval not found: " + request.getId()));
+            if (request.getApprover().equalsIgnoreCase(a.getRequester())) {
+                responseObserver.onError(io.grpc.Status.PERMISSION_DENIED
+                    .withDescription("Separation of duties violation: requester cannot approve own approval")
+                    .asRuntimeException());
+                return;
+            }
+            if ("APPROVED".equalsIgnoreCase(a.getStatus()) || "REJECTED".equalsIgnoreCase(a.getStatus())) {
+                responseObserver.onError(io.grpc.Status.FAILED_PRECONDITION
+                    .withDescription("Approval is already terminal").asRuntimeException());
+                return;
+            }
             String oldStatus = a.getStatus();
             a.setStatus("APPROVED");
             a.setApprover(request.getApprover());
@@ -149,9 +184,25 @@ public class ApprovalAdminGrpcService extends ApprovalAdminServiceGrpc.ApprovalA
 
     @Override
     public void reject(RejectRequest request, StreamObserver<com.deepcommerce.proto.approval.Approval> responseObserver) {
+        if (request.getApprover() == null || request.getApprover().isBlank()) {
+            responseObserver.onError(io.grpc.Status.PERMISSION_DENIED
+                .withDescription("Verified reviewer identity is required").asRuntimeException());
+            return;
+        }
         try {
             com.deepcommerce.admindomain.domain.approval.Approval a = approvalRepository.findById(request.getId())
                     .orElseThrow(() -> new RuntimeException("Approval not found: " + request.getId()));
+            if (request.getApprover().equalsIgnoreCase(a.getRequester())) {
+                responseObserver.onError(io.grpc.Status.PERMISSION_DENIED
+                    .withDescription("Separation of duties violation: requester cannot reject own approval")
+                    .asRuntimeException());
+                return;
+            }
+            if ("APPROVED".equalsIgnoreCase(a.getStatus()) || "REJECTED".equalsIgnoreCase(a.getStatus())) {
+                responseObserver.onError(io.grpc.Status.FAILED_PRECONDITION
+                    .withDescription("Approval is already terminal").asRuntimeException());
+                return;
+            }
             String oldStatus = a.getStatus();
             a.setStatus("REJECTED");
             a.setApprover(request.getApprover());
