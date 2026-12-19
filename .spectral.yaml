@@ -1,96 +1,42 @@
 extends: ["spectral:oas", "spectral:asyncapi"]
 
-rules:
-  # Money 结构强制检查
-  money-schema:
-    description: Money 类型必须使用 {currency, amount} 结构
-    given: "$.components.schemas.*.properties.*"
-    then:
-      function: schema
-      functionOptions:
-        schema:
-          if:
-            properties:
-              currency: {}
-              amount: {}
-          then:
-            required: [currency, amount]
-            properties:
-              currency:
-                type: string
-              amount:
-                type: string
+functionsDir: ./scripts/spectral
+functions: [moneySchema, operationContract]
 
-  # 写接口必须带 Idempotency-Key
+rules:
+  money-schema:
+    description: Money 类型必须声明 currency 和 amount 两个必填字符串
+    given:
+      - "$.components.schemas.*"
+      - "$..properties.*"
+      - "$..items"
+      - "$..schema"
+    then:
+      function: moneySchema
+
   idempotency-key-required:
-    description: POST/PUT/PATCH/DELETE 接口必须声明 Idempotency-Key header
+    description: 写接口必须声明必填的 Idempotency-Key 请求头
     given: "$.paths.*[?(@property.match(/^(post|put|patch|delete)$/))]"
     then:
-      function: schema
+      function: operationContract
       functionOptions:
-        schema:
-          required: [parameters]
-          properties:
-            parameters:
-              type: array
-              contains:
-                type: object
-                properties:
-                  name:
-                    const: Idempotency-Key
+        header: Idempotency-Key
 
-  # X-Channel 头强制
   x-channel-required:
-    description: 所有接口必须声明 X-Channel header
-    given: "$.paths.*.*"
+    description: 所有接口必须声明必填的 X-Channel 请求头
+    given: "$.paths.*[?(@property.match(/^(get|post|put|patch|delete|head|options|trace)$/))]"
     then:
-      function: schema
+      function: operationContract
       functionOptions:
-        schema:
-          required: [parameters]
-          properties:
-            parameters:
-              type: array
-              contains:
-                type: object
-                properties:
-                  name:
-                    const: X-Channel
+        header: X-Channel
 
-  # 分页参数检查
   paging-params:
     description: GET 列表接口必须支持 page/size/sort 参数
     given: "$.paths.*.get"
     then:
-      function: schema
+      function: operationContract
       functionOptions:
-        schema:
-          if:
-            properties:
-              responses:
-                properties:
-                  '200':
-                    properties:
-                      content:
-                        properties:
-                          application/json:
-                            properties:
-                              schema:
-                                properties:
-                                  properties:
-                                    properties:
-                                      data:
-                                        type: array
-          then:
-            required: [parameters]
-            properties:
-              parameters:
-                type: array
-                contains:
-                  type: object
-                  properties:
-                    name:
-                      enum: [page, size, sort]
+        pagination: true
 
   # 错误响应完整性
   error-responses:
@@ -108,20 +54,16 @@ rules:
   # 禁止使用裸对象返回（必须信封）
   no-bare-response:
     description: 200/201 响应必须使用 Result/PageResult/Envelope 信封
-    given: "$.paths.*.*.responses['200','201'].content.application/json.schema"
+    given: "$.paths.*[?(@property.match(/^(get|post|put|patch|delete|head|options|trace)$/))]"
     then:
-      function: schema
+      function: operationContract
       functionOptions:
-        schema:
-          anyOf:
-            - required: [code]
-            - required: [data]
-            - required: [page]
+        envelope: true
 
   # operationId 必须存在
   operation-id:
     description: 每个 operation 必须有 operationId
-    given: "$.paths.*.*"
+    given: "$.paths.*[?(@property.match(/^(get|post|put|patch|delete|head|options|trace)$/))]"
     then:
       field: operationId
       function: truthy
