@@ -16,6 +16,7 @@ public class OwnershipEnforcementFilter implements Filter {
     public static final String HEADER_MAISON_ID = "X-CE-Maison-Id";
     public static final String HEADER_MARKET_ID = "X-CE-Market-Id";
     public static final String HEADER_SELLING_ENTITY_ID = "X-CE-Selling-Entity-Id";
+    public static final String HEADER_CUSTOMER_ID = "X-CE-Customer-Id";
 
     @Override
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)

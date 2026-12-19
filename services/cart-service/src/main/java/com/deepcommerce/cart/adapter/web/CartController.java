@@ -3,6 +3,7 @@ package com.deepcommerce.cart.adapter.web;
 import com.deepcommerce.cart.application.service.CartService;
 import com.deepcommerce.cart.domain.entity.Cart;
 import com.deepcommerce.cart.domain.entity.CartItem;
+import com.deepcommerce.common.web.ownership.OwnershipEnforcementFilter;
 import com.deepcommerce.platform.result.Result;
 import com.deepcommerce.platform.trace.TraceContext;
 import lombok.RequiredArgsConstructor;
@@ -60,8 +61,13 @@ public class CartController {
     }
 
     @PostMapping("/carts/{id}/split-checkout")
-    public Result<Cart> splitCheckout(@PathVariable Long id, @RequestBody SplitCheckoutRequest request) {
-        Cart checkoutCart = service.splitCheckout(id, request.lineIds());
+    public Result<Cart> splitCheckout(@PathVariable Long id, @RequestBody SplitCheckoutRequest request,
+                                       @RequestHeader(name = OwnershipEnforcementFilter.HEADER_TENANT_ID, required = true) String tenantId,
+                                       @RequestHeader(name = OwnershipEnforcementFilter.HEADER_MAISON_ID, required = true) String maisonId,
+                                       @RequestHeader(name = OwnershipEnforcementFilter.HEADER_MARKET_ID, required = true) String marketId,
+                                       @RequestHeader(name = OwnershipEnforcementFilter.HEADER_SELLING_ENTITY_ID, required = true) String sellingEntityId,
+                                       @RequestHeader(name = OwnershipEnforcementFilter.HEADER_CUSTOMER_ID, required = true) String customerId) {
+        Cart checkoutCart = service.splitCheckout(id, request.lineIds(), tenantId, maisonId, customerId, marketId, sellingEntityId);
         return Result.ok(checkoutCart, TraceContext.getOrCreate());
     }
 
@@ -79,8 +85,13 @@ public class CartController {
 
     @PostMapping("/carts/{id}/checkout")
     public Result<Cart> checkout(@PathVariable Long id,
-                                  @RequestBody CheckoutRequest request) {
-        Cart cart = service.checkout(id, request.shippingAddress(), request.billingAddress(), request.invoiceType());
+                                  @RequestBody CheckoutRequest request,
+                                  @RequestHeader(name = OwnershipEnforcementFilter.HEADER_TENANT_ID, required = true) String tenantId,
+                                  @RequestHeader(name = OwnershipEnforcementFilter.HEADER_MAISON_ID, required = true) String maisonId,
+                                  @RequestHeader(name = OwnershipEnforcementFilter.HEADER_MARKET_ID, required = true) String marketId,
+                                  @RequestHeader(name = OwnershipEnforcementFilter.HEADER_SELLING_ENTITY_ID, required = true) String sellingEntityId,
+                                  @RequestHeader(name = OwnershipEnforcementFilter.HEADER_CUSTOMER_ID, required = true) String customerId) {
+        Cart cart = service.checkout(id, request.shippingAddress(), request.billingAddress(), request.invoiceType(), tenantId, maisonId, customerId, marketId, sellingEntityId);
         return Result.ok(cart, TraceContext.getOrCreate());
     }
 
