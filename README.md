@@ -1,5 +1,7 @@
 # Commerce Engine
 
+**[开发总入口 · Version S](docs/development/README.md)** · [交付与验收](docs/development/VERSION-S.md) · [32 项 P0](docs/development/version-s/CORE.md#逐项核对表) · [开发准则与 Goal](docs/development/EXECUTION.md) · [集成进度 #5](https://github.com/JUNSI/commerce_engine/issues/5)
+
 DEEP Commerce 生产级电商中台骨架，基于 D-00 v2.6.2 及实施行动指南构建。
 
 ## 技术栈
@@ -110,7 +112,7 @@ RabbitMQ 预置 exchange：
 
 ## 文档
 
-- [生产级深化设计方案](../DEEP_Commerce_生产级深化设计方案.md)
-- [实施行动指南](../DEEP_Commerce_项目实施行动指南.md)
-- [服务设计](docs/services/)
+- [当前执行依据、四人计划和历史版本](docs/development/README.md)
+- [工程与运维文档目录](docs/)
+- 早期《生产级深化设计方案》《实施行动指南》为仓库外参考资料。
 - [API 契约](contracts/openapi/)
