@@ -21,7 +21,7 @@ import java.util.Objects;
 
 /** Owns tenant draft access in the Management application. */
 @Service
-@Profile("management-api")
+@Profile("management-api & !management-worker")
 @ConditionalOnProperty(prefix = "ce.configuration-drafts.http", name = "enabled", havingValue = "true")
 public class ManagementConfigurationDrafts {
     private static final String VIEW = "sc:config:view";
@@ -102,10 +102,7 @@ public class ManagementConfigurationDrafts {
         if (scope == null || caller.getUserId() == null || caller.getUserId().isBlank() || !caller.hasPermission(permission)) {
             throw new DcException(DcErrorCode.FORBIDDEN);
         }
-        var source = assignments.getIfUnique();
-        if (source == null) {
-            throw new DcException(DcErrorCode.INTERNAL_ERROR, true);
-        }
+        var source = ConfigurationDraftAssignments.requireSingle(assignments);
         var grants = source.activeSnapshot()
                 .orElseThrow(() -> new DcException(DcErrorCode.INTERNAL_ERROR, true));
         if (!grants.allows(caller.getUserId(), scope)) {

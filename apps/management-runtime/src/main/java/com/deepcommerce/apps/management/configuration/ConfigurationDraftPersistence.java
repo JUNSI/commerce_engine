@@ -12,7 +12,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 
 /** Additional ownership mapping is loaded only with the Management draft API. */
 @Configuration(proxyBeanMethods = false)
-@Profile("management-api")
+@Profile("management-api & !management-worker")
 @ConditionalOnProperty(prefix = "ce.configuration-drafts.http", name = "enabled", havingValue = "true")
 @Import(VerifiedAdminIdentityClient.class)
 @EntityScan(basePackageClasses = ConfigEntryOwnership.class)

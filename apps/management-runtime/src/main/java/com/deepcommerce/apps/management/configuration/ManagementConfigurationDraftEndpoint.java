@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /** Verified operator access to the Management-owned draft workspace. */
 @RestController
-@Profile("management-api")
+@Profile("management-api & !management-worker")
 @RequestMapping("/internal/management/configuration-drafts")
 @ConditionalOnProperty(prefix = "ce.configuration-drafts.http", name = "enabled", havingValue = "true")
 class ManagementConfigurationDraftEndpoint extends DraftHttpSupport {

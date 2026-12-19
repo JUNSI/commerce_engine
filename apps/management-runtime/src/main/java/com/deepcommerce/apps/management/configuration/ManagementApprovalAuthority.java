@@ -49,13 +49,11 @@ class ManagementApprovalAuthority implements ApprovalAuthority {
             return Optional.empty();
         }
         var scope = new ConfigurationDraftScope(active.tenantId(), active.maisonId());
-        var grants = assignments.getIfUnique();
-        if (grants == null) throw unavailable();
+        var grants = ConfigurationDraftAssignments.requireSingle(assignments);
         if (!grants.activeSnapshot().orElseThrow(ManagementApprovalAuthority::unavailable).allows(subject, scope)) {
             return Optional.empty();
         }
-        var source = reviews.getIfUnique();
-        if (source == null) throw unavailable();
+        var source = ConfigurationDraftAssignments.requireSingle(reviews);
         var draft = ownership.lockDraft(scope.tenant().value(), scope.maison().value(), draftId)
                 .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND));
         var target = new Target(scope, draftId, draft.getConfigKey(), draft.getVersion(), digest(draft));

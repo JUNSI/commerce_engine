@@ -23,6 +23,12 @@ class DraftExposureTest {
     }
 
     @Test
+    void mixedRolesCannotRegisterDraftsOrApprovals() {
+        assertHidden("spring.profiles.active=management-api,management-worker",
+                "ce.configuration-drafts.http.enabled=true", "ce.configuration-drafts.approvals.enabled=true");
+    }
+
+    @Test
     void approvalsRequireBothSwitches() {
         for (String feature : new String[]{"http", "approvals"}) {
             new ApplicationContextRunner().withUserConfiguration(ManagementApprovalEndpoint.class)

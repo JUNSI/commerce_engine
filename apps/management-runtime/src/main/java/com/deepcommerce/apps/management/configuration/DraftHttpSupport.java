@@ -7,6 +7,9 @@ import com.deepcommerce.platform.trace.TraceContext;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.cfg.CoercionAction;
+import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
+import com.fasterxml.jackson.databind.type.LogicalType;
 import jakarta.servlet.http.HttpServletRequest;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -29,7 +32,12 @@ abstract class DraftHttpSupport {
     private final ObjectMapper mapper;
 
     DraftHttpSupport(ObjectMapper mapper) {
-        this.mapper = mapper;
+        this.mapper = mapper.copy();
+        // An actor identifier or configuration string must be supplied as text on the wire.
+        this.mapper.coercionConfigFor(LogicalType.Textual)
+                .setCoercion(CoercionInputShape.Integer, CoercionAction.Fail)
+                .setCoercion(CoercionInputShape.Float, CoercionAction.Fail)
+                .setCoercion(CoercionInputShape.Boolean, CoercionAction.Fail);
     }
 
     final <T> T body(HttpServletRequest request, Class<T> type) {

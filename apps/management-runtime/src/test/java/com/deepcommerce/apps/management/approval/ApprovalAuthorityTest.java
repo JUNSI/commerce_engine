@@ -51,10 +51,14 @@ class ApprovalAuthorityTest {
     @BeforeEach
     void setup() {
         db = new EmbeddedDatabaseBuilder().setType(EmbeddedDatabaseType.H2).generateUniqueName(true).build();
-        factory.setDataSource(db);
+        initialize(db, Map.of("hibernate.hbm2ddl.auto", "create-drop"));
+    }
+
+    void initialize(javax.sql.DataSource dataSource, Map<String, String> properties) {
+        factory.setDataSource(dataSource);
         factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
         factory.setManagedTypes(PersistenceManagedTypes.of(ApprovalInstance.class.getName(), ApprovalStep.class.getName()));
-        factory.setJpaPropertyMap(Map.of("hibernate.hbm2ddl.auto", "create-drop"));
+        factory.setJpaPropertyMap(properties);
         factory.afterPropertiesSet();
         var emf = factory.getObject();
         var repositories = new JpaRepositoryFactory(SharedEntityManagerCreator.createSharedEntityManager(emf));
@@ -70,6 +74,7 @@ class ApprovalAuthorityTest {
                 default -> null;
             };
             if (actor == null) return Optional.empty();
+            lockDraft(id);
             return Optional.of(new Access(actor, Set.of(actor.equals("viewer") ? "viewer" : "reviewer"),
                     Set.of(new Delegation("reviewer-C", "reviewer"), new Delegation("author", "reviewer")), current));
         };
@@ -77,13 +82,17 @@ class ApprovalAuthorityTest {
         service = new ApprovalService(instances, steps, beans.getBeanProvider(ApprovalAuthority.class));
     }
 
+    void lockDraft(long id) {
+        // The MySQL fixture supplies the draft row lock required by ApprovalAuthority.
+    }
+
     @AfterEach
     void close() {
         factory.destroy();
-        db.shutdown();
+        if (db != null) db.shutdown();
     }
 
-    private ApprovalInstance submit() {
+    ApprovalInstance submit() {
         return transactions.execute(tx -> service.submit("session-A", 42, 7, "fixture"));
     }
 
@@ -110,6 +119,17 @@ class ApprovalAuthorityTest {
         assertThrows(DcException.class, () -> missing.submit("session-A", 42, 7, ""));
         beans.registerSingleton("another", (ApprovalAuthority) (token, id, operation) -> Optional.empty());
         assertThrows(DcException.class, this::submit);
+        assertEquals(0, instances.count());
+    }
+
+    @Test
+    void primaryBeanCannotHideCompetingApprovalAuthorities() {
+        var primary = new org.springframework.beans.factory.support.RootBeanDefinition(ApprovalAuthority.class);
+        primary.setPrimary(true);
+        primary.setInstanceSupplier(() -> beans.getBean("fixture", ApprovalAuthority.class));
+        beans.registerBeanDefinition("preferred", primary);
+        var failure = assertThrows(DcException.class, this::submit);
+        assertEquals(DcErrorCode.INTERNAL_ERROR, failure.getErrorCode());
         assertEquals(0, instances.count());
     }
 
@@ -196,6 +216,70 @@ class ApprovalAuthorityTest {
         conflict(() -> decide("session-B", number, APPROVE, null));
         transactions.executeWithoutResult(tx -> service.decide("session-C", 42, number, 1, APPROVE, null, ""));
         publish(number);
+    }
+
+    @Test
+    void approvedHeaderCannotReplaceMissingOrInconsistentStepEvidence() {
+        var instance = submit();
+        var number = instance.getInstanceNo();
+        decide("session-B", number, APPROVE, null);
+        publish(number);
+        var id = instance.getId();
+        java.util.function.Consumer<java.util.function.Consumer<ApprovalStep>> change = edit ->
+                transactions.executeWithoutResult(tx -> edit.accept(
+                        steps.findByInstanceIdOrderByStepOrderAsc(id).get(0)));
+        change.accept(step -> step.setAssignee("author"));
+        conflict(() -> publish(number));
+        change.accept(step -> {
+            step.setAssignee("reviewer-B");
+            step.setAction("REJECTED");
+        });
+        conflict(() -> publish(number));
+        change.accept(step -> {
+            step.setAction("APPROVED");
+            step.setDelegatee("reviewer-C");
+        });
+        conflict(() -> publish(number));
+        change.accept(step -> {
+            step.setDelegatee(null);
+            step.setDecidedAt(step.getDueAt());
+        });
+        conflict(() -> publish(number));
+        transactions.executeWithoutResult(tx -> steps.deleteAll());
+        conflict(() -> publish(number));
+    }
+
+    @Test
+    void incompletePriorStageCannotAdvanceOrPublish() {
+        current = revision("T1", "a", "live-1", "b", List.of(new Stage("reviewer", "reviewer-B", 1),
+                new Stage("reviewer", "reviewer-C", 2)));
+        var instance = submit();
+        var number = instance.getInstanceNo();
+        decide("session-B", number, APPROVE, null);
+        transactions.executeWithoutResult(tx -> steps.findByInstanceIdOrderByStepOrderAsc(instance.getId())
+                .get(0).setStatus("WAITING"));
+        conflict(() -> transactions.executeWithoutResult(tx ->
+                service.decide("session-C", 42, number, 1, APPROVE, null, "")));
+        assertEquals("PENDING", instances.findById(instance.getId()).orElseThrow().getStatus());
+        transactions.executeWithoutResult(tx -> steps.findByInstanceIdOrderByStepOrderAsc(instance.getId())
+                .get(0).setStatus("APPROVED"));
+        transactions.executeWithoutResult(tx -> service.decide("session-C", 42, number, 1, APPROVE, null, ""));
+        publish(number);
+        transactions.executeWithoutResult(tx -> instances.findById(instance.getId()).orElseThrow().setCurrentStep(0));
+        conflict(() -> publish(number));
+    }
+
+    @Test
+    void delegatedDecisionMustRetainItsActualReviewerAtPublication() {
+        current = revision("T1", "a", "live-1", "b", List.of(new Stage("reviewer", "reviewer-B", 24)));
+        var instance = submit();
+        String number = instance.getInstanceNo();
+        decide("session-B", number, DELEGATE, "reviewer-C");
+        decide("session-C", number, APPROVE, null);
+        publish(number);
+        transactions.executeWithoutResult(tx -> steps.findByInstanceIdOrderByStepOrderAsc(instance.getId())
+                .get(0).setDelegatee(null));
+        conflict(() -> publish(number));
     }
 
     @Test
