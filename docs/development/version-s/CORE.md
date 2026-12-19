@@ -2,7 +2,7 @@
 
 **CORE** · [PLATFORM](PLATFORM.md) · [GOVERNANCE](GOVERNANCE.md) · [FRONTEND](FRONTEND.md)
 
-2026-12-17 修订 · [上版计划](https://github.com/JUNSI/commerce_engine/blob/1235613700f4164388990a72d71563929c2494d1/docs/development/version-s/CORE.md) · 本版更新同步规则和交审顺序，保留原范围、依赖及验收标准。
+2026-12-19 执行版 · [总入口](../README.md) · [当前 Goal](../EXECUTION.md) · [上版计划](https://github.com/JUNSI/commerce_engine/blob/1266707c15e6ec368107b153d565478f845671df/docs/development/version-s/CORE.md) · 仅更新引用和恢复指引，分工、依赖及验收标准不变。
 
 **2026-12-30 交付完整稳定的前端，2027-01-04 验收完整 Version S。** 仅覆盖产品开发与测试，以最新 `origin/main` 为准。
 
@@ -12,7 +12,7 @@
 
 ## 直接启动
 
-> 保留现有 Goal。先同步远端并看 [#5](https://github.com/JUNSI/commerce_engine/issues/5)，优先收口积压 PR。先复核 [#14](https://github.com/JUNSI/commerce_engine/pull/14)，再处理 [#18](https://github.com/JUNSI/commerce_engine/pull/18)、[#21](https://github.com/JUNSI/commerce_engine/pull/21)。并行审核其他就绪项，达标即合并，保留原 P0 和 S-AC 门禁。
+> 先核对最新 main 和已有证据。从 [#5](https://github.com/JUNSI/commerce_engine/issues/5) 与最新 PR 恢复。先核对 [#31](https://github.com/JUNSI/commerce_engine/pull/31) 工程组合、[前端公共构建](https://github.com/JUNSI/commerce_engine/issues/4) 和 [#36](https://github.com/JUNSI/commerce_engine/pull/36) 购物篮归属及消费者兼容性。并行审核其他就绪项，达标即合并，保留原 W1、P0 和 S-AC 门禁。已合入或被替代的步骤只核对证据，按实际差异补测。
 
 ## 同步 main 与交审
 
@@ -34,7 +34,7 @@ git diff --stat HEAD...origin/main
 ## 执行依据
 
 - 这四份计划是 main 的角色和执行顺序版本。旧 [8 项清单](../tasks.json) 和 [前端方案](../FE-00_FE-06_Detailed_Plan.md) 保留历史。旧分支分工、提交目标和通过状态不直接沿用。
-- [32 项 P0 原始任务、需求号、依赖、文件与 AC](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json) 决定整项是否完成。[Version S](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/VERSION-S.md) 决定 S0 深度和 S-AC01～12。[工程准则及 D-01～14 已确认部分](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/EXECUTION.md)、[UX](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/admin-console/UX.md) 和 [旧检查点](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/CHECKPOINT.md) 固定在 `fd5d7d9c`。只读取当前任务段落。
+- [32 项 P0 原始任务、需求号、依赖、文件与 AC](../p0-tasks.json) 决定整项是否完成。[Version S](../VERSION-S.md) 决定 S0 深度和 S-AC01～12。[工程准则及 D-01～14 已确认部分](../EXECUTION.md)、[UX](../UX.md) 在 main 上执行。[旧检查点](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/CHECKPOINT.md) 仅供历史对照。只读取当前任务段落。
 - 只实现 CE。OMS 负责分配和履约，SAP 负责企业记录，模拟仅在非生产的外部调用边界生效。Commerce API 和 Worker 共域，Payment 独占 PSP，Integration 管其他外部传输，Management 管治理与聚合。保留四应用五角色。Group 控制技术和资源边界，Maison 控制授权内商业规则。默认拒绝，禁止假成功。
 - [main 决策记录](../DECISIONS.md) 中的兼容窗口、渐进校验不能放宽已确认的权限门禁。先核对活跃调用方和公共契约。遇到无法兼容的核心决策、重大契约或数据模型变更，列出差异、受影响调用方和选项，交 Tech Lead 与产品负责人裁决，继续独立任务。
 
@@ -64,12 +64,12 @@ MIG 是迁移索引，沿用 P0、VS、FE 和原 AC。顺序表示依赖，不�
 
 ## 两次交付与积压 PR
 
-从 [main 待审队列](https://github.com/JUNSI/commerce_engine/pulls?q=is%3Apr+is%3Aopen+base%3Amain) 获取实际状态。以下为审核优先级，独立项可并行。相互依赖的 PR 由作者提供精确组合及差异，Core 复跑后按依赖逐项合入。预览分支仅用于验证。
+从 [main 待审队列](https://github.com/JUNSI/commerce_engine/pulls?q=is%3Apr+is%3Aopen+base%3Amain) 获取实际状态。以下保留首轮依赖顺序，当前优先级见上方启动指引和 #5，独立项可并行。相互依赖的 PR 由作者提供精确组合及差异，Core 复跑后按依赖逐项合入。预览分支仅用于验证。
 
 | 优先级 | 处理范围 | 放行前核对 |
 |---|---|---|
-| 首先 | [#14](https://github.com/JUNSI/commerce_engine/pull/14) 授权生成 | Governance 正式复核最新 HEAD。核准主体、方法、路径、默认拒绝与支付边界。Platform 说明未启用路径。旧版评论不能代替批准 |
-| [#14](https://github.com/JUNSI/commerce_engine/pull/14) 合入后首批 | [#18](https://github.com/JUNSI/commerce_engine/pull/18) 台账、[#21](https://github.com/JUNSI/commerce_engine/pull/21) 事件契约 | 作者同步 main，复跑授权生成、台账和 64 个 Schema 的适用检查。分别交审 |
+| 首轮已合入 | [#14](https://github.com/JUNSI/commerce_engine/pull/14) 授权生成 | Governance 正式复核最新 HEAD。核准主体、方法、路径、默认拒绝与支付边界。Platform 说明未启用路径。旧版评论不能代替批准 |
+| [#14](https://github.com/JUNSI/commerce_engine/pull/14) 后已合入 | [#18](https://github.com/JUNSI/commerce_engine/pull/18) 台账、[#21](https://github.com/JUNSI/commerce_engine/pull/21) 事件契约 | 作者同步 main，复跑授权生成、台账和 64 个 Schema 的适用检查。分别交审 |
 | 工程并行 | [#11](https://github.com/JUNSI/commerce_engine/pull/11) → [#13](https://github.com/JUNSI/commerce_engine/pull/13)、[#17](https://github.com/JUNSI/commerce_engine/pull/17)、[#19](https://github.com/JUNSI/commerce_engine/pull/19) → [#20](https://github.com/JUNSI/commerce_engine/pull/20)、[#31](https://github.com/JUNSI/commerce_engine/pull/31) | 空缓存构建、原覆盖率、真实迁移与 RabbitMQ、四应用五角色和根回归。逐项比对 [#31](https://github.com/JUNSI/commerce_engine/pull/31)，已合入补丁只计一次 |
 | 前端并行 | [#22](https://github.com/JUNSI/commerce_engine/pull/22) 配套独立构建修复 → [#36](https://github.com/JUNSI/commerce_engine/pull/36) 编译与交易 → [#32](https://github.com/JUNSI/commerce_engine/pull/32)、[#33](https://github.com/JUNSI/commerce_engine/pull/33)、[#34](https://github.com/JUNSI/commerce_engine/pull/34) → [#35](https://github.com/JUNSI/commerce_engine/pull/35) | 五单已转 main，确认工作流实际执行。[#36](https://github.com/JUNSI/commerce_engine/pull/36) 联验 [#38](https://github.com/JUNSI/commerce_engine/pull/38)、[#39](https://github.com/JUNSI/commerce_engine/pull/39)，Platform 复核。Governance 复核审批和会话。共享文件逐单同步，见 [前端计划](FRONTEND.md) |
 | 身份与交易 | [#7](https://github.com/JUNSI/commerce_engine/pull/7)、[#8](https://github.com/JUNSI/commerce_engine/pull/8)、[#16](https://github.com/JUNSI/commerce_engine/issues/16)、[#25](https://github.com/JUNSI/commerce_engine/pull/25)、[#28](https://github.com/JUNSI/commerce_engine/pull/28) → [#27](https://github.com/JUNSI/commerce_engine/pull/27)、[#37](https://github.com/JUNSI/commerce_engine/pull/37)、[#38](https://github.com/JUNSI/commerce_engine/pull/38)、[#39](https://github.com/JUNSI/commerce_engine/pull/39) | 先 P0-06 后 P0-07。核对旧入口及可信新链路的 HTTP/gRPC 下单、同键重放、原号回读、隔离与回滚，区分夹具和真实接线 |
@@ -94,42 +94,42 @@ MIG 是迁移索引，沿用 P0、VS、FE 和原 AC。顺序表示依赖，不�
 
 ## 逐项核对表
 
-P 为 Platform，G 为 Governance，F 为 Frontend，C 为 Core。任务编号直达原需求编号、模块和逐条验收标准。主责人负责汇集其他作者的接口和测试证据。C 只负责最终验证。原始需求编号及全部 AC 见上方固定台账。依赖列省略 P0 前缀。以下是验收清单，无进度推断。
+P 为 Platform，G 为 Governance，F 为 Frontend，C 为 Core。任务编号直达原需求编号、模块和逐条验收标准。主责人负责汇集其他作者的接口和测试证据。C 只负责最终验证。原始需求编号及全部 AC 见上方 P0 台账。依赖列省略 P0 前缀。以下是验收清单，无进度推断。
 
 | 任务 | 验收对象 | 主责 | 前置 | S0 范围 |
 |---|---|---|---|---|
-| [P0-01](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L8-L41) | 统一数据库迁移入口，解决版本冲突 | P | 无 | 基础迁移复验 |
-| [P0-02](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L124-L160) | 有效 CI 质量门禁 | P | 01 | 基础迁移复验 |
-| [P0-03](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L306-L341) | 四应用五角色装配骨架 | P | 01、02 | 基础迁移复验 |
-| [P0-04](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L417-L454) | 主体、授权关联与交易快照 | G | 01 | 基础迁移复验 |
-| [P0-05](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L516-L555) | 可信身份与防伪造Header | G | 03、04 | 基础迁移复验 |
-| [P0-06](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L628-L667) | 查询写入缓存异步隔离 | G | 04、05 | 完整 AC |
-| [P0-07](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L675-L715) | 统一请求和命令幂等 | P | 04、05、06 | 完整 AC |
-| [P0-08](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L723-L766) | 类型化连接器结果与故障分类 | P | 03、04 | 基础迁移复验 |
-| [P0-09](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L841-L880) | 可靠Outbox发布 | P | 01、04 | 基础迁移复验 |
-| [P0-10](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L979-L1019) | Inbox幂等与乱序投影 | G | 09 | 完整 AC |
-| [P0-11](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1027-L1067) | 购物车拆分与完整数据 | F | 04、06、07 | 完整 AC |
-| [P0-12](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1075-L1120) | 可信报价与订单写入 | P | 07、09、11 | 完整 AC |
-| [P0-13](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1128-L1171) | 消除Admin BFF交易双写 | G | 03、06、12、21、22、23 | 仅 S 切片 |
-| [P0-14](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1179-L1219) | 配置定义继承和Group硬约束 | G | 04、06 | 完整 AC |
-| [P0-15](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1227-L1267) | 可信审批与职责分离 | G | 05、06、14 | 完整 AC |
-| [P0-16](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1275-L1314) | 不可变发布与协调激活 | G | 09、10、14、15 | 完整 AC |
-| [P0-17](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1322-L1359) | 运行时固定版本与配置故障兜底 | G | 16 | 完整 AC |
-| [P0-18](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1367-L1409) | 最小配置治理UI | F | 14、15、16、17 | 完整 AC |
-| [P0-19](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1417-L1456) | 可恢复Worker状态机 | P | 03、07、09、10、17 | 仅 S 切片 |
-| [P0-20](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1464-L1505) | 真实动作与补偿 | P | 08、19、12、21、22、23、24 | 仅 S 切片 |
-| [P0-21](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1513-L1552) | 支付创建路由查询 | P | 07、08、12、17 | 目标路径 |
-| [P0-22](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1560-L1598) | 回调核验与支付收敛 | P | 09、10、21 | 目标路径 |
-| [P0-23](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1606-L1646) | 退款额度与非实时支付闭环 | P | 15、21、22 | 留 M，不开工 |
-| [P0-24](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1654-L1696) | OMS库存接口和可售投影 | P | 04、06、08、10 | 完整 AC |
-| [P0-25](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1704-L1742) | 按操作决策的连续性策略 | G | 08、14、17、12、21、24 | 目标路径 |
-| [P0-26](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1750-L1788) | 安全库存与兜底接单额度 | P | 07、24、25 | 留 M，不开工 |
-| [P0-27](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1796-L1837) | 查询核对与恢复 | P | 10、19、20、22、26 | 留 M，不开工 |
-| [P0-28](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1845-L1886) | 前端降级状态与继续操作 | F | 12、24、25、26 | 仅 S 切片 |
-| [P0-29](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1894-L1933) | 最小异常处理入口 | G | 06、15、27 | 留 M，不开工 |
-| [P0-30](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1941-L1981) | 业务连续性指标追踪告警 | P | 09、19、25、27 | 仅 S 切片 |
-| [P0-31](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L1989-L2033) | 目标部署和数据库权限 | P | 03、06、13、17、19 | 仅 S 切片 |
-| [P0-32](https://github.com/JUNSI/commerce_engine/blob/fd5d7d9c155fdec93a6a6e3d1dd48f5906c57d3e/docs/development/tasks.json#L2041-L2115) | P0集成验收退出门禁 | C | 01～31 | S 单列，整项保留 |
+| [P0-01](../p0-tasks.json#L8-L43) | 统一数据库迁移入口，解决版本冲突 | P | 无 | 基础迁移复验 |
+| [P0-02](../p0-tasks.json#L44-L82) | 有效 CI 质量门禁 | P | 01 | 基础迁移复验 |
+| [P0-03](../p0-tasks.json#L83-L120) | 四应用五角色装配骨架 | P | 01、02 | 基础迁移复验 |
+| [P0-04](../p0-tasks.json#L121-L160) | 主体、授权关联与交易快照 | G | 01 | 基础迁移复验 |
+| [P0-05](../p0-tasks.json#L161-L202) | 可信身份与防伪造Header | G | 03、04 | 基础迁移复验 |
+| [P0-06](../p0-tasks.json#L203-L244) | 查询写入缓存异步隔离 | G | 04、05 | 完整 AC |
+| [P0-07](../p0-tasks.json#L245-L287) | 统一请求和命令幂等 | P | 04、05、06 | 完整 AC |
+| [P0-08](../p0-tasks.json#L288-L333) | 类型化连接器结果与故障分类 | P | 03、04 | 基础迁移复验 |
+| [P0-09](../p0-tasks.json#L334-L375) | 可靠Outbox发布 | P | 01、04 | 基础迁移复验 |
+| [P0-10](../p0-tasks.json#L376-L418) | Inbox幂等与乱序投影 | G | 09 | 完整 AC |
+| [P0-11](../p0-tasks.json#L419-L461) | 购物车拆分与完整数据 | F | 04、06、07 | 完整 AC |
+| [P0-12](../p0-tasks.json#L462-L509) | 可信报价与订单写入 | P | 07、09、11 | 完整 AC |
+| [P0-13](../p0-tasks.json#L510-L555) | 消除Admin BFF交易双写 | G | 03、06、12、21、22、23 | 仅 S 切片 |
+| [P0-14](../p0-tasks.json#L556-L598) | 配置定义继承和Group硬约束 | G | 04、06 | 完整 AC |
+| [P0-15](../p0-tasks.json#L599-L641) | 可信审批与职责分离 | G | 05、06、14 | 完整 AC |
+| [P0-16](../p0-tasks.json#L642-L683) | 不可变发布与协调激活 | G | 09、10、14、15 | 完整 AC |
+| [P0-17](../p0-tasks.json#L684-L723) | 运行时固定版本与配置故障兜底 | G | 16 | 完整 AC |
+| [P0-18](../p0-tasks.json#L724-L768) | 最小配置治理UI | F | 14、15、16、17 | 完整 AC |
+| [P0-19](../p0-tasks.json#L769-L810) | 可恢复Worker状态机 | P | 03、07、09、10、17 | 仅 S 切片 |
+| [P0-20](../p0-tasks.json#L811-L854) | 真实动作与补偿 | P | 08、19、12、21、22、23、24 | 仅 S 切片 |
+| [P0-21](../p0-tasks.json#L855-L896) | 支付创建路由查询 | P | 07、08、12、17 | 目标路径 |
+| [P0-22](../p0-tasks.json#L897-L937) | 回调核验与支付收敛 | P | 09、10、21 | 目标路径 |
+| [P0-23](../p0-tasks.json#L938-L980) | 退款额度与非实时支付闭环 | P | 15、21、22 | 留 M，不开工 |
+| [P0-24](../p0-tasks.json#L981-L1025) | OMS库存接口和可售投影 | P | 04、06、08、10 | 完整 AC |
+| [P0-25](../p0-tasks.json#L1026-L1066) | 按操作决策的连续性策略 | G | 08、14、17、12、21、24 | 目标路径 |
+| [P0-26](../p0-tasks.json#L1067-L1107) | 安全库存与兜底接单额度 | P | 07、24、25 | 留 M，不开工 |
+| [P0-27](../p0-tasks.json#L1108-L1151) | 查询核对与恢复 | P | 10、19、20、22、26 | 留 M，不开工 |
+| [P0-28](../p0-tasks.json#L1152-L1195) | 前端降级状态与继续操作 | F | 12、24、25、26 | 仅 S 切片 |
+| [P0-29](../p0-tasks.json#L1196-L1237) | 最小异常处理入口 | G | 06、15、27 | 留 M，不开工 |
+| [P0-30](../p0-tasks.json#L1238-L1280) | 业务连续性指标追踪告警 | P | 09、19、25、27 | 仅 S 切片 |
+| [P0-31](../p0-tasks.json#L1281-L1327) | 目标部署和数据库权限 | P | 03、06、13、17、19 | 仅 S 切片 |
+| [P0-32](../p0-tasks.json#L1328-L1404) | P0集成验收退出门禁 | C | 01～31 | S 单列，整项保留 |
 
 上游仅交付 S 切片时，不释放完整依赖。缺少 M 前置的 13、28、30、31 等只验证已满足依赖的 S 入口。若无法安全隔离，记为阻塞。原分支的七项 integrated 仅为来源证据。
 
@@ -150,4 +150,4 @@ P 为 Platform，G 为 Governance，F 为 Frontend，C 为 Core。任务编号�
 | S-AC11 | 明确缺货、超时和鉴权失败走不同分支，保留进度，恢复可查，无虚假承诺。 | G + P + F |
 | S-AC12 | 用原交易引用追溯报价、规则、发布、连接、决策和结果，无敏感数据泄露。 | P + G + F |
 
-记录三轮的环境、初始化方式、合并 SHA、每项实测结果和脱敏证据位置。任何轮次失败都交作者修复，对最终版本重跑。单列模拟边界、未执行和人工验收。S0 通过后报告完整 P0、后续 M 与客户实联差距并保留 Goal。未经确认不进入 M，不将 S0 通过标为 P0-32 完成。
+记录三轮的环境、初始化方式、合并 SHA、每项实测结果和脱敏证据位置。任何轮次失败都交作者修复，对最终版本重跑。单列模拟边界、未执行和人工验收。达到当前 Goal 全部退出条件后报告完整 P0、后续 M 与客户实联差距。未经确认不进入 M，不将 S0 通过标为 P0-32 完成。
