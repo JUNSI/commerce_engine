@@ -27,7 +27,12 @@ class DeliveryMethodServiceTest {
         when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         DeliveryMethod e = new DeliveryMethod();
         e.setName("Test");
+        e.setMethodCode("TEST");
+        e.setProvider("self");
+        e.setType("pickup");
         var entity = service.create(e);
         assertThat(entity).isNotNull();
+        assertThat(entity.getMethodCode()).isEqualTo("TEST");
+        assertThat(entity.getStatus()).isEqualTo("ACTIVE");
     }
 }
