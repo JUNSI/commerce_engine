@@ -1,0 +1,420 @@
+package com.deepcommerce.configuration.application.release;
+
+import com.deepcommerce.configuration.application.service.ApprovalAuthority.Publication;
+import com.deepcommerce.platform.release.ReleaseManifest;
+import com.deepcommerce.configuration.application.release.ReleaseAuthority.*;
+import com.deepcommerce.platform.release.ReleaseManifest.*;
+import com.deepcommerce.platform.error.DcErrorCode;
+import com.deepcommerce.platform.error.DcException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+
+import java.util.*;
+import java.util.concurrent.*;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Run explicitly on disposable loopback MySQL 8. Exercise the proposed Management V8 before its registration on the reviewed MySQL chain. */
+class ReleaseActivationMySqlIT {
+    private static final Workspace SCOPE = new Workspace("T1", "Maison");
+    private static final Workspace OTHER = new Workspace("T1", "maison");
+    private static final Components FIRST = components("1");
+    private static final Components SECOND = components("2");
+    private final Map<Long, ReleaseManifest> approvals = new ConcurrentHashMap<>();
+    private final Map<String, Set<Ready>> readiness = new ConcurrentHashMap<>();
+    private JdbcTemplate db;
+    private ReleaseActivationService service;
+    private DriverManagerDataSource source;
+
+    private void checkPublication(String credential, Publication publication) {
+        assertTrue(org.springframework.transaction.support.TransactionSynchronizationManager.hasResource(source));
+        if (!"publisher".equals(credential) || !"employee".equals(publication.subject())) {
+            throw new DcException(DcErrorCode.FORBIDDEN);
+        }
+        var expected = approvals.get(publication.draftId());
+        assertEquals(new Publication("employee", SCOPE.tenant(), SCOPE.maison(), expected.draftId(),
+                expected.draftVersion(), expected.approval(), expected.contentSha256(), expected.baseline(),
+                expected.validationSha256()), publication);
+    }
+
+    private final ReleaseAuthority authority = new ReleaseAuthority() {
+        public Optional<Publisher> lockPublisher(String credential, long draftId, Operation operation) {
+            return switch (credential) {
+                case "publisher" -> Optional.of(new Publisher(SCOPE, "employee"));
+                case "switched" -> Optional.of(new Publisher(SCOPE, "another-employee"));
+                case "malformed" -> Optional.of(new Publisher(SCOPE, "employee*"));
+                case "other" -> Optional.of(new Publisher(OTHER, "employee"));
+                case "prepare-only" -> operation == Operation.PREPARE
+                        ? Optional.of(new Publisher(SCOPE, "writer")) : Optional.empty();
+                default -> Optional.empty();
+            };
+        }
+        public Optional<ReleaseManifest> lockApproved(String credential, long draftId, String approval) {
+            return Optional.ofNullable(approvals.get(draftId));
+        }
+        public Set<Ready> lockReadiness(Workspace workspace, String releaseId) {
+            return readiness.get(releaseId);
+        }
+    };
+
+    @BeforeEach
+    void setup() {
+        int port = Integer.parseInt(System.getenv("CE_APPROVAL_MYSQL_PORT"));
+        assertTrue(port > 0 && port <= 65535);
+        String password = System.getenv("CE_APPROVAL_MYSQL_PASSWORD");
+        assertTrue(password != null && !password.isBlank());
+        String url = "jdbc:mysql://127.0.0.1:" + port + "/";
+        String options = "?sslMode=REQUIRED&connectTimeout=3000&socketTimeout=15000&connectionTimeZone=UTC";
+        var admin = new JdbcTemplate(new DriverManagerDataSource(url + options, "ce_approval_it", password));
+        assertTrue(admin.queryForObject("SELECT VERSION()", String.class).startsWith("8."));
+        String schema = "ce_approval_it_" + UUID.randomUUID().toString().replace("-", "");
+        admin.execute("CREATE DATABASE " + schema + " CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin");
+        source = new DriverManagerDataSource(url + schema + options, "ce_approval_it", password);
+        db = new JdbcTemplate(source);
+        new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
+                new org.springframework.core.io.ClassPathResource("release/V8__configuration_releases.sql"))
+                .execute(source);
+        db.update("INSERT INTO config_release_heads VALUES ('T1','Maison',NULL),('T1','maison',NULL)");
+        service = restart();
+    }
+
+    private ReleaseActivationService restart() {
+        return new ReleaseActivationService(db, new DataSourceTransactionManager(source), authority, this::checkPublication);
+    }
+
+    private static Components components(String version) {
+        return new Components(version.repeat(64), "b".repeat(64), "c".repeat(64), "d".repeat(64));
+    }
+
+    private String prepare(long draft, String base, Components components, String rollback) {
+        var m = new ReleaseManifest(SCOPE, base, draft, 1, "APR" + draft, "a".repeat(64),
+                "e".repeat(64), "f".repeat(64), components, rollback);
+        approvals.put(draft, m);
+        return service.prepare("publisher", draft, m.approval());
+    }
+
+    private void ready(String id) {
+        readiness.put(id, Set.of(new Ready(SCOPE, Application.COMMERCE, id),
+                new Ready(SCOPE, Application.PAYMENT, id), new Ready(SCOPE, Application.INTEGRATION, id)));
+    }
+
+    private String head() {
+        return db.queryForObject("SELECT active_id FROM config_release_heads WHERE maison_id='Maison'", String.class);
+    }
+
+    private int receipts() {
+        return db.queryForObject("SELECT COUNT(*) FROM config_release_activations", Integer.class);
+    }
+
+    private void rejected(DcErrorCode code, Runnable call) {
+        assertEquals(code, assertThrows(DcException.class, call::run).getErrorCode());
+    }
+
+    @Test void missingFailedStaleOrForeignReadinessKeepsPreviousVersionIntact() {
+        String first = prepare(1, null, FIRST, null);
+        assertNull(head());
+        ready(first);
+        service.activate("publisher", 1, first);
+        String next = prepare(2, first, SECOND, null);
+        rejected(DcErrorCode.CONFLICT, () -> service.activate("publisher", 2, next));
+        for (var wrong : List.of(new Ready(OTHER, Application.PAYMENT, next),
+                new Ready(SCOPE, Application.PAYMENT, first), new Ready(SCOPE, Application.COMMERCE, first))) {
+            readiness.put(next, Set.of(new Ready(SCOPE, Application.COMMERCE, next),
+                    new Ready(SCOPE, Application.INTEGRATION, next), wrong));
+            rejected(DcErrorCode.CONFLICT, () -> service.activate("publisher", 2, next));
+            assertEquals(first, head());
+        }
+        assertEquals(1, receipts());
+    }
+
+    @Test void missingPublicationCheckCannotConstructAReleaseService() {
+        assertThrows(NullPointerException.class, () -> new ReleaseActivationService(
+                db, new DataSourceTransactionManager(source), authority, null));
+    }
+
+    @Test void revokedApprovalBlocksActivationEvenWhenManifestAndReadinessAreUnchanged() {
+        String id = prepare(1, null, FIRST, null);
+        ready(id);
+        var revoked = new ReleaseActivationService(db, new DataSourceTransactionManager(source), authority,
+                (credential, publication) -> { throw new DcException(DcErrorCode.FORBIDDEN); });
+        rejected(DcErrorCode.FORBIDDEN, () -> revoked.activate("publisher", 1, id));
+        assertNull(head());
+        assertEquals(0, receipts());
+        assertEquals(id, service.activate("publisher", 1, id));
+        assertEquals(id, revoked.activate("publisher", 1, id));
+        assertEquals(1, receipts());
+    }
+
+    @Test void operationGrantAloneCannotPrepareOrReuseAnExistingPreparation() {
+        var manifest = new ReleaseManifest(SCOPE, null, 1, 1, "APR1", "a".repeat(64),
+                "e".repeat(64), "f".repeat(64), FIRST, null);
+        approvals.put(1L, manifest);
+        rejected(DcErrorCode.FORBIDDEN, () -> service.prepare("prepare-only", 1, "APR1"));
+        assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM config_releases", Integer.class));
+        String id = service.prepare("publisher", 1, "APR1");
+        rejected(DcErrorCode.FORBIDDEN, () -> service.prepare("switched", 1, "APR1"));
+        assertEquals(id, service.prepare("publisher", 1, "APR1"));
+    }
+
+    @Test void switchedPublisherCannotActivateEvenWithAllReadinessReceipts() {
+        String id = prepare(1, null, FIRST, null);
+        ready(id);
+        rejected(DcErrorCode.FORBIDDEN, () -> service.activate("switched", 1, id));
+        assertNull(head());
+        assertEquals(0, receipts());
+        assertEquals(id, service.activate("publisher", 1, id));
+    }
+
+    @Test void malformedSubjectCannotReadAnExistingReceipt() {
+        String id = prepare(1, null, FIRST, null);
+        ready(id);
+        service.activate("publisher", 1, id);
+        rejected(DcErrorCode.FORBIDDEN, () -> service.activate("malformed", 1, id));
+        assertEquals(1, receipts());
+    }
+
+    @Test void activationRequiresLiveApprovalAndExactPublisherEvenOnRetry() {
+        String id = prepare(1, null, FIRST, null);
+        ready(id);
+        rejected(DcErrorCode.FORBIDDEN, () -> service.activate("other", 1, id));
+        rejected(DcErrorCode.FORBIDDEN, () -> service.activate("publisher", 2, id));
+        rejected(DcErrorCode.FORBIDDEN, () -> service.prepare("other", 1, "APR1"));
+        rejected(DcErrorCode.FORBIDDEN, () -> service.prepare("publisher", 1, "APR2"));
+        var original = approvals.remove(1L);
+        rejected(DcErrorCode.FORBIDDEN, () -> service.activate("publisher", 1, id));
+        approvals.put(1L, original);
+        assertEquals(id, service.activate("publisher", 1, id));
+        rejected(DcErrorCode.FORBIDDEN, () -> service.activate("prepare-only", 1, id));
+        rejected(DcErrorCode.FORBIDDEN, () -> service.activate("other", 1, id));
+        assertEquals(1, receipts());
+    }
+
+    @Test void revokedReadinessAndChangedApprovedContentCannotActivatePreparedBytes() {
+        String id = prepare(1, null, FIRST, null);
+        ready(id);
+        readiness.remove(id);
+        rejected(DcErrorCode.CONFLICT, () -> service.activate("publisher", 1, id));
+        ready(id);
+        var prior = approvals.get(1L);
+        approvals.put(1L, new ReleaseManifest(SCOPE, null, 1, 2, "APR1", "1".repeat(64),
+                prior.validationSha256(), prior.groupRevision(), SECOND, null));
+        rejected(DcErrorCode.CONFLICT, () -> service.activate("publisher", 1, id));
+        assertNull(head());
+        assertEquals(0, receipts());
+        assertArrayEquals(prior.encode(), db.queryForObject(
+                "SELECT manifest FROM config_releases WHERE release_id=?", byte[].class, id));
+    }
+
+    @Test void mismatchedTransactionManagerCannotAutocommitReleaseChanges() {
+        String id = prepare(1, null, FIRST, null);
+        ready(id);
+        var unrelated = new DriverManagerDataSource(source.getUrl(), source.getUsername(), source.getPassword());
+        var miswired = new ReleaseActivationService(db, new DataSourceTransactionManager(unrelated), authority, this::checkPublication);
+        assertThrows(IllegalStateException.class, () -> miswired.activate("publisher", 1, id));
+        assertNull(head());
+        assertEquals(0, receipts());
+    }
+
+    @Test void synchronizedAutoCommitConnectionCannotAdvanceHeadWithoutReceipt() {
+        String id = prepare(1, null, FIRST, null);
+        ready(id);
+        db.execute("ALTER TABLE config_release_activations ADD CONSTRAINT fault CHECK (activated_by <> 'employee')");
+        var unrelated = new DriverManagerDataSource(source.getUrl(), source.getUsername(), source.getPassword());
+        var manager = new DataSourceTransactionManager(unrelated);
+        var miswired = new ReleaseActivationService(db, manager, authority, this::checkPublication);
+        var outer = new org.springframework.transaction.support.TransactionTemplate(manager);
+        var failure = assertThrows(RuntimeException.class, () -> outer.executeWithoutResult(status -> {
+            // An earlier query synchronizes this connection without enlisting it in the transaction.
+            assertNull(head());
+            assertTrue(org.springframework.transaction.support.TransactionSynchronizationManager.hasResource(source));
+            miswired.activate("publisher", 1, id);
+        }));
+        assertNull(head());
+        assertEquals(0, receipts());
+        assertInstanceOf(IllegalStateException.class, failure);
+        db.execute("ALTER TABLE config_release_activations DROP CHECK fault");
+        assertEquals(id, restart().activate("publisher", 1, id));
+        assertEquals(id, head());
+        assertEquals(1, receipts());
+    }
+
+    @Test void synchronizedManualCommitDataSourceCannotReportActivationWithoutCommit() {
+        String id = prepare(1, null, FIRST, null);
+        ready(id);
+        var own = source;
+        var secondary = new DriverManagerDataSource(own.getUrl(), own.getUsername(), own.getPassword()) {
+            @Override public java.sql.Connection getConnection() throws java.sql.SQLException {
+                var connection = super.getConnection();
+                connection.setAutoCommit(false);
+                return connection;
+            }
+        };
+        var other = new JdbcTemplate(secondary);
+        var manager = new DataSourceTransactionManager(source);
+        var wrong = new ReleaseActivationService(other, manager, authority, this::checkPublication);
+        var outer = new org.springframework.transaction.support.TransactionTemplate(manager);
+        assertThrows(IllegalStateException.class, () -> outer.executeWithoutResult(status -> {
+            other.queryForObject("SELECT 1", Integer.class);
+            wrong.activate("publisher", 1, id);
+        }));
+        assertNull(head());
+        assertEquals(0, receipts());
+        assertEquals(id, service.activate("publisher", 1, id));
+        assertEquals(id, head());
+        assertEquals(1, receipts());
+    }
+
+    @Test void receiptFailureRollsBackThePointerAndAllowsExactRetry() {
+        String id = prepare(1, null, FIRST, null);
+        ready(id);
+        db.execute("ALTER TABLE config_release_activations ADD CONSTRAINT fault CHECK (activated_by <> 'employee')");
+        assertThrows(DataAccessException.class, () -> service.activate("publisher", 1, id));
+        assertNull(head());
+        assertEquals(0, receipts());
+        db.execute("ALTER TABLE config_release_activations DROP CHECK fault");
+        assertEquals(id, restart().activate("publisher", 1, id));
+        assertEquals(1, receipts());
+    }
+
+    @Test void rollbackRequiresPriorActivationAndFreshGroupValidationAndCreatesANewVersion() {
+        String first = prepare(1, null, FIRST, null);
+        String unactivated = prepare(2, null, SECOND, null);
+        ready(first);
+        service.activate("publisher", 1, first);
+        String second = prepare(3, first, SECOND, null);
+        ready(second);
+        service.activate("publisher", 3, second);
+        rejected(DcErrorCode.CONFLICT, () -> prepare(4, second, SECOND, unactivated));
+        rejected(DcErrorCode.CONFLICT, () -> prepare(5, second, SECOND, first));
+        String rollback = prepare(6, second, FIRST, first);
+        ready(rollback);
+        var original = approvals.get(6L);
+        approvals.put(6L, new ReleaseManifest(SCOPE, second, 6, 1, "APR6", original.contentSha256(),
+                original.validationSha256(), "0".repeat(64), FIRST, first));
+        rejected(DcErrorCode.CONFLICT, () -> service.activate("publisher", 6, rollback));
+        assertEquals(second, head());
+        approvals.put(6L, original);
+        assertNotEquals(first, rollback);
+        assertEquals(rollback, service.activate("publisher", 6, rollback));
+        assertEquals(first, restart().activate("publisher", 1, first));
+        assertEquals(rollback, head());
+        assertEquals(3, receipts());
+    }
+
+    @Test void rollbackRechecksHistoricalReceiptBeforeSwitchingTheHead() {
+        String first = prepare(1, null, FIRST, null);
+        ready(first);
+        service.activate("publisher", 1, first);
+        String second = prepare(2, first, SECOND, null);
+        ready(second);
+        service.activate("publisher", 2, second);
+        String rollback = prepare(3, second, FIRST, first);
+        ready(rollback);
+        assertEquals(1, db.update("DELETE FROM config_release_activations WHERE release_id=?", first));
+        rejected(DcErrorCode.CONFLICT, () -> restart().activate("publisher", 3, rollback));
+        assertEquals(second, head());
+        assertEquals(1, receipts());
+    }
+
+    @Test void preparedBytesAloneCannotServeAsTheActiveBaseline() {
+        String first = prepare(1, null, FIRST, null);
+        assertEquals(1, db.update("UPDATE config_release_heads SET active_id=? WHERE maison_id='Maison'", first));
+        rejected(DcErrorCode.CONFLICT, () -> prepare(2, first, SECOND, null));
+        assertEquals(1, db.queryForObject("SELECT COUNT(*) FROM config_releases", Integer.class));
+        assertEquals(0, receipts());
+    }
+
+    @Test void receiptWithWrongPredecessorCannotProveAnIdempotentRetry() {
+        String first = prepare(1, null, FIRST, null);
+        ready(first);
+        service.activate("publisher", 1, first);
+        String second = prepare(2, first, SECOND, null);
+        ready(second);
+        service.activate("publisher", 2, second);
+        String third = prepare(3, second, FIRST, null);
+        ready(third);
+        service.activate("publisher", 3, third);
+        assertEquals(1, db.update("UPDATE config_release_activations SET previous_id=NULL WHERE release_id=?", second));
+        rejected(DcErrorCode.CONFLICT, () -> restart().activate("publisher", 2, second));
+        assertEquals(third, head());
+        assertEquals(3, receipts());
+    }
+
+    @Test void clearedHeadCannotRestartAnAlreadyActivatedWorkspace() {
+        String first = prepare(1, null, FIRST, null);
+        ready(first);
+        service.activate("publisher", 1, first);
+        assertEquals(1, db.update("UPDATE config_release_heads SET active_id=NULL WHERE maison_id='Maison'"));
+        rejected(DcErrorCode.CONFLICT, () -> prepare(2, null, SECOND, null));
+        assertNull(head());
+        assertEquals(1, receipts());
+    }
+
+    @Test void rewoundHeadCannotForkFromASupersededRelease() {
+        String first = prepare(1, null, FIRST, null);
+        ready(first);
+        service.activate("publisher", 1, first);
+        String second = prepare(2, first, SECOND, null);
+        String stale = prepare(3, first, FIRST, null);
+        ready(second);
+        ready(stale);
+        service.activate("publisher", 2, second);
+        assertEquals(1, db.update("UPDATE config_release_heads SET active_id=? WHERE maison_id='Maison'", first));
+        rejected(DcErrorCode.CONFLICT, () -> restart().activate("publisher", 3, stale));
+        assertEquals(first, head());
+        assertEquals(2, receipts());
+    }
+
+    @Test void competingReleasesHaveOneWinnerAndDuplicateActivationHasOneReceipt() throws Exception {
+        String left = prepare(1, null, FIRST, null);
+        assertEquals(left, service.prepare("publisher", 1, "APR1"));
+        String right = prepare(2, null, SECOND, null);
+        ready(left);
+        ready(right);
+        var pool = Executors.newFixedThreadPool(8);
+        var barrier = new CyclicBarrier(8);
+        try {
+            var calls = new ArrayList<Future<String>>();
+            for (int i = 0; i < 8; i++) {
+                int draft = i % 2 + 1;
+                calls.add(pool.submit(() -> {
+                    barrier.await(10, TimeUnit.SECONDS);
+                    try {
+                        return restart().activate("publisher", draft, draft == 1 ? left : right);
+                    } catch (DcException failure) {
+                        return failure.getErrorCode().name();
+                    }
+                }));
+            }
+            var outcomes = new ArrayList<String>();
+            for (var call : calls) outcomes.add(call.get(20, TimeUnit.SECONDS));
+            assertTrue(Set.of(left, right).contains(head()));
+            assertEquals(4, Collections.frequency(outcomes, head()));
+            assertEquals(4, Collections.frequency(outcomes, "CONFLICT"));
+            assertEquals(1, receipts());
+            assertEquals(2, db.queryForObject("SELECT COUNT(*) FROM config_releases", Integer.class));
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test void unknownWorkspaceAndCorruptManifestCannotBecomeAnInitialRelease() {
+        db.update("DELETE FROM config_release_heads WHERE maison_id='Maison'");
+        rejected(DcErrorCode.FORBIDDEN, () -> prepare(1, null, FIRST, null));
+        db.update("INSERT INTO config_release_heads VALUES ('T1','Maison',NULL)");
+        String id = prepare(1, null, FIRST, null);
+        ready(id);
+        assertThrows(DataAccessException.class, () ->
+                db.update("UPDATE config_releases SET manifest=? WHERE release_id=?", new byte[]{1,2}, id));
+        // Simulate storage corruption despite the database constraint to exercise the independent read check.
+        db.execute("ALTER TABLE config_releases DROP CHECK chk_config_release_digest");
+        db.update("UPDATE config_releases SET manifest=? WHERE release_id=?", new byte[]{1,2}, id);
+        assertThrows(IllegalStateException.class, () -> service.activate("publisher", 1, id));
+        assertNull(head());
+        assertEquals(0, receipts());
+    }
+}
