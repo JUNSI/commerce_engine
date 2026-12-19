@@ -42,6 +42,9 @@ jobs:
               - 'buf.yaml'
             events:
               - 'contracts/events/**'
+              - 'scripts/check_events.py'
+              - 'scripts/tests/test_events.py'
+              - '.github/workflows/ci.yml'
             entity:
               - '**/src/main/java/**/domain/**/entity/*.java'
               - '**/src/main/java/**/model/*.java'
@@ -123,18 +126,14 @@ jobs:
     if: ${{ needs.changes.outputs.events == 'true' }}
     steps:
       - uses: actions/checkout@v4
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - uses: actions/setup-python@v5
         with:
-          node-version: '20'
-      - name: Install ajv-cli
-        run: npm install -g ajv-cli
-      - name: Validate event schemas
+          python-version: '3.12'
+      - name: Validate Draft 2020-12 schemas and CloudEvents envelopes
         run: |
-          for f in contracts/events/*.json; do
-            echo "Validating $f"
-            ajv validate -s "$f" -d "{}" || true
-          done
+          python -m pip install jsonschema==4.25.1
+          python -m unittest scripts.tests.test_events
+          python scripts/check_events.py
 
   entity-migration-diff:
     name: Entity Migration Drift Guard
