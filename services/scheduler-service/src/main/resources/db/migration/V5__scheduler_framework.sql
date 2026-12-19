@@ -1,8 +1,5 @@
--- B2-A Scheduler minimum framework (R2-1125)
--- Drop old empty table and create the full scheduled_jobs table
-DROP TABLE IF EXISTS scheduler;
-
-CREATE TABLE IF NOT EXISTS scheduled_jobs (
+-- Preserve legacy schedulers and execution records. Never drop a user table.
+CREATE TABLE scheduled_jobs (
     id BIGINT PRIMARY KEY AUTO_INCREMENT,
     job_name VARCHAR(128) NOT NULL,
     job_type VARCHAR(64) NOT NULL,
@@ -18,6 +15,9 @@ CREATE TABLE IF NOT EXISTS scheduled_jobs (
     locked_at DATETIME(3),
     created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    version BIGINT NOT NULL DEFAULT 0,
     KEY idx_job_status_next (status, next_run_at),
     KEY idx_job_type (job_type)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+ALTER TABLE job_execution_records ADD COLUMN version BIGINT NOT NULL DEFAULT 0;
