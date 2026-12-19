@@ -4,14 +4,15 @@ import com.deepcommerce.configuration.domain.entity.ComplianceRule;
 import com.deepcommerce.configuration.domain.entity.ConfigEntry;
 import com.deepcommerce.configuration.domain.entity.FeatureFlag;
 import com.deepcommerce.configuration.domain.repository.ComplianceRuleRepository;
-import com.deepcommerce.configuration.domain.repository.ConfigEntryRepository;
 import com.deepcommerce.configuration.domain.repository.FeatureFlagRepository;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -19,7 +20,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class ConfigurationService {
     private final FeatureFlagRepository featureFlagRepository;
-    private final ConfigEntryRepository configEntryRepository;
     private final ComplianceRuleRepository complianceRuleRepository;
 
     public Page<FeatureFlag> listFlags(Pageable pageable) {
@@ -31,13 +31,18 @@ public class ConfigurationService {
         return featureFlagRepository.save(flag);
     }
 
+    // This standalone API has no trusted workspace. Scoped operations live in Management.
+    private static ResponseStatusException workspaceRequired() {
+        return new ResponseStatusException(HttpStatus.FORBIDDEN, "Verified Management workspace required");
+    }
+
     public Page<ConfigEntry> listConfigs(Pageable pageable) {
-        return configEntryRepository.findAll(pageable);
+        throw workspaceRequired();
     }
 
     @Transactional
     public ConfigEntry saveConfig(ConfigEntry entry) {
-        return configEntryRepository.save(entry);
+        throw workspaceRequired();
     }
 
     public Page<ComplianceRule> listRules(Pageable pageable) {
@@ -55,8 +60,7 @@ public class ConfigurationService {
     }
 
     public ConfigEntry findConfigById(Long id) {
-        return configEntryRepository.findById(id)
-                .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND));
+        throw workspaceRequired();
     }
 
     public ComplianceRule findRuleById(Long id) {

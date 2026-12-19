@@ -18,5 +18,4 @@ public class ConfigEntry extends AuditEntity {
     private String configValue;
     private String scope;
     private String description;
-    private Long version;
 }

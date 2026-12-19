@@ -10,7 +10,10 @@ import com.deepcommerce.platform.trace.TraceContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/v1/configuration")
@@ -33,6 +36,12 @@ public class ConfigurationController {
         return Result.ok(service.findFlagById(id), TraceContext.getOrCreate());
     }
 
+    @ExceptionHandler(ResponseStatusException.class)
+    ResponseEntity<Result<Void>> denied(ResponseStatusException failure) {
+        return ResponseEntity.status(failure.getStatusCode()).cacheControl(CacheControl.noStore())
+                .body(Result.error(Integer.toString(failure.getStatusCode().value()), "Configuration request rejected"));
+    }
+
     @GetMapping("/entries")
     public Result<PageResult<ConfigEntry>> listConfigs(Pageable pageable) {
         return Result.ok(PageResult.of(service.listConfigs(pageable)), TraceContext.getOrCreate());
@@ -44,7 +53,7 @@ public class ConfigurationController {
     }
 
     @GetMapping("/entries/{id}")
-    public Result<ConfigEntry> getConfig(@PathVariable Long id) {
+    public Result<ConfigEntry> getConfig(@PathVariable("id") Long id) {
         return Result.ok(service.findConfigById(id), TraceContext.getOrCreate());
     }
 
