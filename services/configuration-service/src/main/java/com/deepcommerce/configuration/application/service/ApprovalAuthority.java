@@ -14,6 +14,13 @@ public interface ApprovalAuthority {
 
     Optional<Access> authorizeAndLock(String authorization, long draftId, Operation operation);
 
+    /** Only after locking a provisioned workspace head whose active_id is SQL NULL. */
+    String INITIAL_BASELINE = "initial-release:v1";
+
+    /** Internal candidate from the locked publisher and the server-built manifest, never an HTTP DTO. */
+    record Publication(String subject, String tenant, String maison, long draftId, long draftVersion,
+                       String approval, String contentSha256, String baseline, String validationSha256) {}
+
     record Stage(String role, String assignee, int timeoutHours) {}
 
     record Revision(long draftId, String tenant, String maison, long draftVersion, String contentSha256,
