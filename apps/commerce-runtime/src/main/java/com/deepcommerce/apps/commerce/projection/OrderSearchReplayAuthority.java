@@ -1,10 +1,9 @@
 package com.deepcommerce.apps.commerce.projection;
 
-import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier;
+import com.deepcommerce.platform.ownership.TransactionScope;
 
-/**
- * Authority that grants permission to replay order search projections.
- */
+/** Verify the bearer online and require a dedicated service replay grant on this exact selling tuple. */
+@FunctionalInterface
 public interface OrderSearchReplayAuthority {
-    void authorize(CommerceIdentityVerifier.Caller caller);
+    boolean allows(String authorization, TransactionScope scope);
 }
