@@ -44,13 +44,13 @@ class PaymentServiceTest {
     // ========== Create Payment ==========
 
     @Test
-    void shouldCreatePaymentWithPendingStatus() {
+    void shouldCreatePaymentWithCreatedStatus() {
         when(paymentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         Payment payment = paymentService.createPayment("ORD001", new BigDecimal("100.00"), "CNY", "ALIPAY");
 
         assertThat(payment.getPaymentNo()).isNotNull().hasSize(20);
-        assertThat(payment.getStatus()).isEqualTo("PENDING");
+        assertThat(payment.getStatus()).isEqualTo(PaymentStatus.CREATED.name());
         assertThat(payment.getOrderNo()).isEqualTo("ORD001");
         assertThat(payment.getExpiredAt()).isAfter(LocalDateTime.now().plusHours(23));
         verify(eventPublisher).publishPaymentCreated(any(), eq("ORD001"), any(), eq("CNY"));
@@ -93,8 +93,8 @@ class PaymentServiceTest {
     // ========== Mark Paid ==========
 
     @Test
-    void shouldMarkPendingPaymentAsPaid() {
-        Payment payment = createPayment(1L, "PENDING");
+    void shouldMarkCreatedPaymentAsPaid() {
+        Payment payment = createPayment(1L, PaymentStatus.CREATED.name());
         when(paymentRepository.findById(1L)).thenReturn(Optional.of(payment));
         when(paymentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -107,8 +107,8 @@ class PaymentServiceTest {
     }
 
     @Test
-    void shouldMarkProcessingPaymentAsPaid() {
-        Payment payment = createPayment(1L, "PROCESSING");
+    void shouldMarkPayingPaymentAsPaid() {
+        Payment payment = createPayment(1L, PaymentStatus.PAYING.name());
         when(paymentRepository.findById(1L)).thenReturn(Optional.of(payment));
         when(paymentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -130,8 +130,8 @@ class PaymentServiceTest {
     // ========== Close Payment ==========
 
     @Test
-    void shouldClosePendingPayment() {
-        Payment payment = createPayment(1L, "PENDING");
+    void shouldCloseCreatedPayment() {
+        Payment payment = createPayment(1L, PaymentStatus.CREATED.name());
         when(paymentRepository.findById(1L)).thenReturn(Optional.of(payment));
         when(paymentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -155,34 +155,93 @@ class PaymentServiceTest {
 
     @Test
     void shouldRefundFullAmount() {
-        Payment payment = createPayment(1L, "SUCCESS");
-        payment.setAmount(new BigDecimal("100.00"));
-        when(paymentRepository.findById(1L)).thenReturn(Optional.of(payment));
-        when(paymentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        when(refundRepository.findByPaymentId(1L)).thenReturn(Collections.emptyList());
-        when(refundRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-
-        Refund refund = paymentService.refund(1L, new BigDecimal("100.00"), "Customer request");
-
-        assertThat(refund.getStatus()).isEqualTo("SUCCESS");
-        assertThat(refund.getAmount()).isEqualTo(new BigDecimal("100.00"));
-        verify(eventPublisher).publishPaymentRefunded(any(), any(), any());
+        assertRefundRequested(new BigDecimal("100.00"), "Customer request");
     }
 
     @Test
     void shouldRefundPartialAmount() {
-        Payment payment = createPayment(1L, "SUCCESS");
-        payment.setAmount(new BigDecimal("100.00"));
+        assertRefundRequested(new BigDecimal("30.00"), "Partial return");
+    }
+
+    private void assertRefundRequested(BigDecimal amount, String reason) {
+        Payment payment = createPayment(1L, PaymentStatus.SUCCESS.name());
+        payment.setChannel("alipay");
+        PaymentChannel channel = mock(PaymentChannel.class);
+        Refund pending = new Refund();
+        pending.setStatus("PENDING");
+        pending.setThirdPartyRefundId("provider-request");
+        when(channelRegistry.get("alipay")).thenReturn(channel);
+        when(channel.refund(payment, amount, reason)).thenReturn(pending);
         when(paymentRepository.findById(1L)).thenReturn(Optional.of(payment));
         when(paymentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(refundRepository.findByPaymentId(1L)).thenReturn(Collections.emptyList());
         when(refundRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        Refund refund = paymentService.refund(1L, new BigDecimal("30.00"), "Partial return");
+        Refund refund = paymentService.refund(1L, amount, reason);
 
-        assertThat(refund.getStatus()).isEqualTo("SUCCESS");
-        // Payment should be PARTIAL_REFUNDED
-        verify(paymentRepository, times(2)).save(any());
+        assertThat(refund.getStatus()).isEqualTo("PENDING");
+        assertThat(refund.getRefundNo()).isNotBlank();
+        assertThat(refund.getPaymentId()).isEqualTo(payment.getId());
+        assertThat(refund.getAmount()).isEqualTo(amount);
+        assertThat(refund.getCurrency()).isEqualTo(payment.getCurrency());
+        assertThat(refund.getThirdPartyRefundId()).isEqualTo("provider-request");
+        assertThat(payment.getStatus()).isEqualTo(PaymentStatus.REFUNDING.name());
+        verify(channel).refund(payment, amount, reason);
+        verify(paymentRepository).save(payment);
+        verify(refundRepository).save(refund);
+        verify(eventPublisher).publishRefundRequested(payment.getPaymentNo(), refund.getRefundNo(), amount, "alipay");
+        verify(eventPublisher, never()).publishPaymentRefunded(any(), any(), any());
+    }
+
+    @Test
+    void fullRefundRetainsTheExplicitChannelSuccessAndReference() {
+        assertChannelReceipt("100.00");
+    }
+
+    @Test
+    void partialRefundRetainsTheExplicitChannelSuccessAndReference() {
+        assertChannelReceipt("30.00");
+    }
+
+    private void assertChannelReceipt(String requested) {
+        Payment payment = createPayment(1L, PaymentStatus.SUCCESS.name());
+        payment.setChannel("alipay");
+        var amount = new BigDecimal(requested);
+        PaymentChannel channel = mock(PaymentChannel.class);
+        var confirmed = new Refund();
+        confirmed.setStatus("SUCCESS");
+        confirmed.setThirdPartyRefundId("external-ref");
+        when(channelRegistry.get("alipay")).thenReturn(channel);
+        when(channel.refund(payment, amount, "return")).thenReturn(confirmed);
+        when(paymentRepository.findById(1L)).thenReturn(Optional.of(payment));
+        when(paymentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(refundRepository.findByPaymentId(1L)).thenReturn(Collections.emptyList());
+        when(refundRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        var receipt = paymentService.refund(1L, amount, "return");
+
+        assertThat(receipt.getStatus()).isEqualTo("SUCCESS");
+        assertThat(receipt.getAmount()).isEqualTo(amount);
+        assertThat(receipt.getThirdPartyRefundId()).isEqualTo("external-ref");
+        verify(paymentRepository, times(2)).save(payment);
+        verify(refundRepository).save(receipt);
+    }
+
+    @Test
+    void refundedEventCarriesTheOriginalPaymentRefundAndAmount() throws Exception {
+        var outbox = mock(com.deepcommerce.platform.outbox.OutboxEventRepository.class);
+        var mapper = new ObjectMapper();
+        var publisher = new PaymentEventPublisher(outbox, mapper);
+        publisher.publishPaymentRefunded("PMT001", "REF001", new BigDecimal("30.00"));
+        var captured = org.mockito.ArgumentCaptor.forClass(com.deepcommerce.platform.outbox.OutboxEvent.class);
+        verify(outbox).save(captured.capture());
+        var event = captured.getValue();
+        assertThat(event.getAggregateId()).isEqualTo("PMT001");
+        assertThat(event.getEventType()).isEqualTo("payment.refunded.v1");
+        var payload = mapper.readTree(event.getPayload());
+        assertThat(payload.path("paymentNo").asText()).isEqualTo("PMT001");
+        assertThat(payload.path("refundNo").asText()).isEqualTo("REF001");
+        assertThat(payload.path("amount").decimalValue()).isEqualByComparingTo("30.00");
     }
 
     @Test
@@ -195,11 +254,15 @@ class PaymentServiceTest {
         assertThatThrownBy(() -> paymentService.refund(1L, new BigDecimal("150.00"), "test"))
                 .isInstanceOf(DcException.class)
                 .hasMessageContaining("exceeds payment amount");
+        assertThat(payment.getStatus()).isEqualTo(PaymentStatus.SUCCESS.name());
+        verify(paymentRepository, never()).save(any());
+        verify(refundRepository, never()).save(any());
+        verifyNoInteractions(channelRegistry, eventPublisher);
     }
 
     @Test
     void shouldThrowWhenRefundNonSuccessPayment() {
-        Payment payment = createPayment(1L, "PENDING");
+        Payment payment = createPayment(1L, PaymentStatus.CREATED.name());
         when(paymentRepository.findById(1L)).thenReturn(Optional.of(payment));
 
         assertThatThrownBy(() -> paymentService.refund(1L, new BigDecimal("10.00"), "test"))
@@ -211,7 +274,7 @@ class PaymentServiceTest {
 
     @Test
     void shouldFallbackParseSuccessCallback() throws Exception {
-        Payment payment = createPayment(1L, "PROCESSING");
+        Payment payment = createPayment(1L, PaymentStatus.PAYING.name());
         payment.setPaymentNo("PMT001");
         PaymentChannel mockChannel = mock(PaymentChannel.class);
         when(mockChannel.callback(any(), any())).thenReturn(null);
@@ -230,7 +293,7 @@ class PaymentServiceTest {
 
     @Test
     void shouldFallbackParseClosedCallback() throws Exception {
-        Payment payment = createPayment(1L, "PROCESSING");
+        Payment payment = createPayment(1L, PaymentStatus.PAYING.name());
         payment.setPaymentNo("PMT001");
         PaymentChannel mockChannel = mock(PaymentChannel.class);
         when(mockChannel.callback(any(), any())).thenReturn(null);
@@ -251,7 +314,7 @@ class PaymentServiceTest {
 
     @Test
     void shouldExtendExpiry() {
-        Payment payment = createPayment(1L, "PENDING");
+        Payment payment = createPayment(1L, PaymentStatus.CREATED.name());
         LocalDateTime originalExpiry = payment.getExpiredAt();
         when(paymentRepository.findById(1L)).thenReturn(Optional.of(payment));
         when(paymentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));

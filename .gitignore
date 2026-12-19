@@ -70,3 +70,6 @@ data/
 
 # JDK
 .jdks/
+
+# Python harness
+__pycache__/

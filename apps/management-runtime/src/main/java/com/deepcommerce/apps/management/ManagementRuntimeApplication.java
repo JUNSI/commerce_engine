@@ -1,7 +1,22 @@
 package com.deepcommerce.apps.management;
 
+import com.deepcommerce.adminbff.domain.audit.AuditLog;
+import com.deepcommerce.adminbff.domain.audit.AuditLogRepository;
+import com.deepcommerce.adminbff.domain.permission.Role;
+import com.deepcommerce.adminbff.domain.permission.RoleRepository;
+import com.deepcommerce.configuration.domain.entity.ConfigEntry;
+import com.deepcommerce.configuration.domain.repository.ConfigEntryRepository;
+import com.deepcommerce.platform.consumer.ConsumedEvent;
+import com.deepcommerce.platform.consumer.ConsumedEventRepository;
+import com.deepcommerce.platform.dlq.DeadLetterEvent;
+import com.deepcommerce.platform.dlq.DeadLetterRepository;
+import com.deepcommerce.platform.idempotency.IdempotencyRecord;
+import com.deepcommerce.platform.idempotency.IdempotencyRecordRepository;
+import com.deepcommerce.platform.outbox.OutboxEvent;
+import com.deepcommerce.platform.outbox.OutboxEventRepository;
 import com.deepcommerce.common.persistence.config.CommonPersistenceAutoConfiguration;
 import com.deepcommerce.common.persistence.flyway.ApplicationMigrationComposer;
+import com.deepcommerce.common.persistence.flyway.ApplicationRuntimeSettings;
 import com.deepcommerce.common.web.config.CommonWebAutoConfiguration;
 import com.deepcommerce.platform.config.CommonEventAutoConfiguration;
 import com.deepcommerce.platform.messaging.config.RabbitDlxTopology;
@@ -41,12 +56,23 @@ import java.util.Map;
         "org.springframework.boot.autoconfigure.data.elasticsearch.ElasticsearchDataAutoConfiguration",
         "org.springframework.boot.autoconfigure.data.elasticsearch.ElasticsearchRepositoriesAutoConfiguration"
     })
-@EntityScan(basePackages = {
-    "com.deepcommerce.configuration.domain.entity",
-    "com.deepcommerce.adminbff.domain.entity"
+@EntityScan(basePackageClasses = {
+        ConfigEntry.class,
+        AuditLog.class,
+        Role.class,
+        ConsumedEvent.class,
+        DeadLetterEvent.class,
+        IdempotencyRecord.class,
+        OutboxEvent.class
 })
-@EnableJpaRepositories(basePackages = {
-    "com.deepcommerce.configuration.domain.repository"
+@EnableJpaRepositories(basePackageClasses = {
+        ConfigEntryRepository.class,
+        AuditLogRepository.class,
+        RoleRepository.class,
+        ConsumedEventRepository.class,
+        DeadLetterRepository.class,
+        IdempotencyRecordRepository.class,
+        OutboxEventRepository.class
 })
 @EnableJpaAuditing
 @Import({DatabaseInitializationDependencyConfigurer.class, RabbitDlxTopology.class, RetryDlxTopology.class,
@@ -73,6 +99,7 @@ public class ManagementRuntimeApplication {
     @Bean
     static BeanFactoryPostProcessor guardManagementRuntimeSettings(Environment environment) {
         return factory -> {
+            ApplicationRuntimeSettings.validateSchema(environment, LABEL);
             var activeProfiles = List.of(environment.getActiveProfiles());
             boolean api = activeProfiles.contains(API_PROFILE);
             boolean worker = activeProfiles.contains(WORKER_PROFILE);
