@@ -13,6 +13,11 @@ import org.springframework.transaction.event.TransactionalEventListener;
 @RequiredArgsConstructor
 public class OrderSearchEventListener {
     private final OrderSearchRepository searchRepository;
+    private final org.springframework.context.ApplicationEventPublisher events;
+
+    public void afterCommit(Order order) {
+        events.publishEvent(order);
+    }
 
     @TransactionalEventListener
     public void onOrderSaved(Order order) {

@@ -27,13 +27,9 @@ public class RiskCheckClient {
             log.info("Risk check for order {}: decision={}, score={}", orderNo, response.getDecision(), response.getRiskScore());
             return response;
         } catch (StatusRuntimeException e) {
-            log.error("Risk check RPC failed for order {}: {}", orderNo, e.getStatus());
-            // fail-safe: return REVIEW on error
-            return Detection.RiskCheckResponse.newBuilder()
-                    .setDecision("REVIEW")
-                    .setRiskScore(50)
-                    .addReasons("RPC_ERROR: " + e.getMessage())
-                    .build();
+            log.warn("Risk check unavailable: {}", e.getStatus().getCode());
+            throw new com.deepcommerce.platform.error.DcException(
+                    com.deepcommerce.platform.error.DcErrorCode.DOWNSTREAM_ERROR, true);
         }
     }
 }

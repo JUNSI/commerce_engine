@@ -77,7 +77,7 @@ public class OrderController {
 
     @Operation(
         summary = "确认草稿订单（DRAFT→CONFIRMED）",
-        description = "【状态机驱动】订单确认核心入口。流程：1) 加载订单 → 2) 风控服务实时评估（gRPC）→ 3) 风控 REJECT 则自动取消（422）→ 4) 状态机校验 DRAFT→CONFIRMED → 5) 清除 draft 标记 → 6) 同步 ES → 7) 发布 order.confirmed。下游：库存预留转扣减、OMS 配货、通知短信。异常：风控超时降级（默认通过）；终态不可确认（409）。"
+        description = "只允许风控 PASS 确认草稿。REJECT 取消订单，REVIEW 保留待审核草稿，两者返回 422。风控不可用返回 503。"
     )
     @PostMapping("/{id}/confirm")
     public Result<Order> confirmOrder(@PathVariable Long id) {
