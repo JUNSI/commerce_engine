@@ -42,6 +42,9 @@ public class SubscriptionService {
 
     @Transactional
     public Subscription create(Subscription subscription) {
+        if (subscription.getBillingCycle() == null || subscription.getBillingCycle().isBlank()) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "billingCycle is required");
+        }
         subscription.setSubscriptionNo("SUB" + UUID.randomUUID().toString().replace("-", "").substring(0, 14).toUpperCase());
         subscription.setStatus("ACTIVE");
         subscription.setPauseCount(0);
