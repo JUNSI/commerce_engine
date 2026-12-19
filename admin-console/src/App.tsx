@@ -19,10 +19,12 @@ import DevPortalPage from './pages/devportal'
 import AVPage from './pages/av'
 import SagaManagementPage from './pages/sc/SagaManagementPage'
 import SagaDesignerPage from './pages/sc/SagaDesignerPage'
-import { useState, useEffect } from 'react'
-import api from './services/api'
+import { useState, useEffect, useRef } from 'react'
+import api, { cancelAllRequests, authApi } from './services/api'
 import { isSessionTimedOut, clearAuth, updateLastActivity } from './services/auth'
 import { useTheme } from './hooks/useTheme'
+import { queryClient } from './main'
+import { useConsole } from './contexts/ConsoleContext'
 
 function useAuth() {
   const [isLoggedIn, setIsLoggedIn] = useState(false)
@@ -46,6 +48,7 @@ function useSessionTimeout() {
     const interval = setInterval(() => {
       if (isSessionTimedOut()) {
         clearAuth()
+        queryClient.clear()
         window.location.href = '/login?reason=timeout'
       }
     }, 60_000) // check every minute
@@ -57,14 +60,147 @@ function useSessionTimeout() {
   }, [])
 }
 
+function useAuthClearedListener() {
+  useEffect(() => {
+    const handleAuthCleared = () => {
+      cancelAllRequests()
+      queryClient.clear()
+    }
+    window.addEventListener('ce:auth:cleared', handleAuthCleared)
+    return () => window.removeEventListener('ce:auth:cleared', handleAuthCleared)
+  }, [])
+}
+
+function getCurrentScope() {
+  return {
+    userId: localStorage.getItem('user_id') || undefined,
+    tenantId: localStorage.getItem('current_tenant_id') || undefined,
+    maisonId: localStorage.getItem('current_maison_id') || undefined,
+    marketId: localStorage.getItem('current_market_id') || undefined,
+    sellerId: localStorage.getItem('current_seller_id') || undefined,
+  }
+}
+
+function scopesMatch(
+  a: { userId?: string; tenantId?: string; maisonId?: string; marketId?: string; sellerId?: string },
+  b: { userId?: string; tenantId?: string; maisonId?: string; marketId?: string; sellerId?: string }
+): boolean {
+  // All fields must be present on both sides; undefined === undefined is not a match.
+  if (!a.userId || !b.userId) return false
+  if (!a.tenantId || !b.tenantId) return false
+  if (!a.maisonId || !b.maisonId) return false
+  if (!a.marketId || !b.marketId) return false
+  if (!a.sellerId || !b.sellerId) return false
+  return (
+    a.userId === b.userId &&
+    a.tenantId === b.tenantId &&
+    a.maisonId === b.maisonId &&
+    a.marketId === b.marketId &&
+    a.sellerId === b.sellerId
+  )
+}
+
+function useWorkspaceValidation() {
+  const { state } = useConsole()
+  const [validating, setValidating] = useState(true)
+  const [valid, setValid] = useState(false)
+  const [generation, setGeneration] = useState(0)
+  // Ref always holds the latest generation so closures read the current value.
+  const genRef = useRef(0)
+
+  // Derive a scope key from localStorage so that user/tenant/maison/market/seller
+  // changes trigger re-validation just like workspace changes.
+  const scopeKey = [
+    state.workspaceId,
+    localStorage.getItem('user_id'),
+    localStorage.getItem('current_tenant_id'),
+    localStorage.getItem('current_maison_id'),
+    localStorage.getItem('current_market_id'),
+    localStorage.getItem('current_seller_id'),
+  ].join('|')
+
+  // Bump generation when workspace or scope changes so stale responses are ignored
+  useEffect(() => {
+    setGeneration((g) => {
+      const next = g + 1
+      genRef.current = next
+      return next
+    })
+  }, [scopeKey])
+
+  // Listen for global 403 to invalidate the current session immediately
+  useEffect(() => {
+    const handleForbidden = () => {
+      setValid(false)
+      setValidating(false)
+      cancelAllRequests()
+      queryClient.clear()
+    }
+    window.addEventListener('ce:auth:forbidden', handleForbidden)
+    return () => window.removeEventListener('ce:auth:forbidden', handleForbidden)
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    const sentGen = genRef.current
+    setValidating(true)
+    setValid(false)
+
+    // No workspace selected: deny immediately without calling the server
+    if (!state.workspaceId) {
+      setValid(false)
+      setValidating(false)
+      return
+    }
+
+    const currentScope = getCurrentScope()
+
+    authApi.validate()
+      .then((res) => {
+        // Reject stale responses: if generation changed while the request was in flight,
+        // the result belongs to a previous scope/user and must not be delivered.
+        if (cancelled || sentGen !== genRef.current) return
+        // All required fields must be present; missing anything is a denial
+        if (!res.workspaceId || !res.userId || !res.tenant || !res.maison || !res.market || !res.seller) {
+          setValid(false)
+          setValidating(false)
+          return
+        }
+        const workspaceMismatch = res.workspaceId !== state.workspaceId
+        const scopeMismatch = !scopesMatch(
+          { userId: res.userId, tenantId: res.tenant, maisonId: res.maison, marketId: res.market, sellerId: res.seller },
+          currentScope
+        )
+        setValid(res.valid === true && !workspaceMismatch && !scopeMismatch)
+        setValidating(false)
+      })
+      .catch(() => {
+        if (cancelled || sentGen !== genRef.current) return
+        // 401 is handled by api interceptor (clears auth + redirects).
+        // 403 is handled by ce:auth:forbidden listener above.
+        // 503 or network errors: conservatively mark invalid.
+        setValid(false)
+        setValidating(false)
+      })
+
+    return () => { cancelled = true }
+  }, [state.workspaceId, generation])
+
+  return { validating, valid }
+}
+
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isLoggedIn, checked } = useAuth()
+  const { validating: workspaceValidating, valid: workspaceValid } = useWorkspaceValidation()
   const location = useLocation()
 
-  if (!checked) {
+  if (!checked || workspaceValidating) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-900 transition-colors">
-        <div className="text-sm text-slate-500">Loading...</div>
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-6 h-6 border-2 border-slate-300 border-t-primary-500 rounded-full animate-spin" />
+          <span className="text-sm text-slate-500">Loading session...</span>
+        </div>
       </div>
     )
   }
@@ -73,11 +209,29 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
     return <Navigate to="/login" state={{ from: location }} replace />
   }
 
+  if (!workspaceValid) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-900 transition-colors">
+        <div className="text-center space-y-3">
+          <h2 className="text-lg font-semibold text-slate-800 dark:text-slate-100">Workspace Access Denied</h2>
+          <p className="text-sm text-slate-500">You do not have access to the requested workspace.</p>
+          <button
+            onClick={() => { clearAuth(); queryClient.clear(); window.location.href = '/login' }}
+            className="px-4 py-2 bg-primary-600 text-white text-sm rounded-lg hover:bg-primary-700 transition-colors"
+          >
+            Return to Login
+          </button>
+        </div>
+      </div>
+    )
+  }
+
   return <>{children}</>
 }
 
 function AppLayout() {
   useSessionTimeout()
+  useAuthClearedListener()
   useTheme()
   const [degradedSources, setDegradedSources] = useState<string[]>([])
 

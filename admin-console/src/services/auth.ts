@@ -80,6 +80,10 @@ export function clearAuth(): void {
   localStorage.removeItem(ROLES_KEY)
   localStorage.removeItem(USER_ID_KEY)
   localStorage.removeItem(LAST_ACTIVITY_KEY)
+  localStorage.removeItem('current_workspace_id')
+  localStorage.removeItem('current_environment')
+  // Dispatch event so React components can react to logout
+  window.dispatchEvent(new Event('ce:auth:cleared'))
 }
 
 export function setAuth(token: string, roles: string[], userId: string): void {

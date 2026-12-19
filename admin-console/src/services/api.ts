@@ -5,6 +5,22 @@ const API_BASE = (import.meta as any).env?.VITE_API_BASE || (window.location.hos
 const CARE_API_BASE = (import.meta as any).env?.VITE_CARE_API_BASE || 'http://localhost:8091'
 const STORE_API_BASE = (import.meta as any).env?.VITE_STORE_API_BASE || 'http://localhost:18088'
 
+// Track active request controllers for cancellation on workspace switch / logout
+const activeControllers = new Set<AbortController>()
+
+function createCancellableConfig(config?: any) {
+  const controller = new AbortController()
+  activeControllers.add(controller)
+  return { controller, config: { ...config, signal: controller.signal } }
+}
+
+export function cancelAllRequests(): void {
+  activeControllers.forEach((c) => {
+    try { c.abort() } catch { /* ignore */ }
+  })
+  activeControllers.clear()
+}
+
 const api = axios.create({
   baseURL: API_BASE,
   timeout: 10000,
@@ -66,6 +82,7 @@ api.interceptors.request.use((config) => {
   const token = getToken()
   const userId = getUserId()
   const roles = getUserRoles()
+  const workspaceId = localStorage.getItem('current_workspace_id')
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
   }
@@ -75,8 +92,34 @@ api.interceptors.request.use((config) => {
   if (roles.length > 0) {
     config.headers['X-Roles'] = roles.join(',')
   }
+  if (workspaceId) {
+    config.headers['X-Workspace-Id'] = workspaceId
+  }
+  // Attach abort signal if not already present
+  if (!config.signal) {
+    const { controller, config: newConfig } = createCancellableConfig(config)
+    config.signal = newConfig.signal
+    // Tag config so response interceptor can clean up
+    ;(config as any).__abortController = controller
+  }
   return config
 })
+
+// Clean up abort controllers after requests complete
+api.interceptors.response.use(
+  (response) => {
+    const controller = (response.config as any).__abortController
+    if (controller) { activeControllers.delete(controller) }
+    return response
+  },
+  (error) => {
+    if (error.config) {
+      const controller = (error.config as any).__abortController
+      if (controller) { activeControllers.delete(controller) }
+    }
+    return Promise.reject(error)
+  }
+)
 
 api.interceptors.response.use(
   (response) => {
@@ -90,10 +133,15 @@ api.interceptors.response.use(
     return data as any
   },
   (error) => {
-    if (error.response?.status === 401 || error.response?.status === 403) {
+    const status = error.response?.status
+    if (status === 401) {
       clearAuth()
       window.location.href = '/login'
+    } else if (status === 403) {
+      // 403: clear protected content but do not logout; let the app re-prompt workspace selection
+      window.dispatchEvent(new CustomEvent('ce:auth:forbidden'))
     }
+    // 503 and other errors: reject and let callers handle conservatively
     return Promise.reject(error)
   }
 )
@@ -646,9 +694,21 @@ export const grpcServiceApi = {
   list: (): Promise<any[]> => api.get('/admin/api/v1/grpc-services'),
 }
 
+function getValidateParams() {
+  return {
+    workspaceId: localStorage.getItem('current_workspace_id') || undefined,
+    tenant: localStorage.getItem('current_tenant_id') || undefined,
+    maison: localStorage.getItem('current_maison_id') || undefined,
+    market: localStorage.getItem('current_market_id') || undefined,
+    seller: localStorage.getItem('current_seller_id') || undefined,
+  }
+}
+
 export const authApi = {
   login: (username: string, password: string): Promise<{ success: boolean; token: string; userId: string; roles: string[]; expiresIn: number }> =>
     api.post('/admin/api/v1/auth/login', { username, password }),
+  validate: (): Promise<{ valid: boolean; workspaceId?: string; userId?: string; tenant?: string; maison?: string; market?: string; seller?: string; message?: string }> =>
+    api.get('/admin/api/v1/auth/validate', { params: getValidateParams() }),
 }
 
 export default api
