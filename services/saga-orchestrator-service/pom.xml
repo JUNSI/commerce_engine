@@ -98,6 +98,14 @@
                 <directory>${project.basedir}/../../contracts/sagas</directory>
                 <targetPath>sagas</targetPath>
             </resource>
+            <!-- Keep named dry-run contracts separate from executable definitions with the same filename. -->
+            <resource>
+                <directory>${project.basedir}/../../contracts/sagas</directory>
+                <targetPath>saga-contracts</targetPath>
+                <excludes>
+                    <exclude>approval-chains.yaml</exclude>
+                </excludes>
+            </resource>
         </resources>
         <plugins>
             <plugin>

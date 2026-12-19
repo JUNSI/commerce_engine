@@ -26,12 +26,16 @@ public class SagaEngine {
     private final SagaStepExecutor stepExecutor;
     private final SagaCompensator compensator;
     private final SagaDefinitionRegistry definitionRegistry;
+    private final SagaDryRunContracts dryRunContracts;
     private final ObjectMapper objectMapper;
 
     @Transactional
     public SagaInstance startSaga(SagaStartRequest request) {
         String sagaType = request.getType();
-        SagaDefinition def = definitionRegistry.get(sagaType)
+        var definition = request.isDryRun()
+                ? dryRunContracts.find(sagaType).or(() -> definitionRegistry.get(sagaType))
+                : definitionRegistry.get(sagaType);
+        SagaDefinition def = definition
                 .orElseThrow(() -> new IllegalArgumentException("Unknown saga type: " + sagaType));
 
         String sagaKey = sagaType + "-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
