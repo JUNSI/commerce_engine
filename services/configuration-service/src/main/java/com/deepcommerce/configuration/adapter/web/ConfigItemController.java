@@ -43,8 +43,12 @@ public class ConfigItemController {
             throw new DcException(DcErrorCode.FORBIDDEN,
                 "Config Maison does not match authenticated scope");
         }
+        boolean groupScope = isGroupScope(token, effectiveTenant);
+        requireGroupBoundary(groupScope, effectiveMaison);
         return Result.ok(configItemService.effective(effectiveTenant,
-            effectiveMaison, channelType, channelInstance, boutiqueCode), TraceContext.getOrCreate());
+            effectiveMaison, groupScope ? null : channelType,
+            groupScope ? null : channelInstance, groupScope ? null : boutiqueCode, groupScope),
+            TraceContext.getOrCreate());
     }
 
     @GetMapping("/effective-detailed")
@@ -66,15 +70,21 @@ public class ConfigItemController {
             throw new DcException(DcErrorCode.FORBIDDEN,
                 "Config Maison does not match authenticated scope");
         }
+        boolean groupScope = isGroupScope(token, effectiveTenant);
+        requireGroupBoundary(groupScope, effectiveMaison);
         return Result.ok(configItemService.effectiveDetailed(effectiveTenant,
-            effectiveMaison, channelType, channelInstance, boutiqueCode), TraceContext.getOrCreate());
+            effectiveMaison, groupScope ? null : channelType,
+            groupScope ? null : channelInstance, groupScope ? null : boutiqueCode, groupScope),
+            TraceContext.getOrCreate());
     }
 
     @GetMapping("/definitions")
     public Result<List<Map<String, Object>>> definitions(
             @RequestHeader(value = "Authorization", required = false) String authorization) {
-        requireToken(authorization);
+        JwtVerifier.VerifiedToken token = requireToken(authorization);
+        boolean groupScope = isGroupScope(token, token.tenant());
         return Result.ok(com.deepcommerce.configuration.application.service.ConfigDefinitionRegistry.all().stream()
+            .filter(d -> !groupScope || (!d.externalReadOnly() && "GROUP".equalsIgnoreCase(d.ownerLevel())))
             .map(d -> {
                 Map<String, Object> m = new java.util.LinkedHashMap<>();
                 m.put("key", d.key());
@@ -119,6 +129,31 @@ public class ConfigItemController {
         }
         Object value = token.claims().get("maison");
         return value == null ? null : String.valueOf(value);
+    }
+
+    private boolean isGroupScope(JwtVerifier.VerifiedToken token, String effectiveTenant) {
+        if (effectiveTenant != null && "group".equalsIgnoreCase(effectiveTenant)) {
+            return true;
+        }
+        if (token == null) return false;
+        if (token.tenant() != null && "group".equalsIgnoreCase(token.tenant())) {
+            return true;
+        }
+        if (token.claims() != null) {
+            Object workspaceType = token.claims().get("workspaceType");
+            if (workspaceType != null && "group".equalsIgnoreCase(String.valueOf(workspaceType))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void requireGroupBoundary(boolean groupScope, String effectiveMaison) {
+        if (groupScope && effectiveMaison != null && !effectiveMaison.isBlank()
+            && !"group".equalsIgnoreCase(effectiveMaison)) {
+            throw new DcException(DcErrorCode.FORBIDDEN,
+                "Group workspace cannot read Maison-scoped configuration: " + effectiveMaison);
+        }
     }
 
     private JwtVerifier.VerifiedToken requireToken(String authorization) {

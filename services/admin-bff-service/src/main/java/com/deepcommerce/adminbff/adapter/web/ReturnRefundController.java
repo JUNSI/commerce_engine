@@ -5,11 +5,14 @@ import com.deepcommerce.adminbff.domain.adapter.ReturnRequestRepository;
 import com.deepcommerce.common.web.dto.PageResult;
 import com.deepcommerce.platform.result.Result;
 import com.deepcommerce.platform.trace.TraceContext;
+import com.deepcommerce.platform.security.permission.RequirePermission;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -24,6 +27,7 @@ public class ReturnRefundController {
 
     private final ReturnRequestRepository repository;
 
+    @RequirePermission("oc:care:view")
     @GetMapping
     public Result<PageResult<ReturnRequest>> list(
             @RequestParam(defaultValue = "0") int page,
@@ -40,6 +44,7 @@ public class ReturnRefundController {
         return Result.ok(new PageResult<>(result.getContent(), (int) result.getTotalElements(), page, size, result.hasNext()), TraceContext.getOrCreate());
     }
 
+    @RequirePermission("oc:care:view")
     @GetMapping("/{returnNo}")
     public Result<ReturnRequest> get(@PathVariable String returnNo) {
         return repository.findByReturnNo(returnNo)
@@ -47,11 +52,13 @@ public class ReturnRefundController {
                 .orElseGet(() -> Result.ok(null, TraceContext.getOrCreate()));
     }
 
+    @RequirePermission("oc:care:view")
     @GetMapping("/order/{orderNo}")
     public Result<List<ReturnRequest>> getByOrder(@PathVariable String orderNo) {
         return Result.ok(repository.findByOrderNo(orderNo), TraceContext.getOrCreate());
     }
 
+    @RequirePermission("oc:care:handle")
     @PostMapping
     public Result<ReturnRequest> create(@RequestBody Map<String, Object> request) {
         ReturnRequest r = new ReturnRequest();
@@ -66,6 +73,7 @@ public class ReturnRefundController {
         return Result.ok(repository.save(r), TraceContext.getOrCreate());
     }
 
+    @RequirePermission("oc:care:handle")
     @PostMapping("/{id}/approve")
     public Result<ReturnRequest> approve(@PathVariable Long id) {
         ReturnRequest r = repository.findById(id).orElseThrow();
@@ -73,6 +81,7 @@ public class ReturnRefundController {
         return Result.ok(repository.save(r), TraceContext.getOrCreate());
     }
 
+    @RequirePermission("oc:care:handle")
     @PostMapping("/{id}/schedule-pickup")
     public Result<ReturnRequest> schedulePickup(@PathVariable Long id, @RequestBody Map<String, String> request) {
         ReturnRequest r = repository.findById(id).orElseThrow();
@@ -81,6 +90,7 @@ public class ReturnRefundController {
         return Result.ok(repository.save(r), TraceContext.getOrCreate());
     }
 
+    @RequirePermission("oc:care:handle")
     @PostMapping("/{id}/receive")
     public Result<ReturnRequest> receive(@PathVariable Long id) {
         ReturnRequest r = repository.findById(id).orElseThrow();
@@ -89,6 +99,7 @@ public class ReturnRefundController {
         return Result.ok(repository.save(r), TraceContext.getOrCreate());
     }
 
+    @RequirePermission("oc:care:handle")
     @PostMapping("/{id}/inspect")
     public Result<ReturnRequest> inspect(@PathVariable Long id, @RequestBody Map<String, String> request) {
         ReturnRequest r = repository.findById(id).orElseThrow();
@@ -97,14 +108,17 @@ public class ReturnRefundController {
         return Result.ok(repository.save(r), TraceContext.getOrCreate());
     }
 
+    @RequirePermission("oc:payment:refund")
     @PostMapping("/{id}/refund")
     public Result<ReturnRequest> refund(@PathVariable Long id) {
-        ReturnRequest r = repository.findById(id).orElseThrow();
-        r.setRefundStatus("SUCCESS");
-        r.setStatus("REFUNDED");
-        return Result.ok(repository.save(r), TraceContext.getOrCreate());
+        // M-phase (P0-23): real refund execution/confirmation belongs to the payment runtime.
+        // Never flip local return/refund state to SUCCESS/REFUNDED without a payment-domain refund result.
+        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED,
+                "Refund execution is deferred to the M phase (P0-23): local refund status cannot be marked SUCCESS; "
+                        + "use the payment runtime refund workflow when available");
     }
 
+    @RequirePermission("oc:care:handle")
     @PostMapping("/{id}/close")
     public Result<ReturnRequest> close(@PathVariable Long id) {
         ReturnRequest r = repository.findById(id).orElseThrow();
@@ -112,6 +126,7 @@ public class ReturnRefundController {
         return Result.ok(repository.save(r), TraceContext.getOrCreate());
     }
 
+    @RequirePermission("oc:care:view")
     @GetMapping("/summary")
     public Result<Map<String, Long>> summary() {
         return Result.ok(Map.of(

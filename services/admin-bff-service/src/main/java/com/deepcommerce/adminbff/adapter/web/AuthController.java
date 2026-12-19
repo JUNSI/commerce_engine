@@ -85,23 +85,25 @@ public class AuthController {
     }
 
     private List<String> inferLegacyRoles(String lower) {
+        // Map legacy/local usernames onto canonical Role.java keys so every dev login is
+        // resolvable by UserContext.hasPermission and matches the frontend permission model.
         if (lower.contains("admin")) {
-            return List.of("sys_admin", "oc_manager", "ic_manager", "dp_viewer", "sc_viewer", "cr_manager");
+            return List.of("sys_admin");
         }
         if (lower.contains("oc")) {
-            return List.of("oc_manager", "oc_viewer");
+            return List.of(lower.contains("lead") || lower.contains("manager") ? "ops_lead" : "ops");
         }
         if (lower.contains("ic")) {
-            return List.of("ic_manager", "ic_viewer");
+            return List.of("integrator");
         }
         if (lower.contains("sc")) {
-            return List.of("sc_viewer");
+            return List.of(lower.contains("security") ? "security" : "auditor");
         }
         if (lower.contains("cr")) {
-            return List.of("cr_manager", "cr_viewer");
+            return List.of("cs");
         }
         if (lower.contains("dp")) {
-            return List.of("dp_viewer");
+            return List.of("viewer");
         }
         return List.of("viewer");
     }

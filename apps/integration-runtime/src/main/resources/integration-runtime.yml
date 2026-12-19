@@ -48,6 +48,13 @@ spring:
 # Feature toggles
 ce:
   integration:
+    auth:
+      mode: ${CE_INTEGRATION_AUTH_MODE:jwt}
+      hmac-secret: ${CE_AUTH_HMAC_SECRET:}
+      issuer: ${CE_AUTH_ISSUER:${KEYCLOAK_ISSUER:ce-local-dev}}
+      audience: ${CE_INTEGRATION_AUDIENCE:}
+      jwks-url: ${KEYCLOAK_JWKS_URL:}
+      require-mfa: ${CE_INTEGRATION_REQUIRE_MFA:false}
     simulator:
       allowed: ${CE_INTEGRATION_SIMULATOR_ALLOWED:false}
     callback:

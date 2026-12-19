@@ -51,6 +51,8 @@ spring:
           - admin
 
 service:
+  registry:
+    path: ${SERVICE_REGISTRY_PATH:contracts/dependencies.yaml}
   order:
     url: http://localhost:8081
   payment:

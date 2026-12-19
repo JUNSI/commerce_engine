@@ -1,164 +1,460 @@
-import { useState, useEffect } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
-import { Server, ArrowRight, Info, RefreshCw } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Server, X } from 'lucide-react'
+import type { ProtoService } from '@/data/apiData'
 import { grpcServices as staticGrpcServices } from '@/data/apiData'
 import { grpcServiceApi } from '@/services/api'
+import Badge from '@/components/ui/Badge'
+import Button from '@/components/ui/Button'
 import Card from '@/components/ui/Card'
+import Input from '@/components/ui/Input'
+import PageState from '@/components/PageState'
+import CatalogSourceNotice, { type CatalogSourceNoticeKind } from './CatalogSourceNotice'
+import CopyButton from './CopyButton'
+import {
+  buildProtoText,
+  formatApiErrorWithDetail,
+  isRegistrySource,
+  normalizeGrpcServices,
+} from './devportalUtils'
 
-/**
- * gRPC Service Catalog
- *
- * Fetches gRPC service definitions from /admin/api/v1/grpc-services endpoint.
- * Falls back to statically-defined services if the API is unavailable.
- * In production, the backend should integrate with a Proto Registry
- * (e.g., Buf Schema Registry) to reflect actual runtime proto definitions.
- */
 export default function GrpcCatalog() {
   const { t } = useTranslation()
-  const [selectedMessage, setSelectedMessage] = useState<string | null>(null)
+  const [selectedServiceName, setSelectedServiceName] = useState<string | null>(null)
+  const [selectedMessageName, setSelectedMessageName] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
+  const [mobileDetail, setMobileDetail] = useState(false)
 
   const {
-    data: apiServices = [],
+    data: rawData,
     isLoading,
+    isError,
     error,
     refetch,
+    isFetching,
   } = useQuery({
     queryKey: ['grpcServices'],
     queryFn: grpcServiceApi.list,
     staleTime: 5 * 60 * 1000,
   })
 
-  const grpcServices = apiServices.length > 0 ? apiServices : staticGrpcServices
-  const [selectedService, setSelectedService] = useState<any>(grpcServices[0])
+  const normalized = useMemo(() => normalizeGrpcServices(rawData), [rawData])
 
-  useEffect(() => {
-    if (grpcServices.length > 0 && !selectedService) {
-      setSelectedService(grpcServices[0])
-    }
-  }, [grpcServices, selectedService])
+  let sourceKind: CatalogSourceNoticeKind | null = null
+  let items: ProtoService[] = []
+  let errorMessage = ''
+  let malformed = false
 
-  const msg = selectedMessage && selectedService
-    ? selectedService.messages.find((m: any) => m.name === selectedMessage)
-    : null
+  if (isLoading) {
+    sourceKind = 'loading'
+    items = []
+  } else if (isError) {
+    sourceKind = 'static-fallback'
+    items = staticGrpcServices
+    errorMessage = formatApiErrorWithDetail(error, t)
+  } else if (rawData === undefined || rawData === null || !normalized.valid) {
+    malformed = true
+    items = []
+    errorMessage = t('devportal.invalidResponseFormat', {
+      defaultValue: '后端返回的数据格式不符合预期。',
+    })
+  } else {
+    sourceKind = isRegistrySource(normalized.source) ? 'registry' : 'backend-static'
+    items = normalized.items
+  }
+
+  const query = search.trim().toLowerCase()
+  const filtered = useMemo(() => {
+    if (!query) return items
+    return items.filter((service) =>
+      [
+        service.name,
+        service.package,
+        ...service.methods.flatMap((method) => [method.name, method.request, method.response, method.description || '']),
+        ...service.messages.map((message) => message.name),
+      ]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(query)),
+    )
+  }, [items, query])
+
+  const selectedService = useMemo(() => {
+    if (filtered.length === 0) return null
+    return filtered.find((service) => service.name === selectedServiceName) || filtered[0]
+  }, [filtered, selectedServiceName])
+
+  const selectedMessage = useMemo(() => {
+    if (!selectedService || !selectedMessageName) return null
+    return selectedService.messages.find((message) => message.name === selectedMessageName) || null
+  }, [selectedService, selectedMessageName])
+
+  const protoText = useMemo(
+    () => (selectedService && selectedMessage ? buildProtoText(selectedService, selectedMessage) : ''),
+    [selectedService, selectedMessage],
+  )
+
+  const selectService = (name: string) => {
+    setSelectedServiceName(name)
+    setSelectedMessageName(null)
+    setMobileDetail(true)
+  }
+
+  const clearSearch = () => setSearch('')
 
   return (
-    <div className="flex h-[calc(100vh-140px)] gap-4 flex-col">
-      {/* Data source notice */}
-      <div className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs ${apiServices.length > 0 ? 'bg-green-50 border border-green-200 text-green-700' : 'bg-amber-50 border border-amber-200 text-amber-700'}`}>
-        {apiServices.length > 0 ? <RefreshCw className="w-3.5 h-3.5 flex-shrink-0" /> : <Info className="w-3.5 h-3.5 flex-shrink-0" />}
-        <span>
-          {apiServices.length > 0
-            ? (t('devportal.dynamicGrpcNotice') || '已接入后端 gRPC 服务定义 API')
-            : (t('devportal.staticGrpcNotice') || '当前显示静态定义的 gRPC 服务。生产环境应接入 Proto Registry 获取实时定义。')}
-        </span>
-        {error && (
-          <button onClick={() => refetch()} className="ml-auto text-xs underline hover:no-underline">
-            {t('common.retry') || '重试'}
-          </button>
-        )}
-      </div>
-      <div className="flex flex-1 gap-4">
-      {/* Left sidebar */}
-      <div className="w-[280px] flex-shrink-0 flex flex-col bg-white rounded-xl border border-slate-200 overflow-hidden">
-        <div className="p-3 border-b border-slate-100">
-          <p className="text-xs font-semibold text-slate-500 uppercase">{t('devportal.grpcServicesTitle')}</p>
+    <div className="space-y-3 min-w-0">
+      {sourceKind && (sourceKind !== 'backend-static' || items.length > 0) && (
+        <CatalogSourceNotice
+          kind={sourceKind}
+          resource="grpc"
+          endpoint="/admin/api/v1/grpc-services"
+          errorMessage={errorMessage}
+          onRetry={() => void refetch()}
+          retrying={isFetching}
+        />
+      )}
+      {malformed && (
+        <div
+          role="alert"
+          className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error break-words"
+        >
+          {errorMessage}
         </div>
-        <div className="flex-1 overflow-y-auto">
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)] gap-4 items-start min-w-0">
+        <div
+          className={`${
+            mobileDetail ? 'hidden lg:flex' : 'flex'
+          } flex-col min-w-0 bg-surface-card rounded-xl border border-surface-border overflow-hidden`}
+        >
+          <div className="p-3 border-b border-surface-border space-y-2">
+            <Input
+              label={t('devportal.searchGrpcLabel', { defaultValue: '搜索 gRPC 服务' })}
+              placeholder={t('devportal.searchGrpcPlaceholder', {
+                defaultValue: '按服务、方法或消息搜索…',
+              })}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            {!isLoading && (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-surface-muted">
+                <span role="status">
+                  {t('devportal.grpcResultCount', {
+                    shown: filtered.length,
+                    total: items.length,
+                    defaultValue: `显示 ${filtered.length} / ${items.length} 个服务`,
+                  })}
+                </span>
+                {search && (
+                  <Button variant="ghost" size="sm" onClick={clearSearch}>
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                    {t('devportal.clearSearch', { defaultValue: '清除搜索' })}
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="flex-1 min-w-0">
+            {isLoading ? (
+              <div role="status" aria-live="polite" className="p-4 space-y-2">
+                <span className="sr-only">{t('common.loading', { defaultValue: '加载中...' })}</span>
+                {[0, 1, 2].map((item) => (
+                  <div key={item} className="animate-pulse space-y-1.5">
+                    <div className="h-4 w-2/3 rounded bg-surface-subtle" />
+                    <div className="h-3 w-1/2 rounded bg-surface-subtle" />
+                  </div>
+                ))}
+              </div>
+            ) : filtered.length === 0 ? (
+              <div className="p-4">
+                <PageState
+                  state="empty"
+                  compact
+                  title={
+                    search.trim()
+                      ? t('devportal.noMatchingGrpc', { defaultValue: '未找到匹配的 gRPC 服务' })
+                      : t('devportal.noGrpcAvailable', { defaultValue: '暂无 gRPC 服务定义' })
+                  }
+                  description={
+                    search.trim()
+                      ? t('devportal.noMatchingGrpcDesc', {
+                          query: search.trim(),
+                          defaultValue: `没有服务匹配“${search.trim()}”。`,
+                        })
+                      : malformed
+                        ? errorMessage
+                        : t('devportal.noGrpcAvailableDesc', {
+                            defaultValue: '后端未返回 gRPC 服务定义。',
+                          })
+                  }
+                />
+                <div className="flex justify-center mt-2">
+                  {search.trim() ? (
+                    <Button variant="secondary" size="sm" onClick={clearSearch}>
+                      {t('devportal.clearSearch', { defaultValue: '清除搜索' })}
+                    </Button>
+                  ) : (
+                    <Button variant="secondary" size="sm" loading={isFetching} onClick={() => void refetch()}>
+                      {t('common.retry', { defaultValue: '重试' })}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              filtered.map((service) => {
+                const isActive = selectedService?.name === service.name
+                return (
+                  <button
+                    key={service.name}
+                    type="button"
+                    onClick={() => selectService(service.name)}
+                    aria-current={isActive ? 'true' : undefined}
+                    className={`w-full text-left px-4 py-3 min-h-[44px] border-b border-surface-border last:border-b-0 hover:bg-surface-subtle transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500 ${
+                      isActive ? 'bg-status-info-bg' : ''
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <Server className="w-4 h-4 text-surface-muted shrink-0" aria-hidden="true" />
+                      <span className="text-sm font-medium text-surface-ink break-all">{service.name}</span>
+                    </span>
+                    <span className="block text-xs font-mono text-surface-muted mt-0.5 break-all">
+                      {service.package || '—'}
+                    </span>
+                  </button>
+                )
+              })
+            )}
+          </div>
+        </div>
+
+        <div className={`${mobileDetail ? 'block' : 'hidden lg:block'} min-w-0 space-y-4`}>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setMobileDetail(false)}
+            className="lg:hidden"
+          >
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+            {t('devportal.backToGrpcList', { defaultValue: '返回 gRPC 服务列表' })}
+          </Button>
+
           {isLoading ? (
-            <div className="p-4 text-xs text-slate-400 text-center">{t('common.loading') || '加载中...'}</div>
+            <Card>
+              <div role="status" aria-live="polite" className="space-y-3 animate-pulse">
+                <span className="sr-only">{t('common.loading', { defaultValue: '加载中...' })}</span>
+                <div className="h-5 w-1/3 rounded bg-surface-subtle" />
+                <div className="h-4 w-2/3 rounded bg-surface-subtle" />
+                <div className="h-24 w-full rounded bg-surface-subtle" />
+              </div>
+            </Card>
+          ) : !selectedService ? (
+            <Card>
+              <PageState
+                state="empty"
+                compact
+                title={
+                  search.trim()
+                    ? t('devportal.noMatchingGrpc', { defaultValue: '未找到匹配的 gRPC 服务' })
+                    : t('devportal.noGrpcAvailable', { defaultValue: '暂无 gRPC 服务定义' })
+                }
+                description={
+                  search.trim()
+                    ? t('devportal.noMatchingGrpcDesc', {
+                        query: search.trim(),
+                        defaultValue: `没有服务匹配“${search.trim()}”。`,
+                      })
+                    : malformed
+                      ? errorMessage
+                      : t('devportal.noGrpcAvailableDesc', {
+                          defaultValue: '后端未返回 gRPC 服务定义。',
+                        })
+                }
+              />
+              <div className="flex justify-center mt-2">
+                {search.trim() ? (
+                  <Button variant="secondary" size="sm" onClick={clearSearch}>
+                    {t('devportal.clearSearch', { defaultValue: '清除搜索' })}
+                  </Button>
+                ) : (
+                  <Button variant="secondary" size="sm" loading={isFetching} onClick={() => void refetch()}>
+                    {t('common.retry', { defaultValue: '重试' })}
+                  </Button>
+                )}
+              </div>
+            </Card>
           ) : (
-            grpcServices.map((svc: any) => (
-            <button
-              key={svc.name}
-              onClick={() => { setSelectedService(svc); setSelectedMessage(null) }}
-              className={`w-full text-left px-4 py-3 border-b border-slate-100 hover:bg-slate-50 transition-colors flex items-center gap-2 ${
-                selectedService.name === svc.name ? 'bg-primary-50' : ''
-              }`}
-            >
-              <Server className="w-4 h-4 text-slate-400" />
-              <span className="text-sm font-medium text-slate-800">{svc.name}</span>
-            </button>
-          ))
+            <>
+              <Card>
+                <div className="flex items-start gap-3 min-w-0">
+                  <Server className="w-5 h-5 text-status-info shrink-0 mt-0.5" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <h2 className="text-lg font-bold text-surface-ink break-all">{selectedService.name}</h2>
+                    <p className="text-xs font-mono text-surface-secondary break-all mt-1">
+                      {t('devportal.package', { defaultValue: '包' })} {selectedService.package || '—'}
+                    </p>
+                    <div className="flex flex-wrap gap-2 mt-2 text-xs text-surface-muted">
+                      <Badge tone="default" size="sm">
+                        {t('devportal.methodCount', {
+                          count: selectedService.methods.length,
+                          defaultValue: `${selectedService.methods.length} 个方法`,
+                        })}
+                      </Badge>
+                      <Badge tone="default" size="sm">
+                        {t('devportal.messageCount', {
+                          count: selectedService.messages.length,
+                          defaultValue: `${selectedService.messages.length} 条消息`,
+                        })}
+                      </Badge>
+                    </div>
+                  </div>
+                </div>
+              </Card>
+
+              <Card title={t('devportal.rpcMethods', { defaultValue: 'RPC 方法' })}>
+                {selectedService.methods.length === 0 ? (
+                  <p className="text-sm text-surface-muted">
+                    {t('devportal.noRpcMethods', { defaultValue: '该服务未定义 RPC 方法。' })}
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {selectedService.methods.map((method) => (
+                      <div
+                        key={method.name}
+                        className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 p-3 rounded-lg bg-surface-subtle border border-surface-border min-w-0"
+                      >
+                        <span className="text-sm font-semibold text-surface-ink break-all min-w-0">
+                          {method.name}
+                        </span>
+                        <div className="flex flex-wrap items-center gap-2 min-w-0">
+                          <button
+                            type="button"
+                            aria-pressed={selectedMessageName === method.request}
+                            onClick={() =>
+                              setSelectedMessageName((prev) => (prev === method.request ? null : method.request))
+                            }
+                            className={`min-h-[40px] text-xs font-mono px-2.5 py-1 rounded-lg border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 break-all ${
+                              selectedMessageName === method.request
+                                ? 'border-status-info-border bg-status-info-bg text-status-info'
+                                : 'border-surface-border bg-surface-card text-status-info hover:bg-surface-subtle'
+                            }`}
+                          >
+                            {method.request || '—'}
+                          </button>
+                          <ArrowRight className="w-3.5 h-3.5 text-surface-muted shrink-0" aria-hidden="true" />
+                          <button
+                            type="button"
+                            aria-pressed={selectedMessageName === method.response}
+                            onClick={() =>
+                              setSelectedMessageName((prev) => (prev === method.response ? null : method.response))
+                            }
+                            className={`min-h-[40px] text-xs font-mono px-2.5 py-1 rounded-lg border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 break-all ${
+                              selectedMessageName === method.response
+                                ? 'border-status-info-border bg-status-info-bg text-status-info'
+                                : 'border-surface-border bg-surface-card text-status-info hover:bg-surface-subtle'
+                            }`}
+                          >
+                            {method.response || '—'}
+                          </button>
+                        </div>
+                        {method.description && (
+                          <span className="text-xs text-surface-secondary sm:ml-auto break-words min-w-0">
+                            {method.description}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Card>
+
+              <Card title={t('devportal.messages', { defaultValue: '消息定义' })}>
+                {selectedService.messages.length === 0 ? (
+                  <p className="text-sm text-surface-muted">
+                    {t('devportal.noMessages', { defaultValue: '该服务未定义消息。' })}
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 min-w-0">
+                    {selectedService.messages.map((message) => {
+                      const isSelected = selectedMessageName === message.name
+                      return (
+                        <button
+                          key={message.name}
+                          type="button"
+                          aria-pressed={isSelected}
+                          onClick={() =>
+                            setSelectedMessageName((prev) => (prev === message.name ? null : message.name))
+                          }
+                          className={`text-left p-3 min-h-[44px] rounded-lg border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 min-w-0 ${
+                            isSelected
+                              ? 'border-primary-400 bg-status-info-bg'
+                              : 'border-surface-border bg-surface-card hover:bg-surface-subtle'
+                          }`}
+                        >
+                          <span className="block text-sm font-semibold text-surface-ink mb-2 break-all">
+                            {message.name}
+                          </span>
+                          {message.fields.length === 0 ? (
+                            <span className="block text-xs text-surface-muted">
+                              {t('devportal.noFields', { defaultValue: '无字段' })}
+                            </span>
+                          ) : (
+                            <span className="block space-y-1">
+                              {message.fields.map((field) => (
+                                <span
+                                  key={`${field.number}-${field.name}`}
+                                  className="flex flex-wrap items-center gap-2 text-xs min-w-0"
+                                >
+                                  <span className="text-surface-muted shrink-0">{field.number}</span>
+                                  <span className="font-mono text-surface-secondary break-all">{field.type}</span>
+                                  <span className="font-mono text-surface-ink break-all">{field.name}</span>
+                                </span>
+                              ))}
+                            </span>
+                          )}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+              </Card>
+
+              <Card
+                title={
+                  selectedMessage
+                    ? t('devportal.protoDefinitionTitle', {
+                        name: selectedMessage.name,
+                        defaultValue: `Proto 定义：${selectedMessage.name}`,
+                      })
+                    : t('devportal.protoDefinition', { defaultValue: 'Proto 定义' })
+                }
+                extra={
+                  selectedMessage ? (
+                    <CopyButton
+                      text={protoText}
+                      label={t('devportal.copyProto', { defaultValue: '复制 Proto' })}
+                    />
+                  ) : undefined
+                }
+              >
+                {selectedMessage ? (
+                  <pre className="text-xs font-mono bg-surface-subtle text-surface-ink p-4 rounded-lg border border-surface-border overflow-x-auto max-w-full whitespace-pre-wrap break-words">
+                    {protoText}
+                  </pre>
+                ) : (
+                  <p className="text-sm text-surface-muted">
+                    {t('devportal.selectMessageForProto', {
+                      defaultValue: '选择消息卡片或 RPC 请求/响应类型以查看并复制 Proto 定义。',
+                    })}
+                  </p>
+                )}
+              </Card>
+            </>
           )}
         </div>
       </div>
-
-      {/* Right panel */}
-      <div className="flex-1 overflow-y-auto space-y-4">
-        <Card>
-          <div className="flex items-center gap-3 mb-2">
-            <Server className="w-5 h-5 text-primary-600" />
-            <h2 className="text-lg font-bold text-slate-800">{selectedService.name}</h2>
-          </div>
-          <p className="text-xs font-mono text-slate-500">{t('devportal.package')} {selectedService.package}</p>
-        </Card>
-
-        <Card title={t('devportal.rpcMethods')}>
-          <div className="space-y-3">
-            {selectedService.methods.map((m: any) => (
-              <div
-                key={m.name}
-                className="flex items-center gap-3 p-3 rounded-lg bg-slate-50 border border-slate-100"
-              >
-                <span className="text-sm font-semibold text-slate-800 min-w-[120px]">{m.name}</span>
-                <button
-                  onClick={() => setSelectedMessage(m.request)}
-                  className="text-xs font-mono px-2 py-1 rounded bg-white border border-slate-200 text-primary-700 hover:bg-primary-50 transition-colors"
-                >
-                  {m.request}
-                </button>
-                <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
-                <button
-                  onClick={() => setSelectedMessage(m.response)}
-                  className="text-xs font-mono px-2 py-1 rounded bg-white border border-slate-200 text-primary-700 hover:bg-primary-50 transition-colors"
-                >
-                  {m.response}
-                </button>
-                {m.description && <span className="text-xs text-slate-500 ml-auto">{m.description}</span>}
-              </div>
-            ))}
-          </div>
-        </Card>
-
-        <Card title={t('devportal.messages')}>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {selectedService.messages.map((msgDef: any) => (
-              <div
-                key={msgDef.name}
-                onClick={() => setSelectedMessage(msgDef.name)}
-                className={`p-3 rounded-lg border cursor-pointer transition-colors ${
-                  selectedMessage === msgDef.name
-                    ? 'border-primary-300 bg-primary-50'
-                    : 'border-slate-200 hover:bg-slate-50'
-                }`}
-              >
-                <p className="text-sm font-semibold text-slate-800 mb-2">{msgDef.name}</p>
-                <div className="space-y-1">
-                  {msgDef.fields.map((f: any) => (
-                    <div key={f.name} className="flex items-center gap-2 text-xs">
-                      <span className="text-slate-400">{f.number}</span>
-                      <span className="font-mono text-slate-600">{f.type}</span>
-                      <span className="font-mono text-slate-800">{f.name}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        </Card>
-
-        {msg && (
-          <Card title={`${t('devportal.messages')}: ${msg.name}`}>
-            <pre className="text-xs font-mono bg-slate-900 text-slate-300 p-4 rounded-lg overflow-x-auto">
-{`message ${msg.name} {
-${msg.fields.map((f: any) => `  ${f.type} ${f.name} = ${f.number};`).join('\n')}
-}`}
-            </pre>
-          </Card>
-        )}
-      </div>
     </div>
-  </div>
   )
 }

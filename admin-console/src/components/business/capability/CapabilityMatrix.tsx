@@ -1,8 +1,10 @@
 import { useTranslation } from 'react-i18next'
-import { Check, X, Minus, AlertTriangle, Ban, CircleOff } from 'lucide-react'
-import { colors } from '@/tokens/colors'
+import { Check, X, Minus, AlertTriangle, Ban, CircleOff, HelpCircle } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+import StatusBadge from '@/components/ui/StatusBadge'
+import type { BadgeTone } from '@/components/ui/Badge'
 
-export type CapabilityStatus = 'enabled' | 'disabled' | 'inherited' | 'restricted' | 'unavailable' | 'notApplicable'
+export type CapabilityStatus = 'enabled' | 'disabled' | 'inherited' | 'restricted' | 'unavailable' | 'notApplicable' | 'unknown'
 
 export interface CapabilityRow {
   feature: string
@@ -17,45 +19,15 @@ interface CapabilityMatrixProps {
   channels: string[]
 }
 
-const statusConfig: Record<CapabilityStatus, { icon: React.ReactNode; color: string; bg: string; labelKey: string }> = {
-  enabled: {
-    icon: <Check className="w-3.5 h-3.5" />,
-    color: colors.capability.enabled,
-    bg: 'bg-emerald-50 dark:bg-emerald-900/20',
-    labelKey: 'workspace.authorized',
-  },
-  disabled: {
-    icon: <X className="w-3.5 h-3.5" />,
-    color: colors.capability.disabled,
-    bg: 'bg-slate-50 dark:bg-slate-800',
-    labelKey: 'workspace.disabled',
-  },
-  inherited: {
-    icon: <Minus className="w-3.5 h-3.5" />,
-    color: colors.capability.inherited,
-    bg: 'bg-blue-50 dark:bg-blue-900/20',
-    labelKey: 'workspace.inherited',
-  },
-  restricted: {
-    icon: <AlertTriangle className="w-3.5 h-3.5" />,
-    color: colors.capability.restricted,
-    bg: 'bg-amber-50 dark:bg-amber-900/20',
-    labelKey: 'workspace.restricted',
-  },
-  unavailable: {
-    icon: <Ban className="w-3.5 h-3.5" />,
-    color: colors.capability.unavailable,
-    bg: 'bg-rose-50 dark:bg-rose-900/20',
-    labelKey: 'workspace.unavailable',
-  },
-  notApplicable: {
-    icon: <CircleOff className="w-3.5 h-3.5" />,
-    color: colors.capability.notApplicable,
-    bg: 'bg-gray-50 dark:bg-gray-800',
-    labelKey: 'workspace.notApplicable',
-  },
+const statusConfig: Record<CapabilityStatus, { icon: LucideIcon; tone: BadgeTone; labelKey: string }> = {
+  enabled: { icon: Check, tone: 'success', labelKey: 'workspace.capabilityStatuses.enabled' },
+  disabled: { icon: X, tone: 'default', labelKey: 'workspace.capabilityStatuses.disabled' },
+  inherited: { icon: Minus, tone: 'info', labelKey: 'workspace.capabilityStatuses.inherited' },
+  restricted: { icon: AlertTriangle, tone: 'warning', labelKey: 'workspace.capabilityStatuses.restricted' },
+  unavailable: { icon: Ban, tone: 'danger', labelKey: 'workspace.capabilityStatuses.unavailable' },
+  notApplicable: { icon: CircleOff, tone: 'default', labelKey: 'workspace.capabilityStatuses.notApplicable' },
+  unknown: { icon: HelpCircle, tone: 'warning', labelKey: 'workspace.capabilityStatuses.unknown' },
 }
-
 
 const REASON_KEYS: Record<string, string> = {
   'Technical capability; brand decides enablement': 'workspace.reasons.technicalBrand',
@@ -87,51 +59,71 @@ export default function CapabilityMatrix({ rows, channels }: CapabilityMatrixPro
     )
   }
 
+  const presentStatuses = new Set<CapabilityStatus>()
+  rows.forEach((row) => channels.forEach((ch) => {
+    presentStatuses.add((row.channels?.[ch] || 'unknown') as CapabilityStatus)
+  }))
+
+  const featureLabel = (row: CapabilityRow) => {
+    const key = `workspace.features.${row.featureKey}`
+    const translated = t(key, { defaultValue: '' })
+    return translated || row.feature
+  }
+
   return (
-    <div className="bg-white dark:bg-slate-900 border border-surface-border dark:border-slate-700 rounded-xl overflow-hidden">
+    <div className="bg-surface-card border border-surface-border rounded-xl overflow-hidden">
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="bg-surface-page dark:bg-slate-800 border-b border-surface-border dark:border-slate-700">
+        <table className="w-full text-sm min-w-[560px]">
+          <caption className="sr-only">{t('workspace.capabilityMatrixCaption', { defaultValue: 'Capability matrix by channel' })}</caption>
+          <thead className="bg-surface-subtle border-b border-surface-border">
             <tr>
-              <th className="px-4 py-3 text-left font-medium text-surface-muted min-w-[180px]">
+              <th scope="col" className="px-4 py-3 text-left font-medium text-surface-muted min-w-[180px]">
                 {t('workspace.capability')}
               </th>
               {channels.map((ch) => (
-                <th key={ch} className="px-4 py-3 text-center font-medium text-surface-muted capitalize min-w-[110px]">
-                  {ch}
+                <th key={ch} scope="col" className="px-4 py-3 text-center font-medium text-surface-muted min-w-[110px]">
+                  {t(`policy.channels.${ch}`, { defaultValue: ch })}
                 </th>
               ))}
             </tr>
           </thead>
           <tbody>
             {rows.map((row) => (
-              <tr
-                key={row.featureKey}
-                className="border-b border-surface-border/60 dark:border-slate-800 hover:bg-surface-page/60 dark:hover:bg-slate-800/30"
-              >
-                <td className="px-4 py-3 font-medium text-surface-ink dark:text-slate-200">
-                  {row.feature}
+              <tr key={row.featureKey} className="border-b border-surface-border/70 hover:bg-surface-subtle/40 align-top">
+                <td className="px-4 py-3 font-medium text-surface-ink">
+                  <div>{featureLabel(row)}</div>
+                  <div className="text-xs font-normal text-surface-muted mt-0.5">{row.featureKey}</div>
+                  {(row.reasons || row.sources) && (
+                    <details className="mt-1.5 text-xs font-normal text-surface-muted">
+                      <summary className="cursor-pointer select-none text-status-info">{t('workspace.capabilityDetails', { defaultValue: 'Details & source' })}</summary>
+                      <ul className="mt-1 space-y-1">
+                        {channels.map((ch) => {
+                          const rawReason = row.reasons?.[ch]
+                          const reason = rawReason ? t(REASON_KEYS[rawReason] || rawReason, { defaultValue: rawReason }) : null
+                          const source = row.sources?.[ch]
+                          if (!reason && !source) return null
+                          return (
+                            <li key={ch} className="break-words">
+                              <span className="text-surface-secondary">{t(`policy.channels.${ch}`, { defaultValue: ch })}:</span>{' '}
+                              {reason || '—'}{source ? ` · ${source}` : ''}
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    </details>
+                  )}
                 </td>
                 {channels.map((ch) => {
-                  const status = (row.channels?.[ch] || 'unavailable') as CapabilityStatus
-                  const config = statusConfig[status] || statusConfig.unavailable
+                  const raw = row.channels?.[ch]
+                  const status = (raw || 'unknown') as CapabilityStatus
+                  const config = statusConfig[status] || statusConfig.unknown
                   const rawReason = row.reasons?.[ch]
-                  const reason = rawReason ? t(REASON_KEYS[rawReason] || rawReason) : undefined
+                  const reason = rawReason ? t(REASON_KEYS[rawReason] || rawReason, { defaultValue: rawReason }) : undefined
                   const source = row.sources?.[ch]
-                  const tooltip = [t(config.labelKey), reason, source].filter(Boolean).join(' — ')
+                  const title = [t(config.labelKey), reason, source].filter(Boolean).join(' — ')
                   return (
-                    <td key={ch} className="px-4 py-3">
-                      <div
-                        className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${config.bg}`}
-                        style={{ color: config.color }}
-                        title={tooltip}
-                      >
-                        {config.icon}
-                        <span className="hidden sm:inline">{t(config.labelKey)}</span>
-                      </div>
-                      {reason && (
-                        <div className="text-[10px] text-surface-muted mt-1 max-w-[180px]">{reason}</div>
-                      )}
+                    <td key={ch} className="px-4 py-3 text-center">
+                      <StatusBadge tone={config.tone} label={t(config.labelKey)} icon={config.icon} size="sm" title={title} />
                     </td>
                   )
                 })}
@@ -140,14 +132,12 @@ export default function CapabilityMatrix({ rows, channels }: CapabilityMatrixPro
           </tbody>
         </table>
       </div>
-
-      <div className="px-4 py-3 border-t border-surface-border dark:border-slate-700 flex flex-wrap gap-3 text-xs">
-        {(Object.keys(statusConfig) as CapabilityStatus[]).map((key) => {
+      <div className="px-4 py-3 border-t border-surface-border flex flex-wrap gap-3 text-xs">
+        {(Object.keys(statusConfig) as CapabilityStatus[]).filter((key) => presentStatuses.has(key)).map((key) => {
           const config = statusConfig[key]
           return (
-            <div key={key} className="flex items-center gap-1.5">
-              <span style={{ color: config.color }}>{config.icon}</span>
-              <span className="text-surface-muted">{t(config.labelKey)}</span>
+            <div key={key} className="flex items-center gap-1.5 text-surface-muted">
+              <StatusBadge tone={config.tone} label={t(config.labelKey)} icon={config.icon} size="sm" />
             </div>
           )
         })}

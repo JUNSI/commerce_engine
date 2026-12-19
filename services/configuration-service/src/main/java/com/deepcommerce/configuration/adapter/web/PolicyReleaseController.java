@@ -11,6 +11,7 @@ import com.deepcommerce.configuration.domain.entity.PolicyReleaseAudit;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.security.jwt.JwtVerifier;
+import com.deepcommerce.platform.security.role.Role;
 import com.deepcommerce.platform.trace.TraceContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -24,6 +25,7 @@ import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * REST API for versioned management policy release governance.
@@ -41,7 +43,7 @@ public class PolicyReleaseController {
     @PostMapping
     public Result<PolicyRelease> createDraft(@RequestBody Map<String, Object> request,
                                              @RequestHeader(value = "Authorization", required = false) String authorization) {
-        JwtVerifier.VerifiedToken token = requireToken(authorization);
+        JwtVerifier.VerifiedToken token = requirePermission(authorization, "policy:release:create");
         String requestTenant = firstText(request, "tenantId", "tenant");
         String requestMaison = firstText(request, "maisonId", "maison");
         if (requestTenant == null) requestTenant = token.tenant();
@@ -69,7 +71,7 @@ public class PolicyReleaseController {
     public Result<PolicyRelease> validateRelease(@PathVariable String releaseNo,
                                                  @RequestBody(required = false) Map<String, Object> request,
                                                  @RequestHeader(value = "Authorization", required = false) String authorization) {
-        JwtVerifier.VerifiedToken token = requireToken(authorization);
+        JwtVerifier.VerifiedToken token = requirePermission(authorization, "policy:release:validate");
         requireReleaseScope(token, releaseNo);
         return Result.ok(policyReleaseService.validate(releaseNo, token.subject()), TraceContext.getOrCreate());
     }
@@ -78,7 +80,7 @@ public class PolicyReleaseController {
     public Result<PolicyRelease> approveRelease(@PathVariable String releaseNo,
                                                 @RequestBody(required = false) Map<String, Object> request,
                                                 @RequestHeader(value = "Authorization", required = false) String authorization) {
-        JwtVerifier.VerifiedToken token = requireToken(authorization);
+        JwtVerifier.VerifiedToken token = requirePermission(authorization, "policy:release:approve");
         requireReleaseScope(token, releaseNo);
         PolicyRelease release = policyReleaseService.approve(
                 releaseNo, token.subject(), firstText(request, "comment", "reason"));
@@ -89,7 +91,7 @@ public class PolicyReleaseController {
     public Result<PolicyRelease> prepareRelease(@PathVariable String releaseNo,
                                                 @RequestBody(required = false) Map<String, Object> request,
                                                 @RequestHeader(value = "Authorization", required = false) String authorization) {
-        JwtVerifier.VerifiedToken token = requireToken(authorization);
+        JwtVerifier.VerifiedToken token = requirePermission(authorization, "policy:release:prepare");
         requireReleaseScope(token, releaseNo);
         return Result.ok(policyReleaseService.prepare(releaseNo, token.subject()), TraceContext.getOrCreate());
     }
@@ -98,7 +100,7 @@ public class PolicyReleaseController {
     public Result<PolicyRelease> activateRelease(@PathVariable String releaseNo,
                                                  @RequestBody(required = false) Map<String, Object> request,
                                                  @RequestHeader(value = "Authorization", required = false) String authorization) {
-        JwtVerifier.VerifiedToken token = requireToken(authorization);
+        JwtVerifier.VerifiedToken token = requirePermission(authorization, "policy:release:activate");
         requireReleaseScope(token, releaseNo);
         LocalDateTime expiresAt = parseExpiresAt(request);
         PolicyRelease release;
@@ -114,7 +116,7 @@ public class PolicyReleaseController {
     public Result<PolicyRelease> revokeRelease(@PathVariable String releaseNo,
                                                @RequestBody(required = false) Map<String, Object> request,
                                                @RequestHeader(value = "Authorization", required = false) String authorization) {
-        JwtVerifier.VerifiedToken token = requireToken(authorization);
+        JwtVerifier.VerifiedToken token = requirePermission(authorization, "policy:release:revoke");
         requireReleaseScope(token, releaseNo);
         return Result.ok(policyReleaseService.revoke(releaseNo, token.subject()), TraceContext.getOrCreate());
     }
@@ -123,7 +125,7 @@ public class PolicyReleaseController {
     public Result<PolicyRelease> rollbackRelease(@PathVariable String releaseNo,
                                                  @RequestBody(required = false) Map<String, Object> request,
                                                  @RequestHeader(value = "Authorization", required = false) String authorization) {
-        JwtVerifier.VerifiedToken token = requireToken(authorization);
+        JwtVerifier.VerifiedToken token = requirePermission(authorization, "policy:release:rollback");
         requireReleaseScope(token, releaseNo);
         String tenantId = firstText(request, "tenantId", "tenant");
         String maisonId = firstText(request, "maisonId", "maison");
@@ -141,7 +143,7 @@ public class PolicyReleaseController {
     @PostMapping("/rollback")
     public Result<PolicyRelease> rollback(@RequestBody Map<String, Object> request,
                                           @RequestHeader(value = "Authorization", required = false) String authorization) {
-        JwtVerifier.VerifiedToken token = requireToken(authorization);
+        JwtVerifier.VerifiedToken token = requirePermission(authorization, "policy:release:rollback");
         String targetReleaseNo = firstText(request, "targetReleaseNo", "releaseNo");
         if (targetReleaseNo == null) {
             throw new DcException(DcErrorCode.INVALID_REQUEST, "targetReleaseNo is required");
@@ -164,7 +166,7 @@ public class PolicyReleaseController {
     public Result<List<PolicyRelease>> list(@RequestParam("tenantId") String tenantId,
                                             @RequestParam("maisonId") String maisonId,
                                             @RequestHeader(value = "Authorization", required = false) String authorization) {
-        JwtVerifier.VerifiedToken token = requireToken(authorization);
+        JwtVerifier.VerifiedToken token = requirePermission(authorization, "policy:release:read");
         requireScopeTenant(token, tenantId, maisonId);
         return Result.ok(policyReleaseService.list(tenantId, maisonId), TraceContext.getOrCreate());
     }
@@ -175,7 +177,7 @@ public class PolicyReleaseController {
                                         @RequestParam(name = "marketId", required = false) String marketId,
                                         @RequestParam(name = "sellingEntityId", required = false) String sellingEntityId,
                                         @RequestHeader(value = "Authorization", required = false) String authorization) {
-        JwtVerifier.VerifiedToken token = requireToken(authorization);
+        JwtVerifier.VerifiedToken token = requirePermission(authorization, "policy:release:read");
         requireScopeTenant(token, tenantId, maisonId);
         PolicyRelease release = policyReleaseService.getActive(tenantId, maisonId, marketId, sellingEntityId);
         return Result.ok(release, TraceContext.getOrCreate());
@@ -186,7 +188,7 @@ public class PolicyReleaseController {
                                      @RequestParam(name = "tenantId", required = false) String tenantId,
                                      @RequestParam(name = "maisonId", required = false) String maisonId,
                                      @RequestHeader(value = "Authorization", required = false) String authorization) {
-        JwtVerifier.VerifiedToken token = requireToken(authorization);
+        JwtVerifier.VerifiedToken token = requirePermission(authorization, "policy:release:read");
         requireScopeTenant(token, tenantId, maisonId);
         requireReleaseScope(token, releaseNo);
         return Result.ok(policyReleaseService.getRelease(releaseNo, tenantId, maisonId),
@@ -196,7 +198,7 @@ public class PolicyReleaseController {
     @GetMapping("/{releaseNo}/audit")
     public Result<List<PolicyReleaseAudit>> audit(@PathVariable String releaseNo,
                                                   @RequestHeader(value = "Authorization", required = false) String authorization) {
-        JwtVerifier.VerifiedToken token = requireToken(authorization);
+        JwtVerifier.VerifiedToken token = requirePermission(authorization, "policy:release:read");
         requireReleaseScope(token, releaseNo);
         return Result.ok(policyReleaseService.getAuditTrail(releaseNo), TraceContext.getOrCreate());
     }
@@ -206,7 +208,7 @@ public class PolicyReleaseController {
                                               @RequestParam(name = "tenantId", required = false) String tenantId,
                                               @RequestParam(name = "maisonId", required = false) String maisonId,
                                               @RequestHeader(value = "Authorization", required = false) String authorization) {
-        JwtVerifier.VerifiedToken token = requireToken(authorization);
+        JwtVerifier.VerifiedToken token = requirePermission(authorization, "policy:release:verify");
         requireScopeTenant(token, tenantId, maisonId);
         requireReleaseScope(token, releaseNo);
         PolicyRelease release = policyReleaseService.getRelease(releaseNo, tenantId, maisonId);
@@ -274,6 +276,19 @@ public class PolicyReleaseController {
         }
         Object value = token.claims().get("maison");
         return value == null ? null : String.valueOf(value);
+    }
+
+    private JwtVerifier.VerifiedToken requirePermission(String authorization, String permission) {
+        JwtVerifier.VerifiedToken token = requireToken(authorization);
+        Set<String> roles = token.roles() == null ? Set.of() : token.roles();
+        boolean allowed = roles.stream().anyMatch(roleKey -> {
+            Role role = Role.fromKey(roleKey);
+            return role != null && (role.hasPermission("*") || role.hasPermission(permission));
+        });
+        if (!allowed) {
+            throw new DcException(DcErrorCode.FORBIDDEN, "Missing permission: " + permission);
+        }
+        return token;
     }
 
     private JwtVerifier.VerifiedToken requireToken(String authorization) {

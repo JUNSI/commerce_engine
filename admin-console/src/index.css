@@ -3,19 +3,70 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    color-scheme: light;
+    --surface-page: 245 246 248;
+    --surface-card: 255 255 255;
+    --surface-elevated: 255 255 255;
+    --surface-subtle: 240 243 246;
+    --surface-border: 226 230 235;
+    --surface-border-strong: 203 211 220;
+    --surface-ink: 24 35 48;
+    --surface-secondary: 86 101 116;
+    --surface-muted: 86 101 116;
+    --surface-disabled: 140 152 164;
+    --status-success: 22 118 83;
+    --status-warning: 152 96 10;
+    --status-error: 185 56 56;
+    --status-info: 40 95 165;
+    --status-success-bg: 236 253 245;
+    --status-warning-bg: 255 251 235;
+    --status-error-bg: 255 241 242;
+    --status-info-bg: 239 246 255;
+    --status-success-border: 167 243 208;
+    --status-warning-border: 253 230 138;
+    --status-error-border: 254 205 211;
+    --status-info-border: 191 219 254;
+    --focus-ring: 40 95 165;
+    --topbar-h: 60px;
+    --sidenav-w: 240px;
+    --sidenav-rail: 64px;
+  }
+  .dark {
+    color-scheme: dark;
+    --surface-page: 11 21 32;
+    --surface-card: 19 35 52;
+    --surface-elevated: 27 46 66;
+    --surface-subtle: 23 43 61;
+    --surface-border: 42 63 85;
+    --surface-border-strong: 58 83 108;
+    --surface-ink: 230 237 245;
+    --surface-secondary: 184 199 214;
+    --surface-muted: 147 168 188;
+    --surface-disabled: 107 124 143;
+    --status-success: 74 222 128;
+    --status-warning: 251 191 36;
+    --status-error: 248 113 113;
+    --status-info: 96 165 250;
+    --status-success-bg: 16 55 43;
+    --status-warning-bg: 63 45 19;
+    --status-error-bg: 68 27 32;
+    --status-info-bg: 24 46 76;
+    --status-success-border: 22 101 52;
+    --status-warning-border: 146 64 14;
+    --status-error-border: 153 27 27;
+    --status-info-border: 30 64 175;
+    --focus-ring: 147 197 253;
+  }
   html {
     scroll-behavior: smooth;
   }
   body {
     font-family: 'Inter', 'PingFang SC', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    background-color: #F5F6F8;
-    color: #182330;
-    overflow-x: hidden;
+    background-color: rgb(var(--surface-page));
+    color: rgb(var(--surface-ink));
     font-size: 14px;
-  }
-  .dark body {
-    background-color: #0F1D2B;
-    color: #E2E6EB;
+    min-width: 320px;
   }
   h1, h2, h3, h4 {
     letter-spacing: -0.01em;
@@ -24,7 +75,7 @@
     font-variant-numeric: tabular-nums;
   }
   :focus-visible {
-    outline: 2px solid #285FA5;
+    outline: 2px solid rgb(var(--focus-ring));
     outline-offset: 2px;
   }
 }
@@ -55,7 +106,7 @@
   }
 }
 
-/* Custom scrollbar */
+/* Scrollbars follow semantic tokens */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -64,9 +115,54 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #CBD3DC;
+  background: rgb(var(--surface-border-strong));
   border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #8C98A4;
+  background: rgb(var(--surface-muted));
 }
+
+/*
+ * Legacy compatibility for pages not yet migrated to semantic classes:
+ * keep dark theme readable without bright white surfaces.
+ */
+.dark .bg-white { background-color: rgb(var(--surface-card)); }
+.dark .bg-slate-50 { background-color: rgb(var(--surface-subtle)); }
+.dark .bg-slate-100 { background-color: rgb(var(--surface-subtle)); }
+.dark .bg-slate-200 { background-color: rgb(var(--surface-border)); }
+.dark .text-slate-800,
+.dark .text-slate-900 { color: rgb(var(--surface-ink)); }
+.dark .text-slate-700 { color: rgb(var(--surface-ink)); }
+.dark .text-slate-600 { color: rgb(var(--surface-secondary)); }
+.dark .text-slate-500 { color: rgb(var(--surface-muted)); }
+.dark .text-slate-400 { color: rgb(var(--surface-muted)); }
+.dark .border-slate-100,
+.dark .border-slate-200 { border-color: rgb(var(--surface-border)); }
+.dark .border-slate-300 { border-color: rgb(var(--surface-border-strong)); }
+.dark .bg-emerald-50 { background-color: rgb(var(--status-success-bg)); }
+.dark .bg-amber-50 { background-color: rgb(var(--status-warning-bg)); }
+.dark .bg-rose-50,
+.dark .bg-red-50 { background-color: rgb(var(--status-error-bg)); }
+.dark .bg-blue-50,
+.dark .bg-primary-50 { background-color: rgb(var(--status-info-bg)); }
+.dark .text-emerald-600,
+.dark .text-emerald-700,
+.dark .text-emerald-800 { color: rgb(var(--status-success)); }
+.dark .text-amber-600,
+.dark .text-amber-700,
+.dark .text-amber-800 { color: rgb(var(--status-warning)); }
+.dark .text-rose-600,
+.dark .text-rose-700,
+.dark .text-red-600,
+.dark .text-red-700 { color: rgb(var(--status-error)); }
+.dark .text-blue-600,
+.dark .text-blue-700,
+.dark .text-primary-600,
+.dark .text-primary-700 { color: rgb(var(--status-info)); }
+.dark .border-emerald-200 { border-color: rgb(var(--status-success-border)); }
+.dark .border-amber-200 { border-color: rgb(var(--status-warning-border)); }
+.dark .border-rose-200,
+.dark .border-red-200,
+.dark .border-red-300 { border-color: rgb(var(--status-error-border)); }
+.dark .border-blue-200,
+.dark .border-primary-200 { border-color: rgb(var(--status-info-border)); }

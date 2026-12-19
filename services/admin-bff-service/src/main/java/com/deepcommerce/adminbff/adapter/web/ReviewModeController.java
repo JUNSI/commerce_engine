@@ -4,6 +4,7 @@ import com.deepcommerce.adminbff.infrastructure.security.ReviewModeService;
 import com.deepcommerce.adminbff.infrastructure.security.UserContext;
 import com.deepcommerce.platform.result.Result;
 import com.deepcommerce.platform.trace.TraceContext;
+import com.deepcommerce.platform.security.permission.RequirePermission;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
@@ -25,6 +26,7 @@ public class ReviewModeController {
         return messageSource.getMessage(code, args, LocaleContextHolder.getLocale());
     }
 
+    @RequirePermission("sc:review:activate")
     @PostMapping("/activate")
     public Result<Map<String, Object>> activate(@RequestBody Map<String, String> request) {
         UserContext ctx = UserContext.get();
@@ -45,6 +47,7 @@ public class ReviewModeController {
         ), TraceContext.getOrCreate());
     }
 
+    @RequirePermission("sc:review:activate")
     @PostMapping("/revoke")
     public Result<Void> revoke(@RequestParam String targetUserId) {
         UserContext ctx = UserContext.get();
@@ -59,6 +62,7 @@ public class ReviewModeController {
         return Result.ok(TraceContext.getOrCreate());
     }
 
+    @RequirePermission("sc:role:view")
     @GetMapping("/status")
     public Result<Map<String, Object>> status(@RequestParam(required = false) String userId) {
         UserContext ctx = UserContext.get();

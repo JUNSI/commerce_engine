@@ -43,8 +43,8 @@ public class DataPermissionService {
         if (ctx == null) return List.of();
         Set<String> scope = ctx.getStoreScope();
         if (scope == null || scope.isEmpty()) {
-            log.debug("User {} has no store scope, returning empty list", ctx.getUserId());
-            return List.of();
+            // No explicit store restriction in the token matches canAccessStore() semantics: unrestricted.
+            return data;
         }
         List<T> filtered = data.stream()
                 .filter(item -> {
@@ -62,8 +62,8 @@ public class DataPermissionService {
         if (ctx == null) return List.of();
         Set<String> scope = ctx.getChannelScope();
         if (scope == null || scope.isEmpty()) {
-            log.debug("User {} has no channel scope, returning empty list", ctx.getUserId());
-            return List.of();
+            // No explicit channel restriction in the token matches canAccessChannel() semantics: unrestricted.
+            return data;
         }
         List<T> filtered = data.stream()
                 .filter(item -> {

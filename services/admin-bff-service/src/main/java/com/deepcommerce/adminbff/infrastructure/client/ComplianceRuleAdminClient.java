@@ -24,7 +24,7 @@ public class ComplianceRuleAdminClient {
             return complianceRuleStub.listComplianceRules(req).getRulesList();
         } catch (Exception e) {
             log.warn("Failed to list compliance rules: {}", e.getMessage());
-            return List.of();
+            throw new IllegalStateException("Legacy compliance rule read service is unavailable");
         }
     }
 

@@ -68,7 +68,7 @@ public class AdapterProxyController {
         return new PageResult<>(data, list.size(), page, size, (long) to < list.size());
     }
 
-    @RequirePermission("ic:adp:view")
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/adapters")
     public Result<PageResult<Map<String, Object>>> listAdapters(
             @RequestParam(required = false) String type,
@@ -86,9 +86,10 @@ public class AdapterProxyController {
         return Result.ok(paginate(list, page, size), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @PostMapping("/adapters")
     public Result<Map<String, Object>> createAdapter(@RequestBody Map<String, Object> body) {
+        if (legacyEndpointRetired()) throw legacyRetired("POST /adapters");
         String vendor = (String) body.get("vendor");
         if (vendor == null || vendor.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg("error.vendor.required"));
@@ -118,16 +119,17 @@ public class AdapterProxyController {
         return Result.ok(toAdapterMap(saved), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @DeleteMapping("/adapters/{vendor}")
     public Result<Void> deleteAdapter(@PathVariable String vendor) {
+        if (legacyEndpointRetired()) throw legacyRetired("DELETE /adapters/{vendor}");
         Adapter adapter = adapterRepository.findByVendor(vendor)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.adapter.notFound", vendor)));
         adapterRepository.delete(adapter);
         return Result.ok(TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:view")
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/adapters/{vendor}")
     public Result<Map<String, Object>> getAdapter(@PathVariable String vendor) {
         Adapter adapter = adapterRepository.findByVendor(vendor)
@@ -155,9 +157,10 @@ public class AdapterProxyController {
         return Result.ok(enriched, TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @PutMapping("/adapters/{vendor}")
     public Result<Map<String, Object>> updateAdapter(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
+        if (legacyEndpointRetired()) throw legacyRetired("PUT /adapters/{vendor}");
         Adapter adapter = adapterRepository.findByVendor(vendor)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.adapter.notFound", vendor)));
         String userId = UserContext.get() != null ? UserContext.get().getUserId() : "system";
@@ -178,9 +181,10 @@ public class AdapterProxyController {
         return Result.ok(toAdapterMap(saved), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @PostMapping("/adapters/{vendor}/heartbeat")
     public Result<Map<String, Object>> heartbeatAdapter(@PathVariable String vendor) {
+        if (legacyEndpointRetired()) throw legacyRetired("POST /adapters/{vendor}/heartbeat");
         Adapter adapter = adapterRepository.findByVendor(vendor)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.adapter.notFound", vendor)));
 
@@ -229,7 +233,7 @@ public class AdapterProxyController {
         return Result.ok(toAdapterMap(saved), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:view")
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/adapters/{vendor}/interfaces")
     public Result<PageResult<Map<String, Object>>> listAdapterInterfaces(
             @PathVariable String vendor,
@@ -240,7 +244,7 @@ public class AdapterProxyController {
         return Result.ok(paginate(list, page, size), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:view")
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/adapters/{vendor}/metrics")
     public Result<PageResult<Map<String, Object>>> listAdapterMetrics(
             @PathVariable String vendor,
@@ -251,7 +255,7 @@ public class AdapterProxyController {
         return Result.ok(paginate(list, page, size), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:view")
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/adapters/{vendor}/health-history")
     public Result<PageResult<Map<String, Object>>> listAdapterHealthHistory(
             @PathVariable String vendor,
@@ -262,7 +266,7 @@ public class AdapterProxyController {
         return Result.ok(paginate(list, page, size), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:view")
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/adapters/{vendor}/config-history")
     public Result<PageResult<Map<String, Object>>> listAdapterConfigHistory(
             @PathVariable String vendor,
@@ -273,7 +277,7 @@ public class AdapterProxyController {
         return Result.ok(paginate(list, page, size), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:mon:view")
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/adapters/aggregate/metrics")
     public Result<Map<String, Object>> aggregateMetrics() {
         List<Adapter> all = adapterRepository.findAll();
@@ -438,7 +442,7 @@ public class AdapterProxyController {
 
     // ========== Field Mappings ==========
 
-    @RequirePermission("ic:adp:view")
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/field-mappings")
     public Result<PageResult<Map<String, Object>>> listFieldMappings(
             @RequestParam(required = false) String adapterType,
@@ -456,9 +460,10 @@ public class AdapterProxyController {
         return Result.ok(paginate(list.stream().map(this::toFieldMap).collect(Collectors.toList()), page, size), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @PostMapping("/field-mappings")
     public Result<Map<String, Object>> saveFieldMapping(@RequestBody Map<String, Object> body) {
+        if (legacyEndpointRetired()) throw legacyRetired("POST /field-mappings");
         Long id = body.get("id") != null ? ((Number) body.get("id")).longValue() : null;
         FieldMapping fm = id != null
                 ? fieldMappingRepository.findById(id).orElse(new FieldMapping())
@@ -475,9 +480,10 @@ public class AdapterProxyController {
         return Result.ok(toFieldMap(saved), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @DeleteMapping("/field-mappings/{id}")
     public Result<Void> deleteFieldMapping(@PathVariable Long id) {
+        if (legacyEndpointRetired()) throw legacyRetired("DELETE /field-mappings/{id}");
         fieldMappingRepository.deleteById(id);
         return Result.ok(TraceContext.getOrCreate());
     }
@@ -503,7 +509,7 @@ public class AdapterProxyController {
 
     // ========== Call Logs ==========
 
-    @RequirePermission("ic:mon:view")
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/call-logs")
     public Result<PageResult<Map<String, Object>>> listCallLogs(
             @RequestParam(defaultValue = "0") int page,
@@ -514,7 +520,7 @@ public class AdapterProxyController {
         return Result.ok(paginate(list, page, size), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:mon:view")
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/call-logs/{vendor}")
     public Result<PageResult<Map<String, Object>>> listCallLogsByVendor(
             @PathVariable String vendor,
@@ -742,7 +748,7 @@ public class AdapterProxyController {
         return Result.ok(result, TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:view")
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/notification-templates")
     public Result<PageResult<Map<String, Object>>> listNotificationTemplates(
             @RequestParam(defaultValue = "0") int page,
@@ -751,7 +757,7 @@ public class AdapterProxyController {
         return Result.ok(paginate(List.of(), page, size), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @PostMapping("/notification-templates")
     public Result<Map<String, Object>> saveNotificationTemplate(@RequestBody Map<String, Object> body) {
         log.warn("Notification-template save endpoint not yet implemented");
@@ -760,7 +766,7 @@ public class AdapterProxyController {
 
     // ========== OMS Sync Records ==========
 
-    @RequirePermission("ic:adp:view")
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/adapters/{vendor}/sync-records")
     public Result<PageResult<Map<String, Object>>> listSyncRecords(
             @PathVariable String vendor,
@@ -771,7 +777,7 @@ public class AdapterProxyController {
         return Result.ok(paginate(list, page, size), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:view")
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/adapters/sync-summary/{vendor}")
     public Result<Map<String, Object>> syncSummary(@PathVariable String vendor) {
         long pending = omsSyncRecordRepository.countByVendorAndStatus(vendor, "PENDING");
@@ -789,9 +795,10 @@ public class AdapterProxyController {
         return Result.ok(summary, TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @PostMapping("/adapters/{vendor}/sync-records")
     public Result<Map<String, Object>> createSyncRecord(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
+        if (legacyEndpointRetired()) throw legacyRetired("POST /adapters/{vendor}/sync-records");
         OmsSyncRecord record = new OmsSyncRecord();
         record.setVendor(vendor);
         record.setOrderNo((String) body.getOrDefault("orderNo", "SIM-" + System.currentTimeMillis()));
@@ -805,7 +812,7 @@ public class AdapterProxyController {
 
     // ========== OMS Switch History ==========
 
-    @RequirePermission("ic:adp:view")
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/adapters/switch-history")
     public Result<PageResult<Map<String, Object>>> listSwitchHistory(
             @RequestParam(defaultValue = "0") int page,
@@ -815,9 +822,10 @@ public class AdapterProxyController {
         return Result.ok(paginate(list, page, size), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:switch")
     @PostMapping("/adapters/switch-history")
     public Result<Map<String, Object>> recordSwitch(@RequestBody Map<String, Object> body) {
+        if (legacyEndpointRetired()) throw legacyRetired("POST /adapters/switch-history");
         OmsSwitchHistory history = new OmsSwitchHistory();
         history.setFromVendor((String) body.get("fromVendor"));
         history.setToVendor((String) body.get("toVendor"));
@@ -829,9 +837,10 @@ public class AdapterProxyController {
 
     // ========== Interface Test ==========
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @PostMapping("/adapters/{vendor}/test-interface")
     public Result<Map<String, Object>> testInterface(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
+        if (legacyEndpointRetired()) throw legacyRetired("POST /adapters/{vendor}/test-interface");
         Adapter adapter = adapterRepository.findByVendor(vendor)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.adapter.notFound", vendor)));
         String baseUrl = adapter.getEndpointUrl();
@@ -1014,10 +1023,13 @@ public class AdapterProxyController {
 
     private record HandoffResult(boolean success, int statusCode, long durationMs, String responseBody, boolean mappingApplied) {}
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @PostMapping("/adapters/{vendor}/handoff")
     @Transactional
     public Result<Map<String, Object>> handoffOrder(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
+        Adapter handoffAdapter = adapterRepository.findByVendor(vendor)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.adapter.notFound", vendor)));
+        assertNotPaymentAdapter(handoffAdapter);
         String orderNo = (String) body.get("orderNo");
         if (orderNo == null || orderNo.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg("error.orderNo.required"));
@@ -1047,7 +1059,7 @@ public class AdapterProxyController {
 
     // ========== OMS Cancel (compensation) ==========
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @PostMapping("/adapters/{vendor}/cancel")
     @Transactional
     public Result<Map<String, Object>> cancelOrder(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
@@ -1057,6 +1069,7 @@ public class AdapterProxyController {
         }
         Adapter adapter = adapterRepository.findByVendor(vendor)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.adapter.notFound", vendor)));
+        assertNotPaymentAdapter(adapter);
         String baseUrl = adapter.getEndpointUrl();
         if (baseUrl == null || baseUrl.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg("error.crm.endpointNotConfigured"));
@@ -1139,10 +1152,11 @@ public class AdapterProxyController {
 
     // ========== Sync Retry ==========
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @PostMapping("/adapters/{vendor}/sync-retry/{id}")
     @Transactional
     public Result<Map<String, Object>> retrySyncRecord(@PathVariable String vendor, @PathVariable Long id) {
+        if (legacyEndpointRetired()) throw legacyRetired("POST /adapters/{vendor}/sync-retry/{id}");
         OmsSyncRecord record = omsSyncRecordRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.crm.syncRecordNotFound")));
         if (!record.getVendor().equals(vendor)) {
@@ -1172,9 +1186,10 @@ public class AdapterProxyController {
         return Result.ok(toSyncRecordMap(record), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @PostMapping("/adapters/{vendor}/sync-trigger")
     public Result<Map<String, Object>> triggerSync(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
+        if (legacyEndpointRetired()) throw legacyRetired("POST /adapters/{vendor}/sync-trigger");
         String orderNo = (String) body.get("orderNo");
         String syncType = (String) body.getOrDefault("syncType", "MANUAL_TRIGGER");
         OmsSyncRecord record = new OmsSyncRecord();
@@ -1189,9 +1204,10 @@ public class AdapterProxyController {
 
     // ========== Interface Contract CRUD ==========
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @PostMapping("/adapters/{vendor}/interfaces")
     public Result<Map<String, Object>> createInterface(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
+        if (legacyEndpointRetired()) throw legacyRetired("POST /adapters/{vendor}/interfaces");
         Adapter adapter = adapterRepository.findByVendor(vendor)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.adapter.notFound", vendor)));
         AdapterInterface iface = new AdapterInterface();
@@ -1204,9 +1220,10 @@ public class AdapterProxyController {
         return Result.ok(toInterfaceMap(saved), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @PutMapping("/adapters/{vendor}/interfaces/{id}")
     public Result<Map<String, Object>> updateInterface(@PathVariable String vendor, @PathVariable Long id, @RequestBody Map<String, Object> body) {
+        if (legacyEndpointRetired()) throw legacyRetired("PUT /adapters/{vendor}/interfaces/{id}");
         AdapterInterface iface = adapterInterfaceRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.interface.notFound")));
         if (!iface.getAdapterVendor().equals(vendor)) {
@@ -1220,9 +1237,10 @@ public class AdapterProxyController {
         return Result.ok(toInterfaceMap(saved), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @DeleteMapping("/adapters/{vendor}/interfaces/{id}")
     public Result<Void> deleteInterface(@PathVariable String vendor, @PathVariable Long id) {
+        if (legacyEndpointRetired()) throw legacyRetired("DELETE /adapters/{vendor}/interfaces/{id}");
         AdapterInterface iface = adapterInterfaceRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.interface.notFound")));
         if (!iface.getAdapterVendor().equals(vendor)) {
@@ -1234,10 +1252,11 @@ public class AdapterProxyController {
 
     // ========== Atomic OMS Switch ==========
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:switch")
     @PostMapping("/adapters/switch")
     @Transactional
     public Result<Map<String, Object>> atomicSwitch(@RequestBody Map<String, Object> body) {
+        if (legacyEndpointRetired()) throw legacyRetired("POST /adapters/switch");
         String fromVendor = (String) body.get("fromVendor");
         String toVendor = (String) body.get("toVendor");
         String reason = (String) body.get("reason");
@@ -1280,7 +1299,7 @@ public class AdapterProxyController {
 
     // ========== Reconciliation ==========
 
-    @RequirePermission("ic:adp:view")
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/adapters/{vendor}/reconcile")
     public Result<List<Map<String, Object>>> reconcile(@PathVariable String vendor,
             @RequestParam(defaultValue = "0") int page,
@@ -1332,5 +1351,37 @@ public class AdapterProxyController {
         m.put("operatedBy", h.getOperatedBy());
         m.put("switchedAt", h.getSwitchedAt());
         return m;
+    }
+
+    // ========== Legacy governance retirement (single source: Integration Runtime) ==========
+
+    private static boolean legacyEndpointRetired() {
+        return true;
+    }
+
+    private static ResponseStatusException legacyRetired(String endpoint) {
+        return new ResponseStatusException(HttpStatus.GONE,
+                "LEGACY_ENDPOINT_RETIRED: " + endpoint
+                        + " is retired; connectors, OMS binding, switch history and availability are owned by "
+                        + "Integration Runtime (/api/v1/integrations/*, /api/v1/inventory/*)");
+    }
+
+    private static boolean isPaymentAdapter(Adapter adapter) {
+        if (adapter == null) return false;
+        String type = adapter.getType() == null ? "" : adapter.getType().trim().toUpperCase();
+        String vendor = adapter.getVendor() == null ? "" : adapter.getVendor().trim().toLowerCase();
+        String owner = adapter.getOwnerTeam() == null ? "" : adapter.getOwnerTeam().trim().toUpperCase();
+        return "PAY".equals(type) || "PAYMENT".equals(type)
+                || vendor.startsWith("pay") || vendor.contains("payment") || vendor.contains("alipay")
+                || vendor.contains("wechat") || vendor.contains("unionpay")
+                || "PAYMENT".equals(owner) || "PAYMENT_RUNTIME".equals(owner);
+    }
+
+    private static void assertNotPaymentAdapter(Adapter adapter) {
+        if (isPaymentAdapter(adapter)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "READ_ONLY: Payment Runtime connector '" + adapter.getVendor()
+                            + "' is read-only in admin-bff; manage payment channels in Payment Runtime");
+        }
     }
 }

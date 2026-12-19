@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowRightLeft } from 'lucide-react'
 import type { PolicyResult } from './ResultCard'
 import { formatMoney, formatPercent } from '@/utils/format'
+import Badge from '@/components/ui/Badge'
 
 interface PolicyComparisonProps {
   baseline: PolicyResult | null
@@ -13,7 +14,7 @@ export default function PolicyComparison({ baseline, current }: PolicyComparison
 
   if (!baseline || !current) {
     return (
-      <div className="bg-surface-page dark:bg-slate-800/50 border border-surface-border dark:border-slate-700 rounded-xl p-5 text-center">
+      <div className="bg-surface-subtle border border-surface-border rounded-xl p-5 text-center">
         <p className="text-sm text-surface-muted">{t('common.noData')}</p>
       </div>
     )
@@ -29,8 +30,8 @@ export default function PolicyComparison({ baseline, current }: PolicyComparison
     },
     {
       label: t('policy.policyName'),
-      baseline: baseline.policyName || '-',
-      current: current.policyName || '-',
+      baseline: baseline.policyName || '—',
+      current: current.policyName || '—',
       changed: baseline.policyName !== current.policyName,
     },
     {
@@ -47,49 +48,36 @@ export default function PolicyComparison({ baseline, current }: PolicyComparison
     },
     {
       label: t('policy.policyRelease'),
-      baseline: baseline.policyReleaseId || '-',
-      current: current.policyReleaseId || '-',
+      baseline: baseline.policyReleaseId || '—',
+      current: current.policyReleaseId || '—',
       changed: baseline.policyReleaseId !== current.policyReleaseId,
     },
   ]
 
   return (
-    <div className="bg-white dark:bg-slate-900 border border-surface-border dark:border-slate-700 rounded-xl overflow-hidden">
-      <div className="px-4 py-3 border-b border-surface-border dark:border-slate-700 flex items-center gap-2">
-        <ArrowRightLeft className="w-4 h-4 text-surface-muted" />
-        <h3 className="text-sm font-semibold text-surface-ink dark:text-slate-200">
-          {t('policy.comparisonTitle')}
-        </h3>
+    <div className="bg-surface-card border border-surface-border rounded-xl overflow-hidden">
+      <div className="px-4 py-3 border-b border-surface-border flex items-center gap-2">
+        <ArrowRightLeft className="w-4 h-4 text-surface-muted" aria-hidden="true" />
+        <h3 className="text-sm font-semibold text-surface-ink">{t('policy.comparisonTitle')}</h3>
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="bg-surface-page dark:bg-slate-800">
+        <table className="w-full text-sm min-w-[560px]">
+          <thead className="bg-surface-subtle">
             <tr>
-              <th className="px-4 py-2.5 text-left font-medium text-surface-muted">{t('policy.attribute')}</th>
-              <th className="px-4 py-2.5 text-left font-medium text-surface-muted">{t('policy.baseline')}</th>
-              <th className="px-4 py-2.5 text-left font-medium text-surface-muted">{t('policy.draft')}</th>
+              <th scope="col" className="px-4 py-2.5 text-left font-medium text-surface-muted">{t('policy.attribute')}</th>
+              <th scope="col" className="px-4 py-2.5 text-left font-medium text-surface-muted">{t('policy.baseline')}</th>
+              <th scope="col" className="px-4 py-2.5 text-left font-medium text-surface-muted">{t('policy.draft')}</th>
             </tr>
           </thead>
           <tbody>
             {differences.map((diff) => (
-              <tr
-                key={diff.label}
-                className={`border-b border-surface-border/60 dark:border-slate-800 ${
-                  diff.changed ? 'bg-amber-50/50 dark:bg-amber-900/10' : ''
-                }`}
-              >
+              <tr key={diff.label} className={`border-b border-surface-border/60 ${diff.changed ? 'bg-status-warning-bg/50' : ''}`}>
                 <td className="px-4 py-3 font-medium text-surface-muted">{diff.label}</td>
-                <td className="px-4 py-3 text-surface-ink dark:text-slate-200">{diff.baseline}</td>
+                <td className="px-4 py-3 text-surface-ink">{diff.baseline}</td>
                 <td className="px-4 py-3">
-                  <span className={diff.changed ? 'text-status-warning font-medium' : 'text-surface-ink dark:text-slate-200'}>
-                    {diff.current}
-                  </span>
-                  {diff.changed && (
-                    <span className="ml-2 text-[10px] px-1.5 py-0.5 bg-amber-100 dark:bg-amber-900/30 text-status-warning rounded-full">
-                      {t('policy.changed')}
-                    </span>
-                  )}
+                  <span className={diff.changed ? 'text-status-warning font-medium' : 'text-surface-ink'}>{diff.current}</span>
+                  {diff.changed && <Badge tone="warning" size="sm" className="ml-2">{t('policy.changed')}</Badge>}
                 </td>
               </tr>
             ))}

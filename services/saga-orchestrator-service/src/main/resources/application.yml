@@ -60,6 +60,11 @@ adapter:
   admin-bff:
     base-url: http://localhost:8104
 
+ce:
+  auth:
+    hmac-secret: ${CE_AUTH_HMAC_SECRET:}
+    issuer: ${CE_AUTH_ISSUER:ce-local-dev}
+
 management:
   endpoints:
     web:

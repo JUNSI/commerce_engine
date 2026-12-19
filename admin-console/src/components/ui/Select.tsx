@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useId } from 'react'
 
 export interface SelectOption {
   value: string
@@ -8,27 +8,37 @@ export interface SelectOption {
 interface SelectProps extends Omit<React.SelectHTMLAttributes<HTMLSelectElement>, 'onChange'> {
   label?: string
   error?: string
+  hint?: string
   options: SelectOption[]
   onChange?: (value: string) => void
 }
 
 const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
-  ({ label, error, options, className = '', onChange, value, ...props }, ref) => {
+  ({ label, error, hint, options, className = '', onChange, id, value, ...props }, ref) => {
+    const generatedId = useId()
+    const selectId = id || generatedId
+    const errorId = `${selectId}-error`
+    const hintId = `${selectId}-hint`
+    const describedBy = [error ? errorId : null, hint ? hintId : null, props['aria-describedby']].filter(Boolean).join(' ') || undefined
     return (
       <div className="w-full">
         {label && (
-          <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+          <label htmlFor={selectId} className="block text-sm font-medium text-surface-secondary mb-1.5">
             {label}
+            {props.required && <span className="text-status-error ml-0.5" aria-hidden="true">*</span>}
           </label>
         )}
         <select
           ref={ref}
+          id={selectId}
           value={value}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy}
           onChange={(e) => onChange?.(e.target.value)}
-          className={`w-full px-3 py-2 rounded-lg border text-sm text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-colors appearance-none cursor-pointer ${
-            error ? 'border-red-300 dark:border-red-700 focus:ring-red-500 focus:border-red-500' : 'border-slate-300 dark:border-slate-600'
+          className={`w-full min-h-[40px] px-3 py-2 rounded-lg border text-sm text-surface-ink bg-surface-card focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-colors appearance-none cursor-pointer ${
+            error ? 'border-status-error focus:ring-status-error focus:border-status-error' : 'border-surface-border-strong'
           } ${className}`}
-          style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")`, backgroundRepeat: 'no-repeat', backgroundPosition: 'right 10px center', paddingRight: '36px' }}
+          style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")", backgroundRepeat: 'no-repeat', backgroundPosition: 'right 10px center', paddingRight: '36px' }}
           {...props}
         >
           {options.map((opt) => (
@@ -37,10 +47,11 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
             </option>
           ))}
         </select>
-        {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
+        {hint && !error && <p id={hintId} className="mt-1 text-xs text-surface-muted">{hint}</p>}
+        {error && <p id={errorId} role="alert" className="mt-1 text-xs text-status-error">{error}</p>}
       </div>
     )
-  }
+  },
 )
 Select.displayName = 'Select'
 export default Select

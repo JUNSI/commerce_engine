@@ -1,156 +1,276 @@
-import { useState, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Search, LayoutGrid, GitBranch } from 'lucide-react'
+import { Layers, LayoutGrid, Search } from 'lucide-react'
 import Input from '@/components/ui/Input'
-import IntegrationCard, { type IntegrationCardProps } from './IntegrationCard'
-import IntegrationDetailDrawer from './IntegrationDetailDrawer'
+import Button from '@/components/ui/Button'
 import EmptyState from '@/components/EmptyState'
+import IntegrationCard from './IntegrationCard'
+import { isSwitchEligible, type IntegrationConnector } from './integrationUtils'
 
 interface IntegrationLandscapeProps {
-  integrations: IntegrationCardProps[]
+  integrations: IntegrationConnector[]
+  onViewDetail: (connectorId: string) => void
   onSwitchOver?: (connectorId: string) => void
   switchingId?: string | null
+  canSwitchPermission?: boolean
+  isGroup?: boolean
+  allowSwitch?: boolean
+  defaultView?: 'grid' | 'grouped'
+  initialType?: string
+}
+
+const TYPE_ORDER = ['oms', 'payment', 'logistics', 'sap', 'crm', 'channel']
+
+const TYPE_ALIASES: Record<string, string> = {
+  pay: 'payment',
+  payment: 'payment',
+  logi: 'logistics',
+  logistics: 'logistics',
+  oms: 'oms',
+  sap: 'sap',
+  crm: 'crm',
+  channel: 'channel',
+}
+
+function normalizeTypeFilter(value?: string): string {
+  if (!value) return 'all'
+  const lower = value.toLowerCase()
+  return TYPE_ALIASES[lower] || lower
 }
 
 export default function IntegrationLandscape({
   integrations,
+  onViewDetail,
   onSwitchOver,
-  switchingId,
+  switchingId = null,
+  canSwitchPermission = false,
+  isGroup = false,
+  allowSwitch = true,
+  defaultView = 'grid',
+  initialType,
 }: IntegrationLandscapeProps) {
   const { t } = useTranslation()
-  const [viewMode, setViewMode] = useState<'grid' | 'topology'>('grid')
-  const [filterType, setFilterType] = useState<string>('all')
+  const [viewMode, setViewMode] = useState<'grid' | 'grouped'>(defaultView)
+  const [filterType, setFilterType] = useState<string>(() => normalizeTypeFilter(initialType))
   const [search, setSearch] = useState('')
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+
+  useEffect(() => {
+    setFilterType(normalizeTypeFilter(initialType))
+  }, [initialType])
+
+  const typeLabel = (type: string) =>
+    t(`integration.types.${type}`, { defaultValue: type.toUpperCase() })
+
+  const typeKeys = useMemo(() => {
+    const present = new Set(integrations.map((item) => item.type || 'unknown'))
+    const known = TYPE_ORDER.filter((key) => present.has(key))
+    const extra = Array.from(present)
+      .filter((key) => !TYPE_ORDER.includes(key))
+      .sort((a, b) => a.localeCompare(b))
+    return [...known, ...extra]
+  }, [integrations])
+
+  const counts = useMemo(() => {
+    const map: Record<string, number> = { all: integrations.length }
+    for (const item of integrations) {
+      const key = item.type || 'unknown'
+      map[key] = (map[key] || 0) + 1
+    }
+    return map
+  }, [integrations])
 
   const filtered = useMemo(() => {
-    return integrations.filter((item) => {
-      const matchesType = filterType === 'all' || item.type === filterType
-      const matchesSearch = item.name.toLowerCase().includes(search.toLowerCase())
-      return matchesType && matchesSearch
-    })
+    const query = search.trim().toLowerCase()
+    const orderIndex = (type: string) => {
+      const index = TYPE_ORDER.indexOf(type)
+      return index === -1 ? TYPE_ORDER.length : index
+    }
+    return integrations
+      .filter((item) => {
+        const matchesType = filterType === 'all' || item.type === filterType
+        if (!matchesType) return false
+        if (!query) return true
+        return [item.name, item.id, item.type, item.description, item.owner, item.source]
+          .filter(Boolean)
+          .some((value) => String(value).toLowerCase().includes(query))
+      })
+      .sort((a, b) => {
+        const diff = orderIndex(a.type) - orderIndex(b.type)
+        if (diff !== 0) return diff
+        return a.name.localeCompare(b.name)
+      })
   }, [integrations, filterType, search])
 
-  const selected = integrations.find(i => i.id === selectedId) || null
+  const grouped = useMemo(() => {
+    const groups = new Map<string, IntegrationConnector[]>()
+    for (const item of filtered) {
+      const key = item.type || 'unknown'
+      if (!groups.has(key)) groups.set(key, [])
+      groups.get(key)!.push(item)
+    }
+    return Array.from(groups.entries())
+  }, [filtered])
 
-  const typeFilters = [
-    { key: 'all', label: t('common.all') },
-    { key: 'oms', label: 'OMS' },
-    { key: 'payment', label: t('integration.types.payment') },
-    { key: 'logistics', label: t('integration.types.logistics') },
-    { key: 'sap', label: 'SAP' },
-    { key: 'channel', label: t('integration.types.channel') },
-    { key: 'crm', label: 'CRM' },
-  ]
+  const clearFilters = () => {
+    setFilterType('all')
+    setSearch('')
+  }
+
+  const renderCard = (item: IntegrationConnector) => {
+    const eligible =
+      allowSwitch &&
+      !!onSwitchOver &&
+      isSwitchEligible(item, { isGroup, canSwitchPermission })
+    return (
+      <IntegrationCard
+        key={item.id}
+        connector={item}
+        isGroup={isGroup}
+        onViewDetail={() => onViewDetail(item.id)}
+        canSwitch={eligible}
+        onSwitchOver={eligible ? () => onSwitchOver?.(item.id) : undefined}
+        switching={switchingId === item.id}
+        switchDisabled={switchingId !== null && switchingId !== item.id}
+      />
+    )
+  }
+
+  const filterKeys = ['all', ...typeKeys]
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {typeFilters.map((f) => (
-            <button
-              key={f.key}
-              onClick={() => setFilterType(f.key)}
-              className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
-                filterType === f.key
-                  ? 'bg-primary-50 dark:bg-primary-900/30 text-primary-700 dark:text-primary-200'
-                  : 'text-surface-muted hover:bg-slate-50 dark:hover:bg-slate-800'
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('integration.typeFilter', { defaultValue: 'Filter by type' })}>
+          {filterKeys.map((key) => {
+            const active = filterType === key
+            const label = key === 'all' ? t('common.all') : typeLabel(key)
+            const count = counts[key] ?? 0
+            return (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setFilterType(key)}
+                className={`inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
+                  active
+                    ? 'border-primary-500 bg-primary-600 text-white'
+                    : 'border-surface-border bg-surface-card text-surface-secondary hover:bg-surface-subtle hover:text-surface-ink'
+                }`}
+              >
+                <span>{label}</span>
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[11px] tabular-nums ${
+                    active ? 'bg-white/20 text-white' : 'bg-surface-subtle text-surface-muted'
+                  }`}
+                >
+                  {count}
+                </span>
+              </button>
+            )
+          })}
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto">
-          <div className="relative flex-1 sm:w-56">
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-surface-muted" />
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-[180px] flex-1 sm:w-64 sm:flex-none">
+            <Search
+              className="absolute left-2.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-surface-muted"
+              aria-hidden="true"
+            />
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder={t('common.search')}
+              placeholder={t('integration.searchPlaceholder', { defaultValue: 'Search name, ID, type, description…' })}
+              aria-label={t('integration.searchPlaceholder', { defaultValue: 'Search name, ID, type, description…' })}
               className="pl-9"
             />
           </div>
-          <div className="flex items-center border border-surface-border dark:border-slate-700 rounded-lg overflow-hidden">
+          <div
+            className="flex items-center overflow-hidden rounded-lg border border-surface-border bg-surface-card"
+            role="group"
+            aria-label={t('integration.viewMode', { defaultValue: 'View mode' })}
+          >
             <button
+              type="button"
               onClick={() => setViewMode('grid')}
-              className={`p-2 transition-colors ${viewMode === 'grid' ? 'bg-slate-100 dark:bg-slate-800' : 'hover:bg-slate-50 dark:hover:bg-slate-800'}`}
+              aria-pressed={viewMode === 'grid'}
               aria-label={t('integration.gridView')}
+              title={t('integration.gridView')}
+              className={`inline-flex h-10 w-10 items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500 ${
+                viewMode === 'grid'
+                  ? 'bg-primary-600 text-white'
+                  : 'text-surface-secondary hover:bg-surface-subtle'
+              }`}
             >
-              <LayoutGrid className="w-4 h-4" />
+              <LayoutGrid className="h-4 w-4" aria-hidden="true" />
             </button>
             <button
-              onClick={() => setViewMode('topology')}
-              className={`p-2 transition-colors ${viewMode === 'topology' ? 'bg-slate-100 dark:bg-slate-800' : 'hover:bg-slate-50 dark:hover:bg-slate-800'}`}
-              aria-label={t('integration.topologyView')}
+              type="button"
+              onClick={() => setViewMode('grouped')}
+              aria-pressed={viewMode === 'grouped'}
+              aria-label={t('integration.groupedView', { defaultValue: 'Grouped by Type' })}
+              title={t('integration.groupedView', { defaultValue: 'Grouped by Type' })}
+              className={`inline-flex h-10 w-10 items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500 ${
+                viewMode === 'grouped'
+                  ? 'bg-primary-600 text-white'
+                  : 'text-surface-secondary hover:bg-surface-subtle'
+              }`}
             >
-              <GitBranch className="w-4 h-4" />
+              <Layers className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
         </div>
       </div>
 
-      {filtered.length === 0 ? (
+      {integrations.length === 0 ? (
         <EmptyState variant="empty" title={t('integration.noIntegrations')} />
-      ) : viewMode === 'grid' ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-          {filtered.map((item) => (
-            <IntegrationCard
-              key={item.id}
-              {...item}
-              onViewDetail={() => setSelectedId(item.id)}
-              onSwitchOver={item.type === 'oms' && switchingId !== item.id
-                ? () => onSwitchOver?.(item.id)
-                : undefined}
-            />
-          ))}
-        </div>
-      ) : (
-        <div className="rounded-xl border border-surface-border dark:border-slate-700 bg-white dark:bg-slate-900 p-5">
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-            {['oms', 'payment', 'logistics', 'sap', 'crm', 'channel'].map((type) => {
-              const items = filtered.filter((item) => item.type === type)
-              if (items.length === 0) return null
-              const labelKey = `integration.types.${type}`
-              const label = t(labelKey)
-              return (
-                <div key={type} className="rounded-lg bg-surface-page dark:bg-slate-800/60 p-3">
-                  <div className="text-[11px] font-semibold uppercase tracking-wide text-surface-muted mb-2">
-                    {label === labelKey ? type.toUpperCase() : label}
-                  </div>
-                  <div className="space-y-2">
-                    {items.map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => setSelectedId(item.id)}
-                        className="w-full text-left rounded-lg border border-surface-border dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 hover:border-primary-300"
-                      >
-                        <div className="text-xs font-medium text-surface-ink dark:text-slate-100 flex items-center justify-between gap-2">
-                          <span className="truncate">{item.name}</span>
-                          <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${
-                            item.status === 'healthy' ? 'bg-status-success' : item.status === 'disabled' ? 'bg-slate-400' : 'bg-status-warning'
-                          }`} />
-                        </div>
-                        <div className="text-[10px] text-surface-muted mt-0.5">
-                          v{item.version} · {t(`integration.${item.status}`)}
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )
+      ) : filtered.length === 0 ? (
+        <div className="rounded-xl border border-surface-border bg-surface-card px-4 py-6">
+          <EmptyState
+            variant="empty"
+            compact
+            title={t('integration.noMatchingConnectors', { defaultValue: 'No matching connectors' })}
+            description={t('integration.noMatchingConnectorsDesc', {
+              defaultValue: 'Adjust the type filter or search keyword to see available connectors.',
             })}
+          />
+          <div className="flex justify-center">
+            <Button type="button" size="md" variant="secondary" onClick={clearFilters}>
+              {t('integration.clearFilters', { defaultValue: 'Clear Filters' })}
+            </Button>
           </div>
         </div>
+      ) : viewMode === 'grid' ? (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {filtered.map(renderCard)}
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {grouped.map(([type, items]) => (
+            <section
+              key={type}
+              aria-labelledby={`ic-group-${type}`}
+              className="rounded-xl border border-surface-border bg-surface-page p-3 sm:p-4"
+            >
+              <div className="mb-3 flex flex-wrap items-center gap-2">
+                <h3 id={`ic-group-${type}`} className="text-sm font-semibold text-surface-ink">
+                  {typeLabel(type)}
+                </h3>
+                <span className="rounded-full bg-surface-subtle px-2 py-0.5 text-xs tabular-nums text-surface-muted">
+                  {items.length}
+                </span>
+                <span className="text-xs text-surface-muted">
+                  {t('integration.groupedDirectoryHint', {
+                    defaultValue: 'Grouped directory by connector type (not a live dependency topology)',
+                  })}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {items.map(renderCard)}
+              </div>
+            </section>
+          ))}
+        </div>
       )}
-
-      <IntegrationDetailDrawer
-        integration={selected}
-        open={!!selectedId}
-        onClose={() => setSelectedId(null)}
-      />
     </div>
   )
 }

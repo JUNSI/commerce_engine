@@ -191,6 +191,7 @@ public class SyntheticReferenceDataService {
         store.put("sellingEntityId", sellingEntityId);
         store.put("brandId", brandId);
         store.put("maisonId", maisonId);
+        store.put("marketId", "CN");
         store.put("synthetic", true);
         store.put("source", SOURCE);
         return store;
@@ -205,6 +206,7 @@ public class SyntheticReferenceDataService {
         identity.put("displayName", displayName);
         identity.put("maisonId", maisonId);
         identity.put("brandId", brandId);
+        identity.put("marketId", "CN");
         identity.put("synthetic", true);
         identity.put("source", SOURCE);
         return identity;

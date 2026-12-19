@@ -55,7 +55,7 @@ public class ReviewModeService {
     }
 
     public Set<String> reviewModePermissions() {
-        return Set.of("sc:rol:view", "sc:usr:view", "sc:aud:view");
+        return Set.of("sc:role:view", "sc:user:view", "sc:audit:view");
     }
 
     public record ReviewModeStatus(boolean active, String reason, String expiry) {}

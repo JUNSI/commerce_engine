@@ -7,17 +7,13 @@ test.describe('Trace Page & Timeline', () => {
     await loginAsMock(page, 'sys_admin', 'maison-cartier')
   })
 
-  test('desktop shows full timeline and technical details can be expanded by permission', async ({ page }) => {
+  test('desktop shows full timeline and technical details can be expanded', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 })
     await page.goto('/trace?reference=ORD-20261219001')
     await expect(page.getByRole('heading', { name: 'Transaction Trace', level: 1 })).toBeVisible()
     await expect(page.getByText('Order accepted from trusted quote').first()).toBeVisible()
-    await expect(page.getByText('Order accepted from trusted quote').first()).toBeVisible()
 
-    const timelineLine = page.locator('.hidden.sm\\:block').first()
-    await expect(timelineLine).toBeVisible()
-
-    // Details are collapsed by default; expand with permission.
+    // Details are collapsed by default; expand for this workspace user.
     await expect(page.locator('text=sku:').first()).toBeHidden()
     await page.getByRole('button', { name: 'Show technical details' }).click()
     await expect(page.locator('text=sku:').first()).toBeVisible()
@@ -27,13 +23,15 @@ test.describe('Trace Page & Timeline', () => {
     await expect(events).toHaveCount(4)
   })
 
-  test('mobile keeps compact cards and hides detail rows', async ({ page }) => {
+  test('mobile can expand full technical details without hidden detail rows', async ({ page }) => {
     await page.setViewportSize({ width: 480, height: 800 })
     await page.goto('/trace?reference=ORD-20261219001')
     await expect(page.getByText('Order accepted from trusted quote').first()).toBeVisible()
+    await expect(page.locator('text=sku:').first()).toBeHidden()
     await page.getByRole('button', { name: 'Show technical details' }).click()
     const details = page.locator('text=sku:').first()
-    await expect(details).toBeHidden()
+    await expect(details).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Technical Details' })).toBeVisible()
     await expect(page.locator('[role="listitem"]')).toHaveCount(4)
   })
 
@@ -50,10 +48,11 @@ test.describe('Trace Page & Timeline', () => {
     await expect(timeline).toHaveAttribute('aria-label', 'Timeline')
   })
 
-  test('localized outcome and bilingual evidence links render', async ({ page }) => {
+  test('localized outcome and identifier links render without legacy language test links', async ({ page }) => {
     await page.goto('/trace?reference=ORD-20261219001')
     await expect(page.getByText('Pending Confirmation').first()).toBeVisible()
-    await expect(page.getByTestId('lang-link-en')).toHaveAttribute('href', '/trace?lang=en')
-    await expect(page.getByTestId('lang-link-zh')).toHaveAttribute('href', '/trace?lang=zh')
+    await expect(page.getByRole('link', { name: 'ORD-20261219001' })).toHaveAttribute('href', '/oc/orders?search=ORD-20261219001')
+    await expect(page.getByTestId('lang-link-en')).toHaveCount(0)
+    await expect(page.getByTestId('lang-link-zh')).toHaveCount(0)
   })
 })

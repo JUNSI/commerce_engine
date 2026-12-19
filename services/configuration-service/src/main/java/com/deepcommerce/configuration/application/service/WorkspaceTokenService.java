@@ -82,6 +82,7 @@ public class WorkspaceTokenService {
                 .claim("tenant", workspace.getTenantId())
                 .claim("maison", workspace.getMaisonId() == null ? "" : workspace.getMaisonId())
                 .claim("workspaceId", workspace.getId())
+                .claim("workspaceType", workspace.getType())
                 .claim("kind", "SERVICE")
                 .claim("scope", "admin order:write policy:read")
                 .claim("acr", "mfa")

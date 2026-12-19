@@ -65,7 +65,7 @@ public class CrmProxyController {
 
     // ========== CRM Interface Test (with field mapping) ==========
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @PostMapping("/crm/{vendor}/test-interface")
     public Result<Map<String, Object>> testInterface(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
         Adapter adapter = adapterRepository.findByVendor(vendor)
@@ -225,7 +225,7 @@ public class CrmProxyController {
 
     private record SyncResult(boolean success, int statusCode, long durationMs, String responseBody, boolean mappingApplied) {}
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @PostMapping("/crm/{vendor}/sync-contact")
     @Transactional
     public Result<Map<String, Object>> syncContact(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
@@ -263,7 +263,7 @@ public class CrmProxyController {
 
     // ========== Tag Management ==========
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @PostMapping("/crm/{vendor}/contacts/{customerId}/tags")
     @Transactional
     public Result<Map<String, Object>> addTags(@PathVariable String vendor, @PathVariable String customerId,
@@ -276,7 +276,7 @@ public class CrmProxyController {
         return doTagOperation(vendor, customerId, "ADD_TAGS", tags);
     }
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @PostMapping("/crm/{vendor}/contacts/{customerId}/tags/remove")
     @Transactional
     public Result<Map<String, Object>> removeTags(@PathVariable String vendor, @PathVariable String customerId,
@@ -289,7 +289,7 @@ public class CrmProxyController {
         return doTagOperation(vendor, customerId, "REMOVE_TAGS", tags);
     }
 
-    @RequirePermission("ic:adp:view")
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/crm/{vendor}/contacts/{customerId}/tags")
     public Result<Map<String, Object>> queryTags(@PathVariable String vendor, @PathVariable String customerId) {
         Adapter adapter = adapterRepository.findByVendor(vendor)
@@ -414,7 +414,7 @@ public class CrmProxyController {
 
     // ========== Campaign / Marketing ==========
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @PostMapping("/crm/{vendor}/campaigns/{campaignId}/send")
     @Transactional
     public Result<Map<String, Object>> sendCampaign(@PathVariable String vendor, @PathVariable String campaignId,
@@ -497,7 +497,7 @@ public class CrmProxyController {
 
     // ========== Event Tracking ==========
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @PostMapping("/crm/{vendor}/track-event")
     @Transactional
     public Result<Map<String, Object>> trackEvent(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
@@ -582,7 +582,7 @@ public class CrmProxyController {
 
     // ========== Product Sync (CE -> CRM) ==========
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @PostMapping("/crm/{vendor}/sync-product")
     @Transactional
     public Result<Map<String, Object>> syncProduct(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
@@ -662,7 +662,7 @@ public class CrmProxyController {
         return Result.ok(result, TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:view")
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/crm/{vendor}/sync-records/product/{sku}")
     public Result<List<Map<String, Object>>> listProductSyncRecords(
             @PathVariable String vendor, @PathVariable String sku) {
@@ -674,7 +674,7 @@ public class CrmProxyController {
 
     // ========== CRM Sync Records ==========
 
-    @RequirePermission("ic:adp:view")
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/crm/{vendor}/sync-records")
     public Result<PageResult<Map<String, Object>>> listSyncRecords(
             @PathVariable String vendor,
@@ -685,7 +685,7 @@ public class CrmProxyController {
         return Result.ok(paginate(list, page, size), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:view")
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/crm/sync-summary/{vendor}")
     public Result<Map<String, Object>> syncSummary(@PathVariable String vendor) {
         long pending = crmSyncRecordRepository.countByVendorAndStatus(vendor, "PENDING");
@@ -703,7 +703,7 @@ public class CrmProxyController {
         return Result.ok(summary, TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @PostMapping("/crm/{vendor}/sync-retry/{id}")
     @Transactional
     public Result<Map<String, Object>> retrySyncRecord(@PathVariable String vendor, @PathVariable Long id) {
@@ -741,7 +741,7 @@ public class CrmProxyController {
 
     // ========== CRM Segments (Tag/Group definitions) ==========
 
-    @RequirePermission("ic:adp:view")
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/crm/{vendor}/segments")
     public Result<PageResult<Map<String, Object>>> listSegments(
             @PathVariable String vendor,
@@ -752,7 +752,7 @@ public class CrmProxyController {
         return Result.ok(paginate(list, page, size), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @PostMapping("/crm/{vendor}/segments")
     public Result<Map<String, Object>> createSegment(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
         CrmSegment segment = new CrmSegment();
@@ -768,7 +768,7 @@ public class CrmProxyController {
         return Result.ok(toSegmentMap(saved), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @PutMapping("/crm/{vendor}/segments/{id}")
     public Result<Map<String, Object>> updateSegment(@PathVariable String vendor, @PathVariable Long id,
                                                       @RequestBody Map<String, Object> body) {
@@ -788,7 +788,7 @@ public class CrmProxyController {
         return Result.ok(toSegmentMap(saved), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:adp:edit")
+    @RequirePermission("ic:adapter:config")
     @DeleteMapping("/crm/{vendor}/segments/{id}")
     public Result<Void> deleteSegment(@PathVariable String vendor, @PathVariable Long id) {
         CrmSegment segment = crmSegmentRepository.findById(id)
@@ -802,6 +802,7 @@ public class CrmProxyController {
 
     // ========== Webhook Receiver ==========
 
+    @RequirePermission("ic:adapter:config")
     @PostMapping("/crm/webhook/{vendor}")
     public Result<Map<String, Object>> receiveWebhook(@PathVariable String vendor, @RequestBody Map<String, Object> body) {
         log.info("[CRM Webhook] vendor={} event={}", vendor, body.get("eventType"));

@@ -10,7 +10,7 @@
         },
         {
           "name": "access_token",
-          "value": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJlY29tX21nciIsImtpbmQiOiJTRVJWSUNFIiwicm9sZXMiOlsiZWNvbV9tZ3IiXSwiaXNzIjoiY2UtbG9jYWwtZGV2IiwicHJlZmVycmVkX3VzZXJuYW1lIjoiZWNvbV9tZ3IiLCJhdWQiOlsiYWRtaW4tYmZmIiwiY29tbWVyY2UtYXBpIl0sImFjciI6Im1mYSIsInJlYWxtX2FjY2VzcyI6eyJyb2xlcyI6WyJlY29tX21nciJdfSwibWFpc29uIjoibWFpc29uLWEiLCJzY29wZSI6ImFkbWluIG9yZGVyOndyaXRlIHBvbGljeTpyZWFkIiwiZXhwIjoxNzk3Njg1Mjk1LCJpYXQiOjE3OTc2ODE2OTUsInRlbmFudCI6Im1haXNvbi1hIiwianRpIjoiZGIxMjJhOTMtMDViZS00M2UxLTk3ZGEtZWYyNzY2NmUyMjNiIiwid29ya3NwYWNlSWQiOiJtYWlzb24tY2FydGllciJ9.JMzrYhLVebgQJhCHnIorgWC96H6a9v_the1QZpSgkmE"
+          "value": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJlY29tX21nciIsImtpbmQiOiJTRVJWSUNFIiwicm9sZXMiOlsiZWNvbV9tZ3IiXSwiaXNzIjoiY2UtbG9jYWwtZGV2IiwicHJlZmVycmVkX3VzZXJuYW1lIjoiZWNvbV9tZ3IiLCJhdWQiOlsiYWRtaW4tYmZmIiwiY29tbWVyY2UtYXBpIl0sImFjciI6Im1mYSIsInJlYWxtX2FjY2VzcyI6eyJyb2xlcyI6WyJlY29tX21nciJdfSwic2NvcGUiOiJhZG1pbiBvcmRlcjp3cml0ZSBwb2xpY3k6cmVhZCIsImV4cCI6MTc5Nzc4NjM2NiwiaWF0IjoxNzk3Njk5OTY2LCJ0ZW5hbnQiOiJtYWlzb24tYSIsImp0aSI6Ijg4YmNiMGQ5LWI1MjgtNDIyMi05MDYzLTEyNjljMTg3NzA5YSJ9.oZcDAooANImLhCwYdLZPXR66-ZFYp2Rrp-88kA8Fcjg"
         },
         {
           "name": "user_id",
@@ -22,11 +22,7 @@
         },
         {
           "name": "last_activity",
-          "value": "1797681695099"
-        },
-        {
-          "name": "current_workspace_id",
-          "value": "maison-cartier"
+          "value": "1797699966464"
         }
       ]
     }

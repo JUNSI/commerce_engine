@@ -1,22 +1,30 @@
-import { useState, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
-import { Search, X, ShoppingBag, Users, Package, Command } from 'lucide-react'
-import { useQuery } from '@tanstack/react-query'
+import { Search, X, ShoppingBag, Users, Package, Command, Loader2 } from 'lucide-react'
+import Dialog from '@/components/ui/Dialog'
 import { searchApi } from '@/services/api'
+import { apiErrorMessage } from '@/utils/errors'
+import { formatMoney } from '@/utils/format'
 
 export default function GlobalSearch() {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [debounced, setDebounced] = useState('')
+  const [data, setData] = useState<{ orders?: any[]; customers?: any[]; products?: any[] } | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [activeIndex, setActiveIndex] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
   const navigate = useNavigate()
+  const abortRef = useRef<AbortController | null>(null)
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
-        setOpen(prev => !prev)
+        setOpen((prev) => !prev)
       }
       if (e.key === 'Escape') setOpen(false)
     }
@@ -25,118 +33,177 @@ export default function GlobalSearch() {
   }, [])
 
   useEffect(() => {
-    if (open) inputRef.current?.focus()
+    if (!open) return
+    window.setTimeout(() => inputRef.current?.focus(), 0)
   }, [open])
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['globalSearch', query],
-    queryFn: () => searchApi.global(query),
-    enabled: query.length >= 2,
-  })
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebounced(query.trim()), 250)
+    return () => window.clearTimeout(timer)
+  }, [query])
 
-  const hasResults = data && (data.orders?.length || data.customers?.length || data.products?.length)
+  const loadResults = useCallback(async (q: string) => {
+    abortRef.current?.abort()
+    if (q.length < 2) {
+      setData(null)
+      setError(null)
+      setLoading(false)
+      return
+    }
+    const controller = new AbortController()
+    abortRef.current = controller
+    setLoading(true)
+    setError(null)
+    try {
+      const result = await searchApi.global(q, controller.signal)
+      if (!controller.signal.aborted) {
+        setData(result)
+        setActiveIndex(0)
+      }
+    } catch (err: any) {
+      if (!controller.signal.aborted) {
+        setError(apiErrorMessage(err, t, 'common.searchFailed'))
+        setData(null)
+      }
+    } finally {
+      if (!controller.signal.aborted) setLoading(false)
+    }
+  }, [t])
+
+  useEffect(() => {
+    if (open) void loadResults(debounced)
+  }, [debounced, open, loadResults])
+
+  const flatResults = useCallback(() => {
+    const items: Array<{ type: string; key: string; path: string; title: string; subtitle?: string; meta?: string }> = []
+    data?.orders?.forEach((o: any) => items.push({
+      type: 'orders', key: `o-${o.id || o.orderNo}`, path: o.id ? `/oc/orders/${o.id}` : `/oc/orders?search=${encodeURIComponent(o.orderNo || '')}`,
+      title: o.orderNo, subtitle: o.status, meta: o.totalAmount !== undefined ? formatMoney(o.totalAmount, o.currency || 'CNY') : undefined,
+    }))
+    data?.customers?.forEach((c: any) => items.push({
+      type: 'customers', key: `c-${c.id || c.name}`, path: `/oc/customers?search=${encodeURIComponent(c.name || c.id || '')}`,
+      title: c.name, subtitle: c.phone, meta: c.tier,
+    }))
+    data?.products?.forEach((p: any) => items.push({
+      type: 'products', key: `p-${p.id || p.sku}`, path: `/oc/products?search=${encodeURIComponent(p.sku || p.name || '')}`,
+      title: p.name, subtitle: p.sku, meta: p.category,
+    }))
+    return items
+  }, [data])
 
   const go = (path: string) => {
     setOpen(false)
     setQuery('')
+    setData(null)
     navigate(path)
   }
 
-  if (!open) {
-    return (
-      <button
-        onClick={() => setOpen(true)}
-        className="flex items-center gap-2 px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-lg text-xs text-slate-500 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-500 hover:text-slate-700 dark:hover:text-slate-300 transition-colors"
-      >
-        <Search className="w-3.5 h-3.5" />
-        <span>{t('common.search')}...</span>
-        <span className="hidden sm:inline-flex items-center gap-0.5 ml-2 px-1 py-0.5 bg-slate-100 rounded text-[10px] text-slate-400">
-          <Command className="w-2.5 h-2.5" />K
-        </span>
-      </button>
-    )
+  const results = flatResults()
+  const onInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      setActiveIndex((prev) => (results.length ? (prev + 1) % results.length : 0))
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      setActiveIndex((prev) => (results.length ? (prev - 1 + results.length) % results.length : 0))
+    } else if (event.key === 'Enter' && results[activeIndex]) {
+      event.preventDefault()
+      go(results[activeIndex].path)
+    }
   }
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-start justify-center pt-[15vh]">
-      <div className="absolute inset-0 bg-black/30" onClick={() => setOpen(false)} />
-      <div className="relative w-full max-w-xl bg-white dark:bg-slate-800 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden">
-        <div className="flex items-center gap-3 px-4 py-3 border-b border-slate-100 dark:border-slate-700">
-          <Search className="w-4 h-4 text-slate-400 dark:text-slate-500" />
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="flex items-center gap-2 w-full min-h-[40px] px-3 py-1.5 bg-surface-card border border-surface-border rounded-lg text-xs text-surface-muted hover:border-surface-border-strong hover:text-surface-ink transition-colors"
+        aria-label={t('common.globalSearchPlaceholder')}
+      >
+        <Search className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+        <span className="truncate flex-1 text-left">{t('common.search')}...</span>
+        <span className="hidden lg:inline-flex items-center gap-0.5 px-1 py-0.5 bg-surface-subtle rounded text-xs text-surface-muted">
+          <Command className="w-3 h-3" aria-hidden="true" />K
+        </span>
+      </button>
+
+      <Dialog
+        open={open}
+        onClose={() => setOpen(false)}
+        title={t('common.globalSearchPlaceholder')}
+        size="xl"
+        hideClose
+        bodyClassName="p-0 sm:p-0"
+      >
+        <div className="flex items-center gap-3 px-4 py-3 border-b border-surface-border">
+          <Search className="w-4 h-4 text-surface-muted shrink-0" aria-hidden="true" />
           <input
             ref={inputRef}
+            role="combobox"
+            aria-expanded={open}
+            aria-controls="global-search-results"
+            aria-activedescendant={results[activeIndex] ? `search-item-${activeIndex}` : undefined}
+            aria-label={t('common.globalSearchPlaceholder')}
             value={query}
-            onChange={e => setQuery(e.target.value)}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={onInputKeyDown}
             placeholder={t('common.globalSearchPlaceholder')}
-            className="flex-1 text-sm outline-none bg-transparent text-slate-700 dark:text-slate-200 placeholder:text-slate-400 dark:placeholder:text-slate-500"
+            className="flex-1 min-w-0 text-sm outline-none bg-transparent text-surface-ink placeholder:text-surface-muted"
           />
+          {loading && <Loader2 className="w-4 h-4 animate-spin text-surface-muted" aria-hidden="true" />}
           {query && (
-            <button onClick={() => setQuery('')} className="text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300">
-              <X className="w-3.5 h-3.5" />
+            <button type="button" onClick={() => setQuery('')} aria-label={t('common.clear')} className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-surface-muted hover:bg-surface-subtle">
+              <X className="w-4 h-4" />
             </button>
           )}
-          <button onClick={() => setOpen(false)} className="text-[10px] text-slate-400 dark:text-slate-500 border border-slate-200 dark:border-slate-600 rounded px-1.5 py-0.5">{t('common.close')}</button>
         </div>
-
-        <div className="max-h-[50vh] overflow-y-auto">
-          {isLoading && (
-            <div className="px-4 py-8 text-center text-sm text-slate-400 dark:text-slate-500">Searching...</div>
-          )}
-
-          {!isLoading && query.length < 2 && (
-            <div className="px-4 py-8 text-center text-sm text-slate-400 dark:text-slate-500">Type at least 2 characters to search</div>
-          )}
-
-          {!isLoading && query.length >= 2 && !hasResults && (
-            <div className="px-4 py-8 text-center text-sm text-slate-400 dark:text-slate-500">No results found</div>
-          )}
-
-          {data && data.orders && data.orders.length > 0 && (
-            <div className="px-3 py-2">
-              <div className="flex items-center gap-2 px-2 py-1 text-[10px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                <ShoppingBag className="w-3 h-3" /> Orders
-              </div>
-              {data.orders.map((o: any) => (
-                <button key={o.id} onClick={() => go('/oc/orders')} className="w-full flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 text-left">
-                  <span className="text-xs font-medium text-slate-700 dark:text-slate-200">{o.orderNo}</span>
-                  <span className="text-[10px] text-slate-400 dark:text-slate-500">{o.status}</span>
-                  <span className="text-[10px] text-slate-400 dark:text-slate-500 ml-auto">{o.totalAmount} {o.currency}</span>
-                </button>
-              ))}
+        <div id="global-search-results" role="listbox" className="max-h-[55vh] overflow-y-auto p-2">
+          {query.trim().length < 2 && !loading && (
+            <div className="px-4 py-8 text-center text-sm text-surface-muted" role="status">
+              {t('common.searchMinChars', { defaultValue: 'Type at least 2 characters to search' })}
             </div>
           )}
-
-          {data && data.customers && data.customers.length > 0 && (
-            <div className="px-3 py-2 border-t border-slate-100 dark:border-slate-700">
-              <div className="flex items-center gap-2 px-2 py-1 text-[10px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                <Users className="w-3 h-3" /> Customers
-              </div>
-              {data.customers.map((c: any) => (
-                <button key={c.id} onClick={() => go('/oc/customers')} className="w-full flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 text-left">
-                  <span className="text-xs font-medium text-slate-700 dark:text-slate-200">{c.name}</span>
-                  <span className="text-[10px] text-slate-400 dark:text-slate-500">{c.phone}</span>
-                  <span className="text-[10px] text-slate-400 dark:text-slate-500 ml-auto">{c.tier}</span>
-                </button>
-              ))}
+          {error && (
+            <div role="alert" className="px-4 py-6 text-center text-sm text-status-error">
+              {error}
+              <button type="button" onClick={() => void loadResults(debounced)} className="ml-2 underline">{t('common.retry')}</button>
             </div>
           )}
-
-          {data && data.products && data.products.length > 0 && (
-            <div className="px-3 py-2 border-t border-slate-100 dark:border-slate-700">
-              <div className="flex items-center gap-2 px-2 py-1 text-[10px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                <Package className="w-3 h-3" /> Products
-              </div>
-              {data.products.map((p: any) => (
-                <button key={p.id} onClick={() => go('/oc/products')} className="w-full flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 text-left">
-                  <span className="text-xs font-medium text-slate-700 dark:text-slate-200">{p.name}</span>
-                  <span className="text-[10px] text-slate-400 dark:text-slate-500">{p.sku}</span>
-                  <span className="text-[10px] text-slate-400 dark:text-slate-500 ml-auto">{p.category}</span>
-                </button>
-              ))}
+          {!loading && !error && query.trim().length >= 2 && results.length === 0 && (
+            <div className="px-4 py-8 text-center text-sm text-surface-muted" role="status">
+              {t('common.searchNoResults', { defaultValue: 'No matching results' })}
             </div>
           )}
+          {results.length > 0 && ['orders', 'customers', 'products'].map((group) => {
+            const groupItems = results.map((item, index) => ({ ...item, index })).filter((item) => item.type === group)
+            if (groupItems.length === 0) return null
+            const Icon = group === 'orders' ? ShoppingBag : group === 'customers' ? Users : Package
+            const label = group === 'orders' ? t('common.orders', { defaultValue: 'Orders' }) : group === 'customers' ? t('common.customers', { defaultValue: 'Customers' }) : t('common.products', { defaultValue: 'Products' })
+            return (
+              <div key={group} role="group" aria-label={label} className="py-1">
+                <div className="flex items-center gap-2 px-2 py-1 text-xs font-semibold text-surface-muted uppercase tracking-wider">
+                  <Icon className="w-3.5 h-3.5" aria-hidden="true" /> {label}
+                </div>
+                {groupItems.map((item) => (
+                  <button
+                    key={item.key}
+                    id={`search-item-${item.index}`}
+                    role="option"
+                    aria-selected={activeIndex === item.index}
+                    onMouseEnter={() => setActiveIndex(item.index)}
+                    onClick={() => go(item.path)}
+                    className={`w-full min-h-[44px] flex items-center gap-3 px-3 py-2 rounded-lg text-left ${activeIndex === item.index ? 'bg-surface-subtle' : 'hover:bg-surface-subtle'}`}
+                  >
+                    <span className="text-sm font-medium text-surface-ink truncate">{item.title}</span>
+                    {item.subtitle && <span className="text-xs text-surface-muted truncate">{item.subtitle}</span>}
+                    {item.meta && <span className="text-xs text-surface-muted ml-auto shrink-0">{item.meta}</span>}
+                  </button>
+                ))}
+              </div>
+            )
+          })}
         </div>
-      </div>
-    </div>
+      </Dialog>
+    </>
   )
 }

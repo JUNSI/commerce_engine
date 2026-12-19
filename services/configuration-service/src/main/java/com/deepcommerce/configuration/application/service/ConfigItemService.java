@@ -29,14 +29,37 @@ public class ConfigItemService {
 
     private final ConfigItemRepository repository;
 
+    public boolean isGroupTenant(String tenantId) {
+        return "group".equalsIgnoreCase(tenantId);
+    }
+
     @Transactional(readOnly = true)
     public List<Map<String, Object>> effective(String tenantId, String maisonId,
                                                String channelType, String channelInstance, String boutiqueCode) {
+        return effective(tenantId, maisonId, channelType, channelInstance, boutiqueCode, isGroupTenant(tenantId));
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> effective(String tenantId, String maisonId,
+                                               String channelType, String channelInstance, String boutiqueCode,
+                                               boolean groupScope) {
         if (tenantId == null || tenantId.isBlank()) {
             throw new DcException(DcErrorCode.INVALID_REQUEST, "tenantId is required");
         }
         String effectiveMaison = maisonId == null ? tenantId : maisonId;
         List<ConfigItem> all = repository.findAll();
+        if (groupScope) {
+            // Group workspace only exposes Group-owned hard constraints; no Maison/Channel commercial values.
+            List<Map<String, Object>> result = new ArrayList<>();
+            for (ConfigDefinitionRegistry.Definition definition : ConfigDefinitionRegistry.all()) {
+                if (!isGroupVisible(definition)) continue;
+                ConfigItem resolved = resolve(all, "group", "group", null, null, null, definition.key());
+                if (resolved == null) continue;
+                result.add(view(resolved, definition, "GROUP"));
+            }
+            result.sort(Comparator.comparing(m -> String.valueOf(m.get("key"))));
+            return result;
+        }
         Set<String> keys = new LinkedHashSet<>();
         for (ConfigItem item : all) {
             boolean sameTenant = tenantId.equals(item.getTenantId());
@@ -59,16 +82,28 @@ public class ConfigItemService {
     @Transactional(readOnly = true)
     public List<Map<String, Object>> effectiveDetailed(String tenantId, String maisonId,
                                                        String channelType, String channelInstance, String boutiqueCode) {
+        return effectiveDetailed(tenantId, maisonId, channelType, channelInstance, boutiqueCode, isGroupTenant(tenantId));
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> effectiveDetailed(String tenantId, String maisonId,
+                                                       String channelType, String channelInstance, String boutiqueCode,
+                                                       boolean groupScope) {
         if (tenantId == null || tenantId.isBlank()) {
             throw new DcException(DcErrorCode.INVALID_REQUEST, "tenantId is required");
         }
         String effectiveMaison = maisonId == null ? tenantId : maisonId;
         List<ConfigItem> all = repository.findAll();
-        String requestedLevel = requestedLevel(tenantId, channelType, channelInstance, boutiqueCode);
+        String requestedLevel = groupScope ? "GROUP" : requestedLevel(tenantId, channelType, channelInstance, boutiqueCode);
         List<Map<String, Object>> result = new ArrayList<>();
         for (ConfigDefinitionRegistry.Definition definition : ConfigDefinitionRegistry.all()) {
+            if (groupScope && !isGroupVisible(definition)) {
+                continue;
+            }
             ConfigItem resolved = definition.externalReadOnly() ? null
-                : resolve(all, tenantId, effectiveMaison, channelType, channelInstance, boutiqueCode, definition.key());
+                : groupScope
+                    ? resolve(all, "group", "group", null, null, null, definition.key())
+                    : resolve(all, tenantId, effectiveMaison, channelType, channelInstance, boutiqueCode, definition.key());
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("key", definition.key());
             row.put("definitionOwner", definition.ownerLevel());
@@ -294,6 +329,16 @@ public class ConfigItemService {
             }
         }
         return values;
+    }
+
+    /**
+     * Group workspace visibility: only Group-owned hard/technical constraints. Maison and
+     * Channel commercial definitions and external master-data definitions are excluded.
+     */
+    private boolean isGroupVisible(ConfigDefinitionRegistry.Definition definition) {
+        if (definition == null || definition.externalReadOnly()) return false;
+        String owner = definition.ownerLevel();
+        return "GROUP".equalsIgnoreCase(owner) || definition.groupHardConstraint();
     }
 
     public static boolean isBlank(String value) {

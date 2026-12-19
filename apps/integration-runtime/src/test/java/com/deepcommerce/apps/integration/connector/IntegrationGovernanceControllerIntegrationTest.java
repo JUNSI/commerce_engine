@@ -1,0 +1,472 @@
+package com.deepcommerce.apps.integration.connector;
+
+import com.deepcommerce.adapterframework.audit.domain.repository.MessageAuditRepository;
+import com.deepcommerce.platform.security.permission.RequirePermission;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.MACSigner;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.amqp.rabbit.core.RabbitAdmin;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest(classes = com.deepcommerce.apps.integration.IntegrationRuntimeApplication.class)
+@AutoConfigureMockMvc
+@ActiveProfiles("integration-api")
+@TestPropertySource(properties = {
+    "spring.config.name=integration-runtime",
+    "spring.datasource.url=jdbc:h2:mem:integration_governance_test;DB_CLOSE_DELAY=-1;MODE=MySQL",
+    "spring.datasource.driver-class-name=org.h2.Driver",
+    "spring.datasource.username=sa",
+    "spring.datasource.password=",
+    "spring.rabbitmq.listener.simple.auto-startup=false",
+    "spring.rabbitmq.listener.direct.auto-startup=false",
+    "spring.cloud.consul.enabled=false",
+    "spring.cloud.consul.discovery.enabled=false",
+    "ce.synthetic.enabled=false",
+    "ce.integration.simulator.allowed=true",
+    "ce.integration.auth.mode=jwt",
+    "ce.integration.auth.hmac-secret=test-integration-hmac-secret-32-bytes!!",
+    "ce.integration.auth.issuer=ce-test",
+    "ce.integration.auth.audience=integration-api",
+    "ce.integration.auth.require-mfa=false",
+    "ce.ownership.mode=observe"
+})
+class IntegrationGovernanceControllerIntegrationTest {
+
+    private static final String HMAC_SECRET = "test-integration-hmac-secret-32-bytes!!";
+
+    @MockBean(name = "integrationTopology")
+    private RabbitAdmin integrationTopology;
+
+    @Autowired MockMvc mockMvc;
+    @Autowired ObjectMapper objectMapper;
+    @Autowired ConnectorRepository connectorRepository;
+    @Autowired ConnectorInstanceRepository instanceRepository;
+    @Autowired MaisonConnectorBindingRepository bindingRepository;
+    @Autowired OmsConnectorAuthorizationRepository authorizationRepository;
+    @Autowired OmsSwitchHistoryRepository switchHistoryRepository;
+    @Autowired MessageAuditRepository messageAuditRepository;
+    @Autowired InventorySellableProjectionRepository projectionRepository;
+
+    @BeforeEach
+    void seedData() {
+        projectionRepository.deleteAll();
+        switchHistoryRepository.deleteAll();
+        messageAuditRepository.deleteAll();
+        authorizationRepository.deleteAll();
+        bindingRepository.deleteAll();
+        instanceRepository.deleteAll();
+        connectorRepository.deleteAll();
+
+        seedConnector("oms-baison", "OMS-Baison", "oms", "2.1.0", "healthy", true, "INTEGRATION");
+        seedConnector("oms-baozun", "OMS-Baozun", "oms", "1.8.3", "healthy", true, "INTEGRATION");
+        seedConnector("oms-baison-canary", "OMS-Baison Canary", "oms", "2.2.0", "healthy", true, "INTEGRATION");
+        seedConnector("payment-alipay", "Alipay", "payment", "3.0.1", "healthy", true, "PAYMENT");
+
+        seedBinding("maison-a", "maison-a", "oms-baison");
+        seedBinding("maison-b", "maison-b", "oms-baozun");
+        seedAuthorization("maison-a", "maison-a", "oms-baison-canary", "ADMIN");
+    }
+
+    private void seedConnector(String id, String name, String type, String version, String status,
+                               boolean simulated, String owner) {
+        Connector connector = new Connector();
+        connector.setId(id);
+        connector.setName(name);
+        connector.setType(type);
+        connector.setVersion(version);
+        connector.setStatus(status);
+        connector.setSimulated(simulated);
+        connector.setOwner(owner);
+        connectorRepository.save(connector);
+        ConnectorInstance instance = new ConnectorInstance();
+        instance.setId(id + "-nonprod");
+        instance.setConnectorId(id);
+        instance.setEnvironment("non-prod");
+        instance.setEndpoint("sim://" + id);
+        instance.setStatus(status);
+        instance.setVersion(version);
+        instance.setSimulated(simulated);
+        instanceRepository.save(instance);
+    }
+
+    private void seedBinding(String tenantId, String maisonId, String connectorId) {
+        MaisonConnectorBinding binding = new MaisonConnectorBinding();
+        binding.setTenantId(tenantId);
+        binding.setMaisonId(maisonId);
+        binding.setConnectorType("oms");
+        binding.setConnectorId(connectorId);
+        binding.setInstanceId(connectorId + "-nonprod");
+        binding.setAuthorized(true);
+        bindingRepository.save(binding);
+    }
+
+    private void seedAuthorization(String tenantId, String maisonId, String connectorId, String source) {
+        OmsConnectorAuthorization authorization = new OmsConnectorAuthorization();
+        authorization.setTenantId(tenantId);
+        authorization.setMaisonId(maisonId);
+        authorization.setConnectorId(connectorId);
+        authorization.setAuthorized(true);
+        authorization.setAuthorizationSource(source);
+        authorizationRepository.save(authorization);
+    }
+
+    private String token(String subject, String username, String... roles) throws Exception {
+        Instant now = Instant.now();
+        JWTClaimsSet claims = new JWTClaimsSet.Builder()
+            .subject(subject)
+            .issuer("ce-test")
+            .audience("integration-api")
+            .claim("preferred_username", username)
+            .claim("roles", List.of(roles))
+            .claim("realm_access", Map.of("roles", List.of(roles)))
+            .claim("tenant", "maison-a")
+            .claim("kind", "SERVICE")
+            .claim("acr", "mfa")
+            .jwtID(UUID.randomUUID().toString())
+            .issueTime(Date.from(now))
+            .expirationTime(Date.from(now.plusSeconds(600)))
+            .build();
+        SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
+        jwt.sign(new MACSigner(HMAC_SECRET.getBytes(StandardCharsets.UTF_8)));
+        return jwt.serialize();
+    }
+
+    private String integratorToken() throws Exception {
+        return token("u-integrator", "integrator-user", "integrator");
+    }
+
+    private String auditorToken() throws Exception {
+        return token("u-auditor", "auditor-user", "auditor");
+    }
+
+    @Test
+    void controllerEndpointsDeclareRequirePermission() throws Exception {
+        assertPermission("landscape", "ic:adapter:view");
+        assertPermission("switchOms", "ic:adapter:switch", Map.class);
+        assertPermission("omsSwitchHistory", "ic:adapter:view");
+        assertPermission("cachedSellable", "ic:adapter:view", String.class, String.class, String.class, String.class);
+        assertPermission("availability", "ic:adapter:config", Map.class);
+    }
+
+    private void assertPermission(String methodName, String expected, Class<?>... parameterTypes) throws Exception {
+        Method method = IntegrationGovernanceController.class.getDeclaredMethod(methodName, parameterTypes);
+        RequirePermission annotation = method.getAnnotation(RequirePermission.class);
+        assertNotNull(annotation, "Missing @RequirePermission on " + methodName);
+        assertEquals(expected, annotation.value());
+    }
+
+    @Test
+    void unauthenticatedAndReadOnlyRolesAreRejectedByPermissionInterceptor() throws Exception {
+        mockMvc.perform(get("/api/v1/integrations/landscape")
+                .header("X-CE-Tenant-Id", "maison-a")
+                .header("X-CE-Maison-Id", "maison-a"))
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+
+        mockMvc.perform(get("/api/v1/integrations/landscape")
+                .header("Authorization", "Bearer " + auditorToken())
+                .header("X-CE-Tenant-Id", "maison-a")
+                .header("X-CE-Maison-Id", "maison-a"))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/integrations/oms/switch")
+                .header("Authorization", "Bearer " + auditorToken())
+                .header("X-CE-Tenant-Id", "maison-a")
+                .header("X-CE-Maison-Id", "maison-a")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"connectorId\":\"oms-baison-canary\",\"reason\":\"failover\"}"))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("FORBIDDEN"))
+            .andExpect(jsonPath("$.message").value("Permission denied: ic:adapter:switch"));
+
+        mockMvc.perform(post("/api/v1/inventory/availability")
+                .header("Authorization", "Bearer " + auditorToken())
+                .header("X-CE-Tenant-Id", "maison-a")
+                .header("X-CE-Maison-Id", "maison-a")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"sku\":\"RING-001\"}"))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.message").value("Permission denied: ic:adapter:config"));
+    }
+
+    @Test
+    void landscapeShowsHonestHealthAuthorizationAndReadOnlyPayment() throws Exception {
+        MvcResult result = mockMvc.perform(get("/api/v1/integrations/landscape")
+                .header("Authorization", "Bearer " + integratorToken())
+                .header("X-CE-Tenant-Id", "maison-a")
+                .header("X-CE-Maison-Id", "maison-a"))
+            .andExpect(status().isOk())
+            .andReturn();
+        Map<String, Object> body = objectMapper.readValue(result.getResponse().getContentAsString(), Map.class);
+        List<Map<String, Object>> rows = (List<Map<String, Object>>) body.get("data");
+        Map<String, Map<String, Object>> byId = new java.util.LinkedHashMap<>();
+        for (Map<String, Object> row : rows) byId.put(String.valueOf(row.get("connectorId")), row);
+
+        Map<String, Object> bound = byId.get("oms-baison");
+        assertThat(bound.get("authorized")).isEqualTo(true);
+        assertThat(bound.get("authorizationSource")).isEqualTo("BINDING");
+        assertThat(bound.get("status")).isEqualTo("unknown");
+        assertThat(bound.get("storedStatus")).isEqualTo("healthy");
+        assertThat(bound.get("probed")).isEqualTo(false);
+        assertThat(bound.get("healthSource")).isEqualTo("SEED");
+        assertThat(bound.get("lastCheckedAt")).isNull();
+        assertThat(bound.get("source")).isEqualTo("OMS_SIMULATOR:oms-baison");
+        assertThat(bound.get("simulated")).isEqualTo(true);
+
+        Map<String, Object> other = byId.get("oms-baozun");
+        assertThat(other.get("authorized")).isEqualTo(false);
+        assertThat(other.get("authorizationSource")).isEqualTo("NONE");
+        assertThat(other.get("switchable")).isEqualTo(false);
+
+        Map<String, Object> canary = byId.get("oms-baison-canary");
+        assertThat(canary.get("authorized")).isEqualTo(true);
+        assertThat(canary.get("authorizationSource")).isEqualTo("ADMIN");
+        assertThat(canary.get("switchable")).isEqualTo(true);
+
+        Map<String, Object> payment = byId.get("payment-alipay");
+        assertThat(payment.get("readOnly")).isEqualTo(true);
+        assertThat(String.valueOf(payment.get("readOnlyReason"))).contains("Payment Runtime");
+    }
+
+    @Test
+    void groupWorkspaceIsReadOnlyAndCannotSwitchOrQueryAvailability() throws Exception {
+        MvcResult landscape = mockMvc.perform(get("/api/v1/integrations/landscape")
+                .header("Authorization", "Bearer " + integratorToken())
+                .header("X-CE-Tenant-Id", "group"))
+            .andExpect(status().isOk())
+            .andReturn();
+        Map<String, Object> body = objectMapper.readValue(landscape.getResponse().getContentAsString(), Map.class);
+        List<Map<String, Object>> rows = (List<Map<String, Object>>) body.get("data");
+        for (Map<String, Object> row : rows) {
+            if ("oms".equals(row.get("type"))) {
+                assertEquals(false, row.get("authorized"));
+                assertEquals("GROUP_READ_ONLY", row.get("authorizationSource"));
+                assertEquals(true, row.get("readOnly"));
+                assertEquals(false, row.get("switchable"));
+            }
+        }
+
+        mockMvc.perform(post("/api/v1/integrations/oms/switch")
+                .header("Authorization", "Bearer " + integratorToken())
+                .header("X-CE-Tenant-Id", "group")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"connectorId\":\"oms-baison\",\"reason\":\"group attempt\"}"))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("FORBIDDEN"))
+            .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("Group workspace is read-only")));
+
+        mockMvc.perform(post("/api/v1/inventory/availability")
+                .header("Authorization", "Bearer " + integratorToken())
+                .header("X-CE-Tenant-Id", "group")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"sku\":\"RING-001\"}"))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("FORBIDDEN"))
+            .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("Group workspace")));
+
+        mockMvc.perform(get("/api/v1/inventory/sellable")
+                .param("sku", "RING-001")
+                .header("Authorization", "Bearer " + integratorToken())
+                .header("X-CE-Tenant-Id", "group"))
+            .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void switchValidationRejectsMissingReasonUnauthorizedConflictAndPayment() throws Exception {
+        mockMvc.perform(post("/api/v1/integrations/oms/switch")
+                .header("Authorization", "Bearer " + integratorToken())
+                .header("X-CE-Tenant-Id", "maison-a")
+                .header("X-CE-Maison-Id", "maison-a")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"connectorId\":\"oms-baison-canary\"}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("reason is required")));
+
+        mockMvc.perform(post("/api/v1/integrations/oms/switch")
+                .header("Authorization", "Bearer " + integratorToken())
+                .header("X-CE-Tenant-Id", "maison-a")
+                .header("X-CE-Maison-Id", "maison-a")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"connectorId\":\"oms-baozun\",\"reason\":\"cross brand\"}"))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("already bound to another Maison")));
+
+        mockMvc.perform(post("/api/v1/integrations/oms/switch")
+                .header("Authorization", "Bearer " + integratorToken())
+                .header("X-CE-Tenant-Id", "maison-b")
+                .header("X-CE-Maison-Id", "maison-b")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"connectorId\":\"oms-baison-canary\",\"reason\":\"not authorized b\"}"))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("not authorized for this Maison")));
+
+        mockMvc.perform(post("/api/v1/integrations/oms/switch")
+                .header("Authorization", "Bearer " + integratorToken())
+                .header("X-CE-Tenant-Id", "maison-a")
+                .header("X-CE-Maison-Id", "maison-a")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"connectorId\":\"payment-alipay\",\"reason\":\"payment write\"}"))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("Payment Runtime")));
+
+        // No rejected request may mutate the binding or write history/audit rows.
+        MaisonConnectorBinding binding = bindingRepository
+            .findByTenantIdAndMaisonIdAndConnectorType("maison-a", "maison-a", "oms").orElseThrow();
+        assertEquals("oms-baison", binding.getConnectorId());
+        assertEquals(0, switchHistoryRepository.count());
+        assertEquals(0, messageAuditRepository.count());
+    }
+
+    @Test
+    void switchIsAtomicAuditedAndIdempotent() throws Exception {
+        mockMvc.perform(post("/api/v1/integrations/oms/switch")
+                .header("Authorization", "Bearer " + integratorToken())
+                .header("X-CE-Tenant-Id", "maison-a")
+                .header("X-CE-Maison-Id", "maison-a")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"connectorId\":\"oms-baison-canary\",\"reason\":\"canary rollout\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.connectorId").value("oms-baison-canary"))
+            .andExpect(jsonPath("$.data.fromConnectorId").value("oms-baison"))
+            .andExpect(jsonPath("$.data.reason").value("canary rollout"))
+            .andExpect(jsonPath("$.data.operatedBy").value("integrator-user"))
+            .andExpect(jsonPath("$.data.idempotent").value(false));
+
+        MaisonConnectorBinding binding = bindingRepository
+            .findByTenantIdAndMaisonIdAndConnectorType("maison-a", "maison-a", "oms").orElseThrow();
+        assertEquals("oms-baison-canary", binding.getConnectorId());
+        assertEquals(true, binding.getAuthorized());
+        assertEquals(1, switchHistoryRepository.count());
+        OmsSwitchHistory history = switchHistoryRepository.findAll().get(0);
+        assertEquals("oms-baison", history.getFromConnectorId());
+        assertEquals("oms-baison-canary", history.getToConnectorId());
+        assertEquals("canary rollout", history.getReason());
+        assertEquals("integrator-user", history.getOperatedBy());
+        assertEquals("maison-a", history.getMaisonId());
+        assertThat(messageAuditRepository.findAll()).hasSize(1);
+
+        // Idempotent retry must not duplicate history/audit or mutate the binding again.
+        mockMvc.perform(post("/api/v1/integrations/oms/switch")
+                .header("Authorization", "Bearer " + integratorToken())
+                .header("X-CE-Tenant-Id", "maison-a")
+                .header("X-CE-Maison-Id", "maison-a")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"connectorId\":\"oms-baison-canary\",\"reason\":\"retry\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.idempotent").value(true))
+            .andExpect(jsonPath("$.data.historyId").value(org.hamcrest.Matchers.nullValue()));
+
+        assertEquals(1, switchHistoryRepository.count());
+        assertEquals(1, messageAuditRepository.count());
+
+        mockMvc.perform(get("/api/v1/integrations/oms/history")
+                .header("Authorization", "Bearer " + integratorToken())
+                .header("X-CE-Tenant-Id", "maison-a")
+                .header("X-CE-Maison-Id", "maison-a"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data[0].toConnectorId").value("oms-baison-canary"))
+            .andExpect(jsonPath("$.data[0].reason").value("canary rollout"))
+            .andExpect(jsonPath("$.data[0].operatedBy").value("integrator-user"));
+    }
+
+    @Test
+    void availabilityCarriesFullStandardFieldsAndNeverCachesFailuresAsAvailable() throws Exception {
+        mockMvc.perform(post("/api/v1/inventory/availability")
+                .header("Authorization", "Bearer " + integratorToken())
+                .header("X-CE-Tenant-Id", "maison-a")
+                .header("X-CE-Maison-Id", "maison-a")
+                .header("X-CE-Market-Id", "cn")
+                .header("X-CE-Selling-Entity-Id", "SE-1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"sku\":\"RING-001\",\"quantity\":2,\"channel\":\"web\",\"nodeCode\":\"N1\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.status").value("AVAILABLE"))
+            .andExpect(jsonPath("$.data.available").value(true))
+            .andExpect(jsonPath("$.data.source").value("OMS_SIMULATOR:oms-baison"))
+            .andExpect(jsonPath("$.data.simulated").value(true))
+            .andExpect(jsonPath("$.data.mappedFrom").value("BAISON_V1"))
+            .andExpect(jsonPath("$.data.nodeCode").value("N1"))
+            .andExpect(jsonPath("$.data.channel").value("web"))
+            .andExpect(jsonPath("$.data.sellingEntityId").value("SE-1"))
+            .andExpect(jsonPath("$.data.marketId").value("cn"))
+            .andExpect(jsonPath("$.data.tenantId").value("maison-a"))
+            .andExpect(jsonPath("$.data.maisonId").value("maison-a"))
+            .andExpect(jsonPath("$.data.retryable").value(false))
+            .andExpect(jsonPath("$.data.explicitReject").value(false))
+            .andExpect(jsonPath("$.data.cacheable").value(true))
+            .andExpect(jsonPath("$.data.inventoryPromise").value(false))
+            .andExpect(jsonPath("$.data.allocationImplemented").value(false))
+            .andExpect(jsonPath("$.data.observedAt").exists())
+            .andExpect(jsonPath("$.data.expiresAt").exists())
+            .andExpect(jsonPath("$.data.version").exists());
+
+        mockMvc.perform(get("/api/v1/inventory/sellable")
+                .param("sku", "RING-001")
+                .param("channel", "web")
+                .param("nodeCode", "N1")
+                .header("Authorization", "Bearer " + integratorToken())
+                .header("X-CE-Tenant-Id", "maison-a")
+                .header("X-CE-Maison-Id", "maison-a")
+                .header("X-CE-Market-Id", "cn")
+                .header("X-CE-Selling-Entity-Id", "SE-1"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.status").value("AVAILABLE"))
+            .andExpect(jsonPath("$.data.source").value("OMS_SIMULATOR:oms-baison"));
+
+        mockMvc.perform(post("/api/v1/inventory/availability")
+                .header("Authorization", "Bearer " + integratorToken())
+                .header("X-CE-Tenant-Id", "maison-a")
+                .header("X-CE-Maison-Id", "maison-a")
+                .header("X-CE-Market-Id", "cn")
+                .header("X-CE-Selling-Entity-Id", "SE-1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"sku\":\"RING-001\",\"quantity\":2,\"channel\":\"web\",\"nodeCode\":\"N1\",\"simulateResult\":\"timeout\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.status").value("TIMEOUT"))
+            .andExpect(jsonPath("$.data.available").value(false))
+            .andExpect(jsonPath("$.data.retryable").value(true))
+            .andExpect(jsonPath("$.data.explicitReject").value(false))
+            .andExpect(jsonPath("$.data.cacheable").value(false))
+            .andExpect(jsonPath("$.data.projectionId").value(org.hamcrest.Matchers.nullValue()));
+
+        mockMvc.perform(get("/api/v1/inventory/sellable")
+                .param("sku", "RING-001")
+                .param("channel", "web")
+                .param("nodeCode", "N1")
+                .header("Authorization", "Bearer " + integratorToken())
+                .header("X-CE-Tenant-Id", "maison-a")
+                .header("X-CE-Maison-Id", "maison-a")
+                .header("X-CE-Market-Id", "cn")
+                .header("X-CE-Selling-Entity-Id", "SE-1"))
+            .andExpect(status().isNotFound());
+    }
+}

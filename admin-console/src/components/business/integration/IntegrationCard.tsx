@@ -1,142 +1,185 @@
 import { useTranslation } from 'react-i18next'
-import { Server, CreditCard, Truck, Database, Globe, Users, ArrowRightLeft, FlaskConical, ShieldAlert } from 'lucide-react'
-import { colors } from '@/tokens'
+import {
+  ArrowRightLeft,
+  CreditCard,
+  Database,
+  Eye,
+  FlaskConical,
+  Globe,
+  Link2,
+  Lock,
+  Server,
+  ShieldAlert,
+  Truck,
+  Users,
+} from 'lucide-react'
+import Badge from '@/components/ui/Badge'
+import Button from '@/components/ui/Button'
+import StatusBadge from '@/components/ui/StatusBadge'
+import {
+  deriveHealth,
+  isConnectorReadOnly,
+  isPaymentOwned,
+  operationActionLabel,
+  sourceBadgeTone,
+  sourceKind,
+  sourceLabel,
+  type IntegrationConnector,
+} from './integrationUtils'
 
-export type IntegrationType = 'oms' | 'payment' | 'logistics' | 'sap' | 'crm' | 'channel'
-export type IntegrationStatus = 'healthy' | 'degraded' | 'unhealthy' | 'disabled'
+type IntegrationType = 'oms' | 'payment' | 'logistics' | 'sap' | 'crm' | 'channel' | string
 
-export interface IntegrationCardProps {
-  id: string
-  name: string
-  type: IntegrationType
-  status: IntegrationStatus
-  version: string
-  simulated?: boolean
-  owner?: string
-  authorized?: boolean
-  bound?: boolean
-  instanceId?: string | null
-  environment?: string | null
-  description?: string
-  lastOperation?: {
-    action: string
-    timestamp: string
-    success: boolean
-  }
-  onSwitchOver?: () => void
-  onViewDetail?: () => void
-}
-
-const typeIcons: Record<IntegrationType, React.ElementType> = {
+const typeIcons: Record<string, React.ElementType> = {
   oms: Server,
   payment: CreditCard,
+  pay: CreditCard,
   logistics: Truck,
   sap: Database,
   crm: Users,
   channel: Globe,
 }
 
-const statusConfig: Record<IntegrationStatus, { color: string; bg: string; label: string }> = {
-  healthy: { color: colors.health.healthy, bg: 'bg-emerald-50 dark:bg-emerald-900/20', label: 'healthy' },
-  degraded: { color: colors.health.degraded, bg: 'bg-amber-50 dark:bg-amber-900/20', label: 'degraded' },
-  unhealthy: { color: colors.health.unhealthy, bg: 'bg-rose-50 dark:bg-rose-900/20', label: 'unhealthy' },
-  disabled: { color: colors.health.disabled, bg: 'bg-slate-50 dark:bg-slate-800', label: 'disabled' },
+export interface IntegrationCardProps {
+  connector: IntegrationConnector
+  onViewDetail?: () => void
+  onSwitchOver?: () => void
+  canSwitch?: boolean
+  switching?: boolean
+  switchDisabled?: boolean
+  isGroup?: boolean
 }
 
 export default function IntegrationCard({
-  name,
-  type,
-  status,
-  version,
-  simulated,
-  owner,
-  authorized,
-  bound,
-  lastOperation,
-  onSwitchOver,
+  connector,
   onViewDetail,
+  onSwitchOver,
+  canSwitch = false,
+  switching = false,
+  switchDisabled = false,
+  isGroup = false,
 }: IntegrationCardProps) {
   const { t } = useTranslation()
+  const type = (connector.type || 'unknown') as IntegrationType
   const Icon = typeIcons[type] || Server
-  const cfg = statusConfig[status] || statusConfig.disabled
-  const canSwitch = type === 'oms' && owner !== 'PAYMENT' && authorized !== false && status !== 'disabled' && !bound
+  const health = deriveHealth(connector, t)
+  const paymentOwned = isPaymentOwned(connector)
+  const readOnly = isConnectorReadOnly(connector, { isGroup })
+  const kind = sourceKind(connector)
+  const typeLabel = t(`integration.types.${type}`, { defaultValue: type.toUpperCase() })
 
   return (
-    <div
-      className="relative bg-white dark:bg-slate-900 border border-surface-border dark:border-slate-700 rounded-xl p-4 hover:shadow-md transition-shadow cursor-pointer"
-      onClick={onViewDetail}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onViewDetail?.() }}
-      aria-label={`${name} ${t(`integration.${cfg.label}`)}`}
+    <article
+      data-testid="integration-card"
+      data-connector-id={connector.id}
+      className="relative flex h-full flex-col rounded-xl border border-surface-border bg-surface-card p-4 text-surface-ink shadow-xs transition-shadow hover:shadow-md"
     >
-      <div className="flex items-start justify-between mb-3">
-        <div className="flex items-center gap-3">
-          <div className={`w-10 h-10 rounded-lg ${cfg.bg} flex items-center justify-center`}>
-            <Icon className="w-5 h-5" style={{ color: cfg.color }} />
-          </div>
-          <div>
-            <h3 className="text-sm font-semibold text-surface-ink dark:text-slate-100">{name}</h3>
-            <span className="text-[10px] text-surface-muted">v{version}</span>
-          </div>
+      <div className="flex min-w-0 items-start gap-3">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-surface-subtle text-primary-600 dark:text-primary-200">
+          <Icon className="h-5 w-5" aria-hidden="true" />
         </div>
-        <div className="flex flex-col items-end gap-1">
-          <div
-            className="w-2.5 h-2.5 rounded-full"
-            style={{ backgroundColor: cfg.color }}
-            aria-hidden="true"
-          />
-          <span className="text-[10px]" style={{ color: cfg.color }}>{t(`integration.${cfg.label}`)}</span>
+        <div className="min-w-0 flex-1">
+          <h3 className="break-words text-sm font-semibold leading-snug text-surface-ink">{connector.name}</h3>
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-surface-muted">
+            <span>{typeLabel}</span>
+            <span aria-hidden="true">·</span>
+            <span>v{connector.version}</span>
+            {connector.id && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="break-all font-mono text-[11px]">{connector.id}</span>
+              </>
+            )}
+          </div>
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-1 mb-2">
-        {simulated && (
-          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-50 text-status-warning text-[10px] font-medium">
-            <FlaskConical className="w-3 h-3" />
-            {t('integration.simulated')}
-          </span>
-        )}
-        {owner === 'PAYMENT' && (
-          <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-blue-50 text-status-info text-[10px] font-medium">
+      <div className="mt-3 flex flex-wrap gap-1.5">
+        <StatusBadge tone={health.tone} label={health.label} icon={health.icon} size="sm" />
+        <Badge tone={sourceBadgeTone(kind)} size="sm">
+          {kind === 'simulated' && <FlaskConical className="h-3 w-3" aria-hidden="true" />}
+          {sourceLabel(connector, t)}
+        </Badge>
+        {paymentOwned && (
+          <Badge tone="info" size="sm">
+            <CreditCard className="h-3 w-3" aria-hidden="true" />
             {t('integration.paymentOwned')}
-          </span>
+          </Badge>
         )}
-        {bound && type === 'oms' && (
-          <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-50 text-status-success text-[10px] font-medium">
+        {readOnly && (
+          <Badge tone="default" size="sm">
+            <Lock className="h-3 w-3" aria-hidden="true" />
+            {t('integration.readOnly', { defaultValue: 'Read-only' })}
+          </Badge>
+        )}
+        {connector.bound && type === 'oms' && (
+          <Badge tone="info" size="sm">
+            <Link2 className="h-3 w-3" aria-hidden="true" />
             {t('integration.bound')}
-          </span>
+          </Badge>
         )}
-        {authorized === false && (
-          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-50 text-status-error text-[10px] font-medium">
-            <ShieldAlert className="w-3 h-3" />
+        {connector.authorized === false && type === 'oms' && (
+          <Badge tone="danger" size="sm">
+            <ShieldAlert className="h-3 w-3" aria-hidden="true" />
             {t('integration.unauthorized')}
-          </span>
+          </Badge>
+        )}
+        {connector.environment && (
+          <Badge tone="default" size="sm">
+            {connector.environment}
+          </Badge>
         )}
       </div>
 
-      {lastOperation && (
-        <div className="text-xs text-surface-muted dark:text-slate-400 mb-3">
-          <span className={lastOperation.success ? 'text-status-success' : 'text-status-error'}>
-            {lastOperation.action}
+      {connector.description && (
+        <p className="mt-3 line-clamp-2 text-xs leading-relaxed text-surface-muted">{connector.description}</p>
+      )}
+
+      {connector.lastOperation && (
+        <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-surface-muted">
+          <span className="font-medium text-surface-secondary">
+            {t('integration.lastOperation', { defaultValue: 'Last operation' })}:
           </span>
-          <span className="mx-1">·</span>
-          <span>{lastOperation.timestamp}</span>
+          <span className={connector.lastOperation.success ? 'text-status-success' : 'text-status-error'}>
+            {operationActionLabel(connector.lastOperation.action, t)}
+          </span>
+          {connector.lastOperation.timestamp && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="tabular-nums">{connector.lastOperation.timestamp}</span>
+            </>
+          )}
+          <span className={connector.lastOperation.success ? 'text-status-success' : 'text-status-error'}>
+            ({connector.lastOperation.success ? t('integration.operationSucceeded') : t('integration.operationFailed')})
+          </span>
         </div>
       )}
 
-      {canSwitch && onSwitchOver && (
-        <button
-          onClick={(e) => {
-            e.stopPropagation()
-            onSwitchOver()
-          }}
-          className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-surface-ink dark:text-slate-200 bg-surface-page dark:bg-slate-800 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
+      <div className="mt-auto flex flex-wrap gap-2 border-t border-surface-border pt-3">
+        <Button
+          type="button"
+          size="md"
+          variant="secondary"
+          className="min-w-[120px] flex-1"
+          onClick={onViewDetail}
         >
-          <ArrowRightLeft className="w-3.5 h-3.5" />
-          {t('integration.switchOver')}
-        </button>
-      )}
-    </div>
+          <Eye className="h-4 w-4" aria-hidden="true" />
+          {t('integration.viewDetails', { defaultValue: 'View Details' })}
+        </Button>
+        {canSwitch && onSwitchOver && (
+          <Button
+            type="button"
+            size="md"
+            variant="primary"
+            className="min-w-[120px] flex-1"
+            loading={switching}
+            disabled={switchDisabled}
+            onClick={onSwitchOver}
+          >
+            {!switching && <ArrowRightLeft className="h-4 w-4" aria-hidden="true" />}
+            {t('integration.switchOver')}
+          </Button>
+        )}
+      </div>
+    </article>
   )
 }

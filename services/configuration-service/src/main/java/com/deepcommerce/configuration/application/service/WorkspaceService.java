@@ -23,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -33,6 +34,26 @@ import java.util.Set;
 public class WorkspaceService {
 
     private static final List<String> CHANNELS = List.of("web", "crc", "retail");
+
+    /**
+     * Group workspaces are governance/technical workspaces and must never display Maison
+     * commercial capabilities or brand channel authorisation. Only explicitly governance/
+     * technical feature keys may pass the Group boundary filter.
+     */
+    private static final List<String> GOVERNANCE_FEATURE_PREFIXES = List.of(
+        "governance.", "governance-",
+        "platform.", "platform-",
+        "security.", "security-",
+        "audit.", "audit-",
+        "workspace.", "workspace-",
+        "resource.", "resource-",
+        "technical.", "technical-"
+    );
+
+    private static final List<String> COMMERCIAL_FEATURE_PREFIXES = List.of(
+        "order", "payment", "inventory", "return", "customer", "campaign",
+        "discount", "refund", "cart", "checkout", "product", "commerce", "maison", "channel"
+    );
 
     private final WorkspaceRepository workspaceRepository;
     private final WorkspaceMembershipRepository membershipRepository;
@@ -118,6 +139,10 @@ public class WorkspaceService {
         }
         """;
 
+    public boolean isGroupWorkspace(Workspace workspace) {
+        return workspace != null && "group".equalsIgnoreCase(workspace.getType());
+    }
+
     public boolean isAccessible(JwtVerifier.VerifiedToken token, Workspace workspace) {
         if (token == null) return false;
         Set<String> roles = token.roles();
@@ -153,6 +178,7 @@ public class WorkspaceService {
 
     public Map<String, Object> toView(Workspace workspace) {
         Map<String, Object> view = new LinkedHashMap<>();
+        boolean group = isGroupWorkspace(workspace);
         view.put("id", workspace.getId());
         view.put("name", workspace.getName());
         view.put("type", workspace.getType());
@@ -160,19 +186,48 @@ public class WorkspaceService {
         view.put("maisonId", workspace.getMaisonId());
         view.put("description", workspace.getDescription());
         view.put("synthetic", workspace.getSynthetic());
-        try {
-            view.put("brands", workspace.getBrandsJson() == null ? List.of()
-                : objectMapper.readValue(workspace.getBrandsJson(), new TypeReference<List<Map<String, Object>>>() {}));
-        } catch (Exception e) {
+        view.put("governanceOnly", group);
+        if (group) {
+            // Group must not expose Maison brand portfolios/channel state.
             view.put("brands", List.of());
+        } else {
+            try {
+                view.put("brands", workspace.getBrandsJson() == null ? List.of()
+                    : objectMapper.readValue(workspace.getBrandsJson(), new TypeReference<List<Map<String, Object>>>() {}));
+            } catch (Exception e) {
+                view.put("brands", List.of());
+            }
         }
         return view;
     }
 
+    /**
+     * Session payload assembled behind the workspace boundary. Group sessions only receive
+     * governance/technical capabilities and never return Maison brands/channel status.
+     */
+    public Map<String, Object> sessionView(Workspace workspace) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("workspace", toView(workspace));
+        body.put("capabilities", capabilityMatrix(workspace.getId(), null));
+        body.put("brands", brandsFor(workspace.getId()));
+        return body;
+    }
+
     public List<Map<String, Object>> capabilityMatrix(String workspaceId, String brandId) {
+        Optional<Workspace> workspace = workspaceRepository.findById(workspaceId);
+        boolean group = workspace.map(this::isGroupWorkspace).orElse(false);
+        if (group && brandId != null && !brandId.isBlank()) {
+            // Group has no commercial brand-scoped capability view.
+            return List.of();
+        }
         List<WorkspaceCapabilityGrant> grants = brandId == null || brandId.isBlank()
             ? capabilityRepository.findByWorkspaceIdOrderByFeatureKeyAscChannelTypeAsc(workspaceId)
             : capabilityRepository.findByWorkspaceIdAndBrandIdOrderByFeatureKeyAscChannelTypeAsc(workspaceId, brandId);
+        if (group) {
+            grants = grants.stream()
+                .filter(grant -> isGovernanceCapability(grant.getFeatureKey()))
+                .toList();
+        }
         Map<String, Map<String, Object>> rows = new LinkedHashMap<>();
         for (WorkspaceCapabilityGrant grant : grants) {
             Map<String, Object> row = rows.computeIfAbsent(grant.getFeatureKey(), k -> {
@@ -201,12 +256,31 @@ public class WorkspaceService {
         return new ArrayList<>(rows.values());
     }
 
+    private boolean isGovernanceCapability(String featureKey) {
+        if (featureKey == null || featureKey.isBlank()) return false;
+        String key = featureKey.trim().toLowerCase(Locale.ROOT);
+        for (String commercial : COMMERCIAL_FEATURE_PREFIXES) {
+            if (key.equals(commercial) || key.startsWith(commercial + ".") || key.startsWith(commercial + "-")
+                || key.startsWith(commercial + "_")) {
+                return false;
+            }
+        }
+        for (String governance : GOVERNANCE_FEATURE_PREFIXES) {
+            if (key.startsWith(governance)) return true;
+        }
+        return false;
+    }
+
     public List<Map<String, Object>> brandsFor(String workspaceId) {
         Optional<Workspace> found = workspaceRepository.findById(workspaceId);
         if (found.isEmpty()) {
             return List.of();
         }
         Workspace workspace = found.get();
+        if (isGroupWorkspace(workspace)) {
+            // Group has no commercial brand/channel list.
+            return List.of();
+        }
         try {
             List<Map<String, Object>> brands = workspace.getBrandsJson() == null
                 ? List.<Map<String, Object>>of()

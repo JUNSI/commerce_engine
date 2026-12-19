@@ -26,7 +26,8 @@ import java.util.Map;
  * P0-24 standard OMS sellable query and projection. Baison and Baozun raw response shapes are
  * mapped to one standard meaning; missing fields/mismatched SKU never become success. Projections
  * are keyed by tenant/maison/market/selling entity/node/channel/SKU and carry source, observed
- * time, version and expiry. Explicit rejects/out-of-stock are not cached as available.
+ * time, version and expiry. Only confirmed AVAILABLE results are cached; explicit rejects and
+ * unknown/failed outcomes invalidate any stale available projection and are never cached as success.
  */
 @Slf4j
 @Service
@@ -56,8 +57,9 @@ public class OmsSellableProjectionService {
         if (scope == null || scope.getTenantId() == null || scope.getTenantId().isBlank()) {
             throw new DcException(DcErrorCode.FORBIDDEN, "Tenant scope is required for sellable query");
         }
-        if ("group".equalsIgnoreCase(scope.getTenantId())) {
-            throw new DcException(DcErrorCode.FORBIDDEN, "Group workspace cannot query commercial sellable inventory");
+        if (isGroupScope(scope)) {
+            throw new DcException(DcErrorCode.FORBIDDEN,
+                "Group workspace cannot query commercial sellable inventory; switch to a Maison workspace");
         }
         String sku = request == null || request.get("sku") == null ? null : String.valueOf(request.get("sku")).trim();
         if (sku == null || sku.isBlank()) {
@@ -82,8 +84,21 @@ public class OmsSellableProjectionService {
         LocalDateTime observedAt = LocalDateTime.now();
         LocalDateTime expiresAt = observedAt.plusSeconds(Math.max(projectionTtlSeconds, 1));
 
+        // Determine the actual execution path up front. Only a real HTTP(S) endpoint without
+        // simulator flags or simulator override takes the live path; everything else is synthetic
+        // and must be labeled simulated=true + OMS_SIMULATOR.
+        boolean explicitSimulation = simulate != null && !simulate.isBlank();
+        String endpoint = instance == null ? null : instance.getEndpoint();
+        boolean httpEndpoint = endpoint != null
+            && (endpoint.startsWith("http://") || endpoint.startsWith("https://"));
+        boolean flaggedSimulated = Boolean.TRUE.equals(connector.getSimulated())
+            || (instance != null && Boolean.TRUE.equals(instance.getSimulated()));
+        boolean syntheticPath = explicitSimulation || flaggedSimulated || !httpEndpoint;
+        if (syntheticPath && !simulatorAllowed) {
+            throw new DcException(DcErrorCode.FORBIDDEN, "Simulator is disabled in this environment");
+        }
+
         MappedResult mapped;
-        boolean simulated = Boolean.TRUE.equals(connector.getSimulated()) || (instance != null && Boolean.TRUE.equals(instance.getSimulated()));
         switch (mode) {
             case "timeout" -> mapped = new MappedResult("TIMEOUT", false, 0, nodeCode, "n/a",
                 "OMS dependency timed out; outcome unknown", "NONE", false, false);
@@ -98,48 +113,61 @@ public class OmsSellableProjectionService {
             case "missing_field", "missing_fields" -> mapped = new MappedResult("CONFIG_ERROR", false, 0,
                 nodeCode, "n/a", "OMS response is missing required fields", connectorMapping(connector), false, false);
             case "rejected" -> mapped = new MappedResult("OUT_OF_STOCK", false, 0, nodeCode,
-                firstNonBlank(connector.getVersion(), "n/a"), "OMS explicitly rejected sellable request", connectorMapping(connector), true, false);
+                firstNonBlank(connector.getVersion(), "n/a"), "OMS explicitly rejected sellable request",
+                connectorMapping(connector), true, false);
             default -> {
                 int requestedQty = request.get("quantity") instanceof Number n ? Math.max(n.intValue(), 0) : 10;
                 boolean forceOutOfStock = List.of("out_of_stock", "stockout").contains(mode);
-                boolean useLive = instance != null && instance.getEndpoint() != null
-                    && (instance.getEndpoint().startsWith("http://") || instance.getEndpoint().startsWith("https://"));
-                if (useLive) {
-                    mapped = queryLive(connector, instance, sku, nodeCode, requestedQty, forceOutOfStock);
-                } else {
+                if (syntheticPath) {
                     mapped = mapProviderRaw(connector.getId(), sku,
-                        syntheticRaw(connector.getId(), sku, nodeCode, connector.getVersion(), requestedQty, forceOutOfStock, mode));
+                        syntheticRaw(connector.getId(), sku, nodeCode, connector.getVersion(), requestedQty,
+                            forceOutOfStock, mode));
+                } else {
+                    mapped = queryLive(connector, instance, sku, nodeCode, requestedQty, forceOutOfStock);
                 }
             }
         }
-        // Simulated mode must be labeled explicitly; live calls are not simulated.
-        if (!simulatorAllowed && simulated && List.of("available", "out_of_stock", "stockout").contains(mode)) {
-            throw new DcException(DcErrorCode.FORBIDDEN, "Simulator is disabled in this environment");
-        }
 
+        boolean simulated = syntheticPath;
         String source = (simulated ? "OMS_SIMULATOR:" : "OMS_HTTP:") + connector.getId();
+        boolean cacheable = mapped.cacheableSuccess() && mapped.available()
+            && "AVAILABLE".equals(mapped.status());
         InventorySellableProjection entity = projectionRepository
             .findByTenantIdAndMaisonIdAndMarketIdAndSellingEntityIdAndNodeCodeAndChannelAndSku(
                 scope.getTenantId(), maisonId, marketId, sellingEntityId, nodeCode, channel, sku)
-            .orElseGet(InventorySellableProjection::new);
-        entity.setTenantId(scope.getTenantId());
-        entity.setMaisonId(maisonId);
-        entity.setMarketId(marketId);
-        entity.setSellingEntityId(sellingEntityId);
-        entity.setConnectorId(connector.getId());
-        entity.setNodeCode(nodeCode);
-        entity.setChannel(channel);
-        entity.setSku(sku);
-        entity.setStatus(mapped.status());
-        entity.setAvailable(mapped.available());
-        entity.setQuantity(mapped.available() ? mapped.quantity() : 0);
-        entity.setSource(source);
-        entity.setVersion(mapped.version() == null ? "unknown" : mapped.version());
-        entity.setObservedAt(observedAt);
-        entity.setExpiresAt(expiresAt);
-        entity.setSimulated(simulated);
-        entity.setMessage(mapped.message());
-        projectionRepository.save(entity);
+            .orElse(null);
+        Long projectionId = null;
+        if (cacheable) {
+            if (entity == null) {
+                entity = new InventorySellableProjection();
+            }
+            entity.setTenantId(scope.getTenantId());
+            entity.setMaisonId(maisonId);
+            entity.setMarketId(marketId);
+            entity.setSellingEntityId(sellingEntityId);
+            entity.setConnectorId(connector.getId());
+            entity.setNodeCode(nodeCode);
+            entity.setChannel(channel);
+            entity.setSku(sku);
+            entity.setStatus(mapped.status());
+            entity.setAvailable(mapped.available());
+            entity.setQuantity(mapped.quantity());
+            entity.setSource(source);
+            entity.setVersion(mapped.version() == null ? "unknown" : mapped.version());
+            entity.setObservedAt(observedAt);
+            entity.setExpiresAt(expiresAt);
+            entity.setSimulated(simulated);
+            entity.setMessage(mapped.message());
+            InventorySellableProjection saved = projectionRepository.save(entity);
+            if (saved != null) {
+                entity = saved;
+            }
+            projectionId = entity.getId();
+        } else if (entity != null) {
+            // Do not keep a stale AVAILABLE projection when the latest OMS result is a
+            // reject/timeout/auth/config error/unknown outcome.
+            projectionRepository.delete(entity);
+        }
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("tenantId", scope.getTenantId());
@@ -158,6 +186,8 @@ public class OmsSellableProjectionService {
         result.put("available", mapped.available());
         result.put("quantity", mapped.available() ? mapped.quantity() : 0);
         result.put("retryable", List.of("TIMEOUT", "UNAVAILABLE", "UNKNOWN").contains(mapped.status()));
+        result.put("explicitReject", mapped.explicitReject());
+        result.put("cacheable", cacheable);
         result.put("inventoryPromise", false);
         result.put("allocationImplemented", false);
         result.put("message", mapped.message());
@@ -165,9 +195,7 @@ public class OmsSellableProjectionService {
         result.put("expiresAt", expiresAt.toString());
         result.put("source", source);
         result.put("mappedFrom", mapped.mappedFrom());
-        result.put("explicitReject", mapped.explicitReject());
-        result.put("cacheable", mapped.cacheableSuccess());
-        result.put("projectionId", entity.getId());
+        result.put("projectionId", projectionId);
         return result;
     }
 
@@ -177,8 +205,9 @@ public class OmsSellableProjectionService {
         if (scope == null || scope.getTenantId() == null) {
             throw new DcException(DcErrorCode.FORBIDDEN, "Tenant scope is required");
         }
-        if ("group".equalsIgnoreCase(scope.getTenantId())) {
-            throw new DcException(DcErrorCode.FORBIDDEN, "Group workspace cannot read sellable inventory");
+        if (isGroupScope(scope)) {
+            throw new DcException(DcErrorCode.FORBIDDEN,
+                "Group workspace cannot read sellable inventory; switch to a Maison workspace");
         }
         String effectiveSellingEntity = firstNonBlank(scope.getSellingEntityId(), sellingEntityId, "DEFAULT");
         if (scope.getSellingEntityId() != null && sellingEntityId != null
@@ -196,8 +225,10 @@ public class OmsSellableProjectionService {
         if (projection.getExpiresAt() != null && LocalDateTime.now().isAfter(projection.getExpiresAt())) {
             throw new DcException(DcErrorCode.NOT_FOUND, "Sellable projection expired; query OMS again");
         }
-        if (!Boolean.TRUE.equals(projection.getAvailable())) {
-            throw new DcException(DcErrorCode.NOT_FOUND, "Latest OMS result is not available and is not cached as success");
+        if (!Boolean.TRUE.equals(projection.getAvailable())
+                || !"AVAILABLE".equalsIgnoreCase(projection.getStatus())) {
+            throw new DcException(DcErrorCode.NOT_FOUND,
+                "Latest OMS result is not available and is not cached as success");
         }
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("projectionId", projection.getId());
@@ -213,11 +244,15 @@ public class OmsSellableProjectionService {
         view.put("available", projection.getAvailable());
         view.put("quantity", projection.getQuantity());
         view.put("source", projection.getSource());
+        view.put("mappedFrom", connectorMapping(projection.getConnectorId()));
         view.put("version", projection.getVersion());
         view.put("observedAt", projection.getObservedAt());
         view.put("expiresAt", projection.getExpiresAt());
         view.put("simulated", projection.getSimulated());
         view.put("message", projection.getMessage());
+        view.put("retryable", false);
+        view.put("explicitReject", false);
+        view.put("cacheable", true);
         view.put("inventoryPromise", false);
         view.put("allocationImplemented", false);
         return view;
@@ -350,6 +385,12 @@ public class OmsSellableProjectionService {
         }
         return new MappedResult("AVAILABLE", true, qty, node, version,
             "Availability returned by OMS-Baison (no exclusive allocation promise)", "BAISON_V1", false, true);
+    }
+
+    private static boolean isGroupScope(TransactionScope scope) {
+        if (scope == null) return false;
+        return "group".equalsIgnoreCase(scope.getTenantId())
+            || "group".equalsIgnoreCase(scope.getMaisonId());
     }
 
     private String connectorMapping(Connector connector) {

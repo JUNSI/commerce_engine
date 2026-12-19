@@ -1,183 +1,504 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, RotateCcw, RefreshCw, Loader2 } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
+import { AlertTriangle, RefreshCw } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import Card from '@/components/ui/Card'
 import Badge from '@/components/ui/Badge'
+import EmptyState from '@/components/EmptyState'
+import PageState from '@/components/PageState'
+import TraceCopyButton from '@/components/business/trace/CopyButton'
 import { avApi } from '@/services/api'
+import { apiErrorMessage } from '@/utils/errors'
 
-interface Span {
+type SpanStatus = 'ok' | 'error' | 'retry' | 'unknown'
+
+interface NormalizedSpan {
   id: string
-  name: string
-  service: string
-  type: 'http' | 'grpc' | 'mq' | 'db'
-  startMs: number
-  durationMs: number
-  status: 'ok' | 'error' | 'retry'
-  retries?: number
+  traceId: string
   parentId?: string
+  service: string
+  operation: string
+  status: SpanStatus
+  startOffsetMs: number
+  durationMs: number
+  timestamp?: string
+  retries?: number
+  errorMessage?: string
+  rawType?: string
 }
 
-const typeColor: Record<string, string> = {
-  http: '#3b82f6',
-  grpc: '#8b5cf6',
-  mq: '#10b981',
-  db: '#f59e0b',
+interface TraceGroup {
+  traceId: string
+  spans: NormalizedSpan[]
+  totalDurationMs: number
 }
 
-const typeLabel: Record<string, string> = {
-  http: 'HTTP',
-  grpc: 'gRPC',
-  mq: 'MQ',
-  db: 'DB',
+function toFiniteNumber(value: unknown, fallback = 0): number {
+  if (value === null || value === undefined || value === '') return fallback
+  const n = typeof value === 'number' ? value : Number(value)
+  return Number.isFinite(n) ? n : fallback
+}
+
+function toMs(value: number): string {
+  if (!Number.isFinite(value)) return '—'
+  const rounded = Math.round(value * 10) / 10
+  return `${rounded} ms`
+}
+
+function normalizeStatus(value: unknown): SpanStatus {
+  const status = typeof value === 'string' ? value.toLowerCase() : ''
+  if (status === 'ok' || status === 'success' || status === 'completed') return 'ok'
+  if (status === 'error' || status === 'failed' || status === 'failure') return 'error'
+  if (status === 'retry' || status === 'pending') return 'retry'
+  return 'unknown'
+}
+
+function extractErrorMessage(raw: Record<string, any>): string | undefined {
+  const candidates = [raw.errorMessage, raw.errorDetail, raw.error, raw.message]
+  for (const candidate of candidates) {
+    if (candidate === null || candidate === undefined || candidate === '') continue
+    if (typeof candidate === 'string') return candidate
+    try {
+      return JSON.stringify(candidate)
+    } catch {
+      return String(candidate)
+    }
+  }
+  return undefined
+}
+
+function normalizeSpans(rawSpans: unknown[]): NormalizedSpan[] {
+  const seenIds = new Map<string, number>()
+  return rawSpans.map((entry, index) => {
+    const raw = (entry && typeof entry === 'object' ? entry : {}) as Record<string, any>
+    const baseId = String(raw.spanId || raw.id || `span-${index}`)
+    const seen = seenIds.get(baseId) || 0
+    seenIds.set(baseId, seen + 1)
+    const id = seen === 0 ? baseId : `${baseId}-${seen}`
+    const startOffsetMs = Math.max(0, toFiniteNumber(raw.startOffset ?? raw.startMs, 0))
+    const durationMs = Math.max(0, toFiniteNumber(raw.duration ?? raw.durationMs, 0))
+    const status = normalizeStatus(raw.status)
+    const retriesValue = raw.retries
+    const retries = typeof retriesValue === 'number' && Number.isFinite(retriesValue) && retriesValue > 0
+      ? retriesValue
+      : undefined
+    return {
+      id,
+      traceId: String(raw.traceId || raw.traceID || 'unknown-trace'),
+      parentId: raw.parentId ? String(raw.parentId) : undefined,
+      service: String(raw.service || '—'),
+      operation: String(raw.operation || raw.name || '—'),
+      status,
+      startOffsetMs,
+      durationMs,
+      timestamp: raw.timestamp ? String(raw.timestamp) : undefined,
+      retries,
+      errorMessage: status === 'error' ? extractErrorMessage(raw) : undefined,
+      rawType: raw.type ? String(raw.type) : undefined,
+    }
+  })
+}
+
+function groupSpans(spans: NormalizedSpan[]): TraceGroup[] {
+  const groups = new Map<string, NormalizedSpan[]>()
+  spans.forEach((span) => {
+    const list = groups.get(span.traceId)
+    if (list) list.push(span)
+    else groups.set(span.traceId, [span])
+  })
+  return Array.from(groups.entries()).map(([traceId, groupSpansList]) => {
+    const sorted = groupSpansList
+      .map((span, index) => ({ span, index }))
+      .sort((a, b) => a.span.startOffsetMs - b.span.startOffsetMs || a.index - b.index)
+      .map(({ span }) => span)
+    const totalDurationMs = sorted.reduce((max, span) => Math.max(max, span.startOffsetMs + span.durationMs), 0)
+    return { traceId, spans: sorted, totalDurationMs: Number.isFinite(totalDurationMs) ? totalDurationMs : 0 }
+  })
+}
+
+function computeDepth(span: NormalizedSpan, byId: Map<string, NormalizedSpan>): number {
+  let depth = 0
+  let current: NormalizedSpan | undefined = span
+  const visited = new Set<string>([span.id])
+  while (current?.parentId && depth < 64) {
+    const parent = byId.get(current.parentId)
+    if (!parent || visited.has(parent.id)) break
+    visited.add(parent.id)
+    depth += 1
+    current = parent
+  }
+  return depth
+}
+
+const statusMeta: Record<SpanStatus, { barClass: string; tone: 'success' | 'danger' | 'warning' | 'default'; badgeClass: string; labelKey: string; fallback: string }> = {
+  ok: { barClass: 'bg-status-success', tone: 'success', badgeClass: 'text-status-success', labelKey: 'trace.success', fallback: 'Success' },
+  error: { barClass: 'bg-status-error', tone: 'danger', badgeClass: 'text-status-error', labelKey: 'av.waterfallStatusError', fallback: 'Error' },
+  retry: { barClass: 'bg-status-warning', tone: 'warning', badgeClass: 'text-status-warning', labelKey: 'av.waterfallStatusRetry', fallback: 'Retry' },
+  unknown: { barClass: 'bg-surface-muted', tone: 'default', badgeClass: 'text-surface-muted', labelKey: 'trace.unknown', fallback: 'Unknown' },
 }
 
 export default function OtelWaterfallView() {
   const { t } = useTranslation()
-  const [selectedSpan, setSelectedSpan] = useState<string | null>(null)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const urlTraceId = (searchParams.get('traceId') || '').trim()
+  const [selectedTraceId, setSelectedTraceId] = useState(urlTraceId)
+  const [selectedSpanId, setSelectedSpanId] = useState<string | null>(null)
 
-  const { data: tracesRes, isLoading, refetch } = useQuery({
-    queryKey: ['avTraces'],
-    queryFn: () => avApi.traces(),
-    refetchInterval: 5000,
+  const { data: tracesRes, isLoading, isError, error, refetch, isFetching } = useQuery({
+    queryKey: ['avTraces', { page: 0, size: 200 }],
+    queryFn: () => avApi.traces({ page: 0, size: 200 }),
   })
-  const spans = tracesRes?.data || []
 
-  const totalDuration = Math.max(...spans.map(s => s.startMs + s.durationMs), 1)
+  const rawSpans = useMemo(() => {
+    const raw: any = tracesRes as any
+    if (Array.isArray(raw?.data)) return raw.data
+    if (Array.isArray(raw?.data?.data)) return raw.data.data
+    if (Array.isArray(raw)) return raw
+    return []
+  }, [tracesRes])
 
-  const getDepth = (span: Span, allSpans: Span[]): number => {
-    if (!span.parentId) return 0
-    const parent = allSpans.find(s => s.id === span.parentId)
-    return parent ? getDepth(parent, allSpans) + 1 : 0
+  const normalizedSpans = useMemo(() => normalizeSpans(rawSpans), [rawSpans])
+  const traceGroups = useMemo(() => groupSpans(normalizedSpans), [normalizedSpans])
+
+  useEffect(() => {
+    if (traceGroups.length === 0) {
+      setSelectedTraceId('')
+      return
+    }
+    setSelectedTraceId((prev) => {
+      if (prev && traceGroups.some((group) => group.traceId === prev)) return prev
+      if (urlTraceId && traceGroups.some((group) => group.traceId === urlTraceId)) return urlTraceId
+      return traceGroups[0].traceId
+    })
+  }, [traceGroups, urlTraceId])
+
+  useEffect(() => {
+    setSelectedSpanId(null)
+  }, [selectedTraceId])
+
+  const selectedGroup = traceGroups.find((group) => group.traceId === selectedTraceId) || traceGroups[0] || null
+  const spans = selectedGroup?.spans || []
+  const totalDuration = selectedGroup?.totalDurationMs || 0
+  const scaleTotal = totalDuration > 0 ? totalDuration : 1
+  const byId = useMemo(() => new Map(spans.map((span) => [span.id, span])), [spans])
+  const selectedSpan = selectedSpanId ? spans.find((span) => span.id === selectedSpanId) || null : null
+  const errorSpans = spans.filter((span) => span.status === 'error')
+
+  const selectTrace = (traceId: string) => {
+    setSelectedTraceId(traceId)
+    const next = new URLSearchParams(searchParams)
+    if (traceId) next.set('traceId', traceId)
+    else next.delete('traceId')
+    setSearchParams(next, { replace: true })
+  }
+
+  const scrollToSpan = (spanId: string) => {
+    setSelectedSpanId(spanId)
+    const target = document.getElementById(`waterfall-span-${spanId}`)
+    target?.focus()
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-lg font-semibold text-slate-800">L2 Distributed Trace Waterfall</h2>
-          <p className="text-sm text-slate-500 mt-1">
-            TraceId: trace-{new Date().toISOString().slice(0,10).replace(/-/g,'')}-ord-001 · Total: {totalDuration}ms
-            {isLoading && <span className="ml-2 text-primary-500 inline-flex items-center gap-1"><Loader2 className="w-3 h-3 animate-spin" />Refreshing</span>}
+    <div className="space-y-4 sm:space-y-6 min-w-0">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
+          <h2 className="text-lg font-semibold text-surface-ink">
+            {t('av.waterfallTitle', { defaultValue: 'Trace Waterfall' })}
+          </h2>
+          <p className="text-sm text-surface-muted mt-1 break-words">
+            {t('av.waterfallSourceNote', {
+              defaultValue: 'Spans returned by the current environment trace API (/admin/api/v1/av/traces).',
+            })}
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => refetch()}
-            className="text-xs flex items-center gap-1 text-primary-600 hover:text-primary-700 border border-primary-200 rounded-md px-2 py-1 hover:bg-primary-50"
-          >
-            <RefreshCw className="w-3 h-3" /> Refresh
-          </button>
-          <div className="flex items-center gap-3 text-xs">
-            {Object.entries(typeColor).map(([t, c]) => (
-              <span key={t} className="flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full" style={{ background: c }} />
-                {typeLabel[t]}
-              </span>
-            ))}
-          </div>
-        </div>
+        <button
+          type="button"
+          onClick={() => void refetch()}
+          disabled={isFetching}
+          className="inline-flex shrink-0 items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-lg border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${isFetching ? 'animate-spin' : ''}`} aria-hidden="true" />
+          {t('common.refresh')}
+        </button>
       </div>
 
-      <Card>
-        <div className="space-y-2">
-          {/* Timeline header */}
-          <div className="flex items-center text-xs text-slate-400 border-b border-slate-100 pb-2">
-            <span className="w-48 flex-shrink-0">Span</span>
-            <span className="w-20 flex-shrink-0">Service</span>
-            <span className="w-16 flex-shrink-0">Type</span>
-            <div className="flex-1 relative h-4">
-              {Array.from({ length: 6 }).map((_, i) => (
-                <span key={i} className="absolute text-[10px]" style={{ left: `${(i / 5) * 100}%` }}>
-                  {Math.round((totalDuration * i) / 5)}ms
-                </span>
-              ))}
-            </div>
+      {isLoading && (
+        <Card>
+          <div role="status" aria-busy="true" className="space-y-3">
+            <span className="sr-only">{t('common.loading')}</span>
+            <div className="h-5 w-48 rounded bg-surface-subtle animate-pulse" />
+            <div className="h-10 w-full rounded bg-surface-subtle animate-pulse" />
+            {Array.from({ length: 5 }).map((_, index) => (
+              <div key={index} className="h-8 w-full rounded bg-surface-subtle animate-pulse" />
+            ))}
           </div>
-
-          {/* Spans */}
-          {spans.map((span: Span) => {
-            const depth = getDepth(span, spans)
-            const isSelected = selectedSpan === span.id
-            return (
-              <div
-                key={span.id}
-                className={`flex items-center text-xs py-1.5 rounded cursor-pointer transition-colors ${isSelected ? 'bg-primary-50' : 'hover:bg-slate-50'}`}
-                onClick={() => setSelectedSpan(isSelected ? null : span.id)}
-              >
-                <span className="w-48 flex-shrink-0 pl-2" style={{ paddingLeft: `${8 + depth * 16}px` }}>
-                  <span className="font-medium text-slate-700">{span.name}</span>
-                  {span.retries && <Badge tone="warning" className="ml-1">{span.retries} retries</Badge>}
-                </span>
-                <span className="w-20 flex-shrink-0 text-slate-500">{span.service}</span>
-                <span className="w-16 flex-shrink-0">
-                  <span className="flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full" style={{ background: typeColor[span.type] }} />
-                    {typeLabel[span.type]}
-                  </span>
-                </span>
-                <div className="flex-1 relative h-6">
-                  <div
-                    className={`absolute top-1 h-4 rounded ${span.status === 'error' ? 'bg-red-400' : span.status === 'retry' ? 'bg-amber-400' : 'bg-blue-400'} opacity-80`}
-                    style={{
-                      left: `${(span.startMs / totalDuration) * 100}%`,
-                      width: `${Math.max(2, (span.durationMs / totalDuration) * 100)}%`,
-                    }}
-                    title={`${span.durationMs}ms`}
-                  />
-                </div>
-                <span className={`w-12 text-right flex-shrink-0 ${span.status === 'error' ? 'text-red-600' : span.status === 'retry' ? 'text-amber-600' : 'text-slate-500'}`}>
-                  {span.durationMs}ms
-                </span>
-              </div>
-            )
-          })}
-        </div>
-      </Card>
-
-      {selectedSpan && (
-        <Card title={t('av.spanDetails')}>
-          {(() => {
-            const span = spans.find((s: Span) => s.id === selectedSpan)
-            if (!span) return null
-            return (
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
-                <div>
-                  <p className="text-xs text-slate-400">Name</p>
-                  <p className="font-medium text-slate-700">{span.name}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-slate-400">Service</p>
-                  <p className="font-medium text-slate-700">{span.service}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-slate-400">Duration</p>
-                  <p className="font-medium text-slate-700">{span.durationMs}ms</p>
-                </div>
-                <div>
-                  <p className="text-xs text-slate-400">Status</p>
-                  <Badge tone={span.status === 'ok' ? 'success' : span.status === 'retry' ? 'warning' : 'danger'}>{span.status}</Badge>
-                </div>
-                {span.retries && (
-                  <div className="col-span-4">
-                    <div className="flex items-center gap-2 text-amber-700 bg-amber-50 p-2 rounded">
-                      <RotateCcw className="w-4 h-4" />
-                      <span className="text-xs">Retried {span.retries} times before success</span>
-                    </div>
-                  </div>
-                )}
-                {span.status === 'error' && (
-                  <div className="col-span-4">
-                    <div className="flex items-center gap-2 text-red-700 bg-red-50 p-2 rounded">
-                      <AlertTriangle className="w-4 h-4" />
-                      <span className="text-xs">SMS provider timeout after 20s — downstream impact: notification queue lag +120s</span>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )
-          })()}
         </Card>
+      )}
+
+      {!isLoading && isError && (
+        <Card>
+          <PageState
+            state="error"
+            title={t('av.waterfallLoadError', { defaultValue: 'Failed to load trace spans' })}
+            description={apiErrorMessage(error, t, 'av.waterfallLoadError')}
+            onRetry={() => void refetch()}
+          />
+        </Card>
+      )}
+
+      {!isLoading && !isError && traceGroups.length === 0 && (
+        <Card>
+          <EmptyState
+            variant="empty"
+            title={t('av.waterfallEmptyTitle', { defaultValue: 'No trace spans found' })}
+            description={t('av.waterfallEmptyDesc', {
+              defaultValue: 'No spans were returned for the current environment. Run a transaction in this workspace and refresh.',
+            })}
+          />
+        </Card>
+      )}
+
+      {!isLoading && !isError && selectedGroup && (
+        <>
+          <Card>
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+                <div className="min-w-0 flex-1">
+                  <label htmlFor="waterfall-trace-select" className="block text-xs font-medium text-surface-muted mb-1">
+                    {t('av.waterfallSelectTrace', { defaultValue: 'Trace' })}
+                  </label>
+                  <select
+                    id="waterfall-trace-select"
+                    value={selectedGroup.traceId}
+                    onChange={(e) => selectTrace(e.target.value)}
+                    className="w-full min-h-[40px] max-w-full rounded-lg border border-surface-border-strong bg-surface-card px-3 py-2 text-sm text-surface-ink focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  >
+                    {traceGroups.map((group) => (
+                      <option key={group.traceId} value={group.traceId}>
+                        {group.traceId} · {group.spans.length} spans · {toMs(group.totalDurationMs)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-xs text-surface-muted">
+                  <span className="inline-flex items-center gap-1 min-w-0">
+                    <span>{t('av.traceId', { defaultValue: 'Trace ID' })}:</span>
+                    <code className="font-mono text-surface-ink break-all">{selectedGroup.traceId}</code>
+                    <TraceCopyButton
+                      value={selectedGroup.traceId}
+                      label={`${t('av.traceId', { defaultValue: 'Trace ID' })} ${selectedGroup.traceId}`}
+                      className="-my-2"
+                    />
+                  </span>
+                  <Badge tone="info" size="sm">
+                    {t('av.waterfallSpanCount', { count: spans.length, defaultValue: '{{count}} spans' })}
+                  </Badge>
+                  <Badge tone="default" size="sm">
+                    {t('av.waterfallTotal', { duration: toMs(totalDuration), defaultValue: 'Total {{duration}}' })}
+                  </Badge>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 text-xs text-surface-muted" aria-label={t('av.waterfallLegend', { defaultValue: 'Status legend' })}>
+                {(Object.keys(statusMeta) as SpanStatus[]).map((status) => (
+                  <span key={status} className="inline-flex items-center gap-1.5">
+                    <span className={`w-2 h-2 rounded-full ${statusMeta[status].barClass}`} aria-hidden="true" />
+                    {t(statusMeta[status].labelKey, { defaultValue: statusMeta[status].fallback })}
+                  </span>
+                ))}
+              </div>
+
+              {errorSpans.length > 0 && (
+                <div
+                  role="alert"
+                  className="rounded-lg border border-status-error-border bg-status-error-bg p-3 text-xs text-status-error space-y-1"
+                >
+                  <p className="font-medium flex items-center gap-1.5">
+                    <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    {t('av.waterfallErrorsInTrace', {
+                      count: errorSpans.length,
+                      defaultValue: '{{count}} span(s) reported an error',
+                    })}
+                  </p>
+                  {errorSpans.map((span) => (
+                    <button
+                      key={span.id}
+                      type="button"
+                      onClick={() => scrollToSpan(span.id)}
+                      className="block text-left w-full rounded px-1 py-0.5 hover:bg-surface-card/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 break-words"
+                    >
+                      <span className="font-mono">{span.service}</span> · {span.operation}
+                      {span.errorMessage ? ` — ${span.errorMessage}` : ` — ${t('av.waterfallErrorGeneric', { defaultValue: 'Span reported error status' })}`}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </Card>
+
+          <Card bodyClassName="p-2 sm:p-4">
+            <div className="hidden md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_5.5rem_minmax(0,2fr)_5rem] gap-2 px-2 pb-2 text-xs font-medium text-surface-muted border-b border-surface-border">
+              <span>{t('av.waterfallSpan', { defaultValue: 'Span' })}</span>
+              <span>{t('av.waterfallService', { defaultValue: 'Service' })}</span>
+              <span>{t('av.waterfallStatus', { defaultValue: 'Status' })}</span>
+              <div className="flex items-center justify-between gap-2">
+                <span>{t('av.waterfallTimeline', { defaultValue: 'Timeline' })}</span>
+                <span className="font-mono font-normal">0 — {toMs(totalDuration)}</span>
+              </div>
+              <span className="text-right">{t('av.waterfallDuration', { defaultValue: 'Duration' })}</span>
+            </div>
+
+            <div className="space-y-1">
+              {spans.map((span) => {
+                const depth = computeDepth(span, byId)
+                const isSelected = selectedSpanId === span.id
+                const meta = statusMeta[span.status]
+                const statusLabel = t(meta.labelKey, { defaultValue: meta.fallback })
+                const leftPct = Math.min(100, Math.max(0, (span.startOffsetMs / scaleTotal) * 100))
+                const rawWidthPct = (span.durationMs / scaleTotal) * 100
+                const widthPct = Math.max(0.5, Math.min(100 - leftPct, Number.isFinite(rawWidthPct) ? rawWidthPct : 0))
+                const rowClass = `w-full text-left rounded-lg px-2 py-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 border ${
+                  isSelected
+                    ? 'bg-status-info-bg border-status-info-border'
+                    : 'border-transparent hover:bg-surface-subtle'
+                }`
+                const bar = (
+                  <div className="relative h-5 rounded bg-surface-subtle overflow-hidden min-w-0">
+                    <div
+                      className={`absolute top-1 h-3 rounded-sm ${meta.barClass}`}
+                      style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
+                      title={toMs(span.durationMs)}
+                    />
+                  </div>
+                )
+                return (
+                  <button
+                    key={span.id}
+                    id={`waterfall-span-${span.id}`}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => setSelectedSpanId(isSelected ? null : span.id)}
+                    aria-label={`${span.operation}, ${span.service}, ${statusLabel}, ${toMs(span.durationMs)}`}
+                    className={rowClass}
+                  >
+                    <span className="md:hidden flex flex-col gap-1">
+                      <span className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-medium text-surface-ink break-all" style={{ paddingLeft: `${Math.min(depth, 8) * 12}px` }}>
+                          {span.operation}
+                        </span>
+                        <Badge tone={meta.tone} size="sm">{statusLabel}</Badge>
+                        {span.retries !== undefined && (
+                          <Badge tone="warning" size="sm">
+                            {t('av.waterfallRetries', { count: span.retries, defaultValue: '{{count}} retries' })}
+                          </Badge>
+                        )}
+                      </span>
+                      <span className="text-xs text-surface-secondary break-all">
+                        {span.service} · <span className="font-mono">{toMs(span.durationMs)}</span>
+                      </span>
+                      {bar}
+                    </span>
+                    <span className="hidden md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_5.5rem_minmax(0,2fr)_5rem] gap-2 items-center text-xs">
+                      <span className="min-w-0 flex flex-wrap items-center gap-1.5" style={{ paddingLeft: `${Math.min(depth, 8) * 12}px` }}>
+                        <span className="text-sm font-medium text-surface-ink break-all">{span.operation}</span>
+                        {span.retries !== undefined && (
+                          <Badge tone="warning" size="sm">
+                            {t('av.waterfallRetries', { count: span.retries, defaultValue: '{{count}} retries' })}
+                          </Badge>
+                        )}
+                      </span>
+                      <span className="text-surface-secondary truncate" title={span.service}>{span.service}</span>
+                      <span><Badge tone={meta.tone} size="sm">{statusLabel}</Badge></span>
+                      {bar}
+                      <span className="text-right font-mono text-surface-secondary">{toMs(span.durationMs)}</span>
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </Card>
+
+          {selectedSpan && (
+            <Card title={t('av.spanDetails')}>
+              <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
+                <div className="min-w-0">
+                  <dt className="text-xs text-surface-muted">{t('av.waterfallOperation', { defaultValue: 'Operation' })}</dt>
+                  <dd className="mt-0.5 font-medium text-surface-ink break-all">{selectedSpan.operation}</dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-xs text-surface-muted">{t('av.waterfallService', { defaultValue: 'Service' })}</dt>
+                  <dd className="mt-0.5 font-medium text-surface-ink break-all">{selectedSpan.service}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-surface-muted">{t('av.waterfallStatus', { defaultValue: 'Status' })}</dt>
+                  <dd className="mt-0.5">
+                    <Badge tone={statusMeta[selectedSpan.status].tone}>
+                      {t(statusMeta[selectedSpan.status].labelKey, { defaultValue: statusMeta[selectedSpan.status].fallback })}
+                    </Badge>
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-surface-muted">{t('av.waterfallDuration', { defaultValue: 'Duration' })}</dt>
+                  <dd className="mt-0.5 font-mono text-surface-ink">{toMs(selectedSpan.durationMs)}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-surface-muted">{t('av.waterfallStartOffset', { defaultValue: 'Start offset' })}</dt>
+                  <dd className="mt-0.5 font-mono text-surface-ink">{toMs(selectedSpan.startOffsetMs)}</dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-xs text-surface-muted">{t('av.waterfallSpanId', { defaultValue: 'Span ID' })}</dt>
+                  <dd className="mt-0.5 flex items-start gap-1 min-w-0">
+                    <span className="font-mono text-surface-ink break-all">{selectedSpan.id}</span>
+                    <TraceCopyButton value={selectedSpan.id} label={`Span ID ${selectedSpan.id}`} className="-my-1.5 shrink-0" />
+                  </dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-xs text-surface-muted">{t('av.waterfallParentId', { defaultValue: 'Parent span ID' })}</dt>
+                  <dd className="mt-0.5 font-mono text-surface-ink break-all">{selectedSpan.parentId || '—'}</dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-xs text-surface-muted">{t('av.traceId', { defaultValue: 'Trace ID' })}</dt>
+                  <dd className="mt-0.5 flex items-start gap-1 min-w-0">
+                    <span className="font-mono text-surface-ink break-all">{selectedSpan.traceId}</span>
+                    <TraceCopyButton value={selectedSpan.traceId} label={`Trace ID ${selectedSpan.traceId}`} className="-my-1.5 shrink-0" />
+                  </dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-xs text-surface-muted">{t('av.waterfallTimestamp', { defaultValue: 'Timestamp' })}</dt>
+                  <dd className="mt-0.5 text-surface-ink break-words">{selectedSpan.timestamp || '—'}</dd>
+                </div>
+                {selectedSpan.rawType && (
+                  <div>
+                    <dt className="text-xs text-surface-muted">{t('av.waterfallType', { defaultValue: 'Type' })}</dt>
+                    <dd className="mt-0.5 text-surface-ink">{selectedSpan.rawType}</dd>
+                  </div>
+                )}
+              </dl>
+
+              {selectedSpan.retries !== undefined && (
+                <div className="mt-4 rounded-lg border border-status-warning-border bg-status-warning-bg p-3 text-xs text-status-warning">
+                  {t('av.waterfallRetryNote', {
+                    count: selectedSpan.retries,
+                    defaultValue: 'Span retried {{count}} time(s).',
+                  })}
+                </div>
+              )}
+              {selectedSpan.status === 'error' && (
+                <div
+                  role="alert"
+                  className="mt-4 flex items-start gap-2 rounded-lg border border-status-error-border bg-status-error-bg p-3 text-xs text-status-error"
+                >
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                  <span className="break-words">
+                    {selectedSpan.errorMessage
+                      || t('av.waterfallErrorGeneric', { defaultValue: 'Span reported error status' })}
+                  </span>
+                </div>
+              )}
+            </Card>
+          )}
+        </>
       )}
     </div>
   )

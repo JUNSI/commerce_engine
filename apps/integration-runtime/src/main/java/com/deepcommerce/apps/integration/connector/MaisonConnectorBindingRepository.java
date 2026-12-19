@@ -10,4 +10,5 @@ import java.util.Optional;
 public interface MaisonConnectorBindingRepository extends JpaRepository<MaisonConnectorBinding, Long> {
     List<MaisonConnectorBinding> findByTenantIdAndMaisonId(String tenantId, String maisonId);
     Optional<MaisonConnectorBinding> findByTenantIdAndMaisonIdAndConnectorType(String tenantId, String maisonId, String connectorType);
+    List<MaisonConnectorBinding> findByConnectorTypeAndConnectorId(String connectorType, String connectorId);
 }

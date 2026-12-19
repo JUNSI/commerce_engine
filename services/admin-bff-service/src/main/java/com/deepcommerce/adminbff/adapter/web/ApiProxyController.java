@@ -1,6 +1,9 @@
 package com.deepcommerce.adminbff.adapter.web;
 
+import com.deepcommerce.adminbff.application.AuditService;
+import com.deepcommerce.adminbff.infrastructure.security.UserContext;
 import com.deepcommerce.platform.result.Result;
+import com.deepcommerce.platform.security.permission.RequirePermission;
 import com.deepcommerce.platform.trace.TraceContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,9 +24,11 @@ import java.util.Set;
 @RestController
 @RequestMapping("/admin/api/v1/proxy")
 @RequiredArgsConstructor
+@RequirePermission("dp:api:playground")
 public class ApiProxyController {
 
     private final WebClient.Builder webClientBuilder;
+    private final AuditService auditService;
 
     @Value("${service.order.url:http://order-service:8081}")
     private String orderServiceUrl;
@@ -51,18 +56,21 @@ public class ApiProxyController {
 
     public record ProxyResponse(int status, String body) {}
 
+    @RequirePermission("dp:api:playground")
     @PostMapping
     @SuppressWarnings("unchecked")
     public Result<ProxyResponse> proxy(@RequestBody ProxyRequest request) {
         // Validate method
         String method = request.method() != null ? request.method().toUpperCase() : "GET";
         if (!ALLOWED_METHODS.contains(method)) {
+            auditProxyWrite(method, request, 400);
             return Result.ok(new ProxyResponse(400, "{\"error\":\"Method not allowed: " + method + "\"}"), TraceContext.getOrCreate());
         }
 
         // Validate service
         String baseUrl = resolveBaseUrl(request.service());
         if (baseUrl.isEmpty()) {
+            auditProxyWrite(method, request, 400);
             return Result.ok(new ProxyResponse(400, "{\"error\":\"Unknown service: " + request.service() + "\"}"), TraceContext.getOrCreate());
         }
 
@@ -71,6 +79,7 @@ public class ApiProxyController {
         if (path.isEmpty()) path = "/";
         for (String blocked : BLOCKED_PATH_SEGMENTS) {
             if (path.toLowerCase().contains("/" + blocked + "/") || path.toLowerCase().endsWith("/" + blocked)) {
+                auditProxyWrite(method, request, 403);
                 return Result.ok(new ProxyResponse(403, "{\"error\":\"Access to internal endpoints is forbidden\"}"), TraceContext.getOrCreate());
             }
         }
@@ -113,16 +122,37 @@ public class ApiProxyController {
                     .bodyToMono(String.class)
                     .block();
 
+            auditProxyWrite(method, request, 200);
             return Result.ok(new ProxyResponse(200, responseBody), TraceContext.getOrCreate());
         } catch (ProxyException e) {
             log.warn("Proxy error {} -> {} {}: status={}", request.service(), method, path, e.status);
+            auditProxyWrite(method, request, e.status);
             return Result.ok(new ProxyResponse(e.status, e.body), TraceContext.getOrCreate());
         } catch (WebClientResponseException e) {
             log.warn("Proxy WebClient error {} -> {} {}: status={}", request.service(), method, path, e.getStatusCode());
+            auditProxyWrite(method, request, e.getStatusCode().value());
             return Result.ok(new ProxyResponse(e.getStatusCode().value(), e.getResponseBodyAsString()), TraceContext.getOrCreate());
         } catch (Exception e) {
             log.warn("Proxy unexpected error {} -> {} {}: {}", request.service(), method, path, e.getMessage());
+            auditProxyWrite(method, request, 502);
             return Result.ok(new ProxyResponse(502, "{\"error\":\"Proxy failed\",\"detail\":\"" + e.getMessage().replace("\"", "\\\"") + "\"}"), TraceContext.getOrCreate());
+        }
+    }
+
+    private void auditProxyWrite(String method, ProxyRequest request, int status) {
+        if ("GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method) || "OPTIONS".equalsIgnoreCase(method)) {
+            return;
+        }
+        try {
+            UserContext ctx = UserContext.get();
+            String operator = ctx != null && ctx.getUsername() != null ? ctx.getUsername()
+                    : ctx != null ? ctx.getUserId() : "anonymous";
+            String result = status >= 200 && status < 300 ? "SUCCESS" : "HTTP_" + status;
+            String path = request.path() != null && !request.path().isBlank() ? request.path() : "/";
+            auditService.recordAction("API_PROXY", request.service() + " " + path, "PROXY_" + method,
+                    operator, result, null, null);
+        } catch (Exception e) {
+            log.warn("Failed to audit API proxy write: {}", e.getMessage());
         }
     }
 

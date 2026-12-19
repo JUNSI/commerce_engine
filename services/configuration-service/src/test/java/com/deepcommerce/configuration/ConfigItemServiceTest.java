@@ -128,4 +128,39 @@ class ConfigItemServiceTest {
         assertThat(service.effective("maison-a", "maison-a", "web", null, null))
             .isEqualTo(service.effective("maison-a", "maison-a", "web", null, null));
     }
+
+    @Test
+    void groupWorkspaceReturnsOnlyGroupHardConstraintsAndNoMaisonOrChannelCommercialKeys() {
+        List<Map<String, Object>> detailed = service.effectiveDetailed("group", "group", "web", null, null);
+        List<String> detailedKeys = detailed.stream().map(row -> String.valueOf(row.get("key"))).toList();
+        assertThat(detailedKeys).containsExactlyInAnyOrder(
+            "security.require_mfa",
+            "payment.allowed_methods",
+            "platform.data_isolation",
+            "discount.max_rate"
+        );
+        assertThat(detailedKeys).doesNotContain(
+            "discount.gold", "discount.platinum", "payment.max_amount", "payment.currency",
+            "payment.enabled", "discount.enabled", "master.store.registry",
+            "master.product.catalog", "master.customer.identity", "external.sap.legal_entity"
+        );
+        for (Map<String, Object> row : detailed) {
+            assertThat(String.valueOf(row.get("definitionOwner"))).isEqualTo("GROUP");
+            assertThat(row.get("externalReadOnly")).isEqualTo(false);
+        }
+
+        List<Map<String, Object>> effective = service.effective("group", "group", "web", null, null);
+        List<String> effectiveKeys = effective.stream().map(row -> String.valueOf(row.get("key"))).toList();
+        assertThat(effectiveKeys).containsExactlyInAnyOrder(
+            "security.require_mfa",
+            "payment.allowed_methods",
+            "platform.data_isolation",
+            "discount.max_rate"
+        );
+        // Maison behavior remains complete.
+        List<String> maisonKeys = service.effectiveDetailed("maison-a", "maison-a", "web", null, null)
+            .stream().map(row -> String.valueOf(row.get("key"))).toList();
+        assertThat(maisonKeys).contains("discount.gold", "payment.max_amount", "payment.enabled",
+            "master.store.registry");
+    }
 }

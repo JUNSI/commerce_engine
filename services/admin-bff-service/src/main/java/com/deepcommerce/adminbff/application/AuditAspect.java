@@ -1,21 +1,22 @@
 package com.deepcommerce.adminbff.application;
 
+import com.deepcommerce.adminbff.adapter.web.AuthController;
 import com.deepcommerce.adminbff.domain.audit.AuditLog;
 import com.deepcommerce.adminbff.infrastructure.security.UserContext;
 import com.deepcommerce.common.web.audit.SiemAuditForwarder;
 import com.deepcommerce.platform.trace.TraceContext;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
-import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
+import org.aspectj.lang.reflect.MethodSignature;
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
+import java.util.Locale;
 import java.util.Map;
 
 @Slf4j
@@ -24,7 +25,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class AuditAspect {
     private final AuditService auditService;
-    private final ObjectMapper objectMapper;
+    private final SensitiveDataRedactor redactor;
     private final SiemAuditForwarder siemAuditForwarder;
 
     @Around("@within(org.springframework.web.bind.annotation.RestController) && " +
@@ -32,42 +33,50 @@ public class AuditAspect {
             " @annotation(org.springframework.web.bind.annotation.PutMapping) || " +
             " @annotation(org.springframework.web.bind.annotation.DeleteMapping))")
     public Object auditAround(ProceedingJoinPoint joinPoint) throws Throwable {
+        HttpServletRequest request = getRequest();
         String methodName = joinPoint.getSignature().getName();
+        if (isAuthEndpoint(joinPoint, request)) {
+            // Login/refresh/logout payloads and responses carry raw passwords and bearer tokens.
+            return joinPoint.proceed();
+        }
         Object[] args = joinPoint.getArgs();
-        String beforeSnapshot = snapshot(args);
+        String beforeSnapshot = redactor.redactObject(args);
 
         Object result;
         try {
             result = joinPoint.proceed();
         } catch (Throwable t) {
-            recordAudit(methodName, args, beforeSnapshot, null, t.getMessage());
+            recordAudit(joinPoint, methodName, args, beforeSnapshot, null, t.getMessage());
             throw t;
         }
 
-        String afterSnapshot = snapshot(result);
-        recordAudit(methodName, args, beforeSnapshot, afterSnapshot, null);
+        String afterSnapshot = redactor.redactObject(result);
+        recordAudit(joinPoint, methodName, args, beforeSnapshot, afterSnapshot, null);
         return result;
     }
 
-    @SneakyThrows
-    private String snapshot(Object obj) {
-        if (obj == null) return null;
-        try {
-            return objectMapper.writeValueAsString(obj);
-        } catch (Exception e) {
-            return obj.toString();
+    private boolean isAuthEndpoint(ProceedingJoinPoint joinPoint, HttpServletRequest request) {
+        String path = request != null ? request.getRequestURI() : null;
+        if (path != null && (path.startsWith("/admin/api/v1/auth/"))) {
+            return true;
         }
+        if (joinPoint.getSignature() instanceof MethodSignature signature) {
+            Class<?> declaring = signature.getDeclaringType();
+            return declaring != null && (AuthController.class.isAssignableFrom(declaring)
+                    || "AuthController".equals(declaring.getSimpleName()));
+        }
+        return false;
     }
 
-    private void recordAudit(String action, Object[] args, String before, String after, String error) {
+    private void recordAudit(ProceedingJoinPoint joinPoint, String action, Object[] args, String before, String after, String error) {
         try {
             HttpServletRequest request = getRequest();
             AuditLog logEntry = new AuditLog();
             logEntry.setAction(action);
-            logEntry.setEntityType(detectEntityType(action));
+            logEntry.setEntityType(detectEntityType(joinPoint, action));
             logEntry.setEntityId(detectEntityId(args));
-            logEntry.setBeforeSnapshot(truncate(before, 4000));
-            logEntry.setAfterSnapshot(truncate(after, 4000));
+            logEntry.setBeforeSnapshot(truncate(redactor.redactSnapshot(before), 4000));
+            logEntry.setAfterSnapshot(truncate(redactor.redactSnapshot(after), 4000));
             logEntry.setOperator(getOperator(request));
             logEntry.setOperatorId(getOperatorId());
             logEntry.setIpAddress(getClientIp(request));
@@ -91,12 +100,38 @@ public class AuditAspect {
         }
     }
 
-    private String detectEntityType(String action) {
-        if (action.contains("Order")) return "ORDER";
-        if (action.contains("Payment")) return "PAYMENT";
-        if (action.contains("Inventory")) return "INVENTORY";
-        if (action.contains("Customer")) return "CUSTOMER";
-        if (action.contains("Sku")) return "SKU";
+    private String detectEntityType(ProceedingJoinPoint joinPoint, String action) {
+        String controller = "";
+        if (joinPoint.getSignature() instanceof MethodSignature signature && signature.getDeclaringType() != null) {
+            controller = signature.getDeclaringType().getSimpleName();
+        }
+        String combined = (controller + " " + action).toLowerCase(Locale.ROOT);
+        if (combined.contains("featureflag")) return "FEATURE_FLAG";
+        if (combined.contains("configentry")) return "CONFIG_ENTRY";
+        if (combined.contains("compliancerule") || combined.contains("compliance")) return "COMPLIANCE_RULE";
+        if (combined.contains("referential")) return "REFERENTIAL";
+        if (combined.contains("rolepermission") || combined.contains("assignpermission")
+                || combined.contains("revokepermission")) return "ROLE_PERMISSION";
+        if (combined.contains("reviewmode") || controller.contains("ReviewMode")) return "REVIEW_MODE";
+        if (combined.contains("role")) return "ROLE";
+        if (combined.contains("permission")) return "PERMISSION";
+        if (combined.contains("approval")) return "APPROVAL";
+        if (combined.contains("workitem") || combined.contains("work")) return "WORK_ITEM";
+        if (combined.contains("return")) return "RETURN";
+        if (combined.contains("refund")) return "REFUND";
+        if (combined.contains("careticket") || combined.contains("after-sales")) return "CARE_TICKET";
+        if (combined.contains("adapter") || combined.contains("crm")) return "ADAPTER";
+        if (combined.contains("pendingevent")) return "PENDING_EVENT";
+        if (combined.contains("saga")) return "SAGA";
+        if (combined.contains("service") || combined.contains("dependencies")) return "SERVICE_REGISTRY";
+        if (combined.contains("audit")) return "AUDIT_LOG";
+        if (combined.contains("order")) return "ORDER";
+        if (combined.contains("payment")) return "PAYMENT";
+        if (combined.contains("inventory") || combined.contains("reservation")) return "INVENTORY";
+        if (combined.contains("customer")) return "CUSTOMER";
+        if (combined.contains("sku") || combined.contains("product")) return "SKU";
+        if (combined.contains("store")) return "STORE";
+        if (combined.contains("campaign")) return "CAMPAIGN";
         return "UNKNOWN";
     }
 

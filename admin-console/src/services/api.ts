@@ -1,5 +1,5 @@
 import axios, { type AxiosRequestConfig } from 'axios'
-import { getToken, parseToken, shouldRenewToken, updateLastActivity, clearAuth } from './auth'
+import { getToken, parseToken, shouldRenewToken, clearAuth } from './auth'
 
 // All API traffic goes through the same-origin gateway/Vite proxy. No direct care/store ports.
 const API_BASE = (import.meta as any).env?.VITE_API_BASE || ''
@@ -37,7 +37,6 @@ function staleWorkspaceError() {
 }
 
 api.interceptors.request.use((config) => {
-  updateLastActivity()
   if (shouldRenewToken(getToken())) {
     // Signed JWTs are renewed only through the IdP / workspace session exchange.
   }
@@ -486,8 +485,8 @@ export const avApi = {
 }
 
 export const searchApi = {
-  global: (q: string): Promise<{ orders: any[]; customers: any[]; products: any[] }> =>
-    api.get('/admin/api/v1/search/global', { params: { q } }),
+  global: (q: string, signal?: AbortSignal): Promise<{ orders: any[]; customers: any[]; products: any[] }> =>
+    api.get('/admin/api/v1/search/global', { params: { q }, signal }),
 }
 
 export const dashboardApi = {
@@ -519,22 +518,41 @@ export const sagaApi = {
     api.post(`/admin/api/v1/sagas/payment-callback/${orderNo}`, { result }),
   definition: (type?: string, params?: { page?: number; size?: number }): Promise<PageResult<any>> =>
     api.get('/admin/api/v1/sagas/definition', { params: cleanParams({ type, ...params }) }),
-  definitions: (params?: { page?: number; size?: number }): Promise<PageResult<any>> =>
+  definitions: (params?: { page?: number; size?: number; search?: string; status?: string }): Promise<PageResult<any>> =>
     api.get('/admin/api/v1/sagas/definitions', { params: cleanParams(params) }),
   definitionDetail: (type: string): Promise<any> =>
-    api.get(`/admin/api/v1/sagas/definitions/${type}`),
-  saveDefinition: (type: string, yaml: string): Promise<any> =>
-    api.post(`/admin/api/v1/sagas/definitions/${type}`, { yaml }),
+    api.get(`/admin/api/v1/sagas/definitions/${encodeURIComponent(type)}`),
+  definitionVersions: (type: string): Promise<any[]> =>
+    api.get(`/admin/api/v1/sagas/definitions/${encodeURIComponent(type)}/versions`),
+  definitionImpact: (type: string): Promise<any> =>
+    api.get(`/admin/api/v1/sagas/definitions/${encodeURIComponent(type)}/impact`),
+  saveDefinition: (type: string, yamlOrPayload: string | Record<string, any>): Promise<any> =>
+    api.post(
+      `/admin/api/v1/sagas/definitions/${encodeURIComponent(type)}`,
+      typeof yamlOrPayload === 'string' ? { yaml: yamlOrPayload } : yamlOrPayload,
+    ),
+  validateDefinition: (type: string, payload?: Record<string, any>): Promise<any> =>
+    api.post(`/admin/api/v1/sagas/definitions/${encodeURIComponent(type)}/validate`, payload || {}),
+  dryRunDefinition: (type: string, payload?: Record<string, any>): Promise<any> =>
+    api.post(`/admin/api/v1/sagas/definitions/${encodeURIComponent(type)}/dry-run`, payload || {}),
+  approveDefinition: (type: string, payload?: { version?: number; comment?: string }): Promise<any> =>
+    api.post(`/admin/api/v1/sagas/definitions/${encodeURIComponent(type)}/approve`, payload || {}),
+  prepareDefinition: (type: string, payload?: { version?: number; payload?: Record<string, any> }): Promise<any> =>
+    api.post(`/admin/api/v1/sagas/definitions/${encodeURIComponent(type)}/prepare`, payload || {}),
+  activateDefinition: (type: string, payload?: { version?: number }): Promise<any> =>
+    api.post(`/admin/api/v1/sagas/definitions/${encodeURIComponent(type)}/activate`, payload || {}),
+  rollbackDefinition: (type: string, payload?: { targetVersion?: number }): Promise<any> =>
+    api.post(`/admin/api/v1/sagas/definitions/${encodeURIComponent(type)}/rollback`, payload || {}),
   deleteDefinition: (type: string): Promise<any> =>
-    api.delete(`/admin/api/v1/sagas/definitions/${type}`),
+    api.delete(`/admin/api/v1/sagas/definitions/${encodeURIComponent(type)}`),
   timeline: (id: number): Promise<any> =>
     api.get(`/admin/api/v1/sagas/${id}/timeline`),
 }
 
 export const riskReviewApi = {
-  list: (params?: { page?: number; size?: number }): Promise<PageResult<any>> =>
+  list: (params?: { page?: number; size?: number; status?: string }): Promise<PageResult<any>> =>
     api.get('/admin/api/v1/orders/risk-review', { params: cleanParams(params) }),
-  decision: (id: number, decision: 'APPROVE' | 'REJECT', reason?: string): Promise<any> =>
+  decision: (id: number, decision: 'PASS' | 'REVIEW' | 'REJECT' | 'MANUALACCEPT' | 'MANUALREJECT', reason?: string): Promise<any> =>
     api.post(`/admin/api/v1/orders/${id}/risk-decision`, { decision, reason }),
 }
 
@@ -768,10 +786,20 @@ export const traceApi = {
 
 export const integrationApi = {
   landscape: (): Promise<any[]> => api.get('/api/v1/integrations/landscape'),
-  switchOms: (connectorId: string): Promise<any> =>
-    api.post('/api/v1/integrations/oms/switch', { connectorId }),
-  availability: (body: { sku: string; quantity?: number; simulateResult?: string }): Promise<any> =>
-    api.post('/api/v1/inventory/availability', body),
+  switchOms: (connectorId: string, reason?: string): Promise<any> =>
+    api.post('/api/v1/integrations/oms/switch', { connectorId, reason }),
+  omsHistory: (): Promise<any[]> => api.get('/api/v1/integrations/oms/history'),
+  availability: (body: {
+    sku: string
+    quantity?: number
+    simulateResult?: string
+    channel?: string
+    nodeCode?: string
+    sellingEntityId?: string
+    marketId?: string
+  }): Promise<any> => api.post('/api/v1/inventory/availability', body),
+  cachedSellable: (params: { sku: string; channel?: string; nodeCode?: string; sellingEntityId?: string }): Promise<any[]> =>
+    api.get('/api/v1/inventory/sellable', { params: cleanParams(params) }),
 }
 
 export const paymentIntentApi = {

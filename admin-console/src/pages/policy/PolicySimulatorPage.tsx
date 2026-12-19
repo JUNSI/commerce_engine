@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   FlaskConical,
@@ -11,15 +11,26 @@ import {
   Info,
   CheckCircle2,
   Clock,
+  Search,
 } from 'lucide-react'
 import PolicyInputForm, { type PolicyInput } from '@/components/business/policy/PolicyInputForm'
 import ResultCard, { type PolicyResult } from '@/components/business/policy/ResultCard'
 import PolicyComparison from '@/components/business/policy/PolicyComparison'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
+import Dialog from '@/components/ui/Dialog'
+import Button from '@/components/ui/Button'
+import ActionButton from '@/components/ActionButton'
+import StatusBadge from '@/components/ui/StatusBadge'
+import Badge from '@/components/ui/Badge'
+import PageHeader from '@/components/PageHeader'
+import EmptyState from '@/components/EmptyState'
 import { useConsole } from '@/contexts/ConsoleContext'
-import { isStaleError, policyDecisionApi, policyReleaseApi } from '@/services/api'
+import { configApi, isStaleError, policyDecisionApi, policyReleaseApi } from '@/services/api'
 import { apiErrorMessage } from '@/utils/errors'
 import { formatDateTime, formatMoney, formatPercent } from '@/utils/format'
+import { useRoles } from '@/hooks/useRoles'
+import { hasPermission } from '@/services/permissions'
+import { getToken, parseToken } from '@/services/auth'
 
 interface PolicyFormState {
   allowedMethods: string[]
@@ -45,56 +56,113 @@ const DEFAULT_FORM: PolicyFormState = {
   retailAllowed: false,
 }
 
-const PAYMENT_METHODS = ['ALIPAY', 'WECHAT_PAY', 'UNIONPAY', 'COD']
-const CURRENCIES = ['CNY', 'USD', 'EUR', 'HKD']
+const ALL_PAYMENT_METHODS = ['ALIPAY', 'WECHAT_PAY', 'UNIONPAY', 'COD']
+const FALLBACK_CURRENCIES = ['CNY', 'USD', 'EUR', 'HKD']
+const CHANNELS = ['web', 'crc', 'retail']
 
-function formToJson(form: PolicyFormState): string {
-  const percent = (value: string, fallback: number) => {
-    const parsed = Number.parseFloat(value)
-    return Number.isFinite(parsed) ? Math.max(0, parsed) / 100 : fallback
+interface PolicyConstraints {
+  allowedMethods: string[]
+  currencies: string[]
+  maxRatePercent: number
+  maxAmount: number
+  loaded: boolean
+}
+
+const DEFAULT_CONSTRAINTS: PolicyConstraints = {
+  allowedMethods: ['ALIPAY', 'WECHAT_PAY', 'UNIONPAY'],
+  currencies: FALLBACK_CURRENCIES,
+  maxRatePercent: 20,
+  maxAmount: 100000,
+  loaded: false,
+}
+
+const STATUS_TONE: Record<string, 'success' | 'warning' | 'danger' | 'info' | 'default'> = {
+  ACTIVE: 'success',
+  DRAFT: 'default',
+  VALIDATED: 'info',
+  APPROVED: 'info',
+  PREPARED: 'warning',
+  EXPIRED: 'default',
+  REVOKED: 'danger',
+}
+
+function validatePolicyJson(json: string): string | null {
+  try {
+    const parsed = JSON.parse(json)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return 'Policy content must be a JSON object'
+    return null
+  } catch (error: any) {
+    return error?.message || 'Invalid JSON'
   }
-  const maxAmount = Number.parseFloat(form.maxAmount)
-  return JSON.stringify({
+}
+
+function percentToNumber(value: string): number | null {
+  if (value.trim() === '') return null
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? parsed / 100 : null
+}
+
+function toPercentString(value: any): string {
+  const numeric = Number(value)
+  if (!Number.isFinite(numeric)) return ''
+  return String(Number((numeric * 100).toFixed(6)))
+}
+
+function formToJson(form: PolicyFormState, baseJson = ''): string {
+  let parsed: any = {}
+  if (baseJson.trim()) {
+    try {
+      const value = JSON.parse(baseJson)
+      if (value && typeof value === 'object' && !Array.isArray(value)) parsed = value
+    } catch {
+      parsed = {}
+    }
+  }
+  const payment = parsed.payment && typeof parsed.payment === 'object' ? parsed.payment : {}
+  const discount = parsed.discount && typeof parsed.discount === 'object' ? parsed.discount : {}
+  const next = {
+    ...parsed,
     payment: {
-      allowedMethods: form.allowedMethods,
-      maxAmount: Number.isFinite(maxAmount) ? maxAmount : 100000,
-      currency: form.currency || 'CNY',
-      channels: { ...form.paymentChannels },
+      ...payment,
+      allowedMethods: [...form.allowedMethods],
+      maxAmount: Number(form.maxAmount),
+      currency: form.currency || payment.currency || 'CNY',
+      channels: { ...(payment.channels || {}), ...form.paymentChannels },
     },
     discount: {
+      ...discount,
       tiers: {
-        gold: percent(form.goldRate, 0.10),
-        platinum: percent(form.platinumRate, 0.15),
+        ...(discount.tiers || {}),
+        gold: percentToNumber(form.goldRate),
+        platinum: percentToNumber(form.platinumRate),
       },
-      channels: form.discountChannels,
-      maxRate: percent(form.maxRate, 0.20),
+      channels: [...form.discountChannels],
+      maxRate: percentToNumber(form.maxRate),
       retailAllowed: form.retailAllowed,
     },
-  }, null, 2)
+  }
+  return JSON.stringify(next, null, 2)
 }
 
 function jsonToForm(json: string): PolicyFormState | null {
   try {
     const parsed = JSON.parse(json)
-    const payment = parsed.payment || {}
-    const discount = parsed.discount || {}
-    const toPercent = (value: any, fallback: number) => {
-      const numeric = Number(value)
-      return Number.isFinite(numeric) ? String(Math.round(numeric * 100)) : String(Math.round(fallback * 100))
-    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+    const payment = parsed.payment && typeof parsed.payment === 'object' ? parsed.payment : {}
+    const discount = parsed.discount && typeof parsed.discount === 'object' ? parsed.discount : {}
     return {
-      allowedMethods: Array.isArray(payment.allowedMethods) ? payment.allowedMethods : DEFAULT_FORM.allowedMethods,
-      maxAmount: payment.maxAmount !== undefined ? String(payment.maxAmount) : DEFAULT_FORM.maxAmount,
+      allowedMethods: Array.isArray(payment.allowedMethods) ? payment.allowedMethods : [],
+      maxAmount: payment.maxAmount !== undefined && payment.maxAmount !== null ? String(payment.maxAmount) : '',
       currency: payment.currency || DEFAULT_FORM.currency,
       paymentChannels: {
         web: payment.channels?.web ?? DEFAULT_FORM.paymentChannels.web,
         crc: payment.channels?.crc ?? DEFAULT_FORM.paymentChannels.crc,
         retail: payment.channels?.retail ?? DEFAULT_FORM.paymentChannels.retail,
       },
-      goldRate: toPercent(discount.tiers?.gold, 0.10),
-      platinumRate: toPercent(discount.tiers?.platinum, 0.15),
-      discountChannels: Array.isArray(discount.channels) ? discount.channels : DEFAULT_FORM.discountChannels,
-      maxRate: toPercent(discount.maxRate, 0.20),
+      goldRate: toPercentString(discount.tiers?.gold),
+      platinumRate: toPercentString(discount.tiers?.platinum),
+      discountChannels: Array.isArray(discount.channels) ? discount.channels : [],
+      maxRate: toPercentString(discount.maxRate),
       retailAllowed: discount.retailAllowed ?? DEFAULT_FORM.retailAllowed,
     }
   } catch {
@@ -102,44 +170,52 @@ function jsonToForm(json: string): PolicyFormState | null {
   }
 }
 
-function PolicyStatusBadge({ status, t }: { status: string; t: (key: string) => string }) {
-  const styles: Record<string, string> = {
-    ACTIVE: 'bg-emerald-50 text-status-success',
-    DRAFT: 'bg-slate-100 text-surface-muted',
-    VALIDATED: 'bg-blue-50 text-status-info',
-    APPROVED: 'bg-blue-50 text-status-info',
-    PREPARED: 'bg-amber-50 text-status-warning',
-    EXPIRED: 'bg-surface-page text-surface-muted',
-    REVOKED: 'bg-rose-50 text-status-error',
+function validateForm(form: PolicyFormState, constraints: PolicyConstraints): Record<string, string> {
+  const errors: Record<string, string> = {}
+  const maxAmount = Number(form.maxAmount)
+  if (form.maxAmount.trim() === '' || !Number.isFinite(maxAmount) || maxAmount < 0) {
+    errors.maxAmount = 'validation.maxAmount'
   }
-  const key = `policy.statuses.${status}`
-  const translated = t(key)
-  return (
-    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium ${styles[status] || 'bg-surface-page text-surface-muted'}`}>
-      {translated === key ? status : translated}
-    </span>
-  )
+  const maxRate = percentToNumber(form.maxRate)
+  const gold = percentToNumber(form.goldRate)
+  const platinum = percentToNumber(form.platinumRate)
+  if (maxRate === null || maxRate < 0) errors.maxRate = 'validation.rate'
+  else if (maxRate * 100 > constraints.maxRatePercent + 1e-9) errors.maxRate = 'validation.maxRateLimit'
+  if (gold === null || gold < 0) errors.goldRate = 'validation.rate'
+  else if (gold * 100 > constraints.maxRatePercent + 1e-9) errors.goldRate = 'validation.maxRateLimit'
+  if (platinum === null || platinum < 0) errors.platinumRate = 'validation.rate'
+  else if (platinum * 100 > constraints.maxRatePercent + 1e-9) errors.platinumRate = 'validation.maxRateLimit'
+  if (form.allowedMethods.length === 0) errors.allowedMethods = 'validation.allowedMethodsRequired'
+  else if (form.allowedMethods.some((m) => !constraints.allowedMethods.includes(m))) errors.allowedMethods = 'validation.allowedMethodsConstraint'
+  if (!constraints.currencies.includes(form.currency)) errors.currency = 'validation.currencyConstraint'
+  return errors
 }
 
 interface ConfirmState {
   title: string
   message: string
   danger?: boolean
-  run: () => Promise<void>
+  requiresExpiry?: boolean
+  expiresAt?: string
+  run: (expiresAt?: string) => Promise<boolean | void>
 }
 
 export default function PolicySimulatorPage() {
   const { t } = useTranslation()
   const { state, setWorkspace } = useConsole()
+  const roles = useRoles()
   const workspace = state.currentWorkspace
   const isGroup = workspace?.type === 'group'
   const tenantId = workspace?.tenantId || ''
   const maisonId = workspace?.maisonId || workspace?.tenantId || ''
   const generation = state.generation
+  const can = useCallback((permission: string) => hasPermission(roles, permission), [roles])
+  const currentUser = parseToken(getToken())?.sub || localStorage.getItem('user_id') || ''
 
   const [result, setResult] = useState<PolicyResult | null>(null)
   const [baseline, setBaseline] = useState<PolicyResult | null>(null)
   const [channelResults, setChannelResults] = useState<Array<{ channel: string; result: PolicyResult }>>([])
+  const [channelErrors, setChannelErrors] = useState<string[]>([])
   const [loading, setLoading] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [simError, setSimError] = useState<string | null>(null)
@@ -150,15 +226,64 @@ export default function PolicySimulatorPage() {
   const [activeRelease, setActiveRelease] = useState<any | null>(null)
   const [releasesLoading, setReleasesLoading] = useState(false)
   const [releasesError, setReleasesError] = useState<string | null>(null)
+  const [releaseSearch, setReleaseSearch] = useState('')
+  const [releaseStatusFilter, setReleaseStatusFilter] = useState('')
+  const [constraints, setConstraints] = useState<PolicyConstraints>(DEFAULT_CONSTRAINTS)
   const [form, setForm] = useState<PolicyFormState>(DEFAULT_FORM)
   const [draftContent, setDraftContent] = useState(() => formToJson(DEFAULT_FORM))
   const [advancedOpen, setAdvancedOpen] = useState(false)
-  const [activeLoadedFor, setActiveLoadedFor] = useState<string | null>(null)
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({})
+  const [jsonError, setJsonError] = useState<string | null>(null)
+  const activeLoadedKeyRef = useRef<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [actionMessage, setActionMessage] = useState<string | null>(null)
   const [verifyResult, setVerifyResult] = useState<any | null>(null)
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null)
+  const [approvalTarget, setApprovalTarget] = useState<any | null>(null)
+  const [approvalComment, setApprovalComment] = useState('')
+  const [approvalError, setApprovalError] = useState<string | null>(null)
+  const [approvalBusy, setApprovalBusy] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    configApi.definitions()
+      .then((defs: any[]) => {
+        if (!active || !Array.isArray(defs)) return
+        const findDef = (key: string) => defs.find((d: any) => (d.key || d.definition?.key) === key) || {}
+        const allowedDef = findDef('payment.allowed_methods')
+        const maxRateDef = findDef('discount.max_rate')
+        const currencyDef = findDef('payment.currency')
+        const maxAmountDef = findDef('payment.max_amount')
+        const parseCsv = (value: any) => typeof value === 'string' ? value.split(',').map((s) => s.trim()).filter(Boolean) : []
+        const allowedMethods = parseCsv(allowedDef.allowedValues)
+        const currencies = parseCsv(currencyDef.allowedValues)
+        const maxRate = Number(maxRateDef.max)
+        const maxAmount = Number(maxAmountDef.max)
+        setConstraints({
+          allowedMethods: allowedMethods.length ? allowedMethods : DEFAULT_CONSTRAINTS.allowedMethods,
+          currencies: currencies.length ? currencies : FALLBACK_CURRENCIES,
+          maxRatePercent: Number.isFinite(maxRate) ? maxRate * 100 : DEFAULT_CONSTRAINTS.maxRatePercent,
+          maxAmount: Number.isFinite(maxAmount) ? maxAmount : DEFAULT_CONSTRAINTS.maxAmount,
+          loaded: true,
+        })
+      })
+      .catch(() => { if (active) setConstraints((prev) => ({ ...prev, loaded: true })) })
+    return () => { active = false }
+  }, [])
+
+  const hydrateActive = useCallback((active: any) => {
+    if (!active?.contentJson) return
+    const key = `${active.releaseNo}:${active.contentHash || ''}`
+    if (activeLoadedKeyRef.current === key) return
+    const parsed = jsonToForm(active.contentJson)
+    if (parsed) setForm(parsed)
+    setDraftContent(active.contentJson)
+    setFormErrors({})
+    setJsonError(null)
+    setDirty(false)
+    activeLoadedKeyRef.current = key
+  }, [])
 
   const reloadReleases = useCallback(async () => {
     if (!tenantId || !maisonId) return
@@ -166,37 +291,40 @@ export default function PolicySimulatorPage() {
     setReleasesError(null)
     try {
       const list = await policyReleaseApi.list(tenantId, maisonId)
-      setReleases(list || [])
-      const active = (list || []).find((r: any) => r.status === 'ACTIVE') || null
+      const rows = list || []
+      setReleases(rows)
+      const active = rows.find((r: any) => r.status === 'ACTIVE') || null
       setActiveRelease(active)
-      if (active && active.contentJson && activeLoadedFor !== workspace?.id) {
-        const parsed = jsonToForm(active.contentJson)
-        if (parsed) setForm(parsed)
-        setDraftContent(active.contentJson)
-        setActiveLoadedFor(workspace?.id || '')
-      }
+      if (active) hydrateActive(active)
     } catch (error: any) {
-      if (!isStaleError(error)) {
-        setReleasesError(apiErrorMessage(error, t, 'policy.loadFailed'))
-      }
+      if (!isStaleError(error)) setReleasesError(apiErrorMessage(error, t, 'policy.loadFailed'))
     } finally {
       setReleasesLoading(false)
     }
-  }, [tenantId, maisonId, workspace?.id, activeLoadedFor, t])
+  }, [tenantId, maisonId, t, hydrateActive])
 
   useEffect(() => {
     setResult(null)
     setBaseline(null)
     setChannelResults([])
+    setChannelErrors([])
     setCompareMeta(null)
     setPreviewReleaseNo('')
     setVerifyResult(null)
     setActionError(null)
     setActionMessage(null)
-    setActiveLoadedFor(null)
+    setReleasesError(null)
+    setReleases([])
+    setActiveRelease(null)
+    setReleaseSearch('')
+    setReleaseStatusFilter('')
     setForm(DEFAULT_FORM)
     setDraftContent(formToJson(DEFAULT_FORM))
+    setFormErrors({})
+    setJsonError(null)
     setAdvancedOpen(false)
+    setDirty(false)
+    activeLoadedKeyRef.current = null
     if (workspace && !isGroup) {
       void reloadReleases()
     }
@@ -204,27 +332,38 @@ export default function PolicySimulatorPage() {
   }, [workspace?.id, isGroup, generation])
 
   const updateForm = (patch: Partial<PolicyFormState>) => {
-    setForm((prev) => {
-      const next = { ...prev, ...patch }
-      if (!advancedOpen || !draftContent.trim()) {
-        setDraftContent(formToJson(next))
+    const next = { ...form, ...patch }
+    setForm(next)
+    setDirty(true)
+    const nextErrors = validateForm(next, constraints)
+    setFormErrors(nextErrors)
+    if (Object.keys(nextErrors).length === 0) {
+      try {
+        const serialized = formToJson(next, draftContent)
+        validatePolicyJson(serialized)
+        setDraftContent(serialized)
+        setJsonError(null)
+      } catch {
+        setJsonError(t('policy.invalidJson'))
       }
-      return next
-    })
+    }
   }
 
   const toggleArrayValue = (list: string[], value: string) =>
     list.includes(value) ? list.filter((item) => item !== value) : [...list, value]
 
-  const applyAdvancedJson = () => {
-    const parsed = jsonToForm(draftContent)
-    if (!parsed) {
-      setActionError(t('policy.invalidJson'))
-      return
+  const handleDraftContentChange = (value: string) => {
+    setDraftContent(value)
+    setDirty(true)
+    const error = validatePolicyJson(value)
+    setJsonError(error ? t('policy.invalidJsonWithDetail', { detail: error, defaultValue: 'Invalid JSON: {{detail}}' }) : null)
+    if (!error) {
+      const parsed = jsonToForm(value)
+      if (parsed) {
+        setForm(parsed)
+        setFormErrors(validateForm(parsed, constraints))
+      }
     }
-    setForm(parsed)
-    setActionError(null)
-    setActionMessage(t('policy.jsonApplied'))
   }
 
   const resetToActive = () => {
@@ -232,18 +371,32 @@ export default function PolicySimulatorPage() {
       const parsed = jsonToForm(activeRelease.contentJson)
       if (parsed) setForm(parsed)
       setDraftContent(activeRelease.contentJson)
+      setFormErrors({})
+      setJsonError(null)
+      setDirty(false)
     } else {
       setForm(DEFAULT_FORM)
       setDraftContent(formToJson(DEFAULT_FORM))
+      setFormErrors({})
+      setJsonError(null)
+      setDirty(true)
     }
     setActionError(null)
   }
 
   const handleSimulate = async (input: PolicyInput) => {
     if (isGroup || !tenantId) return
+    if (!activeRelease && !previewReleaseNo) {
+      setSimError(t('policy.noActiveReleaseHint', { defaultValue: 'No active policy release. Create or select a preview release before simulating.' }))
+      return
+    }
     setLoading(true)
     setSimError(null)
-    setDirty(false)
+    setChannelErrors([])
+    setResult(null)
+    setBaseline(null)
+    setChannelResults([])
+    setCompareMeta(null)
     try {
       const baseRequest = {
         tenantId,
@@ -253,45 +406,44 @@ export default function PolicySimulatorPage() {
         sku: input.sku,
         price: input.price,
         quantity: input.quantity,
-        currency: 'CNY',
+        currency: form.currency || 'CNY',
       }
-      const channelsToQuery = ['web', 'crc', 'retail']
-      const [selectedResult, channelOutcomes] = await Promise.all([
-        previewReleaseNo
-          ? policyDecisionApi.compare({ ...baseRequest, channel: input.channel, previewReleaseNo })
-          : policyDecisionApi.evaluate({ ...baseRequest, channel: input.channel }),
-        Promise.all(
-          channelsToQuery.map(async (channel) => {
-            try {
-              const evaluated = await policyDecisionApi.evaluate({
-                ...baseRequest,
-                channel,
-                ...(previewReleaseNo ? { previewReleaseNo } : {}),
-              })
-              return { channel, result: evaluated as PolicyResult }
-            } catch {
-              return null
-            }
-          })
-        ),
+      const selectedRequest = previewReleaseNo
+        ? policyDecisionApi.compare({ ...baseRequest, channel: input.channel, previewReleaseNo })
+        : policyDecisionApi.evaluate({ ...baseRequest, channel: input.channel })
+      const otherChannels = CHANNELS.filter((ch) => ch !== input.channel)
+      const [selectedSettled, ...otherSettled] = await Promise.allSettled([
+        selectedRequest,
+        ...otherChannels.map((channel) => policyDecisionApi.evaluate({
+          ...baseRequest,
+          channel,
+          ...(previewReleaseNo ? { previewReleaseNo } : {}),
+        })),
       ])
-
+      if (selectedSettled.status === 'rejected') throw selectedSettled.reason
+      const selectedResult: any = selectedSettled.value
+      const failedChannels: string[] = []
+      const channelOutcomes: Array<{ channel: string; result: PolicyResult }> = []
+      otherSettled.forEach((settled, index) => {
+        const channel = otherChannels[index]
+        if (settled.status === 'fulfilled') channelOutcomes.push({ channel, result: settled.value as PolicyResult })
+        else failedChannels.push(channel)
+      })
       if (previewReleaseNo) {
-        const comparison = selectedResult
-        setBaseline(comparison.baseline as PolicyResult)
-        setResult(comparison.draft as PolicyResult)
-        setCompareMeta({ sideEffects: comparison.sideEffects || 'NONE', differences: comparison.differences || [] })
+        setBaseline(selectedResult.baseline as PolicyResult)
+        setResult(selectedResult.draft as PolicyResult)
+        setCompareMeta({ sideEffects: selectedResult.sideEffects || 'NONE', differences: selectedResult.differences || [] })
+        if (selectedResult.draft) channelOutcomes.unshift({ channel: input.channel, result: selectedResult.draft as PolicyResult })
       } else {
-        const evaluated = selectedResult as PolicyResult
-        if (result) setBaseline(result)
-        setResult(evaluated)
+        setResult(selectedResult as PolicyResult)
+        channelOutcomes.unshift({ channel: input.channel, result: selectedResult as PolicyResult })
         setCompareMeta(null)
       }
-      setChannelResults(channelOutcomes.filter((item): item is { channel: string; result: PolicyResult } => item !== null))
+      setChannelResults(channelOutcomes)
+      setChannelErrors(failedChannels)
+      setDirty(false)
     } catch (error: any) {
-      if (!isStaleError(error)) {
-        setSimError(apiErrorMessage(error, t, 'policy.simulateFailed'))
-      }
+      if (!isStaleError(error)) setSimError(apiErrorMessage(error, t, 'policy.simulateFailed'))
     } finally {
       setLoading(false)
     }
@@ -301,38 +453,116 @@ export default function PolicySimulatorPage() {
     setResult(null)
     setBaseline(null)
     setChannelResults([])
+    setChannelErrors([])
     setCompareMeta(null)
     setDirty(false)
     setSimError(null)
   }
 
-  const runReleaseAction = async (labelKey: string, action: () => Promise<any>, successKey: string) => {
-    setBusy(labelKey)
+  const applyReleaseResponse = (releaseNo: string, response: any, action: string) => {
+    const previous = releases.find((r) => r.releaseNo === releaseNo)
+    const merged = { ...(previous || {}), ...(response || {}), releaseNo: response?.releaseNo || releaseNo, status: response?.status || previous?.status || 'DRAFT' }
+    setReleases((prev) => {
+      if (action === 'rollback' && merged.releaseNo && !prev.some((r) => r.releaseNo === merged.releaseNo)) {
+        return [merged, ...prev]
+      }
+      return prev.map((r) => (r.releaseNo === releaseNo ? merged : r))
+    })
+    if (action === 'activate') {
+      setActiveRelease(merged)
+      setReleases((prev) => prev.map((r) => (r.status === 'ACTIVE' && r.releaseNo !== merged.releaseNo ? { ...r, status: 'SUPERSEDED' } : r)))
+      hydrateActive(merged)
+    } else if (action === 'revoke' && activeRelease?.releaseNo === releaseNo) {
+      setActiveRelease(null)
+    }
+  }
+
+  const runReleaseAction = async (
+    action: string,
+    releaseNo: string,
+    fn: () => Promise<any>,
+    successKey: string,
+    release?: any,
+  ) => {
+    const key = `${action}:${releaseNo}`
+    setBusy(key)
     setActionError(null)
     setActionMessage(null)
     try {
-      const response = await action()
-      setActionMessage(t(successKey, { releaseNo: response?.releaseNo || '' }))
-      await reloadReleases()
+      const response = await fn()
+      const effectiveReleaseNo = response?.releaseNo || releaseNo
+      setActionMessage(t(successKey, { releaseNo: effectiveReleaseNo || release?.releaseNo || '' }))
+      applyReleaseResponse(releaseNo, response, action)
       return response
     } catch (error: any) {
-      if (!isStaleError(error)) {
-        setActionError(apiErrorMessage(error, t, 'policy.actionFailed'))
-      }
+      if (!isStaleError(error)) setActionError(apiErrorMessage(error, t, 'policy.actionFailed'))
       return null
     } finally {
       setBusy(null)
     }
   }
 
-  const requestConfirm = (title: string, message: string, danger: boolean, run: () => Promise<void>) => {
-    setConfirmState({ title, message, danger, run })
+  const openApproval = (release: any) => {
+    setApprovalTarget(release)
+    setApprovalComment('')
+    setApprovalError(null)
+    if (release.createdBy && currentUser && release.createdBy === currentUser) {
+      setApprovalError(t('errors.selfApproval'))
+    }
+  }
+
+  const submitApproval = async () => {
+    if (!approvalTarget) return
+    if (!approvalComment.trim()) {
+      setApprovalError(t('policy.approvalCommentRequired', { defaultValue: 'Approval comment is required' }))
+      return
+    }
+    if (approvalTarget.createdBy && currentUser && approvalTarget.createdBy === currentUser) {
+      setApprovalError(t('errors.selfApproval'))
+      return
+    }
+    setApprovalBusy(true)
+    setApprovalError(null)
+    setActionError(null)
+    setActionMessage(null)
+    try {
+      const response = await policyReleaseApi.approve(approvalTarget.releaseNo, approvalComment.trim())
+      setActionMessage(t('policy.approved', { releaseNo: response?.releaseNo || approvalTarget.releaseNo }))
+      applyReleaseResponse(approvalTarget.releaseNo, response, 'approve')
+      setApprovalTarget(null)
+    } catch (error: any) {
+      if (!isStaleError(error)) setApprovalError(apiErrorMessage(error, t, 'policy.actionFailed'))
+    } finally {
+      setApprovalBusy(false)
+    }
+  }
+
+  const requestConfirm = (title: string, message: string, danger: boolean, run: (expiresAt?: string) => Promise<boolean | void>, requiresExpiry = false) => {
+    setConfirmState({ title, message, danger, requiresExpiry, expiresAt: '', run })
   }
 
   const activeFormChanged = useMemo(() => {
     if (!activeRelease?.contentJson) return true
-    return draftContent.trim() !== activeRelease.contentJson.trim()
+    try {
+      return JSON.stringify(JSON.parse(draftContent)) !== JSON.stringify(JSON.parse(activeRelease.contentJson))
+    } catch {
+      return draftContent.trim() !== activeRelease.contentJson.trim()
+    }
   }, [activeRelease, draftContent])
+
+  const filteredReleases = useMemo(() => {
+    const query = releaseSearch.trim().toLowerCase()
+    return releases.filter((release) => {
+      const matchesQuery = !query || String(release.releaseNo).toLowerCase().includes(query) || String(release.createdBy || '').toLowerCase().includes(query)
+      const matchesStatus = !releaseStatusFilter || release.status === releaseStatusFilter
+      return matchesQuery && matchesStatus
+    })
+  }, [releases, releaseSearch, releaseStatusFilter])
+
+  const previewOptions = useMemo(
+    () => releases.filter((r) => r.status !== 'ACTIVE'),
+    [releases],
+  )
 
   if (!workspace) {
     return <p className="text-sm text-surface-muted">{t('common.loading')}</p>
@@ -342,10 +572,10 @@ export default function PolicySimulatorPage() {
     const maisonWorkspaces = state.workspaces.filter((w) => w.type === 'maison')
     return (
       <div className="space-y-4">
-        <h1 className="text-xl font-semibold text-surface-ink dark:text-slate-100">{t('policy.title')}</h1>
-        <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-status-warning space-y-3">
+        <PageHeader title={t('policy.title')} subtitle={workspace.name} />
+        <div className="rounded-xl border border-status-warning-border bg-status-warning-bg p-5 text-sm text-status-warning space-y-3">
           <div className="flex gap-2">
-            <AlertTriangle className="w-5 h-5 flex-shrink-0" />
+            <AlertTriangle className="w-5 h-5 flex-shrink-0" aria-hidden="true" />
             <span>{t('policy.groupRestricted')}</span>
           </div>
           {maisonWorkspaces.length > 0 && (
@@ -353,8 +583,9 @@ export default function PolicySimulatorPage() {
               {maisonWorkspaces.map((ws) => (
                 <button
                   key={ws.id}
+                  type="button"
                   onClick={() => void setWorkspace(ws.id)}
-                  className="px-3 py-1.5 rounded-lg bg-white border border-amber-200 text-xs font-medium text-status-warning hover:bg-amber-100"
+                  className="min-h-[40px] px-3 py-1.5 rounded-lg bg-surface-card border border-status-warning-border text-xs font-medium text-status-warning hover:bg-surface-subtle"
                 >
                   {t('policy.switchToMaison', { name: ws.name })}
                 </button>
@@ -366,79 +597,110 @@ export default function PolicySimulatorPage() {
     )
   }
 
+  const formErrorText = (key: string) => {
+    const code = formErrors[key]
+    if (!code) return undefined
+    if (code.startsWith('validation.')) {
+      return t(`policy.${code}`, {
+        defaultValue: code === 'validation.maxRateLimit'
+          ? `Must not exceed Group hard constraint ${constraints.maxRatePercent}%`
+          : code === 'validation.allowedMethodsConstraint'
+            ? `Only Group-allowed methods are permitted: ${constraints.allowedMethods.join(', ')}`
+            : t('errors.validationFailed'),
+        max: constraints.maxRatePercent,
+        methods: constraints.allowedMethods.join(', '),
+        limit: constraints.maxAmount,
+      })
+    }
+    return code
+  }
+
+  const canSimulate = Boolean(activeRelease || previewReleaseNo)
+  const releaseActionKey = (action: string, releaseNo: string) => `${action}:${releaseNo}`
+  const busyFor = (action: string, releaseNo: string) => busy === releaseActionKey(action, releaseNo)
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center">
-            <FlaskConical className="w-5 h-5 text-primary-600" />
-          </div>
-          <div>
-            <h1 className="text-xl font-semibold text-surface-ink dark:text-slate-100">{t('policy.title')}</h1>
-            <p className="text-sm text-surface-muted">{workspace.name} · {tenantId}</p>
-          </div>
-        </div>
-        <button
-          onClick={() => void reloadReleases()}
-          disabled={releasesLoading}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-surface-border bg-white dark:bg-slate-900 text-xs font-medium text-surface-ink dark:text-slate-200 hover:bg-surface-page disabled:opacity-50"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${releasesLoading ? 'animate-spin' : ''}`} />
-          {t('common.refresh')}
-        </button>
-      </div>
+      <PageHeader
+        title={t('policy.title')}
+        subtitle={`${workspace.name} · ${tenantId}`}
+        icon={<FlaskConical className="w-5 h-5" aria-hidden="true" />}
+        meta={
+          <>
+            <Badge tone="info">{t('workspace.maison')}</Badge>
+            {workspace.synthetic && <Badge tone="warning">{t('workspace.synthetic')}</Badge>}
+          </>
+        }
+        actions={
+          <Button
+            variant="secondary"
+            size="sm"
+            loading={releasesLoading}
+            onClick={() => void reloadReleases()}
+          >
+            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+            {t('common.refresh')}
+          </Button>
+        }
+      />
 
       {releasesError && (
-        <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-status-error">{releasesError}</div>
-      )}
-      {actionError && (
-        <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-status-error">{actionError}</div>
-      )}
-      {actionMessage && (
-        <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-status-success flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4" /> {actionMessage}
+        <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-sm text-status-error flex items-center justify-between gap-2">
+          <span>{releasesError}</span>
+          <button type="button" onClick={() => void reloadReleases()} className="underline text-xs">{t('common.retry')}</button>
         </div>
       )}
 
-      <div className="rounded-xl border border-blue-200 bg-blue-50/70 px-4 py-3 text-xs text-status-info flex items-start gap-2">
-        <Info className="w-4 h-4 flex-shrink-0 mt-0.5" />
+      <div className="rounded-xl border border-status-info-border bg-status-info-bg px-4 py-3 text-xs text-status-info flex items-start gap-2">
+        <Info className="w-4 h-4 flex-shrink-0 mt-0.5" aria-hidden="true" />
         <span>{t('policy.independenceHint')}</span>
       </div>
 
-      <section className="rounded-xl border border-surface-border bg-white dark:bg-slate-900 dark:border-slate-700 p-5">
+      <section className="rounded-xl border border-surface-border bg-surface-card p-5">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <h2 className="text-sm font-semibold text-surface-ink dark:text-slate-100">{t('policy.activeRelease')}</h2>
+          <h2 className="text-sm font-semibold text-surface-ink">{t('policy.activeRelease')}</h2>
           {activeRelease && (
-            <span className="text-xs text-surface-muted flex items-center gap-2">
-              <PolicyStatusBadge status={activeRelease.status} t={t} />
-              <span className="font-mono">{activeRelease.releaseNo}</span>
-              <span className="inline-flex items-center gap-1"><Clock className="w-3 h-3" />{formatDateTime(activeRelease.expiresAt)}</span>
+            <span className="text-xs text-surface-muted flex flex-wrap items-center gap-2">
+              <StatusBadge
+                tone={STATUS_TONE[activeRelease.status] || 'default'}
+                label={t(`policy.statuses.${activeRelease.status}`, { defaultValue: activeRelease.status })}
+                size="sm"
+              />
+              <span className="font-mono text-surface-ink">{activeRelease.releaseNo}</span>
+              <span className="inline-flex items-center gap-1"><Clock className="w-3.5 h-3.5" aria-hidden="true" />{formatDateTime(activeRelease.expiresAt)}</span>
             </span>
           )}
         </div>
-        {activeRelease ? (
+        {releasesLoading && !activeRelease ? (
+          <div className="h-16 rounded-lg bg-surface-subtle animate-pulse" role="status" aria-label={t('common.loading')} />
+        ) : activeRelease ? (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
             <div>
               <div className="text-surface-muted">{t('policy.contentHash')}</div>
-              <div className="font-mono break-all mt-0.5 text-surface-ink dark:text-slate-200">{activeRelease.contentHash}</div>
+              <div className="font-mono break-all mt-0.5 text-surface-ink">{activeRelease.contentHash}</div>
             </div>
             <div>
               <div className="text-surface-muted">{t('policy.createdBy')}</div>
-              <div className="mt-0.5 text-surface-ink dark:text-slate-200">{activeRelease.createdBy || '-'}</div>
+              <div className="mt-0.5 text-surface-ink">{activeRelease.createdBy || '—'}</div>
             </div>
             <div>
               <div className="text-surface-muted">{t('policy.approvedBy')}</div>
-              <div className="mt-0.5 text-surface-ink dark:text-slate-200">{activeRelease.approvedBy || '-'}</div>
+              <div className="mt-0.5 text-surface-ink">{activeRelease.approvedBy || '—'}</div>
             </div>
           </div>
-        ) : (
-          <p className="text-sm text-surface-muted">{t('policy.noActiveRelease')}</p>
-        )}
+        ) : !releasesLoading && !releasesError ? (
+          <EmptyState
+            variant="empty"
+            compact
+            title={t('policy.noActiveRelease')}
+            description={t('policy.noActiveReleaseHint', { defaultValue: 'No active policy release exists yet. Create a draft from the template, validate it, get independent approval, prepare and activate it.' })}
+          />
+        ) : null}
       </section>
 
       <section className="space-y-3">
         <div>
-          <h2 className="text-sm font-semibold text-surface-ink dark:text-slate-100">{t('policy.simulation')}</h2>
+          <h2 className="text-sm font-semibold text-surface-ink">{t('policy.simulation')}</h2>
           <p className="text-xs text-surface-muted mt-0.5">{t('policy.simulationHint')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -446,13 +708,21 @@ export default function PolicySimulatorPage() {
           <select
             id="preview-release"
             value={previewReleaseNo}
-            onChange={(e) => { setPreviewReleaseNo(e.target.value); setCompareMeta(null) }}
-            className="rounded-lg border border-surface-border bg-white dark:bg-slate-900 px-2 py-1.5 text-xs text-surface-ink dark:text-slate-200"
+            onChange={(e) => {
+              setPreviewReleaseNo(e.target.value)
+              setResult(null)
+              setBaseline(null)
+              setChannelResults([])
+              setChannelErrors([])
+              setCompareMeta(null)
+              setDirty(false)
+            }}
+            className="min-h-[36px] rounded-lg border border-surface-border bg-surface-card px-2 py-1.5 text-xs text-surface-ink"
           >
             <option value="">{t('policy.activeRelease')}</option>
-            {releases.map((r) => (
+            {previewOptions.map((r) => (
               <option key={r.releaseNo} value={r.releaseNo}>
-                {r.releaseNo} · {t(`policy.statuses.${r.status}`) === `policy.statuses.${r.status}` ? r.status : t(`policy.statuses.${r.status}`)}
+                {r.releaseNo} · {t(`policy.statuses.${r.status}`, { defaultValue: r.status })}
               </option>
             ))}
           </select>
@@ -463,50 +733,74 @@ export default function PolicySimulatorPage() {
           onReset={handleReset}
           onChange={() => { if (result && !dirty) setDirty(true) }}
           loading={loading}
+          disabled={!canSimulate}
+          disabledReason={!canSimulate ? t('policy.noActiveReleaseHint', { defaultValue: 'No active policy release. Create or select a preview release before simulating.' }) : undefined}
+          currency={form.currency}
         />
         {simError && (
-          <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-status-error">{simError}</div>
+          <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-sm text-status-error">{simError}</div>
         )}
       </section>
 
       {result && (
         <section className="space-y-4">
-          <h2 className="text-sm font-semibold text-surface-ink dark:text-slate-100">{t('policy.result')}</h2>
+          <h2 className="text-sm font-semibold text-surface-ink">{t('policy.result')}</h2>
           <ResultCard result={result} dirty={dirty} />
           {compareMeta && (
-            <p className="text-xs text-surface-muted">
-              {t('policy.sideEffects')}: {compareMeta.sideEffects === 'NONE' ? t('policy.noSideEffects') : compareMeta.sideEffects}
-              {' · '}
-              {t('policy.differences')}: {compareMeta.differences.filter((d: any) => d.changed).length}
-            </p>
+            <div className="rounded-lg border border-surface-border bg-surface-subtle px-3 py-2 text-xs text-surface-secondary space-y-1">
+              <div>
+                {t('policy.sideEffects')}: {compareMeta.sideEffects === 'NONE' ? t('policy.noSideEffects') : compareMeta.sideEffects}
+                {' · '}
+                {t('policy.differences')}: {compareMeta.differences.filter((d: any) => d.changed !== false).length}
+              </div>
+              {compareMeta.differences.filter((d: any) => d.changed !== false).length > 0 && (
+                <ul className="list-disc pl-4 space-y-0.5">
+                  {compareMeta.differences.filter((d: any) => d.changed !== false).slice(0, 8).map((diff: any, idx: number) => (
+                    <li key={idx} className="break-words">
+                      {diff.field || diff.key || 'field'}: {String(diff.baseline ?? diff.before ?? '—')} → {String(diff.draft ?? diff.after ?? '—')}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+          {channelErrors.length > 0 && (
+            <div role="status" className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
+              {t('policy.partialChannelFailure', { channels: channelErrors.join(', '), defaultValue: 'Some channels could not be evaluated: {{channels}}' })}
+            </div>
           )}
           {channelResults.length > 0 && (
-            <div className="rounded-xl border border-surface-border bg-white dark:bg-slate-900 dark:border-slate-700 overflow-x-auto">
-              <div className="px-4 py-3 border-b border-surface-border dark:border-slate-700 text-sm font-medium text-surface-ink dark:text-slate-100">
+            <div className="rounded-xl border border-surface-border bg-surface-card overflow-x-auto">
+              <div className="px-4 py-3 border-b border-surface-border text-sm font-medium text-surface-ink">
                 {t('policy.channelComparison')}
               </div>
-              <table className="w-full text-xs">
-                <thead className="bg-surface-page dark:bg-slate-800">
+              <table className="w-full text-xs min-w-[640px]">
+                <thead className="bg-surface-subtle">
                   <tr>
-                    <th className="px-4 py-2 text-left font-medium text-surface-muted">{t('policy.channel')}</th>
-                    <th className="px-4 py-2 text-left font-medium text-surface-muted">{t('policy.eligibility')}</th>
-                    <th className="px-4 py-2 text-left font-medium text-surface-muted">{t('policy.discount')}</th>
-                    <th className="px-4 py-2 text-right font-medium text-surface-muted">{t('policy.finalPrice')}</th>
-                    <th className="px-4 py-2 text-left font-medium text-surface-muted">{t('policy.reason')}</th>
+                    <th scope="col" className="px-4 py-2 text-left font-medium text-surface-muted">{t('policy.channel')}</th>
+                    <th scope="col" className="px-4 py-2 text-left font-medium text-surface-muted">{t('policy.eligibility')}</th>
+                    <th scope="col" className="px-4 py-2 text-left font-medium text-surface-muted">{t('policy.discount')}</th>
+                    <th scope="col" className="px-4 py-2 text-right font-medium text-surface-muted">{t('policy.finalPrice')}</th>
+                    <th scope="col" className="px-4 py-2 text-left font-medium text-surface-muted">{t('policy.reason')}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {channelResults.map(({ channel, result: channelResult }) => (
-                    <tr key={channel} className="border-t border-surface-border/60 dark:border-slate-800">
-                      <td className="px-4 py-2 font-medium text-surface-ink dark:text-slate-200">{t(`policy.channels.${channel}`)}</td>
-                      <td className={`px-4 py-2 ${channelResult.eligible ? 'text-status-success' : 'text-status-warning'}`}>
-                        {channelResult.eligible ? t('policy.eligible') : t('policy.ineligible')}
-                      </td>
-                      <td className="px-4 py-2 tabular-nums">{formatPercent(channelResult.discountRate)}</td>
-                      <td className="px-4 py-2 text-right tabular-nums">{formatMoney(channelResult.finalPrice, channelResult.currency || 'CNY')}</td>
-                      <td className="px-4 py-2 text-surface-muted">{channelResult.reason || '-'}</td>
-                    </tr>
-                  ))}
+                  {CHANNELS.map((channel) => {
+                    const found = channelResults.find((item) => item.channel === channel)
+                    if (!found) return null
+                    const channelResult = found.result
+                    return (
+                      <tr key={channel} className="border-t border-surface-border/60">
+                        <td className="px-4 py-2 font-medium text-surface-ink">{t(`policy.channels.${channel}`)}</td>
+                        <td className={`px-4 py-2 ${channelResult.eligible ? 'text-status-success' : 'text-status-warning'}`}>
+                          {channelResult.eligible ? t('policy.eligible') : t('policy.ineligible')}
+                        </td>
+                        <td className="px-4 py-2 tabular-nums">{formatPercent(channelResult.discountRate)}</td>
+                        <td className="px-4 py-2 text-right tabular-nums">{formatMoney(channelResult.finalPrice, channelResult.currency || 'CNY')}</td>
+                        <td className="px-4 py-2 text-surface-muted break-words">{channelResult.reason || '—'}</td>
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
             </div>
@@ -516,76 +810,90 @@ export default function PolicySimulatorPage() {
 
       {baseline && result && (
         <section>
-          <h2 className="text-sm font-semibold text-surface-ink dark:text-slate-100 mb-3">{t('policy.comparisonTitle')}</h2>
+          <h2 className="text-sm font-semibold text-surface-ink mb-3">{t('policy.comparisonTitle')}</h2>
           <PolicyComparison baseline={baseline} current={result} />
         </section>
       )}
 
       <section className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-semibold text-surface-ink dark:text-slate-100">{t('policy.releaseLifecycle')}</h2>
-            <p className="text-xs text-surface-muted mt-0.5">{t('policy.releaseLifecycleHint')}</p>
-          </div>
+        <div>
+          <h2 className="text-sm font-semibold text-surface-ink">{t('policy.releaseLifecycle')}</h2>
+          <p className="text-xs text-surface-muted mt-0.5">{t('policy.releaseLifecycleHint')}</p>
         </div>
 
-        <div className="rounded-xl border border-surface-border bg-white dark:bg-slate-900 dark:border-slate-700 p-5 space-y-4">
+        {actionError && (
+          <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-sm text-status-error">{actionError}</div>
+        )}
+        {actionMessage && (
+          <div role="status" className="rounded-lg border border-status-success-border bg-status-success-bg px-3 py-2 text-sm text-status-success flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4" aria-hidden="true" /> {actionMessage}
+          </div>
+        )}
+
+        <div className="rounded-xl border border-surface-border bg-surface-card p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-medium text-surface-ink dark:text-slate-100">{t('policy.editorTitle')}</h3>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm font-medium text-surface-ink">{t('policy.editorTitle')}</h3>
+              {!activeRelease && <Badge tone="warning">{t('policy.templateNotActive', { defaultValue: 'Template — no active release' })}</Badge>}
+            </div>
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={resetToActive}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-surface-border text-xs font-medium text-surface-muted hover:bg-surface-page"
-              >
-                <RotateCcw className="w-3.5 h-3.5" /> {t('policy.resetToActive')}
-              </button>
-              <button
-                type="button"
-                onClick={() => setAdvancedOpen((v) => !v)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-surface-border text-xs font-medium text-surface-muted hover:bg-surface-page"
-              >
-                {advancedOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              <Button variant="secondary" size="sm" onClick={resetToActive}>
+                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" /> {t('policy.resetToActive')}
+              </Button>
+              <Button variant="secondary" size="sm" aria-expanded={advancedOpen} onClick={() => setAdvancedOpen((v) => !v)}>
+                {advancedOpen ? <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" /> : <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />}
                 {t('policy.advancedJson')}
-              </button>
+              </Button>
             </div>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className="rounded-lg border border-surface-border dark:border-slate-700 p-4 space-y-3">
+            <div className="rounded-lg border border-surface-border p-4 space-y-3">
               <h4 className="text-xs font-semibold uppercase tracking-wide text-surface-muted">{t('policy.paymentSectionTitle')}</h4>
               <div>
                 <span className="block text-xs text-surface-muted mb-1.5">{t('policy.allowedMethods')}</span>
                 <div className="flex flex-wrap gap-2">
-                  {PAYMENT_METHODS.map((method) => {
+                  {ALL_PAYMENT_METHODS.map((method) => {
                     const checked = form.allowedMethods.includes(method)
+                    const allowed = constraints.allowedMethods.includes(method)
                     return (
-                      <label key={method} className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer ${
-                        checked ? 'border-primary-300 bg-primary-50 text-primary-700' : 'border-surface-border text-surface-muted'
-                      }`}>
+                      <label
+                        key={method}
+                        title={!allowed ? t('policy.groupConstraintLocked', { defaultValue: 'Locked by Group hard constraint' }) : undefined}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs ${
+                          !allowed ? 'border-surface-border text-surface-disabled cursor-not-allowed' : checked ? 'border-primary-300 bg-primary-50 text-primary-700 cursor-pointer' : 'border-surface-border text-surface-muted cursor-pointer'
+                        }`}
+                      >
                         <input
                           type="checkbox"
                           className="accent-primary-600"
                           checked={checked}
+                          disabled={!allowed}
                           onChange={() => updateForm({ allowedMethods: toggleArrayValue(form.allowedMethods, method) })}
                         />
-                        {t(`policy.methods.${method}`) === `policy.methods.${method}` ? method : t(`policy.methods.${method}`)}
+                        {t(`policy.methods.${method}`, { defaultValue: method })}
+                        {!allowed && <span className="text-xs">🔒</span>}
                       </label>
                     )
                   })}
                 </div>
+                {formErrors.allowedMethods && <p role="alert" className="mt-1 text-xs text-status-error">{formErrorText('allowedMethods')}</p>}
+                <p className="mt-1 text-xs text-surface-muted">{t('policy.groupConstraintAllowedHint', { methods: constraints.allowedMethods.join(', '), defaultValue: 'Group allowed methods: {{methods}}' })}</p>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="policy-max-amount" className="block text-xs text-surface-muted mb-1">{t('policy.maxAmount')}</label>
+                  <label htmlFor="policy-max-amount" className="block text-xs text-surface-muted mb-1">{t('policy.maxAmountWithCurrency', { currency: form.currency, defaultValue: `Max amount (${form.currency})` })}</label>
                   <input
                     id="policy-max-amount"
                     type="number"
                     min={0}
                     value={form.maxAmount}
+                    aria-invalid={formErrors.maxAmount ? true : undefined}
+                    aria-describedby={formErrors.maxAmount ? 'policy-max-amount-error' : undefined}
                     onChange={(e) => updateForm({ maxAmount: e.target.value })}
-                    className="w-full rounded-lg border border-surface-border bg-white dark:bg-slate-800 px-3 py-2 text-sm"
+                    className={`w-full min-h-[40px] rounded-lg border bg-surface-card px-3 py-2 text-sm ${formErrors.maxAmount ? 'border-status-error' : 'border-surface-border-strong'}`}
                   />
+                  {formErrors.maxAmount && <p id="policy-max-amount-error" role="alert" className="mt-1 text-xs text-status-error">{formErrorText('maxAmount')}</p>}
                 </div>
                 <div>
                   <label htmlFor="policy-currency" className="block text-xs text-surface-muted mb-1">{t('policy.currency')}</label>
@@ -593,21 +901,22 @@ export default function PolicySimulatorPage() {
                     id="policy-currency"
                     value={form.currency}
                     onChange={(e) => updateForm({ currency: e.target.value })}
-                    className="w-full rounded-lg border border-surface-border bg-white dark:bg-slate-800 px-3 py-2 text-sm"
+                    className="w-full min-h-[40px] rounded-lg border border-surface-border-strong bg-surface-card px-3 py-2 text-sm"
                   >
-                    {CURRENCIES.map((currency) => <option key={currency} value={currency}>{currency}</option>)}
+                    {constraints.currencies.map((currency) => <option key={currency} value={currency}>{currency}</option>)}
                   </select>
+                  {formErrors.currency && <p role="alert" className="mt-1 text-xs text-status-error">{formErrorText('currency')}</p>}
                 </div>
               </div>
               <div>
                 <span className="block text-xs text-surface-muted mb-1.5">{t('policy.paymentChannels')}</span>
-                <div className="flex flex-wrap gap-2">
-                  {(['web', 'crc', 'retail'] as const).map((ch) => (
-                    <label key={ch} className="inline-flex items-center gap-1.5 text-xs text-surface-ink dark:text-slate-200">
+                <div className="flex flex-wrap gap-3">
+                  {CHANNELS.map((ch) => (
+                    <label key={ch} className="inline-flex items-center gap-1.5 text-xs text-surface-ink">
                       <input
                         type="checkbox"
                         className="accent-primary-600"
-                        checked={form.paymentChannels[ch]}
+                        checked={form.paymentChannels[ch as 'web' | 'crc' | 'retail']}
                         onChange={(e) => updateForm({ paymentChannels: { ...form.paymentChannels, [ch]: e.target.checked } })}
                       />
                       {t(`policy.channels.${ch}`)}
@@ -617,55 +926,60 @@ export default function PolicySimulatorPage() {
               </div>
             </div>
 
-            <div className="rounded-lg border border-surface-border dark:border-slate-700 p-4 space-y-3">
+            <div className="rounded-lg border border-surface-border p-4 space-y-3">
               <h4 className="text-xs font-semibold uppercase tracking-wide text-surface-muted">{t('policy.discountSectionTitle')}</h4>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label htmlFor="policy-gold-rate" className="block text-xs text-surface-muted mb-1">{t('policy.goldRate')}</label>
+                  <label htmlFor="policy-gold-rate" className="block text-xs text-surface-muted mb-1">{t('policy.goldRate')} (%)</label>
                   <input
                     id="policy-gold-rate"
                     type="number"
                     min={0}
-                    max={100}
+                    max={constraints.maxRatePercent}
                     value={form.goldRate}
+                    aria-invalid={formErrors.goldRate ? true : undefined}
                     onChange={(e) => updateForm({ goldRate: e.target.value })}
-                    className="w-full rounded-lg border border-surface-border bg-white dark:bg-slate-800 px-3 py-2 text-sm"
+                    className={`w-full min-h-[40px] rounded-lg border bg-surface-card px-3 py-2 text-sm ${formErrors.goldRate ? 'border-status-error' : 'border-surface-border-strong'}`}
                   />
+                  {formErrors.goldRate && <p role="alert" className="mt-1 text-xs text-status-error">{formErrorText('goldRate')}</p>}
                 </div>
                 <div>
-                  <label htmlFor="policy-platinum-rate" className="block text-xs text-surface-muted mb-1">{t('policy.platinumRate')}</label>
+                  <label htmlFor="policy-platinum-rate" className="block text-xs text-surface-muted mb-1">{t('policy.platinumRate')} (%)</label>
                   <input
                     id="policy-platinum-rate"
                     type="number"
                     min={0}
-                    max={100}
+                    max={constraints.maxRatePercent}
                     value={form.platinumRate}
+                    aria-invalid={formErrors.platinumRate ? true : undefined}
                     onChange={(e) => updateForm({ platinumRate: e.target.value })}
-                    className="w-full rounded-lg border border-surface-border bg-white dark:bg-slate-800 px-3 py-2 text-sm"
+                    className={`w-full min-h-[40px] rounded-lg border bg-surface-card px-3 py-2 text-sm ${formErrors.platinumRate ? 'border-status-error' : 'border-surface-border-strong'}`}
                   />
+                  {formErrors.platinumRate && <p role="alert" className="mt-1 text-xs text-status-error">{formErrorText('platinumRate')}</p>}
                 </div>
                 <div>
-                  <label htmlFor="policy-max-rate" className="block text-xs text-surface-muted mb-1">{t('policy.maxRate')}</label>
+                  <label htmlFor="policy-max-rate" className="block text-xs text-surface-muted mb-1">{t('policy.maxRate')} (%)</label>
                   <input
                     id="policy-max-rate"
                     type="number"
                     min={0}
-                    max={100}
+                    max={constraints.maxRatePercent}
                     value={form.maxRate}
+                    aria-invalid={formErrors.maxRate ? true : undefined}
                     onChange={(e) => updateForm({ maxRate: e.target.value })}
-                    className="w-full rounded-lg border border-surface-border bg-white dark:bg-slate-800 px-3 py-2 text-sm"
+                    className={`w-full min-h-[40px] rounded-lg border bg-surface-card px-3 py-2 text-sm ${formErrors.maxRate ? 'border-status-error' : 'border-surface-border-strong'}`}
                   />
+                  {formErrors.maxRate && <p role="alert" className="mt-1 text-xs text-status-error">{formErrorText('maxRate')}</p>}
                 </div>
               </div>
+              <p className="text-xs text-surface-muted">{t('policy.groupMaxRateHint', { max: constraints.maxRatePercent, defaultValue: 'Group hard constraint: maximum discount rate is {{max}}%.' })}</p>
               <div>
                 <span className="block text-xs text-surface-muted mb-1.5">{t('policy.discountChannels')}</span>
                 <div className="flex flex-wrap gap-2">
-                  {(['web', 'crc', 'retail'] as const).map((ch) => {
+                  {CHANNELS.map((ch) => {
                     const checked = form.discountChannels.includes(ch)
                     return (
-                      <label key={ch} className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer ${
-                        checked ? 'border-primary-300 bg-primary-50 text-primary-700' : 'border-surface-border text-surface-muted'
-                      }`}>
+                      <label key={ch} className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer ${checked ? 'border-primary-300 bg-primary-50 text-primary-700' : 'border-surface-border text-surface-muted'}`}>
                         <input
                           type="checkbox"
                           className="accent-primary-600"
@@ -678,7 +992,7 @@ export default function PolicySimulatorPage() {
                   })}
                 </div>
               </div>
-              <label className="inline-flex items-center gap-2 text-xs text-surface-ink dark:text-slate-200">
+              <label className="inline-flex items-center gap-2 text-xs text-surface-ink">
                 <input
                   type="checkbox"
                   className="accent-primary-600"
@@ -692,176 +1006,233 @@ export default function PolicySimulatorPage() {
 
           {advancedOpen && (
             <div className="space-y-2">
-              <label htmlFor="policy-content" className="block text-xs font-medium text-surface-muted">
-                {t('policy.advancedJson')}
-              </label>
+              <label htmlFor="policy-content" className="block text-xs font-medium text-surface-muted">{t('policy.advancedJson')}</label>
               <textarea
                 id="policy-content"
                 rows={10}
                 value={draftContent}
-                onChange={(e) => setDraftContent(e.target.value)}
-                className="w-full rounded-lg border border-surface-border bg-surface-page dark:bg-slate-800 p-3 font-mono text-xs text-surface-ink dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-primary-500"
+                aria-invalid={jsonError ? true : undefined}
+                aria-describedby={jsonError ? 'policy-content-error' : undefined}
+                onChange={(e) => handleDraftContentChange(e.target.value)}
+                className={`w-full rounded-lg border bg-surface-subtle p-3 font-mono text-xs text-surface-ink focus:outline-none focus:ring-2 focus:ring-primary-500 ${jsonError ? 'border-status-error' : 'border-surface-border-strong'}`}
                 spellCheck={false}
               />
-              <button
-                type="button"
-                onClick={applyAdvancedJson}
-                className="px-2.5 py-1 rounded-lg border border-surface-border text-xs font-medium text-surface-muted hover:bg-surface-page"
-              >
-                {t('policy.applyJson')}
-              </button>
+              {jsonError && <p id="policy-content-error" role="alert" className="text-xs text-status-error">{jsonError}</p>}
+              <p className="text-xs text-surface-muted">{t('policy.jsonLiveHint', { defaultValue: 'JSON and form stay in sync; unknown sections such as continuity are preserved.' })}</p>
             </div>
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <div className="text-xs text-surface-muted">
               {activeFormChanged ? t('policy.draftDiffers') : t('policy.draftMatchesActive')}
+              {Object.keys(formErrors).length > 0 && <span className="text-status-error"> · {t('policy.fixValidationErrors', { defaultValue: 'Fix validation errors before creating a draft' })}</span>}
             </div>
-            <button
-              disabled={busy !== null || !draftContent.trim()}
+            <Button
+              disabled={busy !== null || !draftContent.trim() || Object.keys(formErrors).length > 0 || (jsonError !== null && jsonError !== '') || !can('policy:release:create')}
+              loading={busy === 'create'}
+              title={!can('policy:release:create') ? t('errors.permissionDenied') : undefined}
               onClick={() => {
-                try {
-                  JSON.parse(draftContent)
-                } catch {
-                  setActionError(t('policy.invalidJson'))
+                const error = validatePolicyJson(draftContent)
+                if (error) {
+                  setJsonError(t('policy.invalidJsonWithDetail', { detail: error, defaultValue: 'Invalid JSON: {{detail}}' }))
                   return
                 }
-                void runReleaseAction('create', () =>
+                void runReleaseAction('create', 'new', () =>
                   policyReleaseApi.createDraft({ tenantId, maisonId, contentJson: draftContent }),
                   'policy.createdDraft')
+                  .then((created) => {
+                    if (created?.releaseNo) {
+                      setReleases((prev) => prev.some((r) => r.releaseNo === created.releaseNo) ? prev : [{ ...created, status: created.status || 'DRAFT' }, ...prev])
+                    }
+                  })
               }}
-              className="px-4 py-2 rounded-lg bg-primary-600 text-white text-sm font-medium hover:bg-primary-700 disabled:opacity-50"
             >
               {busy === 'create' ? t('common.processing') : t('policy.createDraft')}
-            </button>
+            </Button>
           </div>
           {verifyResult && (
-            <div className="rounded-lg bg-surface-page dark:bg-slate-800 p-3 text-xs space-y-1">
+            <div className="rounded-lg bg-surface-subtle p-3 text-xs space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <ShieldCheck className="w-3.5 h-3.5 text-status-success" />
+                <ShieldCheck className="w-3.5 h-3.5 text-status-success" aria-hidden="true" />
                 <span>{t('policy.verifyResult')}: {verifyResult.valid ? t('common.yes') : t('common.no')}</span>
                 <span>· {t('policy.signature')}: {verifyResult.signatureValid ? t('common.yes') : t('common.no')}</span>
                 <span>· {t('policy.hash')}: {verifyResult.hashValid ? t('common.yes') : t('common.no')}</span>
                 <span>· {t('policy.expired')}: {verifyResult.expired ? t('common.yes') : t('common.no')}</span>
               </div>
-              {verifyResult.reason && <div className="text-status-error">{verifyResult.reason}</div>}
+              {verifyResult.reason && <div className="text-status-error break-words">{verifyResult.reason}</div>}
             </div>
           )}
         </div>
 
-        {releases.length === 0 && !releasesLoading && (
-          <div className="rounded-xl border border-surface-border bg-white dark:bg-slate-900 p-5 text-sm text-surface-muted">
-            {t('policy.noReleases')}
-          </div>
+        {releases.length === 0 && !releasesLoading && !releasesError && (
+          <div className="rounded-xl border border-surface-border bg-surface-card p-5 text-sm text-surface-muted">{t('policy.noReleases')}</div>
         )}
 
         {releases.length > 0 && (
-          <div className="bg-white dark:bg-slate-900 border border-surface-border dark:border-slate-700 rounded-xl overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-surface-page dark:bg-slate-800 border-b border-surface-border dark:border-slate-700">
-                <tr>
-                  <th className="px-4 py-2.5 text-left font-medium text-surface-muted">{t('policy.releaseNo')}</th>
-                  <th className="px-4 py-2.5 text-left font-medium text-surface-muted">{t('policy.status')}</th>
-                  <th className="px-4 py-2.5 text-left font-medium text-surface-muted">{t('policy.createdBy')}</th>
-                  <th className="px-4 py-2.5 text-left font-medium text-surface-muted">{t('policy.approvedBy')}</th>
-                  <th className="px-4 py-2.5 text-left font-medium text-surface-muted">{t('policy.actions')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {releases.map((release) => (
-                  <tr key={release.releaseNo} className="border-b border-surface-border/60 dark:border-slate-800 align-top">
-                    <td className="px-4 py-3">
-                      <div className="font-mono text-xs text-surface-ink dark:text-slate-200">{release.releaseNo}</div>
-                      <div className="text-[10px] text-surface-muted mt-0.5">{formatDateTime(release.createdAt)}</div>
-                    </td>
-                    <td className="px-4 py-3"><PolicyStatusBadge status={release.status} t={t} /></td>
-                    <td className="px-4 py-3 text-xs text-surface-ink dark:text-slate-200">{release.createdBy || '-'}</td>
-                    <td className="px-4 py-3 text-xs text-surface-ink dark:text-slate-200">{release.approvedBy || '-'}</td>
-                    <td className="px-4 py-3">
-                      <div className="flex flex-wrap gap-1.5">
-                        {release.status === 'DRAFT' && (
-                          <ActionButton
-                            label={t('policy.validate')}
-                            disabled={busy !== null}
-                            onClick={() => void runReleaseAction('validate', () => policyReleaseApi.validate(release.releaseNo), 'policy.validated')}
-                          />
-                        )}
-                        {(release.status === 'DRAFT' || release.status === 'VALIDATED') && (
-                          <ActionButton
-                            label={t('policy.approve')}
-                            disabled={busy !== null}
-                            onClick={() => void runReleaseAction('approve', () => policyReleaseApi.approve(release.releaseNo, 'approved via console'), 'policy.approved')}
-                          />
-                        )}
-                        {release.status === 'APPROVED' && (
-                          <ActionButton
-                            label={t('policy.prepare')}
-                            disabled={busy !== null}
-                            onClick={() => void runReleaseAction('prepare', () => policyReleaseApi.prepare(release.releaseNo), 'policy.prepared')}
-                          />
-                        )}
-                        {release.status === 'PREPARED' && (
-                          <ActionButton
-                            label={t('policy.activate')}
-                            primary
-                            disabled={busy !== null}
-                            onClick={() => requestConfirm(
-                              t('policy.activate'),
-                              t('policy.confirmActivate'),
-                              false,
-                              async () => { await runReleaseAction('activate', () => policyReleaseApi.activate(release.releaseNo), 'policy.activated') }
-                            )}
-                          />
-                        )}
-                        {release.status === 'ACTIVE' && (
-                          <ActionButton
-                            label={t('policy.revoke')}
-                            danger
-                            disabled={busy !== null}
-                            onClick={() => requestConfirm(
-                              t('policy.revoke'),
-                              t('policy.confirmRevoke'),
-                              true,
-                              async () => { await runReleaseAction('revoke', () => policyReleaseApi.revoke(release.releaseNo), 'policy.revoked') }
-                            )}
-                          />
-                        )}
-                        {(release.status === 'ACTIVE' || release.status === 'EXPIRED' || release.status === 'REVOKED') && (
-                          <ActionButton
-                            label={t('policy.rollback')}
-                            disabled={busy !== null}
-                            onClick={() => requestConfirm(
-                              t('policy.rollback'),
-                              t('policy.confirmRollback'),
-                              false,
-                              async () => {
-                                const created = await runReleaseAction('rollback', async () => {
-                                  const response = await policyReleaseApi.rollback({ tenantId, maisonId, targetReleaseNo: release.releaseNo })
-                                  setPreviewReleaseNo(response.releaseNo)
-                                  return response
-                                }, 'policy.rollbackDraft')
-                                if (created) setPreviewReleaseNo(created.releaseNo)
-                              }
-                            )}
-                          />
-                        )}
-                        {release.status !== 'DRAFT' && (
-                          <ActionButton
-                            label={t('policy.verify')}
-                            disabled={busy !== null}
-                            onClick={() => void runReleaseAction('verify', async () => {
-                              const response = await policyReleaseApi.verify(release.releaseNo, { tenantId, maisonId })
-                              setVerifyResult(response)
-                              return response
-                            }, 'policy.verifyDone')}
-                          />
-                        )}
-                      </div>
-                    </td>
-                  </tr>
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 min-w-[200px] max-w-sm">
+                <Search className="w-4 h-4 text-surface-muted absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+                <input
+                  type="search"
+                  aria-label={t('common.search')}
+                  value={releaseSearch}
+                  onChange={(e) => setReleaseSearch(e.target.value)}
+                  placeholder={t('policy.searchReleases', { defaultValue: 'Search release number or creator...' })}
+                  className="w-full min-h-[40px] rounded-lg border border-surface-border bg-surface-card pl-9 pr-3 py-2 text-sm text-surface-ink"
+                />
+              </div>
+              <select
+                aria-label={t('policy.status')}
+                value={releaseStatusFilter}
+                onChange={(e) => setReleaseStatusFilter(e.target.value)}
+                className="min-h-[40px] rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-sm"
+              >
+                <option value="">{t('common.all')}</option>
+                {['DRAFT', 'VALIDATED', 'APPROVED', 'PREPARED', 'ACTIVE', 'EXPIRED', 'REVOKED'].map((status) => (
+                  <option key={status} value={status}>{t(`policy.statuses.${status}`, { defaultValue: status })}</option>
                 ))}
-              </tbody>
-            </table>
+              </select>
+            </div>
+            {filteredReleases.length === 0 ? (
+              <EmptyState variant="empty" compact description={t('common.noData')} />
+            ) : (
+              <div className="bg-surface-card border border-surface-border rounded-xl overflow-x-auto">
+                <table className="w-full text-sm min-w-[760px]">
+                  <caption className="sr-only">{t('policy.releaseLifecycle')}</caption>
+                  <thead className="bg-surface-subtle border-b border-surface-border">
+                    <tr>
+                      <th scope="col" className="px-4 py-2.5 text-left font-medium text-surface-muted">{t('policy.releaseNo')}</th>
+                      <th scope="col" className="px-4 py-2.5 text-left font-medium text-surface-muted">{t('policy.status')}</th>
+                      <th scope="col" className="px-4 py-2.5 text-left font-medium text-surface-muted">{t('policy.createdBy')}</th>
+                      <th scope="col" className="px-4 py-2.5 text-left font-medium text-surface-muted">{t('policy.approvedBy')}</th>
+                      <th scope="col" className="px-4 py-2.5 text-left font-medium text-surface-muted">{t('policy.actions')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredReleases.map((release) => {
+                      const selfCreated = Boolean(release.createdBy && currentUser && release.createdBy === currentUser)
+                      return (
+                        <tr key={release.releaseNo} className="border-b border-surface-border/60 align-top">
+                          <td className="px-4 py-3">
+                            <div className="font-mono text-xs text-surface-ink break-all">{release.releaseNo}</div>
+                            <div className="text-xs text-surface-muted mt-0.5">{formatDateTime(release.createdAt)}</div>
+                          </td>
+                          <td className="px-4 py-3">
+                            <StatusBadge
+                              tone={STATUS_TONE[release.status] || 'default'}
+                              label={t(`policy.statuses.${release.status}`, { defaultValue: release.status })}
+                              size="sm"
+                            />
+                          </td>
+                          <td className="px-4 py-3 text-xs text-surface-ink">{release.createdBy || '—'}</td>
+                          <td className="px-4 py-3 text-xs text-surface-ink">{release.approvedBy || '—'}</td>
+                          <td className="px-4 py-3">
+                            <div className="flex flex-wrap gap-1.5">
+                              {release.status === 'DRAFT' && can('policy:release:validate') && (
+                                <ActionButton
+                                  label={t('policy.validate')}
+                                  size="sm"
+                                  loading={busyFor('validate', release.releaseNo)}
+                                  disabled={busy !== null}
+                                  onClick={() => void runReleaseAction('validate', release.releaseNo, () => policyReleaseApi.validate(release.releaseNo), 'policy.validated', release)}
+                                />
+                              )}
+                              {release.status === 'VALIDATED' && can('policy:release:approve') && (
+                                <ActionButton
+                                  label={t('policy.approve')}
+                                  size="sm"
+                                  disabled={busy !== null || selfCreated}
+                                  disabledReason={selfCreated ? t('errors.selfApproval') : undefined}
+                                  onClick={() => openApproval(release)}
+                                />
+                              )}
+                              {release.status === 'APPROVED' && can('policy:release:prepare') && (
+                                <ActionButton
+                                  label={t('policy.prepare')}
+                                  size="sm"
+                                  loading={busyFor('prepare', release.releaseNo)}
+                                  disabled={busy !== null}
+                                  onClick={() => void runReleaseAction('prepare', release.releaseNo, () => policyReleaseApi.prepare(release.releaseNo), 'policy.prepared', release)}
+                                />
+                              )}
+                              {release.status === 'PREPARED' && can('policy:release:activate') && (
+                                <ActionButton
+                                  label={t('policy.activate')}
+                                  size="sm"
+                                  loading={busyFor('activate', release.releaseNo)}
+                                  disabled={busy !== null}
+                                  onClick={() => requestConfirm(
+                                    t('policy.activate'),
+                                    t('policy.confirmActivate'),
+                                    false,
+                                    async (expiresAt) => {
+                                      const resultValue = await runReleaseAction('activate', release.releaseNo, () => policyReleaseApi.activate(release.releaseNo, expiresAt || undefined), 'policy.activated', release)
+                                      return Boolean(resultValue)
+                                    },
+                                    true,
+                                  )}
+                                />
+                              )}
+                              {release.status === 'ACTIVE' && can('policy:release:revoke') && (
+                                <ActionButton
+                                  label={t('policy.revoke')}
+                                  size="sm"
+                                  variant="danger"
+                                  loading={busyFor('revoke', release.releaseNo)}
+                                  disabled={busy !== null}
+                                  onClick={() => requestConfirm(
+                                    t('policy.revoke'),
+                                    t('policy.confirmRevoke'),
+                                    true,
+                                    async () => {
+                                      const resultValue = await runReleaseAction('revoke', release.releaseNo, () => policyReleaseApi.revoke(release.releaseNo), 'policy.revoked', release)
+                                      return Boolean(resultValue)
+                                    },
+                                  )}
+                                />
+                              )}
+                              {['ACTIVE', 'EXPIRED', 'REVOKED'].includes(release.status) && can('policy:release:rollback') && (
+                                <ActionButton
+                                  label={t('policy.rollback')}
+                                  size="sm"
+                                  loading={busyFor('rollback', release.releaseNo)}
+                                  disabled={busy !== null}
+                                  onClick={() => requestConfirm(
+                                    t('policy.rollback'),
+                                    t('policy.confirmRollback'),
+                                    false,
+                                    async () => {
+                                      const created = await runReleaseAction('rollback', release.releaseNo, () => policyReleaseApi.rollback({ tenantId, maisonId, targetReleaseNo: release.releaseNo }), 'policy.rollbackDraft', release)
+                                      if (created?.releaseNo) setPreviewReleaseNo(created.releaseNo)
+                                      return Boolean(created)
+                                    },
+                                  )}
+                                />
+                              )}
+                              {release.status !== 'DRAFT' && can('policy:release:verify') && (
+                                <ActionButton
+                                  label={t('policy.verify')}
+                                  size="sm"
+                                  variant="ghost"
+                                  loading={busyFor('verify', release.releaseNo)}
+                                  disabled={busy !== null}
+                                  onClick={() => void runReleaseAction('verify', release.releaseNo, async () => {
+                                    const response = await policyReleaseApi.verify(release.releaseNo, { tenantId, maisonId })
+                                    setVerifyResult(response)
+                                    return response
+                                  }, 'policy.verifyDone', release)}
+                                />
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         )}
       </section>
@@ -876,41 +1247,79 @@ export default function PolicySimulatorPage() {
         onConfirm={() => {
           const current = confirmState
           if (!current) return
-          setConfirmState(null)
-          void current.run()
+          void (async () => {
+            const ok = await current.run(current.expiresAt || undefined)
+            if (ok) setConfirmState(null)
+          })()
         }}
-      />
-    </div>
-  )
-}
+      >
+        {confirmState?.requiresExpiry && (
+          <div className="mt-3">
+            <label htmlFor="confirm-expires-at" className="block text-xs font-medium text-surface-secondary mb-1">
+              {t('policy.expiresAtOptional', { defaultValue: 'Expiration time (optional)' })}
+            </label>
+            <input
+              id="confirm-expires-at"
+              type="datetime-local"
+              value={confirmState.expiresAt || ''}
+              onChange={(e) => setConfirmState((prev) => prev ? { ...prev, expiresAt: e.target.value } : prev)}
+              className="w-full min-h-[40px] rounded-lg border border-surface-border-strong bg-surface-card px-3 py-2 text-sm text-surface-ink"
+            />
+            <p className="text-xs text-surface-muted mt-1">{t('policy.expiresAtHint', { defaultValue: 'Leave blank to use the default policy expiry.' })}</p>
+          </div>
+        )}
+      </ConfirmDialog>
 
-function ActionButton({
-  label,
-  onClick,
-  disabled,
-  primary,
-  danger,
-}: {
-  label: string
-  onClick: () => void
-  disabled?: boolean
-  primary?: boolean
-  danger?: boolean
-}) {
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors disabled:opacity-50 ${
-        primary
-          ? 'bg-primary-600 border-primary-600 text-white hover:bg-primary-700'
-          : danger
-            ? 'border-rose-200 text-status-error hover:bg-rose-50'
-            : 'border-surface-border text-surface-ink dark:text-slate-200 hover:bg-surface-page dark:hover:bg-slate-800'
-      }`}
-    >
-      {label}
-    </button>
+      <Dialog
+        open={!!approvalTarget}
+        onClose={() => !approvalBusy && setApprovalTarget(null)}
+        title={t('policy.approveTitle', { defaultValue: 'Approve policy release' })}
+        description={approvalTarget ? `${approvalTarget.releaseNo} · ${t('policy.createdBy')}: ${approvalTarget.createdBy || '—'} · ${t('policy.currentUser', { defaultValue: 'Current user' })}: ${currentUser || '—'}` : undefined}
+        size="md"
+        busy={approvalBusy}
+        footer={
+          <>
+            <Button variant="secondary" disabled={approvalBusy} onClick={() => setApprovalTarget(null)}>{t('common.cancel')}</Button>
+            <Button
+              disabled={approvalBusy || !approvalComment.trim() || Boolean(approvalTarget?.createdBy && currentUser && approvalTarget.createdBy === currentUser)}
+              loading={approvalBusy}
+              onClick={() => void submitApproval()}
+            >
+              {t('policy.approve')}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
+            {t('policy.sodHint', { defaultValue: 'Separation of duties: the creator cannot approve this release. Another authorized user must review it.' })}
+          </div>
+          <div>
+            <label htmlFor="approval-comment" className="block text-xs font-medium text-surface-secondary mb-1">
+              {t('policy.approvalComment', { defaultValue: 'Approval comment' })} <span className="text-status-error" aria-hidden="true">*</span>
+            </label>
+            <textarea
+              id="approval-comment"
+              rows={4}
+              required
+              value={approvalComment}
+              onChange={(e) => {
+                setApprovalComment(e.target.value)
+                if (approvalError) setApprovalError(null)
+              }}
+              aria-invalid={approvalError ? true : undefined}
+              aria-describedby={approvalError ? 'approval-error' : undefined}
+              className="w-full rounded-lg border border-surface-border-strong bg-surface-card px-3 py-2 text-sm text-surface-ink"
+              placeholder={t('policy.approvalCommentPlaceholder', { defaultValue: 'Describe why this release is approved...' })}
+            />
+          </div>
+          {approvalError && (
+            <div id="approval-error" role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">
+              {approvalError}
+            </div>
+          )}
+        </div>
+      </Dialog>
+    </div>
   )
 }

@@ -13,10 +13,10 @@ const MAISON_LABELS = [
 
 const EXPECTED_BY_ROLE: Record<string, string[]> = {
   ops: ['Overview', 'Commerce'],
-  ops_lead: ['Overview', 'Commerce', 'Channels & Boutiques', 'Business Policies'],
+  ops_lead: ['Overview', 'Commerce', 'Channels & Boutiques', 'Business Policies', 'System Governance'],
   cs: ['Overview', 'Commerce'],
   cs_ext: ['Overview', 'Commerce'],
-  fin: ['Overview', 'Commerce'],
+  fin: ['Overview', 'Commerce', 'System Governance'],
   ecom_mgr: ['Overview', 'Commerce', 'Channels & Boutiques', 'Business Policies'],
   risk_rev: ['Overview', 'Commerce'],
   integrator: ['Overview', 'Integration', 'System Governance'],

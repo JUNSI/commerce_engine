@@ -69,6 +69,17 @@ const ACTIVE_POLICY_CONTENT = {
     maxRate: 0.2,
     retailAllowed: false,
   },
+  continuity: {
+    decisions: {
+      OUT_OF_STOCK: 'EXPLICIT_REJECTION',
+      TIMEOUT: 'TECHNICAL_TIMEOUT',
+      UNKNOWN: 'UNKNOWN_OUTCOME',
+      UNAVAILABLE: 'DEPENDENCY_UNAVAILABLE',
+      AUTH_ERROR: 'AUTH_OR_CONFIG_ERROR',
+    },
+    allowedActions: ['SAVE_BASKET', 'QUERY_ORIGINAL_REFERENCE', 'CREATE_PENDING_CONFIRMATION'],
+    inventoryPromise: false,
+  },
 }
 
 const RELEASES = [
@@ -151,6 +162,14 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
   await page.route(/\/api\/v1\/config\/effective/, async (route) => {
     await fulfill(route, CONFIG_ITEMS)
   })
+  await page.route(/\/api\/v1\/config\/definitions/, async (route) => {
+    await fulfill(route, [
+      { key: 'security.require_mfa', ownerLevel: 'GROUP', type: 'BOOLEAN', description: 'MFA required', groupHardConstraint: true, allowedValues: 'true,false', defaultValue: 'true' },
+      { key: 'payment.allowed_methods', ownerLevel: 'GROUP', type: 'CSV', description: 'Allowed payment methods', groupHardConstraint: true, allowedValues: 'ALIPAY,WECHAT_PAY,UNIONPAY', defaultValue: 'ALIPAY,WECHAT_PAY,UNIONPAY' },
+      { key: 'discount.max_rate', ownerLevel: 'GROUP', type: 'DECIMAL', description: 'Maximum discount rate', groupHardConstraint: true, min: 0, max: 0.2, defaultValue: '0.20' },
+      { key: 'payment.currency', ownerLevel: 'MAISON', type: 'STRING', description: 'Currency', allowedValues: 'CNY,USD,EUR,HKD', defaultValue: 'CNY' },
+    ])
+  })
   await page.route(/\/api\/v1\/policy-releases\?/, async (route) => {
     await fulfill(route, RELEASES)
   })
@@ -224,6 +243,12 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
   })
   await page.route(/\/api\/v1\/integrations\/oms\/switch$/, async (route) => {
     await fulfill(route, { connectorId: 'oms-baozun', authorized: true })
+  })
+  await page.route(/\/api\/v1\/integrations\/oms\/history$/, async (route) => {
+    await fulfill(route, [])
+  })
+  await page.route(/\/api\/v1\/inventory\/sellable/, async (route) => {
+    await fulfill(route, [])
   })
   await page.route(/\/api\/v1\/inventory\/availability$/, async (route) => {
     const body = route.request().postDataJSON?.() || {}

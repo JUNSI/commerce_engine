@@ -10,6 +10,7 @@ import com.deepcommerce.adminbff.infrastructure.client.SagaInstanceAdminClient;
 import com.deepcommerce.common.web.dto.PageResult;
 import com.deepcommerce.platform.result.Result;
 import com.deepcommerce.platform.trace.TraceContext;
+import com.deepcommerce.platform.security.permission.RequirePermission;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
@@ -32,6 +33,7 @@ import java.util.stream.Collectors;
 @RestController
 @RequestMapping("/admin/api/v1/av")
 @RequiredArgsConstructor
+@RequirePermission("av:view")
 public class AvController {
 
     private final MeterRegistry meterRegistry;

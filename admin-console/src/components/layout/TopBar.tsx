@@ -5,45 +5,24 @@ import {
   Menu,
   ShoppingBag,
   LogOut,
-  Globe2,
-  Sun,
-  Moon,
   RefreshCw,
   PanelLeftClose,
   PanelLeftOpen,
   ChevronDown,
   Languages,
+  Sun,
+  Moon,
+  Monitor,
 } from 'lucide-react'
 import { useConsole } from '@/contexts/ConsoleContext'
 import { getToken, parseToken } from '@/services/auth'
-import { getUserRoles } from '@/services/permissions'
 import { useTheme } from '@/hooks/useTheme'
+import { useRoles } from '@/hooks/useRoles'
+import { matchRouteMeta } from '@/config/routes'
+import GlobalSearch from '@/components/GlobalSearch'
 
 interface TopBarProps {
   onMenuToggle?: () => void
-}
-
-const PAGE_HEADER_KEYS: Record<string, string> = {
-  '/maisons': 'menu.maisons',
-  '/capabilities': 'menu.platformCapabilities',
-  '/workspace': 'workspace.title',
-  '/commerce': 'menu.commerce',
-  '/policy': 'policy.title',
-  '/ic/landscape': 'integration.title',
-  '/ic': 'menu.integrationCenter',
-  '/trace': 'trace.title',
-  '/oc': 'menu.orderCenter',
-  '/sc': 'menu.systemCenter',
-  '/dc': 'menu.dataCenter',
-  '/av': 'menu.avCenter',
-  '/devportal': 'menu.devPortal',
-}
-
-function getHeaderKey(pathname: string): string {
-  for (const [path, key] of Object.entries(PAGE_HEADER_KEYS)) {
-    if (pathname === path || pathname.startsWith(path + '/')) return key
-  }
-  return ''
 }
 
 function getInitials(name: string): string {
@@ -56,29 +35,32 @@ function getInitials(name: string): string {
 export default function TopBar({ onMenuToggle }: TopBarProps) {
   const { t, i18n } = useTranslation()
   const location = useLocation()
-  const { state, setWorkspace, logout, toggleSideNav } = useConsole()
-  const { isDark, toggleTheme } = useTheme()
+  const { state, setWorkspace, logout, toggleSideNav, setLanguage } = useConsole()
+  const { theme, isDark, cycleTheme } = useTheme()
+  const roles = useRoles()
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const userMenuRef = useRef<HTMLDivElement>(null)
+  const userButtonRef = useRef<HTMLButtonElement>(null)
+  const menuItemRefs = useRef<Array<HTMLButtonElement | null>>([])
 
   const token = getToken()
   const payload = parseToken(token)
-  const roles = getUserRoles().length ? getUserRoles() : payload?.roles || []
+  const effectiveRoles = roles.length ? roles : payload?.roles || []
   const username = payload?.sub || localStorage.getItem('user_id') || ''
-  const primaryRole = roles[0] || ''
+  const primaryRole = effectiveRoles[0] || ''
   const roleKey = `roles.${primaryRole}`
-  const roleLabel = primaryRole ? (t(roleKey) === roleKey ? primaryRole : t(roleKey)) : ''
+  const translatedRole = primaryRole ? t(roleKey) : ''
+  const roleLabel = translatedRole === roleKey ? primaryRole : translatedRole
   const currentLang = (i18n.resolvedLanguage || i18n.language || 'zh').toLowerCase().startsWith('zh') ? 'zh' : 'en'
   const workspace = state.currentWorkspace
   const isGroup = workspace?.type === 'group'
-  const showMarket = !!workspace && !isGroup
 
   const breadcrumb = useMemo(() => {
     if (location.pathname === '/' || location.pathname === '/dashboard') {
       return isGroup ? t('menu.groupOverview') : t('menu.maisonOverview')
     }
-    const key = getHeaderKey(location.pathname)
-    return key ? t(key) : ''
+    const meta = matchRouteMeta(location.pathname)
+    return meta ? t(meta.breadcrumbKey || meta.titleKey) : ''
   }, [location.pathname, isGroup, t])
 
   useEffect(() => {
@@ -89,7 +71,10 @@ export default function TopBar({ onMenuToggle }: TopBarProps) {
       }
     }
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setUserMenuOpen(false)
+      if (event.key === 'Escape') {
+        setUserMenuOpen(false)
+        userButtonRef.current?.focus()
+      }
     }
     document.addEventListener('mousedown', onMouseDown)
     document.addEventListener('keydown', onKeyDown)
@@ -99,55 +84,101 @@ export default function TopBar({ onMenuToggle }: TopBarProps) {
     }
   }, [userMenuOpen])
 
+  const openUserMenu = () => {
+    setUserMenuOpen(true)
+    window.setTimeout(() => menuItemRefs.current[0]?.focus(), 0)
+  }
+
+  const onUserButtonKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      openUserMenu()
+    }
+  }
+
+  const onMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const items = menuItemRefs.current.filter(Boolean) as HTMLButtonElement[]
+    if (items.length === 0) return
+    const index = items.indexOf(document.activeElement as HTMLButtonElement)
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      items[(index + 1) % items.length]?.focus()
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      items[(index - 1 + items.length) % items.length]?.focus()
+    } else if (event.key === 'Home') {
+      event.preventDefault()
+      items[0]?.focus()
+    } else if (event.key === 'End') {
+      event.preventDefault()
+      items[items.length - 1]?.focus()
+    }
+  }
+
   const switchLanguage = () => {
-    void i18n.changeLanguage(currentLang === 'zh' ? 'en' : 'zh')
+    const next = currentLang === 'zh' ? 'en' : 'zh'
+    if (setLanguage) setLanguage(next)
+    else void i18n.changeLanguage(next)
   }
 
   const selectorPlaceholder = state.loadingWorkspace && state.workspaces.length === 0
     ? t('common.loading')
     : t('workspace.noWorkspaces')
 
+  const themeLabel = theme === 'system'
+    ? t('menu.themeSystem', { defaultValue: '跟随系统' })
+    : isDark
+      ? t('menu.lightMode')
+      : t('menu.darkMode')
+
   return (
-    <header className="fixed top-0 left-0 right-0 h-[60px] bg-white dark:bg-slate-900 border-b border-surface-border dark:border-slate-700 z-40 flex items-center px-2.5 sm:px-4 gap-2 sm:gap-3">
-      {/* Mobile menu */}
+    <header
+      className="fixed top-0 left-0 right-0 h-[var(--topbar-h)] bg-surface-card border-b border-surface-border z-40 flex items-center px-2 sm:px-4 gap-1.5 sm:gap-3 min-w-0"
+      style={{ height: 'var(--topbar-h)' }}
+    >
       <button
+        type="button"
         onClick={onMenuToggle}
-        className="lg:hidden p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex-shrink-0"
+        data-testid="mobile-menu-button"
+        className="lg:hidden inline-flex h-11 w-11 items-center justify-center rounded-lg hover:bg-surface-subtle transition-colors flex-shrink-0"
         aria-label={t('menu.toggleMenu')}
       >
         <Menu className="w-5 h-5 text-surface-muted" />
       </button>
-      {/* Desktop sidebar collapse */}
+
       <button
+        type="button"
         onClick={toggleSideNav}
-        className="hidden lg:inline-flex p-2 rounded-lg text-surface-muted hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex-shrink-0"
+        className="hidden lg:inline-flex h-10 w-10 items-center justify-center rounded-lg text-surface-muted hover:bg-surface-subtle transition-colors flex-shrink-0"
         aria-label={state.sideNavCollapsed ? t('menu.expandNavigation') : t('menu.collapseNavigation')}
         title={state.sideNavCollapsed ? t('menu.expandNavigation') : t('menu.collapseNavigation')}
       >
         {state.sideNavCollapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
       </button>
 
-      {/* Brand + environment */}
-      <div className="flex items-center gap-2 flex-shrink-0">
-        <div className="w-8 h-8 rounded-lg bg-primary-700 flex items-center justify-center">
-          <ShoppingBag className="w-4 h-4 text-white" />
+      <div className="flex items-center gap-2 flex-shrink-0 min-w-0">
+        <div className="w-9 h-9 sm:w-8 sm:h-8 rounded-lg bg-primary-700 flex items-center justify-center shrink-0">
+          <ShoppingBag className="w-4 h-4 text-white" aria-hidden="true" />
         </div>
         <div className="hidden lg:block leading-tight">
-          <div className="text-sm font-bold text-surface-ink dark:text-slate-100 whitespace-nowrap">Commerce Engine</div>
-          <div className="text-[10px] text-surface-muted uppercase tracking-wider hidden xl:block">Admin Console</div>
+          <div className="text-sm font-bold text-surface-ink whitespace-nowrap">Commerce Engine</div>
+          <div className="text-xs text-surface-muted uppercase tracking-wider hidden xl:block">Admin Console</div>
         </div>
         <span
-          className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-50 text-status-warning text-[10px] font-semibold tracking-wide"
+          className={`inline-flex items-center px-1.5 py-0.5 rounded border text-xs font-semibold tracking-wide ${
+            state.environment === 'prod'
+              ? 'bg-status-error-bg text-status-error border-status-error-border'
+              : 'bg-status-warning-bg text-status-warning border-status-warning-border'
+          }`}
           title={`${t('topbar.environment')}: ${state.environment.toUpperCase()}`}
         >
           {state.environment.toUpperCase()}
         </span>
       </div>
 
-      <span className="hidden sm:block h-6 w-px bg-surface-border dark:bg-slate-700 flex-shrink-0" aria-hidden="true" />
+      <span className="hidden sm:block h-6 w-px bg-surface-border flex-shrink-0" aria-hidden="true" />
 
-      {/* Workspace switcher */}
-      <div className="flex items-center gap-1.5 min-w-0 flex-shrink-0">
+      <div className="flex items-center gap-1 sm:gap-1.5 min-w-0 flex-1 sm:flex-none max-w-[150px] sm:max-w-[200px] lg:max-w-[220px]">
         <label className="sr-only" htmlFor="workspace-switcher">{t('workspace.selectWorkspace')}</label>
         <select
           id="workspace-switcher"
@@ -156,107 +187,136 @@ export default function TopBar({ onMenuToggle }: TopBarProps) {
           value={state.workspaceId || ''}
           disabled={state.loadingWorkspace || state.workspaces.length === 0}
           onChange={(e) => void setWorkspace(e.target.value)}
-          className="max-w-[136px] sm:max-w-[190px] lg:max-w-[190px] truncate rounded-lg border border-surface-border bg-white dark:bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-surface-ink dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-primary-500 disabled:opacity-60"
+          title={workspace?.name || selectorPlaceholder}
+          className="w-full min-w-0 truncate rounded-lg border border-surface-border bg-surface-card px-2 sm:px-2.5 py-2 sm:py-1.5 text-xs font-medium text-surface-ink focus:outline-none focus:ring-2 focus:ring-primary-500 disabled:opacity-60"
         >
           {state.workspaces.length === 0 && <option value="">{selectorPlaceholder}</option>}
           {state.workspaces.map((ws) => (
-            <option key={ws.id} value={ws.id}>{ws.name}</option>
+            <option key={ws.id} value={ws.id} title={ws.name}>{ws.name}</option>
           ))}
         </select>
         {state.currentWorkspace && (
-          <span className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-surface-page dark:bg-slate-800 text-[10px] font-medium text-surface-muted">
+          <span className="hidden xl:inline-flex items-center px-1.5 py-0.5 rounded bg-surface-subtle text-xs font-medium text-surface-muted whitespace-nowrap">
             {workspace?.type === 'group' ? t('workspace.group') : t('workspace.maison')}
           </span>
         )}
         {state.loadingWorkspace && state.workspaces.length > 0 && (
-          <RefreshCw className="w-3.5 h-3.5 text-surface-muted animate-spin" aria-hidden="true" />
+          <RefreshCw className="w-4 h-4 text-surface-muted animate-spin shrink-0" aria-hidden="true" />
         )}
       </div>
 
-      {/* Market only meaningful for Maison scope */}
-      {showMarket && (
-        <div className="hidden md:flex items-center gap-1.5 text-[11px] text-surface-muted flex-shrink-0">
-          <Globe2 className="w-3.5 h-3.5" />
-          <span>CN</span>
-        </div>
-      )}
-
-      {/* Current module breadcrumb */}
       {breadcrumb && (
-        <nav aria-label={t('common.breadcrumb')} className="hidden lg:flex items-center gap-1.5 min-w-0 flex-1 pl-1 border-l border-surface-border dark:border-slate-700">
+        <nav aria-label={t('common.breadcrumb')} className="hidden lg:flex items-center gap-1.5 min-w-0 flex-1 pl-1 border-l border-surface-border">
           <span className="hidden xl:inline text-xs text-surface-muted whitespace-nowrap">
             {isGroup ? t('workspace.group') : t('workspace.maison')}
           </span>
-          <span className="hidden xl:inline text-surface-muted">/</span>
-          <span className="text-xs font-medium text-surface-ink dark:text-slate-200 truncate">{breadcrumb}</span>
+          <span className="hidden xl:inline text-surface-muted" aria-hidden="true">/</span>
+          <span className="text-xs font-medium text-surface-ink truncate">{breadcrumb}</span>
         </nav>
       )}
       {!breadcrumb && <div className="flex-1 min-w-0" aria-hidden="true" />}
 
-      {/* Right utilities */}
+      {!isGroup && (
+        <div className="hidden md:block flex-shrink-0 max-w-[220px]">
+          <GlobalSearch />
+        </div>
+      )}
+
       <div className="flex items-center gap-0.5 sm:gap-1 flex-shrink-0 ml-auto">
         <button
-          onClick={toggleTheme}
-          className="p-2 rounded-lg text-surface-muted hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-          aria-label={isDark ? t('menu.lightMode') : t('menu.darkMode')}
-          title={isDark ? t('menu.lightMode') : t('menu.darkMode')}
+          type="button"
+          onClick={cycleTheme}
+          className="hidden sm:inline-flex h-10 w-10 items-center justify-center rounded-lg text-surface-muted hover:bg-surface-subtle transition-colors"
+          aria-label={themeLabel}
+          title={`${t('menu.theme', { defaultValue: 'Theme' })}: ${themeLabel}`}
         >
-          {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          {theme === 'system' ? <Monitor className="w-4 h-4" /> : isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
         </button>
         <button
+          type="button"
           onClick={switchLanguage}
-          className="inline-flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-medium text-surface-muted hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+          className="hidden sm:inline-flex h-10 items-center gap-1.5 px-2 rounded-lg text-xs font-medium text-surface-muted hover:bg-surface-subtle transition-colors"
           aria-label={t('language.switch')}
           title={currentLang === 'zh' ? t('language.switchToEnglish') : t('language.switchToChinese')}
         >
-          <Languages className="w-4 h-4" />
-          <span className="hidden sm:inline">{currentLang === 'zh' ? '中文' : 'English'}</span>
-          <span className="sm:hidden">{currentLang === 'zh' ? '中' : 'EN'}</span>
+          <Languages className="w-4 h-4" aria-hidden="true" />
+          <span className="hidden lg:inline">{currentLang === 'zh' ? '中文' : 'English'}</span>
         </button>
 
-        <span className="hidden sm:block h-6 w-px bg-surface-border dark:bg-slate-700 mx-1" aria-hidden="true" />
+        <span className="hidden sm:block h-6 w-px bg-surface-border mx-0.5" aria-hidden="true" />
 
         <div className="relative" ref={userMenuRef}>
           <button
+            ref={userButtonRef}
             type="button"
             data-testid="user-menu-button"
-            onClick={() => setUserMenuOpen((open) => !open)}
-            className="flex items-center gap-2 rounded-lg px-1.5 sm:px-2 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            onClick={() => (userMenuOpen ? setUserMenuOpen(false) : openUserMenu())}
+            onKeyDown={onUserButtonKeyDown}
+            className="flex items-center gap-2 rounded-lg px-1 sm:px-2 min-h-[44px] hover:bg-surface-subtle transition-colors"
             aria-haspopup="menu"
             aria-expanded={userMenuOpen}
             aria-label={`${t('topbar.accountMenu')}: ${username} ${roleLabel}`}
           >
-            <span className="w-8 h-8 rounded-full bg-primary-50 dark:bg-primary-900/30 text-primary-700 dark:text-primary-200 flex items-center justify-center text-xs font-semibold flex-shrink-0">
+            <span className="w-8 h-8 rounded-full bg-primary-50 text-primary-700 flex items-center justify-center text-xs font-semibold flex-shrink-0">
               {getInitials(username)}
             </span>
             <span className="hidden md:flex flex-col items-start leading-tight max-w-[130px]">
-              <span className="text-xs font-medium text-surface-ink dark:text-slate-100 truncate max-w-[120px]">{username}</span>
-              <span className="text-[10px] text-surface-muted truncate max-w-[120px]">{roleLabel}</span>
+              <span className="text-xs font-medium text-surface-ink truncate max-w-[120px]">{username}</span>
+              <span className="text-xs text-surface-muted truncate max-w-[120px]">{roleLabel}</span>
             </span>
-            <ChevronDown className={`w-3.5 h-3.5 text-surface-muted hidden sm:block transition-transform ${userMenuOpen ? 'rotate-180' : ''}`} />
+            <ChevronDown className={`w-3.5 h-3.5 text-surface-muted hidden sm:block transition-transform ${userMenuOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
           </button>
 
           {userMenuOpen && (
             <div
               role="menu"
-              className="absolute right-0 top-full mt-2 w-60 rounded-xl border border-surface-border dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl z-50 overflow-hidden"
+              aria-label={t('topbar.accountMenu')}
+              onKeyDown={onMenuKeyDown}
+              className="absolute right-0 top-full mt-2 w-64 max-w-[calc(100vw-16px)] rounded-xl border border-surface-border bg-surface-card shadow-lg z-50 overflow-hidden"
             >
-              <div className="px-4 py-3 border-b border-surface-border dark:border-slate-700">
-                <div className="text-sm font-semibold text-surface-ink dark:text-slate-100 truncate">{username || t('menu.guest')}</div>
+              <div className="px-4 py-3 border-b border-surface-border">
+                <div className="text-sm font-semibold text-surface-ink truncate">{username || t('menu.guest')}</div>
                 <div className="text-xs text-surface-muted mt-0.5">{roleLabel}</div>
-                <div className="text-[11px] text-surface-muted mt-1 truncate">{workspace?.name || '-'}</div>
+                <div className="text-xs text-surface-muted mt-1 truncate">{workspace?.name || '-'}</div>
               </div>
-              <div className="p-1.5">
+              <div className="p-1.5 space-y-0.5">
                 <button
+                  ref={(el) => { menuItemRefs.current[0] = el }}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setUserMenuOpen(false)
+                    switchLanguage()
+                  }}
+                  className="w-full min-h-[40px] flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-surface-ink hover:bg-surface-subtle sm:hidden"
+                >
+                  <Languages className="w-4 h-4" aria-hidden="true" />
+                  {currentLang === 'zh' ? 'English' : '中文'}
+                </button>
+                <button
+                  ref={(el) => { menuItemRefs.current[1] = el }}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setUserMenuOpen(false)
+                    cycleTheme()
+                  }}
+                  className="w-full min-h-[40px] flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-surface-ink hover:bg-surface-subtle sm:hidden"
+                >
+                  {theme === 'system' ? <Monitor className="w-4 h-4" aria-hidden="true" /> : isDark ? <Sun className="w-4 h-4" aria-hidden="true" /> : <Moon className="w-4 h-4" aria-hidden="true" />}
+                  {themeLabel}
+                </button>
+                <button
+                  ref={(el) => { menuItemRefs.current[2] = el }}
                   type="button"
                   role="menuitem"
                   onClick={() => {
                     setUserMenuOpen(false)
                     void logout()
                   }}
-                  className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-surface-ink dark:text-slate-200 hover:bg-rose-50 hover:text-status-error dark:hover:bg-rose-900/20 transition-colors"
+                  className="w-full min-h-[40px] flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-surface-ink hover:bg-status-error-bg hover:text-status-error transition-colors"
                 >
-                  <LogOut className="w-4 h-4" />
+                  <LogOut className="w-4 h-4" aria-hidden="true" />
                   {t('menu.logout')}
                 </button>
               </div>

@@ -1,22 +1,24 @@
 import React from 'react'
+import { Loader2 } from 'lucide-react'
 
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary' | 'secondary' | 'danger' | 'ghost'
   size?: 'sm' | 'md' | 'lg'
   children: React.ReactNode
+  loading?: boolean
 }
 
 const variantMap = {
-  primary: 'bg-primary-600 text-white hover:bg-primary-700 focus:ring-primary-500',
-  secondary: 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-700 focus:ring-slate-200 dark:focus:ring-slate-700',
-  danger: 'bg-red-600 text-white hover:bg-red-700 focus:ring-red-500',
-  ghost: 'bg-transparent text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 focus:ring-slate-200 dark:focus:ring-slate-700',
+  primary: 'bg-primary-600 text-white hover:bg-primary-700 focus-visible:ring-primary-500 border border-transparent',
+  secondary: 'bg-surface-card text-surface-ink border border-surface-border hover:bg-surface-subtle focus-visible:ring-primary-500',
+  danger: 'bg-status-error text-white hover:opacity-90 focus-visible:ring-status-error border border-transparent',
+  ghost: 'bg-transparent text-surface-secondary hover:bg-surface-subtle hover:text-surface-ink focus-visible:ring-primary-500 border border-transparent',
 }
 
 const sizeMap = {
-  sm: 'px-3 py-1.5 text-xs',
-  md: 'px-4 py-2 text-sm',
-  lg: 'px-6 py-3 text-base',
+  sm: 'min-h-[36px] sm:min-h-[32px] px-3 py-1.5 text-xs',
+  md: 'min-h-[40px] px-4 py-2 text-sm',
+  lg: 'min-h-[44px] px-6 py-3 text-base',
 }
 
 export default function Button({
@@ -24,13 +26,20 @@ export default function Button({
   size = 'md',
   className = '',
   children,
+  type,
+  loading = false,
+  disabled,
   ...props
 }: ButtonProps) {
   return (
     <button
-      className={`inline-flex items-center justify-center rounded-lg font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed ${variantMap[variant]} ${sizeMap[size]} ${className}`}
+      type={type ?? 'button'}
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
+      className={`inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-page disabled:opacity-50 disabled:cursor-not-allowed ${variantMap[variant]} ${sizeMap[size]} ${className}`}
       {...props}
     >
+      {loading && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
       {children}
     </button>
   )

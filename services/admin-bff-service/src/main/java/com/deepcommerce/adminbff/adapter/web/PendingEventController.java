@@ -4,6 +4,7 @@ import com.deepcommerce.adminbff.domain.adapter.PendingEvent;
 import com.deepcommerce.adminbff.domain.adapter.PendingEventRepository;
 import com.deepcommerce.common.web.dto.PageResult;
 import com.deepcommerce.platform.result.Result;
+import com.deepcommerce.platform.security.permission.RequirePermission;
 import com.deepcommerce.platform.trace.TraceContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -22,6 +23,7 @@ public class PendingEventController {
 
     private final PendingEventRepository repository;
 
+    @RequirePermission("ic:adapter:view")
     @GetMapping
     public Result<PageResult<PendingEvent>> list(
             @RequestParam(defaultValue = "0") int page,
@@ -43,6 +45,7 @@ public class PendingEventController {
         return Result.ok(new PageResult<>(result.getContent(), (int) result.getTotalElements(), page, size, result.hasNext()), TraceContext.getOrCreate());
     }
 
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/{id}")
     public Result<PendingEvent> get(@PathVariable Long id) {
         return repository.findById(id)
@@ -50,6 +53,7 @@ public class PendingEventController {
                 .orElseGet(() -> Result.ok(null, TraceContext.getOrCreate()));
     }
 
+    @RequirePermission("ic:adapter:config")
     @PostMapping
     public Result<PendingEvent> create(@RequestBody PendingEvent event) {
         event.setStatus("PENDING");
@@ -58,6 +62,7 @@ public class PendingEventController {
         return Result.ok(repository.save(event), TraceContext.getOrCreate());
     }
 
+    @RequirePermission("ic:dlq:retry")
     @PostMapping("/{id}/retry")
     public Result<PendingEvent> manualRetry(@PathVariable Long id) {
         PendingEvent event = repository.findById(id).orElseThrow();
@@ -67,6 +72,7 @@ public class PendingEventController {
         return Result.ok(repository.save(event), TraceContext.getOrCreate());
     }
 
+    @RequirePermission("ic:adapter:config")
     @PostMapping("/{id}/cancel")
     public Result<PendingEvent> cancel(@PathVariable Long id) {
         PendingEvent event = repository.findById(id).orElseThrow();
@@ -75,6 +81,7 @@ public class PendingEventController {
         return Result.ok(repository.save(event), TraceContext.getOrCreate());
     }
 
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/summary")
     public Result<Map<String, Long>> summary() {
         return Result.ok(Map.of(

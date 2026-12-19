@@ -8,8 +8,11 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
+
+import java.util.Set;
 
 /**
  * Enforces @RequirePermission endpoint-level authorization.
@@ -37,11 +40,19 @@ public class PermissionInterceptor implements HandlerInterceptor {
             reqPerm = AnnotatedElementUtils.findMergedAnnotation(hm.getBeanType(), RequirePermission.class);
         }
         if (reqPerm == null) {
+            // Fail closed for real controllers: every admin-bff endpoint must declare its permission.
+            // Plain (non-controller) handlers are allowed so framework/test handlers remain unaffected.
+            if (AnnotatedElementUtils.hasAnnotation(hm.getBeanType(), RestController.class)) {
+                log.error("Permission denied: endpoint {}#{} is missing @RequirePermission",
+                        hm.getBeanType().getSimpleName(), hm.getMethod().getName());
+                throw new DcException(DcErrorCode.FORBIDDEN,
+                        "Endpoint is not authorized by a @RequirePermission declaration");
+            }
             return true;
         }
 
-        // Review mode grants read-only sc:rol/usr/aud permissions temporarily
-        if (ctx.isReviewMode() && isReviewModePermission(reqPerm.value())) {
+        // Review mode grants read-only sc:role/usr/aud view permissions temporarily.
+        if (ctx.isReviewMode() && isReadMethod(request.getMethod()) && isReviewModePermission(reqPerm.value())) {
             return true;
         }
 
@@ -54,7 +65,21 @@ public class PermissionInterceptor implements HandlerInterceptor {
         return true;
     }
 
+    private static final Set<String> REVIEW_MODE_PERMISSIONS = Set.of(
+            "sc:role:view", "sc:user:view", "sc:audit:view");
+
+    private boolean isReadMethod(String method) {
+        return method == null || "GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method);
+    }
+
     private boolean isReviewModePermission(String perm) {
-        return perm.startsWith("sc:rol:") || perm.startsWith("sc:usr:") || perm.startsWith("sc:aud:");
+        if (perm == null) return false;
+        // Never expand review mode to edit/export/write permissions, even if comma/OR expressions are used.
+        for (String candidate : perm.split("\\|")) {
+            if (REVIEW_MODE_PERMISSIONS.contains(candidate.trim())) {
+                return true;
+            }
+        }
+        return false;
     }
 }

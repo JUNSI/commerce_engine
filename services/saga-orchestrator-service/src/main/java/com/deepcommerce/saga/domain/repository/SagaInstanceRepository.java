@@ -54,4 +54,6 @@ public interface SagaInstanceRepository extends JpaRepository<SagaInstance, Long
      */
     @Query("SELECT s FROM SagaInstance s WHERE s.status = :status AND s.lockExpiresAt < :now")
     List<SagaInstance> findStaleLocks(@Param("status") String status, @Param("now") LocalDateTime now);
+
+    long countBySagaTypeAndStatusIn(String sagaType, java.util.Collection<String> statuses);
 }

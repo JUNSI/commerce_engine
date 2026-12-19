@@ -1,443 +1,515 @@
-import { useEffect, useState } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useMemo, useState } from 'react'
+import { Link, Navigate, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Plus, Pencil, Trash2, CheckCircle, XCircle, Send, History, ArrowRight, User, Clock, Download, Lock } from 'lucide-react'
-import { usePermission } from '@/hooks/usePermission'
-import { getUserRoles } from '@/services/permissions'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  featureFlagApi, configEntryApi, complianceRuleApi, referentialApi, approvalApi, auditApi, roleApi, permissionApi
+  ArrowRight,
+  CheckCircle,
+  Clock,
+  Download,
+  History,
+  Lock,
+  RefreshCw,
+  Search,
+  Send,
+  User,
+  XCircle,
+} from 'lucide-react'
+import { usePermission } from '@/hooks/usePermission'
+import { useRoles } from '@/hooks/useRoles'
+import { hasPermission } from '@/services/permissions'
+import { useConsole } from '@/contexts/ConsoleContext'
+import { useToast } from '@/contexts/ToastContext'
+import {
+  approvalApi,
+  auditApi,
+  complianceRuleApi,
+  configApi,
+  permissionApi,
+  referentialApi,
+  roleApi,
 } from '@/services/api'
-import { toast } from '@/utils/toast'
-import { confirmDialog } from '@/utils/confirm'
 import { downloadCSV } from '@/utils/export'
+import { formatDateTime } from '@/utils/format'
+import { apiErrorMessage } from '@/utils/errors'
+import PageHeader from '@/components/PageHeader'
+import PageState from '@/components/PageState'
+import EmptyState from '@/components/EmptyState'
 import Card from '@/components/ui/Card'
 import Badge from '@/components/ui/Badge'
+import StatusBadge from '@/components/ui/StatusBadge'
 import DataTable from '@/components/ui/DataTable'
-import Switch from '@/components/ui/Switch'
 import Button from '@/components/ui/Button'
-import Modal from '@/components/ui/Modal'
-import Input from '@/components/ui/Input'
-import Select from '@/components/ui/Select'
 import TextArea from '@/components/ui/TextArea'
+import Modal from '@/components/ui/Modal'
+import Drawer from '@/components/ui/Drawer'
 import ServiceRegistryTab from './ServiceRegistryTab'
+
+function unwrapRows(res: any): any[] {
+  if (Array.isArray(res)) return res
+  if (Array.isArray(res?.data)) return res.data
+  if (Array.isArray(res?.content)) return res.content
+  return []
+}
+
+function unwrapTotal(res: any): number {
+  if (typeof res?.total === 'number') return res.total
+  if (typeof res?.totalElements === 'number') return res.totalElements
+  return unwrapRows(res).length
+}
+
+function prettyJson(value: any): string {
+  if (value === null || value === undefined || value === '') return '—'
+  if (typeof value === 'string') {
+    try {
+      return JSON.stringify(JSON.parse(value), null, 2)
+    } catch {
+      return value
+    }
+  }
+  try {
+    return JSON.stringify(value, null, 2)
+  } catch {
+    return String(value)
+  }
+}
 
 function ConfigManagementTab() {
   const { t } = useTranslation()
-  const [subTab, setSubTab] = useState<'flags' | 'configs'>('flags')
+  const { state } = useConsole()
+  const roles = useRoles()
+  const canViewPolicy = hasPermission(roles, 'dc:dashboard:view')
+  const workspace = state.currentWorkspace
+  const tenantId = workspace?.tenantId || ''
+  const maisonId = workspace?.maisonId || workspace?.tenantId || ''
+
+  const definitionsQuery = useQuery({
+    queryKey: ['config-definitions'],
+    queryFn: () => configApi.definitions(),
+  })
+  const effectiveQuery = useQuery({
+    queryKey: ['sc-config-effective', workspace?.id, tenantId, maisonId],
+    queryFn: () => configApi.detailed({ tenantId, maisonId, channelType: 'web' }),
+    enabled: Boolean(workspace),
+  })
+
+  const definitions = Array.isArray(definitionsQuery.data) ? definitionsQuery.data : []
+  const effectiveItems = Array.isArray(effectiveQuery.data) ? effectiveQuery.data : []
+
+  const definitionColumns = [
+    { title: t('sc.configKey'), dataIndex: 'key', key: 'key', render: (v: string) => <span className="font-mono text-xs">{v}</span> },
+    { title: t('workspace.configScope'), dataIndex: 'ownerLevel', key: 'ownerLevel', render: (v: string) => <Badge tone="default" size="sm">{v || '—'}</Badge> },
+    { title: t('dc.type'), dataIndex: 'type', key: 'type' },
+    { title: t('common.description'), dataIndex: 'description', key: 'description' },
+    {
+      title: t('workspace.hardConstraint', { defaultValue: 'Hard constraint' }),
+      dataIndex: 'groupHardConstraint',
+      key: 'groupHardConstraint',
+      render: (v: boolean) => v ? <Badge tone="warning" size="sm">{t('common.yes')}</Badge> : <span>—</span>,
+    },
+    {
+      title: t('workspace.externalReadOnly', { defaultValue: 'External read-only' }),
+      dataIndex: 'externalReadOnly',
+      key: 'externalReadOnly',
+      render: (v: boolean, row: any) => {
+        const external = v || String(row?.ownerLevel || '').toUpperCase() === 'EXTERNAL' || String(row?.type || '').toUpperCase() === 'EXTERNAL'
+        return external ? <Badge tone="info" size="sm">{t('workspace.configExternal')}</Badge> : <span>—</span>
+      },
+    },
+    {
+      title: t('sc.allowedValues', { defaultValue: 'Allowed values / range' }),
+      key: 'constraints',
+      render: (_: any, row: any) => {
+        const parts = [
+          row?.allowedValues || '',
+          row?.min !== undefined || row?.max !== undefined ? `${row?.min ?? '—'} ~ ${row?.max ?? '—'}` : '',
+        ].filter(Boolean)
+        return <span className="text-xs text-surface-muted">{parts.join(' · ') || '—'}</span>
+      },
+    },
+    { title: t('sc.defaultValue', { defaultValue: 'Default' }), dataIndex: 'defaultValue', key: 'defaultValue', render: (v: any) => v !== undefined && v !== null && v !== '' ? String(v) : '—' },
+  ]
+
+  const effectiveColumns = [
+    { title: t('sc.configKey'), dataIndex: 'key', key: 'key', render: (v: string) => <span className="font-mono text-xs">{v}</span> },
+    { title: t('sc.configValue'), dataIndex: 'value', key: 'value', render: (v: any) => v === null || v === undefined || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v) },
+    { title: t('workspace.configScope'), dataIndex: 'scope', key: 'scope', render: (v: string) => <Badge tone="default" size="sm">{v || '—'}</Badge> },
+    {
+      title: t('workspace.configStatus'),
+      dataIndex: 'status',
+      key: 'status',
+      render: (v: string, row: any) => {
+        const status = v || (row?.locked ? 'LOCKED' : 'SET')
+        const tone = status === 'LOCKED' ? 'warning' : status === 'EXTERNAL_READONLY' || status === 'INHERITED' ? 'info' : status === 'MISSING' || status === 'DISABLED' ? 'default' : 'success'
+        return <StatusBadge tone={tone} label={t(`workspace.configStatuses.${status}`, { defaultValue: status })} size="sm" />
+      },
+    },
+    { title: t('workspace.configVersion'), dataIndex: 'version', key: 'version', render: (v: any) => v !== null && v !== undefined ? `v${v}` : '—' },
+  ]
+
   return (
-    <div className="space-y-6">
-      <div className="flex gap-1 border-b border-slate-200 dark:border-slate-700">
-        <button
-          onClick={() => setSubTab('flags')}
-          className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
-            subTab === 'flags'
-              ? 'border-primary-500 text-primary-700 dark:text-primary-400'
-              : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
-          }`}
-        >
-          {t('sc.featureFlagsTitle')}
-        </button>
-        <button
-          onClick={() => setSubTab('configs')}
-          className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
-            subTab === 'configs'
-              ? 'border-primary-500 text-primary-700 dark:text-primary-400'
-              : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
-          }`}
-        >
-          {t('sc.configEntriesTitle')}
-        </button>
+    <div className="space-y-4">
+      <div role="status" className="rounded-lg border border-status-info-border bg-status-info-bg px-4 py-3 text-xs text-status-info">
+        {t('sc.governedConfigNotice', { defaultValue: 'Configuration is read-only here. Use Business Policies / Policy Release for governed draft → validate → independent approval → prepare → activate → rollback workflows; external master data is always read-only.' })}
+        <div className="flex flex-wrap gap-3 mt-2">
+          {canViewPolicy && <Link to="/workspace" className="underline font-medium">{t('workspace.effectiveConfig')}</Link>}
+          {canViewPolicy && <Link to="/policy" className="underline font-medium">{t('policy.title')}</Link>}
+        </div>
       </div>
-      {subTab === 'flags' && <FeatureFlagTab />}
-      {subTab === 'configs' && <ConfigCenterTab />}
+
+      <Card title={t('sc.configDefinitionsTitle', { defaultValue: 'Authoritative configuration definitions' })}>
+        {definitionsQuery.isLoading ? (
+          <PageState state="loading" compact />
+        ) : definitionsQuery.isError ? (
+          <EmptyState variant="error" description={apiErrorMessage(definitionsQuery.error, t, 'sc.loadFailed')} onRetry={() => void definitionsQuery.refetch()} />
+        ) : definitions.length === 0 ? (
+          <EmptyState variant="empty" />
+        ) : (
+          <DataTable
+            columns={definitionColumns}
+            dataSource={definitions}
+            rowKey="key"
+            loading={definitionsQuery.isFetching}
+            empty={<EmptyState variant="empty" compact />}
+          />
+        )}
+      </Card>
+
+      <Card
+        title={t('sc.effectiveConfigTitle', { defaultValue: 'Effective configuration (read-only)' })}
+        extra={<Button variant="secondary" size="sm" loading={effectiveQuery.isFetching} onClick={() => void effectiveQuery.refetch()}><RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> {t('common.refresh')}</Button>}
+      >
+        {effectiveQuery.isLoading ? (
+          <PageState state="loading" compact />
+        ) : effectiveQuery.isError ? (
+          <EmptyState variant="error" description={apiErrorMessage(effectiveQuery.error, t, 'workspace.configLoadFailed')} onRetry={() => void effectiveQuery.refetch()} />
+        ) : effectiveItems.length === 0 ? (
+          <EmptyState variant="empty" />
+        ) : (
+          <DataTable
+            columns={effectiveColumns}
+            dataSource={effectiveItems}
+            rowKey="key"
+            loading={effectiveQuery.isFetching}
+            caption={t('workspace.effectiveConfig')}
+          />
+        )}
+      </Card>
     </div>
-  )
-}
-
-function FeatureFlagTab() {
-  const { t } = useTranslation()
-  const qc = useQueryClient()
-  const canEdit = usePermission('sc:config:edit')
-  const [page, setPage] = useState(0)
-  const [size] = useState(10)
-  const { data, isLoading } = useQuery({ queryKey: ['featureFlags', page, size], queryFn: () => featureFlagApi.list({ page, size }) })
-  const [modalOpen, setModalOpen] = useState(false)
-  const [editing, setEditing] = useState<any>(null)
-  const [form, setForm] = useState<any>({})
-
-  const createMut = useMutation({ mutationFn: featureFlagApi.create, onSuccess: () => { qc.invalidateQueries({ queryKey: ['featureFlags'] }); setModalOpen(false); toast.success(t('common.created')) } })
-  const updateMut = useMutation({ mutationFn: ({ id, body }: any) => featureFlagApi.update(id, body), onSuccess: () => { qc.invalidateQueries({ queryKey: ['featureFlags'] }); setModalOpen(false); toast.success(t('common.updated')) } })
-  const deleteMut = useMutation({ mutationFn: featureFlagApi.delete, onSuccess: () => { qc.invalidateQueries({ queryKey: ['featureFlags'] }); toast.success(t('common.deleted')) } })
-
-  const openCreate = () => { setEditing(null); setForm({ enabled: false, grayScalePercent: 0, whiteList: '' }); setModalOpen(true) }
-  const openEdit = (row: any) => { setEditing(row); setForm({ ...row }); setModalOpen(true) }
-  const handleSave = () => {
-    const body = { ...form, grayScalePercent: Number(form.grayScalePercent || 0) }
-    if (editing) updateMut.mutate({ id: editing.id, body })
-    else createMut.mutate(body)
-  }
-
-  const columns = [
-    { title: t('oc.id'), dataIndex: 'id', key: 'id' },
-    { title: t('sc.key'), dataIndex: 'flagKey', key: 'flagKey' },
-    { title: t('sc.name'), dataIndex: 'name', key: 'name' },
-    { title: t('sc.enabled'), dataIndex: 'enabled', key: 'enabled', render: (v: boolean) => <Switch checked={v} disabled onChange={() => {}} /> },
-    { title: t('sc.grayPercent'), dataIndex: 'grayScalePercent', key: 'grayScalePercent', render: (v: number) => `${v}%` },
-    { title: t('sc.whiteList'), dataIndex: 'whiteList', key: 'whiteList' },
-    { title: t('sc.description'), dataIndex: 'description', key: 'description' },
-    { title: t('sc.actions'), key: 'actions', render: (_: any, row: any) => (
-      canEdit ? <div className="flex items-center gap-2">
-        <Button size="sm" variant="ghost" onClick={() => openEdit(row)}><Pencil className="w-3.5 h-3.5" /></Button>
-        <Button size="sm" variant="ghost" className="text-red-600 hover:text-red-700 hover:bg-red-50" onClick={() => confirmDialog({ title: t('common.deleteConfirmTitle'), content: t('common.confirmDelete'), onOk: () => deleteMut.mutate(row.id), okButtonProps: { danger: true } })}><Trash2 className="w-3.5 h-3.5" /></Button>
-      </div> : null
-    )},
-  ]
-  return (
-    <>
-      <Card title={t('sc.featureFlagsTitle')} extra={canEdit ? <Button size="sm" onClick={openCreate}><Plus className="w-3.5 h-3.5 mr-1" />{t('common.add')}</Button> : undefined}>
-        <DataTable columns={columns} dataSource={data?.data || []} rowKey="id" loading={isLoading} pagination={{ current: page + 1, pageSize: size, total: data?.total || 0, onChange: (p) => setPage(p - 1) }} />
-      </Card>
-      <Modal open={modalOpen} title={editing ? t('common.edit') : t('common.add')} onClose={() => setModalOpen(false)} footer={
-        <div className="flex justify-end gap-2">
-          <Button size="sm" variant="secondary" onClick={() => setModalOpen(false)}>{t('common.cancel')}</Button>
-          <Button size="sm" onClick={handleSave} disabled={createMut.isPending || updateMut.isPending}>{t('common.save')}</Button>
-        </div>
-      }>
-        <div className="space-y-3">
-          <Input label={t('sc.key')} value={form.flagKey || ''} onChange={e => setForm({ ...form, flagKey: e.target.value })} />
-          <Input label={t('sc.name')} value={form.name || ''} onChange={e => setForm({ ...form, name: e.target.value })} />
-          <div className="flex items-center gap-3"><Switch checked={!!form.enabled} onChange={v => setForm({ ...form, enabled: v })} /><span className="text-sm text-slate-700">{t('sc.enabled')}</span></div>
-          <Input label={t('sc.grayPercent')} type="number" min={0} max={100} value={form.grayScalePercent ?? 0} onChange={e => setForm({ ...form, grayScalePercent: e.target.value })} />
-          <Input label={t('sc.whiteList')} value={form.whiteList || ''} onChange={e => setForm({ ...form, whiteList: e.target.value })} placeholder={t('sc.commaSeparatedUserIds')} />
-          <TextArea label={t('sc.description')} value={form.description || ''} onChange={e => setForm({ ...form, description: e.target.value })} rows={3} />
-        </div>
-      </Modal>
-    </>
-  )
-}
-
-function ConfigCenterTab() {
-  const { t } = useTranslation()
-  const qc = useQueryClient()
-  const canEdit = usePermission('sc:config:edit')
-  const [page, setPage] = useState(0)
-  const [size] = useState(10)
-  const { data, isLoading } = useQuery({ queryKey: ['configEntries', page, size], queryFn: () => configEntryApi.list({ page, size }) })
-  const [modalOpen, setModalOpen] = useState(false)
-  const [editing, setEditing] = useState<any>(null)
-  const [form, setForm] = useState<any>({})
-
-  const createMut = useMutation({ mutationFn: configEntryApi.create, onSuccess: () => { qc.invalidateQueries({ queryKey: ['configEntries'] }); setModalOpen(false); toast.success(t('common.created')) } })
-  const updateMut = useMutation({ mutationFn: ({ id, body }: any) => configEntryApi.update(id, body), onSuccess: () => { qc.invalidateQueries({ queryKey: ['configEntries'] }); setModalOpen(false); toast.success(t('common.updated')) } })
-  const deleteMut = useMutation({ mutationFn: configEntryApi.delete, onSuccess: () => { qc.invalidateQueries({ queryKey: ['configEntries'] }); toast.success(t('common.deleted')) } })
-
-  const openCreate = () => { setEditing(null); setForm({ scope: 'GLOBAL', version: 1 }); setModalOpen(true) }
-  const openEdit = (row: any) => { setEditing(row); setForm({ ...row }); setModalOpen(true) }
-  const handleSave = () => {
-    const body = { ...form, version: Number(form.version || 1) }
-    if (editing) updateMut.mutate({ id: editing.id, body })
-    else createMut.mutate(body)
-  }
-
-  const columns = [
-    { title: t('oc.id'), dataIndex: 'id', key: 'id' },
-    { title: t('sc.configKey'), dataIndex: 'configKey', key: 'configKey' },
-    { title: t('sc.configValue'), dataIndex: 'configValue', key: 'configValue' },
-    { title: t('sc.scope'), dataIndex: 'scope', key: 'scope', render: (s: string) => <Badge tone={s === 'GLOBAL' ? 'info' : 'warning'}>{s}</Badge> },
-    { title: t('sc.version'), dataIndex: 'version', key: 'version' },
-    { title: t('sc.description'), dataIndex: 'description', key: 'description' },
-    { title: t('sc.actions'), key: 'actions', render: (_: any, row: any) => (
-      canEdit ? <div className="flex items-center gap-2">
-        <Button size="sm" variant="ghost" onClick={() => openEdit(row)}><Pencil className="w-3.5 h-3.5" /></Button>
-        <Button size="sm" variant="ghost" className="text-red-600 hover:text-red-700 hover:bg-red-50" onClick={() => confirmDialog({ title: t('common.deleteConfirmTitle'), content: t('common.confirmDelete'), onOk: () => deleteMut.mutate(row.id), okButtonProps: { danger: true } })}><Trash2 className="w-3.5 h-3.5" /></Button>
-      </div> : null
-    )},
-  ]
-  return (
-    <>
-      <Card title={t('sc.configEntriesTitle')} extra={canEdit ? <Button size="sm" onClick={openCreate}><Plus className="w-3.5 h-3.5 mr-1" />{t('common.add')}</Button> : undefined}>
-        <DataTable columns={columns} dataSource={data?.data || []} rowKey="id" loading={isLoading} pagination={{ current: page + 1, pageSize: size, total: data?.total || 0, onChange: (p) => setPage(p - 1) }} />
-      </Card>
-      <Modal open={modalOpen} title={editing ? t('common.edit') : t('common.add')} onClose={() => setModalOpen(false)} footer={
-        <div className="flex justify-end gap-2">
-          <Button size="sm" variant="secondary" onClick={() => setModalOpen(false)}>{t('common.cancel')}</Button>
-          <Button size="sm" onClick={handleSave} disabled={createMut.isPending || updateMut.isPending}>{t('common.save')}</Button>
-        </div>
-      }>
-        <div className="space-y-3">
-          <Input label={t('sc.configKey')} value={form.configKey || ''} onChange={e => setForm({ ...form, configKey: e.target.value })} placeholder={t('sc.jobNamePlaceholder')} />
-          <Input label={t('sc.configValue')} value={form.configValue || ''} onChange={e => setForm({ ...form, configValue: e.target.value })} />
-          <Select label={t('sc.scope')} value={form.scope || ''} onChange={v => setForm({ ...form, scope: v })} options={[
-            { value: '', label: '-- Select Scope --' },
-            { value: 'GLOBAL', label: 'Global' },
-            { value: 'STORE', label: 'Store' },
-            { value: 'CHANNEL', label: 'Channel' },
-            { value: 'REGION', label: 'Region' },
-          ]} />
-          <Input label={t('sc.version')} type="number" value={form.version ?? 1} onChange={e => setForm({ ...form, version: e.target.value })} />
-          <TextArea label={t('sc.description')} value={form.description || ''} onChange={e => setForm({ ...form, description: e.target.value })} rows={3} />
-        </div>
-      </Modal>
-    </>
   )
 }
 
 function ComplianceTab() {
   const { t } = useTranslation()
-  const qc = useQueryClient()
-  const canEdit = usePermission('sc:config:edit')
   const [page, setPage] = useState(0)
-  const [size] = useState(10)
-  const { data, isLoading } = useQuery({ queryKey: ['complianceRules', page, size], queryFn: () => complianceRuleApi.list({ page, size }) })
-  const [modalOpen, setModalOpen] = useState(false)
-  const [editing, setEditing] = useState<any>(null)
-  const [form, setForm] = useState<any>({})
-
-  const createMut = useMutation({ mutationFn: complianceRuleApi.create, onSuccess: () => { qc.invalidateQueries({ queryKey: ['complianceRules'] }); setModalOpen(false); toast.success(t('common.created')) } })
-  const updateMut = useMutation({ mutationFn: ({ id, body }: any) => complianceRuleApi.update(id, body), onSuccess: () => { qc.invalidateQueries({ queryKey: ['complianceRules'] }); setModalOpen(false); toast.success(t('common.updated')) } })
-  const deleteMut = useMutation({ mutationFn: complianceRuleApi.delete, onSuccess: () => { qc.invalidateQueries({ queryKey: ['complianceRules'] }); toast.success(t('common.deleted')) } })
-
-  const openCreate = () => { setEditing(null); setForm({ active: true, grayScale: false, action: 'REVIEW' }); setModalOpen(true) }
-  const openEdit = (row: any) => { setEditing(row); setForm({ ...row }); setModalOpen(true) }
-  const handleSave = () => {
-    if (editing) updateMut.mutate({ id: editing.id, body: form })
-    else createMut.mutate(form)
-  }
+  const [size] = useState(20)
+  const [search, setSearch] = useState('')
+  const query = useQuery({
+    queryKey: ['complianceRules', page, size],
+    queryFn: () => complianceRuleApi.list({ page, size }),
+  })
+  const rows = unwrapRows(query.data).filter((row: any) => {
+    const q = search.trim().toLowerCase()
+    if (!q) return true
+    return [row.name, row.ruleType, row.conditionExpr, row.action].some((v) => String(v || '').toLowerCase().includes(q))
+  })
 
   const columns = [
     { title: t('oc.id'), dataIndex: 'id', key: 'id' },
     { title: t('sc.ruleType'), dataIndex: 'ruleType', key: 'ruleType' },
     { title: t('sc.name'), dataIndex: 'name', key: 'name' },
-    { title: t('sc.condition'), dataIndex: 'conditionExpr', key: 'conditionExpr' },
-    { title: t('sc.action'), dataIndex: 'action', key: 'action', render: (a: string) => <Badge tone={a === 'BLOCK' ? 'danger' : a === 'REVIEW' ? 'warning' : 'info'}>{a}</Badge> },
-    { title: t('sc.active'), dataIndex: 'active', key: 'active', render: (v: boolean) => <Switch checked={v} disabled onChange={() => {}} /> },
-    { title: t('sc.grayScale'), dataIndex: 'grayScale', key: 'grayScale', render: (v: boolean) => <Badge tone={v ? 'warning' : 'default'}>{v ? t('common.yes') : t('common.no')}</Badge> },
-    { title: t('sc.actions'), key: 'actions', render: (_: any, row: any) => (
-      canEdit ? <div className="flex items-center gap-2">
-        <Button size="sm" variant="ghost" onClick={() => openEdit(row)}><Pencil className="w-3.5 h-3.5" /></Button>
-        <Button size="sm" variant="ghost" className="text-red-600 hover:text-red-700 hover:bg-red-50" onClick={() => confirmDialog({ title: t('common.deleteConfirmTitle'), content: t('common.confirmDelete'), onOk: () => deleteMut.mutate(row.id), okButtonProps: { danger: true } })}><Trash2 className="w-3.5 h-3.5" /></Button>
-      </div> : null
-    )},
+    { title: t('sc.condition'), dataIndex: 'conditionExpr', key: 'conditionExpr', render: (v: string) => <span className="font-mono text-xs break-all">{v || '—'}</span> },
+    {
+      title: t('sc.action'), dataIndex: 'action', key: 'action',
+      render: (v: string) => <Badge tone={v === 'BLOCK' ? 'danger' : v === 'REVIEW' ? 'warning' : 'info'} size="sm">{v || '—'}</Badge>,
+    },
+    {
+      title: t('sc.active'), dataIndex: 'active', key: 'active',
+      render: (v: boolean) => <Badge tone={v ? 'success' : 'default'} size="sm">{v ? t('common.yes') : t('common.no')}</Badge>,
+    },
+    {
+      title: t('sc.grayScale'), dataIndex: 'grayScale', key: 'grayScale',
+      render: (v: boolean) => <Badge tone={v ? 'warning' : 'default'} size="sm">{v ? t('common.yes') : t('common.no')}</Badge>,
+    },
   ]
+
   return (
-    <>
-      <Card title={t('sc.complianceRulesTitle')} extra={canEdit ? <Button size="sm" onClick={openCreate}><Plus className="w-3.5 h-3.5 mr-1" />{t('common.add')}</Button> : undefined}>
-        <DataTable columns={columns} dataSource={data?.data || []} rowKey="id" loading={isLoading} pagination={{ current: page + 1, pageSize: size, total: data?.total || 0, onChange: (p) => setPage(p - 1) }} />
+    <div className="space-y-4">
+      <div role="status" className="rounded-lg border border-status-info-border bg-status-info-bg px-4 py-3 text-xs text-status-info">
+        {t('sc.complianceReadOnlyNotice', { defaultValue: 'Compliance rules are read-only in this view. Policy and compliance changes must go through the governed draft → validate → independent approval → release workflow.' })}
+      </div>
+      <Card
+        title={t('sc.complianceRulesTitle')}
+        extra={
+          <Button variant="secondary" size="sm" loading={query.isFetching} onClick={() => void query.refetch()}>
+            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> {t('common.refresh')}
+          </Button>
+        }
+      >
+        <div className="relative max-w-sm mb-4">
+          <Search className="w-4 h-4 text-surface-muted absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+          <input
+            type="search"
+            aria-label={t('common.search')}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={t('sc.searchRules', { defaultValue: 'Search rules...' })}
+            className="w-full min-h-[40px] rounded-lg border border-surface-border bg-surface-card pl-9 pr-3 py-2 text-sm"
+          />
+        </div>
+        {query.isLoading ? (
+          <PageState state="loading" compact />
+        ) : query.isError ? (
+          <EmptyState variant="error" description={apiErrorMessage(query.error, t, 'sc.loadFailed')} onRetry={() => void query.refetch()} />
+        ) : (
+          <DataTable
+            columns={columns}
+            dataSource={rows}
+            rowKey="id"
+            loading={query.isFetching}
+            empty={<EmptyState variant="empty" compact />}
+            pagination={{
+              current: page + 1,
+              pageSize: size,
+              total: unwrapTotal(query.data),
+              onChange: (p) => setPage(p - 1),
+            }}
+          />
+        )}
       </Card>
-      <Modal open={modalOpen} title={editing ? t('common.edit') : t('common.add')} onClose={() => setModalOpen(false)} footer={
-        <div className="flex justify-end gap-2">
-          <Button size="sm" variant="secondary" onClick={() => setModalOpen(false)}>{t('common.cancel')}</Button>
-          <Button size="sm" onClick={handleSave} disabled={createMut.isPending || updateMut.isPending}>{t('common.save')}</Button>
-        </div>
-      }>
-        <div className="space-y-3">
-          <Select label={t('sc.ruleType')} value={form.ruleType || ''} onChange={v => setForm({ ...form, ruleType: v })} options={[
-            { value: '', label: '-- Select Rule Type --' },
-            { value: 'AMOUNT_THRESHOLD', label: 'Amount Threshold' },
-            { value: 'VELOCITY', label: 'Velocity Check' },
-            { value: 'BLACKLIST', label: 'Blacklist' },
-            { value: 'WHITELIST', label: 'Whitelist' },
-            { value: 'GEO_BLOCK', label: 'Geo Block' },
-            { value: 'TIME_WINDOW', label: 'Time Window' },
-          ]} />
-          <Input label={t('sc.name')} value={form.name || ''} onChange={e => setForm({ ...form, name: e.target.value })} />
-          <TextArea label={t('sc.condition')} value={form.conditionExpr || ''} onChange={e => setForm({ ...form, conditionExpr: e.target.value })} rows={3} placeholder={t('sc.jobNamePlaceholder')} />
-          <Select label={t('sc.action')} value={form.action || ''} onChange={v => setForm({ ...form, action: v })} options={[
-            { value: '', label: '-- Select Action --' },
-            { value: 'BLOCK', label: 'Block' },
-            { value: 'REVIEW', label: 'Review' },
-            { value: 'LOG', label: 'Log Only' },
-            { value: 'NOTIFY', label: 'Notify' },
-          ]} />
-          <div className="flex items-center gap-3"><Switch checked={!!form.active} onChange={v => setForm({ ...form, active: v })} /><span className="text-sm text-slate-700">{t('sc.active')}</span></div>
-          <div className="flex items-center gap-3"><Switch checked={!!form.grayScale} onChange={v => setForm({ ...form, grayScale: v })} /><span className="text-sm text-slate-700">{t('sc.grayScale')}</span></div>
-        </div>
-      </Modal>
-    </>
+    </div>
   )
 }
 
 function ReferentialTab() {
   const { t } = useTranslation()
-  const qc = useQueryClient()
-  const canEdit = usePermission('sc:config:edit')
-  const [category] = useState('')
+  const [category, setCategory] = useState('')
   const [page, setPage] = useState(0)
-  const [size] = useState(10)
-  const { data, isLoading } = useQuery({ queryKey: ['referentials', category, page, size], queryFn: () => referentialApi.list({ category: category || undefined, page, size }) })
-  const [modalOpen, setModalOpen] = useState(false)
-  const [editing, setEditing] = useState<any>(null)
-  const [form, setForm] = useState<any>({})
-
-  const createMut = useMutation({ mutationFn: referentialApi.create, onSuccess: () => { qc.invalidateQueries({ queryKey: ['referentials'] }); setModalOpen(false); toast.success(t('common.created')) } })
-  const updateMut = useMutation({ mutationFn: ({ id, body }: any) => referentialApi.update(id, body), onSuccess: () => { qc.invalidateQueries({ queryKey: ['referentials'] }); setModalOpen(false); toast.success(t('common.updated')) } })
-  const deleteMut = useMutation({ mutationFn: referentialApi.delete, onSuccess: () => { qc.invalidateQueries({ queryKey: ['referentials'] }); toast.success(t('common.deleted')) } })
-
-  const openCreate = () => { setEditing(null); setForm({ locale: 'en', sortOrder: 1, active: true }); setModalOpen(true) }
-  const openEdit = (row: any) => { setEditing(row); setForm({ ...row }); setModalOpen(true) }
-  const handleSave = () => {
-    const body = { ...form, sortOrder: Number(form.sortOrder || 1) }
-    if (editing) updateMut.mutate({ id: editing.id, body })
-    else createMut.mutate(body)
-  }
+  const [size] = useState(20)
+  const query = useQuery({
+    queryKey: ['referentials', category, page, size],
+    queryFn: () => referentialApi.list({ category: category || undefined, page, size }),
+  })
+  const rows = unwrapRows(query.data)
 
   const columns = [
     { title: t('oc.id'), dataIndex: 'id', key: 'id' },
-    { title: t('sc.category'), dataIndex: 'category', key: 'category' },
-    { title: t('sc.code'), dataIndex: 'code', key: 'code' },
+    { title: t('sc.category'), dataIndex: 'category', key: 'category', render: (v: string) => <Badge tone="default" size="sm">{v || '—'}</Badge> },
+    { title: t('sc.code'), dataIndex: 'code', key: 'code', render: (v: string) => <span className="font-mono text-xs">{v || '—'}</span> },
     { title: t('sc.value'), dataIndex: 'value', key: 'value' },
     { title: t('sc.locale'), dataIndex: 'locale', key: 'locale' },
     { title: t('sc.sort'), dataIndex: 'sortOrder', key: 'sortOrder' },
-    { title: t('sc.active'), dataIndex: 'active', key: 'active', render: (v: boolean) => <Badge tone={v ? 'success' : 'danger'}>{v ? t('common.yes') : t('common.no')}</Badge> },
-    { title: t('sc.actions'), key: 'actions', render: (_: any, row: any) => (
-      canEdit ? <div className="flex items-center gap-2">
-        <Button size="sm" variant="ghost" onClick={() => openEdit(row)}><Pencil className="w-3.5 h-3.5" /></Button>
-        <Button size="sm" variant="ghost" className="text-red-600 hover:text-red-700 hover:bg-red-50" onClick={() => confirmDialog({ title: t('common.deleteConfirmTitle'), content: t('common.confirmDelete'), onOk: () => deleteMut.mutate(row.id), okButtonProps: { danger: true } })}><Trash2 className="w-3.5 h-3.5" /></Button>
-      </div> : null
-    )},
+    { title: t('sc.active'), dataIndex: 'active', key: 'active', render: (v: boolean) => <Badge tone={v ? 'success' : 'default'} size="sm">{v ? t('common.yes') : t('common.no')}</Badge> },
   ]
+
   return (
-    <>
-      <Card title={t('sc.referentialDataTitle')} extra={canEdit ? <Button size="sm" onClick={openCreate}><Plus className="w-3.5 h-3.5 mr-1" />{t('common.add')}</Button> : undefined}>
-        <DataTable columns={columns} dataSource={data?.data || []} rowKey="id" loading={isLoading} pagination={{ current: page + 1, pageSize: size, total: data?.total || 0, onChange: (p) => setPage(p - 1) }} />
+    <div className="space-y-4">
+      <div role="status" className="rounded-lg border border-status-info-border bg-status-info-bg px-4 py-3 text-xs text-status-info">
+        {t('sc.referentialReadOnlyNotice', { defaultValue: 'External master data and referential tables are read-only in CE; edits are rejected server-side.' })}
+      </div>
+      <Card
+        title={t('sc.referentialDataTitle')}
+        extra={
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label={t('sc.category')}
+              value={category}
+              onChange={(e) => { setCategory(e.target.value); setPage(0) }}
+              className="min-h-[40px] rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-sm"
+            >
+              <option value="">{t('common.all')}</option>
+              {['COUNTRY', 'CURRENCY', 'ORDER_STATUS', 'PAYMENT_METHOD', 'SHIPPING_METHOD', 'CUSTOMER_TIER', 'LANGUAGE'].map((cat) => (
+                <option key={cat} value={cat}>{cat}</option>
+              ))}
+            </select>
+            <Button variant="secondary" size="sm" loading={query.isFetching} onClick={() => void query.refetch()}>
+              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> {t('common.refresh')}
+            </Button>
+          </div>
+        }
+      >
+        {query.isLoading ? (
+          <PageState state="loading" compact />
+        ) : query.isError ? (
+          <EmptyState variant="error" description={apiErrorMessage(query.error, t, 'sc.loadFailed')} onRetry={() => void query.refetch()} />
+        ) : (
+          <DataTable
+            columns={columns}
+            dataSource={rows}
+            rowKey="id"
+            loading={query.isFetching}
+            empty={<EmptyState variant="empty" compact />}
+            pagination={{
+              current: page + 1,
+              pageSize: size,
+              total: unwrapTotal(query.data),
+              onChange: (p) => setPage(p - 1),
+            }}
+          />
+        )}
       </Card>
-      <Modal open={modalOpen} title={editing ? t('common.edit') : t('common.add')} onClose={() => setModalOpen(false)} footer={
-        <div className="flex justify-end gap-2">
-          <Button size="sm" variant="secondary" onClick={() => setModalOpen(false)}>{t('common.cancel')}</Button>
-          <Button size="sm" onClick={handleSave} disabled={createMut.isPending || updateMut.isPending}>{t('common.save')}</Button>
-        </div>
-      }>
-        <div className="space-y-3">
-          <Select label={t('sc.category')} value={form.category || ''} onChange={v => setForm({ ...form, category: v })} options={[
-            { value: '', label: '-- Select Category --' },
-            { value: 'COUNTRY', label: 'Country' },
-            { value: 'CURRENCY', label: 'Currency' },
-            { value: 'ORDER_STATUS', label: 'Order Status' },
-            { value: 'PAYMENT_METHOD', label: 'Payment Method' },
-            { value: 'SHIPPING_METHOD', label: 'Shipping Method' },
-            { value: 'CUSTOMER_TIER', label: 'Customer Tier' },
-            { value: 'LANGUAGE', label: 'Language' },
-          ]} />
-          <Input label={t('sc.code')} value={form.code || ''} onChange={e => setForm({ ...form, code: e.target.value })} />
-          <Input label={t('sc.value')} value={form.value || ''} onChange={e => setForm({ ...form, value: e.target.value })} />
-          <Select label={t('sc.locale')} value={form.locale || ''} onChange={v => setForm({ ...form, locale: v })} options={[
-            { value: '', label: '-- Select Locale --' },
-            { value: 'en', label: 'English' },
-            { value: 'zh', label: 'Chinese' },
-            { value: 'fr', label: 'French' },
-            { value: 'ja', label: 'Japanese' },
-            { value: 'de', label: 'German' },
-          ]} />
-          <Input label={t('sc.sort')} type="number" value={form.sortOrder ?? 1} onChange={e => setForm({ ...form, sortOrder: e.target.value })} />
-          <div className="flex items-center gap-3"><Switch checked={!!form.active} onChange={v => setForm({ ...form, active: v })} /><span className="text-sm text-slate-700">{t('sc.active')}</span></div>
-        </div>
-      </Modal>
-    </>
+    </div>
   )
 }
 
 function AuditLogTab() {
   const { t } = useTranslation()
-  const [data, setData] = useState<any[]>([])
-  const [total, setTotal] = useState(0)
-  const [loading, setLoading] = useState(true)
-  const [filters, setFilters] = useState({ entityType: '', entityId: '', operator: '' })
+  const canExport = usePermission('sc:audit:export')
+  const [filters, setFilters] = useState({ entityType: '', entityId: '', operator: '', startDate: '', endDate: '' })
+  const [applied, setApplied] = useState(filters)
   const [page, setPage] = useState(0)
-  const [size] = useState(10)
+  const [size] = useState(20)
+  const [selected, setSelected] = useState<any | null>(null)
+  const [exporting, setExporting] = useState(false)
 
-  const fetch = async () => {
-    setLoading(true)
+  const query = useQuery({
+    queryKey: ['auditLogs', applied, page, size],
+    queryFn: () => auditApi.list({
+      entityType: applied.entityType || undefined,
+      entityId: applied.entityId || undefined,
+      operator: applied.operator || undefined,
+      startDate: applied.startDate || undefined,
+      endDate: applied.endDate || undefined,
+      page,
+      size,
+    }),
+  })
+  const rows = unwrapRows(query.data)
+  const total = unwrapTotal(query.data)
+
+  const applySearch = () => {
+    setPage(0)
+    setApplied({ ...filters })
+  }
+  const resetSearch = () => {
+    const empty = { entityType: '', entityId: '', operator: '', startDate: '', endDate: '' }
+    setFilters(empty)
+    setApplied(empty)
+    setPage(0)
+  }
+  const exportAudit = async () => {
+    setExporting(true)
     try {
       const res = await auditApi.list({
-        entityType: filters.entityType || undefined,
-        entityId: filters.entityId || undefined,
-        operator: filters.operator || undefined,
-        page,
-        size,
+        entityType: applied.entityType || undefined,
+        entityId: applied.entityId || undefined,
+        operator: applied.operator || undefined,
+        startDate: applied.startDate || undefined,
+        endDate: applied.endDate || undefined,
+        page: 0,
+        size: 1000,
       })
-      setData(res.data || [])
-      setTotal(res.total || 0)
-    } catch (e) {
-      console.error(e)
+      const exportRows = unwrapRows(res)
+      downloadCSV('audit-logs.csv', exportRows, [
+        { key: 'createdAt', label: t('sc.timestamp') },
+        { key: 'operator', label: t('sc.actor') },
+        { key: 'action', label: t('sc.action') },
+        { key: 'entityType', label: t('sc.entityType') },
+        { key: 'entityId', label: t('sc.entityId') },
+        { key: 'result', label: t('sc.result') },
+      ])
     } finally {
-      setLoading(false)
+      setExporting(false)
     }
   }
 
-  useEffect(() => {
-    fetch()
-  }, [page, size])
+  const columns = [
+    { title: t('sc.timestamp'), dataIndex: 'createdAt', key: 'createdAt', render: (v: string) => formatDateTime(v) },
+    { title: t('sc.actor'), dataIndex: 'operator', key: 'operator' },
+    { title: t('sc.action'), dataIndex: 'action', key: 'action', render: (v: string) => <Badge tone="info" size="sm">{v || '—'}</Badge> },
+    { title: t('sc.target'), dataIndex: 'entityType', key: 'entityType', render: (v: string, row: any) => <span className="font-mono text-xs">{v || '—'}:{row.entityId || '—'}</span> },
+    { title: t('sc.result'), dataIndex: 'result', key: 'result', render: (v: string) => <StatusBadge tone={v === 'SUCCESS' ? 'success' : 'danger'} label={v || '—'} size="sm" /> },
+    {
+      title: t('sc.detail'), key: 'detail',
+      render: (_: any, row: any) => (
+        <button type="button" onClick={() => setSelected(row)} className="min-h-[32px] px-2.5 py-1 rounded-lg border border-surface-border text-xs hover:bg-surface-subtle">
+          {t('common.view')}
+        </button>
+      ),
+    },
+  ]
 
   return (
     <div className="space-y-4">
       <Card>
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="flex-1 min-w-[160px]">
-            <label className="text-xs text-slate-500 mb-1 block">{t('sc.entityType')}</label>
-            <Select
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+          <div>
+            <label className="text-xs text-surface-muted mb-1 block" htmlFor="audit-entity-type">{t('sc.entityType')}</label>
+            <select
+              id="audit-entity-type"
               value={filters.entityType}
-              onChange={(v) => setFilters({ ...filters, entityType: v })}
-              options={[
-                { value: '', label: 'All Types' },
-                { value: 'FEATURE_FLAG', label: 'Feature Flag' },
-                { value: 'CONFIG_ENTRY', label: 'Config Entry' },
-                { value: 'COMPLIANCE_RULE', label: 'Compliance Rule' },
-                { value: 'REFERENTIAL', label: 'Referential' },
-                { value: 'ROLE', label: 'Role' },
-                { value: 'PERMISSION', label: 'Permission' },
-                { value: 'ROLE_PERMISSION', label: 'Role Permission' },
-                { value: 'ADAPTER', label: 'Access' },
-                { value: 'WORK_ITEM', label: 'Work Item' },
-                { value: 'APPROVAL', label: 'Approval' },
-                { value: 'ORDER', label: 'Order' },
-                { value: 'PAYMENT', label: 'Payment' },
-                { value: 'INVENTORY', label: 'Inventory' },
-              ]}
-            />
+              onChange={(e) => setFilters({ ...filters, entityType: e.target.value })}
+              className="w-full min-h-[40px] rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-sm"
+            >
+              <option value="">{t('common.all')}</option>
+              {['FEATURE_FLAG', 'CONFIG_ENTRY', 'COMPLIANCE_RULE', 'REFERENTIAL', 'ROLE', 'PERMISSION', 'ROLE_PERMISSION', 'ADAPTER', 'WORK_ITEM', 'APPROVAL', 'ORDER', 'PAYMENT', 'INVENTORY', 'POLICY_RELEASE'].map((type) => (
+                <option key={type} value={type}>{type}</option>
+              ))}
+            </select>
           </div>
-          <div className="flex-1 min-w-[160px]">
-            <label className="text-xs text-slate-500 mb-1 block">{t('sc.entityId')}</label>
-            <input
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-200"
-              value={filters.entityId}
-              onChange={(e) => setFilters({ ...filters, entityId: e.target.value })}
-              placeholder={t('sc.searchIdOrNumber')}
-            />
+          <div>
+            <label className="text-xs text-surface-muted mb-1 block" htmlFor="audit-entity-id">{t('sc.entityId')}</label>
+            <input id="audit-entity-id" value={filters.entityId} onChange={(e) => setFilters({ ...filters, entityId: e.target.value })} placeholder={t('sc.searchIdOrNumber')} className="w-full min-h-[40px] rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-sm" />
           </div>
-          <div className="flex-1 min-w-[160px]">
-            <label className="text-xs text-slate-500 mb-1 block">{t('sc.operator')}</label>
-            <input
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-200"
-              value={filters.operator}
-              onChange={(e) => setFilters({ ...filters, operator: e.target.value })}
-              placeholder={t('sc.searchUserId')}
-            />
+          <div>
+            <label className="text-xs text-surface-muted mb-1 block" htmlFor="audit-operator">{t('sc.operator')}</label>
+            <input id="audit-operator" value={filters.operator} onChange={(e) => setFilters({ ...filters, operator: e.target.value })} placeholder={t('sc.searchUserId')} className="w-full min-h-[40px] rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-sm" />
           </div>
-          <button
-            onClick={fetch}
-            className="px-4 py-2 bg-primary-500 text-white text-sm font-medium rounded-lg hover:bg-primary-600 transition"
-          >
-            {t('common.search')}
-          </button>
+          <div>
+            <label className="text-xs text-surface-muted mb-1 block" htmlFor="audit-start">{t('sc.startDate', { defaultValue: 'Start date' })}</label>
+            <input id="audit-start" type="date" value={filters.startDate} onChange={(e) => setFilters({ ...filters, startDate: e.target.value })} className="w-full min-h-[40px] rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label className="text-xs text-surface-muted mb-1 block" htmlFor="audit-end">{t('sc.endDate', { defaultValue: 'End date' })}</label>
+            <input id="audit-end" type="date" value={filters.endDate} onChange={(e) => setFilters({ ...filters, endDate: e.target.value })} className="w-full min-h-[40px] rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-sm" />
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2 mt-3">
+          <Button size="sm" onClick={applySearch}>{t('common.search')}</Button>
+          <Button size="sm" variant="secondary" onClick={resetSearch}>{t('common.reset')}</Button>
+          {canExport && (
+            <Button size="sm" variant="secondary" loading={exporting} onClick={() => void exportAudit()}>
+              <Download className="w-3.5 h-3.5" aria-hidden="true" /> {t('common.export')}
+            </Button>
+          )}
         </div>
       </Card>
-      <Card title={t('sc.auditLogsTitle')}>
-        <DataTable
-          columns={[
-            { title: t('sc.timestamp'), dataIndex: 'createdAt', key: 'createdAt', render: (v: string) => v ? new Date(v).toLocaleString() : '-' },
-            { title: t('sc.actor'), dataIndex: 'operator', key: 'operator' },
-            { title: t('sc.action'), dataIndex: 'action', key: 'action', render: (v: string) => <Badge tone="info">{v}</Badge> },
-            { title: t('sc.target'), dataIndex: 'entityType', key: 'entityType', render: (v: string, r: any) => `${v}:${r.entityId}` },
-            { title: t('sc.result'), dataIndex: 'result', key: 'result', render: (r: string) => <Badge tone={r === 'SUCCESS' ? 'success' : 'danger'}>{r}</Badge> },
-            { title: t('sc.detail'), dataIndex: 'afterSnapshot', key: 'afterSnapshot', render: (v: string) => <span className="text-xs text-slate-500 truncate max-w-[200px] block" title={v}>{v || '-'}</span> },
-          ]}
-          dataSource={data}
-          rowKey="id"
-          loading={loading}
-          pagination={{ current: page + 1, pageSize: size, total, onChange: (p) => setPage(p - 1) }}
-        />
+      <Card title={t('sc.auditLogsTitle')} extra={<Button variant="secondary" size="sm" loading={query.isFetching} onClick={() => void query.refetch()}><RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> {t('common.refresh')}</Button>}>
+        {query.isLoading ? (
+          <PageState state="loading" compact />
+        ) : query.isError ? (
+          <EmptyState variant="error" description={apiErrorMessage(query.error, t, 'sc.loadFailed')} onRetry={() => void query.refetch()} />
+        ) : (
+          <DataTable
+            columns={columns}
+            dataSource={rows}
+            rowKey={(row: any) => row.id ?? `${row.entityType}-${row.createdAt}-${row.action}`}
+            loading={query.isFetching}
+            empty={<EmptyState variant="empty" compact />}
+            pagination={{ current: page + 1, pageSize: size, total, onChange: (p) => setPage(p - 1) }}
+          />
+        )}
       </Card>
+      <Drawer open={!!selected} onClose={() => setSelected(null)} title={t('sc.auditDetailTitle', { defaultValue: 'Audit detail' })} width={640}>
+        {selected && (
+          <div className="space-y-4 text-sm">
+            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div><dt className="text-surface-muted">{t('sc.timestamp')}</dt><dd className="mt-0.5">{formatDateTime(selected.createdAt)}</dd></div>
+              <div><dt className="text-surface-muted">{t('sc.actor')}</dt><dd className="mt-0.5">{selected.operator || '—'}</dd></div>
+              <div><dt className="text-surface-muted">{t('sc.action')}</dt><dd className="mt-0.5 font-mono">{selected.action || '—'}</dd></div>
+              <div><dt className="text-surface-muted">{t('sc.target')}</dt><dd className="mt-0.5 font-mono break-all">{selected.entityType}:{selected.entityId}</dd></div>
+            </dl>
+            <div>
+              <div className="text-xs font-medium text-surface-secondary mb-1">{t('sc.beforeSnapshot', { defaultValue: 'Before snapshot' })}</div>
+              <pre className="rounded-lg bg-surface-subtle border border-surface-border p-3 text-xs overflow-auto max-h-52 whitespace-pre-wrap break-all">{prettyJson(selected.beforeSnapshot)}</pre>
+            </div>
+            <div>
+              <div className="text-xs font-medium text-surface-secondary mb-1">{t('sc.afterSnapshot', { defaultValue: 'After snapshot' })}</div>
+              <pre className="rounded-lg bg-surface-subtle border border-surface-border p-3 text-xs overflow-auto max-h-52 whitespace-pre-wrap break-all">{prettyJson(selected.afterSnapshot)}</pre>
+            </div>
+          </div>
+        )}
+      </Drawer>
     </div>
   )
 }
@@ -445,61 +517,73 @@ function AuditLogTab() {
 function ApprovalTab() {
   const { t } = useTranslation()
   const qc = useQueryClient()
-  const userRoles = getUserRoles()
-  const isSysAdmin = userRoles.includes('sys_admin')
-  const isOpsLead = userRoles.includes('ops_lead') || isSysAdmin
-  const isFin = userRoles.includes('fin') || isSysAdmin
-  const canHandle = usePermission('oc:order:handle')
+  const roles = useRoles()
+  const { showToast } = useToast()
+  const canHandle = hasPermission(roles, 'sc:approval:handle')
+  const canExport = hasPermission(roles, 'sc:audit:export') || hasPermission(roles, 'oc:order:export')
+  const isSysAdmin = roles.includes('sys_admin')
+  const isOpsLead = roles.includes('ops_lead') || isSysAdmin
+  const isFin = roles.includes('fin') || isSysAdmin
 
   const [typeFilter, setTypeFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')
   const [page, setPage] = useState(0)
   const [size] = useState(10)
-  const { data, isLoading } = useQuery({ queryKey: ['approvals', page, size], queryFn: () => approvalApi.list({ page, size }) })
   const [actionModal, setActionModal] = useState<{ open: boolean; type: 'submit' | 'opsPass' | 'opsReject' | 'finPass' | 'finReject'; row: any } | null>(null)
   const [historyModal, setHistoryModal] = useState<{ open: boolean; row: any; history: any[] } | null>(null)
   const [comment, setComment] = useState('')
+  const [modalError, setModalError] = useState<string | null>(null)
+
+  const query = useQuery({
+    queryKey: ['approvals', statusFilter],
+    queryFn: () => approvalApi.list({ page: 0, size: 500, status: statusFilter || undefined }),
+  })
 
   const submitMut = useMutation({
-    mutationFn: ({ id, comment }: { id: number; comment?: string }) => approvalApi.submit(id, comment),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['approvals'] }); setActionModal(null); setComment(''); toast.success('Approval submitted') },
+    mutationFn: ({ id, comment: value }: { id: number; comment?: string }) => approvalApi.submit(id, value),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['approvals'] }); setActionModal(null); setComment(''); showToast(t('sc.approvalSubmitted', { defaultValue: 'Approval submitted' }), 'success') },
+    onError: (e: any) => setModalError(apiErrorMessage(e, t, 'sc.actionFailed')),
   })
   const reviewMut = useMutation({
-    mutationFn: ({ id, action, comment }: { id: number; action: 'pass' | 'reject'; comment?: string }) => approvalApi.review(id, action, comment),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['approvals'] }); setActionModal(null); setComment(''); toast.success('Review completed') },
+    mutationFn: ({ id, action, comment: value }: { id: number; action: 'pass' | 'reject'; comment?: string }) => approvalApi.review(id, action, value),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['approvals'] }); setActionModal(null); setComment(''); showToast(t('sc.reviewCompleted', { defaultValue: 'Review completed' }), 'success') },
+    onError: (e: any) => setModalError(apiErrorMessage(e, t, 'sc.actionFailed')),
   })
   const historyMut = useMutation({
-    mutationFn: (id: number) => approvalApi.history(id),
+    mutationFn: (id: number) => approvalApi.history(id, { page: 0, size: 200 }),
     onSuccess: (history, id) => {
-      const row = approvals.find((a: any) => a.id === id)
-      setHistoryModal({ open: true, row, history: history?.data || [] })
+      const row = allApprovals.find((a: any) => a.id === id)
+      setHistoryModal({ open: true, row, history: unwrapRows(history) })
     },
+    onError: (e: any) => showToast(apiErrorMessage(e, t, 'sc.actionFailed'), 'error'),
   })
 
-  const approvals = (data?.data || []).filter((a: any) => !typeFilter || a.type === typeFilter)
+  const allApprovals = useMemo(() => unwrapRows(query.data).filter((a: any) => !typeFilter || a.type === typeFilter), [query.data, typeFilter])
+  const pagedApprovals = allApprovals.slice(page * size, (page + 1) * size)
 
   const openAction = (row: any, type: 'submit' | 'opsPass' | 'opsReject' | 'finPass' | 'finReject') => {
     setActionModal({ open: true, type, row })
     setComment('')
+    setModalError(null)
   }
 
   const handleAction = () => {
     if (!actionModal?.row) return
     const { row, type } = actionModal
-    if (type === 'submit') {
-      submitMut.mutate({ id: row.id, comment })
-    } else if (type === 'opsPass') {
-      reviewMut.mutate({ id: row.id, action: 'pass', comment })
-    } else if (type === 'opsReject') {
-      reviewMut.mutate({ id: row.id, action: 'reject', comment })
-    } else if (type === 'finPass') {
-      reviewMut.mutate({ id: row.id, action: 'pass', comment })
-    } else if (type === 'finReject') {
-      reviewMut.mutate({ id: row.id, action: 'reject', comment })
+    if (type.endsWith('Reject') && !comment.trim()) {
+      setModalError(t('sc.rejectReasonRequired', { defaultValue: 'A rejection reason is required.' }))
+      return
     }
+    setModalError(null)
+    if (type === 'submit') submitMut.mutate({ id: row.id, comment: comment.trim() || undefined })
+    else if (type === 'opsPass') reviewMut.mutate({ id: row.id, action: 'pass', comment: comment.trim() || undefined })
+    else if (type === 'opsReject') reviewMut.mutate({ id: row.id, action: 'reject', comment: comment.trim() })
+    else if (type === 'finPass') reviewMut.mutate({ id: row.id, action: 'pass', comment: comment.trim() || undefined })
+    else if (type === 'finReject') reviewMut.mutate({ id: row.id, action: 'reject', comment: comment.trim() })
   }
 
-  const statusTone = (s: string) => {
-    switch (s) {
+  const statusTone = (status: string): 'success' | 'danger' | 'warning' | 'info' | 'default' => {
+    switch (status) {
       case 'APPROVED': return 'success'
       case 'REJECTED': return 'danger'
       case 'FIN_REVIEW': return 'info'
@@ -507,73 +591,49 @@ function ApprovalTab() {
       default: return 'default'
     }
   }
-
-  const statusLabel = (s: string) => {
-    switch (s) {
+  const statusLabel = (status: string) => {
+    switch (status) {
       case 'PENDING': return t('sc.statusPending')
       case 'OPS_REVIEW': return t('sc.statusOpsReview')
       case 'FIN_REVIEW': return t('sc.statusFinReview')
       case 'APPROVED': return t('sc.statusApproved')
       case 'REJECTED': return t('sc.statusRejected')
-      default: return s
+      default: return status
     }
   }
 
   const renderActions = (row: any) => {
-    const btns: React.ReactNode[] = []
-    // CONFIG_CHANGE auto-approved, no manual action needed
-    if (row.type === 'CONFIG_CHANGE') {
-      btns.push(
-        <Button key="history" size="sm" variant="ghost" onClick={() => historyMut.mutate(row.id)} disabled={historyMut.isPending}>
-          <History className="w-3.5 h-3.5 mr-1" />{t('sc.history')}
-        </Button>
-      )
-      return <div className="flex items-center gap-2 flex-wrap">{btns}</div>
-    }
+    const buttons: React.ReactNode[] = []
     if (row.status === 'PENDING' && canHandle) {
-      btns.push(
-        <Button key="submit" size="sm" variant="secondary" onClick={() => openAction(row, 'submit')} disabled={submitMut.isPending}>
-          <Send className="w-3.5 h-3.5 mr-1" />{t('sc.submitReview')}
-        </Button>
+      buttons.push(<Button key="submit" size="sm" variant="secondary" onClick={() => openAction(row, 'submit')} disabled={submitMut.isPending}><Send className="w-3.5 h-3.5" aria-hidden="true" />{t('sc.submitReview')}</Button>)
+    }
+    if (row.status === 'OPS_REVIEW' && isOpsLead && canHandle) {
+      buttons.push(
+        <Button key="opsPass" size="sm" variant="secondary" onClick={() => openAction(row, 'opsPass')} disabled={reviewMut.isPending}><CheckCircle className="w-3.5 h-3.5" aria-hidden="true" />{t('sc.opsPass')}</Button>,
+        <Button key="opsReject" size="sm" variant="ghost" className="text-status-error" onClick={() => openAction(row, 'opsReject')} disabled={reviewMut.isPending}><XCircle className="w-3.5 h-3.5" aria-hidden="true" />{t('sc.opsReject')}</Button>,
       )
     }
-    if (row.status === 'OPS_REVIEW' && isOpsLead) {
-      btns.push(
-        <Button key="opsPass" size="sm" variant="secondary" onClick={() => openAction(row, 'opsPass')} disabled={reviewMut.isPending}>
-          <CheckCircle className="w-3.5 h-3.5 mr-1" />{t('sc.opsPass')}
-        </Button>,
-        <Button key="opsReject" size="sm" variant="ghost" className="text-red-600 hover:text-red-700 hover:bg-red-50" onClick={() => openAction(row, 'opsReject')} disabled={reviewMut.isPending}>
-          <XCircle className="w-3.5 h-3.5 mr-1" />{t('sc.opsReject')}
-        </Button>
+    if (row.status === 'FIN_REVIEW' && isFin && canHandle) {
+      buttons.push(
+        <Button key="finPass" size="sm" variant="secondary" onClick={() => openAction(row, 'finPass')} disabled={reviewMut.isPending}><CheckCircle className="w-3.5 h-3.5" aria-hidden="true" />{t('sc.finPass')}</Button>,
+        <Button key="finReject" size="sm" variant="ghost" className="text-status-error" onClick={() => openAction(row, 'finReject')} disabled={reviewMut.isPending}><XCircle className="w-3.5 h-3.5" aria-hidden="true" />{t('sc.finReject')}</Button>,
       )
     }
-    if (row.status === 'FIN_REVIEW' && isFin) {
-      btns.push(
-        <Button key="finPass" size="sm" variant="secondary" onClick={() => openAction(row, 'finPass')} disabled={reviewMut.isPending}>
-          <CheckCircle className="w-3.5 h-3.5 mr-1" />{t('sc.finPass')}
-        </Button>,
-        <Button key="finReject" size="sm" variant="ghost" className="text-red-600 hover:text-red-700 hover:bg-red-50" onClick={() => openAction(row, 'finReject')} disabled={reviewMut.isPending}>
-          <XCircle className="w-3.5 h-3.5 mr-1" />{t('sc.finReject')}
-        </Button>
-      )
-    }
-    btns.push(
-      <Button key="history" size="sm" variant="ghost" onClick={() => historyMut.mutate(row.id)} disabled={historyMut.isPending}>
-        <History className="w-3.5 h-3.5 mr-1" />{t('sc.history')}
-      </Button>
+    buttons.push(
+      <Button key="history" size="sm" variant="ghost" onClick={() => historyMut.mutate(row.id)} disabled={historyMut.isPending}><History className="w-3.5 h-3.5" aria-hidden="true" />{t('sc.history')}</Button>,
     )
-    return <div className="flex items-center gap-2 flex-wrap">{btns}</div>
+    return <div className="flex items-center gap-2 flex-wrap">{buttons}</div>
   }
 
   const columns = [
-    { title: t('sc.approvalNo'), dataIndex: 'approvalNo', key: 'approvalNo' },
-    { title: t('sc.type'), dataIndex: 'type', key: 'type', render: (v: string) => <Badge tone="info">{v}</Badge> },
+    { title: t('sc.approvalNo'), dataIndex: 'approvalNo', key: 'approvalNo', render: (v: string) => <span className="font-mono text-xs">{v || '—'}</span> },
+    { title: t('sc.type'), dataIndex: 'type', key: 'type', render: (v: string) => <Badge tone="info" size="sm">{v || '—'}</Badge> },
     { title: t('sc.target'), dataIndex: 'targetNo', key: 'targetNo' },
     { title: t('sc.requester'), dataIndex: 'requester', key: 'requester' },
-    { title: t('sc.approver'), dataIndex: 'approver', key: 'approver' },
-    { title: t('sc.status'), dataIndex: 'status', key: 'status', render: (s: string) => <Badge tone={statusTone(s)}>{statusLabel(s)}</Badge> },
-    { title: t('sc.requestedAt'), dataIndex: 'requestedAt', key: 'requestedAt' },
-    { title: t('sc.comment'), dataIndex: 'comment', key: 'comment' },
+    { title: t('sc.approver'), dataIndex: 'approver', key: 'approver', render: (v: string) => v || '—' },
+    { title: t('sc.status'), dataIndex: 'status', key: 'status', render: (s: string) => <StatusBadge tone={statusTone(s)} label={statusLabel(s)} size="sm" /> },
+    { title: t('sc.requestedAt'), dataIndex: 'requestedAt', key: 'requestedAt', render: (v: string) => formatDateTime(v) },
+    { title: t('sc.comment'), dataIndex: 'comment', key: 'comment', render: (v: string) => <span className="text-xs text-surface-muted break-words">{v || '—'}</span> },
     { title: t('sc.actions'), key: 'actions', render: (_: any, row: any) => renderActions(row) },
   ]
 
@@ -589,77 +649,110 @@ function ApprovalTab() {
     return `${map[actionModal.type]} - #${actionModal.row?.approvalNo || ''}`
   }
 
+  const exportApprovals = async () => {
+    try {
+      const res = await approvalApi.list({ page: 0, size: 1000, status: statusFilter || undefined })
+      const rows = unwrapRows(res).filter((a: any) => !typeFilter || a.type === typeFilter)
+      downloadCSV('approvals.csv', rows, [
+        { key: 'approvalNo', label: t('sc.approvalNo') },
+        { key: 'status', label: t('sc.status') },
+        { key: 'type', label: t('sc.type') },
+        { key: 'requester', label: t('sc.requester') },
+        { key: 'requestedAt', label: t('sc.requestedAt') },
+      ])
+    } catch (e: any) {
+      showToast(apiErrorMessage(e, t, 'sc.actionFailed'), 'error')
+    }
+  }
+
   return (
     <>
-      <Card title={t('sc.approvalMgmtTitle')} extra={
-        <div className="flex items-center gap-3">
-          <Select value={typeFilter} onChange={v => setTypeFilter(v)} options={[
-            { value: '', label: t('sc.allTypes') },
-            { value: 'ORDER_INTERCEPT', label: t('sc.orderIntercept') },
-            { value: 'CONFIG_CHANGE', label: t('sc.configChange') },
-          ]} />
-          <button onClick={() => downloadCSV('approvals.csv', approvals, [
-            { key: 'id', label: 'ID' }, { key: 'approvalNo', label: 'Approval No' }, { key: 'status', label: 'Status' },
-            { key: 'type', label: 'Type' }, { key: 'requester', label: 'Requester' }, { key: 'requestedAt', label: 'Requested At' }
-          ])} className="text-xs text-slate-600 hover:text-slate-800 font-medium flex items-center gap-1 border border-slate-200 rounded-md px-3 py-1.5 hover:bg-slate-50">
-            <Download className="w-3 h-3" />Export
-          </button>
-        </div>
-      }>
-        <DataTable columns={columns} dataSource={approvals} rowKey="id" loading={isLoading} pagination={{ current: page + 1, pageSize: size, total: data?.total || 0, onChange: (p) => setPage(p - 1) }} />
-      </Card>
-
-      {/* Action Modal */}
-      <Modal
-        open={!!actionModal?.open}
-        title={actionModalTitle()}
-        onClose={() => { setActionModal(null); setComment('') }}
-        footer={
-          <div className="flex justify-end gap-2">
-            <Button size="sm" variant="secondary" onClick={() => { setActionModal(null); setComment('') }}>{t('common.cancel')}</Button>
-            <Button size="sm" onClick={handleAction} disabled={submitMut.isPending || reviewMut.isPending}>{t('common.submit')}</Button>
+      <Card
+        title={t('sc.approvalMgmtTitle')}
+        extra={
+          <div className="flex flex-wrap items-center gap-2">
+            <select aria-label={t('sc.type')} value={typeFilter} onChange={(e) => { setTypeFilter(e.target.value); setPage(0) }} className="min-h-[36px] rounded-lg border border-surface-border bg-surface-card px-2.5 py-1.5 text-xs">
+              <option value="">{t('sc.allTypes')}</option>
+              <option value="ORDER_INTERCEPT">{t('sc.orderIntercept')}</option>
+              <option value="CONFIG_CHANGE">{t('sc.configChange')}</option>
+            </select>
+            <select aria-label={t('sc.status')} value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(0) }} className="min-h-[36px] rounded-lg border border-surface-border bg-surface-card px-2.5 py-1.5 text-xs">
+              <option value="">{t('common.all')}</option>
+              {['PENDING', 'OPS_REVIEW', 'FIN_REVIEW', 'APPROVED', 'REJECTED'].map((s) => <option key={s} value={s}>{statusLabel(s)}</option>)}
+            </select>
+            {canExport && <Button size="sm" variant="secondary" onClick={() => void exportApprovals()}><Download className="w-3.5 h-3.5" aria-hidden="true" />{t('common.export')}</Button>}
           </div>
         }
       >
+        {query.isLoading ? (
+          <PageState state="loading" compact />
+        ) : query.isError ? (
+          <EmptyState variant="error" description={apiErrorMessage(query.error, t, 'sc.loadFailed')} onRetry={() => void query.refetch()} />
+        ) : (
+          <DataTable
+            columns={columns}
+            dataSource={pagedApprovals}
+            rowKey="id"
+            loading={query.isFetching}
+            empty={<EmptyState variant="empty" compact />}
+            pagination={{ current: page + 1, pageSize: size, total: allApprovals.length, onChange: (p) => setPage(p - 1) }}
+          />
+        )}
+      </Card>
+
+      <Modal
+        open={Boolean(actionModal?.open)}
+        title={actionModalTitle()}
+        onClose={() => { setActionModal(null); setComment(''); setModalError(null) }}
+        busy={submitMut.isPending || reviewMut.isPending}
+        footer={
+          <>
+            <Button size="sm" variant="secondary" disabled={submitMut.isPending || reviewMut.isPending} onClick={() => { setActionModal(null); setComment(''); setModalError(null) }}>{t('common.cancel')}</Button>
+            <Button size="sm" loading={submitMut.isPending || reviewMut.isPending} onClick={handleAction}>{t('common.submit')}</Button>
+          </>
+        }
+      >
         <div className="space-y-3">
-          <Input
+          {actionModal && (
+            <div className="rounded-lg bg-surface-subtle px-3 py-2 text-xs text-surface-secondary">
+              {t('sc.approvalSoDHint', { defaultValue: 'Reviews are recorded with the current user and must satisfy separation of duties; the requester cannot review their own request.' })}
+            </div>
+          )}
+          <TextArea
             label={t('sc.comment')}
             value={comment}
-            onChange={e => setComment(e.target.value)}
+            onChange={(e) => { setComment(e.target.value); if (modalError) setModalError(null) }}
             placeholder={t('sc.commentPlaceholder')}
+            rows={4}
+            error={modalError || undefined}
           />
         </div>
       </Modal>
 
-      {/* History Timeline Modal */}
       <Modal
-        open={!!historyModal?.open}
+        open={Boolean(historyModal?.open)}
         title={`${t('sc.approvalHistory')} - #${historyModal?.row?.approvalNo || ''}`}
         onClose={() => setHistoryModal(null)}
-        footer={
-          <div className="flex justify-end">
-            <Button size="sm" variant="secondary" onClick={() => setHistoryModal(null)}>{t('common.close')}</Button>
-          </div>
-        }
+        footer={<Button size="sm" variant="secondary" onClick={() => setHistoryModal(null)}>{t('common.close')}</Button>}
       >
         <div className="space-y-4 max-h-[400px] overflow-y-auto pr-2">
           {(historyModal?.history?.length || 0) === 0 ? (
-            <p className="text-sm text-slate-500 text-center py-4">{t('sc.noHistory')}</p>
+            <EmptyState variant="empty" compact description={t('sc.noHistory')} />
           ) : (
             historyModal?.history?.map((h: any) => (
-              <div key={h.id} className="relative pl-6 pb-4 border-l-2 border-slate-200 last:border-0">
-                <div className="absolute -left-[9px] top-0 w-4 h-4 rounded-full bg-primary-500 border-2 border-white shadow-sm" />
+              <div key={h.id ?? `${h.fromStatus}-${h.toStatus}-${h.createdAt}`} className="relative pl-6 pb-4 border-l-2 border-surface-border last:border-0">
+                <div className="absolute -left-[9px] top-0 w-4 h-4 rounded-full bg-primary-500 border-2 border-surface-card" />
                 <div className="space-y-1">
-                  <div className="flex items-center gap-2 text-sm">
-                    <Badge tone={statusTone(h.toStatus)} size="sm">{statusLabel(h.toStatus)}</Badge>
-                    <ArrowRight className="w-3 h-3 text-slate-400" />
-                    <span className="text-slate-500 text-xs">{statusLabel(h.fromStatus)}</span>
+                  <div className="flex items-center gap-2 text-sm flex-wrap">
+                    <StatusBadge tone={statusTone(h.toStatus)} label={statusLabel(h.toStatus)} size="sm" />
+                    <ArrowRight className="w-3 h-3 text-surface-muted" aria-hidden="true" />
+                    <span className="text-surface-muted text-xs">{statusLabel(h.fromStatus)}</span>
                   </div>
-                  <div className="flex items-center gap-3 text-xs text-slate-500">
-                    <span className="flex items-center gap-1"><User className="w-3 h-3" />{h.operator} ({h.operatorRole})</span>
-                    <span className="flex items-center gap-1"><Clock className="w-3 h-3" />{h.createdAt}</span>
+                  <div className="flex flex-wrap items-center gap-3 text-xs text-surface-muted">
+                    <span className="flex items-center gap-1"><User className="w-3 h-3" aria-hidden="true" />{h.operator} ({h.operatorRole})</span>
+                    <span className="flex items-center gap-1"><Clock className="w-3 h-3" aria-hidden="true" />{formatDateTime(h.createdAt)}</span>
                   </div>
-                  {h.comment && <p className="text-sm text-slate-600 bg-slate-50 rounded-md px-2 py-1">{h.comment}</p>}
+                  {h.comment && <p className="text-sm text-surface-secondary bg-surface-subtle rounded-md px-2 py-1 break-words">{h.comment}</p>}
                 </div>
               </div>
             ))
@@ -672,145 +765,214 @@ function ApprovalTab() {
 
 function PermissionTab() {
   const { t } = useTranslation()
-  const qc = useQueryClient()
-  const canEdit = usePermission('sc:role:edit')
+  const [search, setSearch] = useState('')
   const [page, setPage] = useState(0)
-  const [size] = useState(10)
-  const { data: roles, isLoading: rolesLoading } = useQuery({ queryKey: ['roles', page, size], queryFn: () => roleApi.list({ page, size }) })
-  const { data: permissions } = useQuery({ queryKey: ['permissions'], queryFn: () => permissionApi.list() })
+  const [size] = useState(20)
+  const [selectedRole, setSelectedRole] = useState<any | null>(null)
+  const [rolePerms, setRolePerms] = useState<any[]>([])
+  const [permsLoading, setPermsLoading] = useState(false)
+  const [permsError, setPermsError] = useState<string | null>(null)
 
-  const [modalOpen, setModalOpen] = useState(false)
-  const [editing, setEditing] = useState<any>(null)
-  const [form, setForm] = useState<any>({})
-  const [permModal, setPermModal] = useState<{ open: boolean; role: any } | null>(null)
-  const [rolePermIds, setRolePermIds] = useState<number[]>([])
+  const rolesQuery = useQuery({
+    queryKey: ['roles', 'all'],
+    queryFn: () => roleApi.list({ page: 0, size: 200 }),
+  })
+  const permissionsQuery = useQuery({
+    queryKey: ['permissions', 'all'],
+    queryFn: () => permissionApi.list(undefined, { page: 0, size: 300 }),
+  })
 
-  const createMut = useMutation({ mutationFn: roleApi.create, onSuccess: () => { qc.invalidateQueries({ queryKey: ['roles'] }); setModalOpen(false); toast.success(t('common.roleCreated')) } })
-  const updateMut = useMutation({ mutationFn: ({ id, body }: any) => roleApi.update(id, body), onSuccess: () => { qc.invalidateQueries({ queryKey: ['roles'] }); setModalOpen(false); toast.success(t('common.roleUpdated')) } })
-  const deleteMut = useMutation({ mutationFn: roleApi.delete, onSuccess: () => qc.invalidateQueries({ queryKey: ['roles'] }) })
-  const assignMut = useMutation({ mutationFn: ({ roleId, permissionId }: any) => roleApi.assignPermission(roleId, permissionId), onSuccess: () => { qc.invalidateQueries({ queryKey: ['rolePermissions'] }); loadRolePerms(permModal?.role?.id) } })
-  const revokeMut = useMutation({ mutationFn: ({ roleId, permissionId }: any) => roleApi.revokePermission(roleId, permissionId), onSuccess: () => { qc.invalidateQueries({ queryKey: ['rolePermissions'] }); loadRolePerms(permModal?.role?.id) } })
+  const allRoles = unwrapRows(rolesQuery.data).filter((r: any) => {
+    const q = search.trim().toLowerCase()
+    return !q || [r.roleCode, r.roleName, r.description].some((v) => String(v || '').toLowerCase().includes(q))
+  })
+  const pagedRoles = allRoles.slice(page * size, (page + 1) * size)
+  const allPermissions = unwrapRows(permissionsQuery.data)
 
-  const openCreate = () => { setEditing(null); setForm({}); setModalOpen(true) }
-  const openEdit = (row: any) => { setEditing(row); setForm({ ...row }); setModalOpen(true) }
-  const handleSave = () => {
-    if (editing) updateMut.mutate({ id: editing.id, body: form })
-    else createMut.mutate(form)
-  }
-
-  const openPermModal = async (role: any) => {
-    setPermModal({ open: true, role })
-    await loadRolePerms(role.id)
-  }
-
-  const loadRolePerms = async (roleId?: number) => {
-    if (!roleId) return
+  const openRole = async (role: any) => {
+    setSelectedRole(role)
+    setPermsError(null)
+    setPermsLoading(true)
     try {
-      const res = await roleApi.getPermissions(roleId)
-      setRolePermIds(res?.data || [])
-    } catch (e) {
-      setRolePermIds([])
+      const codes: string[] = Array.isArray(role.permissions) ? role.permissions : []
+      if (codes.length > 0) {
+        setRolePerms(codes.map((code) => {
+          const perm = allPermissions.find((p: any) => (p.permCode || p.code) === code)
+          return { permCode: code, permName: perm?.permName || perm?.name || code }
+        }))
+      } else if (role.id) {
+        const res = await roleApi.getPermissions(role.id, { page: 0, size: 500 })
+        const ids = unwrapRows(res)
+        setRolePerms(ids.map((id: any) => {
+          const perm = allPermissions.find((p: any) => p.id === id)
+          return { permCode: perm?.permCode || String(id), permName: perm?.permName || perm?.name || String(id) }
+        }))
+      } else {
+        setRolePerms([])
+      }
+    } catch (e: any) {
+      setPermsError(apiErrorMessage(e, t, 'sc.loadFailed'))
+    } finally {
+      setPermsLoading(false)
     }
   }
 
-  const togglePerm = (permId: number, roleId: number) => {
-    if (rolePermIds.includes(permId)) {
-      revokeMut.mutate({ roleId, permissionId: permId })
-      setRolePermIds(prev => prev.filter(id => id !== permId))
-    } else {
-      assignMut.mutate({ roleId, permissionId: permId })
-      setRolePermIds(prev => [...prev, permId])
-    }
-  }
+  const columns = [
+    { title: t('oc.id'), dataIndex: 'id', key: 'id', render: (v: any) => v ?? '—' },
+    { title: t('sc.roleCode'), dataIndex: 'roleCode', key: 'roleCode', render: (v: string) => <Badge tone="info" size="sm">{v || '—'}</Badge> },
+    { title: t('sc.roleName'), dataIndex: 'roleName', key: 'roleName', render: (v: string) => v || '—' },
+    { title: t('sc.permissions'), dataIndex: 'permissions', key: 'permissions', render: (v: any) => <span className="text-xs text-surface-secondary break-all">{Array.isArray(v) ? v.join(', ') : (v || '—')}</span> },
+    { title: t('common.description'), dataIndex: 'description', key: 'description', render: (v: string) => v || '—' },
+    {
+      title: t('sc.actions'), key: 'actions',
+      render: (_: any, row: any) => (
+        <Button size="sm" variant="secondary" onClick={() => void openRole(row)}><Lock className="w-3.5 h-3.5" aria-hidden="true" />{t('sc.viewPermissions', { defaultValue: 'View permissions' })}</Button>
+      ),
+    },
+  ]
 
-  const allPerms = permissions?.data || []
-  const permModules = Array.from(new Set(allPerms.map((p: any) => p.module || 'General')))
+  const rolePermCodes = new Set(rolePerms.map((p: any) => p.permCode || p.code || String(p)))
 
   return (
     <>
-      <Card title={t('sc.permissionMgmtTitle')} extra={canEdit ? <Button size="sm" onClick={openCreate}><Plus className="w-3.5 h-3.5 mr-1" />{t('common.add')}</Button> : undefined}>
-        <DataTable
-          columns={[
-            { title: t('oc.id'), dataIndex: 'id', key: 'id' },
-            { title: t('sc.roleCode'), dataIndex: 'roleCode', key: 'roleCode', render: (v: string) => <Badge tone="info">{v}</Badge> },
-            { title: t('sc.roleName'), dataIndex: 'roleName', key: 'roleName' },
-            { title: t('sc.permissions'), dataIndex: 'permissions', key: 'permissions', render: (v: string[]) => (v || []).join(', ') || '-' },
-            { title: t('sc.description'), dataIndex: 'description', key: 'description', render: (v: string) => v || '-' },
-            {
-              title: t('sc.actions'), key: 'actions', render: (_: any, row: any) => (
-                canEdit ? <div className="flex items-center gap-2">
-                  <Button size="sm" variant="ghost" onClick={() => openEdit(row)}><Pencil className="w-3.5 h-3.5" /></Button>
-                  <Button size="sm" variant="secondary" onClick={() => openPermModal(row)}><Lock className="w-3.5 h-3.5 mr-1" />{t('sc.permissions')}</Button>
-                  <Button size="sm" variant="ghost" className="text-red-600 hover:text-red-700 hover:bg-red-50" onClick={() => confirmDialog({ title: t('common.deleteConfirmTitle'), content: t('common.confirmDelete'), onOk: () => deleteMut.mutate(row.id), okButtonProps: { danger: true } })}><Trash2 className="w-3.5 h-3.5" /></Button>
-                </div> : null
-              ),
-            },
-          ]}
-          dataSource={roles?.data || []}
-          rowKey="id"
-          loading={rolesLoading}
-          pagination={{ current: page + 1, pageSize: size, total: roles?.total || 0, onChange: (p) => setPage(p - 1) }}
-        />
+      <div role="status" className="mb-4 rounded-lg border border-status-info-border bg-status-info-bg px-4 py-3 text-xs text-status-info">
+        {t('sc.permissionsReadOnlyNotice', { defaultValue: 'Permissions are derived from the backend Role definitions and are read-only here. Changing database rows does not grant permissions; use a controlled deployment/role change process.' })}
+      </div>
+      <Card title={t('sc.permissionMgmtTitle')}>
+        <div className="relative max-w-sm mb-4">
+          <Search className="w-4 h-4 text-surface-muted absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+          <input
+            type="search"
+            aria-label={t('common.search')}
+            value={search}
+            onChange={(e) => { setSearch(e.target.value); setPage(0) }}
+            placeholder={t('sc.searchRoles', { defaultValue: 'Search roles...' })}
+            className="w-full min-h-[40px] rounded-lg border border-surface-border bg-surface-card pl-9 pr-3 py-2 text-sm"
+          />
+        </div>
+        {rolesQuery.isLoading ? (
+          <PageState state="loading" compact />
+        ) : rolesQuery.isError ? (
+          <EmptyState variant="error" description={apiErrorMessage(rolesQuery.error, t, 'sc.loadFailed')} onRetry={() => void rolesQuery.refetch()} />
+        ) : (
+          <DataTable
+            columns={columns}
+            dataSource={pagedRoles}
+            rowKey={(row: any) => row.id ?? row.roleCode}
+            loading={rolesQuery.isFetching}
+            empty={<EmptyState variant="empty" compact />}
+            pagination={{ current: page + 1, pageSize: size, total: allRoles.length, onChange: (p) => setPage(p - 1) }}
+          />
+        )}
       </Card>
 
-      <Modal open={modalOpen} title={editing ? t('common.edit') : t('common.add')} onClose={() => setModalOpen(false)} footer={
-        <div className="flex justify-end gap-2">
-          <Button size="sm" variant="secondary" onClick={() => setModalOpen(false)}>{t('common.cancel')}</Button>
-          <Button size="sm" onClick={handleSave} disabled={createMut.isPending || updateMut.isPending}>{t('common.save')}</Button>
-        </div>
-      }>
-        <div className="space-y-3">
-          <Input label={t('sc.roleCode')} value={form.roleCode || ''} onChange={e => setForm({ ...form, roleCode: e.target.value })} placeholder="e.g. STORE_MANAGER" />
-          <Input label={t('sc.roleName')} value={form.roleName || ''} onChange={e => setForm({ ...form, roleName: e.target.value })} />
-          <TextArea label={t('sc.description')} value={form.description || ''} onChange={e => setForm({ ...form, description: e.target.value })} rows={3} />
-        </div>
-      </Modal>
-
-      <Modal open={!!permModal?.open} title={`${t('sc.permissions')} - ${permModal?.role?.roleCode || ''}`} onClose={() => setPermModal(null)} footer={
-        <div className="flex justify-end">
-          <Button size="sm" variant="secondary" onClick={() => setPermModal(null)}>{t('common.close')}</Button>
-        </div>
-      }>
-        <div className="space-y-4 max-h-[400px] overflow-y-auto pr-1">
-          {permModules.map((mod: string) => (
-            <div key={mod}>
-              <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">{mod}</h4>
+      <Drawer open={Boolean(selectedRole)} onClose={() => setSelectedRole(null)} title={`${t('sc.permissions')} - ${selectedRole?.roleCode || ''}`} width={560}>
+        {permsLoading ? (
+          <PageState state="loading" compact />
+        ) : permsError ? (
+          <EmptyState variant="error" description={permsError} onRetry={() => selectedRole && void openRole(selectedRole)} />
+        ) : (
+          <div className="space-y-4">
+            <div className="rounded-lg bg-surface-subtle p-3 text-xs text-surface-secondary">
+              {selectedRole?.roleName || selectedRole?.roleCode}
+              {selectedRole?.description ? ` · ${selectedRole.description}` : ''}
+            </div>
+            {rolePerms.length > 0 ? (
               <div className="space-y-1.5">
-                {allPerms.filter((p: any) => (p.module || 'General') === mod).map((p: any) => (
-                  <label key={p.id} className="flex items-center gap-2 p-2 rounded-lg hover:bg-slate-50 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={rolePermIds.includes(p.id)}
-                      onChange={() => togglePerm(p.id, permModal!.role.id)}
-                      className="w-4 h-4 rounded border-slate-300 text-primary-600"
-                    />
-                    <span className="text-sm text-slate-700">{p.permName}</span>
-                    <span className="text-xs text-slate-400 font-mono">{p.permCode}</span>
-                  </label>
+                {rolePerms.map((p: any, idx: number) => (
+                  <div key={`${p.permCode || p.code || idx}`} className="flex items-center gap-2 rounded-lg border border-surface-border px-3 py-2 text-sm">
+                    <CheckCircle className="w-4 h-4 text-status-success" aria-hidden="true" />
+                    <span className="font-mono text-xs break-all">{p.permCode || p.code || String(p)}</span>
+                    {p.permName || p.name ? <span className="text-xs text-surface-muted ml-auto">{p.permName || p.name}</span> : null}
+                  </div>
                 ))}
               </div>
-            </div>
-          ))}
-          {allPerms.length === 0 && <p className="text-sm text-slate-400 text-center py-4">No permissions defined yet. Create permissions first.</p>}
-        </div>
-      </Modal>
+            ) : (
+              <div className="space-y-1.5">
+                <p className="text-xs text-surface-muted">{t('sc.rolePermissionsFromDefinitions', { defaultValue: 'Authoritative permissions for this role:' })}</p>
+                {Array.from(new Set(allPermissions.map((p: any) => p.permCode || p.code).filter(Boolean))).slice(0, 200).map((code: any) => (
+                  <div key={code} className="flex items-center gap-2 rounded-lg border border-surface-border px-3 py-2 text-sm">
+                    <span className="font-mono text-xs">{code}</span>
+                    {rolePermCodes.has(code) && <CheckCircle className="w-4 h-4 text-status-success ml-auto" aria-hidden="true" />}
+                  </div>
+                ))}
+                {allPermissions.length === 0 && <EmptyState variant="empty" compact description={t('sc.noPermissionsDefined', { defaultValue: 'No permissions returned by the backend.' })} />}
+              </div>
+            )}
+          </div>
+        )}
+      </Drawer>
     </>
   )
 }
 
 export default function SCPage() {
+  const { t } = useTranslation()
   const location = useLocation()
+  const { state } = useConsole()
   const activeTab = location.pathname.split('/').pop() || 'services'
+  const isGroup = state.currentWorkspace?.type === 'group'
 
-  return (
-    <div className="space-y-6">
-      {activeTab === 'services' && <ServiceRegistryTab />}
-      {(activeTab === 'configmgmt' || activeTab === 'flags' || activeTab === 'configs') && <ConfigManagementTab />}
-      {activeTab === 'compliance' && <ComplianceTab />}
-      {activeTab === 'referentials' && <ReferentialTab />}
-      {activeTab === 'audit' && <AuditLogTab />}
-      {activeTab === 'approvals' && <ApprovalTab />}
-      {activeTab === 'permissions' && <PermissionTab />}
-    </div>
-  )
+  if (activeTab === 'configmgmt' || activeTab === 'flags' || activeTab === 'configs') {
+    return (
+      <div className="space-y-6">
+        <PageHeader title={t('menu.configMgmt')} subtitle={t('sc.configReadOnlySubtitle', { defaultValue: 'Read-only governed configuration definitions and effective values.' })} />
+        <ConfigManagementTab />
+      </div>
+    )
+  }
+  if (activeTab === 'compliance') {
+    if (!isGroup) return <Navigate to="/sc/approvals" replace />
+    return (
+      <div className="space-y-6">
+        <PageHeader title={t('menu.complianceRules')} subtitle={t('sc.complianceSubtitle', { defaultValue: 'Read-only compliance rule catalog.' })} />
+        <ComplianceTab />
+      </div>
+    )
+  }
+  if (activeTab === 'referentials') {
+    return (
+      <div className="space-y-6">
+        <PageHeader title={t('menu.referentialMgmt')} subtitle={t('sc.referentialSubtitle', { defaultValue: 'External master data is read-only.' })} />
+        <ReferentialTab />
+      </div>
+    )
+  }
+  if (activeTab === 'audit') {
+    return (
+      <div className="space-y-6">
+        <PageHeader title={t('menu.auditLogs')} subtitle={t('sc.auditSubtitle', { defaultValue: 'Redacted audit trail with filters, export and detail snapshots.' })} />
+        <AuditLogTab />
+      </div>
+    )
+  }
+  if (activeTab === 'approvals') {
+    return (
+      <div className="space-y-6">
+        <PageHeader title={t('menu.approvalMgmt')} subtitle={t('sc.approvalsSubtitle', { defaultValue: 'Independent review queue with separation of duties.' })} />
+        <ApprovalTab />
+      </div>
+    )
+  }
+  if (activeTab === 'permissions') {
+    if (!isGroup) return <Navigate to="/sc/approvals" replace />
+    return (
+      <div className="space-y-6">
+        <PageHeader title={t('menu.permissionMgmt')} subtitle={t('sc.permissionsSubtitle', { defaultValue: 'Read-only view of authoritative role permissions.' })} />
+        <PermissionTab />
+      </div>
+    )
+  }
+  if (activeTab === 'services') {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title={t('menu.serviceRegistry')}
+          subtitle={t('sc.servicesSubtitle', { defaultValue: 'Service registry, dependencies, topology and dependency registry YAML for the Group workspace.' })}
+        />
+        <ServiceRegistryTab />
+      </div>
+    )
+  }
+  return <Navigate to={isGroup ? '/sc/services' : '/sc/approvals'} replace />
 }

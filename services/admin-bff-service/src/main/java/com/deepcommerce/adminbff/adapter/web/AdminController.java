@@ -53,12 +53,19 @@ import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -69,6 +76,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 @Slf4j
 @RestController
@@ -122,6 +130,9 @@ public class AdminController {
     @Value("${admin.bff.mock-fallback.enabled:false}")
     private boolean mockFallbackEnabled;
 
+    @Value("${admin.bff.legacy.payment-callback.enabled:false}")
+    private boolean legacyPaymentCallbackEnabled;
+
     private String msg(String code, Object... args) {
         return messageSource.getMessage(code, args, LocaleContextHolder.getLocale());
     }
@@ -138,35 +149,11 @@ public class AdminController {
         return Result.ok("ok", TraceContext.getOrCreate());
     }
 
-    @RequirePermission("dc:infra:view")
+    @RequirePermission("dc:infra:view|dc:dashboard:view")
     @GetMapping("/health/infrastructure")
     public Result<Map<String, Object>> healthInfrastructure() {
+        // Read-only health snapshot: never create work items or mutate state from a polled GET.
         Map<String, Object> result = infrastructureHealthService.probeAll();
-        // Auto-create work items for DOWN services
-        for (Map.Entry<String, Object> entry : result.entrySet()) {
-            if (entry.getValue() instanceof Map<?, ?> statusMap) {
-                String status = (String) statusMap.get("status");
-                if ("DOWN".equals(status)) {
-                    String serviceName = entry.getKey();
-                    String detail = (String) statusMap.get("detail");
-                    boolean exists = workItemAdminClient.listWorkItems(0, 1000, List.of("pending", "claimed"))
-                            .stream().anyMatch(w -> serviceName.equals(w.getResourceId()) && "INFRA_ALERT".equals(w.getResourceType()));
-                    if (!exists) {
-                        CreateWorkItemRequest req = CreateWorkItemRequest.newBuilder()
-                                .setWorkId("INFRA-" + serviceName + "-" + System.currentTimeMillis())
-                                .setResourceType("INFRA_ALERT")
-                                .setResourceId(serviceName)
-                                .setActionType("CHECK")
-                                .setPriority("high")
-                                .setRequiredRoles("ops_lead,sys_admin")
-                                .setTitle("Infrastructure Alert: " + serviceName + " is DOWN")
-                                .setDescription(detail != null ? detail : "Service " + serviceName + " health check failed")
-                                .build();
-                        workItemAdminClient.createWorkItem(req);
-                    }
-                }
-            }
-        }
         return Result.ok(result, TraceContext.getOrCreate());
     }
 
@@ -288,7 +275,7 @@ public class AdminController {
         String yaml = serviceRegistryService.getRawYaml();
         Map<String, Object> result = new HashMap<>();
         result.put("yaml", yaml);
-        result.put("path", serviceRegistryService.getRegistryPath());
+        result.put("path", serviceRegistryService.getRegistryDisplayPath());
         return Result.ok(result, TraceContext.getOrCreate());
     }
 
@@ -296,8 +283,12 @@ public class AdminController {
     @PostMapping("/services/dependencies")
     public Result<Map<String, Object>> saveDependenciesYaml(@RequestBody Map<String, String> request) {
         String yaml = request.getOrDefault("yaml", "");
-        serviceRegistryService.saveRawYaml(yaml);
-        return Result.ok(Map.of("status", "saved", "path", serviceRegistryService.getRegistryPath()), TraceContext.getOrCreate());
+        try {
+            serviceRegistryService.saveRawYaml(yaml);
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
+        return Result.ok(Map.of("status", "saved", "path", serviceRegistryService.getRegistryDisplayPath()), TraceContext.getOrCreate());
     }
 
     @RequirePermission("sc:config:edit")
@@ -408,11 +399,15 @@ public class AdminController {
     @PostMapping("/services/backups/restore")
     public Result<Map<String, Object>> restoreRegistryBackup(@RequestBody Map<String, String> request) {
         String fileName = request.getOrDefault("fileName", "");
-        serviceRegistryService.restoreBackup(fileName);
+        try {
+            serviceRegistryService.restoreBackup(fileName);
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
         return Result.ok(Map.of("success", true, "restored", fileName), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:queue:view")
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/mq/queues")
     public Result<PageResult<RabbitMqMonitorService.QueueInfo>> listQueues(
             @RequestParam(defaultValue = "0") int page,
@@ -425,7 +420,7 @@ public class AdminController {
      * Probes real RabbitMQ DLX queues first. If none exist, synthesizes DLQ entries
      * from recent failed call logs so the UI always has meaningful data.
      */
-    @RequirePermission("ic:queue:view")
+    @RequirePermission("ic:dlq:view")
     @GetMapping("/mq/dlqs")
     public Result<PageResult<Map<String, Object>>> listDlqs(
             @RequestParam(defaultValue = "0") int page,
@@ -471,20 +466,34 @@ public class AdminController {
         return Result.ok(paginate(items, page, size), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("oc:order:view")
+    @RequirePermission("oc:order:view|dc:dashboard:view")
     @GetMapping("/dashboard/kpi")
     public Result<Map<String, Object>> getDashboardKpi() {
-        List<String> userRoles = UserContext.get() != null ? new ArrayList<>(UserContext.get().getRoles()) : List.of();
+        List<String> userRoles = UserContext.get() != null && UserContext.get().getRoles() != null
+                ? new ArrayList<>(UserContext.get().getRoles()) : List.of();
         boolean isSysAdmin = userRoles.contains("sys_admin");
         boolean isOps = userRoles.contains("ops_lead") || userRoles.contains("store_manager");
         boolean isFin = userRoles.contains("fin");
         boolean isFraud = userRoles.contains("fraud_analyst");
         boolean isSa = userRoles.contains("sa");
 
-        List<OrderAdminResponse> allOrders = orderAdminClient.listOrdersAdmin(0, 1000, "", "", "");
+        // Orders KPI must come from the commerce runtime (same source as /orders and DC trends),
+        // never from the legacy admin order table which always returned 0.
+        Map<String, Object> remoteOrders = orderServiceClient.listOrders(0, 1000, null);
+        if (remoteOrders == null || remoteOrders.get("data") == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, msg("error.orderService.unavailable"));
+        }
+        @SuppressWarnings("unchecked")
+        Map<String, Object> orderPage = (Map<String, Object>) remoteOrders.get("data");
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> orderContent = orderPage.get("content") instanceof List<?> list
+                ? (List<Map<String, Object>>) list : List.of();
+        long totalOrders = orderPage.get("totalElements") instanceof Number n ? n.longValue() : orderContent.size();
+
         Map<String, Object> kpi = new HashMap<>();
-        kpi.put("totalOrders", allOrders.size());
-        kpi.put("pendingPaymentOrders", allOrders.stream().filter(o -> "PENDING_PAYMENT".equals(o.getStatus())).count());
+        kpi.put("totalOrders", totalOrders);
+        kpi.put("pendingPaymentOrders", orderContent.stream()
+                .filter(o -> "PENDING_PAYMENT".equals(str(o, "status"))).count());
         List<CareTicket> allCareTickets = careTicketAdminClient.listCareTickets(0, 1000, null, null).getTicketsList();
         kpi.put("totalCareTickets", allCareTickets.size());
         kpi.put("openCareTickets", allCareTickets.stream().filter(t -> "Open".equals(t.getStatus())).count());
@@ -501,8 +510,16 @@ public class AdminController {
             kpi.put("finReviewApprovals", allApprovals.stream().filter(a -> "FIN_REVIEW".equals(a.getStatus())).count());
         }
         if (isFraud) {
-            long riskReviewCount = allOrders.stream().filter(o -> "RISK_REVIEW".equals(o.getStatus())).count();
-            long rejectedCount = allOrders.stream().filter(o -> "REVIEW_REJECTED".equals(o.getRiskDecision())).count();
+            long riskReviewCount = orderContent.stream()
+                    .filter(o -> Set.of("RISK_REVIEW", "PENDING_REVIEW", "RISK_UNAVAILABLE").contains(str(o, "status")))
+                    .count();
+            long rejectedCount = orderContent.stream()
+                    .filter(o -> {
+                        String decision = str(o, "riskDecision");
+                        return "REVIEW_REJECTED".equals(decision) || "REJECT".equalsIgnoreCase(decision)
+                                || "MANUALREJECT".equalsIgnoreCase(decision);
+                    })
+                    .count();
             kpi.put("highRiskOrders", (int) (riskReviewCount + rejectedCount));
         }
 
@@ -1129,8 +1146,13 @@ public class AdminController {
 
     @RequirePermission("oc:payment:handle")
     @PostMapping("/sagas/payment-callback/{orderNo}")
-    public Result<SagaInstanceDto> sagaPaymentCallback(@PathVariable String orderNo, @RequestBody Map<String, String> request) {
-        boolean success = "SUCCESS".equalsIgnoreCase(request.getOrDefault("result", "SUCCESS"));
+    public Result<SagaInstanceDto> sagaPaymentCallback(@PathVariable String orderNo, @RequestBody(required = false) Map<String, String> request) {
+        if (!legacyPaymentCallbackEnabled) {
+            throw new ResponseStatusException(HttpStatus.GONE,
+                    "Legacy saga payment-callback endpoint is disabled: it could mark orders/payments PAID without "
+                            + "a verified payment-intent/PSP callback. Use the payment runtime callback flow.");
+        }
+        boolean success = request != null && "SUCCESS".equalsIgnoreCase(request.getOrDefault("result", "SUCCESS"));
         com.deepcommerce.adminbff.domain.entity.SagaInstance saga = sagaService.handlePaymentCallback(orderNo, success);
         if (success) {
             businessMetrics.sagaCompleted(saga.getSagaType());
@@ -1220,39 +1242,161 @@ public class AdminController {
     @SuppressWarnings("unchecked")
     public Result<PageResult<Map<String, Object>>> listSagaDefinitions(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "50") int size) {
-        List<Map<String, Object>> definitions = sagaOrchestratorClient.listDefinitions().block();
-        if (definitions == null) {
-            definitions = List.of();
-        }
-        return Result.ok(paginate(definitions, page, size), TraceContext.getOrCreate());
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String status) {
+        List<Map<String, Object>> definitions = sagaCallList(() -> sagaOrchestratorClient.listDefinitions());
+        final String query = search == null ? "" : search.trim().toLowerCase();
+        final String statusFilter = status == null ? "" : status.trim().toUpperCase();
+        List<Map<String, Object>> filtered = definitions.stream().filter(item -> {
+            boolean matchesQuery = query.isEmpty()
+                || String.valueOf(item.get("sagaType") == null ? "" : item.get("sagaType")).toLowerCase().contains(query)
+                || String.valueOf(item.get("sagaName") == null ? "" : item.get("sagaName")).toLowerCase().contains(query)
+                || String.valueOf(item.get("description") == null ? "" : item.get("description")).toLowerCase().contains(query);
+            boolean matchesStatus = statusFilter.isEmpty()
+                || statusFilter.equalsIgnoreCase(String.valueOf(item.getOrDefault("status", "")))
+                || ("ACTIVE".equals(statusFilter) && Boolean.TRUE.equals(item.get("active")));
+            return matchesQuery && matchesStatus;
+        }).toList();
+        return Result.ok(paginate(filtered, page, size), TraceContext.getOrCreate());
     }
 
     @RequirePermission("sc:config:view")
     @GetMapping("/sagas/definitions/{type}")
-    @SuppressWarnings("unchecked")
     public Result<Map<String, Object>> getSagaDefinitionDetail(@PathVariable String type) {
-        Map<String, Object> result = sagaOrchestratorClient.getDefinition(type).block();
-        return Result.ok(result != null ? result : Map.of(), TraceContext.getOrCreate());
+        Map<String, Object> result = sagaCall(() -> sagaOrchestratorClient.getDefinition(type));
+        return Result.ok(result, TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("sc:config:view")
+    @GetMapping("/sagas/definitions/{type}/versions")
+    public Result<List<Map<String, Object>>> listSagaDefinitionVersions(@PathVariable String type) {
+        return Result.ok(sagaCallList(() -> sagaOrchestratorClient.listDefinitionVersions(type)), TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("sc:config:view")
+    @GetMapping("/sagas/definitions/{type}/impact")
+    public Result<Map<String, Object>> getSagaDefinitionImpact(@PathVariable String type) {
+        return Result.ok(sagaCall(() -> sagaOrchestratorClient.getDefinitionImpact(type)), TraceContext.getOrCreate());
     }
 
     @RequirePermission("sc:config:edit")
     @PostMapping("/sagas/definitions/{type}")
-    @SuppressWarnings("unchecked")
     public Result<Map<String, Object>> saveSagaDefinition(
             @PathVariable String type,
-            @RequestBody Map<String, String> request) {
-        String yaml = request.getOrDefault("yaml", "");
-        Map<String, Object> result = sagaOrchestratorClient.saveDefinition(type, yaml).block();
-        return Result.ok(result != null ? result : Map.of("sagaType", type, "status", "saved"), TraceContext.getOrCreate());
+            @RequestBody Map<String, Object> request) {
+        Map<String, Object> payload = new LinkedHashMap<>(request == null ? Map.of() : request);
+        if (request == null || !request.containsKey("yaml")) {
+            if (request != null && request.containsKey("yamlContent")) {
+                payload.put("yaml", request.get("yamlContent"));
+            }
+        }
+        Map<String, Object> result = sagaCall(() -> sagaOrchestratorClient.saveDefinition(type, payload));
+        return Result.ok(result, TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("sc:config:edit")
+    @PostMapping("/sagas/definitions/{type}/validate")
+    public Result<Map<String, Object>> validateSagaDefinition(
+            @PathVariable String type,
+            @RequestBody(required = false) Map<String, Object> payload) {
+        return Result.ok(sagaCall(() -> sagaOrchestratorClient.validateDefinition(type, payload)), TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("sc:config:edit")
+    @PostMapping("/sagas/definitions/{type}/dry-run")
+    public Result<Map<String, Object>> dryRunSagaDefinition(
+            @PathVariable String type,
+            @RequestBody(required = false) Map<String, Object> payload) {
+        return Result.ok(sagaCall(() -> sagaOrchestratorClient.dryRunDefinition(type, payload)), TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("sc:config:edit")
+    @PostMapping("/sagas/definitions/{type}/approve")
+    public Result<Map<String, Object>> approveSagaDefinition(
+            @PathVariable String type,
+            @RequestBody(required = false) Map<String, Object> payload) {
+        return Result.ok(sagaCall(() -> sagaOrchestratorClient.approveDefinition(type, payload)), TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("sc:config:edit")
+    @PostMapping("/sagas/definitions/{type}/prepare")
+    public Result<Map<String, Object>> prepareSagaDefinition(
+            @PathVariable String type,
+            @RequestBody(required = false) Map<String, Object> payload) {
+        return Result.ok(sagaCall(() -> sagaOrchestratorClient.prepareDefinition(type, payload)), TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("sc:config:edit")
+    @PostMapping("/sagas/definitions/{type}/activate")
+    public Result<Map<String, Object>> activateSagaDefinition(
+            @PathVariable String type,
+            @RequestBody(required = false) Map<String, Object> payload) {
+        return Result.ok(sagaCall(() -> sagaOrchestratorClient.activateDefinition(type, payload)), TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("sc:config:edit")
+    @PostMapping("/sagas/definitions/{type}/rollback")
+    public Result<Map<String, Object>> rollbackSagaDefinition(
+            @PathVariable String type,
+            @RequestBody(required = false) Map<String, Object> payload) {
+        return Result.ok(sagaCall(() -> sagaOrchestratorClient.rollbackDefinition(type, payload)), TraceContext.getOrCreate());
     }
 
     @RequirePermission("sc:config:edit")
     @DeleteMapping("/sagas/definitions/{type}")
-    @SuppressWarnings("unchecked")
     public Result<Map<String, Object>> deleteSagaDefinition(@PathVariable String type) {
-        Map<String, Object> result = sagaOrchestratorClient.deleteDefinition(type).block();
-        return Result.ok(result != null ? result : Map.of("sagaType", type, "status", "deleted"), TraceContext.getOrCreate());
+        Map<String, Object> result = sagaCall(() -> sagaOrchestratorClient.deleteDefinition(type));
+        return Result.ok(result, TraceContext.getOrCreate());
+    }
+
+    private Map<String, Object> sagaCall(Supplier<reactor.core.publisher.Mono<Map<String, Object>>> call) {
+        try {
+            Map<String, Object> result = call.get().block();
+            if (result == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Saga orchestrator returned an empty response");
+            }
+            return result;
+        } catch (ResponseStatusException e) {
+            throw e;
+        } catch (WebClientResponseException e) {
+            HttpStatus status = HttpStatus.resolve(e.getStatusCode().value());
+            String message = extractOrchestratorMessage(e.getResponseBodyAsString(), e.getMessage());
+            throw new ResponseStatusException(status != null ? status : HttpStatus.BAD_GATEWAY, message);
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Saga orchestrator is unavailable: " + e.getMessage());
+        }
+    }
+
+    private List<Map<String, Object>> sagaCallList(Supplier<reactor.core.publisher.Mono<List<Map<String, Object>>>> call) {
+        try {
+            List<Map<String, Object>> result = call.get().block();
+            return result != null ? result : List.of();
+        } catch (WebClientResponseException e) {
+            HttpStatus status = HttpStatus.resolve(e.getStatusCode().value());
+            String message = extractOrchestratorMessage(e.getResponseBodyAsString(), e.getMessage());
+            throw new ResponseStatusException(status != null ? status : HttpStatus.BAD_GATEWAY, message);
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Saga orchestrator is unavailable: " + e.getMessage());
+        }
+    }
+
+    private String extractOrchestratorMessage(String body, String fallback) {
+        if (body == null || body.isBlank()) return fallback;
+        try {
+            Object parsed = com.fasterxml.jackson.databind.json.JsonMapper.builder().build().readValue(body, Map.class);
+            if (parsed instanceof Map<?, ?> map) {
+                Object message = map.get("message");
+                if (message != null && !String.valueOf(message).isBlank()) return String.valueOf(message);
+                Object data = map.get("data");
+                if (data instanceof Map<?, ?> dataMap && dataMap.get("message") != null) {
+                    return String.valueOf(dataMap.get("message"));
+                }
+            }
+        } catch (Exception ignored) {
+            // fall back to body/fallback
+        }
+        return body.length() > 500 ? fallback : body;
     }
 
     @RequirePermission("oc:order:handle")
@@ -1288,34 +1432,75 @@ public class AdminController {
     @GetMapping("/orders/risk-review")
     public Result<PageResult<OrderDto>> listRiskReviewOrders(
             @RequestParam(name = "page", defaultValue = "0") int page,
-            @RequestParam(name = "size", defaultValue = "10") int size) {
-        Map<String, Object> remoteResult = orderServiceClient.listOrders(page, size, "RISK_REVIEW");
-        if (remoteResult == null || remoteResult.get("data") == null) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, msg("error.orderService.unavailable"));
+            @RequestParam(name = "size", defaultValue = "10") int size,
+            @RequestParam(name = "status", required = false) String status) {
+        // Risk workbench reads runtime orders directly (no demo/synthetic fallback).
+        if (status != null && !status.isBlank()) {
+            Map<String, Object> remoteResult = orderServiceClient.listOrders(page, size, status.trim().toUpperCase());
+            if (remoteResult == null || remoteResult.get("data") == null) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, msg("error.orderService.unavailable"));
+            }
+            @SuppressWarnings("unchecked")
+            Map<String, Object> data = (Map<String, Object>) remoteResult.get("data");
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> content = (List<Map<String, Object>>) data.getOrDefault("content", List.of());
+            List<OrderDto> dtos = dataPermissionService.filterByChannel(content.stream().map(this::mapToOrderDto).toList(), OrderDto::channel);
+            long total = data.get("totalElements") instanceof Number n ? n.longValue() : dtos.size();
+            return Result.ok(new PageResult<>(dtos, (int) total, page, size, (long)(page + 1) * size < total), TraceContext.getOrCreate());
         }
-        @SuppressWarnings("unchecked")
-        Map<String, Object> data = (Map<String, Object>) remoteResult.get("data");
-        @SuppressWarnings("unchecked")
-        List<Map<String, Object>> content = (List<Map<String, Object>>) data.getOrDefault("content", List.of());
-        List<OrderDto> dtos = content.stream().map(this::mapToOrderDto).toList();
-        dtos = dataPermissionService.filterByChannel(dtos, OrderDto::channel);
-        long total = data.get("totalElements") instanceof Number n ? n.longValue() : dtos.size();
-        return Result.ok(new PageResult<>(dtos, (int) total, page, size, (long)(page + 1) * size < total), TraceContext.getOrCreate());
+        // New commerce runtime statuses (PENDING_REVIEW / RISK_UNAVAILABLE) plus the legacy RISK_REVIEW state.
+        List<String> riskStatuses = List.of("PENDING_REVIEW", "RISK_REVIEW", "RISK_UNAVAILABLE");
+        Map<String, OrderDto> aggregated = new LinkedHashMap<>();
+        for (String riskStatus : riskStatuses) {
+            Map<String, Object> remoteResult = orderServiceClient.listOrders(0, 200, riskStatus);
+            if (remoteResult == null || remoteResult.get("data") == null) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, msg("error.orderService.unavailable"));
+            }
+            @SuppressWarnings("unchecked")
+            Map<String, Object> data = (Map<String, Object>) remoteResult.get("data");
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> content = (List<Map<String, Object>>) data.getOrDefault("content", List.of());
+            for (Map<String, Object> raw : content) {
+                OrderDto dto = mapToOrderDto(raw);
+                // Defend against runtime ignoring the status filter.
+                if (dto.status() == null || !riskStatus.equalsIgnoreCase(dto.status())) continue;
+                String key = dto.id() != null ? "id:" + dto.id() : "no:" + dto.orderNo();
+                aggregated.putIfAbsent(key, dto);
+            }
+        }
+        List<OrderDto> dtos = dataPermissionService.filterByChannel(new ArrayList<>(aggregated.values()), OrderDto::channel);
+        int from = Math.max(page, 0) * Math.max(size, 1);
+        int to = Math.min(from + Math.max(size, 1), dtos.size());
+        List<OrderDto> pageData = from < dtos.size() ? dtos.subList(from, to) : List.of();
+        return Result.ok(new PageResult<>(pageData, dtos.size(), Math.max(page, 0), Math.max(size, 1),
+                (long) to < dtos.size()), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("oc:order:handle")
+    @RequirePermission("oc:risk:handle")
     @PostMapping("/orders/{id}/risk-decision")
     public Result<OrderDto> riskDecision(@PathVariable Long id, @RequestBody Map<String, String> request) {
-        Map<String, Object> remoteResult = orderServiceClient.riskDecision(id, request.get("decision"), request.get("reason"));
+        String rawDecision = request.get("decision");
+        if (rawDecision == null || rawDecision.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg("error.decision.invalid"));
+        }
+        String decision = rawDecision.trim().toUpperCase(java.util.Locale.ROOT);
+        if ("APPROVE".equals(decision) || "ACCEPT".equals(decision)) {
+            decision = "PASS";
+        }
+        if (!Set.of("PASS", "REVIEW", "REJECT", "MANUALREVIEW", "MANUALACCEPT", "MANUALREJECT").contains(decision)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Invalid risk decision. Use PASS, REVIEW, REJECT, MANUALACCEPT, MANUALREJECT or MANUALREVIEW");
+        }
+        Map<String, Object> remoteResult = orderServiceClient.riskDecision(id, decision, request.get("reason"));
         if (remoteResult == null || remoteResult.get("data") == null) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, msg("error.orderService.unavailable"));
         }
         @SuppressWarnings("unchecked")
         Map<String, Object> data = (Map<String, Object>) remoteResult.get("data");
-        String fromStatus = (String) data.getOrDefault("status", "UNKNOWN");
+        String newStatus = (String) data.getOrDefault("status", "UNKNOWN");
         String reviewer = UserContext.get() != null ? UserContext.get().getUserId() : "system";
-        recordStatusChange(id, fromStatus, fromStatus, reviewer, "Risk decision: " + request.get("decision"));
-        businessMetrics.riskReviewTriggered(request.get("decision"));
+        recordStatusChange(id, newStatus, newStatus, reviewer, "Risk decision: " + decision);
+        businessMetrics.riskReviewTriggered(decision);
         return Result.ok(mapToOrderDto(data), TraceContext.getOrCreate());
     }
 
@@ -1453,31 +1638,110 @@ public class AdminController {
 
     @RequirePermission("sc:audit:view")
     @GetMapping("/audit-logs")
-    public Result<Page<AuditLog>> listAuditLogs(
+    public Result<AuditLogPage> listAuditLogs(
             @RequestParam(name = "entityType", required = false) String entityType,
             @RequestParam(name = "entityId", required = false) String entityId,
             @RequestParam(name = "operator", required = false) String operator,
-            @RequestParam(name = "startDate", required = false) LocalDateTime startDate,
-            @RequestParam(name = "endDate", required = false) LocalDateTime endDate,
+            @RequestParam(name = "action", required = false) String action,
+            @RequestParam(name = "result", required = false) String result,
+            @RequestParam(name = "startDate", required = false) String startDate,
+            @RequestParam(name = "endDate", required = false) String endDate,
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "20") int size) {
+        int safePage = Math.max(page, 0);
+        int safeSize = Math.min(Math.max(size, 1), 500);
+        PageRequest pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "createdAt"));
+        LocalDateTime start = parseAuditDate(startDate, false);
+        LocalDateTime end = parseAuditDate(endDate, true);
+        Page<AuditLog> pageResult = auditService.search(entityType, entityId, operator, action, result,
+                start, end, pageable);
+        return Result.ok(toAuditLogPage(pageResult), TraceContext.getOrCreate());
+    }
 
-        PageRequest pageable = PageRequest.of(page, size);
-        if (entityType != null && entityId != null) {
-            return Result.ok(auditService.findByEntity(entityType, entityId, pageable), TraceContext.getOrCreate());
+    @RequirePermission("sc:audit:export")
+    @GetMapping("/audit-logs/export")
+    public Result<Map<String, Object>> exportAuditLogs(
+            @RequestParam(name = "entityType", required = false) String entityType,
+            @RequestParam(name = "entityId", required = false) String entityId,
+            @RequestParam(name = "operator", required = false) String operator,
+            @RequestParam(name = "action", required = false) String action,
+            @RequestParam(name = "result", required = false) String result,
+            @RequestParam(name = "startDate", required = false) String startDate,
+            @RequestParam(name = "endDate", required = false) String endDate) {
+        LocalDateTime start = parseAuditDate(startDate, false);
+        LocalDateTime end = parseAuditDate(endDate, true);
+        Page<AuditLog> pageResult = auditService.search(entityType, entityId, operator, action, result,
+                start, end, PageRequest.of(0, 5000, Sort.by(Sort.Direction.DESC, "createdAt")));
+        StringBuilder csv = new StringBuilder("id,createdAt,operator,operatorId,action,entityType,entityId,result,requestPath,traceId\n");
+        for (AuditLog entry : pageResult.getContent()) {
+            csv.append(csvCell(entry.getId())).append(',')
+                    .append(csvCell(entry.getCreatedAt())).append(',')
+                    .append(csvCell(entry.getOperator())).append(',')
+                    .append(csvCell(entry.getOperatorId())).append(',')
+                    .append(csvCell(entry.getAction())).append(',')
+                    .append(csvCell(entry.getEntityType())).append(',')
+                    .append(csvCell(entry.getEntityId())).append(',')
+                    .append(csvCell(entry.getResult())).append(',')
+                    .append(csvCell(entry.getRequestPath())).append(',')
+                    .append(csvCell(entry.getTraceId())).append('\n');
         }
-        if (operator != null) {
-            return Result.ok(auditService.findByOperator(operator, pageable), TraceContext.getOrCreate());
+        String operatorName = UserContext.get() != null && UserContext.get().getUsername() != null
+                ? UserContext.get().getUsername()
+                : UserContext.get() != null ? UserContext.get().getUserId() : "system";
+        auditService.recordAction("AUDIT_LOG", "export", "EXPORT", operatorName, "SUCCESS",
+                null, "rows=" + pageResult.getNumberOfElements());
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("filename", "audit-logs.csv");
+        body.put("contentType", "text/csv");
+        body.put("total", pageResult.getNumberOfElements());
+        body.put("csv", csv.toString());
+        return Result.ok(body, TraceContext.getOrCreate());
+    }
+
+    private LocalDateTime parseAuditDate(String raw, boolean endOfDay) {
+        if (raw == null || raw.isBlank()) {
+            return null;
         }
-        if (startDate != null && endDate != null) {
-            return Result.ok(auditService.findByTimeRange(startDate, endDate, pageable), TraceContext.getOrCreate());
+        String value = raw.trim();
+        try {
+            if (value.length() == 10) {
+                LocalDate date = LocalDate.parse(value);
+                return endOfDay ? date.atTime(LocalTime.MAX) : date.atStartOfDay();
+            }
+            try {
+                return LocalDateTime.parse(value);
+            } catch (DateTimeParseException ignored) {
+                try {
+                    return OffsetDateTime.parse(value).toLocalDateTime();
+                } catch (DateTimeParseException ignoredOffset) {
+                    return Instant.parse(value).atZone(java.time.ZoneOffset.UTC).toLocalDateTime();
+                }
+            }
+        } catch (DateTimeParseException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Invalid date format for audit filter; use ISO-8601 (YYYY-MM-DD or YYYY-MM-DDTHH:mm:ss)");
         }
-        return Result.ok(auditService.findByEntity("UNKNOWN", "-", pageable), TraceContext.getOrCreate());
+    }
+
+    private AuditLogPage toAuditLogPage(Page<AuditLog> page) {
+        List<AuditLog> content = page.getContent();
+        return new AuditLogPage(content, page.getTotalElements(), page.getNumber(), page.getSize(),
+                page.hasNext(), content, page.getTotalElements(), page.getTotalPages(),
+                page.getNumber(), page.getNumberOfElements(), page.isFirst(), page.isLast());
+    }
+
+    private String csvCell(Object value) {
+        if (value == null) return "";
+        String text = String.valueOf(value);
+        if (text.contains(",") || text.contains("\"") || text.contains("\n") || text.contains("\r")) {
+            return "\"" + text.replace("\"", "\"\"") + "\"";
+        }
+        return text;
     }
 
     // ========== P1: Unified Work Queue ==========
 
-    @RequirePermission("oc:home:view")
+    @RequirePermission("oc:order:view")
     @GetMapping("/works")
     public Result<PageResult<WorkItemDto>> listWorks(
             @RequestParam(name = "status", required = false) String status,
@@ -1501,7 +1765,7 @@ public class AdminController {
         return Result.ok(new PageResult<>(pageData, filtered.size(), page, size, (long) to < filtered.size()), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("oc:home:view")
+    @RequirePermission("oc:order:view")
     @PostMapping("/works/{id}/claim")
     public Result<WorkItemDto> claimWork(@PathVariable Long id) {
         String userId = UserContext.get() != null ? UserContext.get().getUserId() : null;
@@ -1524,7 +1788,7 @@ public class AdminController {
         return Result.ok(toDto(saved != null ? saved : item), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("oc:home:view")
+    @RequirePermission("oc:order:view")
     @PostMapping("/works/{id}/release")
     public Result<WorkItemDto> releaseWork(@PathVariable Long id) {
         String userId = UserContext.get() != null ? UserContext.get().getUserId() : null;
@@ -1540,7 +1804,7 @@ public class AdminController {
         return Result.ok(toDto(item), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("oc:home:view")
+    @RequirePermission("oc:order:view")
     @PostMapping("/works/{id}/delegate")
     public Result<WorkItemDto> delegateWork(@PathVariable Long id, @RequestBody Map<String, String> request) {
         String userId = UserContext.get() != null ? UserContext.get().getUserId() : null;
@@ -1560,7 +1824,7 @@ public class AdminController {
         return Result.ok(toDto(item), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("oc:home:view")
+    @RequirePermission("oc:order:view")
     @GetMapping("/works/{id}/allowed-actions")
     public Result<PageResult<String>> allowedActions(@PathVariable Long id,
             @RequestParam(defaultValue = "0") int page,
@@ -1577,7 +1841,7 @@ public class AdminController {
 
     // ========== P1: Approval (real persistence) ==========
 
-    @RequirePermission("oc:order:intercept")
+    @RequirePermission("sc:approval:view")
     @GetMapping("/approvals")
     public Result<PageResult<ApprovalDto>> listApprovals(
             @RequestParam(name = "page", defaultValue = "0") int page,
@@ -1591,7 +1855,7 @@ public class AdminController {
         return Result.ok(new PageResult<>(pageData, dtos.size(), page, size, (long) to < dtos.size()), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("oc:order:intercept")
+    @RequirePermission("sc:approval:view")
     @GetMapping("/approvals/{id}/history")
     public Result<PageResult<ApprovalHistoryDto>> getApprovalHistory(@PathVariable Long id,
             @RequestParam(defaultValue = "0") int page,
@@ -1622,96 +1886,136 @@ public class AdminController {
         return Result.ok(toDto(updated != null ? updated : approval), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("oc:order:intercept")
+    @RequirePermission("sc:approval:handle")
     @PostMapping("/approvals/{id}/review")
     public Result<ApprovalDto> reviewApproval(@PathVariable Long id, @RequestBody Map<String, String> request) {
-        String userId = UserContext.get() != null ? UserContext.get().getUserId() : null;
-        List<String> userRoles = UserContext.get() != null ? new ArrayList<>(UserContext.get().getRoles()) : List.of();
+        UserContext ctx = UserContext.get();
+        String userId = requireUserId(ctx);
+        String username = ctx != null ? ctx.getUsername() : null;
+        List<String> userRoles = ctx != null && ctx.getRoles() != null ? new ArrayList<>(ctx.getRoles()) : List.of();
         com.deepcommerce.proto.approval.Approval approval = approvalAdminClient.getApproval(id);
         if (approval == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.approval.notFound"));
         }
-        String action = request.get("action"); // "pass" or "reject"
+        enforceRequesterNotReviewer(approval, userId, username);
+        String rawAction = request.get("action");
+        String action = rawAction == null ? "" : rawAction.trim().toLowerCase(java.util.Locale.ROOT);
+        if (!Set.of("pass", "reject").contains(action)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "action must be 'pass' or 'reject'");
+        }
         String fromStatus = approval.getStatus();
+        String comment = request.get("comment");
         com.deepcommerce.proto.approval.Approval updated;
 
         if ("OPS_REVIEW".equals(fromStatus)) {
-            if (!userRoles.contains("ops_lead") && !userRoles.contains("sys_admin")) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, msg("error.approval.opsLeadRequired"));
-            }
+            requireAnyRole(userRoles, Set.of("ops_lead", "sys_admin"), msg("error.approval.opsLeadRequired"));
             if ("pass".equals(action)) {
-                updated = approvalAdminClient.updateApprovalStatus(id, "FIN_REVIEW", request.get("comment"));
+                updated = approvalAdminClient.updateApprovalStatus(id, "FIN_REVIEW", comment);
             } else {
-                updated = approvalAdminClient.reject(id, userId, request.get("comment"));
+                updated = approvalAdminClient.reject(id, userId, comment);
             }
         } else if ("FIN_REVIEW".equals(fromStatus)) {
-            if (!userRoles.contains("fin") && !userRoles.contains("sys_admin")) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, msg("error.approval.finRequired"));
-            }
+            requireAnyRole(userRoles, Set.of("fin", "sys_admin"), msg("error.approval.finRequired"));
             if ("pass".equals(action)) {
-                updated = approvalAdminClient.approve(id, userId, request.get("comment"));
+                updated = approvalAdminClient.approve(id, userId, comment);
             } else {
-                updated = approvalAdminClient.reject(id, userId, request.get("comment"));
+                updated = approvalAdminClient.reject(id, userId, comment);
             }
         } else {
             throw new ResponseStatusException(HttpStatus.CONFLICT, msg("error.approval.notReviewable", fromStatus));
         }
-        audit("APPROVAL", String.valueOf(id), "REVIEW", "SUCCESS", fromStatus, updated != null ? updated.getStatus() : fromStatus);
-        log.info("Approval {} reviewed by {}: {} -> {}", id, userId, fromStatus, updated != null ? updated.getStatus() : fromStatus);
-        return Result.ok(toDto(updated != null ? updated : approval), TraceContext.getOrCreate());
+        if (updated == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Approval service is unavailable");
+        }
+        audit("APPROVAL", String.valueOf(id), "REVIEW", "SUCCESS", fromStatus, updated.getStatus());
+        log.info("Approval {} reviewed by {}: {} -> {}", id, userId, fromStatus, updated.getStatus());
+        return Result.ok(toDto(updated), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("oc:order:intercept")
+    @RequirePermission("sc:approval:handle")
     @PostMapping("/approvals/{id}/approve")
     public Result<Void> approve(@PathVariable Long id, @RequestBody Map<String, String> request) {
-        String userId = UserContext.get() != null ? UserContext.get().getUserId() : null;
+        UserContext ctx = UserContext.get();
+        String userId = requireUserId(ctx);
+        String username = ctx != null ? ctx.getUsername() : null;
+        List<String> userRoles = ctx != null && ctx.getRoles() != null ? new ArrayList<>(ctx.getRoles()) : List.of();
+        requireAnyRole(userRoles, Set.of("ops_lead", "fin", "sys_admin"), msg("error.approval.opsLeadRequired"));
         com.deepcommerce.proto.approval.Approval approval = approvalAdminClient.getApproval(id);
         if (approval == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.approval.notFound"));
         }
+        enforceRequesterNotReviewer(approval, userId, username);
         if (!"PENDING".equals(approval.getStatus())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, msg("error.approval.alreadyProcessed"));
         }
         String fromStatus = approval.getStatus();
-        approvalAdminClient.approve(id, userId, request.get("comment"));
+        com.deepcommerce.proto.approval.Approval updated = approvalAdminClient.approve(id, userId, request.get("comment"));
+        if (updated == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Approval service is unavailable");
+        }
         audit("APPROVAL", String.valueOf(id), "APPROVE", "SUCCESS", fromStatus, "APPROVED");
         log.info("Approval {} approved by {}", id, userId);
         return Result.ok(TraceContext.getOrCreate());
     }
 
-    @RequirePermission("oc:order:intercept")
+    @RequirePermission("sc:approval:handle")
     @PostMapping("/approvals/{id}/reject")
     public Result<Void> reject(@PathVariable Long id, @RequestBody Map<String, String> request) {
-        String userId = UserContext.get() != null ? UserContext.get().getUserId() : null;
+        UserContext ctx = UserContext.get();
+        String userId = requireUserId(ctx);
+        String username = ctx != null ? ctx.getUsername() : null;
+        List<String> userRoles = ctx != null && ctx.getRoles() != null ? new ArrayList<>(ctx.getRoles()) : List.of();
+        requireAnyRole(userRoles, Set.of("ops_lead", "fin", "sys_admin"), msg("error.approval.opsLeadRequired"));
         com.deepcommerce.proto.approval.Approval approval = approvalAdminClient.getApproval(id);
         if (approval == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.approval.notFound"));
         }
+        enforceRequesterNotReviewer(approval, userId, username);
         if (!"PENDING".equals(approval.getStatus())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, msg("error.approval.alreadyProcessed"));
         }
         String fromStatus = approval.getStatus();
-        approvalAdminClient.reject(id, userId, request.get("reason"));
+        String reason = request.get("reason") != null ? request.get("reason") : request.get("comment");
+        com.deepcommerce.proto.approval.Approval updated = approvalAdminClient.reject(id, userId, reason);
+        if (updated == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Approval service is unavailable");
+        }
         audit("APPROVAL", String.valueOf(id), "REJECT", "SUCCESS", fromStatus, "REJECTED");
         log.info("Approval {} rejected by {}", id, userId);
         return Result.ok(TraceContext.getOrCreate());
     }
 
-    private void saveHistory(Long approvalId, String fromStatus, String toStatus, String operator, String operatorRole, String comment) {
-        // TODO: ApprovalHistory creation not available via gRPC client; server manages history automatically on status changes
+    private String requireUserId(UserContext ctx) {
+        String userId = ctx != null ? ctx.getUserId() : null;
+        if (userId == null || userId.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, msg("error.auth.required"));
+        }
+        return userId;
     }
 
-    private void recordConfigApproval(String targetType, String targetNo, String summary) {
-        String userId = UserContext.get() != null ? UserContext.get().getUserId() : "system";
-        CreateApprovalRequest req = CreateApprovalRequest.newBuilder()
-                .setApprovalNo("CFG-" + System.currentTimeMillis())
-                .setType("CONFIG_CHANGE")
-                .setTargetType(targetType)
-                .setTargetNo(targetNo)
-                .setRequester(userId)
-                .setStatus("APPROVED")
-                .build();
-        approvalAdminClient.createApproval(req);
+    private void requireAnyRole(List<String> roles, Set<String> allowed, String message) {
+        boolean ok = roles != null && roles.stream().anyMatch(r -> allowed.contains(r.toLowerCase(java.util.Locale.ROOT)));
+        if (!ok) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, message);
+        }
+    }
+
+    private void enforceRequesterNotReviewer(com.deepcommerce.proto.approval.Approval approval,
+                                             String userId, String username) {
+        String requester = approval.getRequester();
+        if (requester == null || requester.isBlank()) {
+            return;
+        }
+        boolean same = requester.equalsIgnoreCase(userId)
+                || (username != null && requester.equalsIgnoreCase(username));
+        if (same) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Separation of duties violation: requester cannot review own approval");
+        }
+    }
+
+    private void saveHistory(Long approvalId, String fromStatus, String toStatus, String operator, String operatorRole, String comment) {
+        // TODO: ApprovalHistory creation not available via gRPC client; server manages history automatically on status changes
     }
 
     // ========== P1: Care Ticket (JPA persisted) ==========
@@ -1879,60 +2183,29 @@ public class AdminController {
     public Result<PageResult<FeatureFlagDto>> listFeatureFlags(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
-        return Result.ok(paginate(featureFlagAdminClient.listFeatureFlags(0, 1000, false).stream().map(this::toDto).toList(), page, size), TraceContext.getOrCreate());
+        try {
+            return Result.ok(paginate(featureFlagAdminClient.listFeatureFlags(0, 1000, false).stream().map(this::toDto).toList(), page, size), TraceContext.getOrCreate());
+        } catch (RuntimeException e) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Legacy feature flag read service is unavailable");
+        }
     }
 
     @RequirePermission("sc:config:edit")
     @PostMapping("/feature-flags")
     public Result<FeatureFlagDto> createFeatureFlag(@RequestBody FeatureFlagDto dto) {
-        CreateFeatureFlagRequest req = CreateFeatureFlagRequest.newBuilder()
-                .setFlagKey(dto.flagKey())
-                .setName(dto.name())
-                .setEnabled(dto.enabled())
-                .setGrayScalePercent(dto.grayScalePercent())
-                .setWhiteList(dto.whiteList())
-                .setDescription(dto.description())
-                .build();
-        FeatureFlag saved = featureFlagAdminClient.createFeatureFlag(req);
-        if (saved == null) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, msg("error.featureFlagService.unavailable"));
-        }
-        audit("FEATURE_FLAG", String.valueOf(saved.getId()), "CREATE", "SUCCESS");
-        return Result.ok(toDto(saved), TraceContext.getOrCreate());
+        throw legacyGovernanceWriteRetired("Feature Flag", "CREATE");
     }
 
     @RequirePermission("sc:config:edit")
     @PutMapping("/feature-flags/{id}")
     public Result<FeatureFlagDto> updateFeatureFlag(@PathVariable Long id, @RequestBody FeatureFlagDto dto) {
-        FeatureFlag entity = featureFlagAdminClient.getFeatureFlag(id);
-        if (entity == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.featureFlag.notFound"));
-        }
-        UpdateFeatureFlagRequest req = UpdateFeatureFlagRequest.newBuilder()
-                .setId(id)
-                .setFlagKey(dto.flagKey())
-                .setName(dto.name())
-                .setEnabled(dto.enabled())
-                .setGrayScalePercent(dto.grayScalePercent())
-                .setWhiteList(dto.whiteList())
-                .setDescription(dto.description())
-                .build();
-        FeatureFlag saved = featureFlagAdminClient.updateFeatureFlag(req);
-        if (saved == null) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, msg("error.featureFlagService.unavailable"));
-        }
-        audit("FEATURE_FLAG", String.valueOf(saved.getId()), "UPDATE", "SUCCESS");
-        recordConfigApproval("FEATURE_FLAG", String.valueOf(saved.getId()), "Updated feature flag: " + saved.getFlagKey());
-        return Result.ok(toDto(saved), TraceContext.getOrCreate());
+        throw legacyGovernanceWriteRetired("Feature Flag", "UPDATE");
     }
 
     @RequirePermission("sc:config:edit")
     @DeleteMapping("/feature-flags/{id}")
     public Result<Void> deleteFeatureFlag(@PathVariable Long id) {
-        featureFlagAdminClient.deleteFeatureFlag(id);
-        audit("FEATURE_FLAG", String.valueOf(id), "DELETE", "SUCCESS");
-        recordConfigApproval("FEATURE_FLAG", String.valueOf(id), "Deleted feature flag #" + id);
-        return Result.ok(TraceContext.getOrCreate());
+        throw legacyGovernanceWriteRetired("Feature Flag", "DELETE");
     }
 
     @RequirePermission("sc:config:view")
@@ -1940,56 +2213,29 @@ public class AdminController {
     public Result<PageResult<ConfigEntryDto>> listConfigEntries(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
-        return Result.ok(paginate(configEntryAdminClient.listConfigEntries(0, 1000, null).stream().map(this::toDto).toList(), page, size), TraceContext.getOrCreate());
+        try {
+            return Result.ok(paginate(configEntryAdminClient.listConfigEntries(0, 1000, null).stream().map(this::toDto).toList(), page, size), TraceContext.getOrCreate());
+        } catch (RuntimeException e) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Legacy config entry read service is unavailable");
+        }
     }
 
     @RequirePermission("sc:config:edit")
     @PostMapping("/config-entries")
     public Result<ConfigEntryDto> createConfigEntry(@RequestBody ConfigEntryDto dto) {
-        CreateConfigEntryRequest req = CreateConfigEntryRequest.newBuilder()
-                .setConfigKey(dto.configKey())
-                .setConfigValue(dto.configValue())
-                .setScope(dto.scope())
-                .setDescription(dto.description())
-                .build();
-        ConfigEntry saved = configEntryAdminClient.createConfigEntry(req);
-        if (saved == null) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, msg("error.configEntryService.unavailable"));
-        }
-        audit("CONFIG_ENTRY", String.valueOf(saved.getId()), "CREATE", "SUCCESS");
-        return Result.ok(toDto(saved), TraceContext.getOrCreate());
+        throw legacyGovernanceWriteRetired("Config Entry", "CREATE");
     }
 
     @RequirePermission("sc:config:edit")
     @PutMapping("/config-entries/{id}")
     public Result<ConfigEntryDto> updateConfigEntry(@PathVariable Long id, @RequestBody ConfigEntryDto dto) {
-        ConfigEntry entity = configEntryAdminClient.getConfigEntry(id);
-        if (entity == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.configEntry.notFound"));
-        }
-        UpdateConfigEntryRequest req = UpdateConfigEntryRequest.newBuilder()
-                .setId(id)
-                .setConfigKey(dto.configKey())
-                .setConfigValue(dto.configValue())
-                .setScope(dto.scope())
-                .setDescription(dto.description())
-                .build();
-        ConfigEntry saved = configEntryAdminClient.updateConfigEntry(req);
-        if (saved == null) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, msg("error.configEntryService.unavailable"));
-        }
-        audit("CONFIG_ENTRY", String.valueOf(saved.getId()), "UPDATE", "SUCCESS");
-        recordConfigApproval("CONFIG_ENTRY", String.valueOf(saved.getId()), "Updated config: " + saved.getConfigKey() + " = " + saved.getConfigValue());
-        return Result.ok(toDto(saved), TraceContext.getOrCreate());
+        throw legacyGovernanceWriteRetired("Config Entry", "UPDATE");
     }
 
     @RequirePermission("sc:config:edit")
     @DeleteMapping("/config-entries/{id}")
     public Result<Void> deleteConfigEntry(@PathVariable Long id) {
-        configEntryAdminClient.deleteConfigEntry(id);
-        audit("CONFIG_ENTRY", String.valueOf(id), "DELETE", "SUCCESS");
-        recordConfigApproval("CONFIG_ENTRY", String.valueOf(id), "Deleted config entry #" + id);
-        return Result.ok(TraceContext.getOrCreate());
+        throw legacyGovernanceWriteRetired("Config Entry", "DELETE");
     }
 
     @RequirePermission("sc:config:view")
@@ -1998,64 +2244,33 @@ public class AdminController {
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "10") int size,
             @RequestParam(name = "category", required = false) String category) {
-        List<Referential> entities = category != null && !category.isEmpty()
-                ? referentialAdminClient.listReferentials(0, 1000, category, false)
-                : referentialAdminClient.listReferentials(0, 1000, null, false);
-        List<ReferentialDto> dtos = entities.stream().map(this::toDto).toList();
-        return Result.ok(new PageResult<>(dtos, dtos.size(), page, size, false), TraceContext.getOrCreate());
+        try {
+            List<Referential> entities = category != null && !category.isEmpty()
+                    ? referentialAdminClient.listReferentials(0, 1000, category, false)
+                    : referentialAdminClient.listReferentials(0, 1000, null, false);
+            List<ReferentialDto> dtos = entities.stream().map(this::toDto).toList();
+            return Result.ok(paginate(dtos, page, size), TraceContext.getOrCreate());
+        } catch (RuntimeException e) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Legacy referential read service is unavailable");
+        }
     }
 
     @RequirePermission("sc:config:edit")
     @PostMapping("/referentials")
     public Result<ReferentialDto> createReferential(@RequestBody ReferentialDto dto) {
-        CreateReferentialRequest req = CreateReferentialRequest.newBuilder()
-                .setCategory(dto.category())
-                .setCode(dto.code())
-                .setValue(dto.value())
-                .setLocale(dto.locale())
-                .setSortOrder(dto.sortOrder())
-                .setActive(dto.active())
-                .build();
-        Referential saved = referentialAdminClient.createReferential(req);
-        if (saved == null) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, msg("error.referentialService.unavailable"));
-        }
-        audit("REFERENTIAL", String.valueOf(saved.getId()), "CREATE", "SUCCESS");
-        return Result.ok(toDto(saved), TraceContext.getOrCreate());
+        throw legacyGovernanceWriteRetired("Referential (external master data is read-only)", "CREATE");
     }
 
     @RequirePermission("sc:config:edit")
     @PutMapping("/referentials/{id}")
     public Result<ReferentialDto> updateReferential(@PathVariable Long id, @RequestBody ReferentialDto dto) {
-        Referential entity = referentialAdminClient.getReferential(id);
-        if (entity == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.referential.notFound"));
-        }
-        UpdateReferentialRequest req = UpdateReferentialRequest.newBuilder()
-                .setId(id)
-                .setCategory(dto.category())
-                .setCode(dto.code())
-                .setValue(dto.value())
-                .setLocale(dto.locale())
-                .setSortOrder(dto.sortOrder())
-                .setActive(dto.active())
-                .build();
-        Referential saved = referentialAdminClient.updateReferential(req);
-        if (saved == null) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, msg("error.referentialService.unavailable"));
-        }
-        audit("REFERENTIAL", String.valueOf(saved.getId()), "UPDATE", "SUCCESS");
-        recordConfigApproval("REFERENTIAL", String.valueOf(saved.getId()), "Updated referential: " + saved.getCategory() + "/" + saved.getCode());
-        return Result.ok(toDto(saved), TraceContext.getOrCreate());
+        throw legacyGovernanceWriteRetired("Referential (external master data is read-only)", "UPDATE");
     }
 
     @RequirePermission("sc:config:edit")
     @DeleteMapping("/referentials/{id}")
     public Result<Void> deleteReferential(@PathVariable Long id) {
-        referentialAdminClient.deleteReferential(id);
-        audit("REFERENTIAL", String.valueOf(id), "DELETE", "SUCCESS");
-        recordConfigApproval("REFERENTIAL", String.valueOf(id), "Deleted referential #" + id);
-        return Result.ok(TraceContext.getOrCreate());
+        throw legacyGovernanceWriteRetired("Referential (external master data is read-only)", "DELETE");
     }
 
     @RequirePermission("sc:config:view")
@@ -2063,60 +2278,44 @@ public class AdminController {
     public Result<PageResult<ComplianceRuleDto>> listComplianceRules(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
-        return Result.ok(paginate(complianceRuleAdminClient.listComplianceRules(0, 1000, false).stream().map(this::toDto).toList(), page, size), TraceContext.getOrCreate());
+        try {
+            return Result.ok(paginate(complianceRuleAdminClient.listComplianceRules(0, 1000, false).stream().map(this::toDto).toList(), page, size), TraceContext.getOrCreate());
+        } catch (RuntimeException e) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Legacy compliance read service is unavailable");
+        }
     }
 
     @RequirePermission("sc:config:edit")
     @PostMapping("/compliance-rules")
     public Result<ComplianceRuleDto> createComplianceRule(@RequestBody ComplianceRuleDto dto) {
-        CreateComplianceRuleRequest req = CreateComplianceRuleRequest.newBuilder()
-                .setRuleType(dto.ruleType())
-                .setName(dto.name())
-                .setConditionExpr(dto.conditionExpr())
-                .setAction(dto.action())
-                .setActive(dto.active())
-                .setGrayScale(dto.grayScale())
-                .build();
-        ComplianceRule saved = complianceRuleAdminClient.createComplianceRule(req);
-        if (saved == null) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, msg("error.complianceRuleService.unavailable"));
-        }
-        audit("COMPLIANCE_RULE", String.valueOf(saved.getId()), "CREATE", "SUCCESS");
-        return Result.ok(toDto(saved), TraceContext.getOrCreate());
+        throw legacyGovernanceWriteRetired("Compliance Rule", "CREATE");
     }
 
     @RequirePermission("sc:config:edit")
     @PutMapping("/compliance-rules/{id}")
     public Result<ComplianceRuleDto> updateComplianceRule(@PathVariable Long id, @RequestBody ComplianceRuleDto dto) {
-        ComplianceRule entity = complianceRuleAdminClient.getComplianceRule(id);
-        if (entity == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.complianceRule.notFound"));
-        }
-        UpdateComplianceRuleRequest req = UpdateComplianceRuleRequest.newBuilder()
-                .setId(id)
-                .setRuleType(dto.ruleType())
-                .setName(dto.name())
-                .setConditionExpr(dto.conditionExpr())
-                .setAction(dto.action())
-                .setActive(dto.active())
-                .setGrayScale(dto.grayScale())
-                .build();
-        ComplianceRule saved = complianceRuleAdminClient.updateComplianceRule(req);
-        if (saved == null) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, msg("error.complianceRuleService.unavailable"));
-        }
-        audit("COMPLIANCE_RULE", String.valueOf(saved.getId()), "UPDATE", "SUCCESS");
-        recordConfigApproval("COMPLIANCE_RULE", String.valueOf(saved.getId()), "Updated compliance rule: " + saved.getName());
-        return Result.ok(toDto(saved), TraceContext.getOrCreate());
+        throw legacyGovernanceWriteRetired("Compliance Rule", "UPDATE");
     }
 
     @RequirePermission("sc:config:edit")
     @DeleteMapping("/compliance-rules/{id}")
     public Result<Void> deleteComplianceRule(@PathVariable Long id) {
-        complianceRuleAdminClient.deleteComplianceRule(id);
-        audit("COMPLIANCE_RULE", String.valueOf(id), "DELETE", "SUCCESS");
-        recordConfigApproval("COMPLIANCE_RULE", String.valueOf(id), "Deleted compliance rule #" + id);
-        return Result.ok(TraceContext.getOrCreate());
+        throw legacyGovernanceWriteRetired("Compliance Rule", "DELETE");
+    }
+
+    private ResponseStatusException legacyGovernanceWriteRetired(String resource, String operation) {
+        String operator = UserContext.get() != null && UserContext.get().getUsername() != null
+                ? UserContext.get().getUsername()
+                : UserContext.get() != null ? UserContext.get().getUserId() : "anonymous";
+        try {
+            auditService.recordAction("GOVERNANCE_WRITE", resource, "LEGACY_" + operation, operator, "REJECTED");
+        } catch (Exception e) {
+            log.warn("Failed to audit rejected legacy governance write: {}", e.getMessage());
+        }
+        return new ResponseStatusException(HttpStatus.GONE,
+                "Legacy " + resource + " " + operation + " is retired: no legacy table was modified and no approval "
+                        + "was auto-approved. Use the governed configuration/policy draft -> validate -> independent "
+                        + "approval -> activate workflow.");
     }
 
     // ========== Phase 3: Entity CRUD (JPA persisted) ==========
@@ -3036,6 +3235,9 @@ public class AdminController {
                               String lockExpiredAt, String status, String requiredRoles, String title, String description) {}
     public record ApprovalDto(Long id, String approvalNo, String type, String targetType, String targetNo, String requester, String approver, String status, String requestedAt, String approvedAt, String comment) {}
     public record ApprovalHistoryDto(Long id, Long approvalId, String fromStatus, String toStatus, String operator, String operatorRole, String comment, String createdAt) {}
+    public record AuditLogPage(List<AuditLog> data, long total, int page, int size, boolean hasNext,
+                               List<AuditLog> content, long totalElements, int totalPages, int number,
+                               int numberOfElements, boolean first, boolean last) {}
     public record RoleDto(Long id, String roleCode, String roleName, List<String> permissions, int userCount) {}
 
     public record CareTicketDto(Long id, String ticketNo, String orderNo, String customerId, String type, String status, String priority, String subject, String description, String assignedTo, String returnReason, String refundStatus, String createdAt, String updatedAt) {}

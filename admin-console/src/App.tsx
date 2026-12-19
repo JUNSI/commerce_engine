@@ -1,15 +1,16 @@
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { Routes, Route, Navigate, useLocation, Link } from 'react-router-dom'
 import { ConsoleProvider, useConsole } from './contexts/ConsoleContext'
 import ConsoleLayout from './components/layout/ConsoleLayout'
 import DegradedBanner from './components/DegradedBanner'
-import PermissionGuard from './components/PermissionGuard'
+import WorkspaceGuard from './components/WorkspaceGuard'
+import PageState from './components/PageState'
 import WorkspaceOverviewPage from './pages/overview/WorkspaceOverviewPage'
 import Login from './pages/Login'
 import OCPage from './pages/oc'
-import ICPage from './pages/ic'
-import AdapterGovernancePage from './pages/ic/AdapterGovernancePage'
-import AdapterTypePage from './pages/ic/AdapterTypePage'
 import IntegrationLandscapePage from './pages/ic/IntegrationLandscapePage'
+import LegacyICPage from './pages/ic'
+import LegacyAdapterGovernancePage from './pages/ic/AdapterGovernancePage'
+import LegacyAdapterTypePage from './pages/ic/AdapterTypePage'
 import WorkspacePage from './pages/workspace/WorkspacePage'
 import PolicySimulatorPage from './pages/policy/PolicySimulatorPage'
 import TracePage from './pages/trace/TracePage'
@@ -21,16 +22,16 @@ import AVPage from './pages/av'
 import SagaManagementPage from './pages/sc/SagaManagementPage'
 import SagaDesignerPage from './pages/sc/SagaDesignerPage'
 import { useState, useEffect, Suspense, lazy } from 'react'
+import api from './services/api'
+import { isSessionTimedOut, clearAuth, updateLastActivity, getInactivityRemainingMs } from './services/auth'
+import { useQueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
+import Dialog from './components/ui/Dialog'
 
-// Test-only route: excluded from production builds via conditional rendering.
-// The lazy import allows Vite to code-split it out of the production bundle.
 const isTestRouteEnabled = (import.meta as any).env?.DEV === true
 const ApprovalChainTestPage = isTestRouteEnabled
   ? lazy(() => import('./pages/test/ApprovalChainTestPage'))
   : () => <Navigate to="/" replace />
-import api from './services/api'
-import { isSessionTimedOut, clearAuth, updateLastActivity } from './services/auth'
-import { useTheme } from './hooks/useTheme'
 
 function useAuth() {
   const [isLoggedIn, setIsLoggedIn] = useState(false)
@@ -46,136 +47,220 @@ function useAuth() {
 }
 
 function useSessionTimeout() {
-  useEffect(() => {
-    const events = ['mousedown', 'keydown', 'touchstart', 'scroll']
-    const handleActivity = () => updateLastActivity()
-    events.forEach(e => window.addEventListener(e, handleActivity))
+  const [remainingMs, setRemainingMs] = useState<number>(() => getInactivityRemainingMs())
 
-    const interval = setInterval(() => {
+  useEffect(() => {
+    const events = ['mousedown', 'keydown', 'touchstart', 'scroll', 'pointerdown']
+    const handleActivity = () => updateLastActivity()
+    events.forEach((e) => window.addEventListener(e, handleActivity, { passive: true }))
+    const interval = window.setInterval(() => {
       if (isSessionTimedOut()) {
         clearAuth()
         window.location.href = '/login?reason=timeout'
+      } else {
+        setRemainingMs(getInactivityRemainingMs())
       }
-    }, 60_000) // check every minute
-
+    }, 15_000)
     return () => {
-      events.forEach(e => window.removeEventListener(e, handleActivity))
-      clearInterval(interval)
+      events.forEach((e) => window.removeEventListener(e, handleActivity))
+      window.clearInterval(interval)
     }
   }, [])
+
+  return {
+    warning: remainingMs > 0 && remainingMs <= 2 * 60 * 1000,
+    remainingMs,
+    extend: () => {
+      updateLastActivity()
+      setRemainingMs(getInactivityRemainingMs())
+    },
+  }
 }
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isLoggedIn, checked } = useAuth()
   const location = useLocation()
-
   if (!checked) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-900 transition-colors">
-        <div className="text-sm text-slate-500">Loading...</div>
+      <div className="min-h-screen flex items-center justify-center bg-surface-page">
+        <PageState state="loading" />
       </div>
     )
   }
-
   if (!isLoggedIn) {
     return <Navigate to="/login" state={{ from: location }} replace />
   }
-
   return <>{children}</>
 }
 
+function serviceKey(url?: string): string | null {
+  if (!url) return null
+  if (url.includes('/workspaces')) return 'workspace'
+  if (url.includes('/policy')) return 'policy'
+  if (url.includes('/config')) return 'configuration'
+  if (url.includes('/integration') || url.includes('/inventory')) return 'integration'
+  if (url.includes('/payment')) return 'payment'
+  if (url.includes('/order') || url.includes('/quote') || url.includes('/cart') || url.includes('/continuity')) return 'commerce'
+  if (url.includes('/trace')) return 'trace'
+  if (url.includes('/av/')) return 'observability'
+  if (url.includes('/audit')) return 'audit'
+  if (url.includes('/saga')) return 'saga'
+  return 'dependent'
+}
+
+function NotFoundPage() {
+  const { t } = useTranslation()
+  return (
+    <div className="bg-surface-card border border-surface-border rounded-xl p-6">
+      <PageState state="empty" title={t('common.notFoundTitle', { defaultValue: 'Page not found' })} description={t('common.notFoundDesc', { defaultValue: 'The requested page does not exist or has moved.' })} />
+      <div className="flex justify-center">
+        <Link to="/dashboard" className="text-sm font-medium text-status-info hover:underline">{t('common.backToOverview', { defaultValue: 'Back to overview' })}</Link>
+      </div>
+    </div>
+  )
+}
+
 function AppLayout() {
-  useSessionTimeout()
-  useTheme()
-  const { state: consoleState } = useConsole()
-  const [degradedSources, setDegradedSources] = useState<string[]>([])
+  const { t } = useTranslation()
+  const { state: consoleState, reloadWorkspace } = useConsole()
+  const queryClient = useQueryClient()
+  const { warning, remainingMs, extend } = useSessionTimeout()
+  const [degradedSources, setDegradedSources] = useState<Record<string, { traceId?: string }>>({})
 
   useEffect(() => {
     const interceptor = api.interceptors.response.use(
-      (response) => response,
+      (response) => {
+        const key = serviceKey(response.config?.url)
+        if (key) {
+          setDegradedSources((prev) => {
+            if (!(key in prev)) return prev
+            const next = { ...prev }
+            delete next[key]
+            return next
+          })
+        }
+        return response
+      },
       (error) => {
-        if (error.response?.status === 503) {
-          const source = error.config?.url?.split('/')[3] || 'unknown'
-          setDegradedSources((prev) =>
-            prev.includes(source) ? prev : [...prev, source]
-          )
+        if (error.response?.status === 503 || error.response?.status === 502 || error.response?.status === 504) {
+          const key = serviceKey(error.config?.url) || 'dependent'
+          const traceId = error.response?.data?.traceId || error.response?.headers?.['x-trace-id']
+          setDegradedSources((prev) => ({ ...prev, [key]: { traceId } }))
         }
         return Promise.reject(error)
-      }
+      },
     )
     return () => {
       api.interceptors.response.eject(interceptor)
     }
   }, [])
 
+  const serviceLabel = (key: string) => {
+    const translationKey = `services.${key}`
+    const translated = t(translationKey)
+    return translated === translationKey ? key : translated
+  }
+
+  const timeoutMinutes = Math.max(1, Math.ceil(remainingMs / 60000))
+
   return (
     <ConsoleLayout>
-      {degradedSources.map((source) => (
-        <DegradedBanner key={source} source={source} />
+      {consoleState.workspaceError && consoleState.currentWorkspace && (
+        <div role="alert" className="mb-4 rounded-lg border border-status-error-border bg-status-error-bg px-4 py-3 text-sm text-status-error flex flex-wrap items-center justify-between gap-2">
+          <span>{consoleState.workspaceError}</span>
+          <button type="button" onClick={() => void reloadWorkspace()} className="min-h-[36px] px-3 py-1.5 rounded-lg border border-status-error-border text-xs font-medium hover:bg-black/5">
+            {t('common.retry')}
+          </button>
+        </div>
+      )}
+      {Object.entries(degradedSources).map(([source, info]) => (
+        <DegradedBanner
+          key={source}
+          source={serviceLabel(source)}
+          traceId={info.traceId}
+          onRetry={() => void queryClient.invalidateQueries()}
+          onDismiss={() => setDegradedSources((prev) => {
+            const next = { ...prev }
+            delete next[source]
+            return next
+          })}
+        />
       ))}
       <Routes key={consoleState.workspaceId || 'booting'}>
         <Route path="/" element={<WorkspaceOverviewPage />} />
         <Route path="/dashboard" element={<WorkspaceOverviewPage />} />
-        <Route path="/oc/*" element={
-          <PermissionGuard permission="oc:order:view"><OCPage /></PermissionGuard>
-        } />
-        <Route path="/ic/oms" element={
-          <PermissionGuard permission="ic:adapter:view"><ICPage /></PermissionGuard>
-        } />
-        <Route path="/ic/adapters/:type" element={
-          <PermissionGuard permission="ic:adapter:view"><AdapterTypePage /></PermissionGuard>
-        } />
-        <Route path="/ic/adapters" element={
-          <PermissionGuard permission="ic:adapter:view"><AdapterGovernancePage /></PermissionGuard>
-        } />
-        <Route path="/ic/landscape" element={
-          <PermissionGuard permission="ic:adapter:view"><IntegrationLandscapePage /></PermissionGuard>
-        } />
-        <Route path="/workspace" element={
-          <PermissionGuard permission="dc:dashboard:view"><WorkspacePage /></PermissionGuard>
-        } />
-        <Route path="/maisons" element={
-          <PermissionGuard permission="dc:dashboard:view"><WorkspacePage section="maisons" /></PermissionGuard>
-        } />
-        <Route path="/capabilities" element={
-          <PermissionGuard permission="dc:dashboard:view"><WorkspacePage section="capabilities" /></PermissionGuard>
-        } />
-        <Route path="/commerce" element={
-          <PermissionGuard permission="oc:order:view"><SalesWorkspacePage /></PermissionGuard>
-        } />
-        <Route path="/ic" element={<Navigate to="/ic/oms" replace />} />
-        <Route path="/sc/saga-management" element={
-          <PermissionGuard permission="sc:config:view"><SagaManagementPage /></PermissionGuard>
-        } />
-        <Route path="/sc/saga-designer" element={
-          <PermissionGuard permission="sc:config:view"><SagaDesignerPage /></PermissionGuard>
-        } />
-        <Route path="/sc/*" element={
-          <PermissionGuard permission="sc:config:view"><SCPage /></PermissionGuard>
-        } />
-        <Route path="/dc/*" element={
-          <PermissionGuard permission="dc:dashboard:view"><DCPage /></PermissionGuard>
-        } />
-        <Route path="/policy" element={
-          <PermissionGuard permission="dc:dashboard:view"><PolicySimulatorPage /></PermissionGuard>
-        } />
-        <Route path="/trace" element={
-          <PermissionGuard permission="av:view"><TracePage /></PermissionGuard>
-        } />
-        <Route path="/devportal/*" element={
-          <PermissionGuard permission="dp:api:view"><DevPortalPage /></PermissionGuard>
-        } />
-        <Route path="/av/*" element={
-          <PermissionGuard permission="av:view"><AVPage /></PermissionGuard>
-        } />
-        {(import.meta as any).env?.DEV && (
+        <Route path="/maisons" element={<WorkspaceGuard allow="group" permission="dc:dashboard:view"><WorkspacePage section="maisons" /></WorkspaceGuard>} />
+        <Route path="/capabilities" element={<WorkspaceGuard allow="any" permission="dc:dashboard:view"><WorkspacePage section="capabilities" /></WorkspaceGuard>} />
+        <Route path="/workspace" element={<WorkspaceGuard allow="any" permission="dc:dashboard:view"><WorkspacePage /></WorkspaceGuard>} />
+        <Route path="/commerce" element={<WorkspaceGuard allow="maison" permission="oc:order:view"><SalesWorkspacePage /></WorkspaceGuard>} />
+        <Route path="/policy" element={<WorkspaceGuard allow="maison" permission="dc:dashboard:view"><PolicySimulatorPage /></WorkspaceGuard>} />
+        <Route path="/oc/*" element={<WorkspaceGuard allow="maison" permission="oc:order:view"><OCPage /></WorkspaceGuard>} />
+        <Route path="/oc" element={<Navigate to="/oc/orders" replace />} />
+        <Route path="/ic/landscape" element={<WorkspaceGuard allow="any" permission="ic:adapter:view"><IntegrationLandscapePage /></WorkspaceGuard>} />
+        <Route path="/ic/oms" element={<LegacyICPage />} />
+        <Route path="/ic/adapters" element={<LegacyAdapterGovernancePage />} />
+        <Route path="/ic/adapters/:type" element={<LegacyAdapterTypePage />} />
+        <Route path="/ic" element={<Navigate to="/ic/landscape" replace />} />
+        <Route path="/dc" element={<Navigate to="/dc/infra" replace />} />
+        <Route path="/dc/infra" element={<WorkspaceGuard allow="group" permission="dc:infra:view"><DCPage /></WorkspaceGuard>} />
+        <Route path="/dc/services" element={<WorkspaceGuard allow="group" permission="dc:infra:view"><DCPage /></WorkspaceGuard>} />
+        <Route path="/dc/overview" element={<WorkspaceGuard allow="group" permission="dc:dashboard:view"><DCPage /></WorkspaceGuard>} />
+        <Route path="/dc/realtime" element={<WorkspaceGuard allow="group" permission="dc:report:view"><DCPage /></WorkspaceGuard>} />
+        <Route path="/sc/saga-management" element={<WorkspaceGuard allow="group" permission="sc:config:view"><SagaManagementPage /></WorkspaceGuard>} />
+        <Route path="/sc/saga-designer" element={<WorkspaceGuard allow="group" permission="sc:config:edit"><SagaDesignerPage /></WorkspaceGuard>} />
+        <Route path="/sc/approvals" element={<WorkspaceGuard allow="any" permission="sc:approval:view"><SCPage /></WorkspaceGuard>} />
+        <Route path="/sc/audit" element={<WorkspaceGuard allow="any" permission="sc:audit:view"><SCPage /></WorkspaceGuard>} />
+        <Route path="/sc/permissions" element={<WorkspaceGuard allow="group" permission="sc:role:view"><SCPage /></WorkspaceGuard>} />
+        <Route path="/sc/services" element={<WorkspaceGuard allow="group" permission="sc:config:view"><SCPage /></WorkspaceGuard>} />
+        <Route path="/sc/configmgmt" element={<WorkspaceGuard allow="any" permission="sc:config:view"><SCPage /></WorkspaceGuard>} />
+        <Route path="/sc/compliance" element={<WorkspaceGuard allow="group" permission="sc:config:view"><SCPage /></WorkspaceGuard>} />
+        <Route path="/sc/referentials" element={<WorkspaceGuard allow="any" permission="sc:config:view"><SCPage /></WorkspaceGuard>} />
+        <Route path="/sc" element={<Navigate to={consoleState.currentWorkspace?.type === 'group' ? '/sc/services' : '/sc/approvals'} replace />} />
+        <Route path="/trace" element={<WorkspaceGuard allow="maison" permission="av:view"><TracePage /></WorkspaceGuard>} />
+        <Route path="/devportal/playground" element={<WorkspaceGuard allow="any" permission="dp:api:playground"><DevPortalPage /></WorkspaceGuard>} />
+        <Route path="/devportal/*" element={<WorkspaceGuard allow="any" permission="dp:api:view"><DevPortalPage /></WorkspaceGuard>} />
+        <Route path="/devportal" element={<Navigate to="/devportal/apis" replace />} />
+        <Route path="/av" element={<Navigate to="/trace" replace />} />
+        <Route path="/av/*" element={<WorkspaceGuard allow="maison" permission="av:view"><AVPage /></WorkspaceGuard>} />
+        <Route path="/login" element={<Navigate to="/dashboard" replace />} />
+        {isTestRouteEnabled && (
           <Route path="/test/approval-chain" element={
-            <Suspense fallback={<div className="p-8 text-slate-500">Loading test component...</div>}>
+            <Suspense fallback={<PageState state="loading" />}>
               <ApprovalChainTestPage />
             </Suspense>
           } />
         )}
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
+      <Dialog
+        open={warning}
+        onClose={extend}
+        title={t('session.expiringTitle', { defaultValue: 'Session expiring soon' })}
+        description={t('session.expiringDesc', { minutes: timeoutMinutes, defaultValue: 'Your session will expire in about {{minutes}} minute(s) due to inactivity.' })}
+        size="sm"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => { clearAuth(); window.location.href = '/login?reason=timeout' }}
+              className="min-h-[40px] px-4 py-2 rounded-lg border border-surface-border text-sm font-medium text-surface-ink hover:bg-surface-subtle"
+            >
+              {t('menu.logout')}
+            </button>
+            <button
+              type="button"
+              onClick={extend}
+              className="min-h-[40px] px-4 py-2 rounded-lg bg-primary-600 text-white text-sm font-medium hover:bg-primary-700"
+            >
+              {t('session.staySignedIn', { defaultValue: 'Stay signed in' })}
+            </button>
+          </>
+        }
+      >
+        <div className="text-sm text-surface-secondary">
+          {t('session.warningHint', { defaultValue: 'Any unsaved local draft is kept; extend your session to continue working.' })}
+        </div>
+      </Dialog>
     </ConsoleLayout>
   )
 }
@@ -185,14 +270,7 @@ function App() {
     <ConsoleProvider>
       <Routes>
         <Route path="/login" element={<Login />} />
-        <Route
-          path="/*"
-          element={
-            <ProtectedRoute>
-              <AppLayout />
-            </ProtectedRoute>
-          }
-        />
+        <Route path="/*" element={<ProtectedRoute><AppLayout /></ProtectedRoute>} />
       </Routes>
     </ConsoleProvider>
   )

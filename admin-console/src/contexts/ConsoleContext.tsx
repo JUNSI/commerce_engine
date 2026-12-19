@@ -2,6 +2,8 @@ import { createContext, useContext, useReducer, useCallback, useEffect, useRef }
 import { useQueryClient } from '@tanstack/react-query'
 import { workspaceApi, resetApiGeneration, getApiGeneration, isStaleError } from '@/services/api'
 import { clearAuth, getToken, getUserRoles, parseToken, setAuth } from '@/services/auth'
+import { apiErrorMessage } from '@/utils/errors'
+import i18n from '@/i18n'
 
 export type Environment = 'dev' | 'sit' | 'pre' | 'prod'
 export type Language = 'zh' | 'en'
@@ -78,7 +80,7 @@ const initialState: ConsoleState = {
   loadingWorkspace: false,
   workspaceError: null,
   generation: 0,
-  environment: (localStorage.getItem('current_environment') as Environment) || 'dev',
+  environment: ((import.meta as any).env?.VITE_ENVIRONMENT as Environment) || 'dev',
   language: (localStorage.getItem('i18nextLng') as Language) || 'zh',
   sideNavCollapsed: localStorage.getItem('sidenav-collapsed') === 'true',
 }
@@ -86,7 +88,6 @@ const initialState: ConsoleState = {
 function consoleReducer(state: ConsoleState, action: ConsoleAction): ConsoleState {
   switch (action.type) {
     case 'SET_WORKSPACE_SESSION':
-      localStorage.setItem('current_workspace_id', action.payload.workspaceId)
       return {
         ...state,
         workspaceId: action.payload.workspaceId,
@@ -115,10 +116,8 @@ function consoleReducer(state: ConsoleState, action: ConsoleAction): ConsoleStat
         loadingWorkspace: false,
       }
     case 'SET_ENVIRONMENT':
-      localStorage.setItem('current_environment', action.payload)
       return { ...state, environment: action.payload }
     case 'SET_LANGUAGE':
-      localStorage.setItem('i18nextLng', action.payload)
       return { ...state, language: action.payload }
     case 'TOGGLE_SIDENAV': {
       const next = !state.sideNavCollapsed
@@ -136,7 +135,7 @@ function consoleReducer(state: ConsoleState, action: ConsoleAction): ConsoleStat
 interface ConsoleContextValue {
   state: ConsoleState
   setWorkspace: (id: string) => Promise<void>
-  refreshWorkspaces: (desiredWorkspaceId?: string) => Promise<void>
+  refreshWorkspaces: (desiredWorkspaceId?: string) => Promise<boolean>
   reloadWorkspace: () => Promise<void>
   logout: () => Promise<void>
   setEnvironment: (env: Environment) => void
@@ -146,12 +145,31 @@ interface ConsoleContextValue {
 
 const ConsoleContext = createContext<ConsoleContextValue | null>(null)
 
-function clearWorkspaceDrafts() {
+/**
+ * Remove only drafts belonging to a workspace (keys use `:<workspaceId>` suffix)
+ * so switching between workspaces preserves other workspaces' editable state.
+ */
+function clearWorkspaceDrafts(workspaceId?: string | null) {
   try {
     const keys: string[] = []
     for (let i = 0; i < localStorage.length; i += 1) {
       const key = localStorage.key(i)
-      if (key && (key.startsWith('ce:draft:') || key.startsWith('ce:sales:'))) {
+      if (!key) continue
+      if (!(key.startsWith('ce:draft:') || key.startsWith('ce:sales:'))) continue
+      if (!workspaceId || key.includes(`:${workspaceId}`)) keys.push(key)
+    }
+    keys.forEach((key) => localStorage.removeItem(key))
+  } catch {
+    // ignore storage access failure
+  }
+}
+
+function clearAllDrafts() {
+  try {
+    const keys: string[] = []
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i)
+      if (key && (key.startsWith('ce:draft:') || key.startsWith('ce:sales:') || key.startsWith('ce:trace:recent'))) {
         keys.push(key)
       }
     }
@@ -168,23 +186,44 @@ export function ConsoleProvider({ children }: { children: React.ReactNode }) {
   stateRef.current = state
   const switchSeq = useRef(0)
 
-  const activateWorkspace = useCallback(async (workspaceId: string, showLoading = true) => {
+  useEffect(() => {
+    if (state.workspaceId) localStorage.setItem('current_workspace_id', state.workspaceId)
+    else localStorage.removeItem('current_workspace_id')
+  }, [state.workspaceId])
+
+  useEffect(() => {
+    document.documentElement.lang = state.language === 'en' ? 'en' : 'zh-CN'
+  }, [state.language])
+
+  const activateWorkspace = useCallback(async (
+    workspaceId: string,
+    mode: 'switch' | 'reload' | 'bootstrap' = 'switch',
+  ): Promise<boolean> => {
     const seq = ++switchSeq.current
-    if (showLoading) dispatch({ type: 'SET_WORKSPACE_LOADING', payload: true })
-    // On a real workspace switch (or explicit reload) cancel in-flight requests,
-    // bump generation so late responses are discarded, and clear cached queries,
-    // selections and unsaved edits. Initial bootstrap must NOT abort page requests.
-    if (stateRef.current.currentWorkspace) {
-      resetApiGeneration()
-      queryClient.clear()
-      clearWorkspaceDrafts()
-    }
+    dispatch({ type: 'SET_WORKSPACE_LOADING', payload: true })
     try {
       const session = await workspaceApi.session(workspaceId)
-      if (seq !== switchSeq.current) return
+      if (seq !== switchSeq.current) return false
       if (!session || !session.workspace) {
         throw new Error('Workspace session response is incomplete')
       }
+      const previous = stateRef.current.currentWorkspace
+      const changed = Boolean(previous && previous.id !== session.workspace.id)
+      const tokenSwitched = Boolean(previous && previous.id === session.workspace.id && mode === 'reload')
+      let generation = stateRef.current.generation
+
+      if (changed) {
+        generation = resetApiGeneration()
+        queryClient.clear()
+        clearWorkspaceDrafts(previous?.id)
+      } else if (tokenSwitched) {
+        // Reload only refreshes server session/capabilities; never clear drafts/cache.
+        generation = resetApiGeneration()
+        void queryClient.invalidateQueries()
+      } else if (mode === 'bootstrap') {
+        generation = getApiGeneration()
+      }
+
       const newToken = session.token
       if (newToken) {
         const payload = parseToken(newToken)
@@ -199,20 +238,22 @@ export function ConsoleProvider({ children }: { children: React.ReactNode }) {
           workspace: session.workspace,
           capabilities: session.capabilities || [],
           brands: session.brands || [],
-          generation: getApiGeneration(),
+          generation,
         },
       })
+      return true
     } catch (error: any) {
-      if (seq !== switchSeq.current || isStaleError(error)) return
-      const message = error?.response?.data?.message || error?.message || 'Failed to switch workspace'
-      dispatch({ type: 'SET_WORKSPACE_ERROR', payload: message })
+      if (seq !== switchSeq.current || isStaleError(error)) return false
+      const translated = apiErrorMessage(error, i18n.t.bind(i18n), 'errors.workspaceFailed')
+      dispatch({ type: 'SET_WORKSPACE_ERROR', payload: translated })
+      return false
     }
   }, [queryClient])
 
-  const refreshWorkspaces = useCallback(async (desiredWorkspaceId?: string) => {
+  const refreshWorkspaces = useCallback(async (desiredWorkspaceId?: string): Promise<boolean> => {
     if (!getToken()) {
       dispatch({ type: 'SET_WORKSPACE_LOADING', payload: false })
-      return
+      return false
     }
     dispatch({ type: 'SET_WORKSPACE_LOADING', payload: true })
     dispatch({ type: 'SET_WORKSPACE_ERROR', payload: null })
@@ -227,28 +268,31 @@ export function ConsoleProvider({ children }: { children: React.ReactNode }) {
           type: 'SET_WORKSPACE_SESSION',
           payload: { workspaceId: '', workspace: null, capabilities: [], brands: [], generation: getApiGeneration() },
         })
-        return
+        return true
       }
       const stored = desiredWorkspaceId || stateRef.current.workspaceId || localStorage.getItem('current_workspace_id')
       const target = (workspaces as Workspace[]).find((w) => w.id === stored) || (workspaces as Workspace[])[0]
-      await activateWorkspace(target.id)
+      const mode = stateRef.current.currentWorkspace ? 'reload' : 'bootstrap'
+      return await activateWorkspace(target.id, mode)
     } catch (error: any) {
-      if (isStaleError(error)) return
-      const message = error?.response?.data?.message || error?.message || 'Failed to load workspaces'
-      dispatch({ type: 'SET_WORKSPACE_ERROR', payload: message })
+      if (isStaleError(error)) return false
+      const translated = apiErrorMessage(error, i18n.t.bind(i18n), 'errors.workspaceFailed')
+      dispatch({ type: 'SET_WORKSPACE_ERROR', payload: translated })
+      return false
     }
   }, [activateWorkspace])
+
 
   const setWorkspace = useCallback(async (id: string) => {
     if (!id) return
     if (id === stateRef.current.workspaceId && stateRef.current.currentWorkspace) return
-    await activateWorkspace(id)
+    await activateWorkspace(id, 'switch')
   }, [activateWorkspace])
 
   const reloadWorkspace = useCallback(async () => {
     const id = stateRef.current.workspaceId
     if (id) {
-      await activateWorkspace(id)
+      await activateWorkspace(id, 'reload')
     } else {
       await refreshWorkspaces()
     }
@@ -261,7 +305,7 @@ export function ConsoleProvider({ children }: { children: React.ReactNode }) {
       // local logout must still succeed when the backend is unreachable
     }
     clearAuth()
-    clearWorkspaceDrafts()
+    clearAllDrafts()
     resetApiGeneration()
     queryClient.clear()
     dispatch({ type: 'RESET_SESSION' })
@@ -273,7 +317,9 @@ export function ConsoleProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   const setLanguage = useCallback((lang: Language) => {
+    localStorage.setItem('i18nextLng', lang)
     dispatch({ type: 'SET_LANGUAGE', payload: lang })
+    void i18n.changeLanguage(lang)
   }, [])
 
   const toggleSideNav = useCallback(() => {

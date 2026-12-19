@@ -99,7 +99,10 @@ public class AuthInterceptor implements HandlerInterceptor {
                 .channelScope(extractStringSet(token, "channel_scope"))
                 .brandScope(extractStringSet(token, "brand_scope"))
                 .tenantId(token.tenant())
-                .maisonId(token.claims().get("maison") != null ? String.valueOf(token.claims().get("maison")) : null)
+                .maisonId(blankToNull(token.claims().get("maison") != null ? String.valueOf(token.claims().get("maison")) : null))
+                .workspaceId(blankToNull(claimString(token, "workspaceId") != null
+                        ? claimString(token, "workspaceId") : request.getHeader("X-CE-Workspace-Id")))
+                .workspaceType(blankToNull(claimString(token, "workspaceType")))
                 .build();
             UserContext.set(ctx);
             return true;
@@ -161,7 +164,9 @@ public class AuthInterceptor implements HandlerInterceptor {
             .channelScope(parseSet(request.getHeader("X-Channel-Scope")))
             .brandScope(parseSet(request.getHeader("X-Brand-Scope")))
             .tenantId(request.getHeader("X-CE-Tenant-Id"))
-            .maisonId(request.getHeader("X-CE-Maison-Id"))
+            .maisonId(blankToNull(request.getHeader("X-CE-Maison-Id")))
+            .workspaceId(blankToNull(request.getHeader("X-CE-Workspace-Id")))
+            .workspaceType(blankToNull(request.getHeader("X-CE-Workspace-Type")))
             .reviewMode("true".equalsIgnoreCase(request.getHeader("X-Review-Mode")))
             .reviewModeExpiry(request.getHeader("X-Review-Mode-Expiry"))
             .build();
@@ -189,6 +194,15 @@ public class AuthInterceptor implements HandlerInterceptor {
         return rawRoles.stream()
             .map(r -> "SUPER_ADMIN".equalsIgnoreCase(r) ? "sys_admin" : r)
             .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    private String claimString(JwtVerifier.VerifiedToken token, String claim) {
+        Object value = token.claims().get(claim);
+        return value == null ? null : String.valueOf(value);
+    }
+
+    private String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value;
     }
 
     private Set<String> extractStringSet(JwtVerifier.VerifiedToken token, String claim) {

@@ -24,7 +24,7 @@ public class ReferentialAdminClient {
             return referentialStub.listReferentials(builder.build()).getReferentialsList();
         } catch (Exception e) {
             log.warn("Failed to list referentials: {}", e.getMessage());
-            return List.of();
+            throw new IllegalStateException("Legacy referential read service is unavailable");
         }
     }
 

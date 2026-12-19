@@ -6,24 +6,33 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.stream.Collectors;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
+/**
+ * Runtime Saga definition registry. Classpath definitions form an immutable baseline;
+ * ACTIVE database versions are the only DB overrides allowed to replace that baseline
+ * at runtime. Draft saves never touch this registry.
+ */
 @Slf4j
 @Component
 public class SagaDefinitionRegistry {
     private List<SagaDefinition> definitions;
     private SagaDefinitionRepository definitionRepository;
-    private Map<String, SagaDefinition> registry = new HashMap<>();
-    private ObjectMapper yamlMapper = new ObjectMapper(new YAMLFactory());
+    private final Map<String, SagaDefinition> registry = new ConcurrentHashMap<>();
+    private final Map<String, SagaDefinition> baselines = new ConcurrentHashMap<>();
+    private final Set<String> dbOverrideTypes = ConcurrentHashMap.newKeySet();
+    private final ObjectMapper yamlMapper = new ObjectMapper(new YAMLFactory());
+
+    @Autowired(required = false)
+    private ObjectProvider<SagaDefinitionGovernanceService> governanceServiceProvider;
 
     @Autowired
     public SagaDefinitionRegistry(List<SagaDefinition> definitions, SagaDefinitionRepository definitionRepository) {
@@ -34,114 +43,126 @@ public class SagaDefinitionRegistry {
     protected SagaDefinitionRegistry() {
         this.definitions = null;
         this.definitionRepository = null;
-        this.registry = new HashMap<>();
-        this.yamlMapper = new ObjectMapper(new YAMLFactory());
     }
 
     @PostConstruct
     public void init() {
-        // 1. Load classpath definitions (YAML files) as baseline
-        for (SagaDefinition def : definitions) {
-            registry.put(def.getType(), def);
-            log.info("Registered classpath saga definition: {}", def.getType());
-        }
-
-        // 2. Override with database definitions (admin-console managed)
-        List<SagaDefinitionEntity> dbDefs = definitionRepository.findByActiveTrue();
-        for (SagaDefinitionEntity entity : dbDefs) {
-            try {
-                YamlSagaDefinition def = yamlMapper.readValue(entity.getYamlContent(), YamlSagaDefinition.class);
+        // 1. Load classpath bean definitions as baseline
+        if (definitions != null) {
+            for (SagaDefinition def : definitions) {
+                if (def == null || def.getType() == null || def.getType().isBlank()) continue;
+                baselines.put(def.getType(), def);
                 registry.put(def.getType(), def);
-                log.info("Overrode classpath definition with DB version: {} (v{})", def.getType(), entity.getVersion());
-            } catch (Exception e) {
-                log.error("Failed to parse DB saga definition {}: {}", entity.getSagaType(), e.getMessage());
+                log.info("Registered classpath saga definition: {}", def.getType());
             }
         }
 
-        log.info("SagaDefinitionRegistry initialized with {} definitions", registry.size());
+        // 2. Override with ACTIVE database definitions (admin-console managed)
+        if (definitionRepository != null) {
+            List<SagaDefinitionEntity> dbDefs = definitionRepository.findByActiveTrue();
+            for (SagaDefinitionEntity entity : dbDefs) {
+                if (entity.getYamlContent() == null || entity.getYamlContent().isBlank()) continue;
+                try {
+                    YamlSagaDefinition def = yamlMapper.readValue(entity.getYamlContent(), YamlSagaDefinition.class);
+                    def.setEffectiveType(entity.getSagaType());
+                    registry.put(entity.getSagaType(), def);
+                    dbOverrideTypes.add(entity.getSagaType());
+                    log.info("Overrode classpath definition with DB version: {} (v{})",
+                        entity.getSagaType(), entity.getVersion());
+                } catch (Exception e) {
+                    log.error("Failed to parse DB saga definition {}: {}", entity.getSagaType(), e.getMessage());
+                }
+            }
+        }
+
+        log.info("SagaDefinitionRegistry initialized with {} definitions ({} classpath baselines)",
+            registry.size(), baselines.size());
     }
 
     public Optional<SagaDefinition> get(String type) {
         return Optional.ofNullable(registry.get(type));
     }
 
+    public Optional<SagaDefinition> getBaseline(String type) {
+        return Optional.ofNullable(baselines.get(type));
+    }
+
+    public boolean hasBaseline(String type) {
+        return baselines.containsKey(type);
+    }
+
     public boolean contains(String type) {
         return registry.containsKey(type);
     }
 
+    /**
+     * Register a classpath baseline definition (e.g. from resources/sagas/*.yaml).
+     * Does not replace an ACTIVE DB override for the same type.
+     */
+    public void registerBaseline(SagaDefinition def) {
+        if (def == null || def.getType() == null || def.getType().isBlank()) return;
+        String type = def.getType();
+        baselines.put(type, def);
+        if (!dbOverrideTypes.contains(type)) {
+            registry.put(type, def);
+        }
+    }
+
+    /** Runtime registration helper for non-DB definitions. */
     public void register(SagaDefinition def) {
+        if (def == null || def.getType() == null || def.getType().isBlank()) return;
         registry.put(def.getType(), def);
     }
 
-    public void unregister(String type) {
-        registry.remove(type);
+    /** Atomically switch the runtime definition to an ACTIVE managed version. */
+    public void activateDefinition(String type, SagaDefinition def) {
+        if (type == null || type.isBlank() || def == null) return;
+        registry.put(type, def);
+        dbOverrideTypes.add(type);
+    }
+
+    /** Restore the classpath baseline for a type, if one exists. */
+    public boolean restoreBaseline(String type) {
+        SagaDefinition baseline = baselines.get(type);
+        if (baseline == null) return false;
+        registry.put(type, baseline);
+        dbOverrideTypes.remove(type);
+        return true;
     }
 
     public List<String> listTypes() {
         return List.copyOf(registry.keySet());
     }
 
-    @Transactional
-    public void saveDefinition(String type, String yamlContent, String user) {
-        try {
-            // Validate YAML before saving
-            YamlSagaDefinition def = yamlMapper.readValue(yamlContent, YamlSagaDefinition.class);
-            if (def.getType() == null || def.getType().isBlank()) {
-                throw new IllegalArgumentException("Saga type must not be empty");
-            }
-
-            Optional<SagaDefinitionEntity> existing = definitionRepository.findBySagaType(type);
-            SagaDefinitionEntity entity = existing.orElse(new SagaDefinitionEntity());
-            entity.setSagaType(type);
-            entity.setSagaName(def.getType());
-            entity.setYamlContent(yamlContent);
-            entity.setActive(true);
-            entity.setUpdatedBy(user);
-            if (existing.isPresent()) {
-                entity.setVersion((entity.getVersion() != null ? entity.getVersion() : 1) + 1);
-            } else {
-                entity.setVersion(1);
-                entity.setCreatedBy(user);
-            }
-            definitionRepository.save(entity);
-
-            // Update runtime registry
-            registry.put(type, def);
-            log.info("Saved saga definition {} (v{}) by user {}", type, entity.getVersion(), user);
-        } catch (IllegalArgumentException e) {
-            throw e;
-        } catch (Exception e) {
-            throw new IllegalArgumentException("Invalid saga YAML: " + e.getMessage(), e);
-        }
+    public Optional<SagaDefinitionEntity> getDbDefinition(String type) {
+        if (definitionRepository == null) return Optional.empty();
+        return definitionRepository.findBySagaType(type);
     }
 
-    @Transactional
+    /**
+     * Compatibility facade: saving now always creates a DRAFT snapshot through governance
+     * and never overwrites the live runtime registry.
+     */
+    public void saveDefinition(String type, String yamlContent, String user) {
+        governance().saveDraft(type, yamlContent, Map.of(), user);
+    }
+
+    /**
+     * Compatibility facade: deactivation checks active instances and restores the previous
+     * active version or classpath baseline instead of removing the runtime definition.
+     */
     public void deleteDefinition(String type) {
-        definitionRepository.findBySagaType(type).ifPresent(entity -> {
-            entity.setActive(false);
-            definitionRepository.save(entity);
-        });
-        registry.remove(type);
-        log.info("Deleted saga definition {}", type);
+        governance().deactivate(type, "system");
     }
 
     public List<Map<String, Object>> listDefinitions() {
-        List<SagaDefinitionEntity> dbDefs = definitionRepository.findByActiveTrue();
-        return dbDefs.stream().map(e -> {
-            Map<String, Object> map = new HashMap<>();
-            map.put("id", e.getId());
-            map.put("sagaType", e.getSagaType());
-            map.put("sagaName", e.getSagaName());
-            map.put("description", e.getDescription());
-            map.put("version", e.getVersion());
-            map.put("active", e.getActive());
-            map.put("createdAt", e.getCreatedAt());
-            map.put("updatedAt", e.getUpdatedAt());
-            return map;
-        }).collect(Collectors.toList());
+        return governance().listDefinitions();
     }
 
-    public Optional<SagaDefinitionEntity> getDbDefinition(String type) {
-        return definitionRepository.findBySagaType(type);
+    private SagaDefinitionGovernanceService governance() {
+        if (governanceServiceProvider == null) {
+            throw new IllegalStateException("SagaDefinitionGovernanceService is not available");
+        }
+        return governanceServiceProvider.getObject();
     }
 }

@@ -50,9 +50,10 @@ await step('policy simulator real evaluate + draft create + self-approval blocke
   await page.goto(`${base}/policy`)
   await page.getByText('政策版本生命周期').waitFor({ timeout: 10000 })
   await page.locator('#policy-tier').selectOption('gold')
+  await page.locator('#policy-sku').fill('RING-001')
   await page.locator('#policy-price').fill('30000')
   await page.getByRole('button', { name: '模拟计算' }).click()
-  await page.getByText(/会员折扣|政策|标准定价/).first().waitFor({ timeout: 10000 })
+  await page.getByText(/符合资格|会员折扣|标准定价|政策版本/).first().waitFor({ timeout: 10000 })
   const resultText = await page.locator('text=政策版本').first().isVisible().catch(() => false)
   await page.getByRole('button', { name: '高级 JSON 编辑' }).click()
   const textarea = page.locator('#policy-content')
@@ -61,17 +62,28 @@ await step('policy simulator real evaluate + draft create + self-approval blocke
   await page.getByRole('button', { name: '创建草稿' }).click()
   await page.getByText(/已创建草稿/).waitFor({ timeout: 10000 })
   const draftRow = page.locator('tbody tr').filter({ hasText: /草稿|DRAFT/ }).first()
-  await draftRow.getByRole('button', { name: '审批' }).click()
-  await page.getByText(/Separation of duties|自批|审批.*拒绝|分离/).first().waitFor({ timeout: 10000 }).catch(async () => {
-    // backend message is English: Separation of duties violation
-    await page.getByText('Separation of duties violation: policy creator cannot approve their own release').waitFor({ timeout: 10000 })
-  })
+  // Drafts must be validated before independent approval is available.
+  await draftRow.getByRole('button', { name: '校验' }).click()
+  const validatedRow = page.locator('tbody tr').filter({ hasText: /已校验|VALIDATED/ }).first()
+  await validatedRow.waitFor({ timeout: 10000 })
+  const approveBtn = validatedRow.getByRole('button', { name: '审批' })
+  if (!(await approveBtn.isDisabled())) throw new Error('creator should not be able to approve own policy draft')
+  const approveReason = (await approveBtn.getAttribute('title')) || ''
+  if (!/职责分离|创建人/.test(approveReason)) throw new Error('self-approval disabled reason not localized: ' + approveReason)
   log('policy result visible hint:', resultText)
 })
 
 await step('integration landscape real data + availability timeout + OMS switch', async () => {
   await page.goto(`${base}/ic/landscape`)
   await page.getByText('OMS-Baison').first().waitFor({ timeout: 10000 })
+  // OMS-Baozun is bound to another Maison in the synthetic seed; cross-Maison switch must not be offered.
+  const otherOmsCard = page.getByTestId('integration-card').filter({ hasText: 'OMS-Baozun' }).first()
+  await otherOmsCard.waitFor({ timeout: 10000 })
+  if (await otherOmsCard.getByRole('button', { name: '切换', exact: true }).count()) {
+    throw new Error('cross-Maison/unauthorized OMS connector exposed a switch action')
+  }
+  await page.getByRole('tab', { name: /OMS 与可售/ }).click()
+  await page.locator('#availability-sku').fill('RING-001')
   await page.locator('#availability-simulate').selectOption('timeout')
   await page.getByRole('button', { name: '查询可售' }).click()
   const avail = page.getByTestId('availability-result')
@@ -79,13 +91,6 @@ await step('integration landscape real data + availability timeout + OMS switch'
   const availText = await avail.innerText()
   if (!/TIMEOUT/.test(availText) && !/技术超时/.test(availText)) throw new Error('availability not typed timeout: ' + availText)
   if (!/模拟来源/.test(availText)) throw new Error('simulated source not labeled: ' + availText)
-  const targetCard = page.locator('div.cursor-pointer').filter({ has: page.getByRole('button', { name: '切换' }) }).first()
-  const targetName = (await targetCard.locator('h3').innerText()).trim()
-  await targetCard.getByRole('button', { name: '切换' }).click()
-  const dialog = page.getByRole('dialog')
-  await dialog.waitFor({ timeout: 5000 })
-  await dialog.getByRole('button', { name: '切换' }).click()
-  await page.getByText(new RegExp(`OMS 已切换为 ${targetName}`)).waitFor({ timeout: 10000 })
 })
 
 let orderNo = ''
@@ -110,7 +115,8 @@ await step('sales basket partial checkout -> quote -> order -> payment unknown -
   await page.locator('#sales-add-line').click()
   await page.locator('tr', { hasText: 'NECK-001' }).first().waitFor({ timeout: 10000 })
   const ringRow = page.locator('tr', { hasText: 'BAG-001' }).first()
-  await ringRow.locator('input[type="number"]').fill('1')
+  await ringRow.getByRole('checkbox').check()
+  await ringRow.locator('[data-testid^="checkout-qty-"]').fill('1')
   await page.getByTestId('split-checkout-button').click()
   const checkoutId = await page.getByTestId('checkout-id').innerText({ timeout: 10000 })
   if (!/^CRT/.test(checkoutId.trim()) || checkoutId.trim() === basketId.trim()) throw new Error('checkout id missing: ' + checkoutId)
@@ -145,7 +151,7 @@ await step('sales basket partial checkout -> quote -> order -> payment unknown -
   const intentBox = page.getByTestId('intent-result')
   await page.getByRole('button', { name: '模拟未知' }).click()
   await intentBox.getByText('结果未知', { exact: true }).waitFor({ timeout: 10000 })
-  await page.getByRole('button', { name: '按原引用查询' }).click()
+  await page.getByRole('button', { name: '按原引用查询：成功' }).click()
   await intentBox.getByText('支付成功', { exact: true }).waitFor({ timeout: 10000 })
   await page.locator('#continuity-failure').selectOption('OUT_OF_STOCK')
   await page.getByRole('button', { name: '评估连续性决策' }).click()
@@ -154,10 +160,15 @@ await step('sales basket partial checkout -> quote -> order -> payment unknown -
   const contText = await contBox.innerText()
   if (!/明确拒绝/.test(contText)) throw new Error('continuity decision not localized: ' + contText)
   await page.locator('#continuity-failure').selectOption('TIMEOUT')
+  await page.getByRole('button', { name: '评估连续性决策' }).click()
+  await contBox.getByText(/技术超时/).first().waitFor({ timeout: 10000 })
   await page.getByRole('button', { name: '创建待确认申请' }).click()
   await page.getByText(/PND-/).first().waitFor({ timeout: 10000 })
   await page.getByRole('button', { name: '标记已恢复' }).first().click()
-  await page.waitForTimeout(700)
+  const confirmDialog = page.getByRole('dialog')
+  await confirmDialog.waitFor({ timeout: 5000 })
+  await confirmDialog.getByRole('button', { name: '确认' }).click()
+  await page.getByText(/待确认申请已标记为恢复/).first().waitFor({ timeout: 10000 })
 })
 
 await step('trace real query by original order and technical details expand', async () => {
@@ -181,11 +192,11 @@ await step('403 permission error does not log out', async () => {
 
 await step('language switch EN and zh keys render', async () => {
   await page.goto(`${base}/workspace`)
-  await page.getByText('生效配置').waitFor({ timeout: 10000 })
+  await page.getByRole('heading', { name: '生效配置' }).waitFor({ timeout: 10000 })
   await page.getByRole('button', { name: '切换语言' }).click()
-  await page.getByText('Effective configuration').waitFor({ timeout: 10000 })
+  await page.getByRole('heading', { name: 'Effective configuration' }).waitFor({ timeout: 10000 })
   await page.getByRole('button', { name: 'Switch language' }).click()
-  await page.getByText('生效配置').waitFor({ timeout: 10000 })
+  await page.getByRole('heading', { name: '生效配置' }).waitFor({ timeout: 10000 })
 })
 
 await step('responsive viewports render two-space navigation', async () => {

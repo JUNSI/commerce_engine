@@ -5,48 +5,96 @@ interface PaginationProps {
   pageSize: number
   total: number
   onChange: (page: number) => void
+  onPageSizeChange?: (pageSize: number) => void
+  pageSizeOptions?: number[]
 }
 
-export default function Pagination({ current, pageSize, total, onChange }: PaginationProps) {
+export function getPageWindow(current: number, totalPages: number): Array<number | 'ellipsis-start' | 'ellipsis-end'> {
+  if (totalPages <= 7) return Array.from({ length: Math.max(totalPages, 0) }, (_, i) => i + 1)
+  const pages = new Set<number>([1, totalPages, current - 1, current, current + 1])
+  if (current <= 3) [2, 3, 4].forEach((p) => pages.add(p))
+  if (current >= totalPages - 2) [totalPages - 3, totalPages - 2, totalPages - 1].forEach((p) => pages.add(p))
+  const sorted = Array.from(pages).filter((p) => p >= 1 && p <= totalPages).sort((a, b) => a - b)
+  const out: Array<number | 'ellipsis-start' | 'ellipsis-end'> = []
+  sorted.forEach((p, idx) => {
+    if (idx > 0 && p - sorted[idx - 1] > 1) {
+      out.push(idx === 1 ? 'ellipsis-start' : 'ellipsis-end')
+    }
+    out.push(p)
+  })
+  return out
+}
+
+export default function Pagination({
+  current,
+  pageSize,
+  total,
+  onChange,
+  onPageSizeChange,
+  pageSizeOptions = [10, 20, 50, 100],
+}: PaginationProps) {
   const { t } = useTranslation()
-  const totalPages = Math.ceil(total / pageSize)
+  const totalPages = Math.max(1, Math.ceil(total / pageSize))
   if (total <= 0) return null
+  const pages = getPageWindow(current, totalPages)
 
   return (
-    <div className="flex items-center justify-between mt-4">
-      <span className="text-xs text-slate-500 dark:text-slate-400">
-        {t('common.showing')} {(current - 1) * pageSize + 1} {t('common.to')}{' '}
-        {Math.min(current * pageSize, total)} {t('common.of')} {total} {t('common.entries')}
-      </span>
-      <div className="flex items-center gap-1">
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mt-4">
+      <div className="flex flex-wrap items-center gap-2 text-xs text-surface-muted">
+        <span>
+          {t('common.showing')} {(current - 1) * pageSize + 1} {t('common.to')}{' '}
+          {Math.min(current * pageSize, total)} {t('common.of')} {total} {t('common.entries')}
+        </span>
+        {onPageSizeChange && (
+          <select
+            aria-label={t('common.pageSize', { defaultValue: 'Page size' })}
+            value={pageSize}
+            onChange={(e) => onPageSizeChange(Number(e.target.value))}
+            className="rounded-md border border-surface-border bg-surface-card px-2 py-1 text-xs text-surface-ink"
+          >
+            {pageSizeOptions.map((size) => (
+              <option key={size} value={size}>{size}{t('common.perPage', { defaultValue: '/page' })}</option>
+            ))}
+          </select>
+        )}
+      </div>
+      <nav aria-label={t('common.pagination', { defaultValue: 'Pagination' })} className="flex items-center gap-1 flex-wrap">
         <button
+          type="button"
           onClick={() => onChange(current - 1)}
           disabled={current <= 1}
-          className="px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          className="min-h-[34px] px-3 py-1.5 text-xs rounded-lg border border-surface-border text-surface-secondary hover:bg-surface-subtle disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
         >
           {t('common.previous')}
         </button>
-        {Array.from({ length: totalPages }, (_, i) => i + 1).map(page => (
-          <button
-            key={page}
-            onClick={() => onChange(page)}
-            className={`px-3 py-1.5 text-xs rounded-lg transition-colors ${
-              page === current
-                ? 'bg-primary-600 text-white'
-                : 'border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
-            }`}
-          >
-            {page}
-          </button>
+        {pages.map((page) => (
+          typeof page === 'number' ? (
+            <button
+              key={page}
+              type="button"
+              onClick={() => onChange(page)}
+              aria-current={page === current ? 'page' : undefined}
+              className={`min-h-[34px] min-w-[34px] px-3 py-1.5 text-xs rounded-lg transition-colors ${
+                page === current
+                  ? 'bg-primary-600 text-white font-medium'
+                  : 'border border-surface-border text-surface-secondary hover:bg-surface-subtle'
+              }`}
+            >
+              {page}
+            </button>
+          ) : (
+            <span key={page} className="px-1.5 text-xs text-surface-muted" aria-hidden="true">…</span>
+          )
         ))}
         <button
+          type="button"
           onClick={() => onChange(current + 1)}
           disabled={current >= totalPages}
-          className="px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          className="min-h-[34px] px-3 py-1.5 text-xs rounded-lg border border-surface-border text-surface-secondary hover:bg-surface-subtle disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
         >
           {t('common.next')}
         </button>
-      </div>
+      </nav>
     </div>
   )
 }

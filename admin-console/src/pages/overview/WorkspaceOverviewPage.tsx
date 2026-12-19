@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -13,147 +13,243 @@ import {
   RefreshCw,
   ShieldCheck,
   Store,
-  AlertTriangle,
 } from 'lucide-react'
 import { useConsole } from '@/contexts/ConsoleContext'
 import { configApi, continuityApi, integrationApi, isStaleError, policyReleaseApi } from '@/services/api'
 import { apiErrorMessage } from '@/utils/errors'
 import { formatDateTime } from '@/utils/format'
+import PageHeader from '@/components/PageHeader'
+import PageState from '@/components/PageState'
+import EmptyState from '@/components/EmptyState'
+import StatusBadge from '@/components/ui/StatusBadge'
+import Badge from '@/components/ui/Badge'
+import { useRoles } from '@/hooks/useRoles'
+import { hasPermission } from '@/services/permissions'
 
 const LOCKED_GROUP_PREFIXES = ['security.', 'platform.', 'payment.allowed_methods']
+
+type AsyncState<T> =
+  | { status: 'idle' | 'loading' }
+  | { status: 'ready'; data: T }
+  | { status: 'error'; message: string }
+
+function isTechnicalCapability(row: any): boolean {
+  const key = String(row?.featureKey || '')
+  return key.startsWith('platform.') || key.startsWith('technical.') || key.startsWith('infra.')
+}
+
+function connectorIsUnprobed(c: any): boolean {
+  return c?.probed === false || c?.healthSource === 'SEED' || !c?.lastCheckedAt && c?.healthSource !== 'LIVE'
+}
 
 export default function WorkspaceOverviewPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const { state, setWorkspace, reloadWorkspace } = useConsole()
+  const { state, setWorkspace, refreshWorkspaces, reloadWorkspace } = useConsole()
+  const roles = useRoles()
   const workspace = state.currentWorkspace
   const isGroup = workspace?.type === 'group'
   const generation = state.generation
 
-  const [configItems, setConfigItems] = useState<any[]>([])
-  const [activeRelease, setActiveRelease] = useState<any | null>(null)
-  const [releasesCount, setReleasesCount] = useState(0)
-  const [landscape, setLandscape] = useState<any[]>([])
-  const [pendingRequests, setPendingRequests] = useState<any[]>([])
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [partialErrors, setPartialErrors] = useState<string[]>([])
+  const [configState, setConfigState] = useState<AsyncState<any[]>>({ status: 'idle' })
+  const [policyState, setPolicyState] = useState<AsyncState<{ releases: any[]; active: any | null }>>({ status: 'idle' })
+  const [landscapeState, setLandscapeState] = useState<AsyncState<any[]>>({ status: 'idle' })
+  const [continuityState, setContinuityState] = useState<AsyncState<any[]>>({ status: 'idle' })
+  const [refreshing, setRefreshing] = useState(false)
 
-  const load = useCallback(async () => {
+  const loadConfig = useCallback(async () => {
     if (!workspace) return
-    setLoading(true)
-    setError(null)
-    setPartialErrors([])
+    setConfigState({ status: 'loading' })
     try {
-      if (isGroup) {
-        const items = await configApi.effective({ tenantId: 'group', maisonId: 'group' })
-        setConfigItems(items || [])
-      } else {
-        const tenantId = workspace.tenantId
-        const maisonId = workspace.maisonId || workspace.tenantId
-        const issues: string[] = []
-        const [cfgRes, relRes, landRes, contRes] = await Promise.allSettled([
-          configApi.effective({ tenantId, maisonId, channelType: 'web' }),
-          policyReleaseApi.list(tenantId, maisonId),
-          integrationApi.landscape(),
-          continuityApi.list(),
-        ])
-        if (cfgRes.status === 'fulfilled') setConfigItems(cfgRes.value || [])
-        else if (!isStaleError(cfgRes.reason)) issues.push(t('overview.configUnavailable'))
-
-        if (relRes.status === 'fulfilled') {
-          const releases = relRes.value || []
-          setReleasesCount(releases.length)
-          setActiveRelease(releases.find((r: any) => r.status === 'ACTIVE') || null)
-        } else if (!isStaleError(relRes.reason)) issues.push(t('overview.policyUnavailable'))
-
-        if (landRes.status === 'fulfilled') setLandscape(landRes.value || [])
-        else if (!isStaleError(landRes.reason)) issues.push(t('overview.integrationUnavailable'))
-
-        if (contRes.status === 'fulfilled') setPendingRequests(contRes.value || [])
-        else if (!isStaleError(contRes.reason)) issues.push(t('overview.continuityUnavailable'))
-
-        setPartialErrors(issues)
-      }
+      const items = isGroup
+        ? await configApi.effective({ tenantId: 'group', maisonId: 'group' })
+        : await configApi.detailed({
+            tenantId: workspace.tenantId,
+            maisonId: workspace.maisonId || workspace.tenantId,
+            channelType: 'web',
+          })
+      setConfigState({ status: 'ready', data: items || [] })
     } catch (err: any) {
-      if (!isStaleError(err)) {
-        setError(apiErrorMessage(err, t))
-      }
-    } finally {
-      setLoading(false)
+      if (!isStaleError(err)) setConfigState({ status: 'error', message: apiErrorMessage(err, t, 'overview.configUnavailable') })
     }
   }, [workspace, isGroup, t])
 
+  const loadPolicy = useCallback(async () => {
+    if (!workspace || isGroup) return
+    const tenantId = workspace.tenantId
+    const maisonId = workspace.maisonId || workspace.tenantId
+    setPolicyState({ status: 'loading' })
+    try {
+      const releases = await policyReleaseApi.list(tenantId, maisonId)
+      const rows = releases || []
+      setPolicyState({ status: 'ready', data: { releases: rows, active: rows.find((r: any) => r.status === 'ACTIVE') || null } })
+    } catch (err: any) {
+      if (!isStaleError(err)) setPolicyState({ status: 'error', message: apiErrorMessage(err, t, 'overview.policyUnavailable') })
+    }
+  }, [workspace, isGroup, t])
+
+  const loadLandscape = useCallback(async () => {
+    if (!workspace) return
+    setLandscapeState({ status: 'loading' })
+    try {
+      const rows = await integrationApi.landscape()
+      setLandscapeState({ status: 'ready', data: rows || [] })
+    } catch (err: any) {
+      if (!isStaleError(err)) setLandscapeState({ status: 'error', message: apiErrorMessage(err, t, 'overview.integrationUnavailable') })
+    }
+  }, [workspace, t])
+
+  const loadContinuity = useCallback(async () => {
+    if (!workspace || isGroup) return
+    setContinuityState({ status: 'loading' })
+    try {
+      const rows = await continuityApi.list()
+      setContinuityState({ status: 'ready', data: rows || [] })
+    } catch (err: any) {
+      if (!isStaleError(err)) setContinuityState({ status: 'error', message: apiErrorMessage(err, t, 'overview.continuityUnavailable') })
+    }
+  }, [workspace, isGroup, t])
+
+  const loadAll = useCallback(() => {
+    void loadConfig()
+    if (!isGroup) {
+      void loadPolicy()
+      void loadContinuity()
+    }
+    void loadLandscape()
+  }, [loadConfig, loadPolicy, loadLandscape, loadContinuity, isGroup])
+
   useEffect(() => {
-    setConfigItems([])
-    setActiveRelease(null)
-    setReleasesCount(0)
-    setLandscape([])
-    setPendingRequests([])
-    void load()
-  }, [load, generation])
+    setConfigState({ status: 'idle' })
+    setPolicyState({ status: 'idle' })
+    setLandscapeState({ status: 'idle' })
+    setContinuityState({ status: 'idle' })
+    if (workspace) loadAll()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspace?.id, generation])
+
+  const handleRefresh = async () => {
+    setRefreshing(true)
+    try {
+      await reloadWorkspace()
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
+  const maisonWorkspaces = useMemo(() => state.workspaces.filter((w) => w.type === 'maison'), [state.workspaces])
+  const configItems = configState.status === 'ready' ? configState.data : []
+  const groupLocked = configItems.filter((item) =>
+    item.locked || LOCKED_GROUP_PREFIXES.some((prefix) => String(item.key).startsWith(prefix)),
+  )
+  const landscape = landscapeState.status === 'ready' ? landscapeState.data : []
+  const healthyCount = landscape.filter((c) => (c.status === 'healthy' || c.status === 'UP') && !connectorIsUnprobed(c)).length
+  const issueConnectors = landscape.filter((c) => ['degraded', 'unhealthy', 'DOWN'].includes(c.status))
+  const disabledCount = landscape.filter((c) => c.status === 'disabled' || c.status === 'DISABLED').length
+  const unprobedCount = landscape.filter(connectorIsUnprobed).length
+  const simulatedCount = landscape.filter((c) => c.simulated).length
+  const pendingRequests = continuityState.status === 'ready' ? continuityState.data : []
+  const pendingOnly = pendingRequests.filter((r) => r.status === 'PENDING_CONFIRMATION')
+  const activeRelease = policyState.status === 'ready' ? policyState.data.active : null
+  const releasesCount = policyState.status === 'ready' ? policyState.data.releases.length : null
+
+  const channelStatus = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const brand of state.brands || []) {
+      for (const ch of brand.channels || []) {
+        const existing = map.get(ch.channel)
+        if (!existing) map.set(ch.channel, ch.status)
+        else if (existing !== ch.status) map.set(ch.channel, 'mixed')
+      }
+    }
+    return Array.from(map.entries()).map(([channel, status]) => ({ channel, status }))
+  }, [state.brands])
+  const activeChannelCount = channelStatus.filter((c) => c.status === 'active').length
 
   if (!workspace) {
+    if (state.loadingWorkspace) {
+      return <PageState state="loading" />
+    }
+    if (state.workspaceError) {
+      return (
+        <div className="bg-surface-card border border-surface-border rounded-xl p-4">
+          <EmptyState
+            variant="error"
+            description={state.workspaceError}
+            onRetry={() => void refreshWorkspaces()}
+          />
+        </div>
+      )
+    }
     return (
-      <div className="flex items-center gap-2 text-sm text-surface-muted" role="status">
-        <RefreshCw className="w-4 h-4 animate-spin" />
-        {t('common.loading')}
+      <div className="bg-surface-card border border-surface-border rounded-xl p-4">
+        <EmptyState variant="empty" title={t('workspace.noWorkspaces')} description={t('workspace.noWorkspacesHint', { defaultValue: 'Your account has no authorized workspaces. Contact an administrator.' })} />
       </div>
     )
   }
 
-  const maisonWorkspaces = state.workspaces.filter((w) => w.type === 'maison')
-  const groupLocked = configItems.filter((item) =>
-    item.locked || LOCKED_GROUP_PREFIXES.some((prefix) => String(item.key).startsWith(prefix))
+  const metaBadges = (
+    <>
+      <Badge tone={isGroup ? 'info' : 'success'}>{isGroup ? t('workspace.group') : t('workspace.maison')}</Badge>
+      {workspace.synthetic && <Badge tone="warning">{t('workspace.synthetic')}</Badge>}
+    </>
   )
-  const healthyCount = landscape.filter((c) => c.status === 'healthy').length
-  const issueConnectors = landscape.filter((c) => c.status === 'degraded' || c.status === 'unhealthy')
-  const simulatedCount = landscape.filter((c) => c.simulated).length
-  const pendingCount = pendingRequests.filter((r) => r.status === 'PENDING_CONFIRMATION').length
-  const brand = state.brands?.[0]
-  const channelStatus = brand?.channels || []
 
-  const cardClass = 'rounded-xl border border-surface-border bg-white dark:bg-slate-900 dark:border-slate-700 p-5'
-  const actionClass = 'inline-flex items-center gap-1.5 text-xs font-medium text-primary-600 hover:text-primary-700'
+  const quickActions = [
+    { to: '/commerce', label: t('menu.commerce'), desc: t('overview.shortcutCommerce'), icon: Store, permission: 'oc:order:view' },
+    { to: '/policy', label: t('menu.businessPolicies'), desc: t('overview.shortcutPolicy'), icon: FlaskConical, permission: 'dc:dashboard:view' },
+    { to: '/ic/landscape', label: t('menu.integration'), desc: t('overview.shortcutIntegration'), icon: Plug, permission: 'ic:adapter:view' },
+    { to: '/trace', label: t('menu.operations'), desc: t('overview.shortcutOperations'), icon: Activity, permission: 'av:view' },
+  ].filter((item) => hasPermission(roles, item.permission))
+
+  const groupShortcuts = [
+    { to: '/capabilities', label: t('menu.platformCapabilities'), desc: t('overview.shortcutCapabilities'), icon: Boxes, permission: 'dc:dashboard:view' },
+    { to: '/ic/landscape', label: t('menu.integrationHub'), desc: t('overview.shortcutIntegration'), icon: Plug, permission: 'ic:adapter:view' },
+    { to: '/sc/services', label: t('menu.administration'), desc: t('overview.shortcutAdministration'), icon: ShieldCheck, permission: 'sc:config:view' },
+    { to: '/maisons', label: t('menu.maisons'), desc: t('overview.shortcutMaisons'), icon: Building2, permission: 'dc:dashboard:view' },
+  ].filter((item) => hasPermission(roles, item.permission))
+
+  const cardClass = 'rounded-xl border border-surface-border bg-surface-card p-5'
+  const actionClass = 'inline-flex min-h-[36px] items-center gap-1.5 text-xs font-medium text-status-info hover:underline'
+
+  const renderCardError = (stateValue: AsyncState<any>, retry: () => void) => {
+    if (stateValue.status === 'loading' || stateValue.status === 'idle') {
+      return (
+        <div className="space-y-2" role="status">
+          <div className="h-4 w-2/3 bg-surface-subtle rounded animate-pulse" />
+          <div className="h-4 w-1/2 bg-surface-subtle rounded animate-pulse" />
+        </div>
+      )
+    }
+    if (stateValue.status === 'error') {
+      return (
+        <div role="alert" className="text-xs text-status-error">
+          <div>{stateValue.message}</div>
+          <button type="button" onClick={retry} className="mt-2 underline">{t('common.retry')}</button>
+        </div>
+      )
+    }
+    return null
+  }
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-semibold text-surface-ink dark:text-slate-100">
-              {isGroup ? t('menu.groupOverview') : t('menu.maisonOverview')}
-            </h1>
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-primary-50 text-primary-700">
-              {isGroup ? t('workspace.group') : t('workspace.maison')}
-            </span>
-          </div>
-          <p className="text-sm text-surface-muted mt-1">
-            {workspace.name}{workspace.description ? ` · ${workspace.description}` : ''}
-          </p>
-        </div>
-        <button
-          onClick={() => void reloadWorkspace()}
-          disabled={loading}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-surface-border bg-white dark:bg-slate-900 text-xs font-medium text-surface-ink dark:text-slate-200 hover:bg-surface-page disabled:opacity-50"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          {t('common.refresh')}
-        </button>
-      </div>
-
-      {error && (
-        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-status-error flex items-center justify-between gap-3">
-          <span>{error}</span>
-          <button onClick={() => void load()} className="text-xs font-medium underline">{t('common.retry')}</button>
-        </div>
-      )}
-      {partialErrors.length > 0 && (
-        <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-status-warning flex items-start gap-2">
-          <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
-          <span>{t('overview.partialData', { items: partialErrors.join('、') })}</span>
-        </div>
-      )}
+      <PageHeader
+        title={isGroup ? t('menu.groupOverview') : t('menu.maisonOverview')}
+        subtitle={`${workspace.name}${workspace.description ? ` · ${workspace.description}` : ''}`}
+        meta={metaBadges}
+        actions={
+          <button
+            type="button"
+            onClick={() => void handleRefresh()}
+            disabled={refreshing || state.loadingWorkspace}
+            className="inline-flex min-h-[40px] items-center gap-1.5 px-3 py-1.5 rounded-lg border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing || state.loadingWorkspace ? 'animate-spin' : ''}`} aria-hidden="true" />
+            {t('common.refresh')}
+          </button>
+        }
+      />
 
       {isGroup ? (
         <>
@@ -161,44 +257,58 @@ export default function WorkspaceOverviewPage() {
             <div className={cardClass}>
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-lg bg-primary-50 flex items-center justify-center text-primary-600">
-                  <Store className="w-5 h-5" />
+                  <Store className="w-5 h-5" aria-hidden="true" />
                 </div>
                 <div>
-                  <div className="text-2xl font-semibold tabular-nums text-surface-ink dark:text-slate-100">{maisonWorkspaces.length}</div>
+                  <div className="text-2xl font-semibold tabular-nums text-surface-ink">{maisonWorkspaces.length}</div>
                   <div className="text-xs text-surface-muted">{t('menu.maisons')}</div>
                 </div>
               </div>
             </div>
             <div className={cardClass}>
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-emerald-50 flex items-center justify-center text-status-success">
-                  <Building2 className="w-5 h-5" />
+                <div className="w-10 h-10 rounded-lg bg-status-warning-bg flex items-center justify-center text-status-warning">
+                  <ShieldCheck className="w-5 h-5" aria-hidden="true" />
                 </div>
                 <div>
-                  <div className="text-2xl font-semibold tabular-nums text-surface-ink dark:text-slate-100">{workspace.brands?.length || 0}</div>
-                  <div className="text-xs text-surface-muted">{t('workspace.brand')}</div>
+                  {configState.status === 'loading' || configState.status === 'idle' ? (
+                    <div className="h-8 w-12 bg-surface-subtle rounded animate-pulse" />
+                  ) : configState.status === 'error' ? (
+                    <div className="text-sm text-status-error">—</div>
+                  ) : (
+                    <div className="text-2xl font-semibold tabular-nums text-surface-ink">{groupLocked.length}</div>
+                  )}
+                  <div className="text-xs text-surface-muted">{t('overview.groupConstraints')}</div>
                 </div>
               </div>
             </div>
             <div className={cardClass}>
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-blue-50 flex items-center justify-center text-status-info">
-                  <Boxes className="w-5 h-5" />
+                <div className="w-10 h-10 rounded-lg bg-status-info-bg flex items-center justify-center text-status-info">
+                  <Boxes className="w-5 h-5" aria-hidden="true" />
                 </div>
                 <div>
-                  <div className="text-2xl font-semibold tabular-nums text-surface-ink dark:text-slate-100">{state.capabilities.length}</div>
+                  <div className="text-2xl font-semibold tabular-nums text-surface-ink">
+                    {state.capabilities.filter(isTechnicalCapability).length}
+                  </div>
                   <div className="text-xs text-surface-muted">{t('menu.platformCapabilities')}</div>
                 </div>
               </div>
             </div>
             <div className={cardClass}>
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-amber-50 flex items-center justify-center text-status-warning">
-                  <ShieldCheck className="w-5 h-5" />
+                <div className="w-10 h-10 rounded-lg bg-status-success-bg flex items-center justify-center text-status-success">
+                  <Plug className="w-5 h-5" aria-hidden="true" />
                 </div>
                 <div>
-                  <div className="text-2xl font-semibold tabular-nums text-surface-ink dark:text-slate-100">{groupLocked.length}</div>
-                  <div className="text-xs text-surface-muted">{t('overview.groupConstraints')}</div>
+                  {landscapeState.status === 'loading' || landscapeState.status === 'idle' ? (
+                    <div className="h-8 w-12 bg-surface-subtle rounded animate-pulse" />
+                  ) : landscapeState.status === 'error' ? (
+                    <div className="text-sm text-status-error">—</div>
+                  ) : (
+                    <div className="text-2xl font-semibold tabular-nums text-surface-ink">{landscape.length}</div>
+                  )}
+                  <div className="text-xs text-surface-muted">{t('overview.connectorHealth', { defaultValue: 'Integrations' })}</div>
                 </div>
               </div>
             </div>
@@ -208,60 +318,58 @@ export default function WorkspaceOverviewPage() {
             <section className={`${cardClass} xl:col-span-2`}>
               <div className="flex items-center justify-between gap-2 mb-4">
                 <div>
-                  <h2 className="text-sm font-semibold text-surface-ink dark:text-slate-100">{t('overview.maisonWorkspaces')}</h2>
+                  <h2 className="text-sm font-semibold text-surface-ink">{t('overview.maisonWorkspaces')}</h2>
                   <p className="text-xs text-surface-muted mt-0.5">{t('overview.maisonWorkspacesHint')}</p>
                 </div>
-                <button onClick={() => navigate('/workspace')} className={actionClass}>
-                  {t('common.view')} <ArrowRight className="w-3.5 h-3.5" />
+                <button type="button" onClick={() => navigate('/maisons')} className={actionClass}>
+                  {t('common.view')} <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {maisonWorkspaces.map((ws) => (
-                  <div key={ws.id} className="rounded-lg border border-surface-border dark:border-slate-700 p-4 flex flex-col gap-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="text-sm font-semibold text-surface-ink dark:text-slate-100">{ws.name}</div>
-                        <div className="text-xs text-surface-muted mt-0.5">{ws.tenantId}</div>
+              {maisonWorkspaces.length === 0 ? (
+                <EmptyState variant="empty" compact description={t('workspace.noWorkspaces')} />
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {maisonWorkspaces.map((ws) => (
+                    <div key={ws.id} className="rounded-lg border border-surface-border p-4 flex flex-col gap-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-sm font-semibold text-surface-ink break-words">{ws.name}</div>
+                          <div className="text-xs text-surface-muted mt-0.5 break-all">{ws.tenantId}</div>
+                        </div>
+                        <Badge tone="info">{t('workspace.maison')}</Badge>
                       </div>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-surface-page text-surface-muted">
-                        {ws.brands?.map((b) => b.name).join(', ')}
-                      </span>
+                      {ws.description && <p className="text-xs text-surface-muted">{ws.description}</p>}
+                      <button
+                        type="button"
+                        onClick={() => void setWorkspace(ws.id)}
+                        className="self-start inline-flex min-h-[36px] items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary-600 text-white text-xs font-medium hover:bg-primary-700"
+                      >
+                        {t('overview.enterMaison')} <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
                     </div>
-                    <p className="text-xs text-surface-muted">{ws.description}</p>
-                    <button
-                      onClick={() => void setWorkspace(ws.id)}
-                      className="self-start inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary-600 text-white text-xs font-medium hover:bg-primary-700"
-                    >
-                      {t('overview.enterMaison')} <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))}
-                {maisonWorkspaces.length === 0 && (
-                  <p className="text-xs text-surface-muted">{t('workspace.noWorkspaces')}</p>
-                )}
-              </div>
+                  ))}
+                </div>
+              )}
             </section>
 
             <section className={cardClass}>
               <div className="flex items-center justify-between gap-2 mb-3">
-                <h2 className="text-sm font-semibold text-surface-ink dark:text-slate-100">{t('overview.groupConstraints')}</h2>
-                <button onClick={() => navigate('/capabilities')} className={actionClass}>
-                  {t('common.view')} <ArrowRight className="w-3.5 h-3.5" />
+                <h2 className="text-sm font-semibold text-surface-ink">{t('overview.groupConstraints')}</h2>
+                <button type="button" onClick={() => navigate('/capabilities')} className={actionClass}>
+                  {t('common.view')} <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               </div>
               <p className="text-xs text-surface-muted mb-3">{t('overview.groupConstraintsHint')}</p>
-              {loading && configItems.length === 0 ? (
-                <p className="text-xs text-surface-muted">{t('common.loading')}</p>
-              ) : groupLocked.length === 0 ? (
-                <p className="text-xs text-surface-muted">{t('common.noData')}</p>
+              {configState.status !== 'ready' ? renderCardError(configState, () => void loadConfig()) : groupLocked.length === 0 ? (
+                <EmptyState variant="empty" compact description={t('common.noData')} />
               ) : (
                 <div className="space-y-2">
                   {groupLocked.slice(0, 6).map((item) => (
-                    <div key={item.key} className="rounded-lg bg-surface-page dark:bg-slate-800 px-3 py-2">
+                    <div key={item.key} className="rounded-lg bg-surface-subtle px-3 py-2">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[11px] text-surface-ink dark:text-slate-200 break-all">{item.key}</span>
-                        <span className="text-[10px] text-surface-muted flex items-center gap-1 flex-shrink-0">
-                          <CheckCircle2 className="w-3 h-3" /> {t('overview.locked')}
+                        <span className="font-mono text-xs text-surface-ink break-all">{item.key}</span>
+                        <span className="text-xs text-surface-muted flex items-center gap-1 flex-shrink-0">
+                          <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" /> {t('overview.locked')}
                         </span>
                       </div>
                       <div className="text-xs text-surface-muted mt-0.5 break-all">{item.value}</div>
@@ -272,83 +380,100 @@ export default function WorkspaceOverviewPage() {
             </section>
           </div>
 
-          <section className={cardClass}>
-            <h2 className="text-sm font-semibold text-surface-ink dark:text-slate-100 mb-3">{t('overview.governanceShortcuts')}</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              {[
-                { to: '/capabilities', label: t('menu.platformCapabilities'), desc: t('overview.shortcutCapabilities'), icon: Boxes },
-                { to: '/ic/landscape', label: t('menu.integrationHub'), desc: t('overview.shortcutIntegration'), icon: Plug },
-                { to: '/sc/services', label: t('menu.administration'), desc: t('overview.shortcutAdministration'), icon: ShieldCheck },
-                { to: '/workspace', label: t('menu.maisons'), desc: t('overview.shortcutMaisons'), icon: Building2 },
-              ].map((item) => {
-                const Icon = item.icon
-                return (
-                  <button
-                    key={item.to}
-                    onClick={() => navigate(item.to)}
-                    className="text-left rounded-lg border border-surface-border dark:border-slate-700 p-4 hover:border-primary-300 hover:bg-surface-page/60 dark:hover:bg-slate-800/60 transition-colors"
-                  >
-                    <Icon className="w-4 h-4 text-primary-600 mb-2" />
-                    <div className="text-sm font-medium text-surface-ink dark:text-slate-100">{item.label}</div>
-                    <div className="text-xs text-surface-muted mt-1">{item.desc}</div>
-                  </button>
-                )
-              })}
-            </div>
-          </section>
+          {groupShortcuts.length > 0 && (
+            <section className={cardClass}>
+              <h2 className="text-sm font-semibold text-surface-ink mb-3">{t('overview.governanceShortcuts')}</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {groupShortcuts.map((item) => {
+                  const Icon = item.icon
+                  return (
+                    <button
+                      key={item.to}
+                      type="button"
+                      onClick={() => navigate(item.to)}
+                      className="text-left rounded-lg border border-surface-border p-4 hover:border-primary-300 hover:bg-surface-subtle/60 transition-colors min-h-[44px]"
+                    >
+                      <Icon className="w-4 h-4 text-primary-600 mb-2" aria-hidden="true" />
+                      <div className="text-sm font-medium text-surface-ink">{item.label}</div>
+                      <div className="text-xs text-surface-muted mt-1">{item.desc}</div>
+                    </button>
+                  )
+                })}
+              </div>
+            </section>
+          )}
         </>
       ) : (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
             <div className={cardClass}>
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-emerald-50 flex items-center justify-center text-status-success">
-                  <FlaskConical className="w-5 h-5" />
-                </div>
-                <div className="min-w-0">
-                  <div className="text-sm font-semibold text-surface-ink dark:text-slate-100 truncate">
-                    {activeRelease?.releaseNo || t('policy.noActiveRelease')}
+              {policyState.status === 'loading' || policyState.status === 'idle' ? (
+                renderCardError(policyState, () => void loadPolicy())
+              ) : policyState.status === 'error' ? (
+                renderCardError(policyState, () => void loadPolicy())
+              ) : (
+                <div className="flex items-center gap-3">
+                  <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${activeRelease ? 'bg-status-success-bg text-status-success' : 'bg-surface-subtle text-surface-muted'}`}>
+                    <FlaskConical className="w-5 h-5" aria-hidden="true" />
                   </div>
-                  <div className="text-xs text-surface-muted mt-0.5">
-                    {activeRelease
-                      ? `${t('overview.activePolicy')} · ${t('policy.expiresAt')} ${formatDateTime(activeRelease.expiresAt)}`
-                      : `${t('overview.policyReleases')}: ${releasesCount}`}
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-surface-ink truncate">
+                      {activeRelease?.releaseNo || t('policy.noActiveRelease')}
+                    </div>
+                    <div className="text-xs text-surface-muted mt-0.5">
+                      {activeRelease
+                        ? `${t('overview.activePolicy')} · ${t('policy.expiresAt')} ${formatDateTime(activeRelease.expiresAt)}`
+                        : `${t('overview.policyReleases')}: ${releasesCount ?? 0}`}
+                    </div>
                   </div>
                 </div>
-              </div>
+              )}
+            </div>
+            <div className={cardClass}>
+              {landscapeState.status !== 'ready' ? (
+                renderCardError(landscapeState, () => void loadLandscape())
+              ) : (
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-lg bg-status-info-bg flex items-center justify-center text-status-info">
+                    <Plug className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <div className="text-2xl font-semibold tabular-nums text-surface-ink">
+                      {healthyCount}<span className="text-sm font-normal text-surface-muted">/{landscape.length}</span>
+                    </div>
+                    <div className="text-xs text-surface-muted">
+                      {t('overview.healthyConnectors')} · {t('overview.simulatedCount', { count: simulatedCount })}
+                      {(unprobedCount > 0 || disabledCount > 0) && (
+                        <> · {unprobedCount > 0 ? t('overview.unprobedCount', { count: unprobedCount, defaultValue: '{{count}} unprobed' }) : `${disabledCount} ${t('workspace.disabled')}`}</>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className={cardClass}>
+              {continuityState.status !== 'ready' ? (
+                renderCardError(continuityState, () => void loadContinuity())
+              ) : (
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-lg bg-status-warning-bg flex items-center justify-center text-status-warning">
+                    <Clock className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <div className="text-2xl font-semibold tabular-nums text-surface-ink">{pendingOnly.length}</div>
+                    <div className="text-xs text-surface-muted">{t('overview.pendingConfirmations')}</div>
+                  </div>
+                </div>
+              )}
             </div>
             <div className={cardClass}>
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-blue-50 flex items-center justify-center text-status-info">
-                  <Plug className="w-5 h-5" />
+                <div className="w-10 h-10 rounded-lg bg-primary-50 flex items-center justify-center text-primary-600">
+                  <Activity className="w-5 h-5" aria-hidden="true" />
                 </div>
                 <div>
-                  <div className="text-2xl font-semibold tabular-nums text-surface-ink dark:text-slate-100">
-                    {healthyCount}<span className="text-sm font-normal text-surface-muted">/{landscape.length}</span>
-                  </div>
-                  <div className="text-xs text-surface-muted">{t('overview.healthyConnectors')} · {t('overview.simulatedCount', { count: simulatedCount })}</div>
-                </div>
-              </div>
-            </div>
-            <div className={cardClass}>
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-amber-50 flex items-center justify-center text-status-warning">
-                  <Clock className="w-5 h-5" />
-                </div>
-                <div>
-                  <div className="text-2xl font-semibold tabular-nums text-surface-ink dark:text-slate-100">{pendingCount}</div>
-                  <div className="text-xs text-surface-muted">{t('overview.pendingConfirmations')}</div>
-                </div>
-              </div>
-            </div>
-            <div className={cardClass}>
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-indigo-50 flex items-center justify-center text-primary-600">
-                  <Activity className="w-5 h-5" />
-                </div>
-                <div>
-                  <div className="text-2xl font-semibold tabular-nums text-surface-ink dark:text-slate-100">
-                    {channelStatus.filter((c) => c.status === 'active').length}/3
+                  <div className="text-2xl font-semibold tabular-nums text-surface-ink">
+                    {channelStatus.length > 0 ? `${activeChannelCount}/${channelStatus.length}` : '—'}
                   </div>
                   <div className="text-xs text-surface-muted">{t('overview.activeChannels')}</div>
                 </div>
@@ -359,21 +484,22 @@ export default function WorkspaceOverviewPage() {
           <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
             <section className={cardClass}>
               <div className="flex items-center justify-between gap-2 mb-3">
-                <h2 className="text-sm font-semibold text-surface-ink dark:text-slate-100">{t('overview.channelCapabilities')}</h2>
-                <button onClick={() => navigate('/workspace')} className={actionClass}>
-                  {t('common.view')} <ArrowRight className="w-3.5 h-3.5" />
+                <h2 className="text-sm font-semibold text-surface-ink">{t('overview.channelCapabilities')}</h2>
+                <button type="button" onClick={() => navigate('/workspace')} className={actionClass}>
+                  {t('common.view')} <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               </div>
               {channelStatus.length === 0 ? (
-                <p className="text-xs text-surface-muted">{t('common.noData')}</p>
+                <EmptyState variant="empty" compact description={t('common.noData')} />
               ) : (
                 <div className="space-y-2">
                   {channelStatus.map((ch) => (
-                    <div key={ch.channel} className="flex items-center justify-between rounded-lg bg-surface-page dark:bg-slate-800 px-3 py-2 text-xs">
-                      <span className="capitalize font-medium text-surface-ink dark:text-slate-200">{t(`policy.channels.${ch.channel}`)}</span>
-                      <span className={ch.status === 'active' ? 'text-status-success' : ch.status === 'restricted' ? 'text-status-warning' : 'text-surface-muted'}>
-                        {t(`workspace.status_${ch.status}`)}
-                      </span>
+                    <div key={ch.channel} className="flex items-center justify-between rounded-lg bg-surface-subtle px-3 py-2 text-xs">
+                      <span className="font-medium text-surface-ink">{t(`policy.channels.${ch.channel}`, { defaultValue: ch.channel })}</span>
+                      <StatusBadge
+                        tone={ch.status === 'active' ? 'success' : ch.status === 'restricted' || ch.status === 'mixed' ? 'warning' : 'default'}
+                        label={t(`workspace.status_${ch.status}`, { defaultValue: ch.status })}
+                      />
                     </div>
                   ))}
                 </div>
@@ -382,77 +508,98 @@ export default function WorkspaceOverviewPage() {
 
             <section className={cardClass}>
               <div className="flex items-center justify-between gap-2 mb-3">
-                <h2 className="text-sm font-semibold text-surface-ink dark:text-slate-100">{t('overview.connectorHealth')}</h2>
-                <button onClick={() => navigate('/ic/landscape')} className={actionClass}>
-                  {t('common.view')} <ArrowRight className="w-3.5 h-3.5" />
+                <h2 className="text-sm font-semibold text-surface-ink">{t('overview.connectorHealth')}</h2>
+                <button type="button" onClick={() => navigate('/ic/landscape')} className={actionClass}>
+                  {t('common.view')} <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               </div>
-              {issueConnectors.length === 0 ? (
-                <div className="flex items-center gap-2 text-xs text-status-success">
-                  <CheckCircle2 className="w-4 h-4" /> {t('overview.allConnectorsHealthy')}
-                </div>
-              ) : (
+              {landscapeState.status !== 'ready' ? (
+                renderCardError(landscapeState, () => void loadLandscape())
+              ) : landscape.length === 0 ? (
+                <EmptyState variant="empty" compact description={t('overview.noConnectors', { defaultValue: 'No connectors configured' })} />
+              ) : issueConnectors.length > 0 ? (
                 <div className="space-y-2">
                   {issueConnectors.map((connector) => (
-                    <div key={connector.connectorId || connector.id} className="flex items-center justify-between rounded-lg bg-amber-50 px-3 py-2 text-xs">
+                    <div key={connector.connectorId || connector.id} className="flex items-center justify-between rounded-lg bg-status-warning-bg px-3 py-2 text-xs">
                       <span className="font-medium text-status-warning">{connector.name}</span>
-                      <span className="text-status-warning">{t(`integration.${connector.status}`)}</span>
+                      <span className="text-status-warning">{t(`integration.${connector.status}`, { defaultValue: connector.status })}</span>
                     </div>
                   ))}
                 </div>
+              ) : (healthyCount === landscape.length && disabledCount === 0 && unprobedCount === 0) ? (
+                <div className="flex items-center gap-2 text-xs text-status-success">
+                  <CheckCircle2 className="w-4 h-4" aria-hidden="true" /> {t('overview.allConnectorsHealthy')}
+                </div>
+              ) : (
+                <div className="space-y-2 text-xs text-surface-muted">
+                  {healthyCount > 0 && <div>{t('overview.healthyConnectors')}: {healthyCount}</div>}
+                  {disabledCount > 0 && <div>{t('workspace.disabled')}: {disabledCount}</div>}
+                  {unprobedCount > 0 && <div>{t('overview.unprobedCount', { count: unprobedCount, defaultValue: '{{count}} unprobed' })}</div>}
+                </div>
               )}
-              <p className="text-[11px] text-surface-muted mt-3">{t('overview.connectorHealthHint')}</p>
+              <p className="text-xs text-surface-muted mt-3">{t('overview.connectorHealthHint')}</p>
             </section>
 
             <section className={cardClass}>
               <div className="flex items-center justify-between gap-2 mb-3">
-                <h2 className="text-sm font-semibold text-surface-ink dark:text-slate-100">{t('overview.pendingList')}</h2>
-                <button onClick={() => navigate('/commerce')} className={actionClass}>
-                  {t('common.view')} <ArrowRight className="w-3.5 h-3.5" />
+                <h2 className="text-sm font-semibold text-surface-ink">{t('overview.pendingList')}</h2>
+                <button type="button" onClick={() => navigate('/commerce#continuity')} className={actionClass}>
+                  {t('common.view')} <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               </div>
-              {pendingRequests.length === 0 ? (
-                <p className="text-xs text-surface-muted">{t('common.noData')}</p>
+              {continuityState.status !== 'ready' ? (
+                renderCardError(continuityState, () => void loadContinuity())
+              ) : pendingOnly.length === 0 ? (
+                <EmptyState variant="empty" compact description={t('overview.noPendingRequests', { defaultValue: 'No pending confirmations' })} />
               ) : (
                 <div className="space-y-2">
-                  {pendingRequests.slice(0, 4).map((req) => (
-                    <div key={req.requestNo} className="rounded-lg bg-surface-page dark:bg-slate-800 px-3 py-2 text-xs">
+                  {pendingOnly.slice(0, 4).map((req) => (
+                    <button
+                      type="button"
+                      key={req.requestNo}
+                      onClick={() => navigate('/commerce#continuity')}
+                      className="w-full text-left rounded-lg bg-surface-subtle px-3 py-2 text-xs min-h-[40px] hover:bg-surface-border/40"
+                    >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[11px] text-surface-ink dark:text-slate-200">{req.requestNo}</span>
-                        <span className="text-[10px] text-status-warning">{req.status}</span>
+                        <span className="font-mono text-xs text-surface-ink">{req.requestNo}</span>
+                        <StatusBadge
+                          tone="warning"
+                          label={t(`commerce.pendingStatuses.${req.status}`, { defaultValue: req.status })}
+                          size="sm"
+                        />
                       </div>
-                      <div className="text-surface-muted mt-0.5">{req.failureType} · {req.quoteNo || req.orderNo || '-'}</div>
-                    </div>
+                      <div className="text-surface-muted mt-0.5">
+                        {t(`commerce.failures.${req.failureType}`, { defaultValue: req.failureType })} · {req.quoteNo || req.orderNo || '—'}
+                      </div>
+                    </button>
                   ))}
                 </div>
               )}
             </section>
           </div>
 
-          <section className={cardClass}>
-            <h2 className="text-sm font-semibold text-surface-ink dark:text-slate-100 mb-3">{t('overview.quickActions')}</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              {[
-                { to: '/commerce', label: t('menu.commerce'), desc: t('overview.shortcutCommerce'), icon: Store },
-                { to: '/policy', label: t('menu.businessPolicies'), desc: t('overview.shortcutPolicy'), icon: FlaskConical },
-                { to: '/ic/landscape', label: t('menu.integration'), desc: t('overview.shortcutIntegration'), icon: Plug },
-                { to: '/trace', label: t('menu.operations'), desc: t('overview.shortcutOperations'), icon: Activity },
-              ].map((item) => {
-                const Icon = item.icon
-                return (
-                  <button
-                    key={item.to}
-                    onClick={() => navigate(item.to)}
-                    className="text-left rounded-lg border border-surface-border dark:border-slate-700 p-4 hover:border-primary-300 hover:bg-surface-page/60 dark:hover:bg-slate-800/60 transition-colors"
-                  >
-                    <Icon className="w-4 h-4 text-primary-600 mb-2" />
-                    <div className="text-sm font-medium text-surface-ink dark:text-slate-100">{item.label}</div>
-                    <div className="text-xs text-surface-muted mt-1">{item.desc}</div>
-                  </button>
-                )
-              })}
-            </div>
-          </section>
+          {quickActions.length > 0 && (
+            <section className={cardClass}>
+              <h2 className="text-sm font-semibold text-surface-ink mb-3">{t('overview.quickActions')}</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {quickActions.map((item) => {
+                  const Icon = item.icon
+                  return (
+                    <button
+                      key={item.to}
+                      type="button"
+                      onClick={() => navigate(item.to)}
+                      className="text-left rounded-lg border border-surface-border p-4 hover:border-primary-300 hover:bg-surface-subtle/60 transition-colors min-h-[44px]"
+                    >
+                      <Icon className="w-4 h-4 text-primary-600 mb-2" aria-hidden="true" />
+                      <div className="text-sm font-medium text-surface-ink">{item.label}</div>
+                      <div className="text-xs text-surface-muted mt-1">{item.desc}</div>
+                    </button>
+                  )
+                })}
+              </div>
+            </section>
+          )}
         </>
       )}
     </div>

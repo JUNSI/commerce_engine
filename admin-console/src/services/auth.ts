@@ -127,6 +127,7 @@ export function setAuth(token: string, roles: string[], userId: string): void {
   localStorage.setItem(ROLES_KEY, JSON.stringify(roles))
   localStorage.setItem(USER_ID_KEY, userId)
   updateLastActivity()
+  try { window.dispatchEvent(new Event('ce-auth-changed')) } catch { /* ignore */ }
 }
 
 export function updateLastActivity(): void {
@@ -141,6 +142,10 @@ export function getInactivityDuration(): number {
 
 export function isSessionTimedOut(): boolean {
   return getInactivityDuration() >= INACTIVITY_TIMEOUT_MS
+}
+
+export function getInactivityRemainingMs(): number {
+  return Math.max(0, INACTIVITY_TIMEOUT_MS - getInactivityDuration())
 }
 
 export function getTokenRemainingMs(): number {

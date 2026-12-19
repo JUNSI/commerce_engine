@@ -1,247 +1,237 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useMemo, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, CheckCircle, XCircle, Play, ShieldCheck, ShieldX, RefreshCw, ChevronDown, ChevronUp, ArrowRight, Loader2, AlertTriangle, ShoppingCart, Package, CreditCard, FileText, Truck, Warehouse, Send, Home } from 'lucide-react'
-import { orderApi, sagaApi, riskReviewApi } from '@/services/api'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  CreditCard,
+  FileText,
+  Home,
+  Loader2,
+  Package,
+  Play,
+  RefreshCw,
+  Send,
+  ShieldAlert,
+  ShieldCheck,
+  ShoppingCart,
+  Truck,
+  Warehouse,
+  XCircle,
+} from 'lucide-react'
+import { orderApi, sagaApi, commerceOrderApi, paymentIntentApi } from '@/services/api'
 import { usePermission } from '@/hooks/usePermission'
+import { apiErrorMessage } from '@/utils/errors'
+import { formatDateTime, formatMoney } from '@/utils/format'
 import { toast } from '@/utils/toast'
-import { confirmDialog } from '@/utils/confirm'
 import Card from '@/components/ui/Card'
 import Badge from '@/components/ui/Badge'
 import Button from '@/components/ui/Button'
+import PageHeader from '@/components/PageHeader'
+import PageState from '@/components/PageState'
+import ConfirmDialog from '@/components/ui/ConfirmDialog'
+import TextArea from '@/components/ui/TextArea'
+import { StatusPill, canCancelOrder, isRiskActionable, statusMeta, useStatusLabel, useTx } from './tradeState'
+import RiskDecisionDialog from './RiskDecisionDialog'
 
-const ORDER_STATES = (t: any) => [
-  { key: 'DRAFT', label: t('oc.orderStateDraft'), color: 'slate' },
-  { key: 'CONFIRMED', label: t('oc.orderStateConfirmed'), color: 'blue' },
-  { key: 'PENDING_PAYMENT', label: t('oc.orderStatePendingPayment'), color: 'yellow' },
-  { key: 'PAID', label: t('oc.orderStatePaid'), color: 'green' },
-  { key: 'SHIPPED', label: t('oc.orderStateShipped'), color: 'indigo' },
-  { key: 'DELIVERED', label: t('oc.orderStateDelivered'), color: 'purple' },
-  { key: 'CANCELLED', label: t('oc.orderStateCancelled'), color: 'red' },
-  { key: 'RISK_REVIEW', label: t('oc.orderStateRiskReview'), color: 'orange' },
-]
+const FLOW_KEYS = ['DRAFT', 'CONFIRMED', 'PENDING_PAYMENT', 'PAID', 'ALLOCATED', 'SHIPPED', 'DELIVERED', 'COMPLETED']
+const STAGE_INDEX: Record<string, number> = {
+  DRAFT: 0,
+  CONFIRMED: 1,
+  PENDING_PAYMENT: 2,
+  WAITING_CALLBACK: 2,
+  PAID: 3,
+  ALLOCATED: 4,
+  PARTIAL_SHIPPED: 5,
+  SHIPPED: 5,
+  DELIVERED: 6,
+  COMPLETED: 7,
+  FULFILLED: 7,
+  RETURNING: 7,
+  RETURNED: 7,
+  EXCHANGING: 7,
+}
+const EXCEPTION_STATUSES = ['PENDING_REVIEW', 'RISK_REVIEW', 'RISK_UNAVAILABLE', 'CANCELLED', 'REJECTED']
 
-function StatusTimeline({ status, history }: { status: string; history: any[] }) {
+function CopyButton({ value, label }: { value?: string; label: string }) {
   const { t } = useTranslation()
-  const states = ORDER_STATES(t)
-  const currentIndex = states.findIndex(s => s.key === status)
-  const relevantStates = states.filter(s => s.key !== 'CANCELLED' && s.key !== 'RISK_REVIEW')
-  const isCancelled = status === 'CANCELLED'
-
+  if (!value) return null
   return (
-    <div className="py-4">
-      <h3 className="text-sm font-semibold text-slate-700 mb-4">{t('oc.orderStatusFlow')}</h3>
-      <div className="flex items-center gap-1 overflow-x-auto">
-        {relevantStates.map((state, idx) => {
-          const stateIdx = states.findIndex(s => s.key === state.key)
-          const isActive = stateIdx <= currentIndex && !isCancelled
-          const isCurrent = state.key === status
-          return (
-            <div key={state.key} className="flex items-center">
-              <div className={`flex flex-col items-center min-w-[80px] ${isActive ? 'opacity-100' : 'opacity-40'}`}>
-                <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold ${
-                  isCurrent ? 'bg-primary-600 text-white ring-2 ring-primary-200' :
-                  isActive ? 'bg-primary-100 text-primary-700' : 'bg-slate-100 text-slate-400'
-                }`}>
-                  {idx + 1}
-                </div>
-                <span className={`text-xs mt-1 font-medium ${isCurrent ? 'text-primary-700' : 'text-slate-500'}`}>{state.label}</span>
-              </div>
-              {idx < relevantStates.length - 1 && (
-                <div className={`w-8 h-0.5 mx-1 ${stateIdx < currentIndex && !isCancelled ? 'bg-primary-400' : 'bg-slate-200'}`} />
-              )}
-            </div>
-          )
-        })}
-      </div>
-      {isCancelled && (
-        <div className="mt-3 flex items-center gap-2 text-red-600 bg-red-50 rounded-lg px-3 py-2">
-          <XCircle className="w-4 h-4" />
-          <span className="text-sm font-medium">{t('oc.orderCancelled')}</span>
-        </div>
-      )}
-      {history && history.length > 0 && (
-        <div className="mt-4 space-y-2">
-          <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wider">{t('oc.statusChangeHistory')}</h4>
-          {history.map((h: any) => (
-            <div key={h.id} className="flex items-center gap-3 text-sm">
-              <span className="text-slate-400 text-xs w-32">{h.createdAt?.replace('T', ' ')}</span>
-              <Badge tone="default" size="sm">{h.fromStatus || '—'} → {h.toStatus}</Badge>
-              <span className="text-slate-600">{h.changedBy}</span>
-              {h.reason && <span className="text-slate-400">({h.reason})</span>}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+    <button
+      type="button"
+      aria-label={`${t('common.copy')} ${label}`}
+      title={`${t('common.copy')} ${label}`}
+      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-surface-muted hover:bg-surface-subtle hover:text-surface-ink"
+      onClick={async (e) => {
+        e.stopPropagation()
+        try {
+          await navigator.clipboard.writeText(value)
+          toast.success(t('common.copied'))
+        } catch {
+          toast.error(t('common.copyFailed', { defaultValue: '复制失败' }))
+        }
+      }}
+    >
+      <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+    </button>
   )
 }
 
-function SagaTimeline({ saga, steps, timeline }: { saga: any; steps: any[]; timeline?: any }) {
+function StatusTimeline({ status, history }: { status: string; history: any[] }) {
   const { t } = useTranslation()
-  const [expandedStep, setExpandedStep] = useState<number | null>(null)
-  if (!saga) return null
-
-  // Use orchestrator timeline events if available
-  const displaySteps = timeline?.events
-    ? timeline.events.map((ev: any) => ({
-        stepName: ev.stepName || ev.type,
-        status: ev.status || 'SUCCESS',
-        startedAt: ev.timestamp,
-        completedAt: ev.timestamp,
-        errorMessage: ev.description,
-        stepType: ev.type === 'COMPENSATION' ? 'COMPENSATION' : undefined,
-      }))
-    : steps
-
-  const statusIcon = (step: any) => {
-    if (step.stepType === 'COMPENSATION') return <RefreshCw className="w-5 h-5 text-blue-500" />
-    if (step.status === 'SUCCESS') return <CheckCircle className="w-5 h-5 text-emerald-500" />
-    if (step.status === 'FAILED') return <XCircle className="w-5 h-5 text-red-500" />
-    if (step.status === 'PENDING') return <Loader2 className="w-5 h-5 text-blue-500 animate-spin" />
-    return <div className="w-5 h-5 rounded-full border-2 border-slate-300" />
-  }
-
-  const stepCardClass = (step: any) => {
-    if (step.stepType === 'COMPENSATION') return 'border-blue-200 bg-blue-50/50'
-    if (step.status === 'FAILED') return 'border-red-200 bg-red-50/50'
-    if (step.status === 'PENDING') return 'border-blue-200 bg-blue-50/30'
-    if (step.status === 'SUCCESS') return 'border-emerald-200 bg-emerald-50/30'
-    return 'border-slate-200 bg-white'
-  }
-
-  const stepNameClass = (step: any) => {
-    if (step.stepType === 'COMPENSATION') return 'text-blue-700'
-    if (step.status === 'FAILED') return 'text-red-700'
-    if (step.status === 'SUCCESS') return 'text-emerald-700'
-    return 'text-slate-700'
-  }
-
-  const formatJson = (data?: string) => {
-    if (!data) return null
-    try {
-      const parsed = JSON.parse(data)
-      return JSON.stringify(parsed, null, 2)
-    } catch {
-      return data
-    }
-  }
+  const tx = useTx()
+  const statusLabel = useStatusLabel()
+  const isException = EXCEPTION_STATUSES.includes(status)
+  const stageIndex = isException ? -1 : (STAGE_INDEX[status] ?? -1)
+  const currentFlowKey = FLOW_KEYS.find((key) => STAGE_INDEX[status] === FLOW_KEYS.indexOf(key))
+  const isBranch = ['RETURNING', 'RETURNED', 'EXCHANGING'].includes(status)
+  const knownStatus = !!statusMeta('order', status)
 
   return (
-    <div className="py-4">
-      <div className="flex items-center justify-between mb-4">
-        <h3 className="text-sm font-semibold text-slate-700">{t('oc.sagaExecutionChain')}</h3>
-        <div className="flex items-center gap-2">
-          {timeline && (
-            <Badge tone="default" className="text-[10px]">Orchestrator</Badge>
-          )}
-          <Badge tone={saga.status === 'COMPLETED' ? 'success' : saga.status === 'COMPENSATED' ? 'danger' : saga.status === 'PAUSED_REVIEW' ? 'warning' : 'info'}>
-            {saga.status}
-          </Badge>
+    <div className="space-y-4">
+      <h3 className="text-sm font-semibold text-surface-ink">{t('oc.orderStatusFlow')}</h3>
+
+      {status === 'CANCELLED' && (
+        <div role="status" className="flex items-center gap-2 rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-status-error">
+          <XCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span className="text-sm font-medium">{t('oc.orderCancelled')}</span>
+        </div>
+      )}
+      {status === 'REJECTED' && (
+        <div role="status" className="flex items-center gap-2 rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-status-error">
+          <XCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span className="text-sm font-medium">{tx('oc.orderRiskRejected', '订单被风控拒绝并已取消', 'Order rejected by risk control and cancelled')}</span>
+        </div>
+      )}
+      {(status === 'PENDING_REVIEW' || status === 'RISK_REVIEW') && (
+        <div role="status" className="flex items-center gap-2 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-status-warning">
+          <ShieldAlert className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span className="text-sm font-medium">
+            {tx('oc.orderPendingRiskReviewHint', '订单等待人工风控复核，尚未进入支付/履约主流程。', 'Order is awaiting manual risk review and has not entered the payment/fulfilment flow.')}
+          </span>
+        </div>
+      )}
+      {status === 'RISK_UNAVAILABLE' && (
+        <div role="alert" className="flex items-start gap-2 rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-status-error">
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+          <span className="text-sm font-medium">
+            {tx('oc.orderRiskUnavailableHint', '风控服务不可用，订单未进入可支付状态；请在风控复核中人工兜底或驳回取消。', 'Risk service is unavailable; the order is not payable. Use manual fallback or reject/cancel in risk review.')}
+          </span>
+        </div>
+      )}
+      {isBranch && (
+        <div role="status" className="flex items-center gap-2 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-status-warning">
+          <RefreshCw className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span className="text-sm font-medium">{tx('oc.orderAfterSalesBranch', '订单处于售后分支：', 'Order is in after-sales branch: ')}{statusLabel('order', status)}</span>
+        </div>
+      )}
+      {!knownStatus && (
+        <div role="status" className="flex items-center gap-2 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-status-warning">
+          <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span className="text-sm font-medium">{tx('oc.orderUnknownStatusHint', '遇到未识别的订单状态：', 'Unrecognized order status: ')}{status}</span>
+        </div>
+      )}
+
+      <div className="overflow-x-auto pb-2">
+        <div className="flex items-center gap-1 min-w-max">
+          {FLOW_KEYS.map((key, idx) => {
+            const stepIndex = STAGE_INDEX[key]
+            const active = stageIndex >= 0 && stepIndex <= stageIndex
+            const current = !isException && !isBranch && key === currentFlowKey
+            return (
+              <div key={key} className="flex items-center">
+                <div className={`flex flex-col items-center min-w-[86px] ${active || current ? 'opacity-100' : 'opacity-60'}`}>
+                  <div
+                    className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold border ${
+                      current
+                        ? 'bg-primary-600 text-white border-primary-600 ring-2 ring-primary-300'
+                        : active
+                          ? 'bg-status-success-bg text-status-success border-status-success-border'
+                          : 'bg-surface-subtle text-surface-muted border-surface-border'
+                    }`}
+                  >
+                    {active && !current ? <Check className="w-4 h-4" aria-hidden="true" /> : idx + 1}
+                  </div>
+                  <span className={`text-xs mt-1 font-medium text-center leading-tight ${current ? 'text-primary-700 dark:text-status-info' : active ? 'text-surface-ink' : 'text-surface-muted'}`}>
+                    {statusLabel('order', key)}
+                  </span>
+                </div>
+                {idx < FLOW_KEYS.length - 1 && (
+                  <div className={`w-7 h-0.5 mx-1 ${stageIndex > stepIndex && !isException ? 'bg-status-success' : 'bg-surface-border'}`} />
+                )}
+              </div>
+            )
+          })}
         </div>
       </div>
 
-      {/* Horizontal step flow */}
-      <div className="overflow-x-auto pb-2">
-        <div className="flex items-start gap-3 min-w-max">
-          {displaySteps.map((step: any, idx: number) => (
-            <div key={idx} className="flex items-start gap-3">
-              <div className={`w-56 rounded-lg border p-3 transition-shadow hover:shadow-md ${stepCardClass(step)}`}>
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2">
-                    {statusIcon(step)}
-                    <span className={`text-sm font-semibold ${stepNameClass(step)}`}>{step.stepName}</span>
-                  </div>
-                  {step.stepType === 'COMPENSATION' && (
-                    <Badge tone="default" className="text-[10px] px-1.5 py-0.5">{t('oc.compensation')}</Badge>
-                  )}
-                </div>
+      <div className="flex flex-wrap items-center gap-2 text-xs text-surface-muted">
+        <span>{tx('oc.currentStatus', '当前状态', 'Current status')}:</span>
+        <StatusPill category="order" status={status} size="sm" />
+      </div>
 
-                <div className="text-xs text-slate-500 mb-2">
-                  {step.startedAt && (
-                    <span>{String(step.startedAt).replace('T', ' ').substring(0, 19)}</span>
-                  )}
-                  {step.completedAt && (
-                    <span className="text-slate-400"> → {String(step.completedAt).replace('T', ' ').substring(0, 19)}</span>
-                  )}
-                </div>
-
-                {step.errorMessage && (
-                  <div className="text-xs text-red-600 bg-red-50 rounded px-2 py-1 mb-2 flex items-start gap-1">
-                    <AlertTriangle className="w-3 h-3 mt-0.5 shrink-0" />
-                    <span className="line-clamp-2">{step.errorMessage}</span>
-                  </div>
-                )}
-
-                {(step.inputData || step.outputData) && (
-                  <button
-                    onClick={() => setExpandedStep(expandedStep === idx ? null : idx)}
-                    className="flex items-center gap-1 text-xs text-primary-600 hover:text-primary-700 font-medium mt-1"
-                  >
-                    {expandedStep === idx ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                    {expandedStep === idx ? t('oc.collapseData') : t('oc.viewDataFlow')}
-                  </button>
-                )}
-
-                {expandedStep === idx && (
-                  <div className="mt-2 space-y-2">
-                    {step.inputData && (
-                      <div>
-                        <div className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-1">{t('oc.input')}</div>
-                        <pre className="text-[10px] bg-slate-100 rounded p-2 overflow-x-auto text-slate-700">{formatJson(step.inputData)}</pre>
-                      </div>
-                    )}
-                    {step.outputData && (
-                      <div>
-                        <div className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-1">{t('oc.output')}</div>
-                        <pre className="text-[10px] bg-slate-100 rounded p-2 overflow-x-auto text-slate-700">{formatJson(step.outputData)}</pre>
-                      </div>
-                    )}
-                  </div>
-                )}
+      {history && history.length > 0 && (
+        <div className="space-y-2 border-t border-surface-border pt-3">
+          <h4 className="text-xs font-semibold text-surface-muted uppercase tracking-wider">{t('oc.statusChangeHistory')}</h4>
+          {history.map((h: any, idx: number) => (
+            <div key={h.id ?? idx} className="flex flex-wrap items-center gap-2 text-sm">
+              <span className="text-surface-muted text-xs">{formatDateTime(h.createdAt)}</span>
+              <div className="flex items-center gap-1">
+                {h.fromStatus ? <StatusPill category="order" status={h.fromStatus} size="sm" /> : <span className="text-xs text-surface-muted">—</span>}
+                <ArrowRight className="w-3 h-3 text-surface-muted" aria-hidden="true" />
+                <StatusPill category="order" status={h.toStatus} size="sm" />
               </div>
-
-              {idx < displaySteps.length - 1 && (
-                <div className="flex items-center justify-center h-24">
-                  <ArrowRight className="w-4 h-4 text-slate-300" />
-                </div>
-              )}
+              {h.changedBy && <span className="text-surface-secondary">{h.changedBy}</span>}
+              {h.reason && <span className="text-surface-muted">({h.reason})</span>}
             </div>
           ))}
         </div>
-      </div>
+      )}
     </div>
   )
 }
 
 function BusinessLifecycleTimeline({ order, steps }: { order: any; steps: any[] }) {
   const { t } = useTranslation()
+  const tx = useTx()
 
   const phases = [
-    { key: 'basketCreated', label: t('oc.phaseBasketCreated'), icon: ShoppingCart, system: 'CE-Cart' },
-    { key: 'inventoryConfirmed', label: t('oc.phaseInventoryConfirmed'), icon: Package, system: 'CE-Inventory' },
-    { key: 'paymentCompleted', label: t('oc.phasePaymentCompleted'), icon: CreditCard, system: 'CE-Payment' },
-    { key: 'invoiceIssued', label: t('oc.phaseInvoiceIssued'), icon: FileText, system: 'CE-Fapiao' },
-    { key: 'omsHandoff', label: t('oc.phaseOmsHandoff'), icon: Truck, system: 'OMS' },
-    { key: 'fulfillmentStarted', label: t('oc.phaseFulfillmentStarted'), icon: Warehouse, system: 'OMS' },
-    { key: 'shipped', label: t('oc.phaseShipped'), icon: Send, system: 'CE-Logistics' },
-    { key: 'delivered', label: t('oc.phaseDelivered'), icon: Home, system: 'CE-Logistics' },
+    { key: 'basketCreated', label: t('oc.phaseBasketCreated'), icon: ShoppingCart, system: 'CE-Cart', integrated: true },
+    { key: 'inventoryConfirmed', label: t('oc.phaseInventoryConfirmed'), icon: Package, system: 'CE-Inventory', integrated: true },
+    { key: 'riskChecked', label: tx('oc.phaseRiskChecked', '风控检查', 'Risk check'), icon: ShieldAlert, system: 'CE-Risk', integrated: true },
+    { key: 'paymentCompleted', label: t('oc.phasePaymentCompleted'), icon: CreditCard, system: 'CE-Payment', integrated: true },
+    { key: 'invoiceIssued', label: t('oc.phaseInvoiceIssued'), icon: FileText, system: 'CE-Fapiao', integrated: false },
+    { key: 'omsHandoff', label: t('oc.phaseOmsHandoff'), icon: Truck, system: 'OMS', integrated: true },
+    { key: 'fulfillmentStarted', label: t('oc.phaseFulfillmentStarted'), icon: Warehouse, system: 'OMS', integrated: true },
+    { key: 'shipped', label: t('oc.phaseShipped'), icon: Send, system: 'CE-Logistics', integrated: true },
+    { key: 'delivered', label: t('oc.phaseDelivered'), icon: Home, system: 'CE-Logistics', integrated: true },
   ]
 
+  // Never map AntifraudCheck to payment completion: risk and payment are distinct business facts.
   const stepToPhase: Record<string, string> = {
-    'CreateCart': 'basketCreated',
-    'ReserveStock': 'inventoryConfirmed',
-    'AddressReachability': 'inventoryConfirmed',
-    'ComplianceValidation': 'inventoryConfirmed',
-    'AntifraudCheck': 'paymentCompleted',
-    'InitiatePayment': 'paymentCompleted',
-    'AwaitPaymentCallback': 'paymentCompleted',
-    'ConfirmOrder': 'omsHandoff',
-    'HandoffToOms': 'omsHandoff',
+    CreateCart: 'basketCreated',
+    ReserveStock: 'inventoryConfirmed',
+    AddressReachability: 'inventoryConfirmed',
+    ComplianceValidation: 'inventoryConfirmed',
+    AntifraudCheck: 'riskChecked',
+    InitiatePayment: 'paymentCompleted',
+    AwaitPaymentCallback: 'paymentCompleted',
+    ConfirmOrder: 'omsHandoff',
+    HandoffToOms: 'omsHandoff',
+    Allocate: 'fulfillmentStarted',
+    AllocateInventory: 'fulfillmentStarted',
+    Ship: 'shipped',
+    CreateShipment: 'shipped',
+    Deliver: 'delivered',
   }
 
-  // Determine completed phases from saga steps
   const completedPhases = new Set<string>()
   steps.forEach((s: any) => {
     if (s.status === 'SUCCESS' || s.status === 'COMPLETED') {
@@ -250,423 +240,1084 @@ function BusinessLifecycleTimeline({ order, steps }: { order: any; steps: any[] 
     }
   })
 
-  // Also mark phases based on order status
-  if (order.status === 'PAID' || order.status === 'SHIPPED' || order.status === 'DELIVERED') {
+  const st = order.status
+  const paidPlus = ['PAID', 'ALLOCATED', 'PARTIAL_SHIPPED', 'SHIPPED', 'DELIVERED', 'COMPLETED', 'FULFILLED', 'RETURNING', 'RETURNED', 'EXCHANGING'].includes(st)
+  if (paidPlus) {
     completedPhases.add('basketCreated')
     completedPhases.add('inventoryConfirmed')
+    completedPhases.add('riskChecked')
     completedPhases.add('paymentCompleted')
   }
-  if (order.status === 'SHIPPED' || order.status === 'DELIVERED') {
+  if (['ALLOCATED', 'PARTIAL_SHIPPED', 'SHIPPED', 'DELIVERED', 'COMPLETED', 'FULFILLED', 'RETURNING', 'RETURNED', 'EXCHANGING'].includes(st)) {
     completedPhases.add('omsHandoff')
     completedPhases.add('fulfillmentStarted')
+  }
+  if (['PARTIAL_SHIPPED', 'SHIPPED', 'DELIVERED', 'COMPLETED', 'FULFILLED', 'RETURNING', 'RETURNED', 'EXCHANGING'].includes(st)) {
     completedPhases.add('shipped')
   }
-  if (order.status === 'DELIVERED') {
+  if (['DELIVERED', 'COMPLETED', 'FULFILLED', 'RETURNED'].includes(st)) {
     completedPhases.add('delivered')
   }
+  // Invoice integration is explicitly not wired yet: never infer completion from order status.
+  completedPhases.delete('invoiceIssued')
 
-  // Determine current phase
-  let currentPhase = 'basketCreated'
-  for (const phase of phases) {
-    if (!completedPhases.has(phase.key)) {
-      currentPhase = phase.key
-      break
-    }
-  }
-  if (order.status === 'CANCELLED') currentPhase = 'cancelled'
+  const activePhases = phases.filter((p) => p.integrated)
+  const currentPhase = activePhases.find((p) => !completedPhases.has(p.key))?.key
+  const terminalException = ['CANCELLED', 'REJECTED', 'RISK_UNAVAILABLE', 'PENDING_REVIEW', 'RISK_REVIEW'].includes(st)
 
   return (
-    <div className="py-4">
-      <h3 className="text-sm font-semibold text-slate-700 mb-4">{t('oc.businessLifecycle')}</h3>
-      <div className="flex items-center gap-1 overflow-x-auto pb-2">
-        {phases.map((phase, idx) => {
-          const isCompleted = completedPhases.has(phase.key)
-          const isCurrent = phase.key === currentPhase
-          const Icon = phase.icon
-          return (
-            <div key={phase.key} className="flex items-center">
-              <div className={`flex flex-col items-center min-w-[90px] ${isCompleted || isCurrent ? 'opacity-100' : 'opacity-40'}`}>
-                <div className={`w-8 h-8 rounded-full flex items-center justify-center ${
-                  isCurrent ? 'bg-primary-600 text-white ring-2 ring-primary-200' :
-                  isCompleted ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-400'
-                }`}>
-                  <Icon className="w-4 h-4" />
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-surface-ink">{t('oc.businessLifecycle')}</h3>
+        {terminalException && <StatusPill category="order" status={st} size="sm" />}
+      </div>
+      <div className="overflow-x-auto pb-2">
+        <div className="flex items-center gap-1 min-w-max">
+          {phases.map((phase, idx) => {
+            const isCompleted = completedPhases.has(phase.key)
+            const isCurrent = !terminalException && phase.key === currentPhase
+            const Icon = phase.icon
+            return (
+              <div key={phase.key} className="flex items-center">
+                <div className={`flex flex-col items-center min-w-[96px] ${isCompleted || isCurrent ? 'opacity-100' : 'opacity-70'}`}>
+                  <div
+                    className={`w-8 h-8 rounded-full flex items-center justify-center border ${
+                      !phase.integrated
+                        ? 'border-dashed border-surface-border-strong bg-surface-subtle text-surface-muted'
+                        : isCurrent
+                          ? 'bg-primary-600 text-white border-primary-600 ring-2 ring-primary-300'
+                          : isCompleted
+                            ? 'bg-status-success-bg text-status-success border-status-success-border'
+                            : 'bg-surface-subtle text-surface-muted border-surface-border'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" aria-hidden="true" />
+                  </div>
+                  <span className={`text-xs mt-1 font-medium text-center leading-tight ${isCurrent ? 'text-primary-700 dark:text-status-info' : 'text-surface-secondary'}`}>
+                    {phase.label}
+                  </span>
+                  <span className="text-[10px] text-surface-muted">{phase.system}</span>
+                  {!phase.integrated && (
+                    <span className="text-[10px] text-surface-muted mt-0.5">{tx('oc.phaseNotIntegrated', '未接入', 'Not integrated')}</span>
+                  )}
                 </div>
-                <span className={`text-xs mt-1 font-medium text-center leading-tight ${isCurrent ? 'text-primary-700' : 'text-slate-500'}`}>{phase.label}</span>
-                <span className="text-[10px] text-slate-400">{phase.system}</span>
+                {idx < phases.length - 1 && (
+                  <div className={`w-6 h-0.5 mx-1 ${isCompleted ? 'bg-status-success' : 'bg-surface-border'}`} />
+                )}
               </div>
-              {idx < phases.length - 1 && (
-                <div className={`w-6 h-0.5 mx-1 ${isCompleted ? 'bg-emerald-400' : 'bg-slate-200'}`} />
-              )}
-            </div>
-          )
-        })}
+            )
+          })}
+        </div>
       </div>
     </div>
   )
 }
 
-export default function OrderDetail() {
+function SagaTimeline({ saga, steps, timeline }: { saga: any; steps: any[]; timeline?: any }) {
   const { t } = useTranslation()
+  const tx = useTx()
+  const [expandedStep, setExpandedStep] = useState<number | null>(null)
+  if (!saga) return null
+
+  const stepLabel = (s?: string) => {
+    if (s === 'SUCCESS' || s === 'COMPLETED') return tx('oc.stepSuccess', '成功', 'Success')
+    if (s === 'FAILED') return tx('oc.stepFailed', '失败', 'Failed')
+    if (s === 'PENDING') return tx('oc.stepPending', '待确认', 'Pending')
+    return tx('oc.stepUnknown', '状态未知/待确认', 'Unknown / pending')
+  }
+
+  const displaySteps = timeline?.events
+    ? timeline.events.map((ev: any) => ({
+        stepName: ev.stepName || ev.type || '—',
+        status: ev.status || 'UNKNOWN',
+        startedAt: ev.timestamp,
+        completedAt: ev.timestamp,
+        errorMessage: ev.description,
+        stepType: ev.type === 'COMPENSATION' ? 'COMPENSATION' : undefined,
+      }))
+    : steps.map((s: any) => ({ ...s, status: s.status || 'UNKNOWN' }))
+
+  const statusIcon = (step: any) => {
+    if (step.stepType === 'COMPENSATION') return <RefreshCw className="w-5 h-5 text-status-info" aria-hidden="true" />
+    if (step.status === 'SUCCESS' || step.status === 'COMPLETED') return <CheckCircle className="w-5 h-5 text-status-success" aria-hidden="true" />
+    if (step.status === 'FAILED') return <XCircle className="w-5 h-5 text-status-error" aria-hidden="true" />
+    if (step.status === 'PENDING') return <Loader2 className="w-5 h-5 text-status-info animate-spin" aria-hidden="true" />
+    return <AlertTriangle className="w-5 h-5 text-status-warning" aria-hidden="true" />
+  }
+
+  const stepCardClass = (step: any) => {
+    if (step.stepType === 'COMPENSATION') return 'border-status-info-border bg-status-info-bg'
+    if (step.status === 'FAILED') return 'border-status-error-border bg-status-error-bg'
+    if (step.status === 'PENDING') return 'border-status-warning-border bg-status-warning-bg'
+    if (step.status === 'SUCCESS' || step.status === 'COMPLETED') return 'border-status-success-border bg-status-success-bg'
+    return 'border-surface-border bg-surface-subtle'
+  }
+
+  const formatJson = (data?: string) => {
+    if (!data) return null
+    try {
+      return JSON.stringify(JSON.parse(data), null, 2)
+    } catch {
+      return data
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-surface-ink">{t('oc.sagaExecutionChain')}</h3>
+        <div className="flex flex-wrap items-center gap-2">
+          {timeline && (
+            <Badge tone="default" size="sm">{tx('oc.orchestratorTimeline', '编排器时间线', 'Orchestrator timeline')}</Badge>
+          )}
+          <StatusPill category="saga" status={saga.status} size="sm" />
+        </div>
+      </div>
+
+      <div className="overflow-x-auto pb-2">
+        <div className="flex items-start gap-3 min-w-max">
+          {displaySteps.length === 0 && (
+            <p className="text-xs text-surface-muted">{tx('oc.noSagaSteps', '暂无步骤记录', 'No step records')}</p>
+          )}
+          {displaySteps.map((step: any, idx: number) => (
+            <div key={idx} className="flex items-start gap-3">
+              <div className={`w-56 rounded-lg border p-3 transition-shadow hover:shadow-md ${stepCardClass(step)}`}>
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    {statusIcon(step)}
+                    <span className="text-sm font-semibold text-surface-ink truncate">{step.stepName}</span>
+                  </div>
+                  {step.stepType === 'COMPENSATION' && (
+                    <Badge tone="default" size="sm">{t('oc.compensation')}</Badge>
+                  )}
+                </div>
+                <div className="text-xs text-surface-muted mb-1">{stepLabel(step.status)}</div>
+                <div className="text-xs text-surface-muted mb-2 space-y-0.5">
+                  {step.startedAt && <div>{formatDateTime(step.startedAt)}</div>}
+                  {step.completedAt && <div>{tx('oc.completedLabel', '完成时间', 'Completed')}: {formatDateTime(step.completedAt)}</div>}
+                </div>
+                {step.errorMessage && (
+                  <div className="text-xs text-status-error bg-surface-card rounded px-2 py-1 mb-2 flex items-start gap-1 border border-status-error-border">
+                    <AlertTriangle className="w-3 h-3 mt-0.5 shrink-0" aria-hidden="true" />
+                    <span className="line-clamp-2">{step.errorMessage}</span>
+                  </div>
+                )}
+                {(step.inputData || step.outputData) && (
+                  <button
+                    type="button"
+                    onClick={() => setExpandedStep(expandedStep === idx ? null : idx)}
+                    className="flex items-center gap-1 text-xs text-primary-700 dark:text-status-info font-medium mt-1"
+                  >
+                    {expandedStep === idx ? <ChevronUp className="w-3 h-3" aria-hidden="true" /> : <ChevronDown className="w-3 h-3" aria-hidden="true" />}
+                    {expandedStep === idx ? t('oc.collapseData') : t('oc.viewDataFlow')}
+                  </button>
+                )}
+                {expandedStep === idx && (
+                  <div className="mt-2 space-y-2">
+                    {step.inputData && (
+                      <div>
+                        <div className="text-[10px] font-semibold text-surface-muted uppercase tracking-wider mb-1">{t('oc.input')}</div>
+                        <pre className="text-[10px] bg-surface-card border border-surface-border rounded p-2 overflow-x-auto text-surface-secondary">{formatJson(step.inputData)}</pre>
+                      </div>
+                    )}
+                    {step.outputData && (
+                      <div>
+                        <div className="text-[10px] font-semibold text-surface-muted uppercase tracking-wider mb-1">{t('oc.output')}</div>
+                        <pre className="text-[10px] bg-surface-card border border-surface-border rounded p-2 overflow-x-auto text-surface-secondary">{formatJson(step.outputData)}</pre>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+              {idx < displaySteps.length - 1 && (
+                <div className="flex items-center justify-center h-24">
+                  <ArrowRight className="w-4 h-4 text-surface-muted" aria-hidden="true" />
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+type OrderTabKey = 'overview' | 'items' | 'payments' | 'risk' | 'tracking'
+type ActionKind = 'confirm' | 'cancel' | 'startSaga'
+
+export default function OrderDetail() {
+  const { t, i18n } = useTranslation()
+  const tx = useTx()
+  const isEnglish = (i18n.resolvedLanguage || i18n.language || 'zh').toLowerCase().startsWith('en')
   const navigate = useNavigate()
-  const pathParts = window.location.pathname.split('/')
-  const id = pathParts[pathParts.length - 1]
+  const location = useLocation()
+  const [searchParams, setSearchParams] = useSearchParams()
   const qc = useQueryClient()
   const canHandle = usePermission('oc:order:handle')
+  const canRiskHandle = usePermission('oc:risk:handle')
 
-  const { data: order, isLoading } = useQuery({
+  const idMatch = location.pathname.match(/\/oc\/orders\/([^/]+)/)
+  const id = decodeURIComponent(idMatch?.[1] || '')
+  const fromState = (location.state as any)?.from as string | undefined
+  const fromQuery = searchParams.get('from') || undefined
+
+  const [actionState, setActionState] = useState<ActionKind | null>(null)
+  const [actionReason, setActionReason] = useState('')
+  const [actionError, setActionError] = useState<string | null>(null)
+  const [riskDialogOpen, setRiskDialogOpen] = useState(false)
+
+  const orderQuery = useQuery({
     queryKey: ['order', id],
-    queryFn: () => orderApi.get(Number(id)),
-  })
-
-  const { data: sagasRes } = useQuery({
-    queryKey: ['sagas-by-order', order?.orderNo],
-    queryFn: () => sagaApi.getByOrder(order!.orderNo),
-    enabled: !!order?.orderNo,
-  })
-  const sagas = sagasRes?.data || []
-
-  const { data: sagaDetail } = useQuery({
-    queryKey: ['saga-detail', sagas?.[0]?.id],
-    queryFn: () => sagaApi.get(sagas![0].id),
-    enabled: !!sagas?.[0]?.id,
-  })
-
-  const { data: sagaTimeline } = useQuery({
-    queryKey: ['saga-timeline', sagas?.[0]?.id],
-    queryFn: () => sagaApi.timeline(sagas![0].id),
-    enabled: !!sagas?.[0]?.id && !!sagas?.[0]?.orchestratorSagaId,
-  })
-
-  const startSagaMut = useMutation({
-    mutationFn: () => sagaApi.start(Number(id)),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['sagas-by-order'] })
-      qc.invalidateQueries({ queryKey: ['order', id] })
-      toast.success(t('common.sagaStarted'))
+    queryFn: async () => {
+      if (/^\d+$/.test(id)) return orderApi.get(Number(id))
+      try {
+        const page = await orderApi.list({ page: 0, size: 100, search: id })
+        const match = (page?.data || []).find((o: any) => String(o.orderNo || '').toLowerCase() === id.toLowerCase())
+        if (match?.id) return orderApi.get(Number(match.id))
+      } catch {
+        // fall through to commerce runtime lookup by order number
+      }
+      try {
+        const runtimeOrder = await commerceOrderApi.get(id)
+        const runtimeId = runtimeOrder?.orderId ?? runtimeOrder?.id
+        if (runtimeId != null) return orderApi.get(Number(runtimeId))
+      } catch {
+        // handled below
+      }
+      throw Object.assign(new Error('Order not found'), { response: { status: 404 } })
     },
-    onError: (e: any) => toast.error(e.response?.data?.message || t('common.failedToStartSaga')),
+    enabled: !!id,
+    retry: false,
+  })
+  const order = orderQuery.data as any
+  const orderNo: string | undefined = order?.orderNo
+
+  const runtimeQuery = useQuery({
+    queryKey: ['commerce-order', orderNo],
+    queryFn: () => commerceOrderApi.get(String(orderNo)),
+    enabled: !!orderNo,
+    retry: false,
+  })
+  const runtime = runtimeQuery.data as any
+  const runtimeItems: any[] = Array.isArray(runtime?.items) ? runtime.items : []
+
+  const intentsQuery = useQuery({
+    queryKey: ['payment-intents', orderNo],
+    queryFn: () => paymentIntentApi.list({ orderNo: String(orderNo) }),
+    enabled: !!orderNo,
+    retry: false,
+  })
+  const intents = Array.isArray(intentsQuery.data) ? intentsQuery.data : []
+
+  const sagasQuery = useQuery({
+    queryKey: ['sagas-by-order', orderNo],
+    queryFn: () => sagaApi.getByOrder(String(orderNo)),
+    enabled: !!orderNo,
+    retry: false,
+  })
+  const sagas = (sagasQuery.data as any)?.data || []
+  const saga = sagas[0]
+
+  const sagaDetailQuery = useQuery({
+    queryKey: ['saga-detail', saga?.id],
+    queryFn: () => sagaApi.get(saga.id),
+    enabled: !!saga?.id,
+    retry: false,
+  })
+  const steps = (sagaDetailQuery.data as any)?.steps || []
+
+  const sagaTimelineQuery = useQuery({
+    queryKey: ['saga-timeline', saga?.id],
+    queryFn: () => sagaApi.timeline(saga.id),
+    enabled: !!saga?.id && !!saga?.orchestratorSagaId,
+    retry: false,
   })
 
   const confirmMut = useMutation({
-    mutationFn: () => orderApi.confirm(Number(id)),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['order', id] }); toast.success(t('common.orderConfirmed')) },
+    mutationFn: () => orderApi.confirm(Number(order?.id ?? id)),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['order', id] })
+      qc.invalidateQueries({ queryKey: ['orders'] })
+      toast.success(t('common.orderConfirmed'))
+      setActionState(null)
+      setActionError(null)
+    },
+    onError: (err: any) => {
+      const msg = apiErrorMessage(err, t, 'errors.unknown')
+      setActionError(msg)
+      toast.error(msg)
+    },
   })
 
   const cancelMut = useMutation({
-    mutationFn: (reason: string) => orderApi.cancel(Number(id), reason),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['order', id] }); toast.success(t('common.orderCancelled')) },
+    mutationFn: (reason: string) => orderApi.cancel(Number(order?.id ?? id), reason),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['order', id] })
+      qc.invalidateQueries({ queryKey: ['orders'] })
+      toast.success(t('common.orderCancelled'))
+      setActionState(null)
+      setActionReason('')
+      setActionError(null)
+    },
+    onError: (err: any) => {
+      const msg = apiErrorMessage(err, t, 'errors.unknown')
+      setActionError(msg)
+      toast.error(msg)
+    },
   })
 
-  if (isLoading) return <div className="text-sm text-slate-500">{t('common.loading')}</div>
-  if (!order) return <div className="text-sm text-slate-500">{t('oc.orderNotFound')}</div>
+  const startSagaMut = useMutation({
+    mutationFn: () => sagaApi.start(Number(order?.id ?? id)),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['sagas-by-order', orderNo] })
+      qc.invalidateQueries({ queryKey: ['order', id] })
+      toast.success(t('common.sagaStarted'))
+      setActionState(null)
+      setActionError(null)
+    },
+    onError: (err: any) => {
+      const msg = apiErrorMessage(err, t, 'errors.unknown')
+      setActionError(msg)
+      toast.error(msg)
+    },
+  })
 
-  const items = (order as any).items || []
-  const history = (order as any).history || []
-  const saga = sagas?.[0]
-  const steps = sagaDetail?.steps || []
+  const orderData = order
+  const items = orderData?.items || []
+  const history = orderData?.history || []
+  const legacyPayments = orderData?.payments || []
+  const riskReviews = orderData?.riskReviews || []
+  const status = String(orderData?.status || '')
+  const riskDecision = orderData?.riskDecision || runtime?.riskDecision
+  const riskReason = orderData?.riskReason || runtime?.riskReason
+  const cancelInfo = useMemo(() => canCancelOrder({ status, omsId: orderData?.omsId }), [status, orderData?.omsId])
+
+  const tabParam = searchParams.get('tab')
+  const validTabs: OrderTabKey[] = ['overview', 'items', 'payments', 'risk', 'tracking']
+  const activeTab: OrderTabKey = validTabs.includes(tabParam as OrderTabKey) ? (tabParam as OrderTabKey) : 'overview'
+  const setTab = (key: OrderTabKey) => {
+    const next = new URLSearchParams(searchParams)
+    if (key === 'overview') next.delete('tab')
+    else next.set('tab', key)
+    setSearchParams(next, { replace: true })
+  }
+
+  if (orderQuery.isLoading) {
+    return (
+      <div className="space-y-4">
+        <PageState state="loading" compact />
+      </div>
+    )
+  }
+  if (orderQuery.isError || !orderData) {
+    const err: any = orderQuery.error
+    const statusCode = err?.response?.status
+    if (statusCode === 403) {
+      return <PageState state="forbidden" title={t('common.unauthorizedTitle')} description={apiErrorMessage(err, t)} />
+    }
+    if (statusCode === 404) {
+      return (
+        <div className="space-y-4">
+          <PageState state="empty" title={t('oc.orderNotFound')} description={tx('oc.orderNotFoundDesc', '订单不存在或当前工作空间无权访问。', 'The order does not exist or is outside this workspace scope.')} />
+          <div className="flex justify-center">
+            <Button variant="secondary" onClick={() => navigate('/oc/orders')}>{t('oc.backToOrders')}</Button>
+          </div>
+        </div>
+      )
+    }
+    return (
+      <PageState
+        state="error"
+        title={tx('oc.orderDetailLoadFailed', '订单详情加载失败', 'Failed to load order detail')}
+        description={apiErrorMessage(err, t)}
+        onRetry={() => orderQuery.refetch()}
+      />
+    )
+  }
+
+  const handleBack = () => {
+    const target = fromQuery || fromState
+    if (target) navigate(target)
+    else if (window.history.length > 1) navigate(-1)
+    else navigate('/oc/orders')
+  }
+
+  const riskActionable = isRiskActionable(status)
+  const riskDialogOrder = {
+    id: Number(orderData.id ?? id),
+    orderNo: orderData.orderNo,
+    status,
+    riskDecision,
+    totalAmount: orderData.totalAmount,
+    currency: orderData.currency,
+    customerId: orderData.customerId,
+    createdAt: orderData.createdAt,
+  }
+
+  const actionBusy = confirmMut.isPending || cancelMut.isPending || startSagaMut.isPending
+  const actionTitle =
+    actionState === 'confirm'
+      ? tx('oc.confirmOrderTitle', '确认草稿订单 {{orderNo}}？', 'Confirm draft order {{orderNo}}?').replace('{{orderNo}}', orderData.orderNo)
+      : actionState === 'cancel'
+        ? t('common.cancelOrderTitle')
+        : tx('oc.startSagaTitle', '启动结账 Saga {{orderNo}}？', 'Start checkout saga for {{orderNo}}?').replace('{{orderNo}}', orderData.orderNo)
+  const actionMessage =
+    actionState === 'confirm'
+      ? tx('oc.confirmOrderConfirmMessage', '确认后将执行风控检查并进入已确认状态（仅 DRAFT 订单可用）。', 'Confirming runs the risk check and moves this DRAFT order to CONFIRMED.')
+      : actionState === 'cancel'
+        ? t('common.cancelOrderContent', { orderNo: orderData.orderNo })
+        : tx('oc.startSagaConfirmMessage', '将为该订单启动结账 Saga 编排流程。', 'This will start the checkout saga orchestration for the order.')
+
+  const handleActionConfirm = () => {
+    if (actionState === 'confirm') {
+      confirmMut.mutate()
+    } else if (actionState === 'cancel') {
+      if (!actionReason.trim()) {
+        setActionError(tx('oc.cancelReasonRequired', '请填写取消原因', 'Cancellation reason is required'))
+        return
+      }
+      cancelMut.mutate(actionReason.trim())
+    } else if (actionState === 'startSaga') {
+      startSagaMut.mutate()
+    }
+  }
+
+  const tabs: Array<{ key: OrderTabKey; label: string; count?: number }> = [
+    { key: 'overview', label: tx('oc.overviewTab', '概览', 'Overview') },
+    { key: 'items', label: tx('oc.itemsTab', '商品', 'Items'), count: items.length },
+    { key: 'payments', label: tx('oc.paymentsTab', '支付与意图', 'Payments & intents'), count: intents.length },
+    { key: 'risk', label: tx('oc.riskTab', '风控', 'Risk') },
+    { key: 'tracking', label: tx('oc.trackingTab', '追踪', 'Tracking'), count: sagas.length },
+  ]
+
+  const refRow = (label: string, value?: string | null) => (
+    <div className="flex items-center justify-between gap-3 py-1.5 border-b border-surface-border/60 last:border-0">
+      <span className="text-surface-muted text-xs">{label}</span>
+      <span className="flex items-center gap-1 min-w-0">
+        <span className="font-mono text-xs text-surface-ink break-all text-right">{value || '—'}</span>
+        <CopyButton value={value || undefined} label={label} />
+      </span>
+    </div>
+  )
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <Button size="sm" variant="ghost" onClick={() => navigate('/oc/orders')}>
-          <ArrowLeft className="w-4 h-4 mr-1" /> {t('common.back')}
-        </Button>
-        <h1 className="text-xl font-bold text-slate-800">{t('oc.orderDetailTitle', { orderNo: order.orderNo })}</h1>
-        <Badge tone={order.status === 'CANCELLED' ? 'danger' : order.status === 'PAID' ? 'success' : order.status === 'RISK_REVIEW' ? 'warning' : 'info'}>
-          {order.status}
-        </Badge>
+      <PageHeader
+        title={t('oc.orderDetailTitle', { orderNo: orderData.orderNo })}
+        subtitle={tx('oc.orderDetailSubtitle', '统一订单聚合视图：状态时间线、商品行引用、支付意图与风控事实', 'Unified order view: status timeline, line references, payment intents and risk facts')}
+        breadcrumb={`${t('menu.commerce')} / ${t('menu.orderMgmt')}`}
+        meta={
+          <>
+            <StatusPill category="order" status={status} />
+            {riskDecision && <StatusPill category="risk" status={riskDecision} />}
+            {orderData.orderType && <Badge tone={orderData.orderType === 'PRE_SALE' ? 'warning' : 'default'} size="sm">{orderData.orderType === 'PRE_SALE' ? t('oc.preSale') : orderData.orderType}</Badge>}
+            {orderData.omsId && (
+              <Badge tone="default" size="sm">
+                {tx('oc.omsAssigned', 'OMS 已接手', 'OMS assigned')}
+              </Badge>
+            )}
+          </>
+        }
+        actions={
+          <>
+            <Button size="sm" variant="secondary" onClick={() => orderQuery.refetch()} loading={orderQuery.isFetching}>
+              <RefreshCw className="w-4 h-4" aria-hidden="true" />
+              {t('common.refresh')}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={handleBack}>
+              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+              {t('common.back')}
+            </Button>
+          </>
+        }
+      />
+
+      <div role="tablist" aria-label={tx('oc.orderDetailTabs', '订单详情分区', 'Order detail sections')} className="flex flex-wrap gap-1 border-b border-surface-border">
+        {tabs.map((tab) => {
+          const selected = activeTab === tab.key
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              role="tab"
+              id={`order-tab-${tab.key}`}
+              aria-selected={selected}
+              aria-controls={`order-panel-${tab.key}`}
+              onClick={() => setTab(tab.key)}
+              className={`min-h-[40px] px-3 py-2 text-sm font-medium border-b-2 transition-colors inline-flex items-center gap-1.5 ${
+                selected
+                  ? 'border-primary-600 text-primary-700 dark:text-status-info'
+                  : 'border-transparent text-surface-secondary hover:text-surface-ink'
+              }`}
+            >
+              {tab.label}
+              {typeof tab.count === 'number' && tab.count > 0 && (
+                <span className="rounded-full bg-surface-subtle px-1.5 py-0.5 text-[10px] text-surface-secondary">{tab.count}</span>
+              )}
+            </button>
+          )
+        })}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 space-y-6">
-          <Card>
-            <StatusTimeline status={order.status} history={history} />
-          </Card>
-
-          <Card>
-            <BusinessLifecycleTimeline order={order} steps={steps} />
-          </Card>
-
-          {saga && (
+      {activeTab === 'overview' && (
+        <div role="tabpanel" id="order-panel-overview" aria-labelledby="order-tab-overview" className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="lg:col-span-2 space-y-6 min-w-0">
             <Card>
-              <SagaTimeline saga={saga} steps={steps} timeline={sagaTimeline?.data} />
+              <StatusTimeline status={status} history={history} />
             </Card>
-          )}
-
-          <Card>
-            <h3 className="text-sm font-semibold text-slate-700 mb-3">{t('oc.orderItems')}</h3>
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50">
-                <tr>
-                  <th className="text-left px-3 py-2 font-medium text-slate-600">{t('oc.sku')}</th>
-                  <th className="text-left px-3 py-2 font-medium text-slate-600">{t('oc.name')}</th>
-                  <th className="text-right px-3 py-2 font-medium text-slate-600">{t('oc.qty')}</th>
-                  <th className="text-right px-3 py-2 font-medium text-slate-600">{t('oc.unitPrice')}</th>
-                  <th className="text-right px-3 py-2 font-medium text-slate-600">{t('oc.lineTotal')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((item: any) => (
-                  <tr key={item.id} className="border-t border-slate-100">
-                    <td className="px-3 py-2 text-slate-600">{item.sku}</td>
-                    <td className="px-3 py-2 text-slate-800">{item.name}</td>
-                    <td className="px-3 py-2 text-right text-slate-600">{item.quantity}</td>
-                    <td className="px-3 py-2 text-right text-slate-600">{item.unitPrice} {item.currency}</td>
-                    <td className="px-3 py-2 text-right font-medium text-slate-800">{item.lineTotal} {item.currency}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Card>
-
-          {/* Related Payments */}
-          {order.payments && order.payments.length > 0 && (
             <Card>
-              <h3 className="text-sm font-semibold text-slate-700 mb-3 flex items-center gap-2">
-                <CreditCard className="w-4 h-4 text-slate-500" /> {t('oc.relatedPayments') || '关联支付记录'}
-              </h3>
-              <div className="space-y-3">
-                {order.payments.map((p: any) => (
-                  <div key={p.id} className="flex items-center justify-between p-3 border border-slate-200 rounded-lg">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <span className="font-medium text-sm">{p.paymentNo}</span>
-                        <Badge tone={p.status === 'PAID' || p.status === 'SUCCESS' ? 'success' : p.status === 'FAILED' ? 'danger' : 'warning'} size="sm">{p.status}</Badge>
-                      </div>
-                      <div className="text-xs text-slate-500">
-                        {p.paymentMethod && <span>{p.paymentMethod} · </span>}
-                        <span className="font-medium">{p.amount} {p.currency}</span>
-                        {p.paidAt && <span> · {t('oc.paidAt')}: {p.paidAt.replace('T', ' ')}</span>}
-                      </div>
-                    </div>
-                  </div>
-                ))}
+              <BusinessLifecycleTimeline order={orderData} steps={steps} />
+            </Card>
+            <Card>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <h3 className="text-sm font-semibold text-surface-ink">{tx('oc.tradeReferences', '报价 / 购物篮 / 政策引用', 'Quote / basket / policy references')}</h3>
+                <Button size="sm" variant="secondary" onClick={() => navigate('/commerce')}>
+                  {tx('oc.openSalesWorkspace', '前往销售工作区', 'Open Sales Workspace')}
+                </Button>
               </div>
-            </Card>
-          )}
-
-          {/* Related Risk Reviews */}
-          {order.riskReviews && order.riskReviews.length > 0 && (
-            <Card>
-              <h3 className="text-sm font-semibold text-slate-700 mb-3 flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-slate-500" /> {t('oc.relatedRiskReviews') || '关联风控记录'}
-              </h3>
-              <div className="space-y-3">
-                {order.riskReviews.map((r: any, idx: number) => (
-                  <div key={idx} className="flex items-center justify-between p-3 border border-slate-200 rounded-lg">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <span className="font-medium text-sm">{r.orderNo}</span>
-                        <Badge tone={r.riskDecision?.includes('APPROVED') || r.riskDecision === 'PASS' ? 'success' : r.riskDecision?.includes('REJECT') ? 'danger' : 'warning'} size="sm">{r.riskDecision}</Badge>
-                      </div>
-                      <div className="text-xs text-slate-500">
-                        <span className="font-medium">{r.totalAmount} {r.currency}</span>
-                        {r.createdAt && <span> · {t('oc.reviewAt')}: {r.createdAt.replace('T', ' ')}</span>}
-                      </div>
-                    </div>
+              {runtimeQuery.isLoading ? (
+                <p className="text-xs text-surface-muted">{t('common.loading')}</p>
+              ) : runtimeQuery.isError ? (
+                <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
+                  <span>{tx('oc.runtimeRefsUnavailable', '运行时订单引用不可用（不影响基础订单信息）。', 'Runtime order references are unavailable (base order info is unaffected).')}</span>
+                  <Button size="sm" variant="secondary" onClick={() => runtimeQuery.refetch()}>{t('common.retry')}</Button>
+                </div>
+              ) : !runtime?.quoteNo && !runtime?.cartId && !runtime?.checkoutCartId ? (
+                <p className="text-xs text-surface-muted">{tx('oc.noRuntimeRefs', '运行时未返回报价/购物篮引用（可能为遗留订单或跨服务不可用）。', 'No quote/basket references returned by runtime (legacy order or cross-service data unavailable).')}</p>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6">
+                  <div>
+                    {refRow(t('commerce.quoteNo'), runtime?.quoteNo)}
+                    {refRow(t('commerce.basketId', { defaultValue: '购物篮' }), runtime?.cartId)}
+                    {refRow(t('commerce.checkoutId'), runtime?.checkoutCartId)}
+                    {refRow(tx('oc.priceSource', '价格来源', 'Price source'), runtime?.priceSource)}
+                    {refRow(tx('oc.priceSourceVersion', '价格来源版本', 'Price source version'), runtime?.priceSourceVersion)}
                   </div>
-                ))}
-              </div>
-            </Card>
-          )}
-        </div>
-
-        <div className="space-y-6">
-          {/* Base Order Info */}
-          <Card>
-            <h3 className="text-sm font-semibold text-slate-700 mb-3">{t('oc.orderInfo')}</h3>
-            <div className="space-y-2 text-sm">
-              <div className="flex justify-between"><span className="text-slate-500">{t('oc.orderNo')}</span><span className="text-slate-800 font-medium">{order.orderNo}</span></div>
-              {order.externalOrderNumber && <div className="flex justify-between"><span className="text-slate-500">{t('oc.externalOrderNo')}</span><span className="text-slate-800">{order.externalOrderNumber}</span></div>}
-              <div className="flex justify-between"><span className="text-slate-500">{t('oc.channel')}</span><span className="text-slate-800">{order.channel || '—'}</span></div>
-              <div className="flex justify-between"><span className="text-slate-500">{t('oc.status')}</span><Badge tone={order.status === 'CANCELLED' ? 'danger' : order.status === 'PAID' ? 'success' : order.status === 'RISK_REVIEW' ? 'warning' : 'info'}>{order.status}</Badge></div>
-              <div className="flex justify-between"><span className="text-slate-500">{t('oc.sourceSystem')}</span><span className="text-slate-800">{order.sourceSystem || '—'}</span></div>
-              <div className="flex justify-between"><span className="text-slate-500">{t('oc.totalAmount')}</span><span className="text-slate-800 font-medium">{order.totalAmount} {order.currency}</span></div>
-              <div className="flex justify-between"><span className="text-slate-500">{t('oc.createdAtLabel')}</span><span className="text-slate-800">{order.createdAt?.replace('T', ' ')}</span></div>
-              {order.payExpireAt && <div className="flex justify-between"><span className="text-slate-500">{t('oc.payExpireAt')}</span><span className="text-amber-600">{order.payExpireAt.replace('T', ' ')}</span></div>}
-              {order.orderType && (
-                <div className="flex justify-between items-center">
-                  <span className="text-slate-500">{t('oc.orderType')}</span>
-                  <Badge tone={order.orderType === 'PRE_SALE' ? 'warning' : 'default'} className="text-xs">{order.orderType}</Badge>
+                  <div>
+                    {refRow(tx('oc.policyRelease', '政策发布号', 'Policy release'), runtime?.policyReleaseId)}
+                    {refRow(tx('oc.policyVersion', '政策版本', 'Policy version'), runtime?.policyVersion)}
+                    {refRow(tx('oc.policySource', '政策来源', 'Policy source'), runtime?.policySource)}
+                    {refRow(tx('oc.policyVerifiedAt', '政策校验时间', 'Policy verified at'), formatDateTime(runtime?.policyVerifiedAt))}
+                    {refRow(tx('oc.quoteHash', '报价内容哈希', 'Quote content hash'), runtime?.quoteContentHash)}
+                  </div>
                 </div>
               )}
-            </div>
-          </Card>
-
-          {/* Pre-sale Info */}
-          {order.orderType === 'PRE_SALE' && (
-            <Card>
-              <h3 className="text-sm font-semibold text-slate-700 mb-3">{t('oc.preSaleInfo')}</h3>
-              <div className="space-y-2 text-sm">
-                {order.depositAmount != null && (
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">{t('oc.depositAmount')}</span>
-                    <span className="text-slate-800 font-medium">{order.depositAmount} {order.currency}</span>
-                  </div>
-                )}
-                {order.depositPaid != null && (
-                  <div className="flex justify-between items-center">
-                    <span className="text-slate-500">{t('oc.depositPaid')}</span>
-                    <Badge tone={order.depositPaid ? 'success' : 'warning'} className="text-xs">{order.depositPaid ? t('oc.yes') : t('oc.no')}</Badge>
-                  </div>
-                )}
-                {order.finalAmount != null && (
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">{t('oc.finalAmount')}</span>
-                    <span className="text-slate-800 font-medium">{order.finalAmount} {order.currency}</span>
-                  </div>
-                )}
-                {order.finalPaid != null && (
-                  <div className="flex justify-between items-center">
-                    <span className="text-slate-500">{t('oc.finalPaid')}</span>
-                    <Badge tone={order.finalPaid ? 'success' : 'warning'} className="text-xs">{order.finalPaid ? t('oc.yes') : t('oc.no')}</Badge>
-                  </div>
-                )}
-                {order.depositDueAt && <div className="flex justify-between"><span className="text-slate-500">{t('oc.depositDueAt')}</span><span className="text-amber-600">{order.depositDueAt.replace('T', ' ')}</span></div>}
-                {order.finalDueAt && <div className="flex justify-between"><span className="text-slate-500">{t('oc.finalDueAt')}</span><span className="text-amber-600">{order.finalDueAt.replace('T', ' ')}</span></div>}
-                {order.appliedCampaignNo && <div className="flex justify-between"><span className="text-slate-500">{t('oc.appliedCampaignNo')}</span><span className="text-slate-800 font-mono text-xs">{order.appliedCampaignNo}</span></div>}
-              </div>
             </Card>
-          )}
+          </div>
 
-          {/* Customer & Store */}
-          <Card>
-            <h3 className="text-sm font-semibold text-slate-700 mb-3">{t('oc.customerStoreInfo')}</h3>
-            <div className="space-y-2 text-sm">
-              <div className="flex justify-between"><span className="text-slate-500">{t('oc.customerId')}</span><span className="text-slate-800">{order.customerId}</span></div>
-              {order.customerExternalId && <div className="flex justify-between"><span className="text-slate-500">{t('oc.customerExternalId')}</span><span className="text-slate-800 text-xs">{order.customerExternalId}</span></div>}
-              {order.salesRepLegacyId && <div className="flex justify-between"><span className="text-slate-500">{t('oc.salesRepLegacyId')}</span><span className="text-slate-800 text-xs">{order.salesRepLegacyId}</span></div>}
-              {order.storeCode && <div className="flex justify-between"><span className="text-slate-500">{t('oc.storeCode')}</span><span className="text-slate-800 font-mono text-xs">{order.storeCode}</span></div>}
-              {order.boutiqueCode && <div className="flex justify-between"><span className="text-slate-500">{t('oc.boutiqueCode')}</span><span className="text-slate-800 font-mono text-xs">{order.boutiqueCode}</span></div>}
-              {order.omsId && <div className="flex justify-between"><span className="text-slate-500">{t('oc.omsId')}</span><span className="text-slate-800 text-xs">{order.omsId}</span></div>}
-              {order.legacyNumber && <div className="flex justify-between"><span className="text-slate-500">{t('oc.legacyNumber')}</span><span className="text-slate-800 text-xs">{order.legacyNumber}</span></div>}
-              {order.previousOrderNumber && <div className="flex justify-between"><span className="text-slate-500">{t('oc.previousOrderNumber')}</span><span className="text-slate-800 text-xs">{order.previousOrderNumber}</span></div>}
-            </div>
-          </Card>
-
-          {/* Risk Review */}
-          {(order.riskDecision || order.riskReason || order.riskReviewer) && (
+          <div className="space-y-6 min-w-0">
             <Card>
-              <h3 className="text-sm font-semibold text-slate-700 mb-3">{t('oc.riskReviewInfo')}</h3>
-              <div className="space-y-2 text-sm">
-                {order.riskDecision && (
-                  <div className="flex justify-between items-center">
-                    <span className="text-slate-500">{t('oc.riskDecision')}</span>
-                    <Badge tone={order.riskDecision.includes('APPROVED') || order.riskDecision === 'PASS' ? 'success' : order.riskDecision.includes('REJECT') ? 'danger' : 'warning'}>
-                      {order.riskDecision}
-                    </Badge>
-                  </div>
-                )}
-                {order.riskReviewer && <div className="flex justify-between"><span className="text-slate-500">{t('oc.riskReviewer')}</span><span className="text-slate-800">{order.riskReviewer}</span></div>}
-                {order.riskReviewAt && <div className="flex justify-between"><span className="text-slate-500">{t('oc.riskReviewAt')}</span><span className="text-slate-800 text-xs">{order.riskReviewAt.replace('T', ' ')}</span></div>}
-                {order.riskReason && <div className="text-xs text-red-600 bg-red-50 rounded px-2 py-1">{t('oc.riskReason')}: {order.riskReason}</div>}
-              </div>
-            </Card>
-          )}
-
-          {/* ECOM Decision */}
-          {(order.ecomManagerDecision || order.ecomManagerComment) && (
-            <Card>
-              <h3 className="text-sm font-semibold text-slate-700 mb-3">{t('oc.ecomDecisionInfo')}</h3>
-              <div className="space-y-2 text-sm">
-                {order.ecomManagerDecision && (
-                  <div className="flex justify-between items-center">
-                    <span className="text-slate-500">{t('oc.ecomManagerDecision')}</span>
-                    <Badge tone={order.ecomManagerDecision.includes('Approved') ? 'success' : order.ecomManagerDecision.includes('Rejected') ? 'danger' : 'warning'}>
-                      {order.ecomManagerDecision}
-                    </Badge>
-                  </div>
-                )}
-                {order.ecomManagerComment && <div className="flex justify-between"><span className="text-slate-500">{t('oc.ecomManagerComment')}</span><span className="text-slate-800 text-xs">{order.ecomManagerComment}</span></div>}
-              </div>
-            </Card>
-          )}
-
-          {/* Delivery & Operations */}
-          <Card>
-            <h3 className="text-sm font-semibold text-slate-700 mb-3">{t('oc.deliveryOpsInfo')}</h3>
-            <div className="space-y-2 text-sm">
-              {order.estimatedDeliveryDate && <div className="flex justify-between"><span className="text-slate-500">{t('oc.estimatedDeliveryDate')}</span><span className="text-slate-800">{order.estimatedDeliveryDate}</span></div>}
-              {order.requestedDeliveryDate && <div className="flex justify-between"><span className="text-slate-500">{t('oc.requestedDeliveryDate')}</span><span className="text-slate-800">{order.requestedDeliveryDate}</span></div>}
-              {order.blockPicking !== undefined && (
-                <div className="flex justify-between items-center">
-                  <span className="text-slate-500">{t('oc.blockPicking')}</span>
-                  <Badge tone={order.blockPicking ? 'danger' : 'success'}>{order.blockPicking ? t('oc.yes') : t('oc.no')}</Badge>
-                </div>
-              )}
-              {order.cancelReason && <div className="flex justify-between"><span className="text-slate-500">{t('oc.cancelReason')}</span><span className="text-red-600 text-xs">{order.cancelReason}</span></div>}
-            </div>
-          </Card>
-
-          {canHandle && (
-            <Card>
-              <h3 className="text-sm font-semibold text-slate-700 mb-3">{t('oc.actions')}</h3>
+              <h3 className="text-sm font-semibold text-surface-ink mb-3">{t('oc.actions')}</h3>
               <div className="space-y-2">
-                {order.status === 'DRAFT' && (
-                  <Button size="sm" className="w-full" onClick={() => confirmMut.mutate()} disabled={confirmMut.isPending}>
-                    <CheckCircle className="w-3.5 h-3.5 mr-1" /> {t('oc.confirmOrder')}
+                {!canHandle && (
+                  <div role="status" className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
+                    {tx('oc.orderReadOnlyHint', '当前角色只读，需要 oc:order:handle 才能执行订单操作。', 'Read-only: oc:order:handle is required for order actions.')}
+                  </div>
+                )}
+                {canHandle && status === 'DRAFT' && (
+                  <Button size="sm" className="w-full" onClick={() => { setActionError(null); setActionState('confirm') }} disabled={actionBusy}>
+                    <CheckCircle className="w-4 h-4" aria-hidden="true" />
+                    {t('oc.confirmOrder')}
                   </Button>
                 )}
-                {order.status === 'CONFIRMED' && !saga && (
-                  <Button size="sm" className="w-full" onClick={() => startSagaMut.mutate()} disabled={startSagaMut.isPending}>
-                    <Play className="w-3.5 h-3.5 mr-1" /> {t('oc.startCheckoutSaga')}
+                {canHandle && status === 'CONFIRMED' && !saga && (
+                  <Button size="sm" className="w-full" onClick={() => { setActionError(null); setActionState('startSaga') }} disabled={actionBusy}>
+                    <Play className="w-4 h-4" aria-hidden="true" />
+                    {t('oc.startCheckoutSaga')}
                   </Button>
                 )}
-                {order.status === 'PENDING_PAYMENT' && (
-                  <Button size="sm" className="w-full" onClick={() => confirmMut.mutate()} disabled={confirmMut.isPending}>
-                    <CheckCircle className="w-3.5 h-3.5 mr-1" /> {t('oc.confirmPayment')}
-                  </Button>
-                )}
-                {order.status === 'WAITING_CALLBACK' && saga && (
-                  <Button size="sm" variant="secondary" className="w-full" onClick={() => {
-                    sagaApi.paymentCallback(order.orderNo, 'SUCCESS').then(() => {
-                      qc.invalidateQueries({ queryKey: ['sagas-by-order'] })
-                      qc.invalidateQueries({ queryKey: ['order', id] })
-                      toast.success(t('common.paymentCallbackSimulated'))
-                    })
-                  }}>
-                    <RefreshCw className="w-3.5 h-3.5 mr-1" /> {t('oc.simulatePaymentSuccess')}
-                  </Button>
-                )}
-                {order.status === 'RISK_REVIEW' && (
-                  <div className="space-y-2">
-                    <Button size="sm" className="w-full" onClick={() => {
-                      confirmDialog({ title: t('common.approveRiskReviewTitle'), content: t('common.approveRiskReviewContent'), onOk: () => {
-                        riskReviewApi.decision(Number(id), 'APPROVE', 'Manual approval').then(() => {
-                          qc.invalidateQueries({ queryKey: ['order', id] })
-                          qc.invalidateQueries({ queryKey: ['sagas-by-order'] })
-                          toast.success(t('common.riskReviewApproved'))
-                        })
-                      }})
-                    }}>
-                      <ShieldCheck className="w-3.5 h-3.5 mr-1" /> {t('oc.approve')}
-                    </Button>
-                    <Button size="sm" variant="ghost" className="w-full text-red-600 hover:text-red-700 hover:bg-red-50" onClick={() => {
-                      confirmDialog({ title: t('common.rejectRiskReviewTitle'), content: t('common.rejectRiskReviewContent'), onOk: () => {
-                        riskReviewApi.decision(Number(id), 'REJECT', 'Manual rejection').then(() => {
-                          qc.invalidateQueries({ queryKey: ['order', id] })
-                          qc.invalidateQueries({ queryKey: ['sagas-by-order'] })
-                          toast.success(t('common.riskReviewRejected'))
-                        })
-                      }})
-                    }}>
-                      <ShieldX className="w-3.5 h-3.5 mr-1" /> {t('oc.reject')}
+                {(status === 'PENDING_PAYMENT' || status === 'WAITING_CALLBACK') && (
+                  <div className="rounded-lg border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info space-y-2">
+                    <p>
+                      {tx(
+                        'oc.paymentDrivenByRuntime',
+                        '支付状态只能由 payment-intent / 验签回调驱动；后台已移除“确认支付”和“模拟支付成功”。',
+                        'Payment status is driven only by payment-intent / verified callbacks; legacy "confirm payment" and "simulate success" are removed.',
+                      )}
+                    </p>
+                    <Button size="sm" variant="secondary" className="w-full" onClick={() => setTab('payments')}>
+                      {tx('oc.viewPaymentIntents', '查看支付意图', 'View payment intents')}
                     </Button>
                   </div>
                 )}
-                {order.status !== 'CANCELLED' && order.status !== 'DELIVERED' && order.status !== 'RISK_REVIEW' && (
-                  <Button size="sm" variant="ghost" className="w-full text-red-600 hover:text-red-700 hover:bg-red-50" onClick={() => {
-                    confirmDialog({ title: t('common.cancelOrderTitle'), content: t('common.cancelOrderContent', { orderNo: order.orderNo }), onOk: () => cancelMut.mutate('Manual cancellation'), okButtonProps: { danger: true } })
-                  }}>
-                    <XCircle className="w-3.5 h-3.5 mr-1" /> {t('oc.cancelOrder')}
+                {riskActionable && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="w-full"
+                    onClick={() => {
+                      if (canRiskHandle) setRiskDialogOpen(true)
+                      else navigate(`/oc/risk-review?orderNo=${encodeURIComponent(orderData.orderNo)}`)
+                    }}
+                  >
+                    <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+                    {canRiskHandle
+                      ? tx('oc.openRiskDecision', '风控复核 / 处置', 'Risk review / decide')
+                      : tx('oc.openRiskWorkbench', '前往风控工作台', 'Open risk workbench')}
                   </Button>
+                )}
+                {riskActionable && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="w-full"
+                    onClick={() => navigate(`/oc/risk-review?orderNo=${encodeURIComponent(orderData.orderNo)}`)}
+                  >
+                    {tx('oc.openRiskWorkbench', '前往风控工作台', 'Open risk workbench')}
+                  </Button>
+                )}
+
+                {canHandle && !['CANCELLED', 'DELIVERED', 'COMPLETED', 'FULFILLED', 'RETURNED', 'REJECTED'].includes(status) && (
+                  cancelInfo.allowed ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="w-full text-status-error hover:bg-status-error-bg"
+                      onClick={() => {
+                        setActionReason('')
+                        setActionError(null)
+                        setActionState('cancel')
+                      }}
+                      disabled={actionBusy}
+                    >
+                      <XCircle className="w-4 h-4" aria-hidden="true" />
+                      {t('oc.cancelOrder')}
+                    </Button>
+                  ) : (
+                    <div className="space-y-1">
+                      <Button size="sm" variant="ghost" className="w-full" disabled title={tx('oc.cancelUnavailable', '当前不可取消', 'Cancellation unavailable')}>
+                        <XCircle className="w-4 h-4" aria-hidden="true" />
+                        {t('oc.cancelOrder')}
+                      </Button>
+                      <p className="text-xs text-surface-muted">
+                        {isEnglish ? (cancelInfo.reasonEn || 'Cancellation unavailable') : (cancelInfo.reasonZh || '当前不可取消')}
+                      </p>
+                    </div>
+                  )
                 )}
               </div>
             </Card>
-          )}
+
+            <Card>
+              <h3 className="text-sm font-semibold text-surface-ink mb-3">{t('oc.orderInfo')}</h3>
+              <div className="space-y-2 text-sm">
+                <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.orderNo')}</span><span className="font-mono text-xs text-surface-ink break-all text-right">{orderData.orderNo}</span></div>
+                {orderData.externalOrderNumber && <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.externalOrderNo')}</span><span className="text-surface-ink break-all text-right">{orderData.externalOrderNumber}</span></div>}
+                <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.channel')}</span><span className="text-surface-ink">{orderData.channel || '—'}</span></div>
+                <div className="flex justify-between items-center gap-3"><span className="text-surface-muted">{t('oc.status')}</span><StatusPill category="order" status={status} size="sm" /></div>
+                {orderData.paymentStatus && <div className="flex justify-between items-center gap-3"><span className="text-surface-muted">{tx('oc.legacyPaymentStatus', '支付状态（遗留表）', 'Payment status (legacy)')}</span><StatusPill category="payment" status={orderData.paymentStatus} size="sm" /></div>}
+                <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.sourceSystem')}</span><span className="text-surface-ink">{orderData.sourceSystem || '—'}</span></div>
+                <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.totalAmount')}</span><span className="font-medium text-surface-ink">{formatMoney(orderData.totalAmount, orderData.currency)}</span></div>
+                <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.createdAtLabel')}</span><span className="text-surface-ink text-xs">{formatDateTime(orderData.createdAt)}</span></div>
+                {orderData.payExpireAt && <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.payExpireAt')}</span><span className="text-status-warning text-xs">{formatDateTime(orderData.payExpireAt)}</span></div>}
+              </div>
+            </Card>
+
+            {orderData.orderType === 'PRE_SALE' && (
+              <Card>
+                <h3 className="text-sm font-semibold text-surface-ink mb-3">{t('oc.preSaleInfo')}</h3>
+                <div className="space-y-2 text-sm">
+                  {orderData.depositAmount != null && (
+                    <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.depositAmount')}</span><span className="text-surface-ink">{formatMoney(orderData.depositAmount, orderData.currency)}</span></div>
+                  )}
+                  {orderData.depositPaid != null && (
+                    <div className="flex justify-between items-center gap-3"><span className="text-surface-muted">{t('oc.depositPaid')}</span><Badge tone={orderData.depositPaid ? 'success' : 'warning'} size="sm">{orderData.depositPaid ? t('oc.yes') : t('oc.no')}</Badge></div>
+                  )}
+                  {orderData.finalAmount != null && (
+                    <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.finalAmount')}</span><span className="text-surface-ink">{formatMoney(orderData.finalAmount, orderData.currency)}</span></div>
+                  )}
+                  {orderData.finalPaid != null && (
+                    <div className="flex justify-between items-center gap-3"><span className="text-surface-muted">{t('oc.finalPaid')}</span><Badge tone={orderData.finalPaid ? 'success' : 'warning'} size="sm">{orderData.finalPaid ? t('oc.yes') : t('oc.no')}</Badge></div>
+                  )}
+                  {orderData.depositDueAt && <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.depositDueAt')}</span><span className="text-status-warning text-xs">{formatDateTime(orderData.depositDueAt)}</span></div>}
+                  {orderData.finalDueAt && <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.finalDueAt')}</span><span className="text-status-warning text-xs">{formatDateTime(orderData.finalDueAt)}</span></div>}
+                  {orderData.appliedCampaignNo && <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.appliedCampaignNo')}</span><span className="font-mono text-xs text-surface-ink break-all text-right">{orderData.appliedCampaignNo}</span></div>}
+                </div>
+              </Card>
+            )}
+
+            <Card>
+              <h3 className="text-sm font-semibold text-surface-ink mb-3">{t('oc.customerStoreInfo')}</h3>
+              <div className="space-y-2 text-sm">
+                <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.customerId')}</span><span className="text-surface-ink font-mono text-xs break-all text-right">{orderData.customerId}</span></div>
+                {orderData.customerExternalId && <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.customerExternalId')}</span><span className="text-surface-ink text-xs break-all text-right">{orderData.customerExternalId}</span></div>}
+                {orderData.salesRepLegacyId && <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.salesRepLegacyId')}</span><span className="text-surface-ink text-xs break-all text-right">{orderData.salesRepLegacyId}</span></div>}
+                {orderData.storeCode && <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.storeCode')}</span><span className="font-mono text-xs text-surface-ink break-all text-right">{orderData.storeCode}</span></div>}
+                {orderData.boutiqueCode && <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.boutiqueCode')}</span><span className="font-mono text-xs text-surface-ink break-all text-right">{orderData.boutiqueCode}</span></div>}
+                {orderData.omsId && <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.omsId')}</span><span className="text-surface-ink text-xs break-all text-right">{orderData.omsId}</span></div>}
+                {orderData.legacyNumber && <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.legacyNumber')}</span><span className="text-surface-ink text-xs break-all text-right">{orderData.legacyNumber}</span></div>}
+                {orderData.previousOrderNumber && <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.previousOrderNumber')}</span><span className="text-surface-ink text-xs break-all text-right">{orderData.previousOrderNumber}</span></div>}
+              </div>
+            </Card>
+
+            {(orderData.ecomManagerDecision || orderData.ecomManagerComment) && (
+              <Card>
+                <h3 className="text-sm font-semibold text-surface-ink mb-3">{t('oc.ecomDecisionInfo')}</h3>
+                <div className="space-y-2 text-sm">
+                  {orderData.ecomManagerDecision && (
+                    <div className="flex justify-between items-center gap-3">
+                      <span className="text-surface-muted">{t('oc.ecomManagerDecision')}</span>
+                      <Badge tone={orderData.ecomManagerDecision.includes('Approved') ? 'success' : orderData.ecomManagerDecision.includes('Rejected') ? 'danger' : 'warning'} size="sm">
+                        {orderData.ecomManagerDecision}
+                      </Badge>
+                    </div>
+                  )}
+                  {orderData.ecomManagerComment && <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.ecomManagerComment')}</span><span className="text-surface-ink text-xs break-all text-right">{orderData.ecomManagerComment}</span></div>}
+                </div>
+              </Card>
+            )}
+
+            <Card>
+              <h3 className="text-sm font-semibold text-surface-ink mb-3">{t('oc.deliveryOpsInfo')}</h3>
+              <div className="space-y-2 text-sm">
+                {orderData.estimatedDeliveryDate && <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.estimatedDeliveryDate')}</span><span className="text-surface-ink text-xs">{formatDateTime(orderData.estimatedDeliveryDate)}</span></div>}
+                {orderData.requestedDeliveryDate && <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.requestedDeliveryDate')}</span><span className="text-surface-ink text-xs">{formatDateTime(orderData.requestedDeliveryDate)}</span></div>}
+                {orderData.blockPicking !== undefined && (
+                  <div className="flex justify-between items-center gap-3">
+                    <span className="text-surface-muted">{t('oc.blockPicking')}</span>
+                    <Badge tone={orderData.blockPicking ? 'danger' : 'success'} size="sm">{orderData.blockPicking ? t('oc.yes') : t('oc.no')}</Badge>
+                  </div>
+                )}
+                {orderData.cancelReason && <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.cancelReason')}</span><span className="text-status-error text-xs break-all text-right">{orderData.cancelReason}</span></div>}
+              </div>
+            </Card>
+          </div>
         </div>
-      </div>
+      )}
+
+      {activeTab === 'items' && (
+        <div role="tabpanel" id="order-panel-items" aria-labelledby="order-tab-items">
+          <Card>
+            <h3 className="text-sm font-semibold text-surface-ink mb-3">{t('oc.orderItems')}</h3>
+            {items.length === 0 ? (
+              <p className="text-xs text-surface-muted">{tx('oc.noItems', '暂无商品明细', 'No line items returned')}</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[680px] text-sm">
+                  <thead className="bg-surface-subtle">
+                    <tr>
+                      <th scope="col" className="text-left px-3 py-2 font-medium text-surface-secondary">{t('oc.sku')}</th>
+                      <th scope="col" className="text-left px-3 py-2 font-medium text-surface-secondary">{t('oc.name')}</th>
+                      <th scope="col" className="text-right px-3 py-2 font-medium text-surface-secondary">{t('oc.qty')}</th>
+                      <th scope="col" className="text-right px-3 py-2 font-medium text-surface-secondary">{t('oc.unitPrice')}</th>
+                      <th scope="col" className="text-right px-3 py-2 font-medium text-surface-secondary">{t('oc.lineTotal')}</th>
+                      <th scope="col" className="text-left px-3 py-2 font-medium text-surface-secondary">{tx('oc.lineRefs', '行引用', 'Line refs')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {items.map((item: any, idx: number) => {
+                      const ref = runtimeItems[idx] || runtimeItems.find((ri: any) => ri.lineId && ri.lineId === item.lineId) || {}
+                      const refs = [ref.lineId, ref.quoteLineId, ref.checkoutLineId, ref.masterLineId].filter(Boolean)
+                      return (
+                        <tr key={item.id ?? idx} className="border-t border-surface-border">
+                          <td className="px-3 py-2 font-mono text-xs text-surface-secondary break-all">{item.sku}</td>
+                          <td className="px-3 py-2 text-surface-ink break-words">{item.name}</td>
+                          <td className="px-3 py-2 text-right text-surface-secondary">{item.quantity}</td>
+                          <td className="px-3 py-2 text-right text-surface-secondary">{formatMoney(item.unitPrice, item.currency || orderData.currency)}</td>
+                          <td className="px-3 py-2 text-right font-medium text-surface-ink">{formatMoney(item.lineTotal, item.currency || orderData.currency)}</td>
+                          <td className="px-3 py-2 text-[11px] font-mono text-surface-muted break-all">
+                            {refs.length > 0 ? refs.join(' / ') : '—'}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+        </div>
+      )}
+
+      {activeTab === 'payments' && (
+        <div role="tabpanel" id="order-panel-payments" aria-labelledby="order-tab-payments" className="space-y-6">
+          {(status === 'PENDING_PAYMENT' || status === 'WAITING_CALLBACK') && (
+            <div role="status" className="rounded-lg border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
+              {tx(
+                'oc.paymentPendingHonestHint',
+                '订单等待支付运行时完成支付意图或验签回调；后台不提供“确认支付”或“模拟支付成功”入口。',
+                'The order is awaiting a payment intent result or verified callback; legacy admin "confirm payment" / "simulate success" actions are not available.',
+              )}
+            </div>
+          )}
+          <Card>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h3 className="text-sm font-semibold text-surface-ink flex items-center gap-2">
+                <CreditCard className="w-4 h-4 text-surface-muted" aria-hidden="true" />
+                {tx('oc.paymentIntentFacts', '支付意图事实（只读）', 'Payment intent facts (read-only)')}
+              </h3>
+              <Button size="sm" variant="secondary" onClick={() => navigate('/commerce')}>
+                {tx('oc.openSalesWorkspacePayment', '去销售工作区发起/查询支付', 'Open Sales Workspace for payments')}
+              </Button>
+            </div>
+            <p className="text-xs text-surface-muted mb-3">
+              {t('commerce.refundDeferred')}
+            </p>
+            {intentsQuery.isLoading ? (
+              <div className="flex items-center gap-2 text-xs text-surface-muted"><Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />{t('common.loading')}</div>
+            ) : intentsQuery.isError ? (
+              <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">
+                <span>{apiErrorMessage(intentsQuery.error, t, tx('oc.paymentIntentLoadFailed', '支付意图加载失败', 'Failed to load payment intents'))}</span>
+                <Button size="sm" variant="secondary" onClick={() => intentsQuery.refetch()}>{t('common.retry')}</Button>
+              </div>
+            ) : intents.length === 0 ? (
+              <p className="text-xs text-surface-muted">{tx('oc.noPaymentIntents', '暂无支付意图', 'No payment intents')}</p>
+            ) : (
+              <div className="space-y-3">
+                {intents.map((intent: any) => (
+                  <div key={intent.intentNo} className="rounded-lg border border-surface-border p-3 space-y-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-xs font-medium text-surface-ink break-all">{intent.intentNo}</span>
+                      <CopyButton value={intent.intentNo} label={tx('oc.intentNo', '支付意图号', 'Intent No')} />
+                      <StatusPill category="intent" status={intent.status} size="sm" />
+                      {intent.simulated && <Badge tone="warning" size="sm">{t('integration.simulated')}</Badge>}
+                      <span className="ml-auto font-medium text-sm text-surface-ink">{formatMoney(intent.amount, intent.currency)}</span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs text-surface-secondary">
+                      <div><span className="text-surface-muted">{tx('oc.merchant', '商户', 'Merchant')}: </span>{intent.merchantId || '—'}</div>
+                      <div><span className="text-surface-muted">{tx('oc.method', '支付方式', 'Method')}: </span>{intent.paymentMethod || '—'}</div>
+                      <div><span className="text-surface-muted">{tx('oc.lastFailureType', '最近失败类型', 'Last failure')}: </span>{intent.lastFailureType || '—'}</div>
+                      <div><span className="text-surface-muted">{tx('oc.policyRelease', '政策发布号', 'Policy release')}: </span>{intent.policyReleaseId || '—'}</div>
+                      <div><span className="text-surface-muted">{tx('oc.policyVersion', '政策版本', 'Policy version')}: </span>{intent.policyVersion || '—'}</div>
+                      <div><span className="text-surface-muted">{tx('oc.paymentNo', '支付单号', 'Payment No')}: </span>{intent.paymentNo || '—'}</div>
+                    </div>
+                    {intent.refund?.allowed === false && (
+                      <div className="rounded-md border border-status-info-border bg-status-info-bg px-2 py-1 text-xs text-status-info">
+                        {t('commerce.refundDeferred')}
+                      </div>
+                    )}
+                    {Array.isArray(intent.attempts) && intent.attempts.length > 0 && (
+                      <div className="overflow-x-auto rounded-md border border-surface-border">
+                        <table className="w-full min-w-[520px] text-xs">
+                          <thead className="bg-surface-subtle text-surface-secondary">
+                            <tr>
+                              <th scope="col" className="px-2 py-1.5 text-left">{t('commerce.attemptNo')}</th>
+                              <th scope="col" className="px-2 py-1.5 text-left">{t('commerce.provider')}</th>
+                              <th scope="col" className="px-2 py-1.5 text-left">{t('oc.status')}</th>
+                              <th scope="col" className="px-2 py-1.5 text-left">{tx('oc.providerReference', '渠道引用', 'Provider ref')}</th>
+                              <th scope="col" className="px-2 py-1.5 text-left">{tx('oc.responseCode', '响应码', 'Response code')}</th>
+                              <th scope="col" className="px-2 py-1.5 text-left">{t('oc.createdAt')}</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {intent.attempts.map((a: any, idx: number) => (
+                              <tr key={a.attemptNo ?? idx} className="border-t border-surface-border">
+                                <td className="px-2 py-1.5 font-mono">{a.attemptNo || '—'}</td>
+                                <td className="px-2 py-1.5">{a.provider || '—'}</td>
+                                <td className="px-2 py-1.5"><StatusPill category="attempt" status={a.status} size="sm" /></td>
+                                <td className="px-2 py-1.5 font-mono break-all">{a.providerReference || '—'}</td>
+                                <td className="px-2 py-1.5">{a.responseCode || '—'}</td>
+                                <td className="px-2 py-1.5 text-surface-muted">{formatDateTime(a.createdAt)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+
+          <Card>
+            <h3 className="text-sm font-semibold text-surface-ink mb-1">{tx('oc.legacyPaymentsReadOnly', '关联支付记录（遗留表，只读）', 'Related payments (legacy table, read-only)')}</h3>
+            <p className="text-xs text-surface-muted mb-3">
+              {tx('oc.legacyPaymentsNotice', '以下记录来自 admin-bff 遗留支付表，可能与支付运行时不一致；请以支付意图事实为准。', 'These records come from the legacy admin-bff payment table and may differ from the payment runtime; treat payment intent facts as authoritative.')}
+            </p>
+            {legacyPayments.length === 0 ? (
+              <p className="text-xs text-surface-muted">{tx('oc.noLegacyPayments', '遗留表暂无支付记录', 'No legacy payment records')}</p>
+            ) : (
+              <div className="space-y-2">
+                {legacyPayments.map((p: any) => (
+                  <div key={p.id ?? p.paymentNo} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-surface-border p-3">
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-xs text-surface-ink break-all">{p.paymentNo}</span>
+                        <StatusPill category="payment" status={p.status} size="sm" />
+                      </div>
+                      <div className="text-xs text-surface-muted">
+                        {p.paymentMethod && <span>{p.paymentMethod} · </span>}
+                        <span className="font-medium text-surface-secondary">{formatMoney(p.amount, p.currency)}</span>
+                        {p.paidAt && <span> · {t('oc.paidAt')}: {formatDateTime(p.paidAt)}</span>}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
+      )}
+
+      {activeTab === 'risk' && (
+        <div role="tabpanel" id="order-panel-risk" aria-labelledby="order-tab-risk" className="space-y-6">
+          <Card>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h3 className="text-sm font-semibold text-surface-ink">{t('oc.riskReviewInfo')}</h3>
+              {riskActionable && (
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => navigate(`/oc/risk-review?orderNo=${encodeURIComponent(orderData.orderNo)}&status=${encodeURIComponent(status)}`)}
+                  >
+                    {tx('oc.openRiskWorkbench', '前往风控工作台', 'Open risk workbench')}
+                  </Button>
+                  {canRiskHandle && (
+                    <Button size="sm" onClick={() => setRiskDialogOpen(true)}>
+                      <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+                      {tx('oc.openRiskDecision', '风控复核 / 处置', 'Risk review / decide')}
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
+            {(riskDecision || riskReason || orderData.riskReviewer || orderData.riskReviewAt || runtime?.riskProvider != null) ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                <div className="flex justify-between items-center gap-3 rounded-lg bg-surface-subtle px-3 py-2">
+                  <span className="text-surface-muted">{t('oc.riskDecision')}</span>
+                  {riskDecision ? <StatusPill category="risk" status={riskDecision} size="sm" /> : <span className="text-xs text-surface-muted">—</span>}
+                </div>
+                <div className="flex justify-between items-center gap-3 rounded-lg bg-surface-subtle px-3 py-2">
+                  <span className="text-surface-muted">{t('oc.riskReviewer')}</span>
+                  <span className="text-surface-ink text-xs break-all text-right">{orderData.riskReviewer || '—'}</span>
+                </div>
+                <div className="flex justify-between items-center gap-3 rounded-lg bg-surface-subtle px-3 py-2">
+                  <span className="text-surface-muted">{t('oc.riskReviewAt')}</span>
+                  <span className="text-surface-ink text-xs text-right">{formatDateTime(orderData.riskReviewAt)}</span>
+                </div>
+                <div className="flex justify-between items-center gap-3 rounded-lg bg-surface-subtle px-3 py-2">
+                  <span className="text-surface-muted">{tx('oc.riskProvider', '风控提供方', 'Risk provider')}</span>
+                  <span className="text-surface-ink text-xs break-all text-right">{runtime?.riskProvider || '—'}</span>
+                </div>
+                <div className="flex justify-between items-center gap-3 rounded-lg bg-surface-subtle px-3 py-2">
+                  <span className="text-surface-muted">{tx('oc.riskSimulated', '是否模拟', 'Simulated')}</span>
+                  {runtime?.riskSimulated == null ? <span className="text-xs text-surface-muted">—</span> : (
+                    <Badge tone={runtime.riskSimulated ? 'warning' : 'default'} size="sm">
+                      {runtime.riskSimulated ? t('integration.simulated') : t('oc.no')}
+                    </Badge>
+                  )}
+                </div>
+                <div className="sm:col-span-2 rounded-lg bg-surface-subtle px-3 py-2">
+                  <div className="text-surface-muted text-xs mb-1">{t('oc.riskReason')}</div>
+                  <div className="text-surface-ink break-words">{riskReason || tx('oc.notProvided', '未返回', 'Not provided')}</div>
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs text-surface-muted">{tx('oc.noRiskInfo', '暂无风控决策记录', 'No risk decision recorded')}</p>
+            )}
+            {!canRiskHandle && riskActionable && (
+              <div role="status" className="mt-3 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
+                {tx('oc.riskNoPermission', '当前角色只读，需要风控处置权限（oc:risk:handle）', 'Read-only: risk handling permission (oc:risk:handle) is required')}
+              </div>
+            )}
+          </Card>
+
+          <Card>
+            <h3 className="text-sm font-semibold text-surface-ink mb-3">{t('oc.relatedRiskReviews')}</h3>
+            {riskReviews.length === 0 ? (
+              <p className="text-xs text-surface-muted">{tx('oc.noRelatedRiskReviews', '暂无关联风控记录', 'No related risk review records')}</p>
+            ) : (
+              <div className="space-y-2">
+                {riskReviews.map((r: any, idx: number) => (
+                  <div key={r.id ?? idx} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-surface-border p-3">
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-xs text-surface-ink break-all">{r.orderNo}</span>
+                        {r.riskDecision && <StatusPill category="risk" status={r.riskDecision} size="sm" />}
+                      </div>
+                      <div className="text-xs text-surface-muted">
+                        <span className="font-medium text-surface-secondary">{formatMoney(r.totalAmount, r.currency)}</span>
+                        {r.createdAt && <span> · {t('oc.reviewAt')}: {formatDateTime(r.createdAt)}</span>}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
+      )}
+
+      {activeTab === 'tracking' && (
+        <div role="tabpanel" id="order-panel-tracking" aria-labelledby="order-tab-tracking" className="space-y-6">
+          <Card>
+            {sagasQuery.isLoading ? (
+              <div className="flex items-center gap-2 text-xs text-surface-muted"><Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />{t('common.loading')}</div>
+            ) : sagasQuery.isError ? (
+              <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">
+                <span>{apiErrorMessage(sagasQuery.error, t, tx('oc.sagaLoadFailed', 'Saga 记录加载失败', 'Failed to load saga records'))}</span>
+                <Button size="sm" variant="secondary" onClick={() => sagasQuery.refetch()}>{t('common.retry')}</Button>
+              </div>
+            ) : !saga ? (
+              <div className="space-y-3">
+                <PageState
+                  state="empty"
+                  compact
+                  title={tx('oc.noSagaRecords', '暂无 Saga 编排记录', 'No saga orchestration records')}
+                  description={tx('oc.noSagaRecordsDesc', '新交易主流程由报价/订单/支付意图驱动；Saga 仅作为遗留编排追踪。', 'New commerce flows are driven by quote/order/payment intents; saga is legacy orchestration tracking only.')}
+                />
+                {canHandle && status === 'CONFIRMED' && (
+                  <div className="flex justify-center">
+                    <Button size="sm" variant="secondary" onClick={() => { setActionError(null); setActionState('startSaga') }}>
+                      <Play className="w-4 h-4" aria-hidden="true" />
+                      {t('oc.startCheckoutSaga')}
+                    </Button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <SagaTimeline saga={saga} steps={steps} timeline={sagaTimelineQuery.data} />
+            )}
+          </Card>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={!!actionState}
+        title={actionTitle}
+        message={actionMessage}
+        confirmLabel={actionState === 'cancel' ? t('oc.cancelOrder') : actionState === 'confirm' ? t('oc.confirmOrder') : t('oc.startCheckoutSaga')}
+        danger={actionState === 'cancel'}
+        busy={actionBusy}
+        onCancel={() => {
+          if (actionBusy) return
+          setActionState(null)
+          setActionError(null)
+        }}
+        onConfirm={handleActionConfirm}
+      >
+        {actionError && (
+          <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">
+            {actionError}
+          </div>
+        )}
+        {actionState === 'cancel' && (
+          <TextArea
+            label={t('oc.cancelReason')}
+            value={actionReason}
+            onChange={(e) => {
+              setActionReason(e.target.value)
+              if (actionError) setActionError(null)
+            }}
+            rows={3}
+            required
+            placeholder={tx('oc.cancelReasonPlaceholder', '请填写取消原因…', 'Enter cancellation reason…')}
+            disabled={actionBusy}
+          />
+        )}
+      </ConfirmDialog>
+
+      <RiskDecisionDialog
+        open={riskDialogOpen}
+        order={riskDialogOrder}
+        onClose={() => setRiskDialogOpen(false)}
+        onUpdated={() => {
+          orderQuery.refetch()
+          runtimeQuery.refetch()
+        }}
+      />
     </div>
   )
 }

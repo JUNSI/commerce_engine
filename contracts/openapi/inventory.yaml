@@ -1,16 +1,22 @@
 openapi: 3.0.3
 info:
-  title: Inventory Service API
+  title: Inventory & Integration Governance API
   version: 0.1.0
   description: |
-    库存域北向契约（stock-hold/reservation/ConvertHold/backinstock）。
+    库存域北向契约（stock-hold/reservation/ConvertHold/backinstock）以及 Integration Runtime
+    的 OMS 可售查询/全景/切换治理契约。
     P0-24：OMS 可售查询统一经 Integration Runtime 的标准投影接口；legacy reserve/convert 在
     OMS 权威模式下仅保留兼容说明，不替代 OMS 分配与货权节点权威。
+    注意：`GET /api/v1/inventory/availability` 是 Inventory Service 的 Redis 可售查询（skuIds/channel），
+    `POST /api/v1/inventory/availability` 是 Integration Runtime 的 OMS 标准可售查询（sku/quantity/channel/nodeCode/sellingEntityId/simulateResult）。
+    二者方法不同、数据源不同，分别由不同运行时/路由处理，禁止混用字段语义。
 paths:
   /api/v1/inventory/availability:
     get:
       operationId: getAvailability
-      summary: 可售库存查询（Redis 源，不缓存）
+      tags: [Inventory]
+      summary: 可售库存查询（Inventory Service Redis 源，不缓存）
+      description: Inventory Service Redis 源查询；与 POST 的 Integration Runtime OMS 标准可售查询不是同一实现。
       parameters:
         - {name: skuIds, in: query, required: true, schema: {type: string}}
         - {name: channel, in: query, required: true, schema: {type: string}}
@@ -22,6 +28,117 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AvailabilityResponse'
+    post:
+      operationId: queryOmsAvailability
+      tags: [Integration Governance]
+      summary: OMS 标准可售查询（Integration Runtime；需 ic:adapter:config）
+      description: |
+        通过当前 Maison 绑定且已授权的 OMS 查询标准可售结果，并写入最近操作记录/可售投影。
+        仅 AVAILABLE 结果进入可售缓存；OUT_OF_STOCK（显式拒绝）、TIMEOUT/UNAVAILABLE/UNKNOWN
+        （结果不确定，可重试）、AUTH_ERROR/CONFIG_ERROR（需修复）均不缓存为可售，并会使同一
+        作用域的旧 AVAILABLE 投影失效。Group 工作空间调用返回 403。simulateResult 仅在
+        `ce.integration.simulator.allowed=true` 时可用；模拟/合成路径恒为 simulated=true 且
+        source=OMS_SIMULATOR:<connectorId>，真实 HTTP 路径为 simulated=false 且 source=OMS_HTTP:<connectorId>。
+        请求需携带合法 JWT（角色需含 ic:adapter:config）及可信 X-CE-Tenant-Id/X-CE-Maison-Id（可选 X-CE-Market-Id/X-CE-Selling-Entity-Id）。
+      parameters:
+        - $ref: '_common.yaml#/components/parameters/XChannel'
+        - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}, description: 当前租户/品牌作用域}
+        - {name: X-CE-Maison-Id, in: header, required: true, schema: {type: string}, description: Maison 工作空间作用域，禁止为 group}
+        - {name: X-CE-Market-Id, in: header, required: false, schema: {type: string, default: cn}}
+        - {name: X-CE-Selling-Entity-Id, in: header, required: false, schema: {type: string}, description: 已认证销售主体；请求 sellingEntityId 必须与之一致}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OmsAvailabilityRequest'
+            examples:
+              available:
+                summary: 查询可售数量（默认模拟/合成路径在模拟器开启时使用）
+                value: {sku: RING-001, quantity: 2, channel: web, nodeCode: N1}
+              timeout:
+                summary: 显式注入超时（仅模拟器开启环境）
+                value: {sku: RING-001, quantity: 2, channel: web, nodeCode: N1, simulateResult: timeout}
+      responses:
+        '200':
+          description: 标准可售结果（是否可售以 status/available/explicitReject/retryable/cacheable 为准）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AvailabilityResultEnvelope'
+              examples:
+                available:
+                  value:
+                    code: "200"
+                    message: success
+                    traceId: 6b26b146fe70bd30008a1c6710f6e264
+                    timestamp: 1700000000000
+                    data:
+                      tenantId: maison-a
+                      maisonId: maison-a
+                      marketId: cn
+                      sellingEntityId: SE-1
+                      nodeCode: N1
+                      channel: web
+                      sku: RING-001
+                      connectorId: oms-baison
+                      connectorName: OMS-Baison
+                      version: "2.1.0"
+                      instanceId: oms-baison-nonprod
+                      simulated: true
+                      status: AVAILABLE
+                      available: true
+                      quantity: 2
+                      retryable: false
+                      explicitReject: false
+                      cacheable: true
+                      inventoryPromise: false
+                      allocationImplemented: false
+                      message: Availability returned by OMS-Baison (no exclusive allocation promise)
+                      observedAt: "2026-12-20T00:31:02.955"
+                      expiresAt: "2026-12-20T00:36:02.955"
+                      source: "OMS_SIMULATOR:oms-baison"
+                      mappedFrom: BAISON_V1
+                      projectionId: 1
+                timeout:
+                  value:
+                    code: "200"
+                    message: success
+                    traceId: 6b26b14605943692489f6c8613eddcf3
+                    timestamp: 1700000000000
+                    data:
+                      tenantId: maison-a
+                      maisonId: maison-a
+                      marketId: cn
+                      sellingEntityId: SE-1
+                      nodeCode: N1
+                      channel: web
+                      sku: RING-001
+                      connectorId: oms-baison
+                      connectorName: OMS-Baison
+                      version: "n/a"
+                      instanceId: oms-baison-nonprod
+                      simulated: true
+                      status: TIMEOUT
+                      available: false
+                      quantity: 0
+                      retryable: true
+                      explicitReject: false
+                      cacheable: false
+                      inventoryPromise: false
+                      allocationImplemented: false
+                      message: OMS dependency timed out; outcome unknown
+                      observedAt: "2026-12-20T00:31:02.966"
+                      expiresAt: "2026-12-20T00:36:02.966"
+                      source: "OMS_SIMULATOR:oms-baison"
+                      mappedFrom: NONE
+                      projectionId: null
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '404': {$ref: '_common.yaml#/components/responses/NotFound'}
+        '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
   /api/v1/inventory/reserve:
     post:
       operationId: reserveInventory
@@ -227,31 +344,270 @@ paths:
   /api/v1/inventory/sellable:
     get:
       operationId: getSellableProjection
-      summary: 读取 OMS 可售投影（按租户/主体/节点/渠道隔离，含来源/时间/版本/有效期）
+      tags: [Integration Governance]
+      summary: 读取 OMS 可售投影（需 ic:adapter:view；按租户/主体/节点/渠道隔离）
+      description: |
+        仅返回未过期的 AVAILABLE 投影（含来源/映射版本/观察时间/有效期/重试与缓存语义）。
+        最近一次 OMS 结果为 OUT_OF_STOCK/TIMEOUT/UNAVAILABLE/AUTH_ERROR/CONFIG_ERROR/UNKNOWN
+        时不会缓存为成功，读取返回 404。Group 工作空间返回 403。
       parameters:
         - {name: sku, in: query, required: true, schema: {type: string}}
-        - {name: channel, in: query, required: false, schema: {type: string}}
-        - {name: nodeCode, in: query, required: false, schema: {type: string}}
+        - {name: channel, in: query, required: false, schema: {type: string, default: web}}
+        - {name: nodeCode, in: query, required: false, schema: {type: string, default: DEFAULT}}
         - {name: sellingEntityId, in: query, required: false, schema: {type: string}}
+        - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
+        - {name: X-CE-Maison-Id, in: header, required: true, schema: {type: string}}
+        - {name: X-CE-Market-Id, in: header, required: false, schema: {type: string, default: cn}}
+        - {name: X-CE-Selling-Entity-Id, in: header, required: false, schema: {type: string}}
       responses:
         '200':
           description: OK
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  data: {$ref: '#/components/schemas/SellableProjection'}
-                  traceId: {type: string}
+                $ref: '#/components/schemas/SellableProjectionEnvelope'
+              examples:
+                available:
+                  value:
+                    code: "200"
+                    message: success
+                    traceId: 6b26b14681e10323bbdbf014b7ea43b6
+                    timestamp: 1700000000000
+                    data:
+                      projectionId: 1
+                      tenantId: maison-a
+                      maisonId: maison-a
+                      marketId: cn
+                      sellingEntityId: SE-1
+                      connectorId: oms-baison
+                      nodeCode: N1
+                      channel: web
+                      sku: RING-001
+                      status: AVAILABLE
+                      available: true
+                      quantity: 2
+                      source: "OMS_SIMULATOR:oms-baison"
+                      mappedFrom: BAISON_V1
+                      version: "2.1.0"
+                      observedAt: "2026-12-20T00:31:02.955"
+                      expiresAt: "2026-12-20T00:36:02.955"
+                      simulated: true
+                      message: Availability returned by OMS-Baison (no exclusive allocation promise)
+                      retryable: false
+                      explicitReject: false
+                      cacheable: true
+                      inventoryPromise: false
+                      allocationImplemented: false
         '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
         '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
         '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
         '404':
           description: 无可售投影、投影过期或最近一次 OMS 结果非可售（不得缓存为成功）
+  /api/v1/integrations/landscape:
+    get:
+      operationId: getIntegrationLandscape
+      tags: [Integration Governance]
+      summary: 连接器全景（Integration Runtime 唯一权威；需 ic:adapter:view）
+      description: |
+        返回所有连接器对当前工作空间的真实视图。OMS 仅对当前 Maison 显式绑定/授权（或
+        已维护的 oms_connector_authorizations 记录）返回 authorized=true，未绑定/未授权/他品牌
+        目标为 authorized=false。健康状态未经过探测时 `probed=false`、`healthSource=SEED|UNPROBED`、
+        `status=unknown`（已禁用连接器为 disabled）、`lastCheckedAt=null`，不得伪造健康。
+        `source` 按实际执行路径返回 `OMS_SIMULATOR:<id>`/`OMS_HTTP:<id>`（非 OMS 为 SIMULATOR/HTTP）。
+        Payment Runtime 连接器恒为 `readOnly=true`；Group 工作空间可只读查看但 OMS 全部
+        `authorized=false`、`readOnly=true`、`switchable=false`。
+      parameters:
+        - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
+        - {name: X-CE-Maison-Id, in: header, required: false, schema: {type: string}, description: Maison 工作空间作用域；Group 会话不传或为 group}
+      responses:
+        '200':
+          description: 连接器全景
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IntegrationLandscapeEnvelope'
+              examples:
+                landscape:
+                  value:
+                    code: "200"
+                    message: success
+                    traceId: 6b26b146aea61d7a6724411733449783
+                    timestamp: 1700000000000
+                    data:
+                      - id: oms-baison
+                        connectorId: oms-baison
+                        name: OMS-Baison
+                        type: oms
+                        status: unknown
+                        storedStatus: healthy
+                        probed: false
+                        healthSource: SEED
+                        lastCheckedAt: null
+                        healthDetail: Simulated connector status has not been verified by a live health probe
+                        version: "2.1.0"
+                        simulated: true
+                        source: "OMS_SIMULATOR:oms-baison"
+                        owner: INTEGRATION
+                        description: Synthetic OMS A connector for non-production simulation
+                        authorized: true
+                        authorizationSource: BINDING
+                        bound: true
+                        readOnly: false
+                        readOnlyReason: null
+                        switchable: false
+                        instanceId: oms-baison-nonprod
+                        environment: non-prod
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+  /api/v1/integrations/oms/switch:
+    post:
+      operationId: switchOmsBinding
+      tags: [Integration Governance]
+      summary: 切换当前 Maison 的 OMS 绑定（需 ic:adapter:switch；仅 Maison 可写）
+      description: |
+        仅允许 Maison 工作空间；Group 工作空间、缺少 Maison 作用域、未授权目标、他 Maison 已绑定
+        目标（冲突）或 Payment Runtime 连接器一律 403。必须提供 reason（1-512 字符）。
+        目标需健康；同一事务内写入绑定、连接器/实例最近操作、不可变 oms_switch_history 与
+        message_audits/SIEM 审计。对已绑定的同一目标重试是幂等的（idempotent=true，不重复写
+        历史/审计）。失败的校验不改变绑定、不写历史/审计。
+      parameters:
+        - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
+        - {name: X-CE-Maison-Id, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OmsSwitchRequest'
+            examples:
+              switch:
+                value: {connectorId: oms-baison-canary, reason: canary rollout}
+      responses:
+        '200':
+          description: 切换成功或幂等重试结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OmsSwitchResponseEnvelope'
+              examples:
+                switched:
+                  value:
+                    code: "200"
+                    message: success
+                    traceId: 6b26b146fe70bd30008a1c6710f6e264
+                    timestamp: 1700000000000
+                    data:
+                      tenantId: maison-a
+                      maisonId: maison-a
+                      connectorType: oms
+                      connectorId: oms-baison-canary
+                      instanceId: oms-baison-canary-nonprod
+                      authorized: true
+                      authorizationSource: ADMIN
+                      fromConnectorId: oms-baison
+                      reason: canary rollout
+                      operatedBy: integrator-user
+                      idempotent: false
+                      historyId: 1
+                      auditLogId: 1
+                      updatedAt: "2026-12-20T00:31:02.99"
+                      binding:
+                        tenantId: maison-a
+                        maisonId: maison-a
+                        connectorType: oms
+                        connectorId: oms-baison-canary
+                        instanceId: oms-baison-canary-nonprod
+                        authorized: true
+                        updatedAt: "2026-12-20T00:31:02.99"
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '404': {$ref: '_common.yaml#/components/responses/NotFound'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+  /api/v1/integrations/oms/history:
+    get:
+      operationId: listOmsSwitchHistory
+      tags: [Integration Governance]
+      summary: 当前 Maison 最近 OMS 切换历史（需 ic:adapter:view；仅 Maison）
+      description: 返回当前租户/Maison 最近 20 条切换历史（含操作人/原因/时间/来源/目标/traceId）。Group 返回 403。
+      parameters:
+        - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
+        - {name: X-CE-Maison-Id, in: header, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: 切换历史
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OmsSwitchHistoryEnvelope'
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
 components:
   schemas:
+    OmsAvailabilityRequest:
+      type: object
+      required: [sku]
+      properties:
+        sku: {type: string, example: RING-001}
+        quantity: {type: integer, minimum: 0, default: 10, example: 2}
+        channel: {type: string, default: web, example: web}
+        nodeCode: {type: string, default: DEFAULT, example: N1}
+        sellingEntityId: {type: string, description: 必须与已认证作用域 X-CE-Selling-Entity-Id 一致（若已提供）}
+        simulateResult:
+          type: string
+          enum: [available, out_of_stock, stockout, rejected, timeout, unavailable, auth_error, config_error, unknown, missing_field]
+          description: 仅 ce.integration.simulator.allowed=true 时可用的显式模拟结果；未开启返回 403
+    AvailabilityStatus:
+      type: string
+      enum: [AVAILABLE, OUT_OF_STOCK, TIMEOUT, UNAVAILABLE, AUTH_ERROR, CONFIG_ERROR, UNKNOWN]
+      description: |
+        AVAILABLE=可售；OUT_OF_STOCK=OMS 明确拒绝/缺货（explicitReject=true）；
+        TIMEOUT/UNAVAILABLE/UNKNOWN=结果不确定（retryable=true，不可当不可售）；
+        AUTH_ERROR/CONFIG_ERROR=鉴权/配置错误（需修复，不缓存）。
+    AvailabilityResult:
+      type: object
+      description: Integration Runtime POST /api/v1/inventory/availability 标准结果
+      properties:
+        tenantId: {type: string}
+        maisonId: {type: string}
+        marketId: {type: string}
+        sellingEntityId: {type: string}
+        nodeCode: {type: string}
+        channel: {type: string}
+        sku: {type: string}
+        connectorId: {type: string}
+        connectorName: {type: string}
+        version: {type: string}
+        instanceId: {type: string, nullable: true}
+        simulated: {type: boolean}
+        status: {$ref: '#/components/schemas/AvailabilityStatus'}
+        available: {type: boolean}
+        quantity: {type: integer}
+        retryable: {type: boolean}
+        explicitReject: {type: boolean}
+        cacheable: {type: boolean}
+        inventoryPromise: {type: boolean, example: false}
+        allocationImplemented: {type: boolean, example: false}
+        message: {type: string}
+        observedAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time}
+        source:
+          type: string
+          example: "OMS_SIMULATOR:oms-baison"
+          description: 实际执行路径来源前缀；模拟/合成路径恒为 OMS_SIMULATOR:<id>，真实 HTTP 为 OMS_HTTP:<id>
+        mappedFrom: {type: string, enum: [BAISON_V1, BAOZUN_V1, NONE], example: BAISON_V1}
+        projectionId: {type: integer, nullable: true, description: 仅 AVAILABLE/cacheable 结果写入投影后返回，否则为 null}
+    AvailabilityResultEnvelope:
+      type: object
+      properties:
+        code: {type: string, example: "200"}
+        message: {type: string, example: success}
+        traceId: {type: string}
+        timestamp: {type: integer, format: int64}
+        data: {$ref: '#/components/schemas/AvailabilityResult'}
     SellableProjection:
       type: object
+      description: GET /api/v1/inventory/sellable 返回的已缓存可售投影（仅 AVAILABLE 且未过期）
       properties:
         projectionId: {type: integer}
         tenantId: {type: string}
@@ -262,16 +618,143 @@ components:
         nodeCode: {type: string}
         channel: {type: string}
         sku: {type: string}
-        status: {type: string, enum: [AVAILABLE, OUT_OF_STOCK, TIMEOUT, UNAVAILABLE, UNKNOWN, AUTH_ERROR, CONFIG_ERROR]}
-        available: {type: boolean}
+        status: {$ref: '#/components/schemas/AvailabilityStatus'}
+        available: {type: boolean, example: true}
         quantity: {type: integer}
         source: {type: string, example: "OMS_SIMULATOR:oms-baison"}
+        mappedFrom: {type: string, example: BAISON_V1}
         version: {type: string}
         observedAt: {type: string, format: date-time}
         expiresAt: {type: string, format: date-time}
         simulated: {type: boolean}
+        message: {type: string}
+        retryable: {type: boolean, example: false}
+        explicitReject: {type: boolean, example: false}
+        cacheable: {type: boolean, example: true}
         inventoryPromise: {type: boolean, example: false}
         allocationImplemented: {type: boolean, example: false}
+    SellableProjectionEnvelope:
+      type: object
+      properties:
+        code: {type: string, example: "200"}
+        message: {type: string, example: success}
+        traceId: {type: string}
+        timestamp: {type: integer, format: int64}
+        data: {$ref: '#/components/schemas/SellableProjection'}
+    IntegrationLandscapeItem:
+      type: object
+      properties:
+        id: {type: string}
+        connectorId: {type: string}
+        name: {type: string}
+        type: {type: string, enum: [oms, payment, logistics, sap, crm, channel]}
+        status:
+          type: string
+          enum: [healthy, degraded, unhealthy, disabled, unknown]
+          description: 有效健康状态；未探测时非 disabled 一律 unknown，不伪装 healthy
+        storedStatus: {type: string, description: 连接器/实例配置或种子中的原始状态}
+        probed: {type: boolean, description: 是否经过真实健康探测；当前无探测记录时为 false}
+        healthSource: {type: string, enum: [PROBE, SEED, UNPROBED]}
+        lastCheckedAt: {type: string, format: date-time, nullable: true}
+        healthDetail: {type: string}
+        version: {type: string}
+        simulated: {type: boolean, description: 实际执行路径是否模拟/合成}
+        source: {type: string, example: "OMS_SIMULATOR:oms-baison"}
+        owner: {type: string, example: INTEGRATION}
+        description: {type: string}
+        authorized:
+          type: boolean
+          description: OMS 仅当前 Maison 显式绑定且 authorized 或显式授权记录为 true；其他为 false
+        authorizationSource:
+          type: string
+          enum: [BINDING, BINDING_UNAUTHORIZED, ADMIN, BRAND_CONTRACT, SEED, NONE, DENIED, GROUP_READ_ONLY, NOT_REQUIRED]
+        bound: {type: boolean}
+        readOnly: {type: boolean}
+        readOnlyReason: {type: string, nullable: true}
+        switchable: {type: boolean, description: 后端判定可切换（OMS、非只读、非 Group、已授权、未绑定、非 disabled）}
+        instanceId: {type: string, nullable: true}
+        environment: {type: string, nullable: true}
+        lastOperation:
+          type: object
+          properties:
+            action: {type: string, example: switch}
+            timestamp: {type: string, example: "2026-12-20 00:31"}
+            success: {type: boolean}
+    IntegrationLandscapeEnvelope:
+      type: object
+      properties:
+        code: {type: string, example: "200"}
+        message: {type: string, example: success}
+        traceId: {type: string}
+        timestamp: {type: integer, format: int64}
+        data:
+          type: array
+          items: {$ref: '#/components/schemas/IntegrationLandscapeItem'}
+    OmsSwitchRequest:
+      type: object
+      required: [connectorId, reason]
+      properties:
+        connectorId: {type: string, example: oms-baison-canary}
+        reason: {type: string, minLength: 1, maxLength: 512, example: canary rollout}
+    OmsSwitchBinding:
+      type: object
+      properties:
+        tenantId: {type: string}
+        maisonId: {type: string}
+        connectorType: {type: string, example: oms}
+        connectorId: {type: string}
+        instanceId: {type: string, nullable: true}
+        authorized: {type: boolean}
+        updatedAt: {type: string, format: date-time}
+    OmsSwitchResponse:
+      type: object
+      properties:
+        tenantId: {type: string}
+        maisonId: {type: string}
+        connectorType: {type: string, example: oms}
+        connectorId: {type: string}
+        instanceId: {type: string, nullable: true}
+        authorized: {type: boolean, example: true}
+        authorizationSource: {type: string, example: ADMIN}
+        fromConnectorId: {type: string, nullable: true}
+        reason: {type: string}
+        operatedBy: {type: string, nullable: true}
+        idempotent: {type: boolean}
+        historyId: {type: integer, nullable: true, description: 幂等重试时为 null}
+        auditLogId: {type: integer, nullable: true}
+        updatedAt: {type: string, format: date-time}
+        binding: {$ref: '#/components/schemas/OmsSwitchBinding'}
+    OmsSwitchResponseEnvelope:
+      type: object
+      properties:
+        code: {type: string, example: "200"}
+        message: {type: string, example: success}
+        traceId: {type: string}
+        timestamp: {type: integer, format: int64}
+        data: {$ref: '#/components/schemas/OmsSwitchResponse'}
+    OmsSwitchHistoryEntry:
+      type: object
+      properties:
+        id: {type: integer}
+        tenantId: {type: string}
+        maisonId: {type: string}
+        fromConnectorId: {type: string, nullable: true}
+        toConnectorId: {type: string}
+        reason: {type: string}
+        operatedBy: {type: string, nullable: true}
+        operatedAt: {type: string, format: date-time}
+        traceId: {type: string, nullable: true}
+        idempotent: {type: boolean}
+    OmsSwitchHistoryEnvelope:
+      type: object
+      properties:
+        code: {type: string, example: "200"}
+        message: {type: string, example: success}
+        traceId: {type: string}
+        timestamp: {type: integer, format: int64}
+        data:
+          type: array
+          items: {$ref: '#/components/schemas/OmsSwitchHistoryEntry'}
     AvailabilityItem:
       type: object
       properties:

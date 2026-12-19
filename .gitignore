@@ -67,6 +67,8 @@ allure-results/
 # Docker volumes
 docker-volumes/
 data/
+!admin-console/src/data/
+!admin-console/src/data/**
 
 # JDK
 .jdks/

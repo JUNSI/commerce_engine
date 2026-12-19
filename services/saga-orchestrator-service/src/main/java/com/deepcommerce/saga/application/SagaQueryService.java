@@ -26,7 +26,7 @@ public class SagaQueryService {
 
     public SagaInstance getSaga(Long id) {
         return sagaInstanceRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Saga not found: " + id));
+                .orElseThrow(() -> SagaApiException.notFound("Saga not found: " + id));
     }
 
     public List<SagaStep> getSteps(Long sagaInstanceId) {
@@ -96,14 +96,25 @@ public class SagaQueryService {
 
     public SagaDryRunResponse dryRun(String type, Map<String, Object> payload) {
         SagaDefinition def = definitionRegistry.get(type)
-                .orElseThrow(() -> new IllegalArgumentException("Unknown saga type: " + type));
+                .orElseThrow(() -> SagaApiException.notFound("Unknown saga type: " + type));
+        return dryRun(def, type, payload);
+    }
 
-        List<SagaDefinition.StepDef> steps = def.getSteps();
+    /**
+     * Dry-run an explicit definition snapshot (e.g. a DRAFT version before activation)
+     * without touching the live runtime registry.
+     */
+    public SagaDryRunResponse dryRun(SagaDefinition def, String type, Map<String, Object> payload) {
+        if (def == null) {
+            throw new IllegalArgumentException("Saga definition is required for dry-run: " + type);
+        }
+        List<SagaDefinition.StepDef> steps = def.getSteps() == null ? List.of() : def.getSteps();
         List<SagaDryRunResponse.DryRunStep> predicted = new ArrayList<>();
         List<SagaDryRunResponse.DryRunRisk> risks = new ArrayList<>();
 
         for (int i = 0; i < steps.size(); i++) {
             SagaDefinition.StepDef step = steps.get(i);
+            if (step == null) continue;
             predicted.add(SagaDryRunResponse.DryRunStep.builder()
                     .stepIndex(i)
                     .service(step.getService())
@@ -111,7 +122,7 @@ public class SagaQueryService {
                     .description(step.getDescription())
                     .build());
 
-            if (step.getCompensateAction() == null) {
+            if (step.getCompensateAction() == null || step.getCompensateAction().isBlank()) {
                 risks.add(SagaDryRunResponse.DryRunRisk.builder()
                         .step(step.getName())
                         .level("INFO")

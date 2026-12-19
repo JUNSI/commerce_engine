@@ -13,46 +13,47 @@ interface EmptyStateProps {
   description?: string
   onRetry?: () => void
   icon?: LucideIcon
+  traceId?: string
+  compact?: boolean
 }
 
-/**
- * Empty / loading / unauthorized / error states with localized copy.
- */
 export default function EmptyState({
   variant,
   title,
   description,
   onRetry,
   icon: CustomIcon,
+  traceId,
+  compact = false,
 }: EmptyStateProps) {
   const { t } = useTranslation()
 
   const configs = {
     empty: {
       icon: Inbox,
-      iconColor: 'text-status-success',
-      bg: 'bg-emerald-50 dark:bg-emerald-900/20',
+      iconColor: 'text-surface-muted',
+      bg: 'bg-surface-subtle',
       title: title || t('common.emptyTitle'),
       desc: description || t('common.emptyDesc'),
     },
     unauthorized: {
       icon: ShieldAlert,
       iconColor: 'text-status-warning',
-      bg: 'bg-amber-50 dark:bg-amber-900/20',
+      bg: 'bg-status-warning-bg',
       title: title || t('common.unauthorizedTitle'),
       desc: description || t('common.unauthorizedDesc'),
     },
     loading: {
       icon: Loader2,
       iconColor: 'text-surface-muted',
-      bg: 'bg-surface-page dark:bg-slate-800',
+      bg: 'bg-surface-subtle',
       title: title || t('common.loadingTitle'),
       desc: description || t('common.loadingDesc'),
     },
     error: {
       icon: AlertTriangle,
       iconColor: 'text-status-error',
-      bg: 'bg-rose-50 dark:bg-rose-900/20',
+      bg: 'bg-status-error-bg',
       title: title || t('common.errorTitle'),
       desc: description || t('common.errorDesc'),
     },
@@ -60,18 +61,26 @@ export default function EmptyState({
 
   const cfg = configs[variant]
   const Icon = CustomIcon || cfg.icon
+  const role = variant === 'error' ? 'alert' : 'status'
 
   return (
-    <div className="flex flex-col items-center justify-center py-12 text-center" role="status">
+    <div
+      className={`flex flex-col items-center justify-center text-center ${compact ? 'py-6' : 'py-12'}`}
+      role={role}
+      aria-live={variant === 'error' ? 'assertive' : 'polite'}
+      aria-busy={variant === 'loading' || undefined}
+    >
       <div className={`w-12 h-12 rounded-full ${cfg.bg} flex items-center justify-center mb-3`}>
-        <Icon className={`w-6 h-6 ${cfg.iconColor} ${variant === 'loading' ? 'animate-spin' : ''}`} />
+        <Icon className={`w-6 h-6 ${cfg.iconColor} ${variant === 'loading' ? 'animate-spin' : ''}`} aria-hidden="true" />
       </div>
-      <h3 className="text-sm font-semibold text-surface-ink dark:text-slate-100">{cfg.title}</h3>
-      {cfg.desc && <p className="text-xs text-surface-muted mt-1 max-w-sm">{cfg.desc}</p>}
+      <h3 className="text-sm font-semibold text-surface-ink">{cfg.title}</h3>
+      {cfg.desc && <p className="text-xs text-surface-muted mt-1 max-w-md">{cfg.desc}</p>}
+      {traceId && <p className="text-xs font-mono text-surface-muted mt-1">traceId: {traceId}</p>}
       {variant === 'error' && onRetry && (
         <button
+          type="button"
           onClick={onRetry}
-          className="mt-3 px-3 py-1.5 text-xs font-medium text-status-error bg-rose-50 rounded-md hover:bg-rose-100 border border-rose-200"
+          className="mt-3 min-h-[36px] px-3 py-1.5 text-xs font-medium text-status-error bg-status-error-bg rounded-lg hover:opacity-90 border border-status-error-border"
         >
           {t('common.retry')}
         </button>

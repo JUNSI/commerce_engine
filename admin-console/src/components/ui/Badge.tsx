@@ -1,26 +1,31 @@
+import type { ReactNode } from 'react'
+
+export type BadgeTone = 'success' | 'warning' | 'danger' | 'info' | 'default'
+
 interface BadgeProps {
-  children: React.ReactNode
-  tone?: 'success' | 'warning' | 'danger' | 'info' | 'default'
+  children: ReactNode
+  tone?: BadgeTone
   size?: 'sm' | 'md'
   className?: string
+  title?: string
 }
 
-const toneMap = {
-  success: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  warning: 'bg-amber-50 text-amber-700 border-amber-200',
-  danger: 'bg-red-50 text-red-700 border-red-200',
-  info: 'bg-primary-50 text-primary-700 border-primary-200',
-  default: 'bg-slate-50 text-slate-700 border-slate-200',
+const toneMap: Record<BadgeTone, string> = {
+  success: 'bg-status-success-bg text-status-success border-status-success-border',
+  warning: 'bg-status-warning-bg text-status-warning border-status-warning-border',
+  danger: 'bg-status-error-bg text-status-error border-status-error-border',
+  info: 'bg-status-info-bg text-status-info border-status-info-border',
+  default: 'bg-surface-subtle text-surface-secondary border-surface-border',
 }
 
 const sizeMap = {
-  sm: 'px-1.5 py-0.5 text-[10px]',
+  sm: 'px-1.5 py-0.5 text-xs',
   md: 'px-2.5 py-0.5 text-xs',
 }
 
-export default function Badge({ children, tone = 'default', size = 'md', className = '' }: BadgeProps) {
+export default function Badge({ children, tone = 'default', size = 'md', className = '', title }: BadgeProps) {
   return (
-    <span className={`inline-flex items-center rounded-full font-medium border ${toneMap[tone]} ${sizeMap[size]} ${className}`}>
+    <span title={title} className={`inline-flex items-center gap-1 rounded-full font-medium border whitespace-nowrap ${toneMap[tone]} ${sizeMap[size]} ${className}`}>
       {children}
     </span>
   )

@@ -29,34 +29,58 @@ import {
 } from '@/services/api'
 import { formatDateTime, formatMoney } from '@/utils/format'
 import { apiErrorMessage } from '@/utils/errors'
+import { useRoles } from '@/hooks/useRoles'
+import { hasPermission } from '@/services/permissions'
+import ConfirmDialog from '@/components/ui/ConfirmDialog'
+import StatusBadge from '@/components/ui/StatusBadge'
+import Badge from '@/components/ui/Badge'
 
-function statusBadgeClass(status: string): string {
+type Tone = 'success' | 'warning' | 'danger' | 'info' | 'default'
+
+function statusTone(status: string): Tone {
   switch (status) {
     case 'ACTIVE':
     case 'SUCCEEDED':
     case 'SUCCESS':
     case 'RECOVERED':
-    case 'DRAFT':
     case 'CONFIRMED':
-      return 'bg-emerald-100 text-status-success'
+    case 'PAID':
+      return 'success'
     case 'FAILED':
     case 'DECLINED':
     case 'REJECTED':
-      return 'bg-rose-100 text-status-error'
+    case 'CANCELLED':
+    case 'CLOSED':
+      return 'danger'
     case 'UNKNOWN':
     case 'TIMEOUT':
     case 'PENDING_CONFIRMATION':
     case 'PENDING_REVIEW':
     case 'RISK_UNAVAILABLE':
     case 'PROCESSING':
-      return 'bg-amber-100 text-status-warning'
+    case 'EXPIRED':
+      return 'warning'
+    case 'DRAFT':
     case 'CONSUMED':
-    case 'CANCELLED':
-    case 'CLOSED':
-      return 'bg-slate-100 text-surface-muted'
+    case 'CREATED':
+      return 'info'
     default:
-      return 'bg-blue-100 text-status-info'
+      return 'default'
   }
+}
+
+function orderResultTone(status: string): Tone {
+  if (status === 'REJECTED') return 'danger'
+  if (status === 'PENDING_REVIEW' || status === 'RISK_UNAVAILABLE') return 'warning'
+  if (status === 'CANCELLED') return 'danger'
+  return 'success'
+}
+
+function orderCardClass(status: string): string {
+  const tone = orderResultTone(status)
+  if (tone === 'danger') return 'border-status-error-border bg-status-error-bg'
+  if (tone === 'warning') return 'border-status-warning-border bg-status-warning-bg'
+  return 'border-status-success-border bg-status-success-bg'
 }
 
 function CopyButton({ value }: { value: string }) {
@@ -73,11 +97,11 @@ function CopyButton({ value }: { value: string }) {
     <button
       type="button"
       onClick={copy}
-      className="p-1 rounded text-surface-muted hover:bg-slate-100 dark:hover:bg-slate-800"
-      aria-label={t('common.copy')}
+      className="inline-flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-lg text-surface-muted hover:bg-surface-subtle"
+      aria-label={`${t('common.copy')} ${value}`}
       title={copied ? t('common.copied') : t('common.copy')}
     >
-      {copied ? <Check className="w-3 h-3 text-status-success" /> : <Copy className="w-3 h-3" />}
+      {copied ? <Check className="w-3.5 h-3.5 text-status-success" /> : <Copy className="w-3.5 h-3.5" />}
     </button>
   )
 }
@@ -110,13 +134,14 @@ interface ReferenceState {
   merchants: any[]
 }
 
-function scopeHeaders(workspace: any, store: any, customerId: string, sessionId: string): Record<string, string> {
+function scopeHeaders(workspace: any, store: any, customerId: string, sessionId: string, identity?: any): Record<string, string> {
   const headers: Record<string, string> = {
     'X-CE-Tenant-Id': workspace?.tenantId || '',
     'X-CE-Maison-Id': workspace?.maisonId || workspace?.tenantId || '',
-    'X-CE-Market-Id': 'cn',
-    'X-CE-Selling-Entity-Id': store?.sellingEntityId || '',
+    'X-CE-Selling-Entity-Id': store?.sellingEntityId || identity?.sellingEntityId || '',
   }
+  const marketId = store?.marketId || identity?.marketId || workspace?.marketId || ''
+  if (marketId) headers['X-CE-Market-Id'] = marketId
   if (customerId && customerId !== '__guest__') {
     headers['X-CE-Customer-Id'] = customerId
   } else if (sessionId) {
@@ -141,6 +166,7 @@ export default function SalesWorkspacePage() {
   const [reference, setReference] = useState<ReferenceState | null>(null)
   const [referenceLoading, setReferenceLoading] = useState(false)
   const [referenceError, setReferenceError] = useState<string | null>(null)
+  const [referenceReloadToken, setReferenceReloadToken] = useState(0)
   const [selection, setSelection] = useState<SalesSelection>({
     customerId: '', storeId: '', channel: 'web', sessionId: newKey(),
   })
@@ -154,12 +180,16 @@ export default function SalesWorkspacePage() {
   const [master, setMaster] = useState<any | null>(null)
   const [masterItems, setMasterItems] = useState<any[]>([])
   const [lineSelection, setLineSelection] = useState<Record<string, LineSelection>>({})
+  const [lineQtyDraft, setLineQtyDraft] = useState<Record<string, string>>({})
   const [links, setLinks] = useState<any[]>([])
   const [checkout, setCheckout] = useState<any | null>(null)
   const [checkoutItems, setCheckoutItems] = useState<any[]>([])
   const [basketBusy, setBasketBusy] = useState(false)
   const [basketError, setBasketError] = useState<string | null>(null)
   const [basketNotice, setBasketNotice] = useState<string | null>(null)
+  const [restoreWarning, setRestoreWarning] = useState<string | null>(null)
+  const [quoteStale, setQuoteStale] = useState(false)
+  const [confirmState, setConfirmState] = useState<{ title: string; message: string; danger?: boolean; onConfirm: () => void | Promise<void> } | null>(null)
 
   const [quote, setQuote] = useState<any | null>(null)
   const [quoteLoading, setQuoteLoading] = useState(false)
@@ -173,16 +203,25 @@ export default function SalesWorkspacePage() {
   const [orderLookupError, setOrderLookupError] = useState<string | null>(null)
 
   const [intent, setIntent] = useState<any | null>(null)
+  const [intentKey, setIntentKey] = useState<string | null>(null)
   const [intentLoading, setIntentLoading] = useState(false)
   const [intentError, setIntentError] = useState<string | null>(null)
+  const [paymentMethod, setPaymentMethod] = useState('ALIPAY')
 
   const [failureType, setFailureType] = useState('TIMEOUT')
   const [continuityDecision, setContinuityDecision] = useState<any | null>(null)
   const [continuityError, setContinuityError] = useState<string | null>(null)
   const [continuityBusy, setContinuityBusy] = useState(false)
   const [pendingRequests, setPendingRequests] = useState<any[]>([])
+  const [pendingLoading, setPendingLoading] = useState(false)
+  const [pendingError, setPendingError] = useState<string | null>(null)
 
   const hydratedRef = useRef(false)
+  const roles = useRoles()
+  const canHandleOrder = hasPermission(roles, 'oc:order:handle')
+  const canHandlePayment = hasPermission(roles, 'oc:payment:handle')
+  const readOnly = !canHandleOrder
+  const simulatorEnabled = Boolean((import.meta as any).env?.DEV) || (import.meta as any).env?.VITE_USE_MOCKS === 'true' || (import.meta as any).env?.VITE_PAYMENT_SIMULATOR === 'true'
 
   const selectedIdentity = useMemo(
     () => reference?.identities.find((i: any) => i.customerId === selection.customerId) || null,
@@ -193,25 +232,50 @@ export default function SalesWorkspacePage() {
     [reference, selection.storeId],
   )
   const currentHeaders = useMemo(
-    () => (workspace ? scopeHeaders(workspace, selectedStore, selection.customerId, selection.sessionId) : {}),
-    [workspace, selectedStore, selection.customerId, selection.sessionId],
+    () => (workspace ? scopeHeaders(workspace, selectedStore, selection.customerId, selection.sessionId, selectedIdentity) : {}),
+    [workspace, selectedStore, selectedIdentity, selection.customerId, selection.sessionId],
   )
   const selectedProduct = useMemo(
     () => (reference?.products || priceBook).find((item) => item.sku === sku) || null,
     [reference, priceBook, sku],
   )
+  const transactionCurrency = selectedStore?.currency
+    || reference?.sellingEntities?.[0]?.currency
+    || reference?.maison?.sellingEntities?.[0]?.currency
+    || selectedIdentity?.currency
+    || 'CNY'
+  const paymentMethods = useMemo(() => {
+    const methods = (reference?.merchants || [])
+      .map((merchant: any) => merchant.paymentMethod || merchant.provider || merchant.method || merchant.type)
+      .filter(Boolean)
+    const unique = Array.from(new Set(methods)) as string[]
+    return unique.length ? unique : ['ALIPAY', 'WECHAT_PAY']
+  }, [reference])
+  const priceSourceDisplay = quote?.priceSource
+    ? `${quote.priceSource}${quote.priceSourceVersion ? ` · ${quote.priceSourceVersion}` : ''}`
+    : `${selectedProduct?.priceSource || selectedProduct?.source || '—'}${selectedProduct?.priceVersion ? ` · ${selectedProduct.priceVersion}` : ''}`
+
+  useEffect(() => {
+    if (paymentMethods.length > 0 && !paymentMethods.includes(paymentMethod)) {
+      setPaymentMethod(paymentMethods[0])
+    }
+  }, [paymentMethods, paymentMethod])
 
   const loadPending = useCallback(async () => {
     if (!workspaceKey) return
+    setPendingLoading(true)
+    setPendingError(null)
     try {
       const rows = await continuityApi.list()
       setPendingRequests(rows || [])
     } catch (err: any) {
       if (!isStaleError(err)) {
-        setPendingRequests([])
+        setPendingError(apiErrorMessage(err, t, 'commerce.pendingLoadFailed'))
       }
+    } finally {
+      setPendingLoading(false)
     }
-  }, [workspaceKey])
+  }, [workspaceKey, t])
 
   const refreshBasket = useCallback(async (masterId: number | string, headers: Record<string, string>) => {
     const [cart, items, linkRows] = await Promise.all([
@@ -232,6 +296,13 @@ export default function SalesWorkspacePage() {
       }
       return next
     })
+    setLineQtyDraft((prev) => {
+      const next: Record<string, string> = {}
+      for (const item of items || []) {
+        next[item.lineId] = prev[item.lineId] ?? String(item.qty ?? 1)
+      }
+      return next
+    })
   }, [])
 
   const refreshCheckout = useCallback(async (checkoutId: number | string, headers: Record<string, string>) => {
@@ -242,13 +313,8 @@ export default function SalesWorkspacePage() {
     ])
     setCheckout(cart)
     setCheckoutItems(items || [])
-    setLinks((prev) => {
-      const merged = new Map<string, any>()
-      for (const link of [...(prev || []), ...(linkRows || [])]) {
-        merged.set(`${link.masterLineId}:${link.checkoutLineId}`, link)
-      }
-      return Array.from(merged.values())
-    })
+    // Only links belonging to the current checkout are shown; historical links remain in backend.
+    setLinks(linkRows || [])
   }, [])
 
   useEffect(() => {
@@ -257,19 +323,25 @@ export default function SalesWorkspacePage() {
     hydratedRef.current = false
     setReferenceLoading(true)
     setReferenceError(null)
+    setPriceError(null)
     setBasketError(null)
     setBasketNotice(null)
+    setRestoreWarning(null)
     setQuoteError(null)
     setOrderError(null)
     setOrderNotice(null)
     setIntentError(null)
     setContinuityError(null)
+    setPendingError(null)
     setOrderLookupError(null)
+    setQuoteStale(false)
     setQuote(null)
     setOrder(null)
     setIntent(null)
+    setIntentKey(null)
     setMaster(null)
     setMasterItems([])
+    setLineQtyDraft({})
     setCheckout(null)
     setCheckoutItems([])
     setLinks([])
@@ -277,11 +349,24 @@ export default function SalesWorkspacePage() {
 
     const run = async () => {
       try {
-        const [refPayload, priceRows] = await Promise.all([
+        const [refSettled, priceSettled] = await Promise.allSettled([
           referenceApi.synthetic(),
-          quoteApi.priceBook().catch(() => []),
+          quoteApi.priceBook(),
         ])
         if (cancelled) return
+        if (priceSettled.status === 'fulfilled') {
+          setPriceBook(priceSettled.value || [])
+        } else {
+          setPriceError(apiErrorMessage(priceSettled.reason, t, 'commerce.priceBookFailed'))
+        }
+        if (refSettled.status === 'rejected') {
+          if (!isStaleError(refSettled.reason)) {
+            setReferenceError(apiErrorMessage(refSettled.reason, t, 'commerce.referenceFailed'))
+          }
+          return
+        }
+        const refPayload: any = refSettled.value
+        const priceRows = priceSettled.status === 'fulfilled' ? (priceSettled.value || []) : []
         const maisons: any[] = refPayload?.maisons || []
         const maison = maisons.find((m) => m.tenantId === workspace?.tenantId || m.maisonId === workspace?.maisonId) || maisons[0] || null
         const identities = maison?.identities || []
@@ -298,9 +383,8 @@ export default function SalesWorkspacePage() {
           merchants: maison?.merchants || [],
         }
         setReference(nextRef)
-        setPriceBook(priceRows || [])
         if (!sku && products.length > 0) setSku(products[0].sku)
-        else if (!sku && (priceRows || []).length > 0) setSku(priceRows[0].sku)
+        else if (!sku && priceRows.length > 0) setSku(priceRows[0].sku)
 
         let savedSel: Partial<SalesSelection> = {}
         try { savedSel = JSON.parse(localStorage.getItem(selectionKey) || '{}') } catch { savedSel = {} }
@@ -322,11 +406,15 @@ export default function SalesWorkspacePage() {
         setSelection(nextSel)
         localStorage.setItem(selectionKey, JSON.stringify(nextSel))
 
-        const headers = workspace ? scopeHeaders(workspace, store, customerId, persistedSessionId) : {}
+        const restoredIdentity = identities.find((i: any) => i.customerId === customerId) || null
+        const headers = workspace ? scopeHeaders(workspace, store, customerId, persistedSessionId, restoredIdentity) : {}
         let savedState: any = {}
         try { savedState = JSON.parse(localStorage.getItem(stateKey) || '{}') } catch { savedState = {} }
         const lastOrder = localStorage.getItem(`ce:sales:last-order:${workspaceKey}`) || ''
         const restoredOrderNo = savedState.orderNo || lastOrder || ''
+        const restoredParts: string[] = []
+        const restoreFailures: string[] = []
+
         if (savedState.masterId) {
           try {
             const cart = await cartApi.get(savedState.masterId, headers)
@@ -338,23 +426,25 @@ export default function SalesWorkspacePage() {
                 let savedLines: Record<string, LineSelection> = {}
                 try { savedLines = JSON.parse(localStorage.getItem(linesKey) || '{}') } catch { savedLines = {} }
                 const nextLines: Record<string, LineSelection> = {}
+                const nextDraft: Record<string, string> = {}
                 for (const item of items || []) {
                   const existing = savedLines[item.lineId]
                   nextLines[item.lineId] = existing
                     ? { selected: existing.selected, qty: Math.min(Math.max(existing.qty, 1), item.qty || 1) }
                     : { selected: true, qty: item.qty || 1 }
+                  nextDraft[item.lineId] = String(item.qty ?? 1)
                 }
                 setLineSelection(nextLines)
+                setLineQtyDraft(nextDraft)
               }
+              restoredParts.push(t('commerce.basketSection'))
               try {
                 const linkRows = await cartApi.lineLinks(savedState.masterId, headers)
                 if (!cancelled) setLinks(linkRows || [])
               } catch { /* non-fatal readback */ }
             }
           } catch (err: any) {
-            if (!cancelled && !isStaleError(err)) {
-              setBasketNotice(null)
-            }
+            if (!cancelled && !isStaleError(err)) restoreFailures.push(t('commerce.basketSection'))
           }
         }
         if (savedState.checkoutId) {
@@ -366,40 +456,79 @@ export default function SalesWorkspacePage() {
               if (!cancelled) setCheckoutItems(items || [])
               try {
                 const linkRows = await cartApi.lineLinks(savedState.checkoutId, headers)
-                if (!cancelled) {
-                  setLinks((prev) => {
-                    const merged = new Map<string, any>()
-                    for (const link of [...(prev || []), ...(linkRows || [])]) {
-                      merged.set(`${link.masterLineId}:${link.checkoutLineId}`, link)
-                    }
-                    return Array.from(merged.values())
-                  })
-                }
+                if (!cancelled) setLinks(linkRows || [])
               } catch { /* non-fatal */ }
+              restoredParts.push(t('commerce.checkoutId'))
             }
-          } catch { /* stale checkout ignored */ }
+          } catch {
+            if (!cancelled) restoreFailures.push(t('commerce.checkoutId'))
+          }
         }
         if (savedState.quoteNo) {
           try {
             const restoredQuote = await quoteApi.get(savedState.quoteNo, { headers })
-            if (!cancelled) setQuote(restoredQuote)
-          } catch { /* expired or missing quote is cleared; basket stays */ }
+            if (!cancelled) {
+              setQuote(restoredQuote)
+              restoredParts.push(t('commerce.quoteSection'))
+            }
+          } catch {
+            if (!cancelled) {
+              setQuote(null)
+              restoreFailures.push(t('commerce.quoteSection'))
+            }
+          }
         }
         if (restoredOrderNo) {
           setSavedOrderNo(restoredOrderNo)
           try {
             const restoredOrder = await commerceOrderApi.get(restoredOrderNo, { headers })
-            if (!cancelled) setOrder(restoredOrder)
-          } catch { /* order not readable yet */ }
+            if (!cancelled) {
+              setOrder(restoredOrder)
+              restoredParts.push(t('commerce.orderReadback'))
+            }
+          } catch {
+            if (!cancelled) restoreFailures.push(t('commerce.orderReadback'))
+          }
+        }
+        // Restore payment intent by saved intentNo first, then by original order/quote reference.
+        if (!cancelled) {
+          try {
+            let restoredIntent: any = null
+            if (savedState.intentNo) {
+              try {
+                restoredIntent = await paymentIntentApi.get(savedState.intentNo)
+              } catch {
+                restoredIntent = null
+              }
+            }
+            if (!restoredIntent && (restoredOrderNo || savedState.quoteNo)) {
+              const intents = await paymentIntentApi.list({
+                orderNo: restoredOrderNo || undefined,
+                quoteNo: savedState.quoteNo || undefined,
+              })
+              restoredIntent = (intents || []).find((item: any) => item.status !== 'CLOSED') || (intents || [])[0] || null
+            }
+            if (restoredIntent && !cancelled) {
+              setIntent(restoredIntent)
+              setIntentKey(savedState.intentKey || null)
+              restoredParts.push(t('commerce.paymentSection'))
+            }
+          } catch {
+            if (!cancelled) restoreFailures.push(t('commerce.paymentSection'))
+          }
         }
         if (!cancelled) {
-          const hadRestored = Boolean(savedState.masterId || savedState.checkoutId || savedState.quoteNo || restoredOrderNo)
-          if (hadRestored) setBasketNotice(t('commerce.stateRestored'))
+          if (restoreFailures.length > 0) {
+            setRestoreWarning(t('commerce.stateRestorePartial', {
+              parts: restoreFailures.join(t('common.listSeparator', { defaultValue: '、' })),
+              defaultValue: `部分进度未能恢复：${restoreFailures.join('、')}`,
+            }))
+          }
+          if (restoredParts.length > 0) setBasketNotice(t('commerce.stateRestored'))
         }
       } catch (err: any) {
         if (!cancelled && !isStaleError(err)) {
           setReferenceError(apiErrorMessage(err, t, 'commerce.referenceFailed'))
-          setPriceError(apiErrorMessage(err, t, 'commerce.priceBookFailed'))
         }
       } finally {
         if (!cancelled) {
@@ -412,7 +541,7 @@ export default function SalesWorkspacePage() {
     void loadPending()
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workspaceKey, isGroup, generation])
+  }, [workspaceKey, isGroup, generation, referenceReloadToken])
 
   useEffect(() => {
     if (!workspaceKey || (!selection.customerId && !selection.storeId)) return
@@ -431,8 +560,10 @@ export default function SalesWorkspacePage() {
       checkoutId: checkout?.id || null,
       quoteNo: quote?.quoteNo || null,
       orderNo: order?.orderNo || savedOrderNo || null,
+      intentNo: intent?.intentNo || null,
+      intentKey: intentKey || null,
     }))
-  }, [workspaceKey, stateKey, master, checkout, quote, order, savedOrderNo])
+  }, [workspaceKey, stateKey, master, checkout, quote, order, savedOrderNo, intent, intentKey])
 
   const lookupOrder = useCallback(async (orderNo: string, headers?: Record<string, string>) => {
     if (!orderNo) return
@@ -457,8 +588,12 @@ export default function SalesWorkspacePage() {
     setSelection((prev) => ({ ...prev, channel, storeId: store?.id || prev.storeId }))
   }
 
-  const handleCreateBasket = async () => {
-    if (!reference) return
+  const markBasketChanged = useCallback(() => {
+    if (quote) setQuoteStale(true)
+  }, [quote])
+
+  const performCreateBasket = async () => {
+    if (!reference || !canHandleOrder) return
     if (!selectedStore) {
       setBasketError(t('commerce.selectStore'))
       return
@@ -471,7 +606,7 @@ export default function SalesWorkspacePage() {
       const created = await cartApi.create({
         type: 'OnlineSales',
         channel: selection.channel,
-        currency: 'CNY',
+        currency: transactionCurrency,
         store: selectedStore.code || selectedStore.id,
         boutiqueCode: selectedStore.code,
         customerId: guest ? null : selection.customerId,
@@ -479,13 +614,18 @@ export default function SalesWorkspacePage() {
       setMaster(created)
       setMasterItems([])
       setLineSelection({})
+      setLineQtyDraft({})
       setLinks([])
       setCheckout(null)
       setCheckoutItems([])
       setQuote(null)
+      setQuoteStale(false)
       setOrder(null)
       setOrderNotice(null)
+      setOrderError(null)
       setIntent(null)
+      setIntentKey(null)
+      setIntentError(null)
       localStorage.removeItem(stateKey)
       localStorage.removeItem(splitKey)
       setBasketNotice(t('commerce.basketCreated'))
@@ -496,9 +636,23 @@ export default function SalesWorkspacePage() {
     }
   }
 
+  const handleCreateBasket = async () => {
+    if (!canHandleOrder) return
+    if (master) {
+      setConfirmState({
+        title: t('commerce.newBasketConfirmTitle', { defaultValue: 'Create a new basket?' }),
+        message: t('commerce.newBasketConfirmMessage', { defaultValue: 'The current basket, checkout, quote and payment intent will be detached from this page. Existing backend records are preserved.' }),
+        danger: false,
+        onConfirm: async () => { await performCreateBasket() },
+      })
+      return
+    }
+    await performCreateBasket()
+  }
+
   const handleAddLine = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!master || !sku) return
+    if (!master || !sku || !canHandleOrder) return
     const product = selectedProduct
     setBasketBusy(true)
     setBasketError(null)
@@ -509,11 +663,12 @@ export default function SalesWorkspacePage() {
         skuId: sku,
         qty: quantity,
         unitPriceAmount: product?.unitPrice != null ? String(product.unitPrice) : undefined,
-        unitPriceCurrency: product?.currency || 'CNY',
+        unitPriceCurrency: product?.currency || transactionCurrency,
       }
       if (lineServices.trim()) action.lineServices = lineServices.trim()
       await cartApi.update(master.id, master.version ?? 0, [action], currentHeaders)
       await refreshBasket(master.id, currentHeaders)
+      markBasketChanged()
       setBasketNotice(t('commerce.lineAdded'))
     } catch (err: any) {
       if (!isStaleError(err)) setBasketError(apiErrorMessage(err, t, 'commerce.basketFailed'))
@@ -522,35 +677,14 @@ export default function SalesWorkspacePage() {
     }
   }
 
-  const handleUpdateLineQty = async (line: any, nextQty: number) => {
-    if (!master) return
-    const qty = Math.max(0, Math.floor(nextQty || 0))
-    setBasketBusy(true)
-    setBasketError(null)
-    setBasketNotice(null)
-    try {
-      if (qty <= 0) {
-        await cartApi.removeItem(master.cartNo, line.lineId, currentHeaders)
-        setBasketNotice(t('commerce.lineRemoved'))
-      } else {
-        await cartApi.updateItem(master.cartNo, line.lineId, qty, currentHeaders)
-        setBasketNotice(t('commerce.lineUpdated'))
-      }
-      await refreshBasket(master.id, currentHeaders)
-    } catch (err: any) {
-      if (!isStaleError(err)) setBasketError(apiErrorMessage(err, t, 'commerce.basketFailed'))
-    } finally {
-      setBasketBusy(false)
-    }
-  }
-
-  const handleRemoveLine = async (line: any) => {
-    if (!master) return
+  const performRemoveLine = async (line: any) => {
+    if (!master || !canHandleOrder) return
     setBasketBusy(true)
     setBasketError(null)
     try {
       await cartApi.removeItem(master.cartNo, line.lineId, currentHeaders)
       await refreshBasket(master.id, currentHeaders)
+      markBasketChanged()
       setBasketNotice(t('commerce.lineRemoved'))
     } catch (err: any) {
       if (!isStaleError(err)) setBasketError(apiErrorMessage(err, t, 'commerce.basketFailed'))
@@ -559,37 +693,57 @@ export default function SalesWorkspacePage() {
     }
   }
 
-  const handleSplitCheckout = async () => {
-    if (!master) return
-    const lines = masterItems
-      .filter((line) => lineSelection[line.lineId]?.selected)
-      .map((line) => ({
-        lineId: line.lineId,
-        quantity: Math.min(Math.max(1, lineSelection[line.lineId]?.qty || 1), line.qty || 1),
-        version: line.version,
-      }))
-    if (lines.length === 0) {
-      setBasketError(t('commerce.selectAtLeastOneLine'))
+  const requestRemoveLine = (line: any) => {
+    if (!canHandleOrder) return
+    setConfirmState({
+      title: t('commerce.removeLineTitle', { defaultValue: 'Remove basket line' }),
+      message: t('commerce.removeLineConfirm', { sku: line.skuId, lineId: line.lineId, defaultValue: 'Remove {{sku}} ({{lineId}}) from the basket?' }),
+      danger: true,
+      onConfirm: async () => { await performRemoveLine(line) },
+    })
+  }
+
+  const handleUpdateLineQty = async (line: any, nextQty: number) => {
+    if (!master || !canHandleOrder) return
+    const qty = Math.max(0, Math.floor(nextQty || 0))
+    if (qty <= 0) {
+      requestRemoveLine(line)
       return
     }
     setBasketBusy(true)
     setBasketError(null)
     setBasketNotice(null)
     try {
-      let key = localStorage.getItem(splitKey)
-      if (!key) {
-        key = newKey()
-        localStorage.setItem(splitKey, key)
-      }
+      await cartApi.updateItem(master.cartNo, line.lineId, qty, currentHeaders)
+      await refreshBasket(master.id, currentHeaders)
+      markBasketChanged()
+      setBasketNotice(t('commerce.lineUpdated'))
+    } catch (err: any) {
+      if (!isStaleError(err)) setBasketError(apiErrorMessage(err, t, 'commerce.basketFailed'))
+    } finally {
+      setBasketBusy(false)
+    }
+  }
+
+  const performSplitCheckout = async (lines: any[]) => {
+    if (!master || !canHandleOrder) return
+    setBasketBusy(true)
+    setBasketError(null)
+    setBasketNotice(null)
+    try {
+      const contentHash = JSON.stringify(lines)
+      let saved: { hash?: string; key?: string } = {}
+      try { saved = JSON.parse(localStorage.getItem(splitKey) || '{}') } catch { saved = {} }
+      let key = saved.key && saved.hash === contentHash ? saved.key : newKey()
+      localStorage.setItem(splitKey, JSON.stringify({ hash: contentHash, key }))
       const createdCheckout = await cartApi.splitCheckout(master.id, lines, currentHeaders, key)
-      localStorage.removeItem(splitKey)
       await refreshBasket(master.id, currentHeaders)
       await refreshCheckout(createdCheckout.id, currentHeaders)
+      localStorage.removeItem(splitKey)
       setCheckout(createdCheckout)
       setQuote(null)
-      setOrder(null)
-      setOrderNotice(null)
-      setIntent(null)
+      setQuoteStale(false)
+      setLineSelection({})
       setBasketNotice(t('commerce.splitSuccess') + ': ' + createdCheckout.cartNo)
     } catch (err: any) {
       if (!isStaleError(err)) {
@@ -601,8 +755,33 @@ export default function SalesWorkspacePage() {
     }
   }
 
+  const handleSplitCheckout = async () => {
+    if (!master || !canHandleOrder) return
+    const lines = masterItems
+      .filter((line) => lineSelection[line.lineId]?.selected)
+      .map((line) => ({
+        lineId: line.lineId,
+        quantity: Math.min(Math.max(1, lineSelection[line.lineId]?.qty || 1), line.qty || 1),
+        version: line.version,
+      }))
+    if (lines.length === 0) {
+      setBasketError(t('commerce.selectAtLeastOneLine'))
+      return
+    }
+    if (checkout) {
+      setConfirmState({
+        title: t('commerce.replaceCheckoutTitle', { defaultValue: 'Create a new checkout?' }),
+        message: t('commerce.replaceCheckoutConfirm', { defaultValue: 'A checkout already exists for this basket. Creating a new partial checkout keeps earlier checkout and quote records in the backend but switches this page to the new checkout.' }),
+        onConfirm: async () => { await performSplitCheckout(lines) },
+      })
+      return
+    }
+    await performSplitCheckout(lines)
+  }
+
   const handleCreateQuote = async (e?: React.FormEvent) => {
     if (e) e.preventDefault()
+    if (!canHandleOrder) return
     if (!checkout || !master) {
       setQuoteError(t('commerce.basketRequired'))
       return
@@ -611,14 +790,12 @@ export default function SalesWorkspacePage() {
     setQuoteError(null)
     setOrderError(null)
     setOrderNotice(null)
-    setIntent(null)
-    setIntentError(null)
     try {
       const guest = selection.customerId === '__guest__'
       const created = await quoteApi.create({
         channel: selection.channel,
         customerTier: selectedIdentity?.tier || 'standard',
-        currency: 'CNY',
+        currency: transactionCurrency,
         customerId: guest ? null : selection.customerId,
         storeCode: selectedStore?.code || selectedStore?.id,
         boutiqueCode: selectedStore?.code,
@@ -627,7 +804,10 @@ export default function SalesWorkspacePage() {
         ...(selectedIdentity ? {} : { checkoutLineIds: checkoutItems.map((line) => line.lineId) }),
       }, { headers: currentHeaders })
       setQuote(created)
-      setOrder(null)
+      setQuoteStale(false)
+      if (order) {
+        setOrderNotice(t('commerce.existingOrderPreserved', { defaultValue: 'A new quote was generated; any existing order below remains unchanged until a new order is placed.' }))
+      }
     } catch (err: any) {
       if (!isStaleError(err)) {
         setQuoteError(apiErrorMessage(err, t, 'commerce.quoteFailed'))
@@ -646,7 +826,7 @@ export default function SalesWorkspacePage() {
   }
 
   const handleCreateOrder = async () => {
-    if (!quote) return
+    if (!quote || quoteStale || !canHandleOrder) return
     setOrderLoading(true)
     setOrderError(null)
     setOrderNotice(null)
@@ -684,9 +864,14 @@ export default function SalesWorkspacePage() {
         })),
       }
       setOrder(enriched)
+      setIntent(null)
+      setIntentKey(null)
+      setIntentError(null)
       setSavedOrderNo(created.orderNo || '')
       localStorage.setItem(`ce:sales:last-order:${workspaceKey}`, created.orderNo || '')
-      if (created.status === 'PENDING_REVIEW' || created.status === 'RISK_UNAVAILABLE') {
+      if (created.status === 'REJECTED') {
+        setOrderNotice(t('commerce.orderRejected'))
+      } else if (created.status === 'PENDING_REVIEW' || created.status === 'RISK_UNAVAILABLE') {
         setOrderNotice(t('commerce.orderRiskPending'))
       }
       try {
@@ -710,6 +895,8 @@ export default function SalesWorkspacePage() {
             lineTotal: line.lineTotal, currency: line.currency,
           })),
         })
+        setIntent(null)
+        setIntentKey(null)
         setSavedOrderNo(data.orderNo)
         localStorage.setItem(`ce:sales:last-order:${workspaceKey}`, data.orderNo)
         setOrderNotice(data.status === 'REJECTED' ? t('commerce.orderRejected') : t('commerce.orderRiskPending'))
@@ -722,20 +909,44 @@ export default function SalesWorkspacePage() {
   }
 
   const handleCreateIntent = async () => {
+    if (!canHandlePayment) return
     if ((!quote && !order) || ['REJECTED', 'PENDING_REVIEW', 'RISK_UNAVAILABLE'].includes(String(order?.status || ''))) return
     setIntentLoading(true)
     setIntentError(null)
     try {
+      // Recover an existing active intent first so refresh/expired quote cannot create a duplicate payment.
+      if (order?.orderNo || quote?.quoteNo) {
+        try {
+          const existing = await paymentIntentApi.list({
+            orderNo: order?.orderNo || undefined,
+            quoteNo: quote?.quoteNo || undefined,
+          })
+          const reusable = (existing || []).find((item: any) => !['CLOSED'].includes(String(item.status)))
+          if (reusable) {
+            setIntent(reusable)
+            setIntentKey(intentKey || null)
+            return
+          }
+        } catch {
+          // fallthrough to create; backend idempotency/constraint remains authoritative
+        }
+      }
+      const stableKey = intentKey || (order?.orderNo
+        ? `pint-ord-${order.orderNo}`
+        : quote?.quoteNo
+          ? `pint-quote-${quote.quoteNo}`
+          : `pint-${workspaceKey}-draft`)
       const created = await paymentIntentApi.create({
         quoteNo: quote?.quoteNo,
         orderNo: order?.orderNo,
         amount: order?.totalAmount ?? quote?.totalAmount,
-        currency: order?.currency ?? quote?.currency,
+        currency: order?.currency ?? quote?.currency ?? transactionCurrency,
         channel: quote?.channel || selection.channel,
-        paymentMethod: 'ALIPAY',
+        paymentMethod,
         policyReleaseId: order?.policyReleaseId ?? quote?.policyReleaseId,
         policyVersion: order?.policyVersion ?? quote?.policyVersion,
-      }, `pint-${quote?.quoteNo || order?.orderNo || 'draft'}`)
+      }, stableKey)
+      setIntentKey(stableKey)
       setIntent(created)
     } catch (err: any) {
       if (!isStaleError(err)) {
@@ -747,13 +958,14 @@ export default function SalesWorkspacePage() {
   }
 
   const handleAttempt = async (simulateResult: string) => {
-    if (!intent?.intentNo) return
+    if (!intent?.intentNo || !canHandlePayment || !simulatorEnabled) return
     setIntentLoading(true)
     setIntentError(null)
     try {
+      const provider = String(intent.paymentMethod || paymentMethod || 'ALIPAY').toLowerCase()
       const updated = await paymentIntentApi.attempt(
         intent.intentNo,
-        { provider: 'alipay', simulateResult },
+        { provider, simulateResult },
         `att-${intent.intentNo}-${simulateResult}-${intent.attemptCount || 0}`,
       )
       setIntent(updated)
@@ -766,12 +978,12 @@ export default function SalesWorkspacePage() {
     }
   }
 
-  const handleQueryIntent = async (queryResult?: string) => {
-    if (!intent?.intentNo) return
+  const handleQueryIntent = async (queryResult: 'success' | 'declined' | 'unknown') => {
+    if (!intent?.intentNo || !canHandlePayment || !simulatorEnabled) return
     setIntentLoading(true)
     setIntentError(null)
     try {
-      const updated = await paymentIntentApi.query(intent.intentNo, queryResult ? { queryResult } : {})
+      const updated = await paymentIntentApi.query(intent.intentNo, { queryResult })
       setIntent(updated)
     } catch (err: any) {
       if (!isStaleError(err)) {
@@ -783,6 +995,7 @@ export default function SalesWorkspacePage() {
   }
 
   const handleEvaluateContinuity = async () => {
+    if (!canHandleOrder) return
     setContinuityBusy(true)
     setContinuityError(null)
     try {
@@ -802,6 +1015,15 @@ export default function SalesWorkspacePage() {
   }
 
   const handleCreatePending = async () => {
+    if (!canHandleOrder) return
+    if (!continuityDecision || continuityDecision.failureType !== failureType) {
+      setContinuityError(t('commerce.evaluateBeforePending', { defaultValue: 'Evaluate the current failure type before creating a pending confirmation request.' }))
+      return
+    }
+    if (!quote?.quoteNo && !order?.orderNo) {
+      setContinuityError(t('commerce.contextRequiredForPending', { defaultValue: 'A quote or order reference is required before creating a pending confirmation request.' }))
+      return
+    }
     setContinuityBusy(true)
     setContinuityError(null)
     try {
@@ -810,7 +1032,7 @@ export default function SalesWorkspacePage() {
         quoteNo: quote?.quoteNo || order?.quoteNo,
         orderNo: order?.orderNo,
         message: continuityDecision?.message,
-      }, `pnd-${quote?.quoteNo || order?.orderNo || sku}-${failureType}`)
+      }, `pnd-${workspaceKey}-${quote?.quoteNo || order?.orderNo}-${failureType}`)
       setContinuityDecision(created.decision || continuityDecision)
       await loadPending()
     } catch (err: any) {
@@ -822,11 +1044,16 @@ export default function SalesWorkspacePage() {
     }
   }
 
-  const handleResolvePending = async (requestNo: string) => {
+  const performResolvePending = async (requestNo: string, status: 'RECOVERED' | 'CANCELLED') => {
+    if (!canHandleOrder) return
     setContinuityBusy(true)
+    setContinuityError(null)
     try {
-      await continuityApi.resolve(requestNo, 'RECOVERED')
+      await continuityApi.resolve(requestNo, status)
       await loadPending()
+      setBasketNotice(t(status === 'RECOVERED' ? 'commerce.pendingRecovered' : 'commerce.pendingCancelled', {
+        defaultValue: status === 'RECOVERED' ? 'Pending request marked as recovered.' : 'Pending request cancelled.',
+      }))
     } catch (err: any) {
       if (!isStaleError(err)) {
         setContinuityError(apiErrorMessage(err, t, 'commerce.pendingFailed'))
@@ -834,6 +1061,23 @@ export default function SalesWorkspacePage() {
     } finally {
       setContinuityBusy(false)
     }
+  }
+
+  const handleResolvePending = (requestNo: string, status: 'RECOVERED' | 'CANCELLED' = 'RECOVERED') => {
+    if (!canHandleOrder) return
+    setConfirmState({
+      title: t(status === 'RECOVERED' ? 'commerce.markRecoveredTitle' : 'commerce.cancelPendingTitle', {
+        defaultValue: status === 'RECOVERED' ? 'Mark pending request as recovered?' : 'Cancel pending request?',
+      }),
+      message: t(status === 'RECOVERED' ? 'commerce.markRecoveredConfirm' : 'commerce.cancelPendingConfirm', {
+        requestNo,
+        defaultValue: status === 'RECOVERED'
+          ? 'Confirm that {{requestNo}} has been recovered. This action is recorded for audit and cannot be undone from this page.'
+          : 'Confirm cancellation of {{requestNo}}. This action is recorded for audit and cannot be undone from this page.',
+      }),
+      danger: status === 'CANCELLED',
+      onConfirm: async () => { await performResolvePending(requestNo, status) },
+    })
   }
 
   const statusLabel = (code: string, keyPrefix: string) => {
@@ -862,22 +1106,45 @@ export default function SalesWorkspacePage() {
 
   const storeOptions = reference?.stores || []
   const productOptions = reference?.products?.length ? reference.products : priceBook
-  const selectedMerchant = reference?.merchants?.[0] || null
   const lineLinksForDisplay = links || []
-  const canQuote = Boolean(master && checkout)
-  const canCreateIntent = Boolean((quote || order) && !['REJECTED', 'PENDING_REVIEW', 'RISK_UNAVAILABLE'].includes(String(order?.status || '')))
+  const canQuote = Boolean(master && checkout && canHandleOrder && !quoteStale)
+  const canCreateIntent = Boolean(canHandlePayment && (quote || order) && !['REJECTED', 'PENDING_REVIEW', 'RISK_UNAVAILABLE'].includes(String(order?.status || '')))
+  const hasOrderContext = Boolean(quote?.quoteNo || order?.orderNo)
+  const canCreatePending = Boolean(canHandleOrder && continuityDecision && continuityDecision.failureType === failureType && hasOrderContext)
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-semibold text-surface-ink dark:text-slate-100">{t('commerce.title')}</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-xl font-semibold text-surface-ink">{t('commerce.title')}</h1>
+          {reference && <Badge tone="warning" size="sm">{t('workspace.synthetic')}</Badge>}
+        </div>
         <p className="text-sm text-surface-muted mt-1">{workspace.name} · {t('commerce.subtitle')}</p>
         {reference && (
           <p className="text-xs text-surface-muted mt-1 font-mono">
-            {t('commerce.seedVersion')}: {reference.seedVersion} · {t('commerce.source')}: {reference.source} · {t('commerce.priceAuthority')}: {selectedProduct?.priceSource || selectedProduct?.source || '-'} / {selectedProduct?.priceVersion || '-'}
+            {t('commerce.seedVersion')}: {reference.seedVersion} · {t('commerce.source')}: {reference.source} · {t('commerce.priceAuthority')}: {priceSourceDisplay}
           </p>
         )}
       </div>
+
+      {readOnly && (
+        <div role="status" className="rounded-lg border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
+          {t('commerce.readOnlyRole', { defaultValue: 'Your role has read-only access to the sales workspace. Write actions are disabled.' })}
+        </div>
+      )}
+      {restoreWarning && (
+        <div role="status" className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
+          {restoreWarning}
+        </div>
+      )}
+      {quoteStale && (
+        <div role="status" className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning flex flex-wrap items-center justify-between gap-2">
+          <span>{t('commerce.quoteStale', { defaultValue: 'The basket changed after this quote was created. Re-quote before placing the order.' })}</span>
+          <button type="button" onClick={() => void handleCreateQuote()} disabled={quoteLoading || !canHandleOrder || !master || !checkout} className="min-h-[32px] px-2.5 py-1 rounded-lg border border-status-warning-border font-medium disabled:opacity-50">
+            {t('commerce.requote')}
+          </button>
+        </div>
+      )}
 
       <section data-testid="basket-section" className="rounded-xl border border-surface-border bg-white dark:bg-slate-900 dark:border-slate-700 p-5 space-y-4">
         <div className="flex items-center gap-2">
@@ -887,9 +1154,14 @@ export default function SalesWorkspacePage() {
         </div>
         <p className="text-xs text-surface-muted">{t('commerce.basketHint')}</p>
         {referenceError && (
-          <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-status-error">{referenceError}</div>
+          <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error flex flex-wrap items-center justify-between gap-2">
+            <span>{referenceError}</span>
+            <button type="button" onClick={() => setReferenceReloadToken((prev) => prev + 1)} className="min-h-[32px] px-2.5 py-1 rounded-lg border border-status-error-border font-medium">
+              {t('common.retry')}
+            </button>
+          </div>
         )}
-        {referenceLoading && <p className="text-xs text-surface-muted">{t('common.loading')}</p>}
+        {referenceLoading && <div role="status" className="text-xs text-surface-muted">{t('common.loading')}</div>}
         {reference && (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-3 items-end">
             <div>
@@ -898,8 +1170,8 @@ export default function SalesWorkspacePage() {
                 id="sales-customer"
                 value={selection.customerId}
                 onChange={(e) => setSelection((prev) => ({ ...prev, customerId: e.target.value }))}
-                disabled={Boolean(master)}
-                className="w-full rounded-lg border border-surface-border bg-white dark:bg-slate-800 px-3 py-2 text-sm text-surface-ink dark:text-slate-200 disabled:opacity-60"
+                disabled={Boolean(master) || readOnly}
+                className="w-full min-h-[40px] rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink disabled:opacity-60"
               >
                 {reference.identities.map((identity) => (
                   <option key={identity.customerId} value={identity.customerId}>
@@ -915,8 +1187,8 @@ export default function SalesWorkspacePage() {
                 id="sales-channel"
                 value={selection.channel}
                 onChange={(e) => handleChannelChange(e.target.value)}
-                disabled={Boolean(master)}
-                className="w-full rounded-lg border border-surface-border bg-white dark:bg-slate-800 px-3 py-2 text-sm text-surface-ink dark:text-slate-200 disabled:opacity-60"
+                disabled={Boolean(master) || readOnly}
+                className="w-full min-h-[40px] rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink disabled:opacity-60"
               >
                 <option value="web">{t('policy.channels.web')}</option>
                 <option value="crc">{t('policy.channels.crc')}</option>
@@ -929,8 +1201,8 @@ export default function SalesWorkspacePage() {
                 id="sales-store"
                 value={selection.storeId}
                 onChange={(e) => setSelection((prev) => ({ ...prev, storeId: e.target.value }))}
-                disabled={Boolean(master)}
-                className="w-full rounded-lg border border-surface-border bg-white dark:bg-slate-800 px-3 py-2 text-sm text-surface-ink dark:text-slate-200 disabled:opacity-60"
+                disabled={Boolean(master) || readOnly}
+                className="w-full min-h-[40px] rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink disabled:opacity-60"
               >
                 {storeOptions.filter((s) => s.channel === selection.channel).map((s) => (
                   <option key={s.id} value={s.id}>
@@ -985,8 +1257,9 @@ export default function SalesWorkspacePage() {
                 type="button"
                 id="sales-create-basket"
                 onClick={() => void handleCreateBasket()}
-                disabled={basketBusy || !selectedStore}
-                className="px-3 py-2 rounded-lg bg-primary-600 text-white text-xs font-medium hover:bg-primary-700 disabled:opacity-50"
+                disabled={readOnly || basketBusy || !selectedStore}
+                title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
+                className="min-h-[40px] px-3 py-2 rounded-lg bg-primary-600 text-white text-xs font-medium hover:bg-primary-700 disabled:opacity-50"
               >
                 {basketBusy ? t('common.processing') : t('commerce.createBasket')}
               </button>
@@ -994,16 +1267,15 @@ export default function SalesWorkspacePage() {
                 type="button"
                 id="sales-add-line"
                 onClick={(e) => void handleAddLine(e)}
-                disabled={basketBusy || !master || !sku}
-                className="px-3 py-2 rounded-lg border border-surface-border text-xs font-medium text-surface-ink dark:text-slate-200 disabled:opacity-50"
+                disabled={readOnly || basketBusy || !master || !sku}
+                title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
+                className="min-h-[40px] px-3 py-2 rounded-lg border border-surface-border text-xs font-medium text-surface-ink disabled:opacity-50"
               >
                 {t('commerce.addToBasket')}
               </button>
-              {selectedMerchant && (
-                <span className="text-xs text-surface-muted">
-                  {t('commerce.merchant')}: {selectedMerchant.id} · {t('integration.simulated')}
-                </span>
-              )}
+              <span className="text-xs text-surface-muted">
+                {t('commerce.merchantRoutingHint', { defaultValue: 'Merchant routing is resolved by Payment Runtime when the intent is created.' })}
+              </span>
             </div>
           </div>
         )}
@@ -1033,7 +1305,7 @@ export default function SalesWorkspacePage() {
                       <th className="px-2 py-2 text-left">{t('commerce.selectLine')}</th>
                       <th className="px-2 py-2 text-left">Line ID</th>
                       <th className="px-2 py-2 text-left">{t('commerce.sku')}</th>
-                      <th className="px-2 py-2 text-right">{t('commerce.quantity')}</th>
+                      <th className="px-2 py-2 text-right">{t('commerce.mainBasketQty', { defaultValue: 'Basket qty' })}</th>
                       <th className="px-2 py-2 text-right">{t('commerce.checkoutQty')}</th>
                       <th className="px-2 py-2 text-right">{t('commerce.unitPrice')}</th>
                       <th className="px-2 py-2 text-left">VAS</th>
@@ -1044,13 +1316,15 @@ export default function SalesWorkspacePage() {
                   <tbody>
                     {masterItems.map((line) => {
                       const sel = lineSelection[line.lineId] || { selected: false, qty: line.qty }
+                      const draftQty = lineQtyDraft[line.lineId] ?? String(line.qty ?? 1)
                       return (
                         <tr key={line.lineId} className="border-t border-surface-border" data-testid={`basket-line-${line.lineId}`}>
                           <td className="px-2 py-1.5">
                             <input
                               type="checkbox"
-                              aria-label={`select ${line.lineId}`}
+                              aria-label={`${t('commerce.selectLine')} ${line.lineId}`}
                               checked={Boolean(sel.selected)}
+                              disabled={readOnly}
                               onChange={(e) => setLineSelection((prev) => ({
                                 ...prev,
                                 [line.lineId]: { selected: e.target.checked, qty: prev[line.lineId]?.qty || line.qty || 1 },
@@ -1059,41 +1333,57 @@ export default function SalesWorkspacePage() {
                           </td>
                           <td className="px-2 py-1.5 font-mono">{line.lineId}</td>
                           <td className="px-2 py-1.5 font-mono">{line.skuId}</td>
-                          <td className="px-2 py-1.5 text-right tabular-nums">{line.qty}</td>
+                          <td className="px-2 py-1.5 text-right">
+                            <input
+                              type="number"
+                              min={0}
+                              aria-label={`${t('commerce.mainBasketQty', { defaultValue: 'Basket qty' })} ${line.lineId}`}
+                              data-testid={`basket-qty-${line.lineId}`}
+                              value={draftQty}
+                              disabled={basketBusy || readOnly}
+                              onChange={(e) => setLineQtyDraft((prev) => ({ ...prev, [line.lineId]: e.target.value }))}
+                              className="w-16 min-h-[32px] rounded border border-surface-border-strong bg-surface-card px-1.5 py-1 text-right"
+                            />
+                            <button
+                              type="button"
+                              aria-label={`${t('commerce.updateBasketQty', { defaultValue: 'Update basket quantity' })} ${line.lineId}`}
+                              onClick={() => void handleUpdateLineQty(line, Number.parseInt(draftQty, 10) || 0)}
+                              disabled={basketBusy || readOnly}
+                              className="ml-1 min-h-[32px] px-2 py-1 rounded border border-surface-border disabled:opacity-50"
+                            >{t('common.confirm')}</button>
+                          </td>
                           <td className="px-2 py-1.5 text-right">
                             <input
                               type="number"
                               min={1}
                               max={line.qty}
-                              aria-label={`checkout qty ${line.lineId}`}
+                              aria-label={`${t('commerce.checkoutQty')} ${line.lineId}`}
+                              data-testid={`checkout-qty-${line.lineId}`}
                               value={sel.qty}
+                              disabled={readOnly}
                               onChange={(e) => {
-                                const value = Math.min(Math.max(1, parseInt(e.target.value) || 1), line.qty || 1)
+                                const value = Math.min(Math.max(1, parseInt(e.target.value, 10) || 1), line.qty || 1)
                                 setLineSelection((prev) => ({
                                   ...prev,
                                   [line.lineId]: { selected: prev[line.lineId]?.selected ?? true, qty: value },
                                 }))
                               }}
-                              className="w-16 rounded border border-surface-border bg-white dark:bg-slate-800 px-1.5 py-1 text-right"
+                              className="w-16 min-h-[32px] rounded border border-surface-border-strong bg-surface-card px-1.5 py-1 text-right"
                             />
-                            <button
-                              type="button"
-                              aria-label={`update qty ${line.lineId}`}
-                              onClick={() => void handleUpdateLineQty(line, sel.qty)}
-                              disabled={basketBusy}
-                              className="ml-1 px-1.5 py-1 rounded border border-surface-border disabled:opacity-50"
-                            >{t('common.confirm')}</button>
+                            <div className="text-xs text-surface-muted mt-0.5">
+                              {t('commerce.remainingQty', { count: Math.max(0, (line.qty || 0) - (sel.qty || 0)), defaultValue: 'Remaining {{count}}' })}
+                            </div>
                           </td>
-                          <td className="px-2 py-1.5 text-right tabular-nums">{formatMoney(line.unitPriceAmount, line.unitPriceCurrency || 'CNY')}</td>
-                          <td className="px-2 py-1.5">{line.vasServices || '-'}</td>
-                          <td className="px-2 py-1.5 font-mono">{line.checkoutCartLineId || '-'}</td>
+                          <td className="px-2 py-1.5 text-right tabular-nums">{formatMoney(line.unitPriceAmount, line.unitPriceCurrency || transactionCurrency)}</td>
+                          <td className="px-2 py-1.5">{line.vasServices || '—'}</td>
+                          <td className="px-2 py-1.5 font-mono">{line.checkoutCartLineId || '—'}</td>
                           <td className="px-2 py-1.5 text-right">
                             <button
                               type="button"
-                              aria-label={`remove ${line.lineId}`}
-                              onClick={() => void handleRemoveLine(line)}
-                              disabled={basketBusy}
-                              className="p-1 text-status-error disabled:opacity-50"
+                              aria-label={`${t('common.delete')} ${line.lineId}`}
+                              onClick={() => requestRemoveLine(line)}
+                              disabled={basketBusy || readOnly}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-status-error hover:bg-status-error-bg disabled:opacity-50"
                             ><Trash2 className="w-3.5 h-3.5" /></button>
                           </td>
                         </tr>
@@ -1110,8 +1400,9 @@ export default function SalesWorkspacePage() {
                 type="button"
                 data-testid="split-checkout-button"
                 onClick={() => void handleSplitCheckout()}
-                disabled={basketBusy || masterItems.length === 0}
-                className="px-3 py-2 rounded-lg bg-primary-600 text-white text-xs font-medium hover:bg-primary-700 disabled:opacity-50"
+                disabled={readOnly || basketBusy || masterItems.length === 0}
+                title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
+                className="min-h-[40px] px-3 py-2 rounded-lg bg-primary-600 text-white text-xs font-medium hover:bg-primary-700 disabled:opacity-50"
               >
                 {basketBusy ? t('common.processing') : t('commerce.splitCheckout')}
               </button>
@@ -1167,21 +1458,21 @@ export default function SalesWorkspacePage() {
         )}
       </section>
 
-      <section className="rounded-xl border border-surface-border bg-white dark:bg-slate-900 dark:border-slate-700 p-5 space-y-4">
+      <section className="rounded-xl border border-surface-border bg-surface-card p-5 space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="w-6 h-6 rounded-full bg-primary-600 text-white text-[11px] font-semibold flex items-center justify-center">2</span>
-            <ShoppingBag className="w-4 h-4 text-primary-600" />
-            <h2 className="text-sm font-semibold text-surface-ink dark:text-slate-100">{t('commerce.quoteSection')}</h2>
+            <span className="w-6 h-6 rounded-full bg-primary-600 text-white text-xs font-semibold flex items-center justify-center">2</span>
+            <ShoppingBag className="w-4 h-4 text-primary-600" aria-hidden="true" />
+            <h2 className="text-sm font-semibold text-surface-ink">{t('commerce.quoteSection')}</h2>
           </div>
-          {selectedProduct && (
-            <span className="text-xs text-surface-muted">{t('commerce.priceSource')}: {selectedProduct.priceSource || selectedProduct.source || '-'}{selectedProduct.priceVersion ? ` · ${selectedProduct.priceVersion}` : ''}</span>
+          {reference && (
+            <span className="text-xs text-surface-muted">{t('commerce.priceSource')}: {priceSourceDisplay}</span>
           )}
         </div>
         {priceError && (
-          <div role="alert" className="flex items-center justify-between gap-2 text-xs text-status-error">
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">
             <span>{priceError}</span>
-            <button onClick={() => setPriceError(null)} className="underline">{t('common.retry')}</button>
+            <button type="button" onClick={() => setReferenceReloadToken((prev) => prev + 1)} className="underline">{t('common.retry')}</button>
           </div>
         )}
         <div className="flex flex-wrap items-center gap-2">
@@ -1189,78 +1480,73 @@ export default function SalesWorkspacePage() {
             type="button"
             onClick={(e) => void handleCreateQuote(e)}
             disabled={quoteLoading || !canQuote}
-            className="px-4 py-2 rounded-lg bg-primary-600 text-white text-sm font-medium hover:bg-primary-700 disabled:opacity-50"
+            title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
+            className="min-h-[40px] px-4 py-2 rounded-lg bg-primary-600 text-white text-sm font-medium hover:bg-primary-700 disabled:opacity-50"
           >
-            {quoteLoading ? t('common.processing') : t('commerce.createQuote')}
+            {quoteLoading ? t('common.processing') : (quote ? t('commerce.requote') : t('commerce.createQuote'))}
           </button>
-          {quote && (
-            <button
-              type="button"
-              onClick={() => void handleCreateQuote()}
-              disabled={quoteLoading || !canQuote}
-              className="px-3 py-2 rounded-lg border border-surface-border text-xs font-medium disabled:opacity-50"
-            >{t('commerce.requote')}</button>
-          )}
           {!canQuote && <span className="text-xs text-surface-muted">{t('commerce.basketRequired')}</span>}
         </div>
         {quoteError && (
-          <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-status-error">{quoteError}</div>
+          <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-sm text-status-error">{quoteError}</div>
         )}
         {quote && (
-          <div className="rounded-lg border border-surface-border bg-surface-page dark:bg-slate-800 p-4 space-y-3 text-xs" data-testid="quote-result">
+          <div className="rounded-lg border border-surface-border bg-surface-subtle p-4 space-y-3 text-xs" data-testid="quote-result">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono font-semibold text-surface-ink dark:text-slate-100">{quote.quoteNo}</span>
+              <span className="font-mono font-semibold text-surface-ink">{quote.quoteNo}</span>
               <CopyButton value={quote.quoteNo} />
-              <span className={`px-2 py-0.5 rounded-full font-medium ${statusBadgeClass(quote.status)}`}>
-                {statusLabel(quote.status, 'commerce.quoteStatuses')}
-              </span>
+              <StatusBadge tone={statusTone(quote.status)} label={statusLabel(quote.status, 'commerce.quoteStatuses')} size="sm" />
               <span className="text-surface-muted">{t('commerce.expiresAt')}: {formatDateTime(quote.expiresAt)}</span>
-              <span className="text-surface-muted">{t('commerce.policyRelease')}: {quote.policyReleaseId || '-'}</span>
-              <span className="text-surface-muted">{t('commerce.basketId')}: <span className="font-mono">{quote.cartId || master?.cartNo || '-'}</span></span>
-              <span className="text-surface-muted">{t('commerce.checkoutId')}: <span className="font-mono">{quote.checkoutCartId || checkout?.cartNo || '-'}</span></span>
-              <span className="text-surface-muted">{t('commerce.priceSource')}: {quote.priceSource || quote.source || '-'}{quote.priceSourceVersion ? ` · ${quote.priceSourceVersion}` : ''} {quote.roundingMode || ''}</span>
+              <span className="text-surface-muted">{t('commerce.policyRelease')}: {quote.policyReleaseId || '—'}</span>
+              <span className="text-surface-muted">{t('commerce.basketId')}: <span className="font-mono">{quote.cartId || master?.cartNo || '—'}</span></span>
+              <span className="text-surface-muted">{t('commerce.checkoutId')}: <span className="font-mono">{quote.checkoutCartId || checkout?.cartNo || '—'}</span></span>
+              <span className="text-surface-muted">{t('commerce.priceSource')}: {quote.priceSource || quote.source || '—'}{quote.priceSourceVersion ? ` · ${quote.priceSourceVersion}` : ''} {quote.roundingMode || ''}</span>
               <button
                 type="button"
                 onClick={() => quote?.quoteNo && void quoteApi.get(quote.quoteNo, { headers: currentHeaders }).then(setQuote).catch(() => undefined)}
                 className="inline-flex items-center gap-1 underline text-surface-muted"
-              ><RefreshCw className="w-3 h-3" /> {t('commerce.requeryQuote')}</button>
+              ><RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> {t('commerce.requeryQuote')}</button>
             </div>
-            <table className="w-full text-xs bg-white dark:bg-slate-900 rounded-lg border border-surface-border overflow-hidden">
-              <thead className="bg-surface-page dark:bg-slate-800">
-                <tr>
-                  <th className="px-3 py-2 text-left">{t('commerce.sku')}</th>
-                  <th className="px-3 py-2 text-left">{t('commerce.product')}</th>
-                  <th className="px-3 py-2 text-left">{t('commerce.checkoutLine')}</th>
-                  <th className="px-3 py-2 text-right">{t('commerce.quantity')}</th>
-                  <th className="px-3 py-2 text-right">{t('commerce.unitPrice')}</th>
-                  <th className="px-3 py-2 text-right">{t('commerce.lineTotal')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(quote.lines || []).map((line: any) => (
-                  <tr key={line.lineId} className="border-t border-surface-border">
-                    <td className="px-3 py-2 font-mono">{line.sku}</td>
-                    <td className="px-3 py-2">{line.productName}</td>
-                    <td className="px-3 py-2 font-mono">{line.checkoutLineId || '-'}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{line.quantity}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{formatMoney(line.unitPrice, line.currency)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{formatMoney(line.lineTotal, line.currency)}</td>
+            <div className="overflow-x-auto rounded-lg border border-surface-border">
+              <table className="w-full text-xs min-w-[640px] bg-surface-card">
+                <caption className="sr-only">{t('commerce.quoteSection')}</caption>
+                <thead className="bg-surface-subtle">
+                  <tr>
+                    <th scope="col" className="px-3 py-2 text-left">{t('commerce.sku')}</th>
+                    <th scope="col" className="px-3 py-2 text-left">{t('commerce.product')}</th>
+                    <th scope="col" className="px-3 py-2 text-left">{t('commerce.checkoutLine')}</th>
+                    <th scope="col" className="px-3 py-2 text-right">{t('commerce.quantity')}</th>
+                    <th scope="col" className="px-3 py-2 text-right">{t('commerce.unitPrice')}</th>
+                    <th scope="col" className="px-3 py-2 text-right">{t('commerce.lineTotal')}</th>
                   </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr className="border-t border-surface-border font-semibold">
-                  <td className="px-3 py-2" colSpan={5}>{t('commerce.total')}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">{formatMoney(quote.totalAmount, quote.currency)}</td>
-                </tr>
-              </tfoot>
-            </table>
+                </thead>
+                <tbody>
+                  {(quote.lines || []).map((line: any) => (
+                    <tr key={line.lineId} className="border-t border-surface-border">
+                      <td className="px-3 py-2 font-mono">{line.sku}</td>
+                      <td className="px-3 py-2">{line.productName}</td>
+                      <td className="px-3 py-2 font-mono">{line.checkoutLineId || '—'}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{line.quantity}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{formatMoney(line.unitPrice, line.currency)}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{formatMoney(line.lineTotal, line.currency)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr className="border-t border-surface-border font-semibold">
+                    <td className="px-3 py-2" colSpan={5}>{t('commerce.total')}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{formatMoney(quote.totalAmount, quote.currency)}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => void handleCreateOrder()}
-                disabled={orderLoading || quote.status !== 'ACTIVE'}
-                className="px-3 py-1.5 rounded-lg bg-primary-600 text-white font-medium hover:bg-primary-700 disabled:opacity-50"
+                disabled={orderLoading || quote.status !== 'ACTIVE' || quoteStale || !canHandleOrder}
+                title={!canHandleOrder ? t('errors.permissionDenied') : quoteStale ? t('commerce.quoteStale') : undefined}
+                className="min-h-[36px] px-3 py-1.5 rounded-lg bg-primary-600 text-white font-medium hover:bg-primary-700 disabled:opacity-50"
               >
                 {orderLoading ? t('common.processing') : t('commerce.createOrder')}
               </button>
@@ -1269,44 +1555,58 @@ export default function SalesWorkspacePage() {
               </span>
             </div>
             {orderError && (
-              <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-status-error">
+              <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-status-error">
                 <span>{orderError}</span>{' '}
                 <button type="button" onClick={() => void handleCreateOrder()} className="underline">{t('common.retry')}</button>
               </div>
             )}
             {quote.status !== 'ACTIVE' && (
               <div className="text-surface-muted flex items-center gap-1.5">
-                <Info className="w-3.5 h-3.5" /> {t('commerce.quoteConsumedHint')}
+                <Info className="w-3.5 h-3.5" aria-hidden="true" /> {t('commerce.quoteConsumedHint')}
               </div>
             )}
           </div>
         )}
 
         {order && (
-          <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-xs space-y-2" data-testid="order-result">
+          <div className={`rounded-lg border p-4 text-xs space-y-2 ${orderCardClass(String(order.status || ''))}`} data-testid="order-result">
             <div className="flex flex-wrap items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-status-success" />
-              <span className="font-semibold text-status-success">{order.status === 'REJECTED' ? t('commerce.orderRejected') : t('commerce.orderCreated')}</span>
-              <span className="font-mono text-surface-ink dark:text-slate-100">{order.orderNo}</span>
+              {orderResultTone(String(order.status || '')) === 'success'
+                ? <CheckCircle2 className="w-4 h-4 text-status-success" aria-hidden="true" />
+                : orderResultTone(String(order.status || '')) === 'danger'
+                  ? <AlertTriangle className="w-4 h-4 text-status-error" aria-hidden="true" />
+                  : <Clock className="w-4 h-4 text-status-warning" aria-hidden="true" />}
+              <span className={`font-semibold ${
+                orderResultTone(String(order.status || '')) === 'danger' ? 'text-status-error'
+                  : orderResultTone(String(order.status || '')) === 'warning' ? 'text-status-warning'
+                    : 'text-status-success'
+              }`}>
+                {order.status === 'REJECTED' ? t('commerce.orderRejected') : order.status === 'PENDING_REVIEW' || order.status === 'RISK_UNAVAILABLE' ? t('commerce.orderRiskPending') : t('commerce.orderCreated')}
+              </span>
+              <span className="font-mono text-surface-ink">{order.orderNo}</span>
               <CopyButton value={order.orderNo} />
-              <span className={`px-2 py-0.5 rounded-full bg-white ${statusBadgeClass(order.status)}`}>{statusLabel(order.status, 'commerce.orderStatuses')}</span>
-              <span className="tabular-nums font-medium text-surface-ink dark:text-slate-100">{formatMoney(order.totalAmount, order.currency)}</span>
+              <StatusBadge tone={statusTone(String(order.status || ''))} label={statusLabel(order.status, 'commerce.orderStatuses')} size="sm" />
+              <span className="tabular-nums font-medium text-surface-ink">{formatMoney(order.totalAmount, order.currency)}</span>
               {order.riskDecision && (
-                <span className="px-2 py-0.5 rounded-full bg-white text-surface-muted">
-                  {t('commerce.orderRisk')}: {order.riskDecision}{order.riskSimulated ? ` · ${t('integration.simulated')}` : ''}
-                </span>
+                <Badge tone={order.riskDecision === 'PASS' ? 'success' : order.riskDecision === 'REJECT' ? 'danger' : 'warning'} size="sm">
+                  {t('commerce.orderRisk')}: {statusLabel(order.riskDecision, 'commerce.riskDecisions')}{order.riskSimulated ? ` · ${t('integration.simulated')}` : ''}
+                </Badge>
               )}
             </div>
-            <div className="text-surface-muted">
-              {t('commerce.quoteNo')}: <span className="font-mono">{order.quoteNo || quote?.quoteNo}</span> · {t('commerce.basketId')}: <span className="font-mono">{order.cartId || quote?.cartId || master?.cartNo || '-'}</span> · {t('commerce.checkoutId')}: <span className="font-mono">{order.checkoutCartId || quote?.checkoutCartId || checkout?.cartNo || '-'}</span> · {t('commerce.policyRelease')}: <span className="font-mono">{order.policyReleaseId || quote?.policyReleaseId || '-'}</span>
+            <div className="text-surface-secondary break-words">
+              {t('commerce.quoteNo')}: <span className="font-mono">{order.quoteNo || quote?.quoteNo}</span> · {t('commerce.basketId')}: <span className="font-mono">{order.cartId || quote?.cartId || master?.cartNo || '—'}</span> · {t('commerce.checkoutId')}: <span className="font-mono">{order.checkoutCartId || quote?.checkoutCartId || checkout?.cartNo || '—'}</span> · {t('commerce.policyRelease')}: <span className="font-mono">{order.policyReleaseId || quote?.policyReleaseId || '—'}</span>
             </div>
             {orderNotice && (
-              <div className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-status-warning">{orderNotice}</div>
+              <div className={`rounded border px-3 py-2 ${
+                orderResultTone(String(order.status || '')) === 'danger'
+                  ? 'border-status-error-border bg-status-error-bg text-status-error'
+                  : 'border-status-warning-border bg-status-warning-bg text-status-warning'
+              }`}>{orderNotice}</div>
             )}
             {(order.items || []).length > 0 && (
               <div className="flex flex-wrap gap-2">
                 {order.items.map((item: any, idx: number) => (
-                  <span key={idx} className="px-2 py-0.5 rounded bg-white border border-emerald-200">
+                  <span key={idx} className="px-2 py-0.5 rounded bg-surface-card border border-surface-border">
                     {item.sku} × {item.quantity}{item.checkoutLineId ? ` · ${item.checkoutLineId}` : ''}
                   </span>
                 ))}
@@ -1349,145 +1649,209 @@ export default function SalesWorkspacePage() {
           <h2 className="text-sm font-semibold text-surface-ink dark:text-slate-100">{t('commerce.paymentSection')}</h2>
         </div>
         {!intent && (
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              onClick={() => void handleCreateIntent()}
-              disabled={intentLoading || !canCreateIntent}
-              className="px-3 py-1.5 rounded-lg bg-primary-600 text-white text-xs font-medium hover:bg-primary-700 disabled:opacity-50"
-            >
-              {intentLoading ? t('common.processing') : t('commerce.createIntent')}
-            </button>
-            <span className="text-xs text-surface-muted">{t('commerce.paymentHint')}</span>
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="min-w-[180px]">
+                <label htmlFor="sales-payment-method" className="block text-xs text-surface-muted mb-1">{t('commerce.paymentMethod')}</label>
+                <select
+                  id="sales-payment-method"
+                  value={paymentMethod}
+                  disabled={readOnly || !canHandlePayment}
+                  onChange={(e) => setPaymentMethod(e.target.value)}
+                  className="min-h-[40px] rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink disabled:opacity-60"
+                >
+                  {paymentMethods.map((method: string) => (
+                    <option key={method} value={method}>{t(`policy.methods.${method}`, { defaultValue: method })}</option>
+                  ))}
+                </select>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleCreateIntent()}
+                disabled={intentLoading || !canCreateIntent}
+                title={!canHandlePayment ? t('errors.permissionDenied') : undefined}
+                className="min-h-[40px] px-3 py-2 rounded-lg bg-primary-600 text-white text-xs font-medium hover:bg-primary-700 disabled:opacity-50"
+              >
+                {intentLoading ? t('common.processing') : t('commerce.createIntent')}
+              </button>
+              <span className="text-xs text-surface-muted">{t('commerce.paymentHint')}</span>
+            </div>
           </div>
         )}
         {intentError && (
-          <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-status-error">{intentError}</div>
+          <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">{intentError}</div>
         )}
         {intent && (
-          <div data-testid="intent-result" className="rounded-lg border border-surface-border bg-surface-page dark:bg-slate-800 p-4 space-y-4 text-xs">
+          <div data-testid="intent-result" className="rounded-lg border border-surface-border bg-surface-subtle p-4 space-y-4 text-xs">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono font-semibold text-surface-ink dark:text-slate-100">{intent.intentNo}</span>
+              <span className="font-mono font-semibold text-surface-ink">{intent.intentNo}</span>
               <CopyButton value={intent.intentNo} />
-              <span className={`px-2 py-0.5 rounded-full font-medium ${statusBadgeClass(intent.status)}`}>
-                {statusLabel(intent.status, 'commerce.intentStatuses')}
-              </span>
-              <span className="text-surface-muted">{t('commerce.merchant')}: {intent.merchantId}</span>
+              <StatusBadge tone={statusTone(String(intent.status || ''))} label={statusLabel(intent.status, 'commerce.intentStatuses')} size="sm" />
+              <span className="text-surface-muted">{t('commerce.merchant')}: {intent.merchantId || '—'}</span>
+              <span className="text-surface-muted">{t('commerce.paymentMethod')}: {t(`policy.methods.${intent.paymentMethod || paymentMethod}`, { defaultValue: intent.paymentMethod || paymentMethod })}</span>
               <span className="text-surface-muted">{t('commerce.amount')}: {formatMoney(intent.amount, intent.currency)}</span>
-              <span className="font-mono text-surface-muted">{intent.paymentNo}</span>
+              {intent.paymentNo && <span className="font-mono text-surface-muted">{intent.paymentNo}</span>}
+              {intent.simulated && <Badge tone="warning" size="sm">{t('integration.simulated')}</Badge>}
             </div>
+
+            {(intent.policyReleaseId || intent.policyVersion || intent.policySource) && (
+              <div className="flex flex-wrap items-center gap-2 text-surface-muted">
+                <span>{t('commerce.policyRelease')}:</span>
+                {intent.policyReleaseId && <span className="font-mono text-surface-secondary">{intent.policyReleaseId}</span>}
+                {intent.policyVersion && <span className="font-mono text-surface-secondary">{intent.policyVersion}</span>}
+                {intent.policySource && <Badge tone="info" size="sm">{intent.policySource}</Badge>}
+                {intent.policyExpiresAt && <span>{formatDateTime(intent.policyExpiresAt)}</span>}
+              </div>
+            )}
 
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-surface-muted">{t('commerce.allowedActions')}:</span>
               {intent.allowedActions?.length
                 ? intent.allowedActions.map((action: string) => (
-                    <span key={action} className="px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-surface-border">
+                    <span key={action} className="px-2 py-0.5 rounded-full bg-surface-card border border-surface-border">
                       {actionLabel(action)}
                     </span>
                   ))
-                : <span className="text-surface-muted">-</span>}
+                : <span className="text-surface-muted">—</span>}
             </div>
 
+            {(intent.allowedActions || []).includes('CREATE_PENDING_CONFIRMATION') && (
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-status-warning-border bg-status-warning-bg p-3">
+                <span className="text-status-warning">{t('commerce.pendingAvailableHint', { defaultValue: 'This payment outcome is unknown; you can create a pending confirmation request linked to the original order/quote.' })}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFailureType('UNKNOWN')
+                    setContinuityDecision(null)
+                    document.getElementById('continuity')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                  }}
+                  className="min-h-[32px] px-2.5 py-1 rounded-lg border border-status-warning-border bg-surface-card text-status-warning font-medium"
+                >
+                  {t('commerce.createPending')}
+                </button>
+              </div>
+            )}
+
             {(intent.attempts || []).length > 0 && (
-              <table className="w-full text-xs bg-white dark:bg-slate-900 rounded-lg border border-surface-border overflow-hidden">
-                <thead className="bg-surface-page dark:bg-slate-800">
-                  <tr>
-                    <th className="px-3 py-1.5 text-left">{t('commerce.attemptNo')}</th>
-                    <th className="px-3 py-1.5 text-left">{t('commerce.provider')}</th>
-                    <th className="px-3 py-1.5 text-left">{t('commerce.status')}</th>
-                    <th className="px-3 py-1.5 text-left">{t('commerce.message')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {intent.attempts.map((attempt: any) => (
-                    <tr key={attempt.attemptNo} className="border-t border-surface-border">
-                      <td className="px-3 py-1.5 font-mono">{attempt.attemptNo}</td>
-                      <td className="px-3 py-1.5">
-                        {attempt.provider}{attempt.simulated ? ` · ${t('integration.simulated')}` : ''}
-                      </td>
-                      <td className="px-3 py-1.5">
-                        <span className={`px-1.5 py-0.5 rounded ${statusBadgeClass(attempt.status)}`}>
-                          {statusLabel(attempt.status, 'commerce.attemptStatuses')}
-                        </span>
-                      </td>
-                      <td className="px-3 py-1.5 text-surface-muted">{attempt.responseMessage}</td>
+              <div className="overflow-x-auto rounded-lg border border-surface-border">
+                <table className="w-full text-xs min-w-[720px] bg-surface-card">
+                  <caption className="sr-only">{t('commerce.attempts', { defaultValue: 'Payment attempts' })}</caption>
+                  <thead className="bg-surface-subtle">
+                    <tr>
+                      <th scope="col" className="px-3 py-1.5 text-left">{t('commerce.attemptNo')}</th>
+                      <th scope="col" className="px-3 py-1.5 text-left">{t('commerce.provider')}</th>
+                      <th scope="col" className="px-3 py-1.5 text-left">{t('commerce.originalReference', { defaultValue: 'Provider reference' })}</th>
+                      <th scope="col" className="px-3 py-1.5 text-left">{t('commerce.status')}</th>
+                      <th scope="col" className="px-3 py-1.5 text-left">{t('commerce.responseCode', { defaultValue: 'Response code' })}</th>
+                      <th scope="col" className="px-3 py-1.5 text-left">{t('commerce.message')}</th>
+                      <th scope="col" className="px-3 py-1.5 text-left">{t('commerce.createdAt', { defaultValue: 'Created at' })}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {intent.attempts.map((attempt: any) => (
+                      <tr key={attempt.attemptNo} className="border-t border-surface-border">
+                        <td className="px-3 py-1.5 font-mono">{attempt.attemptNo}</td>
+                        <td className="px-3 py-1.5">
+                          {attempt.provider}{attempt.simulated ? ` · ${t('integration.simulated')}` : ''}
+                        </td>
+                        <td className="px-3 py-1.5 font-mono">{attempt.providerReference || '—'}</td>
+                        <td className="px-3 py-1.5">
+                          <StatusBadge tone={statusTone(String(attempt.status || ''))} label={statusLabel(attempt.status, 'commerce.attemptStatuses')} size="sm" />
+                        </td>
+                        <td className="px-3 py-1.5 font-mono">{attempt.responseCode || '—'}</td>
+                        <td className="px-3 py-1.5 text-surface-muted break-words">{attempt.responseMessage || '—'}</td>
+                        <td className="px-3 py-1.5 text-surface-muted">{formatDateTime(attempt.createdAt)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
 
             {intent.status === 'UNKNOWN' && (
-              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 space-y-2">
+              <div className="rounded-lg border border-status-warning-border bg-status-warning-bg p-3 space-y-2">
                 <div className="text-status-warning font-medium flex items-center gap-1.5">
-                  <Info className="w-3.5 h-3.5" /> {t('commerce.unknownHint')}
+                  <Info className="w-3.5 h-3.5" aria-hidden="true" /> {t('commerce.unknownHint')}
                 </div>
+                {simulatorEnabled && canHandlePayment ? (
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleQueryIntent('success')}
+                      disabled={intentLoading}
+                      className="min-h-[36px] px-3 py-1.5 rounded-lg bg-primary-600 text-white font-medium hover:bg-primary-700 disabled:opacity-50"
+                    >{t('commerce.queryResultSuccess', { defaultValue: 'Query original reference: succeeded' })}</button>
+                    <button
+                      type="button"
+                      onClick={() => void handleQueryIntent('declined')}
+                      disabled={intentLoading}
+                      className="min-h-[36px] px-3 py-1.5 rounded-lg border border-surface-border bg-surface-card font-medium disabled:opacity-50"
+                    >{t('commerce.queryResultDeclined', { defaultValue: 'Query original reference: declined' })}</button>
+                    <button
+                      type="button"
+                      onClick={() => void handleQueryIntent('unknown')}
+                      disabled={intentLoading}
+                      className="min-h-[36px] px-3 py-1.5 rounded-lg border border-surface-border bg-surface-card font-medium disabled:opacity-50"
+                    >{t('commerce.queryStillUnknown')}</button>
+                  </div>
+                ) : (
+                  <p className="text-surface-secondary">{t('commerce.queryExternalOnly', { defaultValue: 'Query the original PSP reference through the signed reconciliation flow; do not create another attempt.' })}</p>
+                )}
+              </div>
+            )}
+
+            {simulatorEnabled ? (
+              <div className="border-t border-surface-border pt-3 space-y-2">
+                <div className="flex items-center gap-1.5 text-surface-muted font-medium">
+                  <FlaskConical className="w-3.5 h-3.5" aria-hidden="true" /> {t('commerce.simulatorTitle')}
+                </div>
+                <p className="text-surface-muted">{t('commerce.simulatorHint')}</p>
                 <div className="flex flex-wrap gap-2">
                   <button
-                    onClick={() => void handleQueryIntent()}
-                    disabled={intentLoading}
-                    className="px-3 py-1.5 rounded-lg bg-primary-600 text-white font-medium hover:bg-primary-700 disabled:opacity-50"
-                  >{t('commerce.queryOriginal')}</button>
+                    type="button"
+                    onClick={() => void handleAttempt('success')}
+                    disabled={!canHandlePayment || intentLoading || !['CREATED', 'FAILED'].includes(String(intent.status))}
+                    className="min-h-[36px] px-3 py-1.5 rounded-lg border border-surface-border bg-surface-card font-medium disabled:opacity-50"
+                  >{t('commerce.simulateSuccess')}</button>
                   <button
-                    onClick={() => void handleQueryIntent('unknown')}
-                    disabled={intentLoading}
-                    className="px-3 py-1.5 rounded-lg border border-surface-border bg-white font-medium disabled:opacity-50"
-                  >{t('commerce.queryStillUnknown')}</button>
+                    type="button"
+                    onClick={() => void handleAttempt('declined')}
+                    disabled={!canHandlePayment || intentLoading || !['CREATED', 'FAILED'].includes(String(intent.status))}
+                    className="min-h-[36px] px-3 py-1.5 rounded-lg border border-surface-border bg-surface-card font-medium disabled:opacity-50"
+                  >{t('commerce.simulateDeclined')}</button>
+                  <button
+                    type="button"
+                    onClick={() => void handleAttempt('unknown')}
+                    disabled={!canHandlePayment || intentLoading || !['CREATED', 'FAILED'].includes(String(intent.status))}
+                    className="min-h-[36px] px-3 py-1.5 rounded-lg border border-surface-border bg-surface-card font-medium disabled:opacity-50"
+                  >{t('commerce.simulateUnknown')}</button>
+                  <button
+                    type="button"
+                    onClick={() => void handleAttempt('timeout')}
+                    disabled={!canHandlePayment || intentLoading || !['CREATED', 'FAILED'].includes(String(intent.status))}
+                    className="min-h-[36px] px-3 py-1.5 rounded-lg border border-surface-border bg-surface-card font-medium disabled:opacity-50"
+                  >{t('commerce.simulateTimeout')}</button>
                 </div>
               </div>
-            )}
-
-            {intent.status === 'FAILED' && (
-              <div className="flex flex-wrap gap-2">
-                <button
-                  onClick={() => void handleAttempt('success')}
-                  disabled={intentLoading}
-                  className="px-3 py-1.5 rounded-lg bg-primary-600 text-white font-medium hover:bg-primary-700 disabled:opacity-50"
-                >{t('commerce.retryPayment')}</button>
+            ) : (
+              <div className="rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-surface-muted">
+                {t('commerce.simulatorUnavailable', { defaultValue: 'Payment simulator is disabled in this environment. Payment outcomes are driven only by signed PSP callbacks and reconciliation.' })}
               </div>
             )}
 
-            <div className="border-t border-surface-border pt-3 space-y-2">
-              <div className="flex items-center gap-1.5 text-surface-muted font-medium">
-                <FlaskConical className="w-3.5 h-3.5" /> {t('commerce.simulatorTitle')}
-              </div>
-              <p className="text-surface-muted">{t('commerce.simulatorHint')}</p>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  onClick={() => void handleAttempt('success')}
-                  disabled={intentLoading || intent.status === 'SUCCEEDED'}
-                  className="px-3 py-1.5 rounded-lg border border-surface-border bg-white font-medium disabled:opacity-50"
-                >{t('commerce.simulateSuccess')}</button>
-                <button
-                  onClick={() => void handleAttempt('declined')}
-                  disabled={intentLoading || intent.status === 'SUCCEEDED' || intent.status === 'UNKNOWN'}
-                  className="px-3 py-1.5 rounded-lg border border-surface-border bg-white font-medium disabled:opacity-50"
-                >{t('commerce.simulateDeclined')}</button>
-                <button
-                  onClick={() => void handleAttempt('unknown')}
-                  disabled={intentLoading || intent.status === 'SUCCEEDED' || intent.status === 'UNKNOWN'}
-                  className="px-3 py-1.5 rounded-lg border border-surface-border bg-white font-medium disabled:opacity-50"
-                >{t('commerce.simulateUnknown')}</button>
-                <button
-                  onClick={() => void handleAttempt('timeout')}
-                  disabled={intentLoading || intent.status === 'SUCCEEDED' || intent.status === 'UNKNOWN'}
-                  className="px-3 py-1.5 rounded-lg border border-surface-border bg-white font-medium disabled:opacity-50"
-                >{t('commerce.simulateTimeout')}</button>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-1.5 text-surface-muted pt-1 border-t border-surface-border">
-              <ShieldAlert className="w-3.5 h-3.5" />
-              <span>{intent.refund?.reason || t('commerce.refundDeferred')}</span>
+            <div className="flex items-center gap-1.5 text-surface-muted pt-1 border-t border-surface-border" title={intent.refund?.reason || undefined}>
+              <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{t('commerce.refundDeferred')}</span>
             </div>
           </div>
         )}
       </section>
 
-      <section className="rounded-xl border border-surface-border bg-white dark:bg-slate-900 dark:border-slate-700 p-5 space-y-4">
+      <section id="continuity" className="rounded-xl border border-surface-border bg-surface-card p-5 space-y-4">
         <div className="flex items-center gap-2">
-          <span className="w-6 h-6 rounded-full bg-surface-page dark:bg-slate-800 text-surface-muted text-[11px] font-semibold flex items-center justify-center">5</span>
-          <Clock className="w-4 h-4 text-primary-600" />
-          <h2 className="text-sm font-semibold text-surface-ink dark:text-slate-100">{t('commerce.continuitySection')}</h2>
+          <span className="w-6 h-6 rounded-full bg-surface-subtle text-surface-muted text-xs font-semibold flex items-center justify-center">5</span>
+          <Clock className="w-4 h-4 text-primary-600" aria-hidden="true" />
+          <h2 className="text-sm font-semibold text-surface-ink">{t('commerce.continuitySection')}</h2>
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <div>
@@ -1495,8 +1859,13 @@ export default function SalesWorkspacePage() {
             <select
               id="continuity-failure"
               value={failureType}
-              onChange={(e) => setFailureType(e.target.value)}
-              className="rounded-lg border border-surface-border bg-white dark:bg-slate-800 px-3 py-2 text-sm text-surface-ink dark:text-slate-200"
+              disabled={readOnly}
+              onChange={(e) => {
+                setFailureType(e.target.value)
+                setContinuityDecision(null)
+                setContinuityError(null)
+              }}
+              className="min-h-[40px] rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink disabled:opacity-60"
             >
               {['OUT_OF_STOCK', 'TIMEOUT', 'UNAVAILABLE', 'UNKNOWN', 'AUTH_ERROR', 'CONFIG_ERROR', 'NORMAL'].map((type) => (
                 <option key={type} value={type}>{t(`commerce.failures.${type}`)}</option>
@@ -1504,55 +1873,117 @@ export default function SalesWorkspacePage() {
             </select>
           </div>
           <button
+            type="button"
             onClick={() => void handleEvaluateContinuity()}
-            disabled={continuityBusy}
-            className="px-3 py-2 rounded-lg border border-surface-border text-xs font-medium text-surface-ink dark:text-slate-200 disabled:opacity-50"
+            disabled={!canHandleOrder || continuityBusy}
+            title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
+            className="min-h-[40px] px-3 py-2 rounded-lg border border-surface-border text-xs font-medium text-surface-ink disabled:opacity-50"
           >{t('commerce.evaluateContinuity')}</button>
           <button
+            type="button"
             onClick={() => void handleCreatePending()}
-            disabled={continuityBusy}
-            className="px-3 py-2 rounded-lg bg-primary-600 text-white text-xs font-medium hover:bg-primary-700 disabled:opacity-50"
+            disabled={!canCreatePending || continuityBusy}
+            title={!canCreatePending ? (continuityDecision?.failureType !== failureType ? t('commerce.evaluateBeforePending', { defaultValue: 'Evaluate the current failure type before creating a pending confirmation request.' }) : t('commerce.contextRequiredForPending', { defaultValue: 'A quote or order reference is required.' })) : undefined}
+            className="min-h-[40px] px-3 py-2 rounded-lg bg-primary-600 text-white text-xs font-medium hover:bg-primary-700 disabled:opacity-50"
           >{t('commerce.createPending')}</button>
         </div>
         {continuityError && (
-          <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-status-error">{continuityError}</div>
+          <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">{continuityError}</div>
         )}
-        {continuityDecision && (
-          <div data-testid="continuity-result" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs space-y-1">
-            <div className="font-medium text-status-warning flex flex-wrap items-center gap-2">
-              <span>{statusLabel(continuityDecision.decision, 'commerce.decisions')}</span>
+        {continuityDecision && (() => {
+          const mode = continuityDecision.decisionMode
+          const tone = mode === 'ALLOW' ? 'success' : mode === 'DENY' ? 'danger' : 'warning'
+          const cardClass = tone === 'success'
+            ? 'border-status-success-border bg-status-success-bg'
+            : tone === 'danger'
+              ? 'border-status-error-border bg-status-error-bg'
+              : 'border-status-warning-border bg-status-warning-bg'
+          const textClass = tone === 'success' ? 'text-status-success' : tone === 'danger' ? 'text-status-error' : 'text-status-warning'
+          const messageKey = `commerce.continuityMessages.${continuityDecision.failureType || failureType}`
+          const localMessage = t(messageKey, { defaultValue: continuityDecision.message || '—' })
+          return (
+            <div data-testid="continuity-result" className={`rounded-lg border p-3 text-xs space-y-1 ${cardClass}`}>
+              <div className={`font-medium flex flex-wrap items-center gap-2 ${textClass}`}>
+                <span>{statusLabel(continuityDecision.decision, 'commerce.decisions')}</span>
+                {continuityDecision.decisionMode && <span className="text-surface-muted">({continuityDecision.decisionMode})</span>}
+                {continuityDecision.policyReleaseId && <Badge tone="info" size="sm">{continuityDecision.policyReleaseId}</Badge>}
+                {continuityDecision.policySource && <Badge tone="default" size="sm">{continuityDecision.policySource}</Badge>}
+              </div>
+              <div className="text-surface-ink break-words">{localMessage}</div>
+              <div className="text-surface-secondary break-words">
+                {t('commerce.allowedActions')}: {(continuityDecision.allowedActions || []).map(actionLabel).join(' / ') || '—'}
+                {' · '}{t('commerce.inventoryPromise')}: {continuityDecision.inventoryPromise ? t('common.yes') : t('common.no')}
+              </div>
             </div>
-            <div className="text-surface-ink dark:text-slate-200">{continuityDecision.message}</div>
-            <div className="text-surface-muted">
-              {t('commerce.allowedActions')}: {(continuityDecision.allowedActions || []).map(actionLabel).join(' / ') || '-'}
-              {' · '}{t('commerce.inventoryPromise')}: {continuityDecision.inventoryPromise ? t('common.yes') : t('common.no')}
-            </div>
-          </div>
-        )}
+          )
+        })()}
         <div className="space-y-2">
-          <div className="text-xs font-medium text-surface-muted">{t('commerce.pendingList')} ({pendingRequests.length})</div>
-          {pendingRequests.length === 0 && <p className="text-xs text-surface-muted">{t('common.noData')}</p>}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-medium text-surface-muted">{t('commerce.pendingList')} ({pendingRequests.length})</div>
+            <button
+              type="button"
+              onClick={() => void loadPending()}
+              disabled={pendingLoading}
+              className="inline-flex min-h-[32px] items-center gap-1 px-2.5 py-1 rounded-lg border border-surface-border text-xs text-surface-secondary hover:bg-surface-subtle disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${pendingLoading ? 'animate-spin' : ''}`} aria-hidden="true" /> {t('common.refresh')}
+            </button>
+          </div>
+          {pendingError && (
+            <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error flex items-center justify-between gap-2">
+              <span>{pendingError}</span>
+              <button type="button" onClick={() => void loadPending()} className="underline">{t('common.retry')}</button>
+            </div>
+          )}
+          {pendingLoading && pendingRequests.length === 0 && <div role="status" className="h-12 rounded-lg bg-surface-subtle animate-pulse" />}
+          {!pendingLoading && !pendingError && pendingRequests.length === 0 && <p className="text-xs text-surface-muted">{t('common.noData')}</p>}
           {pendingRequests.map((req) => (
             <div key={req.requestNo} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-surface-border px-3 py-2 text-xs">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-surface-ink dark:text-slate-200">{req.requestNo}</span>
-                <span className={`px-2 py-0.5 rounded-full ${statusBadgeClass(req.status)}`}>
-                  {statusLabel(req.status, 'commerce.pendingStatuses')}
-                </span>
+                <span className="font-mono text-surface-ink">{req.requestNo}</span>
+                <StatusBadge tone={statusTone(String(req.status || ''))} label={statusLabel(req.status, 'commerce.pendingStatuses')} size="sm" />
                 <span>{t(`commerce.failures.${req.failureType}`, { defaultValue: req.failureType })}</span>
-                <span className="text-surface-muted">{req.quoteNo || req.orderNo || '-'}</span>
+                <span className="text-surface-muted">{req.quoteNo || req.orderNo || '—'}</span>
+                {req.createdAt && <span className="text-surface-muted">{formatDateTime(req.createdAt)}</span>}
               </div>
               {req.status === 'PENDING_CONFIRMATION' && (
-                <button
-                  onClick={() => void handleResolvePending(req.requestNo)}
-                  disabled={continuityBusy}
-                  className="px-2.5 py-1 rounded-lg border border-surface-border text-[11px] font-medium disabled:opacity-50"
-                >{t('commerce.markRecovered')}</button>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleResolvePending(req.requestNo, 'RECOVERED')}
+                    disabled={continuityBusy || readOnly}
+                    title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
+                    className="min-h-[32px] px-2.5 py-1 rounded-lg border border-surface-border text-xs font-medium disabled:opacity-50"
+                  >{t('commerce.markRecovered')}</button>
+                  <button
+                    type="button"
+                    onClick={() => handleResolvePending(req.requestNo, 'CANCELLED')}
+                    disabled={continuityBusy || readOnly}
+                    title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
+                    className="min-h-[32px] px-2.5 py-1 rounded-lg border border-status-error-border text-status-error text-xs font-medium disabled:opacity-50"
+                  >{t('commerce.cancelPending', { defaultValue: 'Cancel request' })}</button>
+                </div>
               )}
             </div>
           ))}
         </div>
       </section>
+      <ConfirmDialog
+        open={!!confirmState}
+        title={confirmState?.title || ''}
+        message={confirmState?.message || ''}
+        danger={confirmState?.danger}
+        busy={basketBusy || continuityBusy}
+        onCancel={() => setConfirmState(null)}
+        onConfirm={() => {
+          const action = confirmState?.onConfirm
+          if (!action) return
+          void (async () => {
+            await action()
+            setConfirmState(null)
+          })()
+        }}
+      />
     </div>
   )
 }

@@ -1,23 +1,24 @@
-import React from 'react'
+import type React from 'react'
 
 interface CardProps {
-  title?: string
+  title?: React.ReactNode
   extra?: React.ReactNode
   children: React.ReactNode
   className?: string
+  bodyClassName?: string
   onClick?: () => void
 }
 
-export default function Card({ title, extra, children, className = '', onClick }: CardProps) {
+export default function Card({ title, extra, children, className = '', bodyClassName = '', onClick }: CardProps) {
   return (
-    <div className={`bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 ${className}`} onClick={onClick}>
+    <div className={`bg-surface-card rounded-xl shadow-xs border border-surface-border text-surface-ink ${className}`} onClick={onClick}>
       {title && (
-        <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between">
-          <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">{title}</h3>
+        <div className="px-5 sm:px-6 py-3.5 border-b border-surface-border flex items-center justify-between gap-3 flex-wrap">
+          <h3 className="text-base font-semibold text-surface-ink">{title}</h3>
           {extra}
         </div>
       )}
-      <div className="p-6">{children}</div>
+      <div className={`p-4 sm:p-5 lg:p-6 ${bodyClassName}`}>{children}</div>
     </div>
   )
 }

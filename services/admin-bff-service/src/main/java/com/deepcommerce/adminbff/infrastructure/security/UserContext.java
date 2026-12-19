@@ -21,6 +21,8 @@ public class UserContext {
     private Set<String> brandScope;
     private String tenantId;
     private String maisonId;
+    private String workspaceId;
+    private String workspaceType;
     private boolean reviewMode;
     private String reviewModeExpiry;
 
@@ -53,7 +55,20 @@ public class UserContext {
     }
 
     public boolean hasPermission(String permission) {
-        if (roles == null) {
+        if (permission == null || permission.isBlank()) {
+            return false;
+        }
+        // Composite permission expressions use '|' as OR: "oc:order:view|dc:dashboard:view".
+        for (String candidate : permission.split("\\|")) {
+            if (hasSinglePermission(candidate.trim())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean hasSinglePermission(String permission) {
+        if (permission.isEmpty() || roles == null) {
             return false;
         }
         for (String roleKey : roles) {
@@ -63,5 +78,29 @@ public class UserContext {
             }
         }
         return false;
+    }
+
+    /**
+     * Group workspaces are governance-only and must never read Maison commercial data
+     * or invoke commercial write endpoints.
+     */
+    public boolean isGroupWorkspace() {
+        if (workspaceType != null && "group".equalsIgnoreCase(workspaceType.trim())) {
+            return true;
+        }
+        if (tenantId != null && "group".equalsIgnoreCase(tenantId.trim())) {
+            return true;
+        }
+        if (workspaceId != null) {
+            String normalized = workspaceId.trim().toLowerCase();
+            if (normalized.equals("group") || normalized.startsWith("group-") || normalized.startsWith("group_")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean isMaisonWorkspace() {
+        return !isGroupWorkspace();
     }
 }

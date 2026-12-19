@@ -1,83 +1,80 @@
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Monitor, Play, Pause, SkipForward, RotateCcw, Construction } from 'lucide-react'
+import { Play } from 'lucide-react'
 import Card from '@/components/ui/Card'
 import Badge from '@/components/ui/Badge'
-import Button from '@/components/ui/Button'
+import { LabNotice, SampleDataBadge } from './SampleData'
 
 interface Scene {
   id: string
-  name: string
-  description: string
+  nameKey: string
+  nameFallback: string
+  descriptionKey: string
+  descriptionFallback: string
   durationSec: number
-  status: 'ready' | 'playing' | 'paused' | 'done'
 }
 
+// Static onboarding scenes. No timers, no simulated "playing" or success state.
 const MOCK_SCENES: Scene[] = [
-  { id: 'TH-001', name: 'Customer places order', description: 'Full checkout flow from cart to order confirmation', durationSec: 15, status: 'done' },
-  { id: 'TH-002', name: 'Payment succeeds', description: 'Alipay callback and order status transition to PAID', durationSec: 10, status: 'playing' },
-  { id: 'TH-003', name: 'Inventory allocated', description: 'OMS allocation and stock reservation conversion', durationSec: 12, status: 'ready' },
-  { id: 'TH-004', name: 'Order shipped', description: 'Logistics update and tracking number assignment', durationSec: 8, status: 'ready' },
+  { id: 'TH-001', nameKey: 'av.labData.theater001', nameFallback: 'Customer places order', descriptionKey: 'av.labData.theater001Desc', descriptionFallback: 'Full checkout flow from cart to order confirmation', durationSec: 15 },
+  { id: 'TH-002', nameKey: 'av.labData.theater002', nameFallback: 'Payment succeeds', descriptionKey: 'av.labData.theater002Desc', descriptionFallback: 'Alipay callback and order status transition to PAID', durationSec: 10 },
+  { id: 'TH-003', nameKey: 'av.labData.theater003', nameFallback: 'Inventory allocated', descriptionKey: 'av.labData.theater003Desc', descriptionFallback: 'OMS allocation and stock reservation conversion', durationSec: 12 },
+  { id: 'TH-004', nameKey: 'av.labData.theater004', nameFallback: 'Order shipped', descriptionKey: 'av.labData.theater004Desc', descriptionFallback: 'Logistics update and tracking number assignment', durationSec: 8 },
 ]
-
-const statusConfig = {
-  ready: { icon: Play, tone: "default" as const, label: 'Ready' },
-  playing: { icon: Monitor, tone: 'warning' as const, label: 'Playing' },
-  paused: { icon: Pause, tone: "default" as const, label: 'Paused' },
-  done: { icon: Play, tone: 'success' as const, label: 'Done' },
-}
 
 export default function TheaterView() {
   const { t } = useTranslation()
-  const [scenes, setScenes] = useState<Scene[]>(MOCK_SCENES)
-
-  const playScene = (id: string) => {
-    setScenes(prev => prev.map(s => s.id === id ? { ...s, status: 'playing' as const } : s))
-    setTimeout(() => {
-      setScenes(prev => prev.map(s => s.id === id ? { ...s, status: 'done' as const } : s))
-    }, 2000)
-  }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-2 p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-sm">
-        <Construction className="w-4 h-4 flex-shrink-0" />
-        <span>Demo Theater is a frontend-only simulation for onboarding and training. No backend integration required.</span>
-      </div>
+    <div className="space-y-4 sm:space-y-6 min-w-0">
+      <LabNotice
+        description={t('av.lab.theaterNotice', {
+          defaultValue: 'Demo Theater is a static frontend-only reference for onboarding. Playback is not connected, no timers run, and every scene stays in the sample state.',
+        })}
+      />
 
-      <Card title={t('av.theaterTitle') || 'Demo Theater'}>
-        <div className="space-y-4">
-          {scenes.map((scene, index) => {
-            const cfg = statusConfig[scene.status]
-            const Icon = cfg.icon
-            return (
-              <div key={scene.id} className="flex items-center gap-4 p-4 bg-slate-50 rounded-lg border border-slate-200">
-                <div className="flex-shrink-0 w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center text-sm font-bold text-slate-600">
+      <Card
+        title={t('av.theaterTitle', { defaultValue: 'Demo Theater' })}
+        extra={<SampleDataBadge />}
+      >
+        <div className="space-y-3">
+          {MOCK_SCENES.map((scene, index) => (
+            <div
+              key={scene.id}
+              className="flex flex-col gap-3 sm:flex-row sm:items-center p-3 sm:p-4 bg-surface-subtle rounded-lg border border-surface-border"
+            >
+              <div className="flex items-start gap-3 min-w-0 flex-1">
+                <div className="flex-shrink-0 w-8 h-8 rounded-full bg-surface-card border border-surface-border flex items-center justify-center text-sm font-bold text-surface-secondary">
                   {index + 1}
                 </div>
-                <div className="flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="font-medium text-slate-800">{scene.name}</span>
-                    <Badge tone={cfg.tone}><Icon className="w-3 h-3 mr-1 inline" />{cfg.label}</Badge>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-medium text-surface-ink break-words">
+                      {t(scene.nameKey, { defaultValue: scene.nameFallback })}
+                    </span>
+                    <Badge tone="default" size="sm">
+                      {t('av.lab.sampleScene', { defaultValue: 'Sample scene' })}
+                    </Badge>
+                    <SampleDataBadge />
                   </div>
-                  <p className="text-sm text-slate-500">{scene.description}</p>
-                </div>
-                <div className="text-xs text-slate-400 font-mono">{scene.durationSec}s</div>
-                <div className="flex gap-2">
-                  {scene.status === 'ready' && (
-                    <Button size="sm" onClick={() => playScene(scene.id)}><Play className="w-3 h-3 mr-1" />Play</Button>
-                  )}
-                  {scene.status === 'playing' && (
-                    <Button size="sm" variant="ghost" disabled><Pause className="w-3 h-3 mr-1" />Pause</Button>
-                  )}
-                  {scene.status === 'done' && (
-                    <Button size="sm" variant="ghost" onClick={() => playScene(scene.id)}><RotateCcw className="w-3 h-3 mr-1" />Replay</Button>
-                  )}
-                  <Button size="sm" variant="ghost" disabled><SkipForward className="w-3 h-3" /></Button>
+                  <p className="text-xs text-surface-secondary mt-1 break-words">
+                    {t(scene.descriptionKey, { defaultValue: scene.descriptionFallback })}
+                  </p>
                 </div>
               </div>
-            )
-          })}
+              <div className="flex items-center gap-3 shrink-0 pl-11 sm:pl-0">
+                <span className="text-xs text-surface-muted font-mono whitespace-nowrap">{scene.durationSec}s</span>
+                <button
+                  type="button"
+                  disabled
+                  title={t('av.lab.theaterPlayDisabled', { defaultValue: 'Playback is not connected in this environment' })}
+                  className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-lg border border-surface-border bg-surface-card text-xs font-medium text-surface-muted opacity-70 cursor-not-allowed"
+                >
+                  <Play className="w-3.5 h-3.5" aria-hidden="true" />
+                  {t('av.lab.playDisabled', { defaultValue: 'Play (disabled)' })}
+                </button>
+              </div>
+            </div>
+          ))}
         </div>
       </Card>
     </div>
