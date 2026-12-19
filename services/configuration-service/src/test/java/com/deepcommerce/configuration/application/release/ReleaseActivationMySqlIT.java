@@ -245,6 +245,70 @@ class ReleaseActivationMySqlIT {
         assertEquals(3, receipts());
     }
 
+    @Test void rollbackRechecksHistoricalReceiptBeforeSwitchingTheHead() {
+        String first = prepare(1, null, FIRST, null);
+        ready(first);
+        service.activate("publisher", 1, first);
+        String second = prepare(2, first, SECOND, null);
+        ready(second);
+        service.activate("publisher", 2, second);
+        String rollback = prepare(3, second, FIRST, first);
+        ready(rollback);
+        assertEquals(1, db.update("DELETE FROM config_release_activations WHERE release_id=?", first));
+        rejected(DcErrorCode.CONFLICT, () -> restart().activate("publisher", 3, rollback));
+        assertEquals(second, head());
+        assertEquals(1, receipts());
+    }
+
+    @Test void preparedBytesAloneCannotServeAsTheActiveBaseline() {
+        String first = prepare(1, null, FIRST, null);
+        assertEquals(1, db.update("UPDATE config_release_heads SET active_id=? WHERE maison_id='Maison'", first));
+        rejected(DcErrorCode.CONFLICT, () -> prepare(2, first, SECOND, null));
+        assertEquals(1, db.queryForObject("SELECT COUNT(*) FROM config_releases", Integer.class));
+        assertEquals(0, receipts());
+    }
+
+    @Test void receiptWithWrongPredecessorCannotProveAnIdempotentRetry() {
+        String first = prepare(1, null, FIRST, null);
+        ready(first);
+        service.activate("publisher", 1, first);
+        String second = prepare(2, first, SECOND, null);
+        ready(second);
+        service.activate("publisher", 2, second);
+        String third = prepare(3, second, FIRST, null);
+        ready(third);
+        service.activate("publisher", 3, third);
+        assertEquals(1, db.update("UPDATE config_release_activations SET previous_id=NULL WHERE release_id=?", second));
+        rejected(DcErrorCode.CONFLICT, () -> restart().activate("publisher", 2, second));
+        assertEquals(third, head());
+        assertEquals(3, receipts());
+    }
+
+    @Test void clearedHeadCannotRestartAnAlreadyActivatedWorkspace() {
+        String first = prepare(1, null, FIRST, null);
+        ready(first);
+        service.activate("publisher", 1, first);
+        assertEquals(1, db.update("UPDATE config_release_heads SET active_id=NULL WHERE maison_id='Maison'"));
+        rejected(DcErrorCode.CONFLICT, () -> prepare(2, null, SECOND, null));
+        assertNull(head());
+        assertEquals(1, receipts());
+    }
+
+    @Test void rewoundHeadCannotForkFromASupersededRelease() {
+        String first = prepare(1, null, FIRST, null);
+        ready(first);
+        service.activate("publisher", 1, first);
+        String second = prepare(2, first, SECOND, null);
+        String stale = prepare(3, first, FIRST, null);
+        ready(second);
+        ready(stale);
+        service.activate("publisher", 2, second);
+        assertEquals(1, db.update("UPDATE config_release_heads SET active_id=? WHERE maison_id='Maison'", first));
+        rejected(DcErrorCode.CONFLICT, () -> restart().activate("publisher", 3, stale));
+        assertEquals(first, head());
+        assertEquals(2, receipts());
+    }
+
     @Test void competingReleasesHaveOneWinnerAndDuplicateActivationHasOneReceipt() throws Exception {
         String left = prepare(1, null, FIRST, null);
         assertEquals(left, service.prepare("publisher", 1, "APR1"));

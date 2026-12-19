@@ -33,10 +33,7 @@ public final class ReleaseActivationService {
             var manifest = approved(credential, draftId, approval, scope);
             String id = manifest.releaseId();
             if (!Objects.equals(head, manifest.baseline())) throw conflict();
-            if (manifest.rollbackOf() != null) {
-                var old = load(scope, manifest.rollbackOf()).orElseThrow(ReleaseActivationService::conflict);
-                if (!activated(scope, old.releaseId()) || !old.components().equals(manifest.components())) throw conflict();
-            }
+            verifyRollback(manifest);
             var existing = load(scope, id);
             if (existing.isPresent()) {
                 if (!existing.get().equals(manifest)) throw conflict();
@@ -59,9 +56,10 @@ public final class ReleaseActivationService {
             var head = lockHead(scope);
             var manifest = load(scope, id).orElseThrow(ReleaseActivationService::denied);
             if (manifest.draftId() != draftId) throw denied();
-            if (activated(scope, id)) return id;
+            if (activated(manifest)) return id;
             var current = approved(credential, draftId, manifest.approval(), scope);
             if (!current.equals(manifest) || !Objects.equals(head, manifest.baseline())) throw conflict();
+            verifyRollback(manifest);
             var ready = authority.lockReadiness(scope, id);
             if (ready == null || ready.size() != Application.values().length) throw conflict();
             for (var app : Application.values()) {
@@ -102,7 +100,15 @@ public final class ReleaseActivationService {
                 SELECT active_id FROM config_release_heads WHERE tenant_id=? AND maison_id=? FOR UPDATE
                 """, (rs, row) -> rs.getString(1), scope.tenant(), scope.maison());
         if (heads.size() != 1) throw denied();
-        return heads.get(0);
+        String head = heads.get(0);
+        // A rollback always creates a new release. Even a null head must have no recorded successor.
+        var successors = db.queryForList("""
+                SELECT release_id FROM config_release_activations
+                WHERE tenant_id=? AND maison_id=? AND previous_id <=> ? LIMIT 1 FOR SHARE
+                """, String.class, scope.tenant(), scope.maison(), head);
+        if (!successors.isEmpty()) throw conflict();
+        if (head != null) requireActivated(scope, head);
+        return head;
     }
 
     private Optional<ReleaseManifest> load(Workspace scope, String id) {
@@ -114,10 +120,28 @@ public final class ReleaseActivationService {
         return Optional.of(rows.get(0));
     }
 
-    private boolean activated(Workspace scope, String id) {
-        return !db.queryForList("""
-                SELECT release_id FROM config_release_activations WHERE tenant_id=? AND maison_id=? AND release_id=? FOR SHARE
-                """, String.class, scope.tenant(), scope.maison(), id).isEmpty();
+    private void verifyRollback(ReleaseManifest manifest) {
+        if (manifest.rollbackOf() == null) return;
+        var prior = requireActivated(manifest.workspace(), manifest.rollbackOf());
+        if (!prior.components().equals(manifest.components())) throw conflict();
+    }
+
+    private ReleaseManifest requireActivated(Workspace scope, String id) {
+        var manifest = load(scope, id).orElseThrow(ReleaseActivationService::conflict);
+        if (!activated(manifest)) throw conflict();
+        return manifest;
+    }
+
+    // A receipt proves the transition recorded by this manifest, including a null initial baseline.
+    private boolean activated(ReleaseManifest manifest) {
+        var scope = manifest.workspace();
+        var receipts = db.query("""
+                SELECT previous_id FROM config_release_activations
+                WHERE tenant_id=? AND maison_id=? AND release_id=? FOR SHARE
+                """, (rs, row) -> rs.getString(1), scope.tenant(), scope.maison(), manifest.releaseId());
+        if (receipts.isEmpty()) return false;
+        if (receipts.size() != 1 || !Objects.equals(receipts.get(0), manifest.baseline())) throw conflict();
+        return true;
     }
 
     private static DcException conflict() { return new DcException(DcErrorCode.CONFLICT); }
