@@ -3,10 +3,12 @@ package com.deepcommerce.cart.adapter.grpc;
 import com.deepcommerce.cart.application.service.CartService;
 import com.deepcommerce.cart.domain.entity.Cart;
 import com.deepcommerce.cart.domain.entity.CartItem;
-import com.deepcommerce.cart.domain.ownership.CartOwnership;
-import com.deepcommerce.cart.domain.ownership.CartOwnershipRepository;
+import com.deepcommerce.platform.error.DcErrorCode;
+import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.proto.cart.*;
 import io.grpc.stub.StreamObserver;
+import io.grpc.Context;
+import io.grpc.Metadata;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.devh.boot.grpc.server.service.GrpcService;
@@ -18,21 +20,35 @@ import java.util.List;
 @RequiredArgsConstructor
 public class CartGrpcService extends CartServiceGrpc.CartServiceImplBase {
 
-    private final CartService cartService;
-    private final CartOwnershipRepository ownershipRepository;
+    private static final Metadata.Key<String> KEY_TENANT = Metadata.Key.of("x-ce-tenant-id", Metadata.ASCII_STRING_MARSHALLER);
+    private static final Metadata.Key<String> KEY_MAISON = Metadata.Key.of("x-ce-maison-id", Metadata.ASCII_STRING_MARSHALLER);
+    private static final Metadata.Key<String> KEY_CUSTOMER = Metadata.Key.of("x-ce-customer-id", Metadata.ASCII_STRING_MARSHALLER);
+    private static final Metadata.Key<String> KEY_MARKET = Metadata.Key.of("x-ce-market-id", Metadata.ASCII_STRING_MARSHALLER);
+    private static final Metadata.Key<String> KEY_SELLING_ENTITY = Metadata.Key.of("x-ce-selling-entity-id", Metadata.ASCII_STRING_MARSHALLER);
 
-    private String[] resolveScope(String cartNo) {
-        Cart cart = cartService.findByCartNo(cartNo);
-        CartOwnership ownership = ownershipRepository.findByCartId(cart.getId()).orElse(null);
-        if (ownership == null) {
-            return new String[]{null, null, cart.getCustomerId(), null, null};
+    private final CartService cartService;
+
+    /**
+     * Extracts caller scope from gRPC metadata. The caller must supply its own
+     * authenticated scope; we do NOT derive scope from the target cart.
+     */
+    private String[] resolveCallerScope() {
+        Metadata metadata = GrpcMetadataInterceptor.METADATA_KEY.get(Context.current());
+        if (metadata == null) {
+            throw new DcException(DcErrorCode.FORBIDDEN, "Missing gRPC metadata");
+        }
+        String tenant = metadata.get(KEY_TENANT);
+        String maison = metadata.get(KEY_MAISON);
+        String customer = metadata.get(KEY_CUSTOMER);
+        if (tenant == null || tenant.isBlank() || maison == null || maison.isBlank() || customer == null || customer.isBlank()) {
+            throw new DcException(DcErrorCode.FORBIDDEN, "Caller scope (tenant, maison, customer) is required in gRPC metadata");
         }
         return new String[]{
-            ownership.getTenantId(),
-            ownership.getMaisonId(),
-            ownership.getCustomerId() != null ? ownership.getCustomerId().toString() : cart.getCustomerId(),
-            ownership.getMarketId(),
-            ownership.getSellingEntityId()
+            tenant,
+            maison,
+            customer,
+            metadata.get(KEY_MARKET),
+            metadata.get(KEY_SELLING_ENTITY)
         };
     }
 
@@ -73,7 +89,7 @@ public class CartGrpcService extends CartServiceGrpc.CartServiceImplBase {
     public void addItem(AddItemRequest request,
                         StreamObserver<CartResponse> responseObserver) {
         try {
-            String[] scope = resolveScope(request.getCartId());
+            String[] scope = resolveCallerScope();
             Cart cart = cartService.addItem(
                     request.getCartId(),
                     request.getSkuId(),
@@ -93,7 +109,7 @@ public class CartGrpcService extends CartServiceGrpc.CartServiceImplBase {
     public void removeItem(RemoveItemRequest request,
                            StreamObserver<CartResponse> responseObserver) {
         try {
-            String[] scope = resolveScope(request.getCartId());
+            String[] scope = resolveCallerScope();
             Cart cart = cartService.removeItem(request.getCartId(), request.getLineId(),
                 scope[0], scope[1], scope[2], scope[3], scope[4]);
             responseObserver.onNext(toResponse(cart));
@@ -108,7 +124,7 @@ public class CartGrpcService extends CartServiceGrpc.CartServiceImplBase {
     public void updateItemQty(UpdateItemQtyRequest request,
                               StreamObserver<CartResponse> responseObserver) {
         try {
-            String[] scope = resolveScope(request.getCartId());
+            String[] scope = resolveCallerScope();
             Cart cart = cartService.updateItemQty(
                     request.getCartId(),
                     request.getLineId(),
@@ -145,7 +161,7 @@ public class CartGrpcService extends CartServiceGrpc.CartServiceImplBase {
     public void checkout(CheckoutRequest request,
                          StreamObserver<CartResponse> responseObserver) {
         try {
-            String[] scope = resolveScope(request.getCartId());
+            String[] scope = resolveCallerScope();
             Cart cart = cartService.checkout(
                     cartService.findByCartNo(request.getCartId()).getId(),
                     request.getShippingAddress(),

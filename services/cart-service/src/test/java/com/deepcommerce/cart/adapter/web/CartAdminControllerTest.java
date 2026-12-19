@@ -36,12 +36,13 @@ class CartAdminControllerTest {
         Cart cart = new Cart();
         cart.setCartNo("CRT001");
         when(cartService.createCart(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
-                eq("TENANT_A"), eq("MAISON_X"), eq("MARKET_CN"))).thenReturn(cart);
+                eq("TENANT_A"), eq("MAISON_X"), eq("MARKET_CN"), any())).thenReturn(cart);
 
         mockMvc.perform(post("/admin/api/v1/carts")
                         .header(OwnershipEnforcementFilter.HEADER_TENANT_ID, "TENANT_A")
                         .header(OwnershipEnforcementFilter.HEADER_MAISON_ID, "MAISON_X")
                         .header(OwnershipEnforcementFilter.HEADER_MARKET_ID, "MARKET_CN")
+                        .header(OwnershipEnforcementFilter.HEADER_SELLING_ENTITY_ID, "SELLER_01")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"type":"OnlineSales","channel":"Web","currency":"CNY","store":"STORE01","customerId":"CUST001"}

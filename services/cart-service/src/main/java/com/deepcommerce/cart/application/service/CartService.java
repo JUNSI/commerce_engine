@@ -62,14 +62,15 @@ public class CartService {
                            String createdBySalesRepId, LocalDateTime reservationExpiryDate,
                            String orderReason) {
         return createCart(type, channel, currency, store, customerId, masterCartId, boutiqueCode,
-                createdBySalesRepId, reservationExpiryDate, orderReason, null, null, null);
+                createdBySalesRepId, reservationExpiryDate, orderReason, null, null, null, null);
     }
 
     @Transactional
     public Cart createCart(String type, String channel, String currency, String store,
                            String customerId, String masterCartId, String boutiqueCode,
                            String createdBySalesRepId, LocalDateTime reservationExpiryDate,
-                           String orderReason, String tenantId, String maisonId, String marketId) {
+                           String orderReason, String tenantId, String maisonId, String marketId,
+                           String sellingEntityId) {
         if (tenantId == null || tenantId.isBlank()) {
             throw new DcException(DcErrorCode.INVALID_REQUEST, "tenantId is required");
         }
@@ -93,7 +94,7 @@ public class CartService {
         cart.setOrderReason(orderReason);
         Cart saved = cartRepository.save(cart);
         ownershipService.recordOwnership(saved, tenantId, maisonId, marketId,
-                customerId, null, null);
+                customerId, sellingEntityId, null);
         eventPublisher.publishCartCreated(saved.getCartNo(), saved.getType(), saved.getChannel(), customerId);
         return saved;
     }
@@ -200,21 +201,16 @@ public class CartService {
         return cartRepository.findAll(pageable);
     }
 
-    public Page<Cart> findAll(String tenantId, String maisonId, Pageable pageable) {
+    public Page<Cart> findAll(String tenantId, String maisonId, String marketId,
+                               String sellingEntityId, String customerId, Pageable pageable) {
         if (tenantId == null || tenantId.isBlank() || maisonId == null || maisonId.isBlank()) {
             throw new DcException(DcErrorCode.FORBIDDEN, "Tenant and maison scope are required for listing carts");
         }
-        List<CartOwnership> ownerships = ownershipRepository.findByTenantIdAndMaisonId(tenantId, maisonId);
-        List<Long> cartIds = ownerships.stream().map(CartOwnership::getCartId).toList();
-        if (cartIds.isEmpty()) {
-            return Page.empty(pageable);
+        Long cust = null;
+        if (customerId != null && !customerId.isBlank()) {
+            try { cust = Long.valueOf(customerId); } catch (NumberFormatException e) { cust = null; }
         }
-        // Fetch carts by IDs and create a page manually
-        List<Cart> carts = cartRepository.findAllById(cartIds);
-        int start = (int) pageable.getOffset();
-        int end = Math.min(start + pageable.getPageSize(), carts.size());
-        List<Cart> pageContent = start < carts.size() ? carts.subList(start, end) : List.of();
-        return new org.springframework.data.domain.PageImpl<>(pageContent, pageable, carts.size());
+        return cartRepository.findAllByScope(tenantId, maisonId, marketId, sellingEntityId, cust, pageable);
     }
 
     public Page<Cart> searchCarts(String type, String channel, String customerId,

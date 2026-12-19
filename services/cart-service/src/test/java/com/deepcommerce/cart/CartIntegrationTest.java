@@ -34,7 +34,7 @@ class CartIntegrationTest {
         Cart cart = cartService.createCart(
                 "OnlineSales", "Web", "CNY", "STORE01",
                 "1", null, null, null, null, null,
-                "TENANT_A", "MAISON_X", "MARKET_CN");
+                "TENANT_A", "MAISON_X", "MARKET_CN", null);
 
         assertThat(cart.getCartNo()).startsWith("CRT");
         assertThat(cart.getCartStatus()).isEqualTo("InPreparation");
@@ -50,7 +50,7 @@ class CartIntegrationTest {
         Cart cart = cartService.createCart(
                 "OnlineSales", "Web", "CNY", "STORE01",
                 "1", null, null, null, null, null,
-                "TENANT_A", "MAISON_X", null);
+                "TENANT_A", "MAISON_X", null, null);
 
         // Add item
         cartService.addItem(cart.getCartNo(), "SKU001", 2, "GiftWrap", "TENANT_A", "MAISON_X", cart.getCustomerId(), "MARKET_CN", "SELLER_01");
@@ -76,7 +76,7 @@ class CartIntegrationTest {
         Cart cart = cartService.createCart(
                 "OnlineSales", "Web", "CNY", "STORE01",
                 "1", null, null, null, null, null,
-                "TENANT_A", "MAISON_X", null);
+                "TENANT_A", "MAISON_X", null, null);
 
         cartService.addItem(cart.getCartNo(), "SKU001", 2, null, "TENANT_A", "MAISON_X", cart.getCustomerId(), "MARKET_CN", "SELLER_01");
         List<CartItem> items = cartService.findItemsByCartId(cart.getId());
@@ -94,7 +94,7 @@ class CartIntegrationTest {
         Cart cart = cartService.createCart(
                 "OnlineSales", "Web", "CNY", "STORE01",
                 "1", null, null, null, null, null,
-                "TENANT_A", "MAISON_X", null);
+                "TENANT_A", "MAISON_X", null, null);
         cartService.checkout(cart.getId(), "A", "B", "P", "TENANT_A", "MAISON_X", cart.getCustomerId(), "MARKET_CN", "SELLER_01");
 
         assertThatThrownBy(() -> cartService.checkout(cart.getId(), "A", "B", "P", "TENANT_A", "MAISON_X", cart.getCustomerId(), "MARKET_CN", "SELLER_01"))
@@ -107,7 +107,7 @@ class CartIntegrationTest {
         Cart cart = cartService.createCart(
                 "OnlineSales", "Web", "CNY", "STORE01",
                 "1", null, null, null, null, null,
-                "TENANT_A", "MAISON_X", null);
+                "TENANT_A", "MAISON_X", null, null);
 
         // Same tenant should succeed
         Cart found = cartService.findByCartNo(cart.getCartNo(), "TENANT_A", "MAISON_X", cart.getCustomerId(), "MARKET_CN", "SELLER_01");
@@ -124,7 +124,7 @@ class CartIntegrationTest {
         Cart cart = cartService.createCart(
                 "OnlineSales", "Web", "CNY", "STORE01",
                 "1", null, null, null, null, null,
-                "TENANT_A", "MAISON_X", null);
+                "TENANT_A", "MAISON_X", null, null);
 
         assertThatThrownBy(() -> cartService.findByCartNo(cart.getCartNo(), "TENANT_A", "MAISON_Y", cart.getCustomerId(), "MARKET_CN", "SELLER_01"))
                 .isInstanceOf(DcException.class)
@@ -136,7 +136,7 @@ class CartIntegrationTest {
         Cart cart = cartService.createCart(
                 "OnlineSales", "Web", "CNY", "STORE01",
                 "1", null, null, null, null, null,
-                "TENANT_A", "MAISON_X", null);
+                "TENANT_A", "MAISON_X", null, null);
 
         // Missing maison should be rejected (default-deny)
         assertThatThrownBy(() -> cartService.findByCartNo(cart.getCartNo(), "TENANT_A", null, cart.getCustomerId(), "MARKET_CN", "SELLER_01"))
@@ -149,7 +149,7 @@ class CartIntegrationTest {
         Cart cart = cartService.createCart(
                 "OnlineSales", "Web", "CNY", "STORE01",
                 "1", null, null, null, null, null,
-                "TENANT_A", "MAISON_X", null);
+                "TENANT_A", "MAISON_X", null, null);
 
         // Same tenant and maison but different customer should fail
         assertThatThrownBy(() -> cartService.findByCartNo(cart.getCartNo(), "TENANT_A", "MAISON_X", "2", "MARKET_CN", "SELLER_01"))

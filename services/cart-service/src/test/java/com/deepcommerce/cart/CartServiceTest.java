@@ -56,7 +56,7 @@ class CartServiceTest {
         });
 
         Cart cart = cartService.createCart(null, null, "CNY", "STORE01", "CUST001", null, null, null, null, null,
-                "TENANT_A", "MAISON_X", "MARKET_CN");
+                "TENANT_A", "MAISON_X", "MARKET_CN", null);
 
         assertThat(cart.getCartNo()).startsWith("CRT");
         assertThat(cart.getType()).isEqualTo("OnlineSales");
@@ -76,7 +76,7 @@ class CartServiceTest {
         });
 
         Cart cart = cartService.createCart("InStore", "POS", "CNY", "STORE01", null, null, null, null, null, null,
-                "TENANT_A", "MAISON_X", "MARKET_CN");
+                "TENANT_A", "MAISON_X", "MARKET_CN", null);
 
         assertThat(cart.getGuest()).isTrue();
         assertThat(cart.getType()).isEqualTo("InStore");
@@ -294,7 +294,7 @@ class CartServiceTest {
         });
 
         Cart cart = cartService.createCart("OnlineSales", "Web", "CNY", "STORE01",
-                "CUST001", null, null, null, null, null, "TENANT_A", "MAISON_X", "MARKET_CN");
+                "CUST001", null, null, null, null, null, "TENANT_A", "MAISON_X", "MARKET_CN", null);
 
         assertThat(cart.getCartNo()).startsWith("CRT");
         verify(ownershipService).recordOwnership(any(Cart.class), eq("TENANT_A"), eq("MAISON_X"), eq("MARKET_CN"), eq("CUST001"), eq(null), eq(null));
