@@ -27,6 +27,12 @@ test('repository catalog is deterministic, current, and preserves both cart oper
   assert.equal(first.eventSchemas.length, 64)
   const cart = first.apiGroups.find(group => group.id === 'cart')
   assert.deepEqual(cart.endpoints.filter(ep => ep.path === '/api/v1/carts').map(ep => ep.method).sort(), ['GET', 'POST'])
+  for (const endpoint of cart.endpoints) {
+    const names = [...endpoint.path.matchAll(/\{([^}]+)\}/g)].map(match => match[1]).sort()
+    const pathParams = endpoint.parameters.filter(param => param.in === 'path')
+    assert.deepEqual(pathParams.map(param => param.name).sort(), names, endpoint.path)
+    assert.ok(pathParams.every(param => param.required && param.type === 'string'), endpoint.path)
+  }
   const originalCart = yaml.load(readFileSync(join(contractsRoot, 'openapi/cart.yaml'), 'utf8'))
   assert.equal(originalCart.paths['/api/v1/carts'].post.operationId, 'createCart')
   assert.equal(originalCart.paths['/api/v1/carts'].get.operationId, 'searchCarts')
