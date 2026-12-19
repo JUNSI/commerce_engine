@@ -1,11 +1,8 @@
 package com.deepcommerce.cart.domain.ownership;
 
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.stereotype.Repository;
+import org.springframework.data.repository.Repository;
 
-import java.util.Optional;
-
-@Repository
-public interface CartOwnershipRepository extends JpaRepository<CartOwnership, Long> {
-    Optional<CartOwnership> findByCartId(Long cartId);
+/** Reads require the application-level ownership filter. */
+public interface CartOwnershipRepository extends Repository<CartOwnership, Long> {
+    CartOwnership save(CartOwnership ownership);
 }
