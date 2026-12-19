@@ -12,6 +12,7 @@ const INACTIVITY_TIMEOUT_MS = 30 * 60 * 1000
 
 export interface MockToken {
   sub: string
+  email?: string
   roles: string[]
   iat: number
   exp: number
@@ -21,6 +22,7 @@ export function createToken(username: string, roles: string[]): string {
   const now = Date.now()
   const payload: MockToken = {
     sub: username,
+    email: `${username}@deepcommerce.com`,
     roles,
     iat: now,
     exp: now + TOKEN_TTL_MS,

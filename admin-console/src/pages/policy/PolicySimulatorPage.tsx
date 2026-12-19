@@ -13,12 +13,14 @@ function simulatePolicy(input: PolicyInput): PolicyResult {
   // Gold/Platinum customers get discounts on web/crc
   if (['gold', 'platinum'].includes(input.customerTier) && ['web', 'crc'].includes(input.channel)) {
     const discountRate = input.customerTier === 'platinum' ? 0.15 : 0.10
+    const tierMap: Record<string, string> = { gold: '金牌', platinum: '铂金' }
+    const channelMap: Record<string, string> = { web: '官网', crc: '客户关系' }
     return {
       eligible: true,
       policyId: `DISC-${input.customerTier.toUpperCase()}-001`,
-      policyName: `${input.customerTier.charAt(0).toUpperCase() + input.customerTier.slice(1)} Member Discount`,
-      reason: `Customer tier ${input.customerTier} qualifies for ${(discountRate * 100).toFixed(0)}% discount on ${input.channel} channel`,
-      restriction: 'Not applicable to limited edition items',
+      policyName: `${tierMap[input.customerTier]}会员折扣`,
+      reason: `${tierMap[input.customerTier]}客户通过${channelMap[input.channel]}渠道可享受 ${(discountRate * 100).toFixed(0)}% 折扣`,
+      restriction: '限定版商品不适用',
       channelConflict: input.channel === 'crc' && input.region !== 'CN',
       matchedChannels: [input.channel],
       discountRate,
@@ -31,9 +33,9 @@ function simulatePolicy(input: PolicyInput): PolicyResult {
     return {
       eligible: false,
       policyId: 'RETAIL-001',
-      policyName: 'Retail Channel Policy',
-      reason: 'Retail channel does not support online promotional discounts',
-      restriction: 'Please use in-store POS system for retail discounts',
+      policyName: '门店渠道政策',
+      reason: '门店渠道不支持线上促销折扣',
+      restriction: '请使用店内 POS 系统进行折扣操作',
       matchedChannels: ['retail'],
       finalPrice: price,
     }
@@ -43,9 +45,9 @@ function simulatePolicy(input: PolicyInput): PolicyResult {
   return {
     eligible: false,
     policyId: 'BASE-001',
-    policyName: 'Base Pricing Policy',
-    reason: 'Standard pricing applies — no promotional discount matched',
-    restriction: 'Minimum order amount ¥500 for free shipping',
+    policyName: '基础定价政策',
+    reason: '标准定价适用 — 未匹配到促销折扣',
+    restriction: '满 ¥500 免运费',
     matchedChannels: [input.channel],
     finalPrice: price,
   }
@@ -110,7 +112,7 @@ export default function PolicySimulatorPage() {
             {t('policy.title')}
           </h1>
           <p className="text-sm text-slate-500">
-            Simulate pricing and eligibility policies across channels
+            {t('policy.subtitle')}
           </p>
         </div>
       </div>
@@ -125,7 +127,7 @@ export default function PolicySimulatorPage() {
 
       {/* Result */}
       {result && (
-        <section>
+        <section data-testid="policy-result-section">
           <h2 className="text-sm font-medium text-slate-600 dark:text-slate-300 mb-3">
             {t('policy.result')}
           </h2>
@@ -135,9 +137,9 @@ export default function PolicySimulatorPage() {
 
       {/* Comparison */}
       {baseline && result && (
-        <section>
+        <section data-testid="policy-comparison-section">
           <h2 className="text-sm font-medium text-slate-600 dark:text-slate-300 mb-3">
-            Comparison with Previous
+            {t('policy.comparisonTitle')}
           </h2>
           <PolicyComparison baseline={baseline} current={result} />
         </section>
