@@ -9,8 +9,6 @@ import com.deepcommerce.adminbff.application.InfrastructureHealthService;
 import com.deepcommerce.adminbff.application.RabbitMqMonitorService;
 import com.deepcommerce.adminbff.application.SagaService;
 import com.deepcommerce.adminbff.application.ServiceRegistryService;
-import com.deepcommerce.adminbff.domain.adapter.CallLog;
-import com.deepcommerce.adminbff.domain.adapter.CallLogRepository;
 import com.deepcommerce.adminbff.domain.entity.Payment;
 import com.deepcommerce.adminbff.domain.entity.PaymentRepository;
 import com.deepcommerce.adminbff.domain.entity.Reservation;
@@ -88,7 +86,6 @@ public class AdminController {
     private final InfrastructureHealthService infrastructureHealthService;
     private final ServiceRegistryService serviceRegistryService;
     private final RabbitMqMonitorService rabbitMqMonitorService;
-    private final CallLogRepository callLogRepository;
     private final ReservationRepository reservationRepository;
     private final ReconciliationRecordRepository reconciliationRecordRepository;
     private final PaymentRepository paymentRepository;
@@ -422,8 +419,6 @@ public class AdminController {
 
     /**
      * DLQ monitoring endpoint.
-     * Probes real RabbitMQ DLX queues first. If none exist, synthesizes DLQ entries
-     * from recent failed call logs so the UI always has meaningful data.
      */
     @RequirePermission("ic:queue:view")
     @GetMapping("/mq/dlqs")
@@ -444,28 +439,6 @@ public class AdminController {
             m.put("createdAt", LocalDateTime.now().toString());
             m.put("simulated", false);
             items.add(m);
-        }
-
-        // Fallback: synthesize from recent failed call logs when no real DLQ exists
-        if (items.isEmpty()) {
-            List<CallLog> failedLogs = callLogRepository.findTop50ByOrderByCreatedAtDesc()
-                    .stream()
-                    .filter(cl -> "FAILED".equals(cl.getStatus()))
-                    .limit(10)
-                    .toList();
-            int idx = 1;
-            for (CallLog cl : failedLogs) {
-                Map<String, Object> m = new LinkedHashMap<>();
-                m.put("id", idx++);
-                m.put("queue", "simulated.dlq." + (cl.getAdapterVendor() != null ? cl.getAdapterVendor() : "unknown"));
-                m.put("messageCount", 1);
-                m.put("status", "FAILED");
-                m.put("source", cl.getMethod());
-                m.put("error", cl.getErrorMessage() != null ? cl.getErrorMessage() : "Call failed");
-                m.put("createdAt", cl.getCreatedAt() != null ? cl.getCreatedAt().toString() : LocalDateTime.now().toString());
-                m.put("simulated", true);
-                items.add(m);
-            }
         }
 
         return Result.ok(paginate(items, page, size), TraceContext.getOrCreate());

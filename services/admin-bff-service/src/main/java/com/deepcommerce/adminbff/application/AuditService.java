@@ -25,7 +25,7 @@ public class AuditService {
         try {
             auditLogRepository.save(logEntry);
         } catch (Exception e) {
-            log.error("Failed to save audit log: {}", e.getMessage());
+            log.error("Failed to save audit log ({})", e.getClass().getSimpleName());
         }
     }
 

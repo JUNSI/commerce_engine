@@ -2,8 +2,7 @@ package com.deepcommerce.adminbff.adapter.web;
 
 import com.deepcommerce.adminbff.application.InfrastructureHealthService;
 import com.deepcommerce.adminbff.application.ServiceRegistryService;
-import com.deepcommerce.adminbff.domain.adapter.CallLog;
-import com.deepcommerce.adminbff.domain.adapter.CallLogRepository;
+import com.deepcommerce.adminbff.application.ScopedCallMetrics;
 import com.deepcommerce.adminbff.domain.recon.ReconciliationRecord;
 import com.deepcommerce.adminbff.domain.recon.ReconciliationRecordRepository;
 import com.deepcommerce.adminbff.infrastructure.client.SagaInstanceAdminClient;
@@ -14,6 +13,8 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -38,7 +39,7 @@ public class AvController {
     private final InfrastructureHealthService infrastructureHealthService;
     private final ServiceRegistryService serviceRegistryService;
     private final SagaInstanceAdminClient sagaInstanceAdminClient;
-    private final CallLogRepository callLogRepository;
+    private final Optional<ScopedCallMetrics> callMetrics;
     private final ReconciliationRecordRepository reconciliationRecordRepository;
 
     private static final DateTimeFormatter DTF = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
@@ -88,26 +89,6 @@ public class AvController {
             log.warn("Failed to fetch saga traces: {}", e.getMessage());
         }
 
-        // Fallback: enrich with call logs if no sagas
-        if (traces.isEmpty()) {
-            List<CallLog> logs = callLogRepository.findTop50ByOrderByCreatedAtDesc();
-            int idx = 0;
-            for (CallLog cl : logs) {
-                Map<String, Object> span = new LinkedHashMap<>();
-                span.put("traceId", cl.getRequestId() != null ? cl.getRequestId() : "call-" + cl.getId());
-                span.put("spanId", "call-" + cl.getId());
-                span.put("parentId", null);
-                span.put("service", cl.getAdapterVendor());
-                span.put("operation", cl.getMethod());
-                span.put("status", "SUCCESS".equalsIgnoreCase(cl.getStatus()) ? "ok" : "error");
-                span.put("startOffset", idx * 20);
-                span.put("duration", cl.getDurationMs() != null ? cl.getDurationMs() : 30);
-                span.put("timestamp", cl.getCreatedAt() != null ? cl.getCreatedAt().format(DTF) : null);
-                traces.add(span);
-                idx++;
-            }
-        }
-
         return Result.ok(paginate(traces, page, size), TraceContext.getOrCreate());
     }
 
@@ -145,19 +126,13 @@ public class AvController {
     public Result<PageResult<Map<String, Object>>> logs(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size) {
-        List<Map<String, Object>> logEntries = new ArrayList<>();
-
-        List<CallLog> callLogs = callLogRepository.findTop50ByOrderByCreatedAtDesc();
-        for (CallLog cl : callLogs) {
-            Map<String, Object> entry = new LinkedHashMap<>();
-            entry.put("timestamp", cl.getCreatedAt() != null ? cl.getCreatedAt().format(DTF) : null);
-            entry.put("level", "SUCCESS".equalsIgnoreCase(cl.getStatus()) ? "INFO" : "ERROR");
-            entry.put("service", cl.getAdapterVendor());
-            entry.put("message", String.format("[%s] %s -> %s", cl.getMethod(), cl.getAdapterType(), cl.getStatus()));
-            logEntries.add(entry);
-        }
-
-        return Result.ok(paginate(logEntries, page, size), TraceContext.getOrCreate());
+        var store = callMetrics.orElseThrow(() -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE));
+        var rows = store.logs(null, page, size);
+        var entries = rows.getData().stream().map(row -> Map.<String, Object>of(
+                "timestamp", row.get("createdAt"), "service", row.get("adapterVendor"),
+                "level", "SUCCESS".equals(row.get("status")) ? "INFO" : "ERROR",
+                "message", "[POST] " + row.get("adapterType") + " -> " + row.get("status"))).toList();
+        return Result.ok(new PageResult<>(entries, rows.getTotal(), page, size, rows.getHasNext()), TraceContext.getOrCreate());
     }
 
     // ========== Topology ==========

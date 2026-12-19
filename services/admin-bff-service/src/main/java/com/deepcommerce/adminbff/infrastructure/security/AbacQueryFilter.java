@@ -1,8 +1,12 @@
 package com.deepcommerce.adminbff.infrastructure.security;
 
+import com.deepcommerce.platform.error.DcErrorCode;
+import com.deepcommerce.platform.error.DcException;
+import com.deepcommerce.platform.ownership.ScopeIdentifier;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 
@@ -15,50 +19,38 @@ import java.util.Set;
 public class AbacQueryFilter {
 
     public Map<String, String[]> apply(Map<String, String[]> params, String permissionPrefix) {
-        UserContext ctx = UserContext.get();
-        if (ctx == null || ctx.getUserId() == null) {
-            return params;
-        }
-
-        // sys_admin bypasses ABAC
-        if (ctx.hasRole("sys_admin")) {
-            return params;
-        }
-
-        // Only apply to ABAC-covered permissions
+        if (permissionPrefix == null || permissionPrefix.isBlank()) throw denied();
         if (!isAbacCovered(permissionPrefix)) {
             return params;
         }
-
-        // Validate store filter against scope
-        String[] storeParams = params.get("storeCode");
-        if (storeParams != null && storeParams.length > 0) {
-            Set<String> scope = ctx.getStoreScope();
-            if (!scope.isEmpty()) {
-                for (String s : storeParams) {
-                    if (!scope.contains(s)) {
-                        log.warn("ABAC violation: user={} attempted store={} outside scope={}",
-                                ctx.getUserId(), s, scope);
-                        throw new com.deepcommerce.platform.error.DcException(
-                                com.deepcommerce.platform.error.DcErrorCode.FORBIDDEN,
-                                "Access to store " + s + " is not permitted"
-                        );
-                    }
-                }
+        UserContext ctx = UserContext.get();
+        if (ctx == null || ctx.getUserId() == null || ctx.getUserId().isBlank()) {
+            throw denied();
+        }
+        Set<String> scope = ctx.getStoreScope();
+        if (scope == null || scope.isEmpty() || scope.stream().anyMatch(store -> !ScopeIdentifier.isExact(store))) {
+            throw denied();
+        }
+        String[] stores = scope.toArray(String[]::new);
+        if (params.containsKey("storeCode")) {
+            String[] requested = params.get("storeCode");
+            if (requested == null || requested.length == 0) throw denied();
+            stores = requested.clone();
+            for (String store : stores) {
+                if (store == null || !scope.contains(store)) throw denied();
             }
         }
+        var scoped = new HashMap<>(params);
+        scoped.put("storeCode", stores);
+        return scoped;
+    }
 
-        // If no store filter provided but scope is restricted, inject scope
-        if (!params.containsKey("storeCode") && !ctx.getStoreScope().isEmpty()) {
-            params = new java.util.HashMap<>(params);
-            params.put("storeCode", ctx.getStoreScope().toArray(new String[0]));
-        }
-
-        return params;
+    private static DcException denied() {
+        log.warn("ABAC denied: missing or unauthorized store scope");
+        return new DcException(DcErrorCode.FORBIDDEN, "Store access denied");
     }
 
     private boolean isAbacCovered(String permission) {
-        if (permission == null) return false;
         return permission.startsWith("oc:order:") ||
                permission.startsWith("oc:customer:") ||
                permission.startsWith("oc:inventory:") ||
