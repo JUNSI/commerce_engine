@@ -178,6 +178,57 @@ class ApprovalAuthorityTest {
         }
     }
 
+    private void verify(Publication candidate) {
+        transactions.executeWithoutResult(tx -> service.requirePublishable("session-B", candidate));
+    }
+
+    @Test
+    void publicationRequiresAnExplicitInitialBaselineAndWritableTransaction() {
+        current = revision("T1", "a", null, "b", chain);
+        denied(this::submit);
+        current = revision("T1", "a", ApprovalAuthority.INITIAL_BASELINE, "b", chain);
+        String number = submit().getInstanceNo();
+        var initial = new Publication("reviewer-B", "T1", "M1", 42, 7, number,
+                current.contentSha256(), null, current.validationSha256());
+        conflict(() -> verify(initial));
+        decide("session-B", number, APPROVE, null);
+        denied(() -> service.requirePublishable("session-B", initial));
+        var readOnly = new TransactionTemplate(transactions.getTransactionManager());
+        readOnly.setReadOnly(true);
+        denied(() -> readOnly.executeWithoutResult(tx -> service.requirePublishable("session-B", initial)));
+        verify(initial);
+        conflict(() -> verify(new Publication("reviewer-B", "T1", "M1", 42, 7, number,
+                current.contentSha256(), ApprovalAuthority.INITIAL_BASELINE, current.validationSha256())));
+        current = revision("T1", "a", "c".repeat(64), "b", chain);
+        conflict(() -> verify(initial));
+    }
+
+    @Test
+    void publicationMustMatchPublisherWorkspaceAndEveryApprovedManifestField() {
+        String base = "c".repeat(64);
+        current = revision("T1", "a", base, "b", chain);
+        String number = submit().getInstanceNo();
+        decide("session-B", number, APPROVE, null);
+        String content = current.contentSha256();
+        String validation = current.validationSha256();
+        verify(new Publication("reviewer-B", "T1", "M1", 42, 7, number, content, base, validation));
+        for (var foreign : List.of(
+                new Publication("reviewer-C", "T1", "M1", 42, 7, number, content, base, validation),
+                new Publication("reviewer-B", "T2", "M1", 42, 7, number, content, base, validation),
+                new Publication("reviewer-B", "T1", "m1", 42, 7, number, content, base, validation),
+                new Publication("reviewer-B", "T1", "M1", 42, 7, "APR-other", content, base, validation))) {
+            denied(() -> verify(foreign));
+        }
+        for (var stale : List.of(
+                new Publication("reviewer-B", "T1", "M1", 42, 8, number, content, base, validation),
+                new Publication("reviewer-B", "T1", "M1", 42, 7, number, validation, base, validation),
+                new Publication("reviewer-B", "T1", "M1", 42, 7, number, content, null, validation),
+                new Publication("reviewer-B", "T1", "M1", 42, 7, number, content, content, validation),
+                new Publication("reviewer-B", "T1", "M1", 42, 7, number, content, base, content))) {
+            conflict(() -> verify(stale));
+        }
+    }
+
     @Test
     void newRevisionSupersedesPendingReviewAndInvalidValidationCannotBeSubmitted() {
         var original = submit();

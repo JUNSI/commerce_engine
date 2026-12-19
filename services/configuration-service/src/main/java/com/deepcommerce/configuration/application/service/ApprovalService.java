@@ -12,6 +12,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -128,7 +129,32 @@ public class ApprovalService {
     /** Must share the publisher's transaction, so the locked revision cannot change between check and use. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void requirePublishable(String authorization, long draftId, String number) {
-        var revision = access(authorization, draftId, Operation.PUBLISH).revision();
+        verifiedPublication(authorization, draftId, number);
+    }
+
+    /** Compare every shared release field under the same locks as the completed approval chain. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requirePublishable(String authorization, Publication candidate) {
+        if (candidate == null) throw denied();
+        var access = verifiedPublication(authorization, candidate.draftId(), candidate.approval());
+        var revision = access.revision();
+        if (!access.subject().equals(candidate.subject()) || !revision.tenant().equals(candidate.tenant())
+                || !revision.maison().equals(candidate.maison())) throw denied();
+        String baseline = candidate.baseline();
+        if (baseline != null && !sha256(baseline)) throw conflict();
+        if (revision.draftVersion() != candidate.draftVersion()
+                || !revision.contentSha256().equals(candidate.contentSha256())
+                || !revision.validationSha256().equals(candidate.validationSha256())
+                || !revision.baseline().equals(baseline == null ? ApprovalAuthority.INITIAL_BASELINE : baseline)) {
+            throw conflict();
+        }
+    }
+
+    private Access verifiedPublication(String authorization, long draftId, String number) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()
+                || TransactionSynchronizationManager.isCurrentTransactionReadOnly()) throw denied();
+        var publisher = access(authorization, draftId, Operation.PUBLISH);
+        var revision = publisher.revision();
         var instance = locked(revision, number);
         int count = revision.stages().size();
         if (!"APPROVED".equals(instance.getStatus()) || !"APPROVED".equals(instance.getResult())
@@ -137,6 +163,7 @@ public class ApprovalService {
         }
         var steps = checkedSteps(instance, revision, count);
         if (!instance.getCompletedAt().equals(steps.get(count - 1).getDecidedAt())) throw conflict();
+        return publisher;
     }
 
     /** Lock in draft -> instance -> step order. The header alone is never evidence of a completed chain. */
