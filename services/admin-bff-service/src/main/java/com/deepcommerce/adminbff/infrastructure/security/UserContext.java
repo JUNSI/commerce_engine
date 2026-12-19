@@ -1,12 +1,13 @@
 package com.deepcommerce.adminbff.infrastructure.security;
 
+import com.deepcommerce.platform.ownership.TransactionScope;
 import lombok.Builder;
 import lombok.Data;
 
 import java.util.Set;
 
 /**
- * Request-scoped user context populated from gateway headers.
+ * Request-scoped user context populated from a verified identity.
  */
 @Data
 @Builder
@@ -17,6 +18,7 @@ public class UserContext {
     private Set<String> storeScope;
     private Set<String> channelScope;
     private Set<String> brandScope;
+    private TransactionScope activeTransactionScope;
     private boolean reviewMode;
     private String reviewModeExpiry;
 
@@ -45,6 +47,7 @@ public class UserContext {
     }
 
     public boolean hasPermission(String permission) {
+        if (roles == null || permission == null || permission.isBlank()) return false;
         for (String roleKey : roles) {
             var role = com.deepcommerce.platform.security.role.Role.fromKey(roleKey);
             if (role != null && role.hasPermission(permission)) {
