@@ -45,6 +45,7 @@ public class CommerceSyntheticDataInitializer {
         item.setCurrency("CNY");
         item.setUnitPrice(new BigDecimal(price));
         item.setSource("SYNTHETIC_PRICE_BOOK");
+        item.setPriceVersion("synthetic-v1");
         item.setActive(true);
         priceBookRepository.save(item);
     }

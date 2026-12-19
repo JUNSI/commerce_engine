@@ -18,6 +18,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -107,6 +108,9 @@ public class PaymentIntentService {
     @Value("${ce.commerce.url:}")
     private String commerceUrl;
 
+    @Autowired(required = false)
+    private PaymentPolicyService paymentPolicyService;
+
     @Transactional
     public Map<String, Object> createIntent(IntentRequest request, String authorization) {
         TransactionScope scope = TransactionScopeContext.require();
@@ -181,12 +185,95 @@ public class PaymentIntentService {
                 if (policyVersion == null) policyVersion = text(verifiedQuote, "policyVersion");
             }
         }
+        String cartNo = null;
+        String checkoutCartNo = null;
+        if (quoteNo != null && verifiedQuote != null) {
+            cartNo = text(verifiedQuote, "cartId");
+            checkoutCartNo = text(verifiedQuote, "checkoutCartId");
+        }
+        JsonNode verifiedOrder = null;
+        if (orderNo != null && verifyQuote) {
+            verifiedOrder = verifyOrder(scope, orderNo, quoteNo, verifiedQuote, authorization);
+            String orderStatus = text(verifiedOrder, "status");
+            if (orderStatus == null || List.of("REJECTED", "PENDING_REVIEW", "RISK_UNAVAILABLE", "CANCELLED",
+                "RETURNED", "COMPLETED").contains(orderStatus.toUpperCase(Locale.ROOT))) {
+                throw new DcException(DcErrorCode.INVALID_REQUEST,
+                    "Order is not payable in status " + orderStatus + " (" + orderNo + ")");
+            }
+            String risk = text(verifiedOrder, "riskDecision");
+            if (risk != null && !risk.isBlank() && !"PASS".equalsIgnoreCase(risk)) {
+                throw new DcException(DcErrorCode.FORBIDDEN,
+                    "Order risk decision is not PASS: " + risk);
+            }
+            BigDecimal orderTotal = verifiedOrder.hasNonNull("totalAmount")
+                ? verifiedOrder.path("totalAmount").decimalValue() : null;
+            if (orderTotal != null) {
+                if (amount == null) {
+                    amount = orderTotal;
+                } else if (amount.setScale(2, RoundingMode.HALF_UP)
+                        .compareTo(orderTotal.setScale(2, RoundingMode.HALF_UP)) != 0) {
+                    throw new DcException(DcErrorCode.INVALID_REQUEST,
+                        "Payment intent amount does not match order total");
+                }
+            }
+            String orderCurrency = upper(text(verifiedOrder, "currency"));
+            if (orderCurrency != null) {
+                if (currency == null) currency = orderCurrency;
+                else if (!currency.equals(orderCurrency)) {
+                    throw new DcException(DcErrorCode.INVALID_REQUEST,
+                        "Payment intent currency does not match order currency");
+                }
+            }
+            if (quoteNo != null) {
+                String orderQuote = text(verifiedOrder, "quoteNo");
+                if (orderQuote != null && !orderQuote.equals(quoteNo)) {
+                    throw new DcException(DcErrorCode.INVALID_REQUEST,
+                        "Order is bound to a different quote");
+                }
+                String orderCart = text(verifiedOrder, "cartId");
+                String orderCheckout = text(verifiedOrder, "checkoutCartId");
+                if (cartNo != null && orderCart != null && !cartNo.equals(orderCart)) {
+                    throw new DcException(DcErrorCode.INVALID_REQUEST, "Order basket does not match quote basket");
+                }
+                if (checkoutCartNo != null && orderCheckout != null && !checkoutCartNo.equals(orderCheckout)) {
+                    throw new DcException(DcErrorCode.INVALID_REQUEST,
+                        "Order checkout basket does not match quote checkout basket");
+                }
+                if (cartNo == null) cartNo = orderCart;
+                if (checkoutCartNo == null) checkoutCartNo = orderCheckout;
+            }
+            if (policyReleaseId == null) policyReleaseId = text(verifiedOrder, "policyReleaseId");
+            if (policyVersion == null) policyVersion = text(verifiedOrder, "policyVersion");
+            if (orderNo != null && policyReleaseId == null) {
+                throw new DcException(DcErrorCode.FORBIDDEN,
+                    "Order has no trusted policy snapshot; refusing payment intent");
+            }
+        }
         if (amount == null || amount.signum() <= 0) {
             throw new DcException(DcErrorCode.INVALID_REQUEST, "Payment intent amount must be positive");
         }
         amount = amount.setScale(2, RoundingMode.HALF_UP);
         if (currency == null || !currency.matches("[A-Z]{3}")) {
             throw new DcException(DcErrorCode.INVALID_REQUEST, "Currency is required when quote is not provided");
+        }
+        LocalDateTime policyExpiresAt = null;
+        LocalDateTime policyVerifiedAt = null;
+        String policySource = null;
+        if (verifyQuote && paymentPolicyService != null) {
+            TransactionScope policyScope = TransactionScope.builder()
+                .tenantId(scope.getTenantId())
+                .maisonId(scope.getMaisonId())
+                .marketId(scope.getMarketId() != null ? scope.getMarketId() : "cn")
+                .sellingEntityId(scope.getSellingEntityId() != null ? scope.getSellingEntityId()
+                    : trimToNull(request.getSellingEntityId()))
+                .build();
+            PaymentPolicyService.Snapshot snapshot = paymentPolicyService.verifyForPayment(
+                policyScope, policyReleaseId, policyVersion, channel, paymentMethod, amount, currency, authorization);
+            policyReleaseId = snapshot.releaseNo();
+            policyVersion = snapshot.contentHash();
+            policyExpiresAt = snapshot.expiresAt();
+            policyVerifiedAt = snapshot.verifiedAt();
+            policySource = snapshot.source();
         }
         String resolvedMerchant = resolveMerchant(channel, paymentMethod);
         String requestedMerchant = trimToNull(request.getMerchantId());
@@ -243,6 +330,11 @@ public class PaymentIntentService {
         intent.setPaymentId(savedPayment.getId());
         intent.setPolicyReleaseId(policyReleaseId);
         intent.setPolicyVersion(policyVersion);
+        intent.setPolicyExpiresAt(policyExpiresAt);
+        intent.setPolicyVerifiedAt(policyVerifiedAt);
+        intent.setPolicySource(policySource);
+        intent.setCartNo(cartNo);
+        intent.setCheckoutCartNo(checkoutCartNo);
         intent.setIdempotencyKey(idempotencyKey);
         intent.setRequestHash(requestHash);
         intent.setAllowedActions("START_ATTEMPT");
@@ -252,7 +344,10 @@ public class PaymentIntentService {
             "Payment intent created and bound to " + (quoteNo != null ? "quote " + quoteNo : "order " + orderNo),
             Map.of("intentNo", intentNo, "paymentNo", savedPayment.getPaymentNo(), "amount", amount,
                 "currency", currency, "merchantId", resolvedMerchant, "quoteNo", quoteNo == null ? "" : quoteNo,
-                "orderNo", orderNo == null ? "" : orderNo));
+                "orderNo", orderNo == null ? "" : orderNo,
+                "policyReleaseId", policyReleaseId == null ? "" : policyReleaseId,
+                "policyVersion", policyVersion == null ? "" : policyVersion,
+                "policySource", policySource == null ? "" : policySource));
         return toView(saved);
     }
 
@@ -488,6 +583,71 @@ public class PaymentIntentService {
             .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND, "Payment intent not found: " + intentNo));
     }
 
+    private JsonNode verifyOrder(TransactionScope scope, String orderNo, String quoteNo,
+                                 JsonNode verifiedQuote, String authorization) {
+        if (commerceUrl == null || commerceUrl.isBlank()) {
+            throw new DcException(DcErrorCode.DOWNSTREAM_ERROR,
+                "Order verification service is not configured; refusing unverified payment intent");
+        }
+        if (authorization == null || authorization.isBlank()) {
+            throw new DcException(DcErrorCode.UNAUTHORIZED, "Authorization is required to verify order " + orderNo);
+        }
+        try {
+            String base = commerceUrl.replaceAll("/+$", "");
+            HttpRequest.Builder builder = HttpRequest.newBuilder(
+                    URI.create(base + "/api/v1/orders/" + orderNo.trim()))
+                .timeout(Duration.ofSeconds(3))
+                .header("Authorization", authorization)
+                .header("X-CE-Tenant-Id", scope.getTenantId())
+                .GET();
+            if (scope.getMaisonId() != null) builder.header("X-CE-Maison-Id", scope.getMaisonId());
+            if (scope.getMarketId() != null) builder.header("X-CE-Market-Id", scope.getMarketId());
+            if (scope.getSellingEntityId() != null) builder.header("X-CE-Selling-Entity-Id", scope.getSellingEntityId());
+            HttpResponse<String> response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() == 404) {
+                throw new DcException(DcErrorCode.NOT_FOUND, "Order not found: " + orderNo);
+            }
+            if (response.statusCode() == 403) {
+                throw new DcException(DcErrorCode.FORBIDDEN, "Order does not belong to the current scope");
+            }
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                throw new DcException(DcErrorCode.DOWNSTREAM_ERROR,
+                    "Order verification failed with status " + response.statusCode());
+            }
+            JsonNode root = objectMapper.readTree(response.body());
+            JsonNode data = root.has("data") ? root.path("data") : root;
+            if (data.isMissingNode() || data.isNull()) {
+                throw new DcException(DcErrorCode.DOWNSTREAM_ERROR, "Order verification returned no data");
+            }
+            String orderTenant = text(data, "tenantId");
+            if (orderTenant != null && !orderTenant.equals(scope.getTenantId())) {
+                throw new DcException(DcErrorCode.FORBIDDEN, "Order belongs to another tenant");
+            }
+            if (verifiedQuote != null) {
+                BigDecimal qAmt = verifiedQuote.hasNonNull("totalAmount")
+                    ? verifiedQuote.path("totalAmount").decimalValue() : null;
+                BigDecimal oAmt = data.hasNonNull("totalAmount")
+                    ? data.path("totalAmount").decimalValue() : null;
+                if (qAmt != null && oAmt != null && qAmt.compareTo(oAmt) != 0) {
+                    throw new DcException(DcErrorCode.INVALID_REQUEST,
+                        "Order total does not match the verified quote");
+                }
+                String qCur = upper(text(verifiedQuote, "currency"));
+                String oCur = upper(text(data, "currency"));
+                if (qCur != null && oCur != null && !qCur.equals(oCur)) {
+                    throw new DcException(DcErrorCode.INVALID_REQUEST,
+                        "Order currency does not match the verified quote");
+                }
+            }
+            return data;
+        } catch (DcException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new DcException(DcErrorCode.DOWNSTREAM_ERROR,
+                "Order verification dependency unavailable: " + e.getMessage());
+        }
+    }
+
     private JsonNode verifyQuote(TransactionScope scope, String quoteNo, String authorization) {
         if (!verifyQuote) {
             return null;
@@ -588,6 +748,11 @@ public class PaymentIntentService {
         view.put("paymentId", intent.getPaymentId());
         view.put("policyReleaseId", intent.getPolicyReleaseId());
         view.put("policyVersion", intent.getPolicyVersion());
+        view.put("policyExpiresAt", intent.getPolicyExpiresAt());
+        view.put("policyVerifiedAt", intent.getPolicyVerifiedAt());
+        view.put("policySource", intent.getPolicySource());
+        view.put("cartNo", intent.getCartNo());
+        view.put("checkoutCartNo", intent.getCheckoutCartNo());
         view.put("lastFailureType", intent.getLastFailureType());
         view.put("allowedActions", splitActions(intent.getAllowedActions()));
         view.put("simulated", true);

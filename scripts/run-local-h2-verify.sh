@@ -86,7 +86,7 @@ start_all() {
     SPRING_MAIN_WEB_APPLICATION_TYPE=servlet CE_COMMERCE_PORT="$COMMERCE_PORT" SERVER_PORT="$COMMERCE_PORT" \
     CE_OWNERSHIP_MODE=enforce CE_IDENTITY_HMAC_SECRET="$SECRET" CE_IDENTITY_AUDIENCE=commerce-api KEYCLOAK_ISSUER= \
     CE_SYNTHETIC_ENABLED=true CE_MANAGEMENT_URL="http://127.0.0.1:$MANAGEMENT_PORT" \
-    CE_QUOTE_ENFORCE=true
+    CE_POLICY_SIGNING_SECRET="$POLICY_SECRET" CE_QUOTE_ENFORCE=true CE_RISK_SIMULATOR_ALLOWED=true CE_RISK_SIMULATED_DECISION=PASS
 
   start_one payment apps/payment-runtime/target/payment-runtime-0.1.0-SNAPSHOT.jar "$LOG_DIR/payment.log" \
     $(common_env) \
@@ -95,11 +95,12 @@ start_all() {
     CE_OWNERSHIP_MODE=enforce CE_PAYMENT_CALLBACK_VERIFY_ENABLED=true \
     CE_SYNTHETIC_ENABLED=true CE_PAYMENT_SIMULATOR_ALLOWED=true CE_PAYMENT_INTENT_REQUIRE_BINDING=true \
     CE_PAYMENT_INTENT_VERIFY_QUOTE=true CE_COMMERCE_URL="http://127.0.0.1:$COMMERCE_PORT" \
+    CE_MANAGEMENT_URL="http://127.0.0.1:$MANAGEMENT_PORT" \
     CE_PAYMENT_WECHAT_CALLBACK_SECRET=local-dev-wechat-callback-secret-change-me \
     CE_PAYMENT_ALIPAY_CALLBACK_SECRET=local-dev-alipay-callback-secret-change-me \
     CE_PAYMENT_UNIONPAY_CALLBACK_SECRET=local-dev-unionpay-callback-secret-change-me \
     CE_PAYMENT_COD_CALLBACK_SECRET=local-dev-cod-callback-secret-change-me \
-    CE_PAYMENT_INTERNAL_TOKEN=local-dev-payment-internal-token
+    CE_PAYMENT_INTERNAL_TOKEN=local-dev-payment-internal-token CE_POLICY_SIGNING_SECRET="$POLICY_SECRET"
 
   start_one integration apps/integration-runtime/target/integration-runtime-0.1.0-SNAPSHOT.jar "$LOG_DIR/integration.log" \
     $(common_env) \
@@ -130,6 +131,9 @@ start_all() {
     CE_ADMIN_AUTH_MODE=jwt CE_ADMIN_TRUSTED_HEADERS=false CE_ADMIN_REQUIRE_MFA=true \
     CE_AUTH_HMAC_SECRET="$SECRET" CE_AUTH_CONFIG_KEY=local-dev-adapter-config-key-change-me \
     CE_ADMIN_AUDIENCE=admin-bff CE_ADMIN_DEV_ISSUER=ce-local-dev CE_ADMIN_DEV_AUDIENCE=admin-bff CE_ADMIN_DEV_TENANT=maison-a \
+    SERVICE_ORDER_URL="http://127.0.0.1:$COMMERCE_PORT" SERVICE_PAYMENT_URL="http://127.0.0.1:$PAYMENT_PORT" \
+    SERVICE_INVENTORY_URL="http://127.0.0.1:$INTEGRATION_PORT" \
+    ADMIN_BFF_LEGACY_SEED_ENABLED=false \
     KEYCLOAK_ISSUER=
 
   echo "[verify] running:"

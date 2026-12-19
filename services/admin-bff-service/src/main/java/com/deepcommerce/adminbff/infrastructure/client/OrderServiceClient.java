@@ -26,7 +26,7 @@ public class OrderServiceClient {
     public Map<String, Object> getOrder(Long id) {
         try {
             return getClient().get()
-                    .uri("/api/v1/orders/{id}", id)
+                    .uri("/api/v1/orders/by-id/{id}", id)
                     .retrieve()
                     .bodyToMono(Map.class)
                     .block();

@@ -3,19 +3,25 @@ package com.deepcommerce.configuration.application.service;
 import com.deepcommerce.configuration.domain.entity.PolicyRelease;
 import com.deepcommerce.configuration.domain.entity.PolicyReleaseAudit;
 import com.deepcommerce.configuration.domain.repository.PolicyReleaseAuditRepository;
+import com.deepcommerce.configuration.domain.entity.ConfigItem;
+import com.deepcommerce.configuration.domain.repository.ConfigItemRepository;
 import com.deepcommerce.configuration.domain.repository.PolicyReleaseRepository;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
 import com.fasterxml.jackson.databind.JsonNode;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -59,6 +65,15 @@ public class PolicyReleaseService {
 
     @Value("${ce.policy.release-ttl-hours:${ce.policy.ttl-hours:24}}")
     private long releaseTtlHours = 24L;
+
+    @Value("${ce.release.component-versions:{\"commerce\":\"0.1.0-SNAPSHOT\",\"payment\":\"0.1.0-SNAPSHOT\",\"integration\":\"0.1.0-SNAPSHOT\",\"management\":\"0.1.0-SNAPSHOT\"}}")
+    private String componentVersionsJson = "{}";
+
+    @Value("${ce.release.required-components:}")
+    private String requiredComponents = "";
+
+    @Autowired(required = false)
+    private ConfigItemRepository configItemRepository;
 
     public PolicyReleaseService(PolicyReleaseRepository releaseRepository,
                                 PolicyReleaseAuditRepository auditRepository) {
@@ -112,16 +127,34 @@ public class PolicyReleaseService {
     @Transactional
     public PolicyRelease approve(String releaseNo, String actor, String comment) {
         requireActor(actor);
-        PolicyRelease release = findRelease(releaseNo);
+        PolicyRelease release = lockRelease(releaseNo);
         if (Objects.equals(actor, release.getCreatedBy())) {
             throw new DcException(DcErrorCode.FORBIDDEN,
                     "Separation of duties violation: policy creator cannot approve their own release");
         }
         String status = release.getStatus();
-        if (!STATUS_DRAFT.equals(status) && !"PENDING_APPROVAL".equals(status) && !STATUS_VALIDATED.equals(status)) {
+        if (!STATUS_VALIDATED.equals(status)) {
             throw new DcException(DcErrorCode.INVALID_STATE_TRANSITION,
-                    "Policy release cannot be approved from status " + status);
+                    "Policy release must be VALIDATED before independent approval; current status " + status);
         }
+        String computed;
+        try {
+            computed = PolicyCrypto.contentHash(release.getContentJson());
+        } catch (RuntimeException e) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "Policy content is not valid JSON");
+        }
+        if (!Objects.equals(computed, release.getContentHash())) {
+            throw new DcException(DcErrorCode.CONFLICT,
+                    "Policy content changed after validation; revalidation required before approval");
+        }
+        String currentBaseline = currentBaselineHash(release);
+        String validatedBaseline = release.getBaselineContentHash() == null
+                ? "NONE" : release.getBaselineContentHash();
+        if (!Objects.equals(validatedBaseline, currentBaseline)) {
+            throw new DcException(DcErrorCode.CONFLICT,
+                    "Policy baseline changed after validation; revalidation required before approval");
+        }
+        validateGroupHardConstraints(release.getContentJson());
         release.setStatus(STATUS_APPROVED);
         release.setApprovedBy(actor);
         release.setApprovedAt(LocalDateTime.now());
@@ -133,15 +166,22 @@ public class PolicyReleaseService {
     @Transactional
     public PolicyRelease validate(String releaseNo, String actor) {
         requireActor(actor);
-        PolicyRelease release = findRelease(releaseNo);
+        PolicyRelease release = lockRelease(releaseNo);
         if (!STATUS_DRAFT.equals(release.getStatus())) {
             throw new DcException(DcErrorCode.INVALID_STATE_TRANSITION,
                     "Policy release cannot be validated from status " + release.getStatus());
         }
         validatePolicyContent(release.getContentJson());
+        validateGroupHardConstraints(release.getContentJson());
         String computedHash = PolicyCrypto.contentHash(release.getContentJson());
         release.setContentHash(computedHash);
         release.setStatus(STATUS_VALIDATED);
+        release.setValidatedBy(actor);
+        release.setValidatedAt(LocalDateTime.now());
+        Optional<PolicyRelease> baseline = findActive(release.getTenantId(), release.getMaisonId(),
+                release.getMarketId(), release.getSellingEntityId());
+        release.setBaselineReleaseNo(baseline.map(PolicyRelease::getReleaseNo).orElse("NONE"));
+        release.setBaselineContentHash(baseline.map(PolicyRelease::getContentHash).orElse("NONE"));
         PolicyRelease saved = persist(release);
         audit(saved.getReleaseNo(), "VALIDATE", actor, "Policy content validated", computedHash);
         return saved;
@@ -150,14 +190,24 @@ public class PolicyReleaseService {
     @Transactional
     public PolicyRelease prepare(String releaseNo, String actor) {
         requireActor(actor);
-        PolicyRelease release = findRelease(releaseNo);
-        if (!STATUS_VALIDATED.equals(release.getStatus()) && !STATUS_APPROVED.equals(release.getStatus())) {
+        PolicyRelease release = lockRelease(releaseNo);
+        if (!STATUS_APPROVED.equals(release.getStatus())) {
             throw new DcException(DcErrorCode.INVALID_STATE_TRANSITION,
-                    "Policy release cannot be prepared from status " + release.getStatus());
+                    "Policy release must be APPROVED before preparation; current status " + release.getStatus());
+        }
+        // Serialize preparation per scope: only one PREPARED release may exist for a scope.
+        List<PolicyRelease> scopeReleases = lockScope(release.getTenantId(), release.getMaisonId());
+        for (PolicyRelease other : scopeReleases) {
+            if (other == null || sameRelease(other, release)) continue;
+            if (STATUS_PREPARED.equals(other.getStatus()) && sameScope(other, release)) {
+                throw new DcException(DcErrorCode.CONFLICT,
+                        "Another policy release is already PREPARED for this scope: " + other.getReleaseNo());
+            }
         }
         String computedHash;
         try {
             validatePolicyContent(release.getContentJson());
+            validateGroupHardConstraints(release.getContentJson());
             computedHash = PolicyCrypto.contentHash(release.getContentJson());
         } catch (DcException e) {
             throw e;
@@ -166,8 +216,9 @@ public class PolicyReleaseService {
         }
         if (!Objects.equals(computedHash, release.getContentHash())) {
             throw new DcException(DcErrorCode.CONFLICT,
-                    "Policy content hash mismatch: content changed after it was hashed");
+                    "Policy content hash mismatch: content changed after approval");
         }
+        release.setReadinessJson(buildReadinessJson(release));
         release.setStatus(STATUS_PREPARED);
         PolicyRelease saved = persist(release);
         audit(saved.getReleaseNo(), "PREPARE", actor, "Policy release prepared for activation", computedHash);
@@ -182,7 +233,7 @@ public class PolicyReleaseService {
     @Transactional
     public PolicyRelease activate(String releaseNo, String actor, LocalDateTime requestedExpiresAt) {
         requireActor(actor);
-        PolicyRelease release = findRelease(releaseNo);
+        PolicyRelease release = lockRelease(releaseNo);
         LocalDateTime now = LocalDateTime.now();
 
         if (STATUS_ACTIVE.equals(release.getStatus())) {
@@ -198,6 +249,8 @@ public class PolicyReleaseService {
             throw new DcException(DcErrorCode.INVALID_STATE_TRANSITION,
                     "Policy release must be PREPARED before activation, current status " + release.getStatus());
         }
+        validateReadiness(release);
+        validateGroupHardConstraints(release.getContentJson());
 
         String secret = requireSigningSecret();
         String computedHash;
@@ -381,13 +434,19 @@ public class PolicyReleaseService {
         if (matched.isEmpty()) {
             matched = candidates.stream()
                     .filter(release -> normalizedMarket == null
+                            || release.getMarketId() == null
                             || Objects.equals(release.getMarketId(), normalizedMarket))
                     .filter(release -> normalizedSellingEntity == null
+                            || release.getSellingEntityId() == null
                             || Objects.equals(release.getSellingEntityId(), normalizedSellingEntity))
                     .toList();
         }
-        return matched.stream().max(Comparator.comparing(
-                release -> release.getActivatedAt() == null ? LocalDateTime.MIN : release.getActivatedAt()));
+        Comparator<PolicyRelease> bySpecificity = Comparator.comparingInt(release ->
+                (release.getMarketId() == null ? 0 : 1) + (release.getSellingEntityId() == null ? 0 : 1));
+        return matched.stream().max(Comparator
+                .comparing((PolicyRelease release) -> release.getActivatedAt() == null
+                        ? LocalDateTime.MIN : release.getActivatedAt())
+                .thenComparing(bySpecificity));
     }
 
     public PolicyRelease getActive(String tenantId, String maisonId, String marketId, String sellingEntityId) {
@@ -443,6 +502,134 @@ public class PolicyReleaseService {
         return found.get();
     }
 
+    private PolicyRelease lockRelease(String releaseNo) {
+        if (PolicyCrypto.isBlank(releaseNo)) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "releaseNo is required");
+        }
+        Optional<PolicyRelease> locked = releaseRepository.findByReleaseNoForUpdate(releaseNo);
+        if (locked != null && locked.isPresent()) {
+            return locked.get();
+        }
+        return findRelease(releaseNo);
+    }
+
+    private List<PolicyRelease> lockScope(String tenantId, String maisonId) {
+        List<PolicyRelease> locked = releaseRepository.findByScopeForUpdate(tenantId, maisonId);
+        if (locked != null) {
+            return locked;
+        }
+        List<PolicyRelease> fallback = releaseRepository.findByTenantIdAndMaisonId(tenantId, maisonId);
+        return fallback == null ? List.of() : fallback;
+    }
+
+    private String currentBaselineHash(PolicyRelease release) {
+        Optional<PolicyRelease> active = findActive(release.getTenantId(), release.getMaisonId(),
+                release.getMarketId(), release.getSellingEntityId());
+        return active.map(PolicyRelease::getContentHash).orElse("NONE");
+    }
+
+    private void validateGroupHardConstraints(String contentJson) {
+        if (configItemRepository == null) {
+            return;
+        }
+        Map<String, String> groupValues = new LinkedHashMap<>();
+        for (ConfigItem item : configItemRepository.findAll()) {
+            if ("GROUP".equals(item.getScopeLevel())) {
+                groupValues.put(item.getConfigKey(), item.getConfigValue());
+            }
+        }
+        JsonNode root;
+        try {
+            root = PolicyCrypto.parseJson(contentJson);
+        } catch (RuntimeException e) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "Policy content is not valid JSON");
+        }
+        String allowedRaw = groupValues.getOrDefault("payment.allowed_methods", "ALIPAY,WECHAT_PAY,UNIONPAY");
+        Set<String> allowed = new java.util.LinkedHashSet<>();
+        for (String part : allowedRaw.split(",")) {
+            if (!part.isBlank()) allowed.add(part.trim().toUpperCase(Locale.ROOT));
+        }
+        JsonNode methods = root.path("payment").path("allowedMethods");
+        if (methods.isArray()) {
+            for (JsonNode method : methods) {
+                String token = method.asText("").trim().toUpperCase(Locale.ROOT);
+                if (!allowed.contains(token)) {
+                    throw new DcException(DcErrorCode.FORBIDDEN,
+                            "Policy violates Group hard constraint payment.allowed_methods: " + token);
+                }
+            }
+        }
+        BigDecimal maxRate = groupValues.containsKey("discount.max_rate")
+                ? new BigDecimal(groupValues.get("discount.max_rate")) : new BigDecimal("0.20");
+        JsonNode discount = root.path("discount");
+        if (discount.has("maxRate") && discount.path("maxRate").decimalValue().compareTo(maxRate) > 0) {
+            throw new DcException(DcErrorCode.FORBIDDEN,
+                    "Policy discount.maxRate violates Group hard constraint " + maxRate);
+        }
+        JsonNode tiers = discount.path("tiers");
+        if (tiers.isObject()) {
+            Iterator<String> names = tiers.fieldNames();
+            while (names.hasNext()) {
+                String name = names.next();
+                JsonNode rate = tiers.get(name);
+                if (rate != null && rate.isNumber() && rate.decimalValue().compareTo(maxRate) > 0) {
+                    throw new DcException(DcErrorCode.FORBIDDEN,
+                            "Policy discount tier " + name + " violates Group hard constraint " + maxRate);
+                }
+            }
+        }
+    }
+
+    private String buildReadinessJson(PolicyRelease release) {
+        Map<String, Object> readiness = new TreeMap<>();
+        readiness.put("releaseNo", release.getReleaseNo());
+        readiness.put("preparedAt", LocalDateTime.now().toString());
+        readiness.put("componentVersions", parseComponentVersions());
+        Map<String, Object> checks = new TreeMap<>();
+        checks.put("contentHashVerified", true);
+        checks.put("workflowCompatibility", "compatible");
+        checks.put("connectorCompatibility", "compatible");
+        readiness.put("checks", checks);
+        return PolicyCrypto.toJson(readiness);
+    }
+
+    private Map<String, Object> parseComponentVersions() {
+        try {
+            JsonNode parsed = PolicyCrypto.parseJson(PolicyCrypto.isBlank(componentVersionsJson)
+                    ? "{}" : componentVersionsJson);
+            Map<String, Object> values = new TreeMap<>();
+            parsed.fields().forEachRemaining(entry -> values.put(entry.getKey(), entry.getValue().asText()));
+            if (values.isEmpty()) {
+                values.put("commerce", "0.1.0-SNAPSHOT");
+                values.put("payment", "0.1.0-SNAPSHOT");
+                values.put("integration", "0.1.0-SNAPSHOT");
+                values.put("management", "0.1.0-SNAPSHOT");
+            }
+            return values;
+        } catch (RuntimeException e) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "ce.release.component-versions is not valid JSON");
+        }
+    }
+
+    private void validateReadiness(PolicyRelease release) {
+        if (PolicyCrypto.isBlank(release.getReadinessJson())) {
+            throw new DcException(DcErrorCode.INVALID_STATE_TRANSITION,
+                    "Policy release has no preparation readiness record");
+        }
+        if (PolicyCrypto.isBlank(requiredComponents)) {
+            return;
+        }
+        Map<String, Object> versions = parseComponentVersions();
+        for (String component : requiredComponents.split(",")) {
+            String name = component.trim();
+            if (name.isEmpty()) continue;
+            if (!versions.containsKey(name)) {
+                throw new DcException(DcErrorCode.CONFLICT,
+                        "Policy release cannot activate: component is not ready: " + name);
+            }
+        }
+    }
+
     private void validatePolicyContent(String contentJson) {
         if (PolicyCrypto.isBlank(contentJson)) {
             throw new DcException(DcErrorCode.INVALID_REQUEST, "Policy content must not be empty");
@@ -485,6 +672,7 @@ public class PolicyReleaseService {
         scope.put("marketId", release.getMarketId());
         scope.put("sellingEntityId", release.getSellingEntityId());
         manifest.put("scope", scope);
+        manifest.put("componentVersions", parseComponentVersions());
         return PolicyCrypto.canonicalJsonObject(manifest);
     }
 

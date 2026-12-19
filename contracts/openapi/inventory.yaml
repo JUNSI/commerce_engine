@@ -2,7 +2,10 @@ openapi: 3.0.3
 info:
   title: Inventory Service API
   version: 0.1.0
-  description: 库存域北向契约（stock-hold/reservation/ConvertHold/backinstock）
+  description: |
+    库存域北向契约（stock-hold/reservation/ConvertHold/backinstock）。
+    P0-24：OMS 可售查询统一经 Integration Runtime 的标准投影接口；legacy reserve/convert 在
+    OMS 权威模式下仅保留兼容说明，不替代 OMS 分配与货权节点权威。
 paths:
   /api/v1/inventory/availability:
     get:
@@ -221,8 +224,54 @@ paths:
         '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
         '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
         '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/inventory/sellable:
+    get:
+      operationId: getSellableProjection
+      summary: 读取 OMS 可售投影（按租户/主体/节点/渠道隔离，含来源/时间/版本/有效期）
+      parameters:
+        - {name: sku, in: query, required: true, schema: {type: string}}
+        - {name: channel, in: query, required: false, schema: {type: string}}
+        - {name: nodeCode, in: query, required: false, schema: {type: string}}
+        - {name: sellingEntityId, in: query, required: false, schema: {type: string}}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: '#/components/schemas/SellableProjection'}
+                  traceId: {type: string}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '404':
+          description: 无可售投影、投影过期或最近一次 OMS 结果非可售（不得缓存为成功）
 components:
   schemas:
+    SellableProjection:
+      type: object
+      properties:
+        projectionId: {type: integer}
+        tenantId: {type: string}
+        maisonId: {type: string}
+        marketId: {type: string}
+        sellingEntityId: {type: string}
+        connectorId: {type: string}
+        nodeCode: {type: string}
+        channel: {type: string}
+        sku: {type: string}
+        status: {type: string, enum: [AVAILABLE, OUT_OF_STOCK, TIMEOUT, UNAVAILABLE, UNKNOWN, AUTH_ERROR, CONFIG_ERROR]}
+        available: {type: boolean}
+        quantity: {type: integer}
+        source: {type: string, example: "OMS_SIMULATOR:oms-baison"}
+        version: {type: string}
+        observedAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time}
+        simulated: {type: boolean}
+        inventoryPromise: {type: boolean, example: false}
+        allocationImplemented: {type: boolean, example: false}
     AvailabilityItem:
       type: object
       properties:

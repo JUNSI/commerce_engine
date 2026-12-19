@@ -74,6 +74,24 @@ public class PolicyRelease {
     @Column(name = "revoked_at")
     private LocalDateTime revokedAt;
 
+    @Column(name = "baseline_release_no", length = 64)
+    private String baselineReleaseNo;
+
+    @Column(name = "baseline_content_hash", length = 64)
+    private String baselineContentHash;
+
+    @Column(name = "validated_by", length = 128)
+    private String validatedBy;
+
+    @Column(name = "validated_at")
+    private LocalDateTime validatedAt;
+
+    @Column(name = "readiness_json", columnDefinition = "TEXT")
+    private String readinessJson;
+
+    @Version
+    private Long version = 0L;
+
     @PrePersist
     void applyDefaults() {
         if (createdAt == null) {

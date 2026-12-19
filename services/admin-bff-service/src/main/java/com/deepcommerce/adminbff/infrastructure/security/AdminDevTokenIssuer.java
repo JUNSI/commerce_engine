@@ -44,6 +44,18 @@ public class AdminDevTokenIssuer {
         return hmacSecret != null && hmacSecret.getBytes(StandardCharsets.UTF_8).length >= 32;
     }
 
+    private List<String> audiences(String configured) {
+        java.util.LinkedHashSet<String> values = new java.util.LinkedHashSet<>();
+        if (configured != null && !configured.isBlank()) {
+            for (String part : configured.split(",")) {
+                if (!part.isBlank()) values.add(part.trim());
+            }
+        }
+        if (values.isEmpty()) values.add("admin-bff");
+        values.add("commerce-api");
+        return List.copyOf(values);
+    }
+
     public String issue(String userId, String username, List<String> roles, long ttlSeconds) {
         if (!isConfigured()) {
             throw new IllegalStateException("Dev token signing secret is not configured (minimum 32 bytes)");
@@ -55,7 +67,7 @@ public class AdminDevTokenIssuer {
             JWTClaimsSet claims = new JWTClaimsSet.Builder()
                 .subject(userId)
                 .issuer(issuer)
-                .audience(audience)
+                .audience(audiences(audience))
                 .claim("preferred_username", username)
                 .claim("roles", roles)
                 .claim("realm_access", Map.of("roles", roles))

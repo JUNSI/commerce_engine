@@ -50,6 +50,33 @@ public class IntegrationGovernanceController {
         }
     }
 
+    @GetMapping("/api/v1/inventory/sellable")
+    public ResponseEntity<?> cachedSellable(
+            @RequestParam(value = "sku", required = false) String sku,
+            @RequestParam(value = "channel", required = false) String channel,
+            @RequestParam(value = "nodeCode", required = false) String nodeCode,
+            @RequestParam(value = "sellingEntityId", required = false) String sellingEntityId) {
+        try {
+            if (sku == null || sku.isBlank()) {
+                return ResponseEntity.badRequest()
+                    .body(Result.error("INVALID_REQUEST", "sku is required", TraceContext.getOrCreate()));
+            }
+            return ResponseEntity.ok(Result.ok(
+                governanceService.cachedSellable(sku, channel, nodeCode, sellingEntityId), TraceContext.getOrCreate()));
+        } catch (DcException e) {
+            HttpStatus status = switch (e.getErrorCode()) {
+                case FORBIDDEN -> HttpStatus.FORBIDDEN;
+                case NOT_FOUND -> HttpStatus.NOT_FOUND;
+                default -> HttpStatus.BAD_REQUEST;
+            };
+            return ResponseEntity.status(status)
+                .body(Result.error(e.getErrorCode().name(), e.getMessage(), TraceContext.getOrCreate()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(Result.error("TENANT_SCOPE_REQUIRED", e.getMessage(), TraceContext.getOrCreate()));
+        }
+    }
+
     @PostMapping("/api/v1/inventory/availability")
     public ResponseEntity<?> availability(@RequestBody Map<String, Object> body) {
         try {

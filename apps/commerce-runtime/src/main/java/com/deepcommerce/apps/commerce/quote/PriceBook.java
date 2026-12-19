@@ -26,6 +26,9 @@ public class PriceBook {
     @Column(nullable = false, length = 64)
     private String source;
 
+    @Column(name = "price_version", length = 64)
+    private String priceVersion = "v1";
+
     private Boolean active = true;
 
     @Column(name = "updated_at")

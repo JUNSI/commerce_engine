@@ -125,6 +125,8 @@ class PolicyReleaseServiceTest {
                 .hasMessageContaining("Separation of duties");
         assertThat(releases.get(release.getReleaseNo()).getStatus()).isEqualTo("DRAFT");
 
+        PolicyRelease validated = service.validate(release.getReleaseNo(), "validator");
+        assertThat(validated.getStatus()).isEqualTo("VALIDATED");
         PolicyRelease approved = service.approve(release.getReleaseNo(), "bob", "looks good");
         assertThat(approved.getStatus()).isEqualTo("APPROVED");
         assertThat(approved.getApprovedBy()).isEqualTo("bob");
@@ -161,6 +163,7 @@ class PolicyReleaseServiceTest {
         PolicyRelease release = service.createDraft(
                 "t", "m", null, null, "{\"rules\":[]}", "alice");
         service.validate(release.getReleaseNo(), "validator");
+        service.approve(release.getReleaseNo(), "approver", "approved");
 
         PolicyRelease stored = releases.get(release.getReleaseNo());
         stored.setContentJson("{\"rules\":[\"tampered\"]}");
@@ -171,6 +174,7 @@ class PolicyReleaseServiceTest {
         PolicyRelease clean = service.createDraft(
                 "t", "m", null, null, "{\"rules\":[]}", "alice");
         service.validate(clean.getReleaseNo(), "validator");
+        service.approve(clean.getReleaseNo(), "approver", "approved");
         PolicyRelease prepared = service.prepare(clean.getReleaseNo(), "ops");
         assertThat(prepared.getStatus()).isEqualTo("PREPARED");
     }
@@ -278,6 +282,54 @@ class PolicyReleaseServiceTest {
         assertThatThrownBy(() -> service.rollback(
                 "tenant-other", "maison-1", null, null, active.getReleaseNo(), "carol"))
                 .isInstanceOf(DcException.class);
+    }
+
+
+    @Test
+    void approvalRequiresValidatedReleaseAndRejectsBaselineOrContentChange() {
+        PolicyRelease draft = service.createDraft("tenant-a", "maison-1", null, null, "{\"rules\":[]}", "alice");
+        assertThatThrownBy(() -> service.approve(draft.getReleaseNo(), "bob", "no validation"))
+            .isInstanceOf(DcException.class)
+            .hasMessageContaining("VALIDATED");
+
+        service.validate(draft.getReleaseNo(), "validator");
+        PolicyRelease stored = releases.get(draft.getReleaseNo());
+        stored.setContentJson("{\"rules\":[\"changed-after-validation\"]}");
+        assertThatThrownBy(() -> service.approve(draft.getReleaseNo(), "bob", "changed"))
+            .isInstanceOf(DcException.class)
+            .hasMessageContaining("content changed after validation");
+
+        PolicyRelease clean = service.createDraft("tenant-b", "maison-1", null, null, "{\"rules\":[]}", "alice");
+        service.validate(clean.getReleaseNo(), "validator");
+        PolicyRelease baseline = service.createDraft("tenant-b", "maison-1", null, null, "{\"rules\":[\"baseline\"]}", "alice");
+        service.validate(baseline.getReleaseNo(), "validator");
+        service.approve(baseline.getReleaseNo(), "approver", "ok");
+        service.prepare(baseline.getReleaseNo(), "operator");
+        service.activate(baseline.getReleaseNo(), "operator");
+        assertThatThrownBy(() -> service.approve(clean.getReleaseNo(), "bob", "baseline moved"))
+            .isInstanceOf(DcException.class)
+            .hasMessageContaining("baseline changed");
+    }
+
+    @Test
+    void onlyOnePreparedReleasePerScopeIsAllowed() {
+        PolicyRelease first = service.createDraft("tenant-c", "maison-1", null, null, "{\"r\":1}", "alice");
+        service.validate(first.getReleaseNo(), "validator");
+        service.approve(first.getReleaseNo(), "approver", "ok");
+        PolicyRelease second = service.createDraft("tenant-c", "maison-1", null, null, "{\"r\":2}", "alice");
+        service.validate(second.getReleaseNo(), "validator");
+        service.approve(second.getReleaseNo(), "approver", "ok");
+
+        // Simulate DB pessimistic-lock query returning all releases in scope.
+        lenient().when(releaseRepository.findByScopeForUpdate("tenant-c", "maison-1"))
+            .thenAnswer(inv -> releases.values().stream()
+                .filter(r -> "tenant-c".equals(r.getTenantId()) && "maison-1".equals(r.getMaisonId()))
+                .toList());
+        PolicyRelease prepared = service.prepare(first.getReleaseNo(), "operator");
+        assertThat(prepared.getStatus()).isEqualTo("PREPARED");
+        assertThatThrownBy(() -> service.prepare(second.getReleaseNo(), "operator"))
+            .isInstanceOf(DcException.class)
+            .hasMessageContaining("already PREPARED");
     }
 
     private PolicyRelease readyToActivate(String tenantId, String maisonId, String marketId,

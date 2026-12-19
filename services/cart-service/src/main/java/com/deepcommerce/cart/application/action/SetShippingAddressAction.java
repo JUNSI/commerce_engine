@@ -1,12 +1,12 @@
 package com.deepcommerce.cart.application.action;
 
 import com.deepcommerce.cart.domain.entity.Cart;
-import lombok.extern.slf4j.Slf4j;
+import com.deepcommerce.platform.error.DcErrorCode;
+import com.deepcommerce.platform.error.DcException;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
 
-@Slf4j
 @Component
 public class SetShippingAddressAction implements CartAction {
     @Override
@@ -17,12 +17,14 @@ public class SetShippingAddressAction implements CartAction {
     @Override
     public void execute(Cart cart, Map<String, Object> payload) {
         String address = (String) payload.get("address");
-        if (address != null) {
-            cart.setShippingAddress(address);
-            log.debug("Set shipping address for cart {}", cart.getCartNo());
-        }
         String store = (String) payload.get("store");
-        if (store != null) {
+        if ((address == null || address.isBlank()) && (store == null || store.isBlank())) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "Shipping address or store is required");
+        }
+        if (address != null && !address.isBlank()) {
+            cart.setShippingAddress(address);
+        }
+        if (store != null && !store.isBlank()) {
             cart.setStore(store);
         }
     }

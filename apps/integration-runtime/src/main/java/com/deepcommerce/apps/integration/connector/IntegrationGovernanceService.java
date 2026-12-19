@@ -6,6 +6,7 @@ import com.deepcommerce.platform.ownership.TransactionScope;
 import com.deepcommerce.platform.ownership.TransactionScopeContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -35,6 +36,9 @@ public class IntegrationGovernanceService {
 
     @Value("${ce.integration.simulator.allowed:false}")
     private boolean simulatorAllowed;
+
+    @Autowired(required = false)
+    private OmsSellableProjectionService sellableProjectionService;
 
     private static final Set<String> CONNECTOR_TYPES = Set.of("oms", "payment", "logistics", "sap", "crm", "channel");
 
@@ -158,6 +162,21 @@ public class IntegrationGovernanceService {
             .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND, "Bound OMS connector not found"));
         ConnectorInstance instance = binding.getInstanceId() == null ? null
             : instanceRepository.findById(binding.getInstanceId()).orElse(null);
+        if (sellableProjectionService != null) {
+            Map<String, Object> result = sellableProjectionService.query(scope, connector, instance, request);
+            boolean success = "AVAILABLE".equals(String.valueOf(result.get("status")));
+            connector.setLastOperationAction("availability");
+            connector.setLastOperationAt(LocalDateTime.now());
+            connector.setLastOperationSuccess(success);
+            connectorRepository.save(connector);
+            if (instance != null) {
+                instance.setLastOperationAction("availability");
+                instance.setLastOperationAt(LocalDateTime.now());
+                instance.setLastOperationSuccess(success);
+                instanceRepository.save(instance);
+            }
+            return result;
+        }
         String mode = simulate == null || simulate.isBlank() ? "available" : simulate.trim().toLowerCase();
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("tenantId", tenantId);
@@ -232,6 +251,15 @@ public class IntegrationGovernanceService {
             instanceRepository.save(instance);
         }
         return result;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> cachedSellable(String sku, String channel, String nodeCode, String sellingEntityId) {
+        TransactionScope scope = TransactionScopeContext.require();
+        if (sellableProjectionService == null) {
+            throw new DcException(DcErrorCode.NOT_FOUND, "OMS sellable projection service is unavailable");
+        }
+        return sellableProjectionService.cached(scope, sku, channel, nodeCode, sellingEntityId);
     }
 
     @EventListener(ApplicationReadyEvent.class)

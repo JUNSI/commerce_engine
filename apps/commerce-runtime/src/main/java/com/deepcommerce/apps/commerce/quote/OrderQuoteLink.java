@@ -28,6 +28,12 @@ public class OrderQuoteLink {
     @Column(name = "command_id", length = 64)
     private String commandId;
 
+    @Column(name = "cart_no", length = 64)
+    private String cartNo;
+
+    @Column(name = "checkout_cart_no", length = 64)
+    private String checkoutCartNo;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 

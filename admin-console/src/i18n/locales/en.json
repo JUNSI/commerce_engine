@@ -1436,6 +1436,16 @@
       "retailPermitted": "Retail permitted",
       "supervisor": "Requires supervisor",
       "syntheticSeed": "Synthetic seed"
+    },
+    "configStatus": "Resolution",
+    "configExternal": "External master data",
+    "configStatuses": {
+      "SET": "Set",
+      "INHERITED": "Inherited",
+      "LOCKED": "Locked",
+      "MISSING": "Unset",
+      "DISABLED": "Disabled",
+      "EXTERNAL_READONLY": "External read-only"
     }
   },
   "integration": {
@@ -1827,7 +1837,8 @@
     "errorDesc": "Failed to load data. Please try again.",
     "processing": "Processing...",
     "querying": "Querying...",
-    "breadcrumb": "Breadcrumb"
+    "breadcrumb": "Breadcrumb",
+    "notSet": "Not set"
   },
   "commerce": {
     "title": "Sales Workspace",
@@ -1896,13 +1907,19 @@
       "ACTIVE": "Active",
       "CONSUMED": "Consumed",
       "EXPIRED": "Expired",
-      "CANCELLED": "Cancelled"
+      "CANCELLED": "Cancelled",
+      "PENDING_REVIEW": "Pending review",
+      "REJECTED": "Rejected",
+      "RISK_UNAVAILABLE": "Risk unavailable"
     },
     "orderStatuses": {
       "DRAFT": "Draft",
       "CONFIRMED": "Confirmed",
       "PAID": "Paid",
-      "CANCELLED": "Cancelled"
+      "CANCELLED": "Cancelled",
+      "PENDING_REVIEW": "Pending risk review",
+      "REJECTED": "Rejected",
+      "RISK_UNAVAILABLE": "Risk unavailable"
     },
     "intentStatuses": {
       "CREATED": "Created",
@@ -1938,7 +1955,58 @@
     "unknownHint": "Payment outcome is unknown. Query the original reference first; do not repeat the charge.",
     "retryPayment": "Retry payment",
     "simulatorTitle": "Controlled PSP simulator (non-production only)",
-    "simulatorHint": "Simulator buttons are for local/test verification of success, declined, unknown and timeout branches; disabled in production."
+    "simulatorHint": "Simulator buttons are for local/test verification of success, declined, unknown and timeout branches; disabled in production.",
+    "basketSection": "Customer, Store & Basket",
+    "basketHint": "Select a customer, store and channel to create a real basket; partial checkout keeps bidirectional line references.",
+    "customer": "Customer",
+    "selectCustomer": "Select customer",
+    "store": "Store",
+    "selectStore": "Select store",
+    "identityType": "Identity type",
+    "channel": "Channel",
+    "createBasket": "Create basket",
+    "basketId": "Basket ID",
+    "checkoutId": "Checkout ID",
+    "sellingEntity": "Selling entity",
+    "referenceFailed": "Failed to load synthetic reference data",
+    "basketFailed": "Basket operation failed",
+    "addToBasket": "Add to basket",
+    "addLine": "Add line",
+    "basketLines": "Basket lines",
+    "selectLine": "Select",
+    "checkoutQty": "Checkout qty",
+    "removeLine": "Remove",
+    "splitCheckout": "Partial checkout",
+    "splitHint": "Select lines and enter quantities; remaining quantities stay in the master basket.",
+    "splitSuccess": "Checkout basket created",
+    "splitFailed": "Partial checkout failed",
+    "selectAtLeastOneLine": "Select at least one valid line",
+    "masterRemaining": "Master basket remaining",
+    "checkoutLines": "Checkout lines",
+    "lineLinks": "Master / checkout line references",
+    "masterLine": "Master line",
+    "checkoutLine": "Checkout line",
+    "basketRequired": "Complete partial checkout to create a checkout basket before quoting.",
+    "requote": "Re-quote",
+    "lineAdded": "Line added to basket",
+    "lineUpdated": "Line updated",
+    "lineRemoved": "Line removed",
+    "basketCreated": "Basket created",
+    "stateRestored": "Restored previous basket and order progress",
+    "requeryQuote": "Re-query quote",
+    "orderRiskPending": "Order awaits risk review; not treated as paid or accepted",
+    "orderRejected": "Order rejected by risk and recorded",
+    "orderReference": "Order reference",
+    "basketReference": "Basket reference",
+    "allowedActionsHint": "Allowed actions come from CE state",
+    "priceAuthority": "Price authority",
+    "unknownError": "Unknown error",
+    "seedVersion": "Synthetic seed version",
+    "source": "Source",
+    "lineServices": "Line services (VAS)",
+    "guestCustomer": "Guest session",
+    "orderRisk": "Risk decision",
+    "noBasket": "No basket lines yet"
   },
   "topbar": {
     "dashboard": "Overview",

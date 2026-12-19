@@ -660,6 +660,9 @@ export const workspaceApi = {
 export const configApi = {
   effective: (params?: { tenantId?: string; maisonId?: string; channelType?: string; channelInstance?: string; boutiqueCode?: string }): Promise<any[]> =>
     api.get('/api/v1/config/effective', { params: cleanParams(params) }),
+  detailed: (params?: { tenantId?: string; maisonId?: string; channelType?: string; channelInstance?: string; boutiqueCode?: string }): Promise<any[]> =>
+    api.get('/api/v1/config/effective-detailed', { params: cleanParams(params) }),
+  definitions: (): Promise<any[]> => api.get('/api/v1/config/definitions'),
   saveItem: (body: any): Promise<any> => api.put('/api/v1/config/items', body),
 }
 
@@ -695,19 +698,53 @@ export const policyReleaseApi = {
     api.get(`/api/v1/policy-releases/${encodeURIComponent(releaseNo)}/audit`),
 }
 
+export const referenceApi = {
+  synthetic: (): Promise<any> => api.get('/api/v1/synthetic/reference-data'),
+}
+
+export const cartApi = {
+  create: (body: any, headers: Record<string, string>, idempotencyKey?: string): Promise<any> =>
+    api.post('/api/v1/carts', body, {
+      headers: { ...headers, ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}) },
+    }),
+  get: (id: number | string, headers: Record<string, string>): Promise<any> =>
+    api.get(`/api/v1/carts/${id}`, { headers }),
+  getByNo: (cartNo: string, headers: Record<string, string>): Promise<any> =>
+    api.get(`/api/v1/carts/by-no/${encodeURIComponent(cartNo)}`, { headers }),
+  items: (id: number | string, headers: Record<string, string>): Promise<any[]> =>
+    api.get(`/api/v1/carts/${id}/items`, { headers }),
+  lineLinks: (id: number | string, headers: Record<string, string>): Promise<any[]> =>
+    api.get(`/api/v1/carts/${id}/line-links`, { headers }),
+  update: (id: number | string, version: number, actions: any[], headers: Record<string, string>): Promise<any> =>
+    api.post(`/api/v1/carts/${id}`, { actions }, { params: { version }, headers }),
+  addItem: (cartNo: string, body: any, headers: Record<string, string>): Promise<any> =>
+    api.post(`/api/v1/carts/${encodeURIComponent(cartNo)}/items`, body, { headers }),
+  updateItem: (cartNo: string, lineId: string, qty: number, headers: Record<string, string>): Promise<any> =>
+    api.put(`/api/v1/carts/${encodeURIComponent(cartNo)}/items/${encodeURIComponent(lineId)}`, { qty }, { headers }),
+  removeItem: (cartNo: string, lineId: string, headers: Record<string, string>): Promise<any> =>
+    api.delete(`/api/v1/carts/${encodeURIComponent(cartNo)}/items/${encodeURIComponent(lineId)}`, { headers }),
+  splitCheckout: (id: number | string, lines: any[], headers: Record<string, string>, idempotencyKey: string): Promise<any> =>
+    api.post(`/api/v1/carts/${id}/split-checkout`, { lines }, {
+      headers: { ...headers, 'Idempotency-Key': idempotencyKey },
+    }),
+}
+
 export const quoteApi = {
   priceBook: (): Promise<any[]> => api.get('/api/v1/quotes/price-book'),
   create: (body: any, config?: AxiosRequestConfig): Promise<any> =>
     api.post('/api/v1/quotes', body, config),
-  get: (quoteNo: string): Promise<any> =>
-    api.get(`/api/v1/quotes/${encodeURIComponent(quoteNo)}`),
+  get: (quoteNo: string, config?: AxiosRequestConfig): Promise<any> =>
+    api.get(`/api/v1/quotes/${encodeURIComponent(quoteNo)}`, config),
 }
 
 export const commerceOrderApi = {
-  create: (body: any, idempotencyKey: string): Promise<any> =>
-    api.post('/api/v1/orders', body, { headers: { 'Idempotency-Key': idempotencyKey } }),
-  get: (orderNo: string): Promise<any> =>
-    api.get(`/api/v1/orders/${encodeURIComponent(orderNo)}`),
+  create: (body: any, idempotencyKey: string, config?: AxiosRequestConfig): Promise<any> =>
+    api.post('/api/v1/orders', body, {
+      ...(config || {}),
+      headers: { ...(config?.headers || {}), 'Idempotency-Key': idempotencyKey },
+    }),
+  get: (orderNo: string, config?: AxiosRequestConfig): Promise<any> =>
+    api.get(`/api/v1/orders/${encodeURIComponent(orderNo)}`, config),
 }
 
 export const continuityApi = {

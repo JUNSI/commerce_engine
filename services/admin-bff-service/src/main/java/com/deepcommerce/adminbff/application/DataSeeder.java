@@ -13,6 +13,7 @@ import com.deepcommerce.adminbff.domain.work.WorkItem;
 import com.deepcommerce.adminbff.domain.work.WorkItemRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -59,9 +60,16 @@ public class DataSeeder implements CommandLineRunner {
     private final CrmSyncRecordRepository crmSyncRecordRepository;
     private final CrmSegmentRepository crmSegmentRepository;
 
+    @Value("${admin.bff.legacy-seed.enabled:true}")
+    private boolean legacySeedEnabled;
+
     @Override
     @Transactional
     public void run(String... args) {
+        if (!legacySeedEnabled) {
+            log.info("Legacy admin-bff DataSeeder disabled; authoritative synthetic seed is provided by CE runtimes");
+            return;
+        }
         boolean baseDataEmpty = featureFlagRepository.count() == 0;
         boolean orderDataEmpty = orderItemRepository.count() == 0;
 

@@ -5,7 +5,6 @@ import com.deepcommerce.apps.commerce.identity.ServiceScopeGrants;
 import com.deepcommerce.common.web.dto.Result;
 import com.deepcommerce.order.domain.entity.Order;
 import com.deepcommerce.platform.trace.TraceContext;
-import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.ownership.TransactionScope;
 import com.deepcommerce.platform.ownership.TransactionScopeContext;
@@ -46,6 +45,8 @@ public class CheckoutOrderEndpoint {
                     .body(Map.of("code", "TENANT_MISMATCH", "message", "Tenant scope does not match authenticated caller"));
             }
             Order order = acceptanceService.accept(caller, input, idempotencyKey);
+            OrderRiskDecision risk = acceptanceService
+                .findLatestRiskDecision(scope.getTenantId(), order.getOrderNo()).orElse(null);
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("orderId", order.getId());
             body.put("orderNo", order.getOrderNo());
@@ -53,13 +54,24 @@ public class CheckoutOrderEndpoint {
             body.put("status", order.getStatus());
             body.put("totalAmount", order.getTotalAmount());
             body.put("currency", order.getCurrency());
-            return ResponseEntity.status(HttpStatus.CREATED).body(body);
+            body.put("riskDecision", order.getRiskDecision());
+            body.put("riskProvider", risk == null ? null : risk.getProvider());
+            body.put("riskReason", risk == null ? null : risk.getReason());
+            body.put("riskSimulated", risk == null ? null : risk.getSimulated());
+            HttpStatus status = switch (order.getStatus()) {
+                case "REJECTED" -> HttpStatus.UNPROCESSABLE_ENTITY;
+                case "PENDING_REVIEW", "RISK_UNAVAILABLE" -> HttpStatus.ACCEPTED;
+                default -> HttpStatus.CREATED;
+            };
+            return ResponseEntity.status(status).body(body);
         } catch (DcException e) {
             HttpStatus status = switch (e.getErrorCode()) {
                 case FORBIDDEN -> HttpStatus.FORBIDDEN;
                 case UNAUTHORIZED -> HttpStatus.UNAUTHORIZED;
+                case NOT_FOUND, ORDER_NOT_FOUND -> HttpStatus.NOT_FOUND;
                 case INVALID_REQUEST -> HttpStatus.BAD_REQUEST;
-                case CONFLICT -> HttpStatus.CONFLICT;
+                case CONFLICT, INVALID_STATE_TRANSITION, CONCURRENT_UPDATE -> HttpStatus.CONFLICT;
+                case DETECTION_RISK_REJECT -> HttpStatus.UNPROCESSABLE_ENTITY;
                 default -> HttpStatus.INTERNAL_SERVER_ERROR;
             };
             return ResponseEntity.status(status).body(Map.of("code", e.getErrorCode().name(), "message", e.getMessage()));

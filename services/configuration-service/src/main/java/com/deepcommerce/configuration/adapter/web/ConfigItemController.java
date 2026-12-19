@@ -47,6 +47,50 @@ public class ConfigItemController {
             effectiveMaison, channelType, channelInstance, boutiqueCode), TraceContext.getOrCreate());
     }
 
+    @GetMapping("/effective-detailed")
+    public Result<List<Map<String, Object>>> effectiveDetailed(
+            @RequestParam(value = "tenantId", required = false) String tenantId,
+            @RequestParam(value = "maisonId", required = false) String maisonId,
+            @RequestParam(value = "channelType", required = false) String channelType,
+            @RequestParam(value = "channelInstance", required = false) String channelInstance,
+            @RequestParam(value = "boutiqueCode", required = false) String boutiqueCode,
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        JwtVerifier.VerifiedToken token = requireToken(authorization);
+        String effectiveTenant = tenantId == null || tenantId.isBlank() ? token.tenant() : tenantId;
+        if (effectiveTenant == null || !effectiveTenant.equals(token.tenant())) {
+            throw new DcException(DcErrorCode.FORBIDDEN,
+                "Config tenant does not match authenticated tenant scope");
+        }
+        String effectiveMaison = maisonId == null || maisonId.isBlank() ? effectiveTenant : maisonId;
+        if (tokenMaison(token) != null && !tokenMaison(token).isBlank() && !tokenMaison(token).equals(effectiveMaison)) {
+            throw new DcException(DcErrorCode.FORBIDDEN,
+                "Config Maison does not match authenticated scope");
+        }
+        return Result.ok(configItemService.effectiveDetailed(effectiveTenant,
+            effectiveMaison, channelType, channelInstance, boutiqueCode), TraceContext.getOrCreate());
+    }
+
+    @GetMapping("/definitions")
+    public Result<List<Map<String, Object>>> definitions(
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        requireToken(authorization);
+        return Result.ok(com.deepcommerce.configuration.application.service.ConfigDefinitionRegistry.all().stream()
+            .map(d -> {
+                Map<String, Object> m = new java.util.LinkedHashMap<>();
+                m.put("key", d.key());
+                m.put("ownerLevel", d.ownerLevel());
+                m.put("type", d.type());
+                m.put("description", d.description());
+                m.put("externalReadOnly", d.externalReadOnly());
+                m.put("hardConstraint", d.groupHardConstraint());
+                m.put("maisonMutable", d.maisonMutable());
+                m.put("channelMutable", d.channelMutable());
+                m.put("allowedValues", d.allowedValues());
+                m.put("defaultValue", d.defaultValue());
+                return m;
+            }).toList(), TraceContext.getOrCreate());
+    }
+
     @PutMapping("/items")
     public Result<ConfigItem> save(@RequestBody ConfigItem item,
                                    @RequestHeader(value = "Authorization", required = false) String authorization) {

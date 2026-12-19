@@ -104,13 +104,9 @@ public class PolicyDecisionService {
             source = "RELEASE";
             releaseId = release.getReleaseNo();
         } else {
-            try {
-                content = objectMapper.readTree(WorkspaceService.DEFAULT_POLICY_JSON);
-            } catch (Exception e) {
-                throw new IllegalStateException("Built-in policy is invalid", e);
-            }
-            source = "BUILTIN_DEFAULT";
-            releaseId = "BUILTIN-DEFAULT";
+            throw new DcException(DcErrorCode.NOT_FOUND,
+                "No trusted active policy release for scope " + tenantId + "/" + maisonId
+                    + "; refusing to fall back to built-in defaults");
         }
 
         JsonNode payment = content.path("payment");

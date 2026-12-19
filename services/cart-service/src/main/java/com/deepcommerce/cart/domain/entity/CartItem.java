@@ -1,6 +1,7 @@
 package com.deepcommerce.cart.domain.entity;
 
 import com.deepcommerce.platform.entity.AuditEntity;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -22,6 +23,7 @@ public class CartItem extends AuditEntity {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "cart_id", nullable = false)
+    @JsonIgnore
     private Cart cart;
 
     @Column(name = "line_id", length = 32)
@@ -65,4 +67,12 @@ public class CartItem extends AuditEntity {
 
     @Column(name = "unit_price_currency", length = 8)
     private String unitPriceCurrency;
+
+    /** Value-added services (gift wrap, engraving, etc.) serialized as JSON; preserved across split checkout. */
+    @Column(name = "vas_services", columnDefinition = "TEXT")
+    private String vasServices;
+
+    /** Price composition snapshot (base, tax, discount ...), serialized as JSON; never fabricated when absent. */
+    @Column(name = "price_breakdown", columnDefinition = "TEXT")
+    private String priceBreakdown;
 }

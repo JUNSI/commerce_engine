@@ -30,5 +30,10 @@ class CommerceRuntimeMigrationTest {
         assertTrue(tables.contains("outbox_events"));
         assertTrue(tables.contains("scoped_command_receipts"));
         assertTrue(tables.contains("ownership_records"));
+        assertTrue(tables.contains("carts"), "carts table should exist: " + tables);
+        assertTrue(tables.contains("cart_items"));
+        assertTrue(tables.contains("cart_ownership"));
+        assertTrue(tables.contains("cart_line_links"));
+        assertTrue(tables.contains("order_risk_decisions"));
     }
 }

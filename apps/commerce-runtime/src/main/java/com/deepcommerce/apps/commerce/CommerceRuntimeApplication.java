@@ -37,6 +37,12 @@ import java.util.List;
 import java.util.Map;
 
 @SpringBootApplication(
+    scanBasePackages = {
+        "com.deepcommerce.apps.commerce",
+        "com.deepcommerce.cart.application",
+        "com.deepcommerce.cart.adapter.web",
+        "com.deepcommerce.cart.adapter.amqp"
+    },
     exclude = {FlywayAutoConfiguration.class, CommonPersistenceAutoConfiguration.class,
                CommonEventAutoConfiguration.class, CommonWebAutoConfiguration.class},
     excludeName = {
@@ -95,7 +101,8 @@ import java.util.Map;
 @Import({DatabaseInitializationDependencyConfigurer.class, RabbitDlxTopology.class, RetryDlxTopology.class,
         com.deepcommerce.platform.config.RabbitEventConfig.class,
         SiemAuditForwarder.class, OwnershipEnforcementFilter.class, TenantQuotaFilter.class, OutboxWriter.class, OutboxLeaseService.class,
-        OutboxRelayPoller.class})
+        OutboxRelayPoller.class,
+        com.deepcommerce.common.web.idempotency.IdempotentAspect.class})
 public class CommerceRuntimeApplication {
     private static final String CONFIG_NAME = "commerce-runtime";
     private static final String OWNER = "commerce";

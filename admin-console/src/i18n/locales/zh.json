@@ -1436,6 +1436,16 @@
       "retailPermitted": "门店渠道允许使用",
       "supervisor": "需要主管授权",
       "syntheticSeed": "合成种子数据"
+    },
+    "configStatus": "解析状态",
+    "configExternal": "外部主数据",
+    "configStatuses": {
+      "SET": "已设置",
+      "INHERITED": "继承",
+      "LOCKED": "锁定",
+      "MISSING": "未设置",
+      "DISABLED": "已关闭",
+      "EXTERNAL_READONLY": "外部只读"
     }
   },
   "integration": {
@@ -1827,7 +1837,8 @@
     "errorDesc": "数据加载失败，请稍后重试。",
     "processing": "处理中...",
     "querying": "查询中...",
-    "breadcrumb": "面包屑导航"
+    "breadcrumb": "面包屑导航",
+    "notSet": "未设置"
   },
   "commerce": {
     "title": "销售工作区",
@@ -1896,13 +1907,19 @@
       "ACTIVE": "有效",
       "CONSUMED": "已下单",
       "EXPIRED": "已过期",
-      "CANCELLED": "已取消"
+      "CANCELLED": "已取消",
+      "PENDING_REVIEW": "待复核",
+      "REJECTED": "已拒绝",
+      "RISK_UNAVAILABLE": "风控不可用"
     },
     "orderStatuses": {
       "DRAFT": "草稿",
       "CONFIRMED": "已确认",
       "PAID": "已支付",
-      "CANCELLED": "已取消"
+      "CANCELLED": "已取消",
+      "PENDING_REVIEW": "待风控复核",
+      "REJECTED": "已拒绝",
+      "RISK_UNAVAILABLE": "风控不可用"
     },
     "intentStatuses": {
       "CREATED": "已创建",
@@ -1938,7 +1955,58 @@
     "unknownHint": "支付结果未知：请先按原引用查询，不要重复扣款。",
     "retryPayment": "重新发起支付",
     "simulatorTitle": "受控 PSP 模拟（仅非生产环境）",
-    "simulatorHint": "模拟按钮仅用于本地/测试环境验证成功、拒绝、未知与超时分支；生产环境已禁用。"
+    "simulatorHint": "模拟按钮仅用于本地/测试环境验证成功、拒绝、未知与超时分支；生产环境已禁用。",
+    "basketSection": "客户、门店与购物篮",
+    "basketHint": "选择客户、门店和渠道创建真实购物篮，支持多行部分结账并保留双向往来引用。",
+    "customer": "客户",
+    "selectCustomer": "选择客户",
+    "store": "门店",
+    "selectStore": "选择门店",
+    "identityType": "身份类型",
+    "channel": "渠道",
+    "createBasket": "创建购物篮",
+    "basketId": "购物篮 ID",
+    "checkoutId": "结账篮 ID",
+    "sellingEntity": "销售主体",
+    "referenceFailed": "合成基础数据加载失败",
+    "basketFailed": "购物篮操作失败",
+    "addToBasket": "加入购物篮",
+    "addLine": "添加商品行",
+    "basketLines": "购物篮行",
+    "selectLine": "选择",
+    "checkoutQty": "本次结账数量",
+    "removeLine": "移除",
+    "splitCheckout": "部分结账",
+    "splitHint": "勾选行并填写本次结账数量，主篮保留剩余数量。",
+    "splitSuccess": "已生成结账篮",
+    "splitFailed": "部分结账失败",
+    "selectAtLeastOneLine": "至少选择一条有效行",
+    "masterRemaining": "主篮余量",
+    "checkoutLines": "结账行",
+    "lineLinks": "主篮 / 结账行引用",
+    "masterLine": "主篮行",
+    "checkoutLine": "结账行",
+    "basketRequired": "请先完成部分结账生成结账篮，再生成可信报价。",
+    "requote": "重新报价",
+    "lineAdded": "商品行已加入购物篮",
+    "lineUpdated": "商品行已更新",
+    "lineRemoved": "商品行已移除",
+    "basketCreated": "购物篮已创建",
+    "stateRestored": "已恢复上次购物篮与订单进度",
+    "requeryQuote": "重新查询报价",
+    "orderRiskPending": "订单等待风控确认，未作为成功支付依据",
+    "orderRejected": "订单被风控拒绝并已记录",
+    "orderReference": "订单引用",
+    "basketReference": "购物篮引用",
+    "allowedActionsHint": "允许操作由 CE 返回状态决定",
+    "priceAuthority": "价格权威",
+    "unknownError": "未知错误",
+    "seedVersion": "合成数据版本",
+    "source": "来源",
+    "lineServices": "增值服务 (VAS)",
+    "guestCustomer": "访客会话（Guest）",
+    "orderRisk": "风控结果",
+    "noBasket": "暂无商品行"
   },
   "topbar": {
     "dashboard": "概览",

@@ -30,6 +30,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import org.mockito.Mockito;
 
 @ExtendWith(MockitoExtension.class)
 class CommerceOrderAcceptanceServiceTest {
@@ -43,6 +44,9 @@ class CommerceOrderAcceptanceServiceTest {
     @Mock QuoteLineRepository quoteLineRepository;
     @Mock OrderQuoteLinkRepository orderQuoteLinkRepository;
     @Mock TraceService traceService;
+    @Mock RiskGateService riskGateService;
+    @Mock OrderRiskDecisionRepository riskDecisionRepository;
+    @Mock com.deepcommerce.apps.commerce.quote.RuntimePolicyService runtimePolicyService;
 
     CommerceOrderAcceptanceService service;
     CommerceIdentityVerifier.Caller caller;
@@ -51,7 +55,11 @@ class CommerceOrderAcceptanceServiceTest {
     void setUp() {
         service = new CommerceOrderAcceptanceService(orderRepository, orderItemRepository,
             ownershipOperations, receipts, outboxWriter, new ObjectMapper(),
-            quoteRepository, quoteLineRepository, orderQuoteLinkRepository, traceService);
+            quoteRepository, quoteLineRepository, orderQuoteLinkRepository, traceService,
+            riskGateService, riskDecisionRepository, runtimePolicyService);
+        lenient().when(riskGateService.assess(any(), any(), any(), any()))
+            .thenReturn(new RiskGateService.Assessment(RiskGateService.PASS, "TEST_RISK_SIMULATOR", "ok", true));
+        lenient().when(riskDecisionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         caller = new CommerceIdentityVerifier.Caller("maison-a", CommerceIdentityVerifier.Kind.SERVICE,
             "ce-local-dev", "commerce-api", "svc-1", false);
         TransactionScopeContext.set(TransactionScope.builder().tenantId("maison-a").maisonId("a").build());

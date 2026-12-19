@@ -40,7 +40,7 @@ public class TraceService {
         event.setStatus(status);
         event.setMessage(message);
         try {
-            event.setDetailsJson(details == null ? "{}" : objectMapper.writeValueAsString(details));
+            event.setDetailsJson(details == null ? "{}" : objectMapper.writeValueAsString(sanitizeDetails(details)));
         } catch (Exception e) {
             event.setDetailsJson("{}");
         }
@@ -152,6 +152,8 @@ public class TraceService {
         outcome.put("paymentNo", paymentNo);
         outcome.put("intentNo", intentNo);
         outcome.put("traceId", traceId);
+        if (allDetails.get("policyReleaseId") != null) outcome.put("policyReleaseId", allDetails.get("policyReleaseId"));
+        if (allDetails.get("policyVersion") != null) outcome.put("policyVersion", allDetails.get("policyVersion"));
         if (totalAmount != null) {
             try {
                 outcome.put("totalAmount", new java.math.BigDecimal(String.valueOf(totalAmount)));
@@ -170,6 +172,67 @@ public class TraceService {
         result.put("outcome", outcome);
         result.put("details", allDetails);
         return result;
+    }
+
+    @SuppressWarnings("unchecked")
+    Map<String, Object> sanitizeDetails(Map<String, Object> details) {
+        Map<String, Object> safe = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> entry : details.entrySet()) {
+            String key = entry.getKey() == null ? "" : entry.getKey();
+            String normalized = key.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]", "");
+            if (isSensitiveKey(normalized)) {
+                safe.put(key, "[REDACTED]");
+            } else {
+                safe.put(key, sanitizeValue(entry.getValue()));
+            }
+        }
+        return safe;
+    }
+
+    private Object sanitizeValue(Object value) {
+        if (value == null) return null;
+        if (value instanceof Map<?, ?> map) {
+            Map<String, Object> nested = new LinkedHashMap<>();
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                String key = String.valueOf(entry.getKey());
+                String normalized = key.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]", "");
+                if (isSensitiveKey(normalized)) {
+                    nested.put(key, "[REDACTED]");
+                } else {
+                    nested.put(key, sanitizeValue(entry.getValue()));
+                }
+            }
+            return nested;
+        }
+        if (value instanceof List<?> list) {
+            List<Object> sanitized = new ArrayList<>();
+            for (Object item : list) sanitized.add(sanitizeValue(item));
+            return sanitized;
+        }
+        if (value instanceof CharSequence text) {
+            return redactText(text.toString());
+        }
+        return value;
+    }
+
+    private static boolean isSensitiveKey(String normalizedKey) {
+        if (normalizedKey.isEmpty()) return false;
+        for (String token : new String[]{"token", "secret", "password", "authorization", "cookie",
+            "card", "pan", "cvv", "email", "phone", "mobile", "address", "passport", "idnumber",
+            "credential", "privatekey", "apikey", "accesskey"}) {
+            if (normalizedKey.contains(token)) return true;
+        }
+        return false;
+    }
+
+    private static String redactText(String value) {
+        String redacted = value;
+        redacted = redacted.replaceAll("(?i)[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", "[REDACTED_EMAIL]");
+        redacted = redacted.replaceAll("(?<!\\d)(?:\\d[ -]?){13,19}(?!\\d)", "[REDACTED_CARD]");
+        redacted = redacted.replaceAll("(?<!\\d)(?:\\+?86[- ]?)?1[3-9]\\d{9}(?!\\d)", "[REDACTED_PHONE]");
+        redacted = redacted.replaceAll("(?i)bearer\\s+[A-Za-z0-9._~+/=-]+", "Bearer [REDACTED]");
+        redacted = redacted.replaceAll("(?i)(token|secret|password|authorization)\\s*[:=]\\s*\\S+", "$1=[REDACTED]");
+        return redacted;
     }
 
     private Map<String, Object> parseDetails(String json) {

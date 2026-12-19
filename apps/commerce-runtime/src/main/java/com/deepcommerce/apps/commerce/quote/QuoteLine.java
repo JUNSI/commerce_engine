@@ -39,4 +39,19 @@ public class QuoteLine {
 
     @Column(name = "price_source", length = 64)
     private String priceSource;
+
+    @Column(name = "price_version", length = 64)
+    private String priceVersion;
+
+    @Column(name = "rounding_mode", length = 16)
+    private String roundingMode;
+
+    @Column(name = "checkout_line_id", length = 64)
+    private String checkoutLineId;
+
+    @Column(name = "master_line_id", length = 64)
+    private String masterLineId;
+
+    @Column(name = "breakdown_json", columnDefinition = "TEXT")
+    private String breakdownJson;
 }

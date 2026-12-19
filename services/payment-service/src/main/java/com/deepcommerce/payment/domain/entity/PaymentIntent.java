@@ -62,6 +62,21 @@ public class PaymentIntent {
     @Column(name = "policy_version", length = 128)
     private String policyVersion;
 
+    @Column(name = "policy_expires_at")
+    private LocalDateTime policyExpiresAt;
+
+    @Column(name = "policy_verified_at")
+    private LocalDateTime policyVerifiedAt;
+
+    @Column(name = "policy_source", length = 32)
+    private String policySource;
+
+    @Column(name = "cart_no", length = 64)
+    private String cartNo;
+
+    @Column(name = "checkout_cart_no", length = 64)
+    private String checkoutCartNo;
+
     @Column(name = "idempotency_key", length = 128)
     private String idempotencyKey;
 

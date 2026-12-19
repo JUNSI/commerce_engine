@@ -45,6 +45,8 @@ public class OwnershipEnforcementFilter implements Filter {
     public static final String HEADER_MAISON_ID = "X-CE-Maison-Id";
     public static final String HEADER_MARKET_ID = "X-CE-Market-Id";
     public static final String HEADER_SELLING_ENTITY_ID = "X-CE-Selling-Entity-Id";
+    public static final String HEADER_CUSTOMER_ID = "X-CE-Customer-Id";
+    public static final String HEADER_SESSION_ID = "X-CE-Session-Id";
 
     private static final Pattern SAFE_ID = Pattern.compile("^[A-Za-z0-9._-]{1,64}$");
     private static final Pattern PAYMENT_CALLBACK_PATH = Pattern.compile("^/api/v1/payments/[^/]+/callback$");

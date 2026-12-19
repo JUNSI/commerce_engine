@@ -47,6 +47,12 @@ public class Quote {
     @Column(name = "customer_tier", length = 32)
     private String customerTier;
 
+    @Column(name = "cart_id", length = 64)
+    private String cartId;
+
+    @Column(name = "checkout_cart_id", length = 64)
+    private String checkoutCartId;
+
     @Column(nullable = false, length = 8)
     private String currency;
 
@@ -58,6 +64,12 @@ public class Quote {
 
     @Column(length = 64)
     private String source;
+
+    @Column(name = "price_source_version", length = 64)
+    private String priceSourceVersion;
+
+    @Column(name = "rounding_mode", length = 16)
+    private String roundingMode;
 
     @Column(name = "expires_at", nullable = false)
     private LocalDateTime expiresAt;
@@ -73,6 +85,21 @@ public class Quote {
 
     @Column(name = "policy_version", length = 128)
     private String policyVersion;
+
+    @Column(name = "policy_manifest_json", columnDefinition = "LONGTEXT")
+    private String policyManifestJson;
+
+    @Column(name = "policy_manifest_signature", length = 512)
+    private String policyManifestSignature;
+
+    @Column(name = "policy_expires_at")
+    private LocalDateTime policyExpiresAt;
+
+    @Column(name = "policy_verified_at")
+    private LocalDateTime policyVerifiedAt;
+
+    @Column(name = "policy_source", length = 32)
+    private String policySource;
 
     @Version
     private Long version = 0L;

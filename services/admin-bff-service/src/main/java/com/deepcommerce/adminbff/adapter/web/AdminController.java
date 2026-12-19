@@ -562,9 +562,29 @@ public class AdminController {
         }
         @SuppressWarnings("unchecked")
         Map<String, Object> data = (Map<String, Object>) remoteResult.get("data");
-        List<OrderItemDto> items = orderAdminClient.getOrderItems(id).stream()
-                .map(i -> new OrderItemDto(i.getId(), i.getSku(), i.getName(), i.getQuantity(), new BigDecimal(i.getUnitPrice()), new BigDecimal(i.getLineTotal()), i.getCurrency()))
-                .toList();
+        List<OrderItemDto> items;
+        Object remoteItems = data.get("items");
+        if (remoteItems instanceof List<?> itemList) {
+            items = new java.util.ArrayList<>();
+            for (Object rawItem : itemList) {
+                if (!(rawItem instanceof Map<?, ?> itemMap)) continue;
+                Long itemId = itemMap.get("id") instanceof Number n ? n.longValue() : null;
+                Integer quantity = itemMap.get("quantity") instanceof Number n ? n.intValue() : null;
+                BigDecimal unitPrice = itemMap.get("unitPrice") != null
+                        ? new BigDecimal(String.valueOf(itemMap.get("unitPrice"))) : null;
+                BigDecimal lineTotal = itemMap.get("lineTotal") != null
+                        ? new BigDecimal(String.valueOf(itemMap.get("lineTotal"))) : null;
+                items.add(new OrderItemDto(itemId,
+                        itemMap.get("sku") != null ? String.valueOf(itemMap.get("sku")) : null,
+                        itemMap.get("name") != null ? String.valueOf(itemMap.get("name")) : null,
+                        quantity, unitPrice, lineTotal,
+                        itemMap.get("currency") != null ? String.valueOf(itemMap.get("currency")) : null));
+            }
+        } else {
+            items = orderAdminClient.getOrderItems(id).stream()
+                    .map(i -> new OrderItemDto(i.getId(), i.getSku(), i.getName(), i.getQuantity(), new BigDecimal(i.getUnitPrice()), new BigDecimal(i.getLineTotal()), i.getCurrency()))
+                    .toList();
+        }
         List<OrderStatusHistoryDto> history = orderAdminClient.getOrderStatusHistory(id).stream()
                 .map(h -> new OrderStatusHistoryDto(h.getId(), h.getFromStatus(), h.getToStatus(), h.getChangedBy(), h.getReason(), h.getCreatedAt()))
                 .toList();
@@ -589,17 +609,9 @@ public class AdminController {
     @RequirePermission("oc:order:handle")
     @PostMapping("/orders")
     public Result<OrderDto> createOrder(@RequestBody Map<String, Object> request) {
-        String channel = (String) request.get("channel");
-        String idempotencyKey = (String) request.get("idempotencyKey");
-        Map<String, Object> remoteResult = orderServiceClient.createOrder(request, idempotencyKey, channel);
-        if (remoteResult == null || remoteResult.get("data") == null) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, msg("error.orderService.unavailable"));
-        }
-        @SuppressWarnings("unchecked")
-        Map<String, Object> data = (Map<String, Object>) remoteResult.get("data");
-        OrderDto dto = mapToOrderDto(data);
-        businessMetrics.orderCreated();
-        return Result.ok(dto, TraceContext.getOrCreate());
+        // Legacy direct order creation bypassed trusted quotes and risk persistence.
+        throw new ResponseStatusException(HttpStatus.GONE,
+                "Direct legacy admin order creation is retired; create a quote and quote-backed order in Commerce");
     }
 
     @RequirePermission("oc:order:handle")
@@ -637,17 +649,9 @@ public class AdminController {
     @RequirePermission("oc:order:handle")
     @PostMapping("/orders/{id}/pay")
     public Result<OrderDto> payOrder(@PathVariable Long id) {
-        Map<String, Object> remoteResult = orderServiceClient.payOrder(id);
-        if (remoteResult == null || remoteResult.get("data") == null) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, msg("error.orderService.unavailable"));
-        }
-        @SuppressWarnings("unchecked")
-        Map<String, Object> data = (Map<String, Object>) remoteResult.get("data");
-        String fromStatus = (String) data.getOrDefault("status", "UNKNOWN");
-        String userId = UserContext.get() != null ? UserContext.get().getUserId() : "system";
-        recordStatusChange(id, fromStatus, "PAID", userId, null);
-        businessMetrics.orderPaid();
-        return Result.ok(mapToOrderDto(data), TraceContext.getOrCreate());
+        // Payment state is owned by payment runtime through verified PSP callbacks/intent query.
+        throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Order payment state is owned by payment runtime; use payment intents instead of admin pay");
     }
 
     @RequirePermission("oc:order:handle")
@@ -704,15 +708,15 @@ public class AdminController {
         List<OrderDto> results = new ArrayList<>();
         String userId = UserContext.get() != null ? UserContext.get().getUserId() : "system";
         for (Long id : ids) {
-            OrderAdminDetail detail = orderAdminClient.getOrderAdmin(id);
-            if (detail == null) continue;
-            String fromStatus = detail.getStatus();
-            if (!canTransition(fromStatus, "CONFIRMED")) continue;
-            OrderAdminResponse updated = orderAdminClient.bulkUpdateOrderStatus(List.of(id), "CONFIRMED").stream().findFirst().orElse(null);
-            if (updated != null) {
-                recordStatusChange(id, fromStatus, "CONFIRMED", userId, null);
-                results.add(toDto(updated));
+            Map<String, Object> remoteResult = orderServiceClient.confirmOrder(id);
+            if (remoteResult == null || remoteResult.get("data") == null) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, msg("error.orderService.unavailable"));
             }
+            @SuppressWarnings("unchecked")
+            Map<String, Object> data = (Map<String, Object>) remoteResult.get("data");
+            String status = str(data, "status");
+            recordStatusChange(id, status != null ? status : "UNKNOWN", "CONFIRMED", userId, null);
+            results.add(mapToOrderDto(data));
         }
         return Result.ok(results, TraceContext.getOrCreate());
     }
@@ -720,22 +724,27 @@ public class AdminController {
     @RequirePermission("oc:order:handle")
     @PostMapping("/orders/batch-cancel")
     public Result<List<OrderDto>> batchCancelOrders(@RequestBody Map<String, Object> request) {
-        @SuppressWarnings("unchecked")
-        List<Integer> idInts = (List<Integer>) request.get("ids");
+        Object rawIds = request.get("ids");
+        if (!(rawIds instanceof List<?> idList)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ids are required");
+        }
         String reason = (String) request.get("reason");
         List<OrderDto> results = new ArrayList<>();
         String userId = UserContext.get() != null ? UserContext.get().getUserId() : "system";
-        for (Integer idInt : idInts) {
-            Long id = idInt.longValue();
-            OrderAdminDetail detail = orderAdminClient.getOrderAdmin(id);
-            if (detail == null) continue;
-            String fromStatus = detail.getStatus();
-            if (!canTransition(fromStatus, "CANCELLED")) continue;
-            OrderAdminResponse updated = orderAdminClient.cancelOrderAdmin(id, reason);
-            if (updated != null) {
-                recordStatusChange(id, fromStatus, "CANCELLED", userId, reason);
-                results.add(toDto(updated));
+        for (Object rawId : idList) {
+            if (!(rawId instanceof Number number)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ids must be numeric");
             }
+            Long id = number.longValue();
+            Map<String, Object> remoteResult = orderServiceClient.cancelOrder(id, reason);
+            if (remoteResult == null || remoteResult.get("data") == null) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, msg("error.orderService.unavailable"));
+            }
+            @SuppressWarnings("unchecked")
+            Map<String, Object> data = (Map<String, Object>) remoteResult.get("data");
+            String status = str(data, "status");
+            recordStatusChange(id, status != null ? status : "UNKNOWN", "CANCELLED", userId, reason);
+            results.add(mapToOrderDto(data));
         }
         return Result.ok(results, TraceContext.getOrCreate());
     }
@@ -884,16 +893,8 @@ public class AdminController {
     @RequirePermission("oc:payment:handle")
     @PostMapping("/payments")
     public Result<PaymentDto> createPayment(@RequestBody Map<String, Object> request) {
-        Map<String, Object> remoteResult = paymentServiceClient.createPayment(request);
-        if (remoteResult == null || remoteResult.get("data") == null) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, msg("error.payment.createFailed"));
-        }
-        @SuppressWarnings("unchecked")
-        Map<String, Object> data = (Map<String, Object>) remoteResult.get("data");
-        String method = request.get("paymentMethod") != null ? request.get("paymentMethod").toString() : "unknown";
-        businessMetrics.paymentSuccess(method);
-        audit("PAYMENT", String.valueOf(data.get("id")), "CREATE", "SUCCESS", null, str(data, "status"));
-        return Result.ok(mapToPaymentDto(data), TraceContext.getOrCreate());
+        throw new ResponseStatusException(HttpStatus.GONE,
+                "Direct admin payment creation is retired; create a payment intent bound to a quote or order");
     }
 
     @RequirePermission("oc:payment:handle")
@@ -913,15 +914,8 @@ public class AdminController {
     @RequirePermission("oc:payment:handle")
     @PostMapping("/payments/{id}/callback")
     public Result<PaymentDto> callbackPayment(@PathVariable Long id, @RequestBody Map<String, String> request) {
-        Map<String, Object> remoteResult = paymentServiceClient.markPaid(id, request.get("thirdPartyTxId"));
-        if (remoteResult == null || remoteResult.get("data") == null) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, msg("error.payment.updateFailed"));
-        }
-        String result = request.getOrDefault("result", "SUCCESS");
-        @SuppressWarnings("unchecked")
-        Map<String, Object> data = (Map<String, Object>) remoteResult.get("data");
-        audit("PAYMENT", String.valueOf(id), "CALLBACK", result, "PAYING", str(data, "status"));
-        return Result.ok(mapToPaymentDto(data), TraceContext.getOrCreate());
+        throw new ResponseStatusException(HttpStatus.GONE,
+                "Legacy admin payment callback is retired; PSP callbacks are verified only at the owning payment boundary");
     }
 
     @RequirePermission("oc:payment:handle")
@@ -1295,18 +1289,18 @@ public class AdminController {
     public Result<PageResult<OrderDto>> listRiskReviewOrders(
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "10") int size) {
-        List<OrderAdminResponse> all = orderAdminClient.listOrdersAdmin(0, 1000, "RISK_REVIEW", "", "");
-        List<OrderDto> dtos = all.stream().map(this::toDto).toList();
-        if (dtos.isEmpty()) {
-            // Fallback: generate synthetic risk-review orders for demo
-            dtos = generateSyntheticRiskReviewOrders();
+        Map<String, Object> remoteResult = orderServiceClient.listOrders(page, size, "RISK_REVIEW");
+        if (remoteResult == null || remoteResult.get("data") == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, msg("error.orderService.unavailable"));
         }
-        // ABAC: filter by channel scope
+        @SuppressWarnings("unchecked")
+        Map<String, Object> data = (Map<String, Object>) remoteResult.get("data");
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> content = (List<Map<String, Object>>) data.getOrDefault("content", List.of());
+        List<OrderDto> dtos = content.stream().map(this::mapToOrderDto).toList();
         dtos = dataPermissionService.filterByChannel(dtos, OrderDto::channel);
-        int from = page * size;
-        int to = Math.min(from + size, dtos.size());
-        List<OrderDto> pageData = from < dtos.size() ? dtos.subList(from, to) : List.of();
-        return Result.ok(new PageResult<>(pageData, dtos.size(), page, size, (long) to < dtos.size()), TraceContext.getOrCreate());
+        long total = data.get("totalElements") instanceof Number n ? n.longValue() : dtos.size();
+        return Result.ok(new PageResult<>(dtos, (int) total, page, size, (long)(page + 1) * size < total), TraceContext.getOrCreate());
     }
 
     @RequirePermission("oc:order:handle")
@@ -3093,16 +3087,6 @@ public class AdminController {
                              Integer reservationCount, Integer warehouseCount,
                              String serialNumber, Boolean vipReserved, Boolean trialLocked) {}
     public record CustomerDto(Long id, String customerNo, String name, String phone, String email, String tier, String status, String storeCode) {}
-
-    private List<OrderDto> generateSyntheticRiskReviewOrders() {
-        List<OrderDto> orders = new ArrayList<>();
-        orders.add(new OrderDto(101L, "ORD-RISK-001", "RISK_REVIEW", 1L, new BigDecimal("2499.00"), "CNY", "WEB", "2026-12-06T10:30:00Z", "PENDING", null, null, null, null, null, null));
-        orders.add(new OrderDto(102L, "ORD-RISK-002", "RISK_REVIEW", 2L, new BigDecimal("859.00"), "CNY", "APP", "2026-12-06T11:15:00Z", "PENDING", null, null, null, null, null, null));
-        orders.add(new OrderDto(103L, "ORD-RISK-003", "RISK_REVIEW", 3L, new BigDecimal("12999.00"), "CNY", "WEB", "2026-12-06T14:20:00Z", "PENDING", null, null, null, null, null, null));
-        orders.add(new OrderDto(104L, "ORD-RISK-004", "RISK_REVIEW", 4L, new BigDecimal("499.00"), "CNY", "MINI_APP", "2026-12-05T09:45:00Z", "PENDING", null, null, null, null, null, null));
-        orders.add(new OrderDto(105L, "ORD-RISK-005", "RISK_REVIEW", 5L, new BigDecimal("3299.00"), "CNY", "WEB", "2026-12-05T16:00:00Z", "PENDING", null, null, null, null, null, null));
-        return orders;
-    }
 
     // All mock data methods removed — data now served exclusively from persistent repositories
 }

@@ -57,6 +57,63 @@ public class WorkspaceService {
             "channels": ["web", "crc"],
             "maxRate": 0.20,
             "retailAllowed": false
+          },
+          "continuity": {
+            "decisions": {
+              "OUT_OF_STOCK": "EXPLICIT_REJECTION",
+              "STOCKOUT": "EXPLICIT_REJECTION",
+              "TIMEOUT": "TECHNICAL_TIMEOUT",
+              "UNAVAILABLE": "DEPENDENCY_UNAVAILABLE",
+              "UNKNOWN": "UNKNOWN_OUTCOME",
+              "AUTH_ERROR": "AUTH_OR_CONFIG_ERROR",
+              "AUTHENTICATION_ERROR": "AUTH_OR_CONFIG_ERROR",
+              "CONFIG_ERROR": "AUTH_OR_CONFIG_ERROR",
+              "CONFIGURATION_ERROR": "AUTH_OR_CONFIG_ERROR",
+              "NORMAL": "ALLOW",
+              "SUCCESS": "ALLOW",
+              "OK": "ALLOW"
+            },
+            "allowedActions": {
+              "OUT_OF_STOCK": ["SAVE_BASKET", "SELECT_ALTERNATIVE", "CONTACT_ASSOCIATE"],
+              "STOCKOUT": ["SAVE_BASKET", "SELECT_ALTERNATIVE", "CONTACT_ASSOCIATE"],
+              "TIMEOUT": ["SAVE_BASKET", "CREATE_PENDING_CONFIRMATION", "QUERY_ORIGINAL_REFERENCE"],
+              "UNAVAILABLE": ["SAVE_BASKET", "CONTACT_ASSOCIATE", "RETRY_LATER"],
+              "UNKNOWN": ["QUERY_ORIGINAL_REFERENCE", "SAVE_BASKET", "CREATE_PENDING_CONFIRMATION"],
+              "AUTH_ERROR": ["RE_AUTHENTICATE", "CONTACT_SUPPORT"],
+              "AUTHENTICATION_ERROR": ["RE_AUTHENTICATE", "CONTACT_SUPPORT"],
+              "CONFIG_ERROR": ["RE_AUTHENTICATE", "CONTACT_SUPPORT"],
+              "CONFIGURATION_ERROR": ["RE_AUTHENTICATE", "CONTACT_SUPPORT"],
+              "NORMAL": ["CONTINUE_CHECKOUT"],
+              "SUCCESS": ["CONTINUE_CHECKOUT"],
+              "OK": ["CONTINUE_CHECKOUT"]
+            },
+            "pendingConfirmation": {
+              "OUT_OF_STOCK": false,
+              "TIMEOUT": true,
+              "UNAVAILABLE": true,
+              "UNKNOWN": true,
+              "AUTH_ERROR": false,
+              "CONFIG_ERROR": false,
+              "NORMAL": false
+            },
+            "nextAction": {
+              "OUT_OF_STOCK": "SELECT_ALTERNATIVE",
+              "TIMEOUT": "CREATE_PENDING_CONFIRMATION",
+              "UNAVAILABLE": "RETRY_LATER",
+              "UNKNOWN": "QUERY_ORIGINAL_REFERENCE",
+              "AUTH_ERROR": "RE_AUTHENTICATE",
+              "CONFIG_ERROR": "CONTACT_SUPPORT",
+              "NORMAL": "CONTINUE_CHECKOUT"
+            },
+            "auditedRejects": ["OUT_OF_STOCK", "STOCKOUT"],
+            "policyHardDenies": ["AUTH_ERROR", "AUTHENTICATION_ERROR", "CONFIG_ERROR", "CONFIGURATION_ERROR"],
+            "inventoryPromise": false,
+            "maxPendingAgeMinutes": 120,
+            "limits": {
+              "maxPendingAmount": 100000,
+              "allowedOperations": ["CREATE_ORDER", "QUOTE", "PAYMENT", "CONTINUITY"],
+              "allowedChannels": ["web", "crc", "retail"]
+            }
           }
         }
         """;

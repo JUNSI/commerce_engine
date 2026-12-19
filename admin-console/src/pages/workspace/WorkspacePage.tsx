@@ -68,12 +68,12 @@ export default function WorkspacePage({ section = 'overview' }: Props) {
     setConfigLoading(true)
     setConfigError(null)
     try {
-      const items = await configApi.effective({
+      const items = await configApi.detailed({
         tenantId: workspace.tenantId,
         maisonId: workspace.maisonId || workspace.tenantId,
         channelType: channel,
       })
-      setConfigItems(items)
+      setConfigItems(items || [])
     } catch (err: any) {
       if (!isStaleError(err)) {
         setConfigError(apiErrorMessage(err, t, 'workspace.configLoadFailed'))
@@ -246,6 +246,7 @@ export default function WorkspacePage({ section = 'overview' }: Props) {
                     <th className="px-4 py-2.5 text-left font-medium text-surface-muted">{t('workspace.configKey')}</th>
                     <th className="px-4 py-2.5 text-left font-medium text-surface-muted">{t('workspace.configValue')}</th>
                     <th className="px-4 py-2.5 text-left font-medium text-surface-muted">{t('workspace.configScope')}</th>
+                    <th className="px-4 py-2.5 text-left font-medium text-surface-muted">{t('workspace.configStatus')}</th>
                     <th className="px-4 py-2.5 text-left font-medium text-surface-muted">{t('workspace.configLocked')}</th>
                     <th className="px-4 py-2.5 text-left font-medium text-surface-muted">{t('workspace.configVersion')}</th>
                   </tr>
@@ -254,10 +255,16 @@ export default function WorkspacePage({ section = 'overview' }: Props) {
                   {configItems.map((item) => (
                     <tr key={item.key} className="border-b border-surface-border/60 dark:border-slate-800">
                       <td className="px-4 py-2.5 font-mono text-xs text-surface-ink dark:text-slate-200">{item.key}</td>
-                      <td className="px-4 py-2.5 text-surface-ink dark:text-slate-200">{item.value}</td>
+                      <td className="px-4 py-2.5 text-surface-ink dark:text-slate-200">{item.value ?? t('common.notSet')}</td>
                       <td className="px-4 py-2.5 text-xs text-surface-muted">
-                        <span className="px-1.5 py-0.5 rounded bg-surface-page dark:bg-slate-800">{scopeLabel(item.scope)}</span>
+                        <span className="px-1.5 py-0.5 rounded bg-surface-page dark:bg-slate-800">{item.scope === 'EXTERNAL' ? t('workspace.configExternal') : scopeLabel(item.scope)}</span>
                         <span className="ml-1.5">{item.source}</span>
+                        {item.definitionOwner && <span className="ml-1.5 text-[10px] opacity-70">{item.definitionOwner}</span>}
+                      </td>
+                      <td className="px-4 py-2.5 text-xs">
+                        <span className={`px-1.5 py-0.5 rounded ${item.status === 'LOCKED' ? 'bg-amber-100 text-status-warning' : item.status === 'MISSING' ? 'bg-slate-100 text-surface-muted' : item.status === 'INHERITED' ? 'bg-blue-50 text-status-info' : item.status === 'DISABLED' || item.status === 'EXTERNAL_READONLY' ? 'bg-rose-50 text-status-error' : 'bg-emerald-50 text-status-success'}`}>
+                          {t(`workspace.configStatuses.${item.status || 'SET'}`, { defaultValue: item.status || 'SET' })}
+                        </span>
                       </td>
                       <td className="px-4 py-2.5 text-xs">
                         {item.locked

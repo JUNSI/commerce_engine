@@ -24,12 +24,17 @@ class ContinuityServiceTest {
 
     @Mock ContinuityPendingRequestRepository repository;
     @Mock TraceService traceService;
+    @Mock com.deepcommerce.apps.commerce.quote.RuntimePolicyService runtimePolicyService;
 
     ContinuityService service;
 
     @BeforeEach
     void setUp() {
-        service = new ContinuityService(repository, traceService, new ObjectMapper());
+        service = new ContinuityService(repository, traceService, new ObjectMapper(), runtimePolicyService);
+        when(runtimePolicyService.requireActiveSnapshot(any())).thenReturn(new com.deepcommerce.apps.commerce.quote.RuntimePolicyService.Snapshot(
+            "REL-TEST", "maison-a", "maison-a", null, null, "policy-hash", "{\"continuity\":{\"decisions\":{\"OUT_OF_STOCK\":\"EXPLICIT_REJECTION\",\"TIMEOUT\":\"TECHNICAL_TIMEOUT\",\"UNKNOWN\":\"UNKNOWN_OUTCOME\",\"AUTH_ERROR\":\"AUTH_OR_CONFIG_ERROR\",\"NORMAL\":\"ALLOW\"},\"allowedActions\":{\"OUT_OF_STOCK\":[\"SAVE_BASKET\",\"SELECT_ALTERNATIVE\",\"CONTACT_ASSOCIATE\"],\"TIMEOUT\":[\"SAVE_BASKET\",\"CREATE_PENDING_CONFIRMATION\",\"QUERY_ORIGINAL_REFERENCE\"],\"UNKNOWN\":[\"QUERY_ORIGINAL_REFERENCE\",\"SAVE_BASKET\",\"CREATE_PENDING_CONFIRMATION\"],\"AUTH_ERROR\":[\"RE_AUTHENTICATE\",\"CONTACT_SUPPORT\"],\"NORMAL\":[\"CONTINUE_CHECKOUT\"]},\"pendingConfirmation\":{\"OUT_OF_STOCK\":false,\"TIMEOUT\":true,\"UNKNOWN\":true,\"AUTH_ERROR\":false,\"NORMAL\":false},\"policyHardDenies\":[\"AUTH_ERROR\"],\"auditedRejects\":[\"OUT_OF_STOCK\"],\"inventoryPromise\":false,\"limits\":{\"maxPendingAmount\":100000,\"allowedOperations\":[\"CONTINUE\",\"CONTINUITY\"],\"allowedChannels\":[\"web\"]}}}",
+            "{}", "sig", java.time.LocalDateTime.now().minusMinutes(1), java.time.LocalDateTime.now().plusHours(1),
+            java.time.LocalDateTime.now(), "MANAGEMENT"));
         TransactionScopeContext.set(TransactionScope.builder().tenantId("maison-a").maisonId("maison-a").build());
     }
 

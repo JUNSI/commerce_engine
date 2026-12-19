@@ -33,6 +33,10 @@ class QuoteServiceTest {
     @Mock QuoteRepository quoteRepository;
     @Mock QuoteLineRepository quoteLineRepository;
     @Mock TraceService traceService;
+    @Mock com.deepcommerce.cart.domain.repository.CartRepository cartRepository;
+    @Mock com.deepcommerce.cart.domain.ownership.CartOwnershipRepository cartOwnershipRepository;
+    @Mock com.deepcommerce.cart.domain.repository.CartItemRepository cartItemRepository;
+    @Mock RuntimePolicyService runtimePolicyService;
 
     QuoteService service;
     CommerceIdentityVerifier.Caller caller;
@@ -40,9 +44,13 @@ class QuoteServiceTest {
     @BeforeEach
     void setUp() {
         service = new QuoteService(priceBookRepository, quoteRepository, quoteLineRepository,
-            traceService, new ObjectMapper());
+            cartRepository, cartOwnershipRepository, cartItemRepository, traceService,
+            runtimePolicyService, new ObjectMapper());
         ReflectionTestUtils.setField(service, "expiryMinutes", 15L);
-        ReflectionTestUtils.setField(service, "managementUrl", "");
+        when(runtimePolicyService.requireActiveSnapshot(any(), any())).thenReturn(new RuntimePolicyService.Snapshot(
+            "REL-TEST-1", "maison-a", "maison-a", null, null, "policy-hash-1", "{\"payment\":{}}",
+            "{\"releaseNo\":\"REL-TEST-1\"}", "signature", java.time.LocalDateTime.now().minusMinutes(1),
+            java.time.LocalDateTime.now().plusHours(1), java.time.LocalDateTime.now(), "MANAGEMENT"));
         TransactionScopeContext.set(TransactionScope.builder()
             .tenantId("maison-a").maisonId("maison-a").build());
         caller = new CommerceIdentityVerifier.Caller("maison-a", CommerceIdentityVerifier.Kind.SERVICE,
