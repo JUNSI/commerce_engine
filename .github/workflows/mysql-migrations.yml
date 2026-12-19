@@ -18,6 +18,15 @@ jobs:
         with:
           java-version: '17'
           distribution: temurin
+      - name: Bootstrap pinned Maven
+        run: |
+          for delay in 0 10 30; do
+            sleep "$delay"
+            if ./mvnw -v; then
+              exit 0
+            fi
+          done
+          exit 1
       - name: Verify application history, upgrade and restart
         run: |
           set -euo pipefail
