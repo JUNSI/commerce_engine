@@ -1,5 +1,6 @@
 package com.deepcommerce.configuration.application.release;
 
+import com.deepcommerce.configuration.application.service.ApprovalAuthority.Publication;
 import com.deepcommerce.platform.release.ReleaseManifest;
 import com.deepcommerce.configuration.application.release.ReleaseAuthority.*;
 import com.deepcommerce.platform.release.ReleaseManifest.*;
@@ -29,10 +30,23 @@ class ReleaseActivationMySqlIT {
     private ReleaseActivationService service;
     private DriverManagerDataSource source;
 
+    private void checkPublication(String credential, Publication publication) {
+        assertTrue(org.springframework.transaction.support.TransactionSynchronizationManager.hasResource(source));
+        if (!"publisher".equals(credential) || !"employee".equals(publication.subject())) {
+            throw new DcException(DcErrorCode.FORBIDDEN);
+        }
+        var expected = approvals.get(publication.draftId());
+        assertEquals(new Publication("employee", SCOPE.tenant(), SCOPE.maison(), expected.draftId(),
+                expected.draftVersion(), expected.approval(), expected.contentSha256(), expected.baseline(),
+                expected.validationSha256()), publication);
+    }
+
     private final ReleaseAuthority authority = new ReleaseAuthority() {
         public Optional<Publisher> lockPublisher(String credential, long draftId, Operation operation) {
             return switch (credential) {
                 case "publisher" -> Optional.of(new Publisher(SCOPE, "employee"));
+                case "switched" -> Optional.of(new Publisher(SCOPE, "another-employee"));
+                case "malformed" -> Optional.of(new Publisher(SCOPE, "employee*"));
                 case "other" -> Optional.of(new Publisher(OTHER, "employee"));
                 case "prepare-only" -> operation == Operation.PREPARE
                         ? Optional.of(new Publisher(SCOPE, "writer")) : Optional.empty();
@@ -69,7 +83,7 @@ class ReleaseActivationMySqlIT {
     }
 
     private ReleaseActivationService restart() {
-        return new ReleaseActivationService(db, new DataSourceTransactionManager(source), authority);
+        return new ReleaseActivationService(db, new DataSourceTransactionManager(source), authority, this::checkPublication);
     }
 
     private static Components components(String version) {
@@ -117,6 +131,52 @@ class ReleaseActivationMySqlIT {
         assertEquals(1, receipts());
     }
 
+    @Test void missingPublicationCheckCannotConstructAReleaseService() {
+        assertThrows(NullPointerException.class, () -> new ReleaseActivationService(
+                db, new DataSourceTransactionManager(source), authority, null));
+    }
+
+    @Test void revokedApprovalBlocksActivationEvenWhenManifestAndReadinessAreUnchanged() {
+        String id = prepare(1, null, FIRST, null);
+        ready(id);
+        var revoked = new ReleaseActivationService(db, new DataSourceTransactionManager(source), authority,
+                (credential, publication) -> { throw new DcException(DcErrorCode.FORBIDDEN); });
+        rejected(DcErrorCode.FORBIDDEN, () -> revoked.activate("publisher", 1, id));
+        assertNull(head());
+        assertEquals(0, receipts());
+        assertEquals(id, service.activate("publisher", 1, id));
+        assertEquals(id, revoked.activate("publisher", 1, id));
+        assertEquals(1, receipts());
+    }
+
+    @Test void operationGrantAloneCannotPrepareOrReuseAnExistingPreparation() {
+        var manifest = new ReleaseManifest(SCOPE, null, 1, 1, "APR1", "a".repeat(64),
+                "e".repeat(64), "f".repeat(64), FIRST, null);
+        approvals.put(1L, manifest);
+        rejected(DcErrorCode.FORBIDDEN, () -> service.prepare("prepare-only", 1, "APR1"));
+        assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM config_releases", Integer.class));
+        String id = service.prepare("publisher", 1, "APR1");
+        rejected(DcErrorCode.FORBIDDEN, () -> service.prepare("switched", 1, "APR1"));
+        assertEquals(id, service.prepare("publisher", 1, "APR1"));
+    }
+
+    @Test void switchedPublisherCannotActivateEvenWithAllReadinessReceipts() {
+        String id = prepare(1, null, FIRST, null);
+        ready(id);
+        rejected(DcErrorCode.FORBIDDEN, () -> service.activate("switched", 1, id));
+        assertNull(head());
+        assertEquals(0, receipts());
+        assertEquals(id, service.activate("publisher", 1, id));
+    }
+
+    @Test void malformedSubjectCannotReadAnExistingReceipt() {
+        String id = prepare(1, null, FIRST, null);
+        ready(id);
+        service.activate("publisher", 1, id);
+        rejected(DcErrorCode.FORBIDDEN, () -> service.activate("malformed", 1, id));
+        assertEquals(1, receipts());
+    }
+
     @Test void activationRequiresLiveApprovalAndExactPublisherEvenOnRetry() {
         String id = prepare(1, null, FIRST, null);
         ready(id);
@@ -153,7 +213,7 @@ class ReleaseActivationMySqlIT {
         String id = prepare(1, null, FIRST, null);
         ready(id);
         var unrelated = new DriverManagerDataSource(source.getUrl(), source.getUsername(), source.getPassword());
-        var miswired = new ReleaseActivationService(db, new DataSourceTransactionManager(unrelated), authority);
+        var miswired = new ReleaseActivationService(db, new DataSourceTransactionManager(unrelated), authority, this::checkPublication);
         assertThrows(IllegalStateException.class, () -> miswired.activate("publisher", 1, id));
         assertNull(head());
         assertEquals(0, receipts());
@@ -165,7 +225,7 @@ class ReleaseActivationMySqlIT {
         db.execute("ALTER TABLE config_release_activations ADD CONSTRAINT fault CHECK (activated_by <> 'employee')");
         var unrelated = new DriverManagerDataSource(source.getUrl(), source.getUsername(), source.getPassword());
         var manager = new DataSourceTransactionManager(unrelated);
-        var miswired = new ReleaseActivationService(db, manager, authority);
+        var miswired = new ReleaseActivationService(db, manager, authority, this::checkPublication);
         var outer = new org.springframework.transaction.support.TransactionTemplate(manager);
         var failure = assertThrows(RuntimeException.class, () -> outer.executeWithoutResult(status -> {
             // An earlier query synchronizes this connection without enlisting it in the transaction.
@@ -195,7 +255,7 @@ class ReleaseActivationMySqlIT {
         };
         var other = new JdbcTemplate(secondary);
         var manager = new DataSourceTransactionManager(source);
-        var wrong = new ReleaseActivationService(other, manager, authority);
+        var wrong = new ReleaseActivationService(other, manager, authority, this::checkPublication);
         var outer = new org.springframework.transaction.support.TransactionTemplate(manager);
         assertThrows(IllegalStateException.class, () -> outer.executeWithoutResult(status -> {
             other.queryForObject("SELECT 1", Integer.class);

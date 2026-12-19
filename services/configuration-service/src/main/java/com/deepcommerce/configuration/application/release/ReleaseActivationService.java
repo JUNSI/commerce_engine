@@ -1,5 +1,7 @@
 package com.deepcommerce.configuration.application.release;
 
+import com.deepcommerce.configuration.application.service.ApprovalAuthority.Publication;
+import com.deepcommerce.platform.ownership.ScopeIdentifier;
 import com.deepcommerce.platform.release.ReleaseManifest;
 import com.deepcommerce.configuration.application.release.ReleaseAuthority.*;
 import com.deepcommerce.platform.release.ReleaseManifest.Workspace;
@@ -15,11 +17,20 @@ import java.util.Optional;
 
 /** No auto-registration. The owning runtime must supply its Management transaction manager and trusted sources. */
 public final class ReleaseActivationService {
+    /** Supply ApprovalService::requirePublishable from the same Management transaction manager. */
+    @FunctionalInterface
+    public interface PublicationCheck {
+        void requirePublishable(String credential, Publication publication);
+    }
+
+    private final PublicationCheck publications;
     private final JdbcTemplate db;
     private final TransactionTemplate transactions;
     private final ReleaseAuthority authority;
 
-    public ReleaseActivationService(JdbcTemplate db, PlatformTransactionManager manager, ReleaseAuthority authority) {
+    public ReleaseActivationService(JdbcTemplate db, PlatformTransactionManager manager,
+                                    ReleaseAuthority authority, PublicationCheck publications) {
+        this.publications = Objects.requireNonNull(publications);
         this.db = Objects.requireNonNull(db);
         this.transactions = new TransactionTemplate(manager);
         this.authority = Objects.requireNonNull(authority);
@@ -30,7 +41,7 @@ public final class ReleaseActivationService {
             var publisher = publisher(credential, draftId, Operation.PREPARE);
             var scope = publisher.workspace();
             var head = lockHead(scope);
-            var manifest = approved(credential, draftId, approval, scope);
+            var manifest = approved(credential, draftId, approval, publisher);
             String id = manifest.releaseId();
             if (!Objects.equals(head, manifest.baseline())) throw conflict();
             verifyRollback(manifest);
@@ -57,7 +68,7 @@ public final class ReleaseActivationService {
             var manifest = load(scope, id).orElseThrow(ReleaseActivationService::denied);
             if (manifest.draftId() != draftId) throw denied();
             if (activated(manifest)) return id;
-            var current = approved(credential, draftId, manifest.approval(), scope);
+            var current = approved(credential, draftId, manifest.approval(), publisher);
             if (!current.equals(manifest) || !Objects.equals(head, manifest.baseline())) throw conflict();
             verifyRollback(manifest);
             var ready = authority.lockReadiness(scope, id);
@@ -82,16 +93,20 @@ public final class ReleaseActivationService {
         ReleaseTransaction.requireWritable(transactions.getTransactionManager(), db);
         if (credential == null || credential.isBlank() || draftId <= 0) throw denied();
         var publisher = authority.lockPublisher(credential, draftId, operation).orElseThrow(ReleaseActivationService::denied);
-        if (publisher.workspace() == null || publisher.subject() == null || publisher.subject().isBlank()) throw denied();
+        if (publisher.workspace() == null || !ScopeIdentifier.isExact(publisher.subject())) throw denied();
         return publisher;
     }
 
-    private ReleaseManifest approved(String credential, long draftId, String approval, Workspace scope) {
+    private ReleaseManifest approved(String credential, long draftId, String approval, Publisher publisher) {
+        var scope = publisher.workspace();
         if (approval == null || approval.isBlank()) throw denied();
         var manifest = authority.lockApproved(credential, draftId, approval).orElseThrow(ReleaseActivationService::denied);
         if (manifest.draftId() != draftId || !scope.equals(manifest.workspace()) || !approval.equals(manifest.approval())) {
             throw denied();
         }
+        publications.requirePublishable(credential, new Publication(publisher.subject(), scope.tenant(),
+                scope.maison(), draftId, manifest.draftVersion(), approval, manifest.contentSha256(),
+                manifest.baseline(), manifest.validationSha256()));
         return manifest;
     }
 
