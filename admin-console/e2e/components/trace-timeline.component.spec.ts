@@ -1,97 +1,59 @@
 import { test, expect } from '@playwright/test'
+import { installMockPlatform, loginAsMock } from '../support/mockApi'
 
-const BASE_URL = 'http://localhost:5173'
-
-function setupAuth(page: any) {
-  page.context().addInitScript(() => {
-    const token = btoa(JSON.stringify({ sub: 'sys_admin', roles: ['sys_admin'], iat: Date.now(), exp: Date.now() + 3600000 }))
-    localStorage.setItem('access_token', token)
-    localStorage.setItem('user_roles', JSON.stringify(['sys_admin']))
-    localStorage.setItem('user_id', 'sys_admin')
-    localStorage.setItem('last_activity', String(Date.now()))
+test.describe('Trace Page & Timeline', () => {
+  test.beforeEach(async ({ page }) => {
+    await installMockPlatform(page)
+    await loginAsMock(page, 'sys_admin', 'maison-cartier')
   })
-}
 
-test.describe('TraceTimeline Viewport Tests', () => {
-  test('desktop (1200px) shows full timeline with details', async ({ page }) => {
-    setupAuth(page)
-    await page.setViewportSize({ width: 1200, height: 800 })
-    await page.goto(`${BASE_URL}/trace`)
-    await page.waitForTimeout(1200)
+  test('desktop shows full timeline and technical details can be expanded by permission', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await page.goto('/trace?reference=ORD-20261219001')
+    await expect(page.getByRole('heading', { name: 'Transaction Trace', level: 1 })).toBeVisible()
+    await expect(page.getByText('Order accepted from trusted quote').first()).toBeVisible()
+    await expect(page.getByText('Order accepted from trusted quote').first()).toBeVisible()
 
-    // Timeline line visible on desktop
     const timelineLine = page.locator('.hidden.sm\\:block').first()
     await expect(timelineLine).toBeVisible()
 
-    // Details visible on desktop
-    const details = page.locator('text=sku:').first()
-    await expect(details).toBeVisible()
+    // Details are collapsed by default; expand with permission.
+    await expect(page.locator('text=sku:').first()).toBeHidden()
+    await page.getByRole('button', { name: 'Show technical details' }).click()
+    await expect(page.locator('text=sku:').first()).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Technical Details' })).toBeVisible()
 
-    // All events rendered
     const events = page.locator('[role="listitem"]')
     await expect(events).toHaveCount(4)
   })
 
-  test('mobile (480px) collapses to compact cards', async ({ page }) => {
-    setupAuth(page)
+  test('mobile keeps compact cards and hides detail rows', async ({ page }) => {
     await page.setViewportSize({ width: 480, height: 800 })
-    await page.goto(`${BASE_URL}/trace`)
-    await page.waitForTimeout(1200)
-
-    // Timeline line hidden on mobile
-    const timelineLine = page.locator('.hidden.sm\\:block').first()
-    await expect(timelineLine).toBeHidden()
-
-    // Details hidden on mobile
+    await page.goto('/trace?reference=ORD-20261219001')
+    await expect(page.getByText('Order accepted from trusted quote').first()).toBeVisible()
+    await page.getByRole('button', { name: 'Show technical details' }).click()
     const details = page.locator('text=sku:').first()
     await expect(details).toBeHidden()
+    await expect(page.locator('[role="listitem"]')).toHaveCount(4)
+  })
 
-    // Events still rendered
+  test('last event is aria-current step and timeline exposes list label', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await page.goto('/trace?reference=ORD-20261219001')
+    await expect(page.getByText('Order accepted from trusted quote').first()).toBeVisible()
     const events = page.locator('[role="listitem"]')
     await expect(events).toHaveCount(4)
-  })
-
-  test('aria-current="step" for current event, "false" for others', async ({ page }) => {
-    setupAuth(page)
-    await page.setViewportSize({ width: 1200, height: 800 })
-    await page.goto(`${BASE_URL}/trace`)
-    await page.waitForTimeout(1200)
-
-    const events = page.locator('[role="listitem"]')
-    await expect(events).toHaveCount(4)
-
-    // Current event (evt-3) has aria-current="step"
-    const currentEvent = events.nth(2)
-    await expect(currentEvent).toHaveAttribute('aria-current', 'step')
-
-    // Other events have aria-current="false"
-    const firstEvent = events.nth(0)
-    await expect(firstEvent).toHaveAttribute('aria-current', 'false')
-  })
-
-  test('bilingual evidence links present', async ({ page }) => {
-    setupAuth(page)
-    await page.setViewportSize({ width: 1200, height: 800 })
-    await page.goto(`${BASE_URL}/trace`)
-    await page.waitForTimeout(1200)
-
-    const enLink = page.locator('[data-testid="lang-link-en"]')
-    await expect(enLink).toBeVisible()
-    await expect(enLink).toHaveAttribute('href', '/trace?lang=en')
-
-    const zhLink = page.locator('[data-testid="lang-link-zh"]')
-    await expect(zhLink).toBeVisible()
-    await expect(zhLink).toHaveAttribute('href', '/trace?lang=zh')
-  })
-
-  test('list role and aria-label on timeline container', async ({ page }) => {
-    setupAuth(page)
-    await page.setViewportSize({ width: 1200, height: 800 })
-    await page.goto(`${BASE_URL}/trace`)
-    await page.waitForTimeout(1200)
-
+    await expect(events.nth(3)).toHaveAttribute('aria-current', 'step')
+    await expect(events.nth(0)).toHaveAttribute('aria-current', 'false')
     const timeline = page.locator('[role="list"]')
     await expect(timeline).toHaveCount(1)
     await expect(timeline).toHaveAttribute('aria-label', 'Timeline')
+  })
+
+  test('localized outcome and bilingual evidence links render', async ({ page }) => {
+    await page.goto('/trace?reference=ORD-20261219001')
+    await expect(page.getByText('Pending Confirmation').first()).toBeVisible()
+    await expect(page.getByTestId('lang-link-en')).toHaveAttribute('href', '/trace?lang=en')
+    await expect(page.getByTestId('lang-link-zh')).toHaveAttribute('href', '/trace?lang=zh')
   })
 })

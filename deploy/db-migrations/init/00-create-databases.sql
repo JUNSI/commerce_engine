@@ -23,6 +23,11 @@ CREATE DATABASE IF NOT EXISTS saga_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unic
 CREATE DATABASE IF NOT EXISTS auth_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE DATABASE IF NOT EXISTS admin_bff_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE DATABASE IF NOT EXISTS keycloak CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+-- Dedicated databases for the four runtime deployment units.
+CREATE DATABASE IF NOT EXISTS commerce_runtime CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE IF NOT EXISTS payment_runtime CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE IF NOT EXISTS integration_runtime CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE IF NOT EXISTS management_runtime CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 GRANT ALL PRIVILEGES ON order_db.* TO 'commerce'@'%';
 GRANT ALL PRIVILEGES ON payment_db.* TO 'commerce'@'%';
@@ -49,4 +54,8 @@ GRANT ALL PRIVILEGES ON saga_db.* TO 'commerce'@'%';
 GRANT ALL PRIVILEGES ON auth_db.* TO 'commerce'@'%';
 GRANT ALL PRIVILEGES ON admin_bff_db.* TO 'commerce'@'%';
 GRANT ALL PRIVILEGES ON keycloak.* TO 'commerce'@'%';
+GRANT ALL PRIVILEGES ON commerce_runtime.* TO 'commerce'@'%';
+GRANT ALL PRIVILEGES ON payment_runtime.* TO 'commerce'@'%';
+GRANT ALL PRIVILEGES ON integration_runtime.* TO 'commerce'@'%';
+GRANT ALL PRIVILEGES ON management_runtime.* TO 'commerce'@'%';
 FLUSH PRIVILEGES;

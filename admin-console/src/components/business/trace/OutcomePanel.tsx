@@ -1,17 +1,20 @@
 import { useTranslation } from 'react-i18next'
-import { CheckCircle2, XCircle, Clock, Package, AlertTriangle, CreditCard } from 'lucide-react'
+import { CheckCircle2, XCircle, Clock, Package, AlertTriangle, CreditCard, HelpCircle } from 'lucide-react'
 import { colors } from '@/tokens/colors'
-// TraceStatus reserved for future use
+import { formatMoney } from '@/utils/format'
 
-export type OutcomeType = 'success' | 'failure' | 'stockout' | 'timeout' | 'pendingConfirmation' | 'paymentUnknown'
+export type OutcomeType = 'success' | 'failure' | 'stockout' | 'timeout' | 'pending' | 'pendingConfirmation' | 'paymentUnknown'
 
 export interface OutcomeData {
   type: OutcomeType
   message: string
   allowedActions: string[]
   orderNo?: string
+  quoteNo?: string
+  paymentNo?: string
   traceId?: string
   totalAmount?: number
+  currency?: string
   createdAt?: string
 }
 
@@ -44,6 +47,12 @@ const outcomeConfig: Record<OutcomeType, { icon: React.ReactNode; color: string;
     bg: 'bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800',
     titleKey: 'trace.timeout',
   },
+  pending: {
+    icon: <Clock className="w-6 h-6" />,
+    color: colors.trace.pending,
+    bg: 'bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800',
+    titleKey: 'trace.pending',
+  },
   pendingConfirmation: {
     icon: <AlertTriangle className="w-6 h-6" />,
     color: colors.trace.pending,
@@ -58,73 +67,91 @@ const outcomeConfig: Record<OutcomeType, { icon: React.ReactNode; color: string;
   },
 }
 
+const fallbackConfig = {
+  icon: <HelpCircle className="w-6 h-6" />,
+  color: colors.trace.unknown,
+  bg: 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700',
+  titleKey: 'trace.unknown',
+}
+
 export default function OutcomePanel({ outcome }: OutcomePanelProps) {
   const { t } = useTranslation()
 
   if (!outcome) {
     return (
-      <div className="bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl p-5 text-center">
-        <p className="text-sm text-slate-400">{t('common.noData')}</p>
+      <div className="bg-surface-page dark:bg-slate-800/50 border border-surface-border dark:border-slate-700 rounded-xl p-5 text-center">
+        <p className="text-sm text-surface-muted">{t('common.noData')}</p>
       </div>
     )
   }
 
-  const config = outcomeConfig[outcome.type]
+  const config = outcomeConfig[outcome.type] || fallbackConfig
 
   return (
     <div className={`rounded-xl border p-5 space-y-4 ${config.bg}`}>
-      {/* Header */}
       <div className="flex items-center gap-3">
         <span style={{ color: config.color }}>{config.icon}</span>
         <div>
-          <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">
+          <h3 className="text-base font-semibold text-surface-ink dark:text-slate-100">
             {t(config.titleKey)}
           </h3>
-          <p className="text-xs text-slate-500 mt-0.5">{outcome.message}</p>
+          <p className="text-xs text-surface-muted mt-0.5">{outcome.message}</p>
         </div>
       </div>
 
-      {/* Metadata */}
-      {(outcome.orderNo || outcome.traceId || outcome.totalAmount !== undefined || outcome.createdAt) && (
-        <div className="grid grid-cols-2 gap-3 text-xs">
+      {(outcome.orderNo || outcome.quoteNo || outcome.paymentNo || outcome.traceId || outcome.totalAmount !== undefined || outcome.createdAt) && (
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
           {outcome.orderNo && (
             <div>
-              <span className="text-slate-400 block">Order No</span>
-              <span className="text-slate-700 dark:text-slate-200 font-mono">{outcome.orderNo}</span>
+              <span className="text-surface-muted block">{t('trace.orderNo')}</span>
+              <span className="text-surface-ink dark:text-slate-200 font-mono">{outcome.orderNo}</span>
+            </div>
+          )}
+          {outcome.quoteNo && (
+            <div>
+              <span className="text-surface-muted block">{t('trace.quoteNo')}</span>
+              <span className="text-surface-ink dark:text-slate-200 font-mono">{outcome.quoteNo}</span>
+            </div>
+          )}
+          {outcome.paymentNo && (
+            <div>
+              <span className="text-surface-muted block">{t('trace.paymentNo')}</span>
+              <span className="text-surface-ink dark:text-slate-200 font-mono">{outcome.paymentNo}</span>
             </div>
           )}
           {outcome.traceId && (
             <div>
-              <span className="text-slate-400 block">Trace ID</span>
-              <span className="text-slate-700 dark:text-slate-200 font-mono truncate">{outcome.traceId}</span>
+              <span className="text-surface-muted block">{t('trace.traceId')}</span>
+              <span className="text-surface-ink dark:text-slate-200 font-mono truncate">{outcome.traceId}</span>
             </div>
           )}
           {outcome.totalAmount !== undefined && (
             <div>
-              <span className="text-slate-400 block">Total</span>
-              <span className="text-slate-700 dark:text-slate-200 font-medium">¥{outcome.totalAmount.toFixed(2)}</span>
+              <span className="text-surface-muted block">{t('trace.totalAmount')}</span>
+              <span className="text-surface-ink dark:text-slate-200 font-medium tabular-nums">
+                {formatMoney(outcome.totalAmount, outcome.currency || 'CNY')}
+              </span>
             </div>
           )}
           {outcome.createdAt && (
             <div>
-              <span className="text-slate-400 block">Created</span>
-              <span className="text-slate-700 dark:text-slate-200">{outcome.createdAt}</span>
+              <span className="text-surface-muted block">{t('trace.createdAt')}</span>
+              <span className="text-surface-ink dark:text-slate-200">{outcome.createdAt}</span>
             </div>
           )}
         </div>
       )}
 
-      {/* Allowed Actions */}
       {outcome.allowedActions.length > 0 && (
-        <div className="pt-3 border-t border-slate-200 dark:border-slate-700">
-          <h4 className="text-xs font-medium text-slate-500 mb-2">{t('trace.allowedActions')}</h4>
+        <div className="pt-3 border-t border-surface-border dark:border-slate-700">
+          <h4 className="text-xs font-medium text-surface-muted mb-2">{t('trace.allowedActions')}</h4>
           <div className="flex flex-wrap gap-2">
             {outcome.allowedActions.map((action) => (
               <span
                 key={action}
-                className="px-2.5 py-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-200 text-xs rounded-full"
+                className="px-2.5 py-1 bg-white dark:bg-slate-800 border border-surface-border dark:border-slate-600 text-surface-ink dark:text-slate-200 text-xs rounded-full"
               >
-                {action}
+                {t(`trace.actions.${action}`, { defaultValue: action })}
               </span>
             ))}
           </div>

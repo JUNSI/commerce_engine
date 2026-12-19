@@ -10,7 +10,9 @@
     "build:demo": "tsc && VITE_USE_MOCKS=true vite build",
     "preview": "vite preview",
     "test": "vitest",
-    "generate": "node scripts/generate-api-client.js"
+    "generate": "node scripts/generate-api-client.js",
+    "check:i18n": "node scripts/check-i18n-parity.mjs",
+    "smoke:ui": "node scripts/run-ui-smoke.mjs"
   },
   "dependencies": {
     "@ant-design/icons": "^5.2.0",

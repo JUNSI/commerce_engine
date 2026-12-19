@@ -108,4 +108,26 @@ public class PaymentEventPublisher {
         log.info("Publishing payment.preauth.cancelled for {}", paymentNo);
         saveEvent("payment.preauth.cancelled.v1", paymentNo, Map.of("paymentNo", paymentNo));
     }
+
+    public void publishSettlementRecorded(String paymentNo, String intentNo, String quoteNo, String orderNo,
+                                          BigDecimal amount, String currency, String merchantId,
+                                          String tenantId, String providerReference,
+                                          String policyReleaseId, String policyVersion) {
+        log.info("Publishing payment.settlement.recorded for {} intent {}", paymentNo, intentNo);
+        Map<String, Object> payload = new java.util.LinkedHashMap<>();
+        payload.put("paymentNo", paymentNo);
+        payload.put("intentNo", intentNo);
+        payload.put("quoteNo", quoteNo == null ? "" : quoteNo);
+        payload.put("orderNo", orderNo == null ? "" : orderNo);
+        payload.put("amount", amount);
+        payload.put("currency", currency);
+        payload.put("merchantId", merchantId);
+        payload.put("tenantId", tenantId);
+        payload.put("providerReference", providerReference == null ? "" : providerReference);
+        payload.put("policyReleaseId", policyReleaseId == null ? "" : policyReleaseId);
+        payload.put("policyVersion", policyVersion == null ? "" : policyVersion);
+        payload.put("traceId", TraceContext.getOrCreate());
+        payload.put("source", "payment-runtime");
+        saveEvent("payment.settlement.recorded.v1", paymentNo, payload);
+    }
 }

@@ -74,6 +74,20 @@ services:
       - INVENTORY_SERVICE_HOST=inventory-service
       - SAGA_ORCHESTRATOR_HOST=saga-orchestrator-service
       - SERVICE_REGISTRY_PATH=/contracts/dependencies.yaml
+      # Auth / ownership enforcement defaults (local dev secrets; override via deploy/.env)
+      - CE_OWNERSHIP_MODE=${CE_OWNERSHIP_MODE:-enforce}
+      - CE_ADMIN_AUTH_MODE=${CE_ADMIN_AUTH_MODE:-jwt}
+      - CE_ADMIN_TRUSTED_HEADERS=false
+      - CE_ADMIN_REQUIRE_MFA=true
+      - CE_AUTH_HMAC_SECRET=${CE_AUTH_HMAC_SECRET:-local-dev-hmac-secret-change-me-32bytes}
+      - CE_AUTH_CONFIG_KEY=${CE_AUTH_CONFIG_KEY:-local-dev-adapter-config-key-change-me}
+      - CE_GATEWAY_HMAC_SECRET=${CE_GATEWAY_HMAC_SECRET:-local-dev-gateway-hmac-secret-change-me}
+      - CE_ADMIN_AUDIENCE=${CE_ADMIN_AUDIENCE:-admin-bff}
+      - CE_ADMIN_DEV_ISSUER=${CE_ADMIN_DEV_ISSUER:-ce-local-dev}
+      - CE_ADMIN_DEV_AUDIENCE=${CE_ADMIN_DEV_AUDIENCE:-admin-bff}
+      - CE_ADMIN_DEV_TENANT=${CE_ADMIN_DEV_TENANT:-maison-a}
+      - KEYCLOAK_JWKS_URL=${KEYCLOAK_JWKS_URL:-http://keycloak:8080/realms/cn-commerce/protocol/openid-connect/certs}
+      - KEYCLOAK_ISSUER=${KEYCLOAK_ISSUER:-}
       # Consul service discovery (pilot)
       - SPRING_CLOUD_CONSUL_ENABLED=true
       - SPRING_CLOUD_CONSUL_HOST=consul
@@ -2124,7 +2138,8 @@ services:
     depends_on:
       - admin-bff-service
 
-  # ── Runtime Aggregators ───────────────────────────────────────────────
+  # ── Runtime Aggregators (4 applications x API/Worker roles) ──────────────
+  # API roles expose HTTP; Worker roles run with web-application-type=none and no ports.
 
   commerce-runtime:
     image: deepcommerce/commerce-runtime:0.1.0-SNAPSHOT
@@ -2134,14 +2149,22 @@ services:
     environment:
       - SPRING_PROFILES_ACTIVE=commerce-api
       - SPRING_MAIN_WEB_APPLICATION_TYPE=servlet
+      - SERVER_PORT=8080
       - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
       - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
-      - SERVER_PORT=8080
       - MYSQL_HOST=mysql
+      - MYSQL_PORT=3306
+      - MYSQL_USER=${MYSQL_USER:-commerce}
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD:-commerce_pass}
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/commerce_runtime?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      - SPRING_DATASOURCE_USERNAME=${MYSQL_USER:-commerce}
+      - SPRING_DATASOURCE_PASSWORD=${MYSQL_PASSWORD:-commerce_pass}
+      - SPRING_DATASOURCE_DRIVER_CLASS_NAME=com.mysql.cj.jdbc.Driver
       - RABBITMQ_HOST=rabbitmq
       - SPRING_RABBITMQ_HOST=rabbitmq
-      - SPRING_RABBITMQ_USERNAME=commerce
-      - SPRING_RABBITMQ_PASSWORD=commerce_pass
+      - SPRING_RABBITMQ_PORT=5672
+      - SPRING_RABBITMQ_USERNAME=${CE_COMMERCE_RABBIT_USER:-commerce-runtime}
+      - SPRING_RABBITMQ_PASSWORD=${CE_COMMERCE_RABBIT_PASSWORD:-commerce_runtime_pass}
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -2149,8 +2172,8 @@ services:
       - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
-      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-      - SPRING_FLYWAY_ENABLED=false
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=none
+      - SPRING_FLYWAY_ENABLED=true
       - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
@@ -2159,6 +2182,96 @@ services:
       - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
       - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
       - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=commerce-runtime
+      - CE_COMMERCE_ROLE=commerce-api
+      - CE_COMMERCE_PORT=8080
+      - CE_COMMERCE_DB_URL=jdbc:mysql://mysql:3306/commerce_runtime?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      - CE_COMMERCE_DB_USER=${MYSQL_USER:-commerce}
+      - CE_COMMERCE_DB_PASSWORD=${MYSQL_PASSWORD:-commerce_pass}
+      - CE_COMMERCE_DIALECT=org.hibernate.dialect.MySQLDialect
+      - CE_OWNERSHIP_MODE=${CE_OWNERSHIP_MODE:-enforce}
+      - CE_TENANT_QUOTA_ENABLED=${CE_TENANT_QUOTA_ENABLED:-true}
+      - CE_AUDIT_SIEM_URL=${CE_AUDIT_SIEM_URL:-}
+      - CE_AUDIT_SIEM_TOKEN=${CE_AUDIT_SIEM_TOKEN:-}
+      - CE_AUDIT_SIEM_SECRET=${CE_AUDIT_SIEM_SECRET:-}
+      - CE_TENANT_QUOTA_RPM=${CE_TENANT_QUOTA_RPM:-600}
+      - CE_OUTBOX_RELAY_ENABLED=false
+      - CE_IDENTITY_HMAC_SECRET=${CE_AUTH_HMAC_SECRET:-local-dev-hmac-secret-change-me-32bytes}
+      - CE_IDENTITY_AUDIENCE=${CE_IDENTITY_AUDIENCE:-commerce-api}
+      - CE_SYNTHETIC_ENABLED=${CE_SYNTHETIC_ENABLED:-false}
+      - CE_QUOTE_ENFORCE=${CE_QUOTE_ENFORCE:-false}
+      - CE_QUOTE_EXPIRY_MINUTES=${CE_QUOTE_EXPIRY_MINUTES:-15}
+      - CE_MANAGEMENT_URL=${CE_MANAGEMENT_URL:-http://management-runtime:8080}
+      - CE_IDENTITY_REQUIRE_MFA=false
+      - KEYCLOAK_JWKS_URL=${KEYCLOAK_JWKS_URL:-http://keycloak:8080/realms/cn-commerce/protocol/openid-connect/certs}
+      - KEYCLOAK_ISSUER=${KEYCLOAK_ISSUER:-}
+    networks:
+      - deploy_deploy_commerce-engine
+    depends_on:
+      - mysql
+      - rabbitmq
+      - redis
+      - mongodb
+      - elasticsearch
+
+  commerce-runtime-worker:
+    image: deepcommerce/commerce-runtime:0.1.0-SNAPSHOT
+    container_name: ce-commerce-runtime-worker
+    environment:
+      - SPRING_PROFILES_ACTIVE=commerce-worker
+      - SPRING_MAIN_WEB_APPLICATION_TYPE=none
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
+      - MYSQL_HOST=mysql
+      - MYSQL_PORT=3306
+      - MYSQL_USER=${MYSQL_USER:-commerce}
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD:-commerce_pass}
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/commerce_runtime?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      - SPRING_DATASOURCE_USERNAME=${MYSQL_USER:-commerce}
+      - SPRING_DATASOURCE_PASSWORD=${MYSQL_PASSWORD:-commerce_pass}
+      - SPRING_DATASOURCE_DRIVER_CLASS_NAME=com.mysql.cj.jdbc.Driver
+      - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_PORT=5672
+      - SPRING_RABBITMQ_USERNAME=${CE_COMMERCE_RABBIT_USER:-commerce-runtime}
+      - SPRING_RABBITMQ_PASSWORD=${CE_COMMERCE_RABBIT_PASSWORD:-commerce_runtime_pass}
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+      - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200
+      - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
+      - SPRING_DATA_MONGODB_HOST=mongodb
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=none
+      - SPRING_FLYWAY_ENABLED=true
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=commerce-runtime-worker
+      - CE_COMMERCE_ROLE=commerce-worker
+      - CE_COMMERCE_DB_URL=jdbc:mysql://mysql:3306/commerce_runtime?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      - CE_COMMERCE_DB_USER=${MYSQL_USER:-commerce}
+      - CE_COMMERCE_DB_PASSWORD=${MYSQL_PASSWORD:-commerce_pass}
+      - CE_COMMERCE_DIALECT=org.hibernate.dialect.MySQLDialect
+      - CE_OWNERSHIP_MODE=${CE_OWNERSHIP_MODE:-enforce}
+      - CE_TENANT_QUOTA_ENABLED=${CE_TENANT_QUOTA_ENABLED:-true}
+      - CE_AUDIT_SIEM_URL=${CE_AUDIT_SIEM_URL:-}
+      - CE_AUDIT_SIEM_TOKEN=${CE_AUDIT_SIEM_TOKEN:-}
+      - CE_AUDIT_SIEM_SECRET=${CE_AUDIT_SIEM_SECRET:-}
+      - CE_TENANT_QUOTA_RPM=${CE_TENANT_QUOTA_RPM:-600}
+      - CE_OUTBOX_RELAY_ENABLED=true
+      - CE_IDENTITY_HMAC_SECRET=${CE_AUTH_HMAC_SECRET:-local-dev-hmac-secret-change-me-32bytes}
+      - CE_IDENTITY_AUDIENCE=${CE_IDENTITY_AUDIENCE:-commerce-api}
+      - CE_SYNTHETIC_ENABLED=${CE_SYNTHETIC_ENABLED:-false}
+      - CE_QUOTE_ENFORCE=${CE_QUOTE_ENFORCE:-false}
+      - CE_QUOTE_EXPIRY_MINUTES=${CE_QUOTE_EXPIRY_MINUTES:-15}
+      - CE_MANAGEMENT_URL=${CE_MANAGEMENT_URL:-http://management-runtime:8080}
+      - CE_IDENTITY_REQUIRE_MFA=false
+      - KEYCLOAK_JWKS_URL=${KEYCLOAK_JWKS_URL:-http://keycloak:8080/realms/cn-commerce/protocol/openid-connect/certs}
+      - KEYCLOAK_ISSUER=${KEYCLOAK_ISSUER:-}
     networks:
       - deploy_deploy_commerce-engine
     depends_on:
@@ -2175,15 +2288,24 @@ services:
       - "8111:8080"
     environment:
       - SPRING_PROFILES_ACTIVE=payment-api
+      - CE_PAYMENT_ROLE=payment-api
       - SPRING_MAIN_WEB_APPLICATION_TYPE=servlet
+      - SERVER_PORT=8080
       - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
       - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
-      - SERVER_PORT=8080
       - MYSQL_HOST=mysql
+      - MYSQL_PORT=3306
+      - MYSQL_USER=${MYSQL_USER:-commerce}
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD:-commerce_pass}
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/payment_runtime?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      - SPRING_DATASOURCE_USERNAME=${MYSQL_USER:-commerce}
+      - SPRING_DATASOURCE_PASSWORD=${MYSQL_PASSWORD:-commerce_pass}
+      - SPRING_DATASOURCE_DRIVER_CLASS_NAME=com.mysql.cj.jdbc.Driver
       - RABBITMQ_HOST=rabbitmq
       - SPRING_RABBITMQ_HOST=rabbitmq
-      - SPRING_RABBITMQ_USERNAME=commerce
-      - SPRING_RABBITMQ_PASSWORD=commerce_pass
+      - SPRING_RABBITMQ_PORT=5672
+      - SPRING_RABBITMQ_USERNAME=${CE_PAYMENT_RABBIT_USER:-payment-runtime}
+      - SPRING_RABBITMQ_PASSWORD=${CE_PAYMENT_RABBIT_PASSWORD:-payment_runtime_pass}
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -2191,8 +2313,8 @@ services:
       - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
-      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-      - SPRING_FLYWAY_ENABLED=false
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=none
+      - SPRING_FLYWAY_ENABLED=true
       - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
@@ -2201,6 +2323,108 @@ services:
       - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
       - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
       - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=payment-runtime
+      - CE_PAYMENT_DB_URL=jdbc:mysql://mysql:3306/payment_runtime?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      - CE_PAYMENT_DB_USER=${MYSQL_USER:-commerce}
+      - CE_PAYMENT_DB_PASSWORD=${MYSQL_PASSWORD:-commerce_pass}
+      - CE_OWNERSHIP_MODE=${CE_OWNERSHIP_MODE:-enforce}
+      - CE_TENANT_QUOTA_ENABLED=${CE_TENANT_QUOTA_ENABLED:-true}
+      - CE_AUDIT_SIEM_URL=${CE_AUDIT_SIEM_URL:-}
+      - CE_AUDIT_SIEM_TOKEN=${CE_AUDIT_SIEM_TOKEN:-}
+      - CE_AUDIT_SIEM_SECRET=${CE_AUDIT_SIEM_SECRET:-}
+      - CE_TENANT_QUOTA_RPM=${CE_TENANT_QUOTA_RPM:-600}
+      - CE_OUTBOX_RELAY_ENABLED=false
+      - CE_PAYMENT_CALLBACK_VERIFY_ENABLED=${CE_PAYMENT_CALLBACK_VERIFY_ENABLED:-true}
+      - CE_SYNTHETIC_ENABLED=${CE_SYNTHETIC_ENABLED:-false}
+      - CE_PAYMENT_SIMULATOR_ALLOWED=${CE_PAYMENT_SIMULATOR_ALLOWED:-false}
+      - CE_PAYMENT_INTENT_REQUIRE_BINDING=${CE_PAYMENT_INTENT_REQUIRE_BINDING:-true}
+      - CE_PAYMENT_INTENT_VERIFY_QUOTE=${CE_PAYMENT_INTENT_VERIFY_QUOTE:-true}
+      - CE_PAYMENT_MERCHANT_ID=${CE_PAYMENT_MERCHANT_ID:-MERCH-CN-DEFAULT}
+      - CE_PAYMENT_MERCHANT_ROUTES=${CE_PAYMENT_MERCHANT_ROUTES:-}
+      - CE_COMMERCE_URL=${CE_COMMERCE_URL:-http://commerce-runtime:8080}
+      - CE_PAYMENT_MOCK_ENABLED=${CE_PAYMENT_MOCK_ENABLED:-false}
+      - CE_PAYMENT_INTERNAL_TOKEN=${CE_PAYMENT_INTERNAL_TOKEN:-local-dev-payment-internal-token}
+      - CE_PAYMENT_WECHAT_CALLBACK_SECRET=${CE_PAYMENT_WECHAT_CALLBACK_SECRET:-local-dev-wechat-callback-secret-change-me}
+      - CE_PAYMENT_ALIPAY_CALLBACK_SECRET=${CE_PAYMENT_ALIPAY_CALLBACK_SECRET:-local-dev-alipay-callback-secret-change-me}
+      - CE_PAYMENT_UNIONPAY_CALLBACK_SECRET=${CE_PAYMENT_UNIONPAY_CALLBACK_SECRET:-local-dev-unionpay-callback-secret-change-me}
+      - CE_PAYMENT_COD_CALLBACK_SECRET=${CE_PAYMENT_COD_CALLBACK_SECRET:-local-dev-cod-callback-secret-change-me}
+      - CE_AUTH_HMAC_SECRET=${CE_AUTH_HMAC_SECRET:-local-dev-hmac-secret-change-me-32bytes}
+      - KEYCLOAK_JWKS_URL=${KEYCLOAK_JWKS_URL:-http://keycloak:8080/realms/cn-commerce/protocol/openid-connect/certs}
+      - KEYCLOAK_ISSUER=${KEYCLOAK_ISSUER:-}
+    networks:
+      - deploy_deploy_commerce-engine
+    depends_on:
+      - mysql
+      - rabbitmq
+      - redis
+      - mongodb
+      - elasticsearch
+
+  payment-runtime-worker:
+    image: deepcommerce/payment-runtime:0.1.0-SNAPSHOT
+    container_name: ce-payment-runtime-worker
+    environment:
+      - SPRING_PROFILES_ACTIVE=payment-worker
+      - CE_PAYMENT_ROLE=payment-worker
+      - SPRING_MAIN_WEB_APPLICATION_TYPE=none
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
+      - MYSQL_HOST=mysql
+      - MYSQL_PORT=3306
+      - MYSQL_USER=${MYSQL_USER:-commerce}
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD:-commerce_pass}
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/payment_runtime?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      - SPRING_DATASOURCE_USERNAME=${MYSQL_USER:-commerce}
+      - SPRING_DATASOURCE_PASSWORD=${MYSQL_PASSWORD:-commerce_pass}
+      - SPRING_DATASOURCE_DRIVER_CLASS_NAME=com.mysql.cj.jdbc.Driver
+      - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_PORT=5672
+      - SPRING_RABBITMQ_USERNAME=${CE_PAYMENT_RABBIT_USER:-payment-runtime}
+      - SPRING_RABBITMQ_PASSWORD=${CE_PAYMENT_RABBIT_PASSWORD:-payment_runtime_pass}
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+      - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200
+      - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
+      - SPRING_DATA_MONGODB_HOST=mongodb
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=none
+      - SPRING_FLYWAY_ENABLED=true
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=payment-runtime-worker
+      - CE_PAYMENT_DB_URL=jdbc:mysql://mysql:3306/payment_runtime?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      - CE_PAYMENT_DB_USER=${MYSQL_USER:-commerce}
+      - CE_PAYMENT_DB_PASSWORD=${MYSQL_PASSWORD:-commerce_pass}
+      - CE_OWNERSHIP_MODE=${CE_OWNERSHIP_MODE:-enforce}
+      - CE_TENANT_QUOTA_ENABLED=${CE_TENANT_QUOTA_ENABLED:-true}
+      - CE_AUDIT_SIEM_URL=${CE_AUDIT_SIEM_URL:-}
+      - CE_AUDIT_SIEM_TOKEN=${CE_AUDIT_SIEM_TOKEN:-}
+      - CE_AUDIT_SIEM_SECRET=${CE_AUDIT_SIEM_SECRET:-}
+      - CE_TENANT_QUOTA_RPM=${CE_TENANT_QUOTA_RPM:-600}
+      - CE_OUTBOX_RELAY_ENABLED=true
+      - CE_PAYMENT_CALLBACK_VERIFY_ENABLED=${CE_PAYMENT_CALLBACK_VERIFY_ENABLED:-true}
+      - CE_SYNTHETIC_ENABLED=${CE_SYNTHETIC_ENABLED:-false}
+      - CE_PAYMENT_SIMULATOR_ALLOWED=${CE_PAYMENT_SIMULATOR_ALLOWED:-false}
+      - CE_PAYMENT_INTENT_REQUIRE_BINDING=${CE_PAYMENT_INTENT_REQUIRE_BINDING:-true}
+      - CE_PAYMENT_INTENT_VERIFY_QUOTE=${CE_PAYMENT_INTENT_VERIFY_QUOTE:-true}
+      - CE_PAYMENT_MERCHANT_ID=${CE_PAYMENT_MERCHANT_ID:-MERCH-CN-DEFAULT}
+      - CE_PAYMENT_MERCHANT_ROUTES=${CE_PAYMENT_MERCHANT_ROUTES:-}
+      - CE_COMMERCE_URL=${CE_COMMERCE_URL:-http://commerce-runtime:8080}
+      - CE_PAYMENT_MOCK_ENABLED=${CE_PAYMENT_MOCK_ENABLED:-false}
+      - CE_PAYMENT_INTERNAL_TOKEN=${CE_PAYMENT_INTERNAL_TOKEN:-local-dev-payment-internal-token}
+      - CE_PAYMENT_WECHAT_CALLBACK_SECRET=${CE_PAYMENT_WECHAT_CALLBACK_SECRET:-local-dev-wechat-callback-secret-change-me}
+      - CE_PAYMENT_ALIPAY_CALLBACK_SECRET=${CE_PAYMENT_ALIPAY_CALLBACK_SECRET:-local-dev-alipay-callback-secret-change-me}
+      - CE_PAYMENT_UNIONPAY_CALLBACK_SECRET=${CE_PAYMENT_UNIONPAY_CALLBACK_SECRET:-local-dev-unionpay-callback-secret-change-me}
+      - CE_PAYMENT_COD_CALLBACK_SECRET=${CE_PAYMENT_COD_CALLBACK_SECRET:-local-dev-cod-callback-secret-change-me}
+      - CE_AUTH_HMAC_SECRET=${CE_AUTH_HMAC_SECRET:-local-dev-hmac-secret-change-me-32bytes}
+      - KEYCLOAK_JWKS_URL=${KEYCLOAK_JWKS_URL:-http://keycloak:8080/realms/cn-commerce/protocol/openid-connect/certs}
+      - KEYCLOAK_ISSUER=${KEYCLOAK_ISSUER:-}
     networks:
       - deploy_deploy_commerce-engine
     depends_on:
@@ -2217,15 +2441,24 @@ services:
       - "8112:8080"
     environment:
       - SPRING_PROFILES_ACTIVE=integration-api
+      - CE_INTEGRATION_ROLE=integration-api
       - SPRING_MAIN_WEB_APPLICATION_TYPE=servlet
+      - SERVER_PORT=8080
       - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
       - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
-      - SERVER_PORT=8080
       - MYSQL_HOST=mysql
+      - MYSQL_PORT=3306
+      - MYSQL_USER=${MYSQL_USER:-commerce}
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD:-commerce_pass}
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/integration_runtime?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      - SPRING_DATASOURCE_USERNAME=${MYSQL_USER:-commerce}
+      - SPRING_DATASOURCE_PASSWORD=${MYSQL_PASSWORD:-commerce_pass}
+      - SPRING_DATASOURCE_DRIVER_CLASS_NAME=com.mysql.cj.jdbc.Driver
       - RABBITMQ_HOST=rabbitmq
       - SPRING_RABBITMQ_HOST=rabbitmq
-      - SPRING_RABBITMQ_USERNAME=commerce
-      - SPRING_RABBITMQ_PASSWORD=commerce_pass
+      - SPRING_RABBITMQ_PORT=5672
+      - SPRING_RABBITMQ_USERNAME=${CE_INTEGRATION_RABBIT_USER:-integration-runtime}
+      - SPRING_RABBITMQ_PASSWORD=${CE_INTEGRATION_RABBIT_PASSWORD:-integration_runtime_pass}
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -2233,8 +2466,8 @@ services:
       - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
-      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-      - SPRING_FLYWAY_ENABLED=false
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=validate
+      - SPRING_FLYWAY_ENABLED=true
       - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
@@ -2243,6 +2476,90 @@ services:
       - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
       - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
       - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=integration-runtime
+      - CE_INTEGRATION_DB_URL=jdbc:mysql://mysql:3306/integration_runtime?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      - CE_INTEGRATION_DB_USER=${MYSQL_USER:-commerce}
+      - CE_INTEGRATION_DB_PASSWORD=${MYSQL_PASSWORD:-commerce_pass}
+      - CE_OWNERSHIP_MODE=${CE_OWNERSHIP_MODE:-enforce}
+      - CE_TENANT_QUOTA_ENABLED=${CE_TENANT_QUOTA_ENABLED:-true}
+      - CE_AUDIT_SIEM_URL=${CE_AUDIT_SIEM_URL:-}
+      - CE_AUDIT_SIEM_TOKEN=${CE_AUDIT_SIEM_TOKEN:-}
+      - CE_AUDIT_SIEM_SECRET=${CE_AUDIT_SIEM_SECRET:-}
+      - CE_TENANT_QUOTA_RPM=${CE_TENANT_QUOTA_RPM:-600}
+      - CE_OUTBOX_RELAY_ENABLED=false
+      - CE_INTEGRATION_CALLBACK_VERIFY_ENABLED=${CE_INTEGRATION_CALLBACK_VERIFY_ENABLED:-true}
+      - CE_INTEGRATION_CALLBACK_SECRET=${CE_INTEGRATION_CALLBACK_SECRET:-local-dev-integration-callback-secret-change-me}
+      - CE_INTEGRATION_CALLBACK_TENANT_ENFORCE=true
+      - CE_SYNTHETIC_ENABLED=${CE_SYNTHETIC_ENABLED:-false}
+      - CE_INTEGRATION_SIMULATOR_ALLOWED=${CE_INTEGRATION_SIMULATOR_ALLOWED:-false}
+      - CE_AUTH_HMAC_SECRET=${CE_AUTH_HMAC_SECRET:-local-dev-hmac-secret-change-me-32bytes}
+      - KEYCLOAK_JWKS_URL=${KEYCLOAK_JWKS_URL:-http://keycloak:8080/realms/cn-commerce/protocol/openid-connect/certs}
+      - KEYCLOAK_ISSUER=${KEYCLOAK_ISSUER:-}
+    networks:
+      - deploy_deploy_commerce-engine
+    depends_on:
+      - mysql
+      - rabbitmq
+      - redis
+      - mongodb
+      - elasticsearch
+
+  integration-runtime-worker:
+    image: deepcommerce/integration-runtime:0.1.0-SNAPSHOT
+    container_name: ce-integration-runtime-worker
+    environment:
+      - SPRING_PROFILES_ACTIVE=integration-worker
+      - CE_INTEGRATION_ROLE=integration-worker
+      - SPRING_MAIN_WEB_APPLICATION_TYPE=none
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
+      - MYSQL_HOST=mysql
+      - MYSQL_PORT=3306
+      - MYSQL_USER=${MYSQL_USER:-commerce}
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD:-commerce_pass}
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/integration_runtime?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      - SPRING_DATASOURCE_USERNAME=${MYSQL_USER:-commerce}
+      - SPRING_DATASOURCE_PASSWORD=${MYSQL_PASSWORD:-commerce_pass}
+      - SPRING_DATASOURCE_DRIVER_CLASS_NAME=com.mysql.cj.jdbc.Driver
+      - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_PORT=5672
+      - SPRING_RABBITMQ_USERNAME=${CE_INTEGRATION_RABBIT_USER:-integration-runtime}
+      - SPRING_RABBITMQ_PASSWORD=${CE_INTEGRATION_RABBIT_PASSWORD:-integration_runtime_pass}
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+      - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200
+      - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
+      - SPRING_DATA_MONGODB_HOST=mongodb
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=validate
+      - SPRING_FLYWAY_ENABLED=true
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=integration-runtime-worker
+      - CE_INTEGRATION_DB_URL=jdbc:mysql://mysql:3306/integration_runtime?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      - CE_INTEGRATION_DB_USER=${MYSQL_USER:-commerce}
+      - CE_INTEGRATION_DB_PASSWORD=${MYSQL_PASSWORD:-commerce_pass}
+      - CE_OWNERSHIP_MODE=${CE_OWNERSHIP_MODE:-enforce}
+      - CE_TENANT_QUOTA_ENABLED=${CE_TENANT_QUOTA_ENABLED:-true}
+      - CE_AUDIT_SIEM_URL=${CE_AUDIT_SIEM_URL:-}
+      - CE_AUDIT_SIEM_TOKEN=${CE_AUDIT_SIEM_TOKEN:-}
+      - CE_AUDIT_SIEM_SECRET=${CE_AUDIT_SIEM_SECRET:-}
+      - CE_TENANT_QUOTA_RPM=${CE_TENANT_QUOTA_RPM:-600}
+      - CE_OUTBOX_RELAY_ENABLED=true
+      - CE_INTEGRATION_CALLBACK_VERIFY_ENABLED=${CE_INTEGRATION_CALLBACK_VERIFY_ENABLED:-true}
+      - CE_INTEGRATION_CALLBACK_SECRET=${CE_INTEGRATION_CALLBACK_SECRET:-local-dev-integration-callback-secret-change-me}
+      - CE_INTEGRATION_CALLBACK_TENANT_ENFORCE=true
+      - CE_SYNTHETIC_ENABLED=${CE_SYNTHETIC_ENABLED:-false}
+      - CE_INTEGRATION_SIMULATOR_ALLOWED=${CE_INTEGRATION_SIMULATOR_ALLOWED:-false}
+      - CE_AUTH_HMAC_SECRET=${CE_AUTH_HMAC_SECRET:-local-dev-hmac-secret-change-me-32bytes}
+      - KEYCLOAK_JWKS_URL=${KEYCLOAK_JWKS_URL:-http://keycloak:8080/realms/cn-commerce/protocol/openid-connect/certs}
+      - KEYCLOAK_ISSUER=${KEYCLOAK_ISSUER:-}
     networks:
       - deploy_deploy_commerce-engine
     depends_on:
@@ -2259,15 +2576,24 @@ services:
       - "8113:8080"
     environment:
       - SPRING_PROFILES_ACTIVE=management-api
+      - CE_MANAGEMENT_ROLE=management-api
       - SPRING_MAIN_WEB_APPLICATION_TYPE=servlet
+      - SERVER_PORT=8080
       - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
       - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
-      - SERVER_PORT=8080
       - MYSQL_HOST=mysql
+      - MYSQL_PORT=3306
+      - MYSQL_USER=${MYSQL_USER:-commerce}
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD:-commerce_pass}
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/management_runtime?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      - SPRING_DATASOURCE_USERNAME=${MYSQL_USER:-commerce}
+      - SPRING_DATASOURCE_PASSWORD=${MYSQL_PASSWORD:-commerce_pass}
+      - SPRING_DATASOURCE_DRIVER_CLASS_NAME=com.mysql.cj.jdbc.Driver
       - RABBITMQ_HOST=rabbitmq
       - SPRING_RABBITMQ_HOST=rabbitmq
-      - SPRING_RABBITMQ_USERNAME=commerce
-      - SPRING_RABBITMQ_PASSWORD=commerce_pass
+      - SPRING_RABBITMQ_PORT=5672
+      - SPRING_RABBITMQ_USERNAME=${CE_MANAGEMENT_RABBIT_USER:-management-runtime}
+      - SPRING_RABBITMQ_PASSWORD=${CE_MANAGEMENT_RABBIT_PASSWORD:-management_runtime_pass}
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - SPRING_DATA_REDIS_HOST=redis
@@ -2275,8 +2601,8 @@ services:
       - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
-      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-      - SPRING_FLYWAY_ENABLED=false
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=none
+      - SPRING_FLYWAY_ENABLED=true
       - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
@@ -2285,6 +2611,102 @@ services:
       - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
       - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
       - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=management-runtime
+      - CE_MANAGEMENT_DB_URL=jdbc:mysql://mysql:3306/management_runtime?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      - CE_MANAGEMENT_DB_USER=${MYSQL_USER:-commerce}
+      - CE_MANAGEMENT_DB_PASSWORD=${MYSQL_PASSWORD:-commerce_pass}
+      - CE_OWNERSHIP_MODE=${CE_OWNERSHIP_MODE:-enforce}
+      - CE_TENANT_QUOTA_ENABLED=${CE_TENANT_QUOTA_ENABLED:-true}
+      - CE_AUDIT_SIEM_URL=${CE_AUDIT_SIEM_URL:-}
+      - CE_AUDIT_SIEM_TOKEN=${CE_AUDIT_SIEM_TOKEN:-}
+      - CE_AUDIT_SIEM_SECRET=${CE_AUDIT_SIEM_SECRET:-}
+      - CE_TENANT_QUOTA_RPM=${CE_TENANT_QUOTA_RPM:-600}
+      - CE_OUTBOX_RELAY_ENABLED=false
+      - CE_ADMIN_AUTH_MODE=${CE_ADMIN_AUTH_MODE:-jwt}
+      - CE_ADMIN_TRUSTED_HEADERS=false
+      - CE_ADMIN_REQUIRE_MFA=true
+      - CE_AUTH_HMAC_SECRET=${CE_AUTH_HMAC_SECRET:-local-dev-hmac-secret-change-me-32bytes}
+      - CE_ADMIN_AUDIENCE=${CE_ADMIN_AUDIENCE:-admin-bff}
+      - CE_ADMIN_DEV_ISSUER=${CE_ADMIN_DEV_ISSUER:-ce-local-dev}
+      - CE_ADMIN_DEV_AUDIENCE=${CE_ADMIN_DEV_AUDIENCE:-admin-bff}
+      - CE_ADMIN_DEV_TENANT=${CE_ADMIN_DEV_TENANT:-maison-a}
+      - CE_POLICY_SIGNING_SECRET=${CE_POLICY_SIGNING_SECRET:-local-dev-policy-signing-secret-change-me}
+      - CE_POLICY_RELEASE_ENFORCE=${CE_POLICY_RELEASE_ENFORCE:-true}
+      - CE_SYNTHETIC_ENABLED=${CE_SYNTHETIC_ENABLED:-false}
+      - CE_AUTH_SESSION_TTL_SECONDS=${CE_AUTH_SESSION_TTL_SECONDS:-3600}
+      - KEYCLOAK_JWKS_URL=${KEYCLOAK_JWKS_URL:-http://keycloak:8080/realms/cn-commerce/protocol/openid-connect/certs}
+      - KEYCLOAK_ISSUER=${KEYCLOAK_ISSUER:-}
+    networks:
+      - deploy_deploy_commerce-engine
+    depends_on:
+      - mysql
+      - rabbitmq
+      - redis
+      - mongodb
+      - elasticsearch
+
+  management-runtime-worker:
+    image: deepcommerce/management-runtime:0.1.0-SNAPSHOT
+    container_name: ce-management-runtime-worker
+    environment:
+      - SPRING_PROFILES_ACTIVE=management-worker
+      - CE_MANAGEMENT_ROLE=management-worker
+      - SPRING_MAIN_WEB_APPLICATION_TYPE=none
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
+      - MYSQL_HOST=mysql
+      - MYSQL_PORT=3306
+      - MYSQL_USER=${MYSQL_USER:-commerce}
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD:-commerce_pass}
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/management_runtime?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      - SPRING_DATASOURCE_USERNAME=${MYSQL_USER:-commerce}
+      - SPRING_DATASOURCE_PASSWORD=${MYSQL_PASSWORD:-commerce_pass}
+      - SPRING_DATASOURCE_DRIVER_CLASS_NAME=com.mysql.cj.jdbc.Driver
+      - RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_PORT=5672
+      - SPRING_RABBITMQ_USERNAME=${CE_MANAGEMENT_RABBIT_USER:-management-runtime}
+      - SPRING_RABBITMQ_PASSWORD=${CE_MANAGEMENT_RABBIT_PASSWORD:-management_runtime_pass}
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+      - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200
+      - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
+      - SPRING_DATA_MONGODB_HOST=mongodb
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=none
+      - SPRING_FLYWAY_ENABLED=true
+      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
+      # Consul service discovery
+      - SPRING_CLOUD_CONSUL_ENABLED=true
+      - SPRING_CLOUD_CONSUL_HOST=consul
+      - SPRING_CLOUD_CONSUL_PORT=8500
+      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
+      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=management-runtime-worker
+      - CE_MANAGEMENT_DB_URL=jdbc:mysql://mysql:3306/management_runtime?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      - CE_MANAGEMENT_DB_USER=${MYSQL_USER:-commerce}
+      - CE_MANAGEMENT_DB_PASSWORD=${MYSQL_PASSWORD:-commerce_pass}
+      - CE_OWNERSHIP_MODE=${CE_OWNERSHIP_MODE:-enforce}
+      - CE_TENANT_QUOTA_ENABLED=${CE_TENANT_QUOTA_ENABLED:-true}
+      - CE_AUDIT_SIEM_URL=${CE_AUDIT_SIEM_URL:-}
+      - CE_AUDIT_SIEM_TOKEN=${CE_AUDIT_SIEM_TOKEN:-}
+      - CE_AUDIT_SIEM_SECRET=${CE_AUDIT_SIEM_SECRET:-}
+      - CE_TENANT_QUOTA_RPM=${CE_TENANT_QUOTA_RPM:-600}
+      - CE_OUTBOX_RELAY_ENABLED=true
+      - CE_ADMIN_AUTH_MODE=${CE_ADMIN_AUTH_MODE:-jwt}
+      - CE_ADMIN_TRUSTED_HEADERS=false
+      - CE_ADMIN_REQUIRE_MFA=true
+      - CE_AUTH_HMAC_SECRET=${CE_AUTH_HMAC_SECRET:-local-dev-hmac-secret-change-me-32bytes}
+      - CE_ADMIN_AUDIENCE=${CE_ADMIN_AUDIENCE:-admin-bff}
+      - CE_ADMIN_DEV_ISSUER=${CE_ADMIN_DEV_ISSUER:-ce-local-dev}
+      - CE_ADMIN_DEV_AUDIENCE=${CE_ADMIN_DEV_AUDIENCE:-admin-bff}
+      - CE_ADMIN_DEV_TENANT=${CE_ADMIN_DEV_TENANT:-maison-a}
+      - CE_POLICY_SIGNING_SECRET=${CE_POLICY_SIGNING_SECRET:-local-dev-policy-signing-secret-change-me}
+      - CE_POLICY_RELEASE_ENFORCE=${CE_POLICY_RELEASE_ENFORCE:-true}
+      - CE_SYNTHETIC_ENABLED=${CE_SYNTHETIC_ENABLED:-false}
+      - CE_AUTH_SESSION_TTL_SECONDS=${CE_AUTH_SESSION_TTL_SECONDS:-3600}
+      - KEYCLOAK_JWKS_URL=${KEYCLOAK_JWKS_URL:-http://keycloak:8080/realms/cn-commerce/protocol/openid-connect/certs}
+      - KEYCLOAK_ISSUER=${KEYCLOAK_ISSUER:-}
     networks:
       - deploy_deploy_commerce-engine
     depends_on:

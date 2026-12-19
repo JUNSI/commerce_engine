@@ -1,0 +1,96 @@
+# Management Runtime Configuration
+
+spring:
+  application:
+    name: management-runtime
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.actuate.autoconfigure.tracing.OpenTelemetryAutoConfiguration
+  cloud:
+    consul:
+      enabled: false
+      discovery:
+        enabled: false
+        register: false
+  profiles:
+    active: ${CE_MANAGEMENT_ROLE:management-api}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: management-api
+  main:
+    web-application-type: servlet
+server:
+  port: ${CE_MANAGEMENT_PORT:8080}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: management-worker
+  main:
+    web-application-type: none
+
+---
+spring:
+  config:
+    activate:
+      on-profile: "management-api | management-worker"
+  datasource:
+    url: ${CE_MANAGEMENT_DB_URL:jdbc:h2:mem:management_db;DB_CLOSE_DELAY=-1;MODE=MySQL}
+    driver-class-name: ${CE_MANAGEMENT_DB_DRIVER:org.h2.Driver}
+    username: ${CE_MANAGEMENT_DB_USER:sa}
+    password: ${CE_MANAGEMENT_DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none
+  flyway:
+    enabled: false
+  sql:
+    init:
+      mode: never
+  rabbitmq:
+    host: ${CE_MANAGEMENT_MQ_HOST:localhost}
+    port: ${CE_MANAGEMENT_MQ_PORT:5672}
+    username: ${CE_MANAGEMENT_MQ_USER:guest}
+    password: ${CE_MANAGEMENT_MQ_PASSWORD:guest}
+    dynamic: false
+    listener:
+      simple:
+        auto-startup: false
+
+grpc:
+  server:
+    port: ${CE_MANAGEMENT_GRPC_PORT:-1}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always
+
+ce:
+  auth:
+    hmac-secret: ${CE_AUTH_HMAC_SECRET:}
+    issuer: ${CE_AUTH_ISSUER:ce-local-dev}
+    session-ttl-seconds: ${CE_AUTH_SESSION_TTL_SECONDS:3600}
+  synthetic:
+    enabled: ${CE_SYNTHETIC_ENABLED:false}
+  ownership:
+    mode: ${CE_OWNERSHIP_MODE:observe}
+  quota:
+    enabled: ${CE_TENANT_QUOTA_ENABLED:false}
+    requests-per-minute: ${CE_TENANT_QUOTA_RPM:600}
+  audit:
+    siem-url: ${CE_AUDIT_SIEM_URL:}
+    siem-token: ${CE_AUDIT_SIEM_TOKEN:}
+    siem-secret: ${CE_AUDIT_SIEM_SECRET:}
+  policy:
+    signing-secret: ${CE_POLICY_SIGNING_SECRET:}
+    release-ttl-hours: ${CE_POLICY_RELEASE_TTL_HOURS:24}

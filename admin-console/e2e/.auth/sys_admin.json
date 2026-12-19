@@ -10,7 +10,7 @@
         },
         {
           "name": "access_token",
-          "value": "eyJzdWIiOiJzeXNfYWRtaW4iLCJyb2xlcyI6WyJzeXNfYWRtaW4iXSwiaWF0IjoxNzk1NDMzMjU3Nzc1fQ=="
+          "value": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJzeXNfYWRtaW4iLCJraW5kIjoiU0VSVklDRSIsInJvbGVzIjpbInN5c19hZG1pbiJdLCJpc3MiOiJjZS1sb2NhbC1kZXYiLCJwcmVmZXJyZWRfdXNlcm5hbWUiOiJzeXNfYWRtaW4iLCJhdWQiOlsiYWRtaW4tYmZmIiwiY29tbWVyY2UtYXBpIl0sImFjciI6Im1mYSIsInJlYWxtX2FjY2VzcyI6eyJyb2xlcyI6WyJzeXNfYWRtaW4iXX0sIm1haXNvbiI6IiIsInNjb3BlIjoiYWRtaW4gb3JkZXI6d3JpdGUgcG9saWN5OnJlYWQiLCJleHAiOjE3OTc2ODUyOTUsImlhdCI6MTc5NzY4MTY5NSwidGVuYW50IjoiZ3JvdXAiLCJqdGkiOiI1NTY2ZWM3Yi1mNjBjLTQ5Y2YtYmQ3NC1hYTRkM2YzYjBiODciLCJ3b3Jrc3BhY2VJZCI6Imdyb3VwLXJpY2hlbW9udCJ9.M0MQoQ_nZNaeBqZwDA2x3jU9WE1yx0RZnjQzIt3MfoQ"
         },
         {
           "name": "user_id",
@@ -19,6 +19,14 @@
         {
           "name": "user_roles",
           "value": "[\"sys_admin\"]"
+        },
+        {
+          "name": "last_activity",
+          "value": "1797681695543"
+        },
+        {
+          "name": "current_workspace_id",
+          "value": "group-richemont"
         }
       ]
     }

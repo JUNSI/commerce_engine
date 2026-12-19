@@ -1,9 +1,8 @@
-import axios from 'axios'
-import { getToken, getUserId, getUserRoles, renewToken, shouldRenewToken, updateLastActivity, clearAuth } from './auth'
+import axios, { type AxiosRequestConfig } from 'axios'
+import { getToken, parseToken, shouldRenewToken, updateLastActivity, clearAuth } from './auth'
 
-const API_BASE = (import.meta as any).env?.VITE_API_BASE || (window.location.host === 'localhost:5173' ? '' : 'http://localhost:8080')
-const CARE_API_BASE = (import.meta as any).env?.VITE_CARE_API_BASE || 'http://localhost:8091'
-const STORE_API_BASE = (import.meta as any).env?.VITE_STORE_API_BASE || 'http://localhost:18088'
+// All API traffic goes through the same-origin gateway/Vite proxy. No direct care/store ports.
+const API_BASE = (import.meta as any).env?.VITE_API_BASE || ''
 
 const api = axios.create({
   baseURL: API_BASE,
@@ -13,73 +12,64 @@ const api = axios.create({
   },
 })
 
-const careDirectApi = axios.create({
-  baseURL: CARE_API_BASE,
-  timeout: 10000,
-  headers: {
-    'Content-Type': 'application/json',
-  },
-})
+let apiGeneration = 0
+let activeAbortController = new AbortController()
 
-careDirectApi.interceptors.response.use(
-  (response) => {
-    const data = response.data as any
-    if (data && data.code === '200' && data.data !== undefined) {
-      return data.data as any
-    }
-    return data as any
-  },
-  (error) => Promise.reject(error)
-)
+export function getApiGeneration(): number {
+  return apiGeneration
+}
 
-const storeDirectApi = axios.create({
-  baseURL: STORE_API_BASE,
-  timeout: 10000,
-  headers: {
-    'Content-Type': 'application/json',
-  },
-})
+export function resetApiGeneration(): number {
+  apiGeneration += 1
+  activeAbortController.abort()
+  activeAbortController = new AbortController()
+  return apiGeneration
+}
 
-storeDirectApi.interceptors.response.use(
-  (response) => {
-    const wrapper = response.data as any
-    const page = wrapper?.data ?? wrapper
-    if (page && Array.isArray(page.content)) {
-      return {
-        data: page.content,
-        total: page.totalElements ?? 0,
-        page: page.number ?? 0,
-        size: page.size ?? 10,
-        hasNext: !(page.last ?? true),
-      } as any
-    }
-    return wrapper as any
-  },
-  (error) => Promise.reject(error)
-)
+export function isStaleError(error: any): boolean {
+  return error?.code === 'ERR_CANCELED' || error?.code === 'STALE_WORKSPACE_RESPONSE'
+}
+
+function staleWorkspaceError() {
+  const error: any = new Error('Stale workspace response ignored')
+  error.code = 'STALE_WORKSPACE_RESPONSE'
+  return error
+}
 
 api.interceptors.request.use((config) => {
   updateLastActivity()
   if (shouldRenewToken(getToken())) {
-    renewToken()
+    // Signed JWTs are renewed only through the IdP / workspace session exchange.
   }
   const token = getToken()
-  const userId = getUserId()
-  const roles = getUserRoles()
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
+    const payload = parseToken(token)
+    const tenant = payload?.tenant
+    if (tenant) {
+      config.headers['X-CE-Tenant-Id'] = tenant
+      if (payload?.maison) {
+        config.headers['X-CE-Maison-Id'] = payload.maison
+      }
+    }
+    const workspaceId = payload?.workspaceId || localStorage.getItem('current_workspace_id')
+    if (workspaceId) {
+      config.headers['X-CE-Workspace-Id'] = workspaceId
+    }
   }
-  if (userId) {
-    config.headers['X-User-Id'] = userId
-  }
-  if (roles.length > 0) {
-    config.headers['X-Roles'] = roles.join(',')
+  ;(config as any)._ceGeneration = apiGeneration
+  if (!config.signal) {
+    ;(config as AxiosRequestConfig).signal = activeAbortController.signal
   }
   return config
 })
 
 api.interceptors.response.use(
   (response) => {
+    const config = response.config as any
+    if (config._ceGeneration !== undefined && config._ceGeneration !== apiGeneration) {
+      return Promise.reject(staleWorkspaceError())
+    }
     const data = response.data as any
     if (data && data.code === '200' && data.data !== undefined) {
       return data.data as any
@@ -90,9 +80,12 @@ api.interceptors.response.use(
     return data as any
   },
   (error) => {
-    if (error.response?.status === 401 || error.response?.status === 403) {
+    // A 403 is an authorization/permission outcome, not an expired login.
+    if (error.response?.status === 401) {
       clearAuth()
-      window.location.href = '/login'
+      if (!window.location.pathname.startsWith('/login')) {
+        window.location.href = '/login?reason=session'
+      }
     }
     return Promise.reject(error)
   }
@@ -400,10 +393,10 @@ export const reconciliationApi = {
 
 export const storeApi = {
   list: (params?: { page?: number; size?: number; country?: string }): Promise<PageResult<any>> =>
-    storeDirectApi.get('/api/v1/stores', { params: cleanParams(params) }),
-  create: (body: any): Promise<any> => storeDirectApi.post('/api/v1/stores', body),
-  update: (id: number, body: any): Promise<any> => storeDirectApi.put(`/api/v1/stores/${id}`, body),
-  delete: (id: number): Promise<any> => storeDirectApi.delete(`/api/v1/stores/${id}`),
+    api.get('/admin/api/v1/stores', { params: cleanParams(params) }),
+  create: (body: any): Promise<any> => api.post('/admin/api/v1/stores', body),
+  update: (id: number, body: any): Promise<any> => api.put(`/admin/api/v1/stores/${id}`, body),
+  delete: (id: number): Promise<any> => api.delete(`/admin/api/v1/stores/${id}`),
 }
 
 export const notificationTemplateApi = {
@@ -472,12 +465,12 @@ export const approvalApi = {
 
 export const careTicketApi = {
   list: (params?: { page?: number; size?: number; status?: string }): Promise<PageResult<any>> =>
-    careDirectApi.get('/api/v1/care-tickets', { params: cleanParams(params) }),
-  get: (id: number): Promise<any> => careDirectApi.get(`/api/v1/care-tickets/${id}`),
-  create: (body: any): Promise<any> => careDirectApi.post('/api/v1/care-tickets', body),
-  update: (id: number, body: any): Promise<any> => careDirectApi.put(`/api/v1/care-tickets/${id}`, body),
+    api.get('/admin/api/v1/care-tickets', { params: cleanParams(params) }),
+  get: (id: number): Promise<any> => api.get(`/admin/api/v1/care-tickets/${id}`),
+  create: (body: any): Promise<any> => api.post('/admin/api/v1/care-tickets', body),
+  update: (id: number, body: any): Promise<any> => api.put(`/admin/api/v1/care-tickets/${id}`, body),
   batchUpdateStatus: (ids: number[], status: string): Promise<any> =>
-    careDirectApi.post('/api/v1/care-tickets/batch-update-status', { ids, status }),
+    api.post('/admin/api/v1/care-tickets/batch-update-status', { ids, status }),
 }
 
 export const avApi = {
@@ -644,6 +637,125 @@ export const eventSchemaApi = {
 
 export const grpcServiceApi = {
   list: (): Promise<any[]> => api.get('/admin/api/v1/grpc-services'),
+}
+
+// ---------------------------------------------------------------------------
+// Platform optimization APIs (workspace/config/policy/quote/order/payment/
+// integration/continuity/trace). All routed through the gateway/Vite proxy.
+// ---------------------------------------------------------------------------
+
+export const workspaceApi = {
+  list: (): Promise<any[]> => api.get('/api/v1/workspaces'),
+  session: (workspaceId: string): Promise<any> =>
+    api.post(`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/session`, {}),
+  capabilities: (workspaceId: string, brandId?: string): Promise<any[]> =>
+    api.get(`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/capabilities`, {
+      params: cleanParams({ brandId }),
+    }),
+  brands: (workspaceId: string): Promise<any[]> =>
+    api.get(`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/brands`),
+  logout: (): Promise<any> => api.post('/api/v1/workspaces/logout', {}),
+}
+
+export const configApi = {
+  effective: (params?: { tenantId?: string; maisonId?: string; channelType?: string; channelInstance?: string; boutiqueCode?: string }): Promise<any[]> =>
+    api.get('/api/v1/config/effective', { params: cleanParams(params) }),
+  saveItem: (body: any): Promise<any> => api.put('/api/v1/config/items', body),
+}
+
+export const policyDecisionApi = {
+  evaluate: (body: any): Promise<any> => api.post('/api/v1/policy-decisions/evaluate', body),
+  compare: (body: any): Promise<any> => api.post('/api/v1/policy-decisions/compare', body),
+}
+
+export const policyReleaseApi = {
+  list: (tenantId: string, maisonId: string): Promise<any[]> =>
+    api.get('/api/v1/policy-releases', { params: { tenantId, maisonId } }),
+  active: (tenantId: string, maisonId: string, params?: { marketId?: string; sellingEntityId?: string }): Promise<any> =>
+    api.get('/api/v1/policy-releases/active', { params: cleanParams({ tenantId, maisonId, ...params }) }),
+  get: (releaseNo: string, params?: { tenantId?: string; maisonId?: string }): Promise<any> =>
+    api.get(`/api/v1/policy-releases/${encodeURIComponent(releaseNo)}`, { params: cleanParams(params) }),
+  createDraft: (body: { tenantId: string; maisonId: string; contentJson: string; marketId?: string; sellingEntityId?: string }): Promise<any> =>
+    api.post('/api/v1/policy-releases', body),
+  validate: (releaseNo: string): Promise<any> =>
+    api.post(`/api/v1/policy-releases/${encodeURIComponent(releaseNo)}/validate`, {}),
+  approve: (releaseNo: string, comment?: string): Promise<any> =>
+    api.post(`/api/v1/policy-releases/${encodeURIComponent(releaseNo)}/approve`, { comment }),
+  prepare: (releaseNo: string): Promise<any> =>
+    api.post(`/api/v1/policy-releases/${encodeURIComponent(releaseNo)}/prepare`, {}),
+  activate: (releaseNo: string, expiresAt?: string): Promise<any> =>
+    api.post(`/api/v1/policy-releases/${encodeURIComponent(releaseNo)}/activate`, expiresAt ? { expiresAt } : {}),
+  revoke: (releaseNo: string): Promise<any> =>
+    api.post(`/api/v1/policy-releases/${encodeURIComponent(releaseNo)}/revoke`, {}),
+  rollback: (body: { tenantId: string; maisonId: string; targetReleaseNo: string }): Promise<any> =>
+    api.post('/api/v1/policy-releases/rollback', body),
+  verify: (releaseNo: string, params?: { tenantId?: string; maisonId?: string }): Promise<any> =>
+    api.get(`/api/v1/policy-releases/${encodeURIComponent(releaseNo)}/verify`, { params: cleanParams(params) }),
+  audit: (releaseNo: string): Promise<any[]> =>
+    api.get(`/api/v1/policy-releases/${encodeURIComponent(releaseNo)}/audit`),
+}
+
+export const quoteApi = {
+  priceBook: (): Promise<any[]> => api.get('/api/v1/quotes/price-book'),
+  create: (body: any, config?: AxiosRequestConfig): Promise<any> =>
+    api.post('/api/v1/quotes', body, config),
+  get: (quoteNo: string): Promise<any> =>
+    api.get(`/api/v1/quotes/${encodeURIComponent(quoteNo)}`),
+}
+
+export const commerceOrderApi = {
+  create: (body: any, idempotencyKey: string): Promise<any> =>
+    api.post('/api/v1/orders', body, { headers: { 'Idempotency-Key': idempotencyKey } }),
+  get: (orderNo: string): Promise<any> =>
+    api.get(`/api/v1/orders/${encodeURIComponent(orderNo)}`),
+}
+
+export const continuityApi = {
+  evaluate: (body: { failureType: string; quoteNo?: string; orderNo?: string; message?: string }): Promise<any> =>
+    api.post('/api/v1/continuity/evaluate', body),
+  list: (): Promise<any[]> => api.get('/api/v1/continuity/pending-requests'),
+  create: (body: any, idempotencyKey?: string): Promise<any> =>
+    api.post('/api/v1/continuity/pending-requests', body,
+      idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : undefined),
+  get: (requestNo: string): Promise<any> =>
+    api.get(`/api/v1/continuity/pending-requests/${encodeURIComponent(requestNo)}`),
+  resolve: (requestNo: string, status: string): Promise<any> =>
+    api.post(`/api/v1/continuity/pending-requests/${encodeURIComponent(requestNo)}/resolve`, { status }),
+}
+
+export const traceApi = {
+  query: (reference: string): Promise<any> =>
+    api.get('/api/v1/traces', { params: { reference } }),
+  record: (body: any): Promise<any> => api.post('/api/v1/traces/events', body),
+}
+
+export const integrationApi = {
+  landscape: (): Promise<any[]> => api.get('/api/v1/integrations/landscape'),
+  switchOms: (connectorId: string): Promise<any> =>
+    api.post('/api/v1/integrations/oms/switch', { connectorId }),
+  availability: (body: { sku: string; quantity?: number; simulateResult?: string }): Promise<any> =>
+    api.post('/api/v1/inventory/availability', body),
+}
+
+export const paymentIntentApi = {
+  list: (params?: { quoteNo?: string; orderNo?: string }): Promise<any[]> =>
+    api.get('/api/v1/payment-intents', { params: cleanParams(params) }),
+  get: (intentNo: string): Promise<any> =>
+    api.get(`/api/v1/payment-intents/${encodeURIComponent(intentNo)}`),
+  create: (body: any, idempotencyKey?: string): Promise<any> =>
+    api.post('/api/v1/payment-intents', body,
+      idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : undefined),
+  attempt: (intentNo: string, body: { provider?: string; simulateResult?: string; queryResult?: string }, idempotencyKey?: string): Promise<any> =>
+    api.post(`/api/v1/payment-intents/${encodeURIComponent(intentNo)}/attempts`, body,
+      idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : undefined),
+  query: (intentNo: string, body?: { queryResult?: string }): Promise<any> =>
+    api.post(`/api/v1/payment-intents/${encodeURIComponent(intentNo)}/query`, body || {}),
+}
+
+export const paymentLegacyApi = {
+  get: (id: number): Promise<any> => api.get(`/api/v1/payments/${id}`),
+  list: (params?: { page?: number; size?: number; status?: string }): Promise<any> =>
+    api.get('/api/v1/payments', { params: cleanParams(params) }),
 }
 
 export const authApi = {

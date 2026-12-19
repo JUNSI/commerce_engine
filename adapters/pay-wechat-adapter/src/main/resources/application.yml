@@ -23,6 +23,8 @@ adapter:
     mchid: ${WECHAT_MCHID:}
     appid: ${WECHAT_APPID:}
     api-v3-key: ${WECHAT_API_V3_KEY:}
+    callback-secret: ${WECHAT_CALLBACK_SECRET:}
+    callback-tolerance-seconds: ${WECHAT_CALLBACK_TOLERANCE_SECONDS:300}
     sandbox: ${WECHAT_SANDBOX:false}
 
 resilience4j:

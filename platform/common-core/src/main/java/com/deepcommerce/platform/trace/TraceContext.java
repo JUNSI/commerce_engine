@@ -9,6 +9,7 @@ public class TraceContext {
     public static final String TRACE_ID_KEY = "traceId";
     public static final String CORRELATION_ID_KEY = "correlationId";
     public static final String TENANT_ID_KEY = "tenantId";
+    public static final String RELEASE_ID_KEY = "releaseId";
     public static final String CHANNEL_KEY = "channel";
     public static final String STORE_CODE_KEY = "storeCode";
     public static final String BIZ_KEY = "bizKey";
@@ -32,6 +33,10 @@ public class TraceContext {
 
     public static Optional<String> getTenantId() {
         return Optional.ofNullable(MDC.get(TENANT_ID_KEY));
+    }
+
+    public static Optional<String> getReleaseId() {
+        return Optional.ofNullable(MDC.get(RELEASE_ID_KEY));
     }
 
     public static Optional<String> getChannel() {
@@ -58,6 +63,10 @@ public class TraceContext {
         MDC.put(TENANT_ID_KEY, tenantId);
     }
 
+    public static void setReleaseId(String releaseId) {
+        MDC.put(RELEASE_ID_KEY, releaseId);
+    }
+
     public static void setChannel(String channel) {
         MDC.put(CHANNEL_KEY, channel);
     }
@@ -74,10 +83,19 @@ public class TraceContext {
         MDC.put(TRACE_ID_KEY, traceId);
     }
 
+    public static void clearScope() {
+        MDC.remove(TENANT_ID_KEY);
+        MDC.remove(RELEASE_ID_KEY);
+        MDC.remove(CHANNEL_KEY);
+        MDC.remove(STORE_CODE_KEY);
+        MDC.remove(BIZ_KEY);
+    }
+
     public static void clear() {
         MDC.remove(TRACE_ID_KEY);
         MDC.remove(CORRELATION_ID_KEY);
         MDC.remove(TENANT_ID_KEY);
+        MDC.remove(RELEASE_ID_KEY);
         MDC.remove(CHANNEL_KEY);
         MDC.remove(STORE_CODE_KEY);
         MDC.remove(BIZ_KEY);

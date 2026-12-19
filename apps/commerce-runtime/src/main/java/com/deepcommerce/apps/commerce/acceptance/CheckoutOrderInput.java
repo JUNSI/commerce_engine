@@ -1,5 +1,6 @@
 package com.deepcommerce.apps.commerce.acceptance;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 /**
@@ -10,11 +11,17 @@ public record CheckoutOrderInput(
     String storeCode,
     String currency,
     String customerId,
-    List<CheckoutOrderInput.LineItem> items
+    List<CheckoutOrderInput.LineItem> items,
+    String quoteId
 ) {
+    public CheckoutOrderInput(String channel, String storeCode, String currency, String customerId,
+                              List<CheckoutOrderInput.LineItem> items) {
+        this(channel, storeCode, currency, customerId, items, null);
+    }
+
     public record LineItem(
         String sku,
         int quantity,
-        java.math.BigDecimal price
+        BigDecimal price
     ) {}
 }

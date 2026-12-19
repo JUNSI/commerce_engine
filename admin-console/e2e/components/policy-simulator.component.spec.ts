@@ -1,57 +1,45 @@
 import { test, expect } from '@playwright/test'
-const BASE_URL = 'http://localhost:5173'
+import { installMockPlatform, loginAsMock } from '../support/mockApi'
 
 test.describe('Policy Simulator', () => {
-  test('simulates policy and shows result with comparison', async ({ page }) => {
-    await page.goto(`${BASE_URL}/login`)
-    await page.evaluate(() => {
-      const token = btoa(JSON.stringify({ sub: 'ops', roles: ['sys_admin'], iat: Date.now() }))
-      localStorage.setItem('access_token', token)
-      localStorage.setItem('user_roles', JSON.stringify(['sys_admin']))
-      localStorage.setItem('user_id', 'ops')
-    })
-    await page.goto(`${BASE_URL}/policy`)
-    await page.waitForTimeout(1000)
+  test.beforeEach(async ({ page }) => {
+    await installMockPlatform(page)
+    await loginAsMock(page, 'sys_admin', 'maison-cartier')
+  })
 
-    // Page title
-    await expect(page.locator('h1:has-text("Policy Simulator")')).toBeVisible()
+  test('simulates policy via API and renders structured result', async ({ page }) => {
+    await page.goto('/policy')
+    await expect(page.getByRole('heading', { name: 'Policy Simulator', level: 1 })).toBeVisible()
+    await expect(page.getByText('REL-ACTIVE-001').first()).toBeVisible()
 
-    // Fill form and simulate
-    await page.locator('select').first().selectOption('gold')
-    await page.locator('button:has-text("Simulate")').first().click()
-    await page.waitForTimeout(1000)
+    await page.locator('#policy-tier').selectOption('gold')
+    await page.locator('#policy-price').fill('30000')
+    await page.getByRole('button', { name: 'Simulate' }).click()
 
-    // Result visible
-    await expect(page.locator('text=Eligible').first()).toBeVisible()
-
-    // Result card rendered
-    await expect(page.locator('text=Eligible').first()).toBeVisible()
+    await expect(page.getByText('Eligible').first()).toBeVisible()
+    await expect(page.getByText('Gold Member Discount').first()).toBeVisible()
+    await expect(page.getByText('Channel comparison (preview release)')).toBeVisible()
   })
 
   test('identifies stale result after input change', async ({ page }) => {
-    await page.goto(`${BASE_URL}/login`)
-    await page.evaluate(() => {
-      const token = btoa(JSON.stringify({ sub: 'ops', roles: ['sys_admin'], iat: Date.now() }))
-      localStorage.setItem('access_token', token)
-      localStorage.setItem('user_roles', JSON.stringify(['sys_admin']))
-      localStorage.setItem('user_id', 'ops')
-    })
-    await page.goto(`${BASE_URL}/policy`)
-    await page.waitForTimeout(1000)
+    await page.goto('/policy')
+    await page.locator('#policy-tier').selectOption('gold')
+    await page.locator('#policy-price').fill('30000')
+    await page.getByRole('button', { name: 'Simulate' }).click()
+    await expect(page.getByText('Eligible').first()).toBeVisible()
 
-    // Simulate first result
-    await page.locator('select').first().selectOption('gold')
-    await page.locator('button:has-text("Simulate")').first().click()
-    await page.waitForTimeout(1000)
+    await page.locator('#policy-tier').selectOption('platinum')
+    await expect(page.getByText('Input has changed. Please re-simulate.')).toBeVisible()
+  })
 
-    // Change input
-    await page.locator('select').first().selectOption('platinum')
+  test('draft creation and self-approval rejection are surfaced in localized copy', async ({ page }) => {
+    await page.goto('/policy')
+    await expect(page.getByText('REL-ACTIVE-001').first()).toBeVisible()
+    await page.getByRole('button', { name: 'Create Draft' }).click()
+    await expect(page.getByText(/Draft created/)).toBeVisible()
 
-    // Stale indicator should appear
-    await page.waitForTimeout(300)
-    const staleBadge = page.locator('text=Outdated').first()
-    if (await staleBadge.isVisible().catch(() => false)) {
-      await expect(staleBadge).toBeVisible()
-    }
+    const draftRow = page.locator('tbody tr').filter({ hasText: 'Draft' }).first()
+    await draftRow.getByRole('button', { name: 'Approve' }).click()
+    await expect(page.getByText(/Separation of duties: the creator cannot approve/)).toBeVisible()
   })
 })

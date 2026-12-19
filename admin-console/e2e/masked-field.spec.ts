@@ -1,20 +1,41 @@
 import { test, expect } from '@playwright/test'
+import { installMockPlatform, loginAsMock } from './support/mockApi'
 
-async function loginAs(page: any, role: string) {
-  await page.goto('/login')
-  await page.evaluate((r: string) => {
-    const token = btoa(JSON.stringify({ sub: r, roles: [r], iat: Date.now() }))
-    localStorage.setItem('access_token', token)
-    localStorage.setItem('user_roles', JSON.stringify([r]))
-    localStorage.setItem('user_id', r)
-  }, role)
-}
+test('Customer page renders masked PII returned by backend', async ({ page }) => {
+  await installMockPlatform(page, { legacyAdminMock: false })
+  await loginAsMock(page, 'ops', 'maison-cartier')
+  await page.route('**/admin/api/v1/customers*', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        code: '200',
+        message: 'success',
+        traceId: 'test-trace',
+        data: {
+          data: [
+            {
+              id: 1,
+              customerNo: 'CUST-001',
+              name: 'Test Client',
+              phone: '138****0000',
+              email: 't***@example.com',
+              tier: 'VIP',
+              status: 'ACTIVE',
+            },
+          ],
+          total: 1,
+          page: 0,
+          size: 10,
+          hasNext: false,
+        },
+      }),
+    })
+  })
 
-test('MaskedField component renders on customer page', async ({ page }) => {
-  await loginAs(page, 'ops')
   await page.goto('/oc/customers')
-  await page.waitForTimeout(1000)
-  // Verify page title and masked data pattern
-  await expect(page.getByRole('heading', { name: 'Order Center (OC)' })).toBeVisible()
-  await expect(page.locator('text=***').first()).toBeVisible()
+  await expect(page.getByText('Test Client').first()).toBeVisible()
+  await expect(page.getByText('138****0000').first()).toBeVisible()
+  const body = await page.locator('body').innerText()
+  expect(body).not.toContain('13800000000')
 })

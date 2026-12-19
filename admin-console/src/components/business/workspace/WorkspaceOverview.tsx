@@ -33,8 +33,16 @@ export default function WorkspaceOverview({ workspaces, onSelectWorkspace }: Wor
               </span>
             </div>
           </div>
-          <div className="text-xs text-slate-500">
+          {workspace.description && (
+            <p className="text-xs text-surface-muted mb-2 line-clamp-2">{workspace.description}</p>
+          )}
+          <div className="text-xs text-surface-muted flex items-center gap-2">
             {workspace.brands ? `${workspace.brands.length} ${t('workspace.brand')}` : ''}
+            {workspace.synthetic && (
+              <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-50 text-status-warning text-[10px] font-medium">
+                {t('workspace.synthetic')}
+              </span>
+            )}
           </div>
         </button>
       ))}

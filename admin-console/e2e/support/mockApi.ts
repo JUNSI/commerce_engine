@@ -1,0 +1,302 @@
+import type { Page, Route } from '@playwright/test'
+
+export interface MockPlatformOptions {
+  policyEligible?: boolean
+  traceEvents?: any[]
+  legacyAdminMock?: boolean
+}
+
+const GROUP_WORKSPACE = {
+  id: 'group-richemont',
+  name: 'Richemont Group',
+  type: 'group',
+  tenantId: 'group',
+  maisonId: null,
+  description: 'Group governance workspace — technical and resource boundaries only',
+  synthetic: true,
+  brands: [
+    { id: 'cartier', name: 'Cartier' },
+    { id: 'van-cleef', name: 'Van Cleef & Arpels' },
+  ],
+}
+
+const MAISON_WORKSPACE = {
+  id: 'maison-cartier',
+  name: 'Cartier Maison',
+  type: 'maison',
+  tenantId: 'maison-a',
+  maisonId: 'maison-a',
+  description: 'Cartier commercial workspace',
+  synthetic: true,
+  brands: [{ id: 'cartier', name: 'Cartier' }],
+}
+
+const CAPABILITIES = [
+  { featureKey: 'order-create', feature: 'Order Creation', channels: { web: 'enabled', crc: 'enabled', retail: 'restricted' }, reasons: { web: 'Synthetic seed', crc: 'Synthetic seed', retail: 'Retail assisted sale requires store scope' } },
+  { featureKey: 'payment', feature: 'Payment Processing', channels: { web: 'enabled', crc: 'enabled', retail: 'disabled' }, reasons: {} },
+  { featureKey: 'campaign', feature: 'Campaign Discount', channels: { web: 'enabled', crc: 'disabled', retail: 'unavailable' }, reasons: {} },
+]
+
+const BRANDS = [
+  {
+    id: 'cartier',
+    name: 'Cartier',
+    authorized: true,
+    channels: [
+      { channel: 'web', status: 'active' },
+      { channel: 'crc', status: 'active' },
+      { channel: 'retail', status: 'restricted' },
+    ],
+  },
+]
+
+const CONFIG_ITEMS = [
+  { key: 'security.require_mfa', value: 'true', scope: 'GROUP', source: 'GROUP', locked: true, version: 1 },
+  { key: 'payment.currency', value: 'CNY', scope: 'MAISON', source: 'MAISON', locked: true, version: 1 },
+  { key: 'payment.enabled', value: 'true', scope: 'CHANNEL', source: 'CHANNEL', locked: false, version: 1 },
+]
+
+const ACTIVE_POLICY_CONTENT = {
+  payment: {
+    allowedMethods: ['ALIPAY', 'WECHAT_PAY', 'UNIONPAY'],
+    maxAmount: 100000,
+    currency: 'CNY',
+    channels: { web: true, crc: true, retail: false },
+  },
+  discount: {
+    tiers: { gold: 0.1, platinum: 0.15 },
+    channels: ['web', 'crc'],
+    maxRate: 0.2,
+    retailAllowed: false,
+  },
+}
+
+const RELEASES = [
+  {
+    releaseNo: 'REL-ACTIVE-001',
+    status: 'ACTIVE',
+    tenantId: 'maison-a',
+    maisonId: 'maison-a',
+    contentJson: JSON.stringify(ACTIVE_POLICY_CONTENT, null, 2),
+    contentHash: 'a'.repeat(64),
+    createdBy: 'admin',
+    approvedBy: 'reviewer',
+    createdAt: '2026-12-19T10:00:00',
+    expiresAt: '2026-12-20T10:00:00',
+  },
+  {
+    releaseNo: 'REL-DRAFT-001',
+    status: 'DRAFT',
+    tenantId: 'maison-a',
+    maisonId: 'maison-a',
+    contentJson: JSON.stringify(ACTIVE_POLICY_CONTENT, null, 2),
+    contentHash: 'b'.repeat(64),
+    createdBy: 'admin',
+    createdAt: '2026-12-19T11:00:00',
+  },
+]
+
+const INTEGRATIONS = [
+  { connectorId: 'oms-baison', name: 'OMS-Baison', type: 'oms', status: 'healthy', version: '2.1.0', simulated: true, owner: 'INTEGRATION', authorized: true, bound: true, instanceId: 'oms-baison-nonprod', environment: 'non-prod', lastOperation: { action: 'binding', timestamp: '2026-12-19 10:00', success: true } },
+  { connectorId: 'oms-baozun', name: 'OMS-Baozun', type: 'oms', status: 'healthy', version: '1.8.3', simulated: true, owner: 'INTEGRATION', authorized: true, bound: false, instanceId: 'oms-baozun-nonprod', environment: 'non-prod' },
+  { connectorId: 'payment-alipay', name: 'Alipay (Payment Runtime)', type: 'payment', status: 'healthy', version: '3.0.1', simulated: true, owner: 'PAYMENT', authorized: true, bound: false },
+]
+
+const DEFAULT_TRACE_EVENTS = [
+  { id: 'evt-1', stage: '报价', stageKey: 'quote', status: 'success', timestamp: '2026-12-19T10:23:15Z', message: 'Trusted quote generated', details: { sku: 'RING-001', qty: '1' } },
+  { id: 'evt-2', stage: '政策', stageKey: 'policy', status: 'success', timestamp: '2026-12-19T10:23:16Z', message: 'Gold member discount applied', details: { discountRate: '0.10' } },
+  { id: 'evt-3', stage: '连续', stageKey: 'continuity', status: 'pending', timestamp: '2026-12-19T10:23:17Z', message: 'OMS timeout', details: { allowedActions: 'SAVE_BASKET,QUERY_ORIGINAL_REFERENCE' } },
+  { id: 'evt-4', stage: '订单', stageKey: 'order', status: 'success', timestamp: '2026-12-19T10:23:45Z', message: 'Order accepted from trusted quote', details: { orderNo: 'ORD-20261219001' } },
+]
+
+function wrap(data: any) {
+  return JSON.stringify({ code: '200', message: 'success', data, traceId: 'test-trace' })
+}
+
+async function fulfill(route: Route, data: any, status = 200) {
+  await route.fulfill({ status, contentType: 'application/json', body: wrap(data) })
+}
+
+export async function installMockPlatform(page: Page, options: MockPlatformOptions = {}) {
+  const traceEvents = options.traceEvents || DEFAULT_TRACE_EVENTS
+  const policyEligible = options.policyEligible ?? true
+
+  await page.route(/\/api\/v1\/workspaces$/, async (route) => {
+    if (route.request().method() === 'GET') {
+      await fulfill(route, [GROUP_WORKSPACE, MAISON_WORKSPACE])
+    } else {
+      await route.fulfill({ status: 404, body: '{}' })
+    }
+  })
+  await page.route(/\/api\/v1\/workspaces\/logout$/, async (route) => {
+    await fulfill(route, { loggedOut: true })
+  })
+  await page.route(/\/api\/v1\/workspaces\/[^/]+\/session$/, async (route) => {
+    const match = route.request().url().match(/workspaces\/([^/]+)\/session/)
+    const id = decodeURIComponent(match?.[1] || 'maison-cartier')
+    const isGroup = id.startsWith('group')
+    const workspace = isGroup ? GROUP_WORKSPACE : { ...MAISON_WORKSPACE, id, name: id === 'maison-vca' ? 'Van Cleef & Arpels' : MAISON_WORKSPACE.name }
+    await fulfill(route, {
+      workspace,
+      capabilities: CAPABILITIES,
+      brands: isGroup ? BRANDS : BRANDS,
+    })
+  })
+  await page.route(/\/api\/v1\/workspaces\/[^/]+\/capabilities/, async (route) => {
+    await fulfill(route, CAPABILITIES)
+  })
+  await page.route(/\/api\/v1\/workspaces\/[^/]+\/brands/, async (route) => {
+    await fulfill(route, BRANDS)
+  })
+  await page.route(/\/api\/v1\/config\/effective/, async (route) => {
+    await fulfill(route, CONFIG_ITEMS)
+  })
+  await page.route(/\/api\/v1\/policy-releases\?/, async (route) => {
+    await fulfill(route, RELEASES)
+  })
+  await page.route(/\/api\/v1\/policy-releases$/, async (route) => {
+    if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON?.() || {}
+      await fulfill(route, {
+        releaseNo: 'REL-NEW-001',
+        status: 'DRAFT',
+        tenantId: 'maison-a',
+        maisonId: 'maison-a',
+        contentJson: body.contentJson || JSON.stringify(ACTIVE_POLICY_CONTENT),
+        createdBy: 'admin',
+      })
+      return
+    }
+    await fulfill(route, RELEASES)
+  })
+  await page.route(/\/api\/v1\/policy-releases\/[^/]+\/(validate|approve|prepare|activate|revoke|verify)/, async (route) => {
+    const url = route.request().url()
+    const releaseNo = url.match(/policy-releases\/([^/]+)\//)?.[1] || 'REL-DRAFT-001'
+    if (url.includes('/verify')) {
+      await fulfill(route, { releaseNo, valid: true, signatureValid: true, hashValid: true, expired: false })
+    } else if (url.includes('/approve') && releaseNo === 'REL-DRAFT-001') {
+      await route.fulfill({
+        status: 403,
+        contentType: 'application/json',
+        body: JSON.stringify({ code: 'DC-AUTH-002', message: 'Separation of duties violation: policy creator cannot approve their own release' }),
+      })
+    } else {
+      await fulfill(route, { releaseNo, status: 'VALIDATED' })
+    }
+  })
+  await page.route(/\/api\/v1\/policy-decisions\/evaluate$/, async (route) => {
+    const body = route.request().postDataJSON?.() || {}
+    const price = Number(body.price || 0) * Number(body.quantity || 1)
+    const channel = body.channel || 'web'
+    const eligible = policyEligible && body.customerTier === 'gold' && channel !== 'retail'
+    await fulfill(route, {
+      eligible,
+      policyId: eligible ? 'DISC-GOLD-REL-ACTIVE-001' : 'BASE-REL-ACTIVE-001',
+      policyName: eligible ? 'Gold Member Discount' : 'Base Pricing Policy',
+      policyReleaseId: body.previewReleaseNo || 'REL-ACTIVE-001',
+      policyVersion: 'hash',
+      source: 'RELEASE',
+      simulation: !!body.previewReleaseNo,
+      evaluatedAt: '2026-12-19T12:00:00Z',
+      reason: eligible ? 'Gold member qualifies for 10% discount on web channel' : 'Standard pricing applies — no promotional discount matched',
+      restriction: eligible ? 'Not applicable to limited edition items' : 'Minimum order amount ¥500 for free shipping',
+      channelConflict: false,
+      matchedChannels: ['web', 'crc'],
+      discountRate: eligible ? 0.1 : 0,
+      basePrice: price,
+      finalPrice: eligible ? price * 0.9 : price,
+      currency: 'CNY',
+    })
+  })
+  await page.route(/\/api\/v1\/policy-decisions\/compare$/, async (route) => {
+    const body = route.request().postDataJSON?.() || {}
+    const price = Number(body.price || 0) * Number(body.quantity || 1)
+    await fulfill(route, {
+      baseline: { eligible: true, policyName: 'Gold Member Discount', policyReleaseId: 'REL-ACTIVE-001', finalPrice: price * 0.9, discountRate: 0.1, currency: 'CNY', eligibleResult: true },
+      draft: { eligible: true, policyName: 'Gold Member Discount', policyReleaseId: body.previewReleaseNo || 'REL-DRAFT-001', finalPrice: price * 0.85, discountRate: 0.15, currency: 'CNY' },
+      differences: [{ field: 'finalPrice', changed: true }],
+      sideEffects: 'NONE',
+      simulation: true,
+    })
+  })
+  await page.route(/\/api\/v1\/integrations\/landscape$/, async (route) => {
+    await fulfill(route, INTEGRATIONS)
+  })
+  await page.route(/\/api\/v1\/integrations\/oms\/switch$/, async (route) => {
+    await fulfill(route, { connectorId: 'oms-baozun', authorized: true })
+  })
+  await page.route(/\/api\/v1\/inventory\/availability$/, async (route) => {
+    const body = route.request().postDataJSON?.() || {}
+    const timeout = body.simulateResult === 'timeout'
+    await fulfill(route, {
+      status: timeout ? 'TIMEOUT' : 'AVAILABLE',
+      available: !timeout,
+      simulated: true,
+      sku: body.sku || 'RING-001',
+      quantity: timeout ? 0 : Number(body.quantity || 1),
+      connectorId: 'oms-baison',
+      connectorName: 'OMS-Baison',
+      version: '2.1.0',
+      instanceId: 'oms-baison-nonprod',
+      message: timeout ? 'OMS dependency timed out; outcome unknown' : 'Availability returned by bound OMS',
+      observedAt: '2026-12-19T12:00:00Z',
+      expiresAt: '2026-12-19T12:05:00Z',
+    })
+  })
+  await page.route(/\/api\/v1\/traces\?/, async (route) => {
+    const ref = new URL(route.request().url()).searchParams.get('reference') || 'ORD-123'
+    await fulfill(route, {
+      reference: ref,
+      tenantId: 'maison-a',
+      traceId: 'trace-mock-001',
+      events: traceEvents,
+      outcome: {
+        type: 'pendingConfirmation',
+        message: 'OMS timeout',
+        allowedActions: ['SAVE_BASKET', 'CREATE_PENDING_CONFIRMATION', 'QUERY_ORIGINAL_REFERENCE'],
+        orderNo: 'ORD-20261219001',
+        quoteNo: 'QTE-MOCK-001',
+        paymentNo: 'PAY-MOCK-001',
+        traceId: 'trace-mock-001',
+        totalAmount: 128000,
+        currency: 'CNY',
+        createdAt: '2026-12-19T10:23:45Z',
+      },
+      details: { orderNo: 'ORD-20261219001', quoteNo: 'QTE-MOCK-001', paymentNo: 'PAY-MOCK-001', sku: 'RING-001' },
+    })
+  })
+  await page.route(/\/api\/v1\/continuity\/pending-requests$/, async (route) => {
+    await fulfill(route, [])
+  })
+  if (options.legacyAdminMock !== false) {
+    // Legacy admin endpoints used by unrelated legacy pages: return empty data instead of 401.
+    await page.route(/\/admin\/api\//, async (route) => {
+      if (route.request().url().includes('/auth/login')) {
+        await fulfill(route, { success: true, token: 'mock', userId: 'admin', roles: ['sys_admin'], expiresIn: 3600 })
+        return
+      }
+      await fulfill(route, { data: [], total: 0, page: 0, size: 10, hasNext: false })
+    })
+  }
+}
+
+export async function loginAsMock(page: Page, role = 'sys_admin', workspaceId = 'maison-cartier') {
+  await page.addInitScript(({ role, workspaceId }) => {
+    const isMaison = !workspaceId.startsWith('group')
+    const token = btoa(JSON.stringify({
+      sub: role,
+      roles: [role],
+      iat: Date.now(),
+      exp: Date.now() + 3600_000,
+      tenant: isMaison ? 'maison-a' : 'group',
+      maison: isMaison ? 'maison-a' : '',
+      workspaceId,
+    }))
+    localStorage.setItem('access_token', token)
+    localStorage.setItem('user_roles', JSON.stringify([role]))
+    localStorage.setItem('user_id', role)
+    localStorage.setItem('current_workspace_id', workspaceId)
+    localStorage.setItem('i18nextLng', 'en')
+  }, { role, workspaceId })
+  await page.goto('/login')
+}

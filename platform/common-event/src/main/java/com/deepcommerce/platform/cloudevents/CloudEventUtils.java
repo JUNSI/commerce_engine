@@ -56,7 +56,8 @@ public final class CloudEventUtils {
             String aggregateId,
             byte[] data,
             String eventVersion,
-            Long aggregateVersion) {
+            Long aggregateVersion,
+            String eventId) {
 
         if (data != null && data.length > MAX_INLINE_PAYLOAD_BYTES) {
             throw new IllegalArgumentException(
@@ -65,7 +66,7 @@ public final class CloudEventUtils {
         }
 
         CloudEventBuilder builder = CloudEventBuilder.v1()
-                .withId(UUID.randomUUID().toString())
+                .withId(eventId != null && !eventId.isBlank() ? eventId : UUID.randomUUID().toString())
                 .withSource(URI.create("/" + aggregateType))
                 .withType(eventType)
                 .withTime(OffsetDateTime.now())
@@ -119,6 +120,17 @@ public final class CloudEventUtils {
         }
 
         return builder.build();
+    }
+
+    public static CloudEvent build(
+            String sourceService,
+            String eventType,
+            String aggregateType,
+            String aggregateId,
+            byte[] data,
+            String eventVersion,
+            Long aggregateVersion) {
+        return build(sourceService, eventType, aggregateType, aggregateId, data, eventVersion, aggregateVersion, null);
     }
 
     public static CloudEvent build(String sourceService, String eventType, String aggregateType, String aggregateId, byte[] data) {

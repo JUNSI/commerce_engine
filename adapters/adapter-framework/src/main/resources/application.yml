@@ -1,6 +1,10 @@
 # Adapter Framework default Resilience4j configuration
 # Per-adapter overrides should be placed in each adapter's application.yml
 
+spring:
+  flyway:
+    locations: classpath:db/adapter-migration,classpath:db/migration
+
 resilience4j:
   circuitbreaker:
     configs:

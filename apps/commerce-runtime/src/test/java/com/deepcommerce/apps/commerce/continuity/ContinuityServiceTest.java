@@ -1,0 +1,92 @@
+package com.deepcommerce.apps.commerce.continuity;
+
+import com.deepcommerce.apps.commerce.trace.TraceService;
+import com.deepcommerce.platform.ownership.TransactionScope;
+import com.deepcommerce.platform.ownership.TransactionScopeContext;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+class ContinuityServiceTest {
+
+    @Mock ContinuityPendingRequestRepository repository;
+    @Mock TraceService traceService;
+
+    ContinuityService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new ContinuityService(repository, traceService, new ObjectMapper());
+        TransactionScopeContext.set(TransactionScope.builder().tenantId("maison-a").maisonId("maison-a").build());
+    }
+
+    @AfterEach
+    void tearDown() {
+        TransactionScopeContext.clear();
+    }
+
+    @Test
+    void distinguishesExplicitStockoutFromUnknownTimeoutWithoutInventoryPromise() {
+        Map<String, Object> stockout = service.evaluate("OUT_OF_STOCK", Map.of());
+        assertEquals("EXPLICIT_REJECTION", stockout.get("decision"));
+        assertEquals(false, stockout.get("inventoryPromise"));
+        assertEquals(false, stockout.get("requiresPendingConfirmation"));
+        @SuppressWarnings("unchecked")
+        List<String> stockActions = (List<String>) stockout.get("allowedActions");
+        assertTrue(stockActions.contains("SAVE_BASKET"));
+
+        Map<String, Object> timeout = service.evaluate("TIMEOUT", Map.of());
+        assertEquals("TECHNICAL_TIMEOUT", timeout.get("decision"));
+        assertEquals(true, timeout.get("requiresPendingConfirmation"));
+        assertEquals(false, timeout.get("inventoryPromise"));
+
+        Map<String, Object> unknown = service.evaluate("UNKNOWN", Map.of());
+        assertEquals("UNKNOWN_OUTCOME", unknown.get("decision"));
+        assertTrue(String.valueOf(unknown.get("message")).contains("do not repeat"));
+    }
+
+    @Test
+    void persistsPendingRequestIdempotentlyAndKeepsContext() {
+        ContinuityPendingRequest saved = new ContinuityPendingRequest();
+        saved.setId(1L);
+        saved.setRequestNo("PND-1");
+        saved.setTenantId("maison-a");
+        saved.setMaisonId("maison-a");
+        saved.setFailureType("TIMEOUT");
+        saved.setStatus("PENDING_CONFIRMATION");
+        saved.setQuoteNo("QTE-1");
+        saved.setIdempotencyKey("idem-1");
+        saved.setAllowedActions("SAVE_BASKET,CREATE_PENDING_CONFIRMATION");
+        saved.setDecisionJson("{\"decision\":\"TECHNICAL_TIMEOUT\"}");
+        saved.setInputJson("{\"failureType\":\"TIMEOUT\"}");
+
+        when(repository.findByTenantIdAndIdempotencyKey("maison-a", "idem-1"))
+            .thenReturn(Optional.empty())
+            .thenReturn(Optional.of(saved));
+        when(repository.save(any())).thenReturn(saved);
+
+        Map<String, Object> input = Map.of("failureType", "TIMEOUT", "quoteNo", "QTE-1", "idempotencyKey", "idem-1");
+        Map<String, Object> first = service.createPending(input);
+        Map<String, Object> second = service.createPending(input);
+
+        assertEquals("PENDING_CONFIRMATION", first.get("status"));
+        assertEquals("PND-1", first.get("requestNo"));
+        assertEquals("PND-1", second.get("requestNo"));
+        verify(repository, times(1)).save(any());
+        verify(traceService, times(1)).record(eq("maison-a"), eq("QTE-1"), eq("commerce-runtime"),
+            eq("Continuity"), eq("continuity"), eq("pending"), anyString(), anyMap());
+    }
+}

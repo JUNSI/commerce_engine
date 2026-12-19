@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { installMockPlatform } from '../support/mockApi'
 
 async function loginIfNeeded(page: any) {
   await page.goto('/login')
@@ -11,6 +12,7 @@ async function loginIfNeeded(page: any) {
 }
 
 async function gotoTestPage(page: any) {
+  await installMockPlatform(page)
   await loginIfNeeded(page)
   await page.goto('/test/approval-chain')
   await page.waitForSelector('[data-testid="fixture-select"]')

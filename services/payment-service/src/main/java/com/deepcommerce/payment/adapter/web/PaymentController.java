@@ -3,9 +3,12 @@ package com.deepcommerce.payment.adapter.web;
 import com.deepcommerce.payment.application.service.PaymentService;
 import com.deepcommerce.payment.domain.entity.Payment;
 import com.deepcommerce.payment.domain.entity.Refund;
+import com.deepcommerce.platform.error.DcErrorCode;
+import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.result.Result;
 import com.deepcommerce.platform.trace.TraceContext;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -13,6 +16,8 @@ import org.springframework.data.domain.Sort;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.List;
 import java.util.Map;
 
@@ -21,6 +26,12 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class PaymentController {
     private final PaymentService service;
+
+    @Value("${ce.payment.internal.token:}")
+    private String internalToken;
+
+    @Value("${ce.payment.intent.require-binding:false}")
+    private boolean requireIntentBinding;
 
     @GetMapping("/{id}")
     public Result<Payment> get(@PathVariable Long id) {
@@ -39,9 +50,21 @@ public class PaymentController {
     }
 
     @PostMapping
-    public Result<Payment> create(@RequestBody CreatePaymentRequest request) {
+    public Result<Payment> create(@RequestBody CreatePaymentRequest request,
+                                  @RequestHeader(value = "X-CE-Internal-Token", required = false) String providedToken) {
+        if (requireIntentBinding && !internalTokenValid(providedToken)) {
+            throw new DcException(DcErrorCode.FORBIDDEN,
+                "Direct payment creation is disabled; create a payment intent bound to a quote or order");
+        }
         Payment payment = service.createPayment(request.orderNo(), request.amount(), request.currency(), request.paymentMethod());
         return Result.ok(payment, TraceContext.getOrCreate());
+    }
+
+    private boolean internalTokenValid(String providedToken) {
+        return internalToken != null && !internalToken.isBlank()
+            && providedToken != null && !providedToken.isBlank()
+            && MessageDigest.isEqual(internalToken.getBytes(StandardCharsets.UTF_8),
+                providedToken.getBytes(StandardCharsets.UTF_8));
     }
 
     @PostMapping("/{provider}/initiate")
@@ -59,7 +82,15 @@ public class PaymentController {
     }
 
     @PostMapping("/{id}/pay")
-    public Result<Payment> markPaid(@PathVariable Long id, @RequestBody MarkPaidRequest request) {
+    public Result<Payment> markPaid(@PathVariable Long id,
+                                    @RequestHeader(value = "X-CE-Internal-Token", required = false) String providedToken,
+                                    @RequestBody MarkPaidRequest request) {
+        if (internalToken == null || internalToken.isBlank() || providedToken == null || providedToken.isBlank()
+                || !MessageDigest.isEqual(
+                    internalToken.getBytes(StandardCharsets.UTF_8),
+                    providedToken.getBytes(StandardCharsets.UTF_8))) {
+            throw new DcException(DcErrorCode.FORBIDDEN, "Internal payment authorization is required");
+        }
         Payment payment = service.markPaid(id, request.thirdPartyTxId());
         return Result.ok(payment, TraceContext.getOrCreate());
     }

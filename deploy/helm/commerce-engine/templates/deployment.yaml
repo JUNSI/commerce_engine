@@ -10,7 +10,7 @@ metadata:
     app: {{ $name }}
     {{- include "commerce-engine.labels" $ | nindent 4 }}
 spec:
-  replicas: {{ $svc.replicas }}
+  replicas: {{ $svc.replicas | default 1 }}
   selector:
     matchLabels:
       app: {{ $name }}
@@ -20,14 +20,23 @@ spec:
         app: {{ $name }}
         version: stable
       annotations:
+        {{- if and $svc.port (not (default false $svc.worker)) }}
         prometheus.io/scrape: "true"
         prometheus.io/port: "{{ $svc.port }}"
         prometheus.io/path: "/actuator/prometheus"
+        {{- else }}
+        prometheus.io/scrape: "false"
+        {{- end }}
     spec:
+      {{- if $.Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml $.Values.global.imagePullSecrets | nindent 8 }}
+      {{- end }}
       containers:
         - name: {{ $name }}
           image: "{{ $.Values.global.imageRegistry }}{{ $svc.image }}:{{ $svc.tag }}"
           imagePullPolicy: IfNotPresent
+          {{- if and $svc.port (not (default false $svc.worker)) }}
           ports:
             - name: http
               containerPort: {{ $svc.port }}
@@ -35,17 +44,83 @@ spec:
             - name: grpc
               containerPort: {{ $svc.grpcPort }}
             {{- end }}
+          {{- end }}
           env:
-            - name: SPRING_PROFILES_ACTIVE
-              value: "{{ $.Values.global.env.SPRING_PROFILES_ACTIVE }}"
-            - name: JAVA_OPTS
-              value: "{{ $.Values.global.env.JAVA_OPTS }}"
+            {{- $env := dict }}
+            {{- range $key, $value := $.Values.global.env }}
+              {{- $_ := set $env $key (toString $value) }}
+            {{- end }}
+            {{- if $.Values.mysql }}
+              {{- $_ := set $env "MYSQL_HOST" ($.Values.mysql.host | default "" | toString) }}
+              {{- $_ := set $env "MYSQL_PORT" ($.Values.mysql.port | default 3306 | toString) }}
+              {{- $_ := set $env "MYSQL_DATABASE" ($.Values.mysql.database | default "commerce_engine" | toString) }}
+              {{- $_ := set $env "MYSQL_USER" ($.Values.mysql.username | default "commerce" | toString) }}
+              {{- if not (default "" $.Values.mysql.existingSecret) }}
+                {{- $_ := set $env "MYSQL_PASSWORD" ($.Values.mysql.password | default "" | toString) }}
+                {{- $_ := set $env "MYSQL_PASS" ($.Values.mysql.password | default "" | toString) }}
+              {{- end }}
+            {{- end }}
+            {{- if and $svc.database $.Values.mysql }}
+              {{- $dbUrl := printf "jdbc:mysql://%s:%s/%s?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true" ($.Values.mysql.host | default "ce-mysql" | toString) ($.Values.mysql.port | default 3306 | toString) ($svc.database | toString) }}
+              {{- $_ := set $env "SPRING_DATASOURCE_URL" $dbUrl }}
+              {{- $_ := set $env "SPRING_DATASOURCE_USERNAME" ($.Values.mysql.username | default "commerce" | toString) }}
+              {{- if $svc.dbUrlEnv }}
+                {{- $_ := set $env $svc.dbUrlEnv $dbUrl }}
+              {{- end }}
+              {{- if $svc.dbUserEnv }}
+                {{- $_ := set $env $svc.dbUserEnv ($.Values.mysql.username | default "commerce" | toString) }}
+              {{- end }}
+              {{- if not (default "" $.Values.mysql.existingSecret) }}
+                {{- $_ := set $env "SPRING_DATASOURCE_PASSWORD" ($.Values.mysql.password | default "" | toString) }}
+                {{- if $svc.dbPasswordEnv }}
+                  {{- $_ := set $env $svc.dbPasswordEnv ($.Values.mysql.password | default "" | toString) }}
+                {{- end }}
+              {{- end }}
+            {{- end }}
             {{- range $key, $value := $svc.env }}
+              {{- $_ := set $env $key (toString $value) }}
+            {{- end }}
+            {{- range $key, $value := $env }}
             - name: {{ $key }}
-              value: "{{ $value }}"
+              value: {{ $value | quote }}
+            {{- end }}
+            {{- if $.Values.mysql.existingSecret }}
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.mysql.existingSecret }}
+                  key: {{ $.Values.mysql.existingSecretPasswordKey | default "mysql-password" }}
+            - name: MYSQL_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.mysql.existingSecret }}
+                  key: {{ $.Values.mysql.existingSecretPasswordKey | default "mysql-password" }}
+            {{- if $svc.database }}
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.mysql.existingSecret }}
+                  key: {{ $.Values.mysql.existingSecretPasswordKey | default "mysql-password" }}
+            {{- if $svc.dbPasswordEnv }}
+            - name: {{ $svc.dbPasswordEnv }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.mysql.existingSecret }}
+                  key: {{ $.Values.mysql.existingSecretPasswordKey | default "mysql-password" }}
+            {{- end }}
+            {{- end }}
+            {{- end }}
+            {{- range $key, $secret := $svc.secretEnv }}
+            - name: {{ $key }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secret.name }}
+                  key: {{ $secret.key }}
+                  optional: {{ default false $secret.optional }}
             {{- end }}
           resources:
             {{- toYaml $svc.resources | nindent 12 }}
+          {{- if and $svc.port (not (default false $svc.worker)) }}
           livenessProbe:
             httpGet:
               path: /actuator/health/liveness
@@ -58,5 +133,6 @@ spec:
               port: http
             initialDelaySeconds: 30
             periodSeconds: 10
+          {{- end }}
 {{- end }}
 {{- end }}

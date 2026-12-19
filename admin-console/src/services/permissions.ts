@@ -42,7 +42,7 @@ export const ROLE_PERMISSIONS: Record<RoleKey, string[]> = {
   security: ['sc:user:view', 'sc:role:view', 'sc:audit:view',
              'sc:review:activate', 'ic:cert:manage'],
   auditor: ['oc:order:view', 'oc:payment:view', 'oc:inventory:view',
-            'oc:care:view', 'oc:customer:view', 'ic:adapter:view', 'ic:mapping:view', 'ic:dlq:view',
+            'oc:care:view', 'oc:customer:view', 'ic:adapter:view', 'ic:mapping:view', 'ic:dlq:view', 'av:view',
             'sc:user:view', 'sc:role:view', 'sc:config:view', 'sc:audit:view', 'sc:audit:export',
             'dc:dashboard:view', 'dc:report:view', 'dc:report:export'],
   store_manager: ['oc:order:view', 'oc:inventory:view', 'oc:store:view', 'oc:store:edit',

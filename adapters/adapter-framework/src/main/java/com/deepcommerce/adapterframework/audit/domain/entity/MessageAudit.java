@@ -13,6 +13,7 @@ import java.time.LocalDateTime;
 @Entity
 @Table(name = "message_audits", indexes = {
         @Index(name = "idx_audit_vendor", columnList = "vendor"),
+        @Index(name = "idx_audit_tenant", columnList = "tenantId"),
         @Index(name = "idx_audit_biz_key", columnList = "bizKey"),
         @Index(name = "idx_audit_created", columnList = "createdAt")
 })
@@ -22,6 +23,9 @@ public class MessageAudit {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(length = 64)
+    private String tenantId;
 
     @Column(nullable = false, length = 64)
     private String vendor;
@@ -39,6 +43,9 @@ public class MessageAudit {
     @JdbcTypeCode(SqlTypes.LONGVARCHAR)
     @Column(nullable = false)
     private String payload;
+
+    @Column(length = 64)
+    private String payloadHash;
 
     @Lob
     @JdbcTypeCode(SqlTypes.LONGVARCHAR)

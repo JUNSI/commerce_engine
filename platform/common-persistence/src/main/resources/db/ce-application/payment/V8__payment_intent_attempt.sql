@@ -1,0 +1,53 @@
+-- Payment intents bound to quote/order, attempt ledger and PSP simulation metadata.
+
+CREATE TABLE IF NOT EXISTS payment_intents (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    intent_no VARCHAR(64) NOT NULL,
+    tenant_id VARCHAR(64) NOT NULL,
+    maison_id VARCHAR(64),
+    quote_no VARCHAR(64),
+    order_no VARCHAR(64),
+    amount DECIMAL(18,2) NOT NULL,
+    currency VARCHAR(8) NOT NULL,
+    merchant_id VARCHAR(64) NOT NULL,
+    selling_entity_id VARCHAR(64),
+    channel VARCHAR(32),
+    payment_method VARCHAR(32),
+    status VARCHAR(32) NOT NULL,
+    payment_no VARCHAR(64),
+    payment_id BIGINT,
+    policy_release_id VARCHAR(64),
+    policy_version VARCHAR(128),
+    idempotency_key VARCHAR(128),
+    request_hash VARCHAR(64),
+    allowed_actions VARCHAR(512),
+    last_failure_type VARCHAR(32),
+    version BIGINT NOT NULL DEFAULT 0,
+    created_at DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    UNIQUE KEY uk_payment_intent_no (intent_no),
+    UNIQUE KEY uk_payment_intent_idem (tenant_id, idempotency_key),
+    KEY idx_payment_intent_quote (tenant_id, quote_no),
+    KEY idx_payment_intent_order (tenant_id, order_no)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS payment_attempts (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    attempt_no VARCHAR(64) NOT NULL,
+    intent_no VARCHAR(64) NOT NULL,
+    tenant_id VARCHAR(64) NOT NULL,
+    provider VARCHAR(32) NOT NULL,
+    status VARCHAR(24) NOT NULL,
+    provider_reference VARCHAR(128),
+    idempotency_key VARCHAR(128),
+    simulated TINYINT(1) NOT NULL DEFAULT 1,
+    simulate_result VARCHAR(32),
+    query_result VARCHAR(32),
+    response_code VARCHAR(64),
+    response_message VARCHAR(512),
+    created_at DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    UNIQUE KEY uk_payment_attempt_no (attempt_no),
+    UNIQUE KEY uk_payment_attempt_idem (intent_no, idempotency_key),
+    KEY idx_payment_attempt_intent (tenant_id, intent_no, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

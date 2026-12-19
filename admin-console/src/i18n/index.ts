@@ -14,6 +14,9 @@ i18n
   .use(initReactI18next)
   .init({
     resources,
+    supportedLngs: ['zh', 'en'],
+    nonExplicitSupportedLngs: true,
+    load: 'languageOnly',
     fallbackLng: 'zh',
     interpolation: { escapeValue: false },
     detection: {

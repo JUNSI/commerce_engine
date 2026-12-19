@@ -1,11 +1,22 @@
 package com.deepcommerce.apps.commerce.acceptance;
 
 import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier;
+import com.deepcommerce.apps.commerce.identity.ServiceScopeGrants;
+import com.deepcommerce.common.web.dto.Result;
+import com.deepcommerce.order.domain.entity.Order;
+import com.deepcommerce.platform.trace.TraceContext;
+import com.deepcommerce.platform.error.DcErrorCode;
+import com.deepcommerce.platform.error.DcException;
+import com.deepcommerce.platform.ownership.TransactionScope;
+import com.deepcommerce.platform.ownership.TransactionScopeContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/orders")
@@ -14,10 +25,78 @@ import org.springframework.web.bind.annotation.*;
 public class CheckoutOrderEndpoint {
 
     private final CommerceIdentityVerifier identities;
+    private final CommerceOrderAcceptanceService acceptanceService;
 
     @PostMapping
-    public ResponseEntity<String> create(@RequestHeader("Authorization") String authorization) {
-        var caller = identities.authenticateService(authorization);
-        return ResponseEntity.status(HttpStatus.CREATED).body("Order created for tenant: " + caller.tenant());
+    public ResponseEntity<?> create(@RequestHeader("Authorization") String authorization,
+                                    @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+                                    @RequestBody CheckoutOrderInput input) {
+        CommerceIdentityVerifier.Caller caller;
+        try {
+            caller = identities.authenticateService(authorization, ServiceScopeGrants.ORDER_WRITE);
+        } catch (IllegalArgumentException e) {
+            HttpStatus status = e.getMessage() != null && e.getMessage().startsWith("Service token is missing")
+                ? HttpStatus.FORBIDDEN : HttpStatus.UNAUTHORIZED;
+            return ResponseEntity.status(status).body(Map.of("code", status.name(), "message", e.getMessage()));
+        }
+        try {
+            TransactionScope scope = TransactionScopeContext.require();
+            if (!scope.getTenantId().equals(caller.tenant())) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("code", "TENANT_MISMATCH", "message", "Tenant scope does not match authenticated caller"));
+            }
+            Order order = acceptanceService.accept(caller, input, idempotencyKey);
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("orderId", order.getId());
+            body.put("orderNo", order.getOrderNo());
+            body.put("tenantId", scope.getTenantId());
+            body.put("status", order.getStatus());
+            body.put("totalAmount", order.getTotalAmount());
+            body.put("currency", order.getCurrency());
+            return ResponseEntity.status(HttpStatus.CREATED).body(body);
+        } catch (DcException e) {
+            HttpStatus status = switch (e.getErrorCode()) {
+                case FORBIDDEN -> HttpStatus.FORBIDDEN;
+                case UNAUTHORIZED -> HttpStatus.UNAUTHORIZED;
+                case INVALID_REQUEST -> HttpStatus.BAD_REQUEST;
+                case CONFLICT -> HttpStatus.CONFLICT;
+                default -> HttpStatus.INTERNAL_SERVER_ERROR;
+            };
+            return ResponseEntity.status(status).body(Map.of("code", e.getErrorCode().name(), "message", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(Map.of("code", "TENANT_SCOPE_REQUIRED", "message", e.getMessage()));
+        }
+    }
+
+    @GetMapping("/{orderNo}")
+    public ResponseEntity<?> getByOrderNo(@PathVariable String orderNo,
+                                          @RequestHeader("Authorization") String authorization) {
+        CommerceIdentityVerifier.Caller caller;
+        try {
+            caller = identities.authenticate(authorization).orElseThrow(() -> new IllegalArgumentException("Authentication required"));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(Map.of("code", "UNAUTHORIZED", "message", e.getMessage()));
+        }
+        try {
+            TransactionScope scope = TransactionScopeContext.require();
+            if (!scope.getTenantId().equals(caller.tenant())) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("code", "TENANT_MISMATCH", "message", "Tenant scope does not match authenticated caller"));
+            }
+            return ResponseEntity.ok(Result.ok(acceptanceService.readOrder(scope, orderNo), TraceContext.getOrCreate()));
+        } catch (DcException e) {
+            HttpStatus status = switch (e.getErrorCode()) {
+                case FORBIDDEN -> HttpStatus.FORBIDDEN;
+                case NOT_FOUND, ORDER_NOT_FOUND -> HttpStatus.NOT_FOUND;
+                case INVALID_REQUEST -> HttpStatus.BAD_REQUEST;
+                default -> HttpStatus.INTERNAL_SERVER_ERROR;
+            };
+            return ResponseEntity.status(status).body(Map.of("code", e.getErrorCode().name(), "message", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(Map.of("code", "TENANT_SCOPE_REQUIRED", "message", e.getMessage()));
+        }
     }
 }

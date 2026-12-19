@@ -1,0 +1,70 @@
+# Integration Runtime Configuration
+
+spring:
+  application:
+    name: integration-runtime
+  profiles:
+    active: ${CE_INTEGRATION_ROLE:integration-api}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: integration-api
+  main:
+    web-application-type: servlet
+server:
+  port: ${CE_INTEGRATION_PORT:8080}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: integration-worker
+  main:
+    web-application-type: none
+
+# gRPC server disabled in worker mode
+grpc:
+  server:
+    port: -1
+
+---
+spring:
+  config:
+    activate:
+      on-profile: integration-api,integration-worker
+  datasource:
+    url: ${CE_INTEGRATION_DB_URL:jdbc:h2:mem:integration_db;DB_CLOSE_DELAY=-1;MODE=MySQL}
+    username: ${CE_INTEGRATION_DB_USER:sa}
+    password: ${CE_INTEGRATION_DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: false
+
+# Feature toggles
+ce:
+  integration:
+    simulator:
+      allowed: ${CE_INTEGRATION_SIMULATOR_ALLOWED:false}
+    callback:
+      verify:
+        enabled: ${CE_INTEGRATION_CALLBACK_VERIFY_ENABLED:true}
+      secret: ${CE_INTEGRATION_CALLBACK_SECRET:}
+      timestamp-window-seconds: ${CE_INTEGRATION_CALLBACK_TIMESTAMP_WINDOW_SECONDS:300}
+      tenant:
+        enforce: ${CE_INTEGRATION_CALLBACK_TENANT_ENFORCE:true}
+  synthetic:
+    enabled: ${CE_SYNTHETIC_ENABLED:false}
+  ownership:
+    mode: ${CE_OWNERSHIP_MODE:observe}
+  quota:
+    enabled: ${CE_TENANT_QUOTA_ENABLED:false}
+    requests-per-minute: ${CE_TENANT_QUOTA_RPM:600}
+  audit:
+    siem-url: ${CE_AUDIT_SIEM_URL:}
+    siem-token: ${CE_AUDIT_SIEM_TOKEN:}
+    siem-secret: ${CE_AUDIT_SIEM_SECRET:}

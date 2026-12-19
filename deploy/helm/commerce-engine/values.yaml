@@ -1,3 +1,9 @@
+# ---------------------------------------------------------------------------
+# Local/dev defaults only. Credentials in this file are placeholders for local
+# clusters; real deployments must override them, supply secrets via existingSecret
+# / cloud secret injection, and enable TLS at the database and broker.
+# All services and Flyway migrations use MySQL.
+# ---------------------------------------------------------------------------
 global:
   namespace: commerce-engine
   imageRegistry: ""
@@ -6,21 +12,30 @@ global:
     SPRING_PROFILES_ACTIVE: prod
     JAVA_OPTS: "-XX:+UseG1GC -XX:MaxRAMPercentage=75.0 -XX:InitialRAMPercentage=50.0"
 
-postgresql:
-  enabled: true
-  auth:
-    username: commerce
-    password: commerce_pass
-    database: commerce_engine
+mysql:
+  # External/managed MySQL endpoint used by every service and runtime.
+  host: ce-mysql
+  port: 3306
+  database: commerce_engine
+  username: commerce
+  password: commerce_pass
+  # Optional: reference an existing Kubernetes Secret for the MySQL password.
+  # When set, the template reads keys from this secret instead of the plaintext value.
+  existingSecret: ""
+  existingSecretPasswordKey: mysql-password
 
 rabbitmq:
   enabled: true
+  host: ce-rabbitmq
+  port: 5672
   auth:
     username: commerce
     password: commerce_pass
 
 redis:
   enabled: true
+  host: ce-redis-master
+  port: 6379
   auth:
     enabled: false
 
@@ -30,6 +45,7 @@ services:
     image: order-service
     tag: latest
     port: 8081
+    database: order_db
     grpcPort: 9091
     replicas: 2
     resources:
@@ -40,7 +56,7 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
-      DB_HOST: ce-postgresql
+      DB_HOST: ce-mysql
       RABBIT_HOST: ce-rabbitmq
       REDIS_HOST: ce-redis-master
 
@@ -49,6 +65,7 @@ services:
     image: payment-service
     tag: latest
     port: 8082
+    database: payment_db
     grpcPort: 9092
     replicas: 2
     resources:
@@ -59,7 +76,7 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
-      DB_HOST: ce-postgresql
+      DB_HOST: ce-mysql
       RABBIT_HOST: ce-rabbitmq
       REDIS_HOST: ce-redis-master
 
@@ -68,6 +85,7 @@ services:
     image: inventory-service
     tag: latest
     port: 8083
+    database: stock_db
     grpcPort: 9093
     replicas: 2
     resources:
@@ -78,7 +96,7 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
-      DB_HOST: ce-postgresql
+      DB_HOST: ce-mysql
       RABBIT_HOST: ce-rabbitmq
       REDIS_HOST: ce-redis-master
 
@@ -87,6 +105,7 @@ services:
     image: cart-service
     tag: latest
     port: 8084
+    database: cart_db
     grpcPort: 9094
     replicas: 2
     resources:
@@ -97,7 +116,7 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
-      DB_HOST: ce-postgresql
+      DB_HOST: ce-mysql
       RABBIT_HOST: ce-rabbitmq
       REDIS_HOST: ce-redis-master
 
@@ -106,6 +125,7 @@ services:
     image: customer-service
     tag: latest
     port: 8085
+    database: customer_db
     grpcPort: 9095
     replicas: 2
     resources:
@@ -116,7 +136,7 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
-      DB_HOST: ce-postgresql
+      DB_HOST: ce-mysql
       RABBIT_HOST: ce-rabbitmq
       REDIS_HOST: ce-redis-master
 
@@ -125,6 +145,7 @@ services:
     image: saga-orchestrator-service
     tag: latest
     port: 8086
+    database: saga_db
     replicas: 2
     resources:
       requests:
@@ -134,7 +155,7 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
-      DB_HOST: ce-postgresql
+      DB_HOST: ce-mysql
       RABBIT_HOST: ce-rabbitmq
 
   compliance-service:
@@ -142,6 +163,7 @@ services:
     image: compliance-service
     tag: latest
     port: 8087
+    database: compliance_db
     grpcPort: 9097
     replicas: 2
     resources:
@@ -152,7 +174,7 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
-      DB_HOST: ce-postgresql
+      DB_HOST: ce-mysql
       RABBIT_HOST: ce-rabbitmq
 
   detection-service:
@@ -160,6 +182,7 @@ services:
     image: detection-service
     tag: latest
     port: 8088
+    database: detection_db
     grpcPort: 9098
     replicas: 2
     resources:
@@ -170,7 +193,7 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
-      DB_HOST: ce-postgresql
+      DB_HOST: ce-mysql
       RABBIT_HOST: ce-rabbitmq
 
   notification-service:
@@ -178,6 +201,7 @@ services:
     image: notification-service
     tag: latest
     port: 8089
+    database: notification_db
     replicas: 2
     resources:
       requests:
@@ -187,7 +211,7 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
-      DB_HOST: ce-postgresql
+      DB_HOST: ce-mysql
       RABBIT_HOST: ce-rabbitmq
 
   configuration-service:
@@ -195,6 +219,7 @@ services:
     image: configuration-service
     tag: latest
     port: 8090
+    database: configuration_db
     replicas: 2
     resources:
       requests:
@@ -204,7 +229,7 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
-      DB_HOST: ce-postgresql
+      DB_HOST: ce-mysql
       RABBIT_HOST: ce-rabbitmq
 
   scheduler-service:
@@ -212,6 +237,7 @@ services:
     image: scheduler-service
     tag: latest
     port: 8091
+    database: scheduler_db
     replicas: 2
     resources:
       requests:
@@ -221,7 +247,7 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
-      DB_HOST: ce-postgresql
+      DB_HOST: ce-mysql
       RABBIT_HOST: ce-rabbitmq
 
   store-service:
@@ -229,6 +255,7 @@ services:
     image: store-service
     tag: latest
     port: 8092
+    database: store_db
     replicas: 1
     resources:
       requests:
@@ -238,7 +265,7 @@ services:
         memory: "512Mi"
         cpu: "500m"
     env:
-      DB_HOST: ce-postgresql
+      DB_HOST: ce-mysql
       RABBIT_HOST: ce-rabbitmq
 
   referential-service:
@@ -246,6 +273,7 @@ services:
     image: referential-service
     tag: latest
     port: 8093
+    database: referential_db
     replicas: 1
     resources:
       requests:
@@ -255,7 +283,7 @@ services:
         memory: "512Mi"
         cpu: "500m"
     env:
-      DB_HOST: ce-postgresql
+      DB_HOST: ce-mysql
       RABBIT_HOST: ce-rabbitmq
 
   catalog-service:
@@ -263,6 +291,7 @@ services:
     image: catalog-service
     tag: latest
     port: 8094
+    database: catalog_db
     replicas: 2
     resources:
       requests:
@@ -272,7 +301,7 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
-      DB_HOST: ce-postgresql
+      DB_HOST: ce-mysql
       RABBIT_HOST: ce-rabbitmq
 
   campaign-service:
@@ -280,6 +309,7 @@ services:
     image: campaign-service
     tag: latest
     port: 8095
+    database: campaign_db
     replicas: 1
     resources:
       requests:
@@ -289,7 +319,7 @@ services:
         memory: "512Mi"
         cpu: "500m"
     env:
-      DB_HOST: ce-postgresql
+      DB_HOST: ce-mysql
       RABBIT_HOST: ce-rabbitmq
 
   bff-web:
@@ -314,6 +344,7 @@ services:
     image: admin-bff-service
     tag: latest
     port: 8101
+    database: admin_bff_db
     replicas: 2
     resources:
       requests:
@@ -340,8 +371,318 @@ services:
         memory: "512Mi"
         cpu: "500m"
     env:
-      DB_HOST: ce-postgresql
+      DB_HOST: ce-mysql
       RABBIT_HOST: ce-rabbitmq
+
+# ---------------------------------------------------------------------------
+# Runtime deployment units: four applications, API and Worker roles.
+# API roles expose HTTP; Worker roles set worker=true (no Service, no HTTP port,
+# no HTTP probes). Profiles are mutually exclusive per application.
+# Secrets below are local placeholders; inject real secrets via Kubernetes
+# Secrets / external secret management in real deployments.
+# ---------------------------------------------------------------------------
+  commerce-runtime-api:
+    enabled: true
+    image: commerce-runtime
+    tag: latest
+    port: 8080
+    database: commerce_runtime
+    dbUrlEnv: CE_COMMERCE_DB_URL
+    dbUserEnv: CE_COMMERCE_DB_USER
+    dbPasswordEnv: CE_COMMERCE_DB_PASSWORD
+    replicas: 2
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "250m"
+      limits:
+        memory: "1Gi"
+        cpu: "1000m"
+    env:
+      CE_COMMERCE_ROLE: commerce-api
+      SPRING_PROFILES_ACTIVE: commerce-api
+      SPRING_MAIN_WEB_APPLICATION_TYPE: servlet
+      CE_COMMERCE_PORT: "8080"
+      CE_COMMERCE_DIALECT: org.hibernate.dialect.MySQLDialect
+      SPRING_RABBITMQ_HOST: ce-rabbitmq
+      SPRING_RABBITMQ_PORT: "5672"
+      SPRING_RABBITMQ_USERNAME: commerce
+      SPRING_RABBITMQ_PASSWORD: commerce_pass
+      CE_OWNERSHIP_MODE: enforce
+      CE_OUTBOX_RELAY_ENABLED: "false"
+      CE_IDENTITY_HMAC_SECRET: local-dev-hmac-secret-change-me-32bytes
+      CE_IDENTITY_AUDIENCE: commerce-api
+      CE_SYNTHETIC_ENABLED: "false"
+      CE_QUOTE_ENFORCE: "false"
+      CE_QUOTE_EXPIRY_MINUTES: "15"
+      CE_MANAGEMENT_URL: http://management-runtime-api:8080
+      KEYCLOAK_ISSUER: ""
+      KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/cn-commerce/protocol/openid-connect/certs
+
+  commerce-runtime-worker:
+    enabled: true
+    image: commerce-runtime
+    tag: latest
+    worker: true
+    database: commerce_runtime
+    dbUrlEnv: CE_COMMERCE_DB_URL
+    dbUserEnv: CE_COMMERCE_DB_USER
+    dbPasswordEnv: CE_COMMERCE_DB_PASSWORD
+    replicas: 1
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "250m"
+      limits:
+        memory: "1Gi"
+        cpu: "1000m"
+    env:
+      CE_COMMERCE_ROLE: commerce-worker
+      SPRING_PROFILES_ACTIVE: commerce-worker
+      SPRING_MAIN_WEB_APPLICATION_TYPE: none
+      CE_COMMERCE_DIALECT: org.hibernate.dialect.MySQLDialect
+      SPRING_RABBITMQ_HOST: ce-rabbitmq
+      SPRING_RABBITMQ_PORT: "5672"
+      SPRING_RABBITMQ_USERNAME: commerce
+      SPRING_RABBITMQ_PASSWORD: commerce_pass
+      CE_OWNERSHIP_MODE: enforce
+      CE_OUTBOX_RELAY_ENABLED: "true"
+      CE_IDENTITY_HMAC_SECRET: local-dev-hmac-secret-change-me-32bytes
+      CE_IDENTITY_AUDIENCE: commerce-api
+      CE_SYNTHETIC_ENABLED: "false"
+      CE_QUOTE_ENFORCE: "false"
+      CE_QUOTE_EXPIRY_MINUTES: "15"
+      CE_MANAGEMENT_URL: http://management-runtime-api:8080
+      KEYCLOAK_ISSUER: ""
+      KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/cn-commerce/protocol/openid-connect/certs
+
+  payment-runtime-api:
+    enabled: true
+    image: payment-runtime
+    tag: latest
+    port: 8080
+    database: payment_runtime
+    dbUrlEnv: CE_PAYMENT_DB_URL
+    dbUserEnv: CE_PAYMENT_DB_USER
+    dbPasswordEnv: CE_PAYMENT_DB_PASSWORD
+    replicas: 2
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "250m"
+      limits:
+        memory: "1Gi"
+        cpu: "1000m"
+    env:
+      SPRING_PROFILES_ACTIVE: payment-api
+      CE_PAYMENT_ROLE: payment-api
+      SPRING_MAIN_WEB_APPLICATION_TYPE: servlet
+      SPRING_RABBITMQ_HOST: ce-rabbitmq
+      SPRING_RABBITMQ_PORT: "5672"
+      SPRING_RABBITMQ_USERNAME: commerce
+      SPRING_RABBITMQ_PASSWORD: commerce_pass
+      CE_OWNERSHIP_MODE: enforce
+      CE_OUTBOX_RELAY_ENABLED: "false"
+      CE_PAYMENT_CALLBACK_VERIFY_ENABLED: "true"
+      CE_SYNTHETIC_ENABLED: "false"
+      CE_PAYMENT_SIMULATOR_ALLOWED: "false"
+      CE_PAYMENT_INTENT_REQUIRE_BINDING: "true"
+      CE_PAYMENT_INTENT_VERIFY_QUOTE: "true"
+      CE_PAYMENT_MERCHANT_ID: MERCH-CN-DEFAULT
+      CE_COMMERCE_URL: http://commerce-runtime-api:8080
+      KEYCLOAK_ISSUER: ""
+      KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/cn-commerce/protocol/openid-connect/certs
+
+  payment-runtime-worker:
+    enabled: true
+    image: payment-runtime
+    tag: latest
+    worker: true
+    database: payment_runtime
+    dbUrlEnv: CE_PAYMENT_DB_URL
+    dbUserEnv: CE_PAYMENT_DB_USER
+    dbPasswordEnv: CE_PAYMENT_DB_PASSWORD
+    replicas: 1
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "250m"
+      limits:
+        memory: "1Gi"
+        cpu: "1000m"
+    env:
+      SPRING_PROFILES_ACTIVE: payment-worker
+      CE_PAYMENT_ROLE: payment-worker
+      SPRING_MAIN_WEB_APPLICATION_TYPE: none
+      SPRING_RABBITMQ_HOST: ce-rabbitmq
+      SPRING_RABBITMQ_PORT: "5672"
+      SPRING_RABBITMQ_USERNAME: commerce
+      SPRING_RABBITMQ_PASSWORD: commerce_pass
+      CE_OWNERSHIP_MODE: enforce
+      CE_OUTBOX_RELAY_ENABLED: "true"
+      CE_PAYMENT_CALLBACK_VERIFY_ENABLED: "true"
+      CE_SYNTHETIC_ENABLED: "false"
+      CE_PAYMENT_SIMULATOR_ALLOWED: "false"
+      CE_PAYMENT_INTENT_REQUIRE_BINDING: "true"
+      CE_PAYMENT_INTENT_VERIFY_QUOTE: "true"
+      CE_PAYMENT_MERCHANT_ID: MERCH-CN-DEFAULT
+      CE_COMMERCE_URL: http://commerce-runtime-api:8080
+      KEYCLOAK_ISSUER: ""
+      KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/cn-commerce/protocol/openid-connect/certs
+
+  integration-runtime-api:
+    enabled: true
+    image: integration-runtime
+    tag: latest
+    port: 8080
+    database: integration_runtime
+    dbUrlEnv: CE_INTEGRATION_DB_URL
+    dbUserEnv: CE_INTEGRATION_DB_USER
+    dbPasswordEnv: CE_INTEGRATION_DB_PASSWORD
+    replicas: 2
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "250m"
+      limits:
+        memory: "1Gi"
+        cpu: "1000m"
+    env:
+      SPRING_PROFILES_ACTIVE: integration-api
+      CE_INTEGRATION_ROLE: integration-api
+      SPRING_MAIN_WEB_APPLICATION_TYPE: servlet
+      SPRING_RABBITMQ_HOST: ce-rabbitmq
+      SPRING_RABBITMQ_PORT: "5672"
+      SPRING_RABBITMQ_USERNAME: commerce
+      SPRING_RABBITMQ_PASSWORD: commerce_pass
+      CE_OWNERSHIP_MODE: enforce
+      CE_OUTBOX_RELAY_ENABLED: "false"
+      CE_INTEGRATION_CALLBACK_VERIFY_ENABLED: "true"
+      CE_INTEGRATION_CALLBACK_SECRET: local-dev-integration-callback-secret-change-me
+      CE_INTEGRATION_CALLBACK_TENANT_ENFORCE: "true"
+      CE_SYNTHETIC_ENABLED: "false"
+      CE_INTEGRATION_SIMULATOR_ALLOWED: "false"
+      KEYCLOAK_ISSUER: ""
+      KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/cn-commerce/protocol/openid-connect/certs
+
+  integration-runtime-worker:
+    enabled: true
+    image: integration-runtime
+    tag: latest
+    worker: true
+    database: integration_runtime
+    dbUrlEnv: CE_INTEGRATION_DB_URL
+    dbUserEnv: CE_INTEGRATION_DB_USER
+    dbPasswordEnv: CE_INTEGRATION_DB_PASSWORD
+    replicas: 1
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "250m"
+      limits:
+        memory: "1Gi"
+        cpu: "1000m"
+    env:
+      SPRING_PROFILES_ACTIVE: integration-worker
+      CE_INTEGRATION_ROLE: integration-worker
+      SPRING_MAIN_WEB_APPLICATION_TYPE: none
+      SPRING_RABBITMQ_HOST: ce-rabbitmq
+      SPRING_RABBITMQ_PORT: "5672"
+      SPRING_RABBITMQ_USERNAME: commerce
+      SPRING_RABBITMQ_PASSWORD: commerce_pass
+      CE_OWNERSHIP_MODE: enforce
+      CE_OUTBOX_RELAY_ENABLED: "true"
+      CE_INTEGRATION_CALLBACK_VERIFY_ENABLED: "true"
+      CE_INTEGRATION_CALLBACK_SECRET: local-dev-integration-callback-secret-change-me
+      CE_INTEGRATION_CALLBACK_TENANT_ENFORCE: "true"
+      CE_SYNTHETIC_ENABLED: "false"
+      CE_INTEGRATION_SIMULATOR_ALLOWED: "false"
+      KEYCLOAK_ISSUER: ""
+      KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/cn-commerce/protocol/openid-connect/certs
+
+  management-runtime-api:
+    enabled: true
+    image: management-runtime
+    tag: latest
+    port: 8080
+    database: management_runtime
+    dbUrlEnv: CE_MANAGEMENT_DB_URL
+    dbUserEnv: CE_MANAGEMENT_DB_USER
+    dbPasswordEnv: CE_MANAGEMENT_DB_PASSWORD
+    replicas: 2
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "250m"
+      limits:
+        memory: "1Gi"
+        cpu: "1000m"
+    env:
+      SPRING_PROFILES_ACTIVE: management-api
+      CE_MANAGEMENT_ROLE: management-api
+      SPRING_MAIN_WEB_APPLICATION_TYPE: servlet
+      SPRING_RABBITMQ_HOST: ce-rabbitmq
+      SPRING_RABBITMQ_PORT: "5672"
+      SPRING_RABBITMQ_USERNAME: commerce
+      SPRING_RABBITMQ_PASSWORD: commerce_pass
+      CE_OWNERSHIP_MODE: enforce
+      CE_OUTBOX_RELAY_ENABLED: "false"
+      CE_ADMIN_AUTH_MODE: jwt
+      CE_ADMIN_TRUSTED_HEADERS: "false"
+      CE_ADMIN_REQUIRE_MFA: "true"
+      CE_AUTH_HMAC_SECRET: local-dev-hmac-secret-change-me-32bytes
+      CE_ADMIN_AUDIENCE: admin-bff
+      CE_ADMIN_DEV_ISSUER: ce-local-dev
+      CE_ADMIN_DEV_AUDIENCE: admin-bff
+      CE_ADMIN_DEV_TENANT: maison-a
+      CE_POLICY_SIGNING_SECRET: local-dev-policy-signing-secret-change-me
+      CE_POLICY_RELEASE_ENFORCE: "true"
+      CE_SYNTHETIC_ENABLED: "false"
+      CE_AUTH_SESSION_TTL_SECONDS: "3600"
+      KEYCLOAK_ISSUER: ""
+      KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/cn-commerce/protocol/openid-connect/certs
+
+  management-runtime-worker:
+    enabled: true
+    image: management-runtime
+    tag: latest
+    worker: true
+    database: management_runtime
+    dbUrlEnv: CE_MANAGEMENT_DB_URL
+    dbUserEnv: CE_MANAGEMENT_DB_USER
+    dbPasswordEnv: CE_MANAGEMENT_DB_PASSWORD
+    replicas: 1
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "250m"
+      limits:
+        memory: "1Gi"
+        cpu: "1000m"
+    env:
+      SPRING_PROFILES_ACTIVE: management-worker
+      CE_MANAGEMENT_ROLE: management-worker
+      SPRING_MAIN_WEB_APPLICATION_TYPE: none
+      SPRING_RABBITMQ_HOST: ce-rabbitmq
+      SPRING_RABBITMQ_PORT: "5672"
+      SPRING_RABBITMQ_USERNAME: commerce
+      SPRING_RABBITMQ_PASSWORD: commerce_pass
+      CE_OWNERSHIP_MODE: enforce
+      CE_OUTBOX_RELAY_ENABLED: "true"
+      CE_ADMIN_AUTH_MODE: jwt
+      CE_ADMIN_TRUSTED_HEADERS: "false"
+      CE_ADMIN_REQUIRE_MFA: "true"
+      CE_AUTH_HMAC_SECRET: local-dev-hmac-secret-change-me-32bytes
+      CE_ADMIN_AUDIENCE: admin-bff
+      CE_ADMIN_DEV_ISSUER: ce-local-dev
+      CE_ADMIN_DEV_AUDIENCE: admin-bff
+      CE_ADMIN_DEV_TENANT: maison-a
+      CE_POLICY_SIGNING_SECRET: local-dev-policy-signing-secret-change-me
+      CE_POLICY_RELEASE_ENFORCE: "true"
+      CE_SYNTHETIC_ENABLED: "false"
+      CE_AUTH_SESSION_TTL_SECONDS: "3600"
+      KEYCLOAK_ISSUER: ""
+      KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/cn-commerce/protocol/openid-connect/certs
 
 istio:
   enabled: true
@@ -351,6 +692,29 @@ istio:
       - "*.deepcommerce.local"
   mtls:
     mode: STRICT
+  # Admin APIs must never be routed through the public gateway. Keep false in
+  # production; set true only for an isolated local/demo cluster.
+  adminPublicEnabled: false
+
+# NetworkPolicy: default-deny ingress/egress for the namespace, then allow
+# same-namespace traffic, ingress from the Istio ingress gateway, and DNS.
+# External egress is denied unless explicitly configured (managed MySQL/Redis,
+# webhook/PSP endpoints, object storage, etc. are often outside the namespace).
+networkPolicy:
+  enabled: true
+  allowSameNamespace: true
+  allowIngressGateway: true
+  ingressGatewayNamespace: istio-system
+  ingressGatewayLabels:
+    istio: ingressgateway
+  egress:
+    allowSameNamespace: true
+    allowDns: true
+    dnsNamespace: kube-system
+    allowExternal: false
+    externalCidrs: []
+    externalPorts:
+      - 443
 
 hpa:
   enabled: true

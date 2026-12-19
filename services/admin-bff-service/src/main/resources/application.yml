@@ -71,6 +71,28 @@ admin:
     mock-fallback:
       enabled: false
 
+ce:
+  ownership:
+    mode: ${CE_OWNERSHIP_MODE:observe}
+  audit:
+    siem-url: ${CE_AUDIT_SIEM_URL:}
+    siem-token: ${CE_AUDIT_SIEM_TOKEN:}
+    siem-secret: ${CE_AUDIT_SIEM_SECRET:}
+  admin:
+    auth:
+      mode: ${CE_ADMIN_AUTH_MODE:jwt}
+      trusted-headers: ${CE_ADMIN_TRUSTED_HEADERS:false}
+      jwks-url: ${KEYCLOAK_JWKS_URL:}
+      issuer: ${KEYCLOAK_ISSUER:}
+      audience: ${CE_ADMIN_AUDIENCE:}
+      hmac-secret: ${CE_AUTH_HMAC_SECRET:}
+      require-mfa: ${CE_ADMIN_REQUIRE_MFA:true}
+      gateway-secret: ${CE_GATEWAY_HMAC_SECRET:}
+      gateway-max-skew-seconds: ${CE_GATEWAY_MAX_SKEW_SECONDS:300}
+      dev-issuer: ${CE_ADMIN_DEV_ISSUER:ce-local-dev}
+      dev-audience: ${CE_ADMIN_DEV_AUDIENCE:admin-bff}
+      tenant: ${CE_ADMIN_DEV_TENANT:maison-a}
+
 management:
   endpoints:
     web:

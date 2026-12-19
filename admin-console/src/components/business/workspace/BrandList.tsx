@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import Badge from '@/components/ui/Badge'
@@ -42,9 +42,8 @@ export default function BrandList({ brands, onSelectBrand }: BrandListProps) {
         </thead>
         <tbody>
           {brands.map((brand) => (
-            <>
+            <Fragment key={brand.id}>
               <tr
-                key={brand.id}
                 className={`border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer ${!brand.authorized ? 'opacity-50' : ''}`}
                 onClick={() => onSelectBrand(brand.id)}
               >
@@ -64,7 +63,7 @@ export default function BrandList({ brands, onSelectBrand }: BrandListProps) {
                   <div className="flex gap-1">
                     {brand.channels.map((ch) => (
                       <Badge key={ch.channel} tone={ch.status === 'active' ? 'success' : ch.status === 'restricted' ? 'warning' : 'default'}>
-                        {ch.channel}
+                        {ch.channel} · {t(`workspace.status_${ch.status}`)}
                       </Badge>
                     ))}
                   </div>
@@ -83,7 +82,7 @@ export default function BrandList({ brands, onSelectBrand }: BrandListProps) {
                         <div key={ch.channel} className="flex justify-between py-1">
                           <span className="capitalize">{ch.channel}</span>
                           <span className={ch.status === 'active' ? 'text-emerald-600' : ch.status === 'restricted' ? 'text-amber-600' : 'text-slate-400'}>
-                            {ch.status}
+                            {t(`workspace.status_${ch.status}`)}
                           </span>
                         </div>
                       ))}
@@ -91,7 +90,7 @@ export default function BrandList({ brands, onSelectBrand }: BrandListProps) {
                   </td>
                 </tr>
               )}
-            </>
+            </Fragment>
           ))}
         </tbody>
       </table>

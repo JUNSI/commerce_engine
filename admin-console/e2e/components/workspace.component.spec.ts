@@ -1,48 +1,37 @@
 import { test, expect } from '@playwright/test'
-const BASE_URL = 'http://localhost:5173'
+import { installMockPlatform, loginAsMock } from '../support/mockApi'
 
 test.describe('Workspace & Capability Matrix', () => {
-  test('renders workspace page with 6 status types', async ({ page }) => {
-    await page.goto(`${BASE_URL}/login`)
-    await page.evaluate(() => {
-      const token = btoa(JSON.stringify({ sub: 'ops', roles: ['sys_admin'], iat: Date.now() }))
-      localStorage.setItem('access_token', token)
-      localStorage.setItem('user_roles', JSON.stringify(['sys_admin']))
-      localStorage.setItem('user_id', 'ops')
-    })
-    await page.goto(`${BASE_URL}/workspace`)
-    await page.waitForTimeout(1000)
-
-    // Page title visible
-    await expect(page.locator('h1:has-text("Workspace")')).toBeVisible()
-
-    // Workspace cards visible
-    await expect(page.locator('text=Richemont Group').first()).toBeVisible()
+  test.beforeEach(async ({ page }) => {
+    await installMockPlatform(page)
+    await loginAsMock(page, 'sys_admin', 'group-richemont')
   })
 
-  test('drawer opens and closes with focus restoration', async ({ page }) => {
-    await page.goto(`${BASE_URL}/login`)
-    await page.evaluate(() => {
-      const token = btoa(JSON.stringify({ sub: 'ops', roles: ['sys_admin'], iat: Date.now() }))
-      localStorage.setItem('access_token', token)
-      localStorage.setItem('user_roles', JSON.stringify(['sys_admin']))
-      localStorage.setItem('user_id', 'ops')
-    })
-    await page.goto(`${BASE_URL}/workspace`)
-    await page.waitForTimeout(1000)
+  test('renders workspace governance page with real API-backed cards and capability matrix', async ({ page }) => {
+    await page.goto('/workspace')
+    await expect(page.getByRole('heading', { name: 'Workspace', level: 1 })).toBeVisible()
+    await expect(page.locator('main').getByText('Richemont Group').first()).toBeVisible()
+    await expect(page.locator('main').getByText('Cartier Maison').first()).toBeVisible()
+    await expect(page.getByText('Synthetic').first()).toBeVisible()
 
-    // Workspace page loaded
-    await expect(page.locator('h1:has-text("Workspace")')).toBeVisible()
+    // Capability matrix with localized reason mapping
+    await expect(page.getByText('Order Creation').first()).toBeVisible()
+    await expect(page.getByText('Retail assisted sale requires store scope').first()).toBeVisible()
 
-    // Open drawer by clicking a brand row if present
-    const brandRow = page.locator('text=Richemont').first()
-    if (await brandRow.isVisible().catch(() => false)) {
-      await brandRow.click()
-      await page.waitForTimeout(300)
+    // Effective configuration with lock state and source
+    await expect(page.getByText('payment.currency').first()).toBeVisible()
+    await expect(page.getByText(/Group manages technical/).first()).toBeVisible()
+  })
 
-      // Check for any expanded detail panel
-      const detailPanel = page.locator('.bg-slate-50, .bg-white').filter({ hasText: /Group|Maison|Channel/ }).first()
-      await expect(detailPanel).toBeVisible()
-    }
+  test('brand filter reloads capabilities and effective config stays readable', async ({ page }) => {
+    await page.goto('/workspace')
+    await expect(page.getByRole('heading', { name: 'Workspace', level: 1 })).toBeVisible()
+    const brandFilter = page.locator('#brand-filter')
+    await expect(brandFilter).toBeVisible()
+    await brandFilter.selectOption('cartier')
+    await expect(page.getByText('Order Creation').first()).toBeVisible()
+    const configChannel = page.locator('#config-channel')
+    await configChannel.selectOption('retail')
+    await expect(page.getByText('security.require_mfa').first()).toBeVisible()
   })
 })

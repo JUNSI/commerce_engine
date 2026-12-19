@@ -52,23 +52,24 @@ export default function TraceTimeline({ events, currentEventId }: TraceTimelineP
 
   if (events.length === 0) {
     return (
-      <div className="bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl p-5 text-center">
-        <p className="text-sm text-slate-400">{t('trace.noEvents')}</p>
+      <div className="bg-surface-page dark:bg-slate-800/50 border border-surface-border dark:border-slate-700 rounded-xl p-5 text-center">
+        <p className="text-sm text-surface-muted">{t('trace.noEvents')}</p>
       </div>
     )
   }
 
   return (
     <div
-      className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-5"
+      className="bg-white dark:bg-slate-900 border border-surface-border dark:border-slate-700 rounded-xl p-5"
       role="list"
       aria-label={t('trace.timeline')}
     >
       <div className="space-y-0">
         {events.map((event, index) => {
-          const config = statusConfig[event.status]
+          const config = statusConfig[event.status] || statusConfig.unknown
           const isLast = index === events.length - 1
           const isCurrent = currentEventId === event.id
+          const stageLabel = t(`trace.stages.${event.stageKey}`, { defaultValue: event.stage })
 
           return (
             <div
@@ -76,14 +77,12 @@ export default function TraceTimeline({ events, currentEventId }: TraceTimelineP
               className="relative flex gap-4"
               role="listitem"
               aria-current={isCurrent ? 'step' : 'false'}
-              aria-label={`${t(`trace.${event.stageKey}`) || event.stage}: ${event.status}`}
+              aria-label={`${stageLabel}: ${t(`trace.${event.status}`)}`}
             >
-              {/* Timeline line — hidden on mobile */}
               {!isLast && (
-                <div className="absolute left-[19px] top-10 bottom-[-16px] w-0.5 bg-slate-200 dark:bg-slate-700 hidden sm:block" />
+                <div className="absolute left-[19px] top-10 bottom-[-16px] w-0.5 bg-surface-border dark:bg-slate-700 hidden sm:block" />
               )}
 
-              {/* Icon */}
               <div
                 className={`relative z-10 w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 ${config.bg}`}
                 style={{ color: config.color }}
@@ -92,24 +91,30 @@ export default function TraceTimeline({ events, currentEventId }: TraceTimelineP
                 {config.icon}
               </div>
 
-              {/* Content */}
               <div className="flex-1 pb-6">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-2">
-                  <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-100">
-                    {t(`trace.${event.stageKey}`) || event.stage}
-                  </h4>
-                  <span className="text-xs text-slate-400">{event.timestamp}</span>
+                  <div className="flex items-center gap-2">
+                    <h4 className="text-sm font-semibold text-surface-ink dark:text-slate-100">
+                      {stageLabel}
+                    </h4>
+                    <span
+                      className="text-[10px] px-1.5 py-0.5 rounded-full font-medium"
+                      style={{ color: config.color, backgroundColor: `${config.color}18` }}
+                    >
+                      {t(`trace.${event.status}`)}
+                    </span>
+                  </div>
+                  <span className="text-xs text-surface-muted font-mono">{event.timestamp}</span>
                 </div>
                 {event.message && (
-                  <p className="text-sm text-slate-500 mt-1">{event.message}</p>
+                  <p className="text-sm text-surface-muted mt-1">{event.message}</p>
                 )}
-                {/* Details — hidden on mobile, shown on desktop */}
-                {event.details && (
+                {event.details && Object.keys(event.details).length > 0 && (
                   <div className="mt-2 space-y-1 hidden sm:block">
                     {Object.entries(event.details).map(([key, value]) => (
                       <div key={key} className="flex gap-2 text-xs">
-                        <span className="text-slate-400 min-w-[80px]">{key}:</span>
-                        <span className="text-slate-600 dark:text-slate-300 font-mono">{value}</span>
+                        <span className="text-surface-muted min-w-[100px]">{key}:</span>
+                        <span className="text-surface-ink dark:text-slate-300 font-mono break-all">{value}</span>
                       </div>
                     ))}
                   </div>

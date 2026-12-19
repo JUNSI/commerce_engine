@@ -11,6 +11,7 @@ import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +23,7 @@ import java.util.List;
 @Slf4j
 @Component
 @ConditionalOnBean(OutboxEventRepository.class)
+@ConditionalOnProperty(name = "ce.outbox.relay.enabled", havingValue = "true")
 @RequiredArgsConstructor
 public class OutboxRelayPoller {
 
@@ -49,7 +51,8 @@ public class OutboxRelayPoller {
                         event.getAggregateId(),
                         event.getPayload().getBytes(StandardCharsets.UTF_8),
                         event.getEventVersion() != null ? event.getEventVersion() : "1.0",
-                        event.getAggregateVersion()
+                        event.getAggregateVersion(),
+                        event.getEventId()
                 );
 
                 String routingKey = event.getDestination() != null ? event.getDestination() : event.getEventType();

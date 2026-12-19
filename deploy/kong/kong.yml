@@ -1,0 +1,125 @@
+# Kong declarations for local/production ingress integration (DB-less mode).
+# Local verification: `docker run --rm -p 8000:8000 -v $PWD/deploy/kong/kong.yml:/kong/kong.yml:ro kong:3.6 kong start -c /etc/kong/kong.conf` (or Kubernetes Kong Ingress Controller).
+# The application layer also enforces tenant scope/quota and JWT; this file documents the edge route topology.
+_format_version: "3.0"
+
+services:
+  - name: commerce-runtime
+    url: http://commerce-runtime:8080
+    routes:
+      - name: commerce-orders
+        paths:
+          - /api/v1/orders
+          - /api/v1/quotes
+          - /api/v1/price-book
+          - /api/v1/continuity
+          - /api/v1/traces
+        strip_path: false
+        methods: [POST, GET]
+    plugins:
+      - name: rate-limiting
+        config:
+          minute: 600
+          policy: local
+          limit_by: ip
+      - name: request-transformer
+        config:
+          remove:
+            headers:
+              - X-User-Id
+              - X-Username
+              - X-Roles
+              - X-Store-Scope
+              - X-Channel-Scope
+              - X-Brand-Scope
+              - X-CE-Tenant-Id
+              - X-CE-Maison-Id
+              - X-CE-Market-Id
+              - X-CE-Selling-Entity-Id
+              - X-Gateway-Timestamp
+              - X-Gateway-Signature
+
+  - name: payment-runtime
+    url: http://payment-runtime:8080
+    routes:
+      - name: payment-api
+        paths:
+          - /api/v1/payments
+          - /api/v1/payment-intents
+        strip_path: false
+    plugins:
+      - name: rate-limiting
+        config:
+          minute: 1200
+          policy: local
+          limit_by: ip
+      - name: request-transformer
+        config:
+          remove:
+            headers:
+              - X-CE-Internal-Token
+
+  - name: integration-runtime
+    url: http://integration-runtime:8080
+    routes:
+      - name: integration-callbacks
+        paths:
+          - /callbacks
+        strip_path: false
+      - name: integration-api
+        paths:
+          - /api/v1/integrations
+          - /api/v1/inventory
+        strip_path: false
+    plugins:
+      - name: rate-limiting
+        config:
+          minute: 1200
+          policy: local
+          limit_by: ip
+
+  # Admin API is private: bind this route to a private/loopback listener or separate
+  # internal Kong cluster and block it on the public gateway (`istio.adminPublicEnabled=false`).
+  - name: admin-bff
+    url: http://admin-bff-service:8104
+    routes:
+      - name: admin-private
+        paths:
+          - /admin/api
+        strip_path: false
+    plugins:
+      - name: request-transformer
+        config:
+          remove:
+            headers:
+              - X-User-Id
+              - X-Username
+              - X-Roles
+              - X-Store-Scope
+              - X-Channel-Scope
+              - X-Brand-Scope
+              - X-CE-Tenant-Id
+              - X-CE-Maison-Id
+              - X-Gateway-Timestamp
+              - X-Gateway-Signature
+
+  - name: management-runtime
+    url: http://management-runtime:8080
+    routes:
+      - name: management-governance
+        paths:
+          - /api/v1/workspaces
+          - /api/v1/config
+          - /api/v1/policy-decisions
+          - /api/v1/policy-releases
+        strip_path: false
+    plugins:
+      - name: rate-limiting
+        config:
+          minute: 300
+          policy: local
+          limit_by: ip
+
+# In production terminate TLS at the gateway (listeners.ssl + certificates) and configure
+# identity injection via a trusted plugin/ext_authz that forwards signed gateway headers
+# (see admin-bff GatewayHeaderSigner contract) or verified Bearer JWTs.

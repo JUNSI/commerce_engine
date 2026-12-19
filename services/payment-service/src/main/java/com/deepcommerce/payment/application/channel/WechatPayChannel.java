@@ -1,34 +1,41 @@
 package com.deepcommerce.payment.application.channel;
 
+import com.deepcommerce.payment.application.callback.CallbackPayloadUtils;
+import com.deepcommerce.payment.application.callback.PaymentCallbackResult;
+import com.deepcommerce.payment.application.callback.PaymentCallbackVerifier;
 import com.deepcommerce.payment.domain.entity.Payment;
 import com.deepcommerce.payment.domain.entity.PaymentStatus;
 import com.deepcommerce.payment.domain.entity.Refund;
-import com.deepcommerce.payment.domain.repository.PaymentRepository;
+import com.deepcommerce.platform.error.DcErrorCode;
+import com.deepcommerce.platform.error.DcException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.retry.annotation.Retry;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
+import java.util.Locale;
 import java.util.Map;
 
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class WechatPayChannel implements PaymentChannel {
-    private final PaymentRepository paymentRepository;
     private final ObjectMapper objectMapper;
     private final RestTemplate restTemplate;
+    private final PaymentCallbackVerifier callbackVerifier;
 
     @Value("${mock.wechat.url:http://mock-pay-wechat:8080}")
     private String mockUrl;
+
+    @Value("${ce.payment.mock.enabled:false}")
+    private boolean mockEnabled;
 
     @Override
     public String getName() { return "wechat-pay"; }
@@ -37,6 +44,7 @@ public class WechatPayChannel implements PaymentChannel {
     @CircuitBreaker(name = "paymentChannel", fallbackMethod = "initiateFallback")
     @Retry(name = "paymentChannel")
     public Map<String, Object> initiate(Payment payment) {
+        requireMockEnabled("initiate");
         log.info("[WechatPay] Initiate payment {} via mock", payment.getPaymentNo());
         String url = mockUrl + "/v3/pay/transactions/native";
         int amountTotal = payment.getAmount().multiply(new BigDecimal("100")).intValue();
@@ -65,10 +73,15 @@ public class WechatPayChannel implements PaymentChannel {
                 "source", "mock"
             );
         }
-        throw new RuntimeException("WechatPay mock initiate returned non-2xx status: " + response.getStatusCode());
+        throw new DcException(DcErrorCode.PAYMENT_FAILED,
+            "WechatPay mock initiate returned non-2xx status: " + response.getStatusCode());
     }
 
     private Map<String, Object> initiateFallback(Payment payment, Exception ex) {
+        if (!mockEnabled) {
+            throw new DcException(DcErrorCode.PAYMENT_FAILED,
+                "WeChat Pay live PSP adapter is not configured; mock mode is disabled");
+        }
         log.warn("[WechatPay] Circuit breaker open for {}, falling back to stub: {}", payment.getPaymentNo(), ex.getMessage());
         return Map.of(
             "appId", "wx_app_id",
@@ -83,62 +96,47 @@ public class WechatPayChannel implements PaymentChannel {
     }
 
     @Override
-    public Payment callback(String payload, Map<String, String> headers) {
-        log.info("[WechatPay] Callback received, payload length={}", payload != null ? payload.length() : 0);
-        try {
-            JsonNode node = objectMapper.readTree(payload);
-            String paymentNo = extractPaymentNo(node);
-            if (paymentNo == null) {
-                log.warn("[WechatPay] Cannot extract paymentNo from callback payload");
-                return null;
-            }
-            Payment payment = paymentRepository.findByPaymentNo(paymentNo).orElse(null);
-            if (payment == null) {
-                log.warn("[WechatPay] Payment not found for paymentNo={}", paymentNo);
-                return null;
-            }
-            String tradeState = node.has("trade_state") ? node.get("trade_state").asText() : null;
-            if (tradeState == null) {
-                tradeState = node.has("status") ? node.get("status").asText() : null;
-            }
-            String transactionId = node.has("transaction_id") ? node.get("transaction_id").asText() : null;
-            updatePaymentStatus(payment, tradeState, transactionId);
-            return payment;
-        } catch (Exception e) {
-            log.warn("[WechatPay] Callback parse failed: {}", e.getMessage());
-            return null;
+    public PaymentCallbackResult verifyAndParseCallback(String payload, Map<String, String> headers) {
+        PaymentCallbackVerifier.VerifiedCallback verified = callbackVerifier.verify(getName(), payload, headers);
+        JsonNode node = CallbackPayloadUtils.parseObject(objectMapper, getName(), verified.payload());
+        String paymentNo = CallbackPayloadUtils.text(node, "out_trade_no", "paymentNo", "payment_no");
+        if (paymentNo == null) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST,
+                "Missing payment reference in wechat callback payload");
         }
-    }
-
-    private String extractPaymentNo(JsonNode node) {
-        if (node.has("out_trade_no")) return node.get("out_trade_no").asText();
-        if (node.has("paymentNo")) return node.get("paymentNo").asText();
-        if (node.has("resource") && node.get("resource").has("ciphertext")) {
-            return null;
+        String tradeState = CallbackPayloadUtils.text(node, "trade_state", "status");
+        String targetStatus = switch (tradeState == null ? "" : tradeState.toUpperCase(Locale.ROOT)) {
+            case "SUCCESS" -> PaymentStatus.SUCCESS.name();
+            case "CLOSED", "REVOKED" -> PaymentStatus.CLOSED.name();
+            default -> null;
+        };
+        String transactionId = CallbackPayloadUtils.text(node, "transaction_id", "transactionId", "transactionId");
+        JsonNode amountNode = node.get("amount");
+        BigDecimal amount = null;
+        String currency = null;
+        if (amountNode != null && amountNode.isObject()) {
+            amount = CallbackPayloadUtils.centsToAmount(
+                CallbackPayloadUtils.decimal(amountNode, "total", "payer_total"));
+            currency = CallbackPayloadUtils.text(amountNode, "currency");
         }
-        return null;
-    }
-
-    private void updatePaymentStatus(Payment payment, String tradeState, String transactionId) {
-        if (tradeState == null) return;
-        switch (tradeState) {
-            case "SUCCESS" -> {
-                payment.setStatus(PaymentStatus.SUCCESS.name());
-                payment.setPaidAt(LocalDateTime.now());
-                if (transactionId != null) payment.setThirdPartyTxId(transactionId);
-                log.info("[WechatPay] Payment {} marked as SUCCESS", payment.getPaymentNo());
-            }
-            case "CLOSED", "REVOKED" -> {
-                payment.setStatus(PaymentStatus.CLOSED.name());
-                log.info("[WechatPay] Payment {} marked as CLOSED", payment.getPaymentNo());
-            }
-            case "NOTPAY", "USERPAYING" -> log.info("[WechatPay] Payment {} still in progress: {}", payment.getPaymentNo(), tradeState);
-            default -> log.warn("[WechatPay] Unknown trade_state: {}", tradeState);
+        if (amount == null) {
+            amount = CallbackPayloadUtils.decimal(node, "total_amount", "amount");
         }
+        if (currency == null) {
+            currency = CallbackPayloadUtils.text(node, "currency", "currency_code", "currencyCode");
+        }
+        currency = CallbackPayloadUtils.normalizeCurrency(currency);
+        String merchantId = CallbackPayloadUtils.text(node, "merchantId", "merchant_id", "mchid", "mch_id");
+        String tenantId = CallbackPayloadUtils.text(node, "tenantId", "tenant_id");
+        String eventKey = CallbackPayloadUtils.eventKey(
+            verified.provider(), paymentNo, targetStatus, transactionId, verified.payloadHash());
+        return new PaymentCallbackResult(verified.provider(), paymentNo, targetStatus, transactionId,
+            merchantId, amount, currency, tenantId, eventKey, verified.payloadHash());
     }
 
     @Override
     public Refund refund(Payment payment, BigDecimal amount, String reason) {
+        requireMockEnabled("refund");
         log.info("[WechatPay] Refund {} for payment {} via mock", amount, payment.getPaymentNo());
         try {
             String url = mockUrl + "/v3/refund/domestic/refunds";
@@ -182,5 +180,12 @@ public class WechatPayChannel implements PaymentChannel {
     @Override
     public String generatePblLink(Payment payment) {
         return "https://pay.example.com/pbl/wechat/" + payment.getPaymentNo();
+    }
+
+    private void requireMockEnabled(String operation) {
+        if (!mockEnabled) {
+            throw new DcException(DcErrorCode.PAYMENT_FAILED,
+                "WeChat Pay live PSP adapter is not configured; " + operation + " is disabled while mock mode is off");
+        }
     }
 }

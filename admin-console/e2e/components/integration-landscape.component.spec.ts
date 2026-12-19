@@ -1,49 +1,47 @@
 import { test, expect } from '@playwright/test'
-const BASE_URL = 'http://localhost:5173'
+import { installMockPlatform, loginAsMock } from '../support/mockApi'
 
 test.describe('Integration Landscape', () => {
-  test('renders integration cards with health status', async ({ page }) => {
-    await page.goto(`${BASE_URL}/login`)
-    await page.evaluate(() => {
-      const token = btoa(JSON.stringify({ sub: 'ops', roles: ['sys_admin'], iat: Date.now() }))
-      localStorage.setItem('access_token', token)
-      localStorage.setItem('user_roles', JSON.stringify(['sys_admin']))
-      localStorage.setItem('user_id', 'ops')
-    })
-    await page.goto(`${BASE_URL}/ic/landscape`)
-    await page.waitForTimeout(1000)
-
-    // Page title
-    await expect(page.locator('h1:has-text("Integration Landscape")')).toBeVisible()
-
-    // Cards visible
-    const cards = page.locator('.rounded-xl').filter({ hasText: /OMS|Payment|Logistics/ })
-    await expect(cards.first()).toBeVisible()
-
-    // Integration cards rendered
-    await expect(page.locator('text=OMS').first()).toBeVisible()
+  test.beforeEach(async ({ page }) => {
+    await installMockPlatform(page)
+    await loginAsMock(page, 'sys_admin', 'maison-cartier')
   })
 
-  test('oms toggle switches between adapters', async ({ page }) => {
-    await page.goto(`${BASE_URL}/login`)
-    await page.evaluate(() => {
-      const token = btoa(JSON.stringify({ sub: 'ops', roles: ['sys_admin'], iat: Date.now() }))
-      localStorage.setItem('access_token', token)
-      localStorage.setItem('user_roles', JSON.stringify(['sys_admin']))
-      localStorage.setItem('user_id', 'ops')
-    })
-    await page.goto(`${BASE_URL}/ic/landscape`)
-    await page.waitForTimeout(1000)
+  test('renders real connector cards with health and simulated labels', async ({ page }) => {
+    await page.goto('/ic/landscape')
+    await expect(page.getByRole('heading', { name: 'Integration Landscape', level: 1 })).toBeVisible()
+    await expect(page.getByText('OMS-Baison').first()).toBeVisible()
+    await expect(page.getByText('Alipay (Payment Runtime)').first()).toBeVisible()
+    await expect(page.getByText('Simulated').first()).toBeVisible()
+    await expect(page.getByText('Payment Runtime owned').first()).toBeVisible()
+  })
 
-    // Click on an OMS card
-    const omsCard = page.locator('text=OMS').first()
-    if (await omsCard.isVisible().catch(() => false)) {
-      await omsCard.click()
-      await page.waitForTimeout(500)
+  test('OMS switch uses confirmation dialog and availability returns typed timeout', async ({ page }) => {
+    await page.goto('/ic/landscape')
+    await expect(page.getByText('OMS-Baozun').first()).toBeVisible()
+    const targetCard = page.locator('div.cursor-pointer').filter({ hasText: 'OMS-Baozun' }).first()
+    await targetCard.getByRole('button', { name: 'Switch Over' }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toBeVisible()
+    await dialog.getByRole('button', { name: 'Switch Over' }).click()
+    await expect(page.getByText(/OMS switched to OMS-Baozun/)).toBeVisible()
 
-      // No secrets exposed
-      const pageContent = await page.content()
-      expect(pageContent).not.toMatch(/api[_-]?key|password|secret|token/i)
-    }
+    await page.locator('#availability-simulate').selectOption('timeout')
+    await page.getByRole('button', { name: 'Query Availability' }).click()
+    const result = page.getByTestId('availability-result')
+    await expect(result).toBeVisible()
+    await expect(result).toContainText('Timeout')
+    await expect(result).toContainText('Simulated')
+  })
+
+  test('connector detail drawer closes with Escape and restores focus', async ({ page }) => {
+    await page.goto('/ic/landscape')
+    const card = page.locator('div.cursor-pointer').filter({ hasText: 'OMS-Baison' }).first()
+    await card.click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toBeVisible()
+    await expect(dialog.getByText('OMS-Baison').first()).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
   })
 })

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://deepcommerce.example/schemas/events/payment.settlement.recorded.v1.json",
+  "title": "payment.settlement.recorded.v1",
+  "type": "object",
+  "required": ["paymentNo", "intentNo", "amount", "currency", "merchantId", "tenantId", "source"],
+  "properties": {
+    "paymentNo": { "type": "string" },
+    "intentNo": { "type": "string" },
+    "quoteNo": { "type": "string" },
+    "orderNo": { "type": "string" },
+    "amount": { "type": "number" },
+    "currency": { "type": "string" },
+    "merchantId": { "type": "string" },
+    "tenantId": { "type": "string" },
+    "providerReference": { "type": "string" },
+    "policyReleaseId": { "type": "string" },
+    "policyVersion": { "type": "string" },
+    "traceId": { "type": "string" },
+    "source": { "type": "string" }
+  },
+  "additionalProperties": true
+}

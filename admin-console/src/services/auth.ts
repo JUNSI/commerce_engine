@@ -15,6 +15,10 @@ export interface MockToken {
   roles: string[]
   iat: number
   exp: number
+  tenant?: string
+  maison?: string
+  workspaceId?: string
+  scope?: string
 }
 
 export function createToken(username: string, roles: string[]): string {
@@ -28,9 +32,39 @@ export function createToken(username: string, roles: string[]): string {
   return btoa(JSON.stringify(payload))
 }
 
+function decodeBase64Url(value: string): string {
+  const padded = value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (value.length % 4)) % 4)
+  return atob(padded)
+}
+
 export function parseToken(token: string | null): MockToken | null {
   if (!token) return null
   try {
+    if (token.split('.').length === 3) {
+      const payload = JSON.parse(decodeBase64Url(token.split('.')[1]))
+      const realmRoles = payload.realm_access?.roles
+      const roles: string[] = Array.isArray(payload.roles)
+        ? payload.roles
+        : Array.isArray(realmRoles)
+          ? realmRoles
+          : []
+      const exp = typeof payload.exp === 'number'
+        ? (payload.exp < 1e12 ? payload.exp * 1000 : payload.exp)
+        : Date.now()
+      const iat = typeof payload.iat === 'number'
+        ? (payload.iat < 1e12 ? payload.iat * 1000 : payload.iat)
+        : Date.now()
+      return {
+        sub: payload.sub || payload.preferred_username || '',
+        roles,
+        iat,
+        exp,
+        tenant: payload.tenant,
+        maison: payload.maison,
+        workspaceId: payload.workspaceId,
+        scope: payload.scope,
+      } as MockToken
+    }
     return JSON.parse(atob(token)) as MockToken
   } catch {
     return null
@@ -51,6 +85,11 @@ export function shouldRenewToken(token: string | null): boolean {
 
 export function renewToken(): string | null {
   const current = localStorage.getItem(TOKEN_KEY)
+  if (!current) return null
+  // Signed JWTs must be renewed by the IdP/auth endpoint, never re-encoded client-side.
+  if (current.split('.').length === 3) {
+    return current
+  }
   const payload = parseToken(current)
   if (!payload) return null
   const newToken = createToken(payload.sub, payload.roles)
@@ -80,6 +119,7 @@ export function clearAuth(): void {
   localStorage.removeItem(ROLES_KEY)
   localStorage.removeItem(USER_ID_KEY)
   localStorage.removeItem(LAST_ACTIVITY_KEY)
+  localStorage.removeItem('current_workspace_id')
 }
 
 export function setAuth(token: string, roles: string[], userId: string): void {

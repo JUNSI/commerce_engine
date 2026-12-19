@@ -1,6 +1,11 @@
 package com.deepcommerce.payment.application.service;
 
 import com.deepcommerce.payment.adapter.amqp.PaymentEventPublisher;
+import com.deepcommerce.payment.application.callback.CallbackPayloadUtils;
+import com.deepcommerce.payment.application.callback.PaymentCallbackBindingPolicy;
+import com.deepcommerce.payment.application.callback.PaymentCallbackReceiptService;
+import com.deepcommerce.payment.application.callback.PaymentCallbackResult;
+import com.deepcommerce.payment.application.callback.PaymentCallbackVerifier;
 import com.deepcommerce.payment.application.channel.PaymentChannel;
 import com.deepcommerce.payment.application.channel.PaymentChannelRegistry;
 import com.deepcommerce.payment.domain.entity.Payment;
@@ -10,7 +15,6 @@ import com.deepcommerce.payment.domain.repository.PaymentRepository;
 import com.deepcommerce.payment.domain.repository.RefundRepository;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -33,7 +37,8 @@ public class PaymentService {
     private final RefundRepository refundRepository;
     private final PaymentChannelRegistry channelRegistry;
     private final PaymentEventPublisher eventPublisher;
-    private final ObjectMapper objectMapper;
+    private final PaymentCallbackReceiptService callbackReceiptService;
+    private final PaymentCallbackBindingPolicy callbackBindingPolicy;
 
     public Payment findById(Long id) {
         return paymentRepository.findById(id)
@@ -78,54 +83,155 @@ public class PaymentService {
 
     @Transactional
     public Payment callback(String channel, String payload, Map<String, String> headers) {
-        PaymentChannel ch = channelRegistry.get(channel);
-        Payment payment = ch.callback(payload, headers);
+        String normalizedChannel = channel == null ? "" : channel.trim().toLowerCase(java.util.Locale.ROOT);
+        PaymentChannel ch;
+        try {
+            ch = channelRegistry.get(channel);
+        } catch (IllegalArgumentException e) {
+            recordRejected(normalizedChannel, rejectionEventKey(normalizedChannel, payload, "UNSUPPORTED_CHANNEL"),
+                null, PaymentCallbackVerifier.sha256(payload), "UNSUPPORTED_CHANNEL");
+            throw new DcException(DcErrorCode.INVALID_REQUEST, e.getMessage());
+        }
+
+        PaymentCallbackResult result;
+        try {
+            result = ch.verifyAndParseCallback(payload, headers);
+        } catch (DcException e) {
+            recordRejected(CallbackPayloadUtils.normalizeProvider(channel),
+                rejectionEventKey(channel, payload, "REJECTED"), null,
+                PaymentCallbackVerifier.sha256(payload), "REJECTED");
+            throw e;
+        } catch (RuntimeException e) {
+            recordRejected(CallbackPayloadUtils.normalizeProvider(channel),
+                rejectionEventKey(channel, payload, "REJECTED"), null,
+                PaymentCallbackVerifier.sha256(payload), "REJECTED");
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "Callback verification failed: " + e.getMessage());
+        }
+        if (result == null) {
+            recordRejected(CallbackPayloadUtils.normalizeProvider(channel),
+                rejectionEventKey(channel, payload, "REJECTED"), null,
+                PaymentCallbackVerifier.sha256(payload), "REJECTED");
+            throw new DcException(DcErrorCode.PAYMENT_FAILED,
+                "Callback processing rejected for channel: " + channel);
+        }
+
+        String provider = result.provider() != null
+            ? result.provider() : CallbackPayloadUtils.normalizeProvider(channel);
+        String payloadHash = result.payloadHash() != null
+            ? result.payloadHash() : PaymentCallbackVerifier.sha256(payload);
+        String eventKey = result.eventKey() != null && !result.eventKey().isBlank()
+            ? result.eventKey()
+            : CallbackPayloadUtils.eventKey(provider, result.paymentNo(), result.targetStatus(),
+                result.thirdPartyTxId(), payloadHash);
+        Payment payment = result.paymentNo() == null ? null
+            : paymentRepository.findByPaymentNo(result.paymentNo()).orElse(null);
         if (payment == null) {
-            log.warn("[{}] Callback processed but no payment returned (stub)", channel);
-            // Fallback: try to parse paymentNo from payload and lookup existing payment
-            payment = fallbackParse(payload);
-            if (payment == null) {
-                throw new DcException(DcErrorCode.PAYMENT_FAILED, "Callback processing not implemented for channel: " + channel);
+            recordRejected(provider, eventKey, result.paymentNo(), payloadHash, "UNKNOWN_PAYMENT");
+            throw new DcException(DcErrorCode.PAYMENT_NOT_FOUND,
+                "Unknown payment for callback: " + result.paymentNo());
+        }
+        try {
+            callbackBindingPolicy.validate(provider, result, payment);
+        } catch (DcException e) {
+            recordRejected(provider, eventKey, payment.getPaymentNo(), payloadHash, "REJECTED_BINDING");
+            throw e;
+        }
+
+        if (callbackReceiptService.alreadyProcessed(eventKey)) {
+            log.info("[{}] Duplicate callback ignored eventKey={}", provider, eventKey);
+            return payment;
+        }
+
+        String targetStatus = result.targetStatus();
+        if (targetStatus == null) {
+            saveReceipt(provider, eventKey, payment.getPaymentNo(), payloadHash, "IGNORED");
+            return payment;
+        }
+        String currentStatus = payment.getStatus();
+        if (PaymentStatus.SUCCESS.name().equals(targetStatus)) {
+            if (isPaidOrRefunded(currentStatus)) {
+                saveReceipt(provider, eventKey, payment.getPaymentNo(), payloadHash, "DUPLICATE");
+                return payment;
             }
-        }
-        Payment saved = paymentRepository.save(payment);
-        if (com.deepcommerce.payment.domain.entity.PaymentStatus.SUCCESS.name().equals(saved.getStatus())) {
+            if (!isPayableStatus(currentStatus)) {
+                saveReceipt(provider, eventKey, payment.getPaymentNo(), payloadHash, "IGNORED_TERMINAL");
+                return payment;
+            }
+            payment.setStatus(PaymentStatus.SUCCESS.name());
+            payment.setPaidAt(LocalDateTime.now());
+            if (result.thirdPartyTxId() != null && !result.thirdPartyTxId().isBlank()) {
+                payment.setThirdPartyTxId(result.thirdPartyTxId().trim());
+            }
+            if (payment.getChannel() == null || payment.getChannel().isBlank()) {
+                payment.setChannel(channel);
+            }
+            Payment saved = paymentRepository.save(payment);
+            saveReceipt(provider, eventKey, saved.getPaymentNo(), payloadHash, "SUCCESS");
             eventPublisher.publishPaymentPaid(saved.getPaymentNo(), saved.getOrderNo(), saved.getThirdPartyTxId());
-        } else if (com.deepcommerce.payment.domain.entity.PaymentStatus.CLOSED.name().equals(saved.getStatus())) {
-            eventPublisher.publishPaymentClosed(saved.getPaymentNo());
+            return saved;
         }
-        return saved;
+        if (PaymentStatus.CLOSED.name().equals(targetStatus)) {
+            if (isPaidOrRefunded(currentStatus)) {
+                log.warn("[{}] Ignoring late CLOSED callback for payment {} in status {}",
+                    provider, payment.getPaymentNo(), currentStatus);
+                saveReceipt(provider, eventKey, payment.getPaymentNo(), payloadHash, "IGNORED_LATE");
+                return payment;
+            }
+            if (!isPayableStatus(currentStatus)) {
+                saveReceipt(provider, eventKey, payment.getPaymentNo(), payloadHash, "DUPLICATE");
+                return payment;
+            }
+            payment.setStatus(PaymentStatus.CLOSED.name());
+            Payment saved = paymentRepository.save(payment);
+            saveReceipt(provider, eventKey, saved.getPaymentNo(), payloadHash, "CLOSED");
+            eventPublisher.publishPaymentClosed(saved.getPaymentNo());
+            return saved;
+        }
+        saveReceipt(provider, eventKey, payment.getPaymentNo(), payloadHash, "IGNORED");
+        return payment;
     }
 
-    private Payment fallbackParse(String payload) {
+    private void saveReceipt(String provider, String eventKey, String paymentNo,
+                             String payloadHash, String outcome) {
+        callbackReceiptService.record(provider, eventKey, paymentNo, payloadHash, outcome);
+    }
+
+    private void recordRejected(String provider, String eventKey, String paymentNo,
+                                String payloadHash, String outcome) {
         try {
-            com.fasterxml.jackson.databind.JsonNode node = objectMapper.readTree(payload);
-            String paymentNo = node.has("paymentNo") ? node.get("paymentNo").asText() :
-                    (node.has("out_trade_no") ? node.get("out_trade_no").asText() : null);
-            if (paymentNo == null) return null;
-            Payment payment = paymentRepository.findByPaymentNo(paymentNo).orElse(null);
-            if (payment == null) return null;
-            String status = node.has("status") ? node.get("status").asText() :
-                    (node.has("trade_status") ? node.get("trade_status").asText() : null);
-            if ("SUCCESS".equalsIgnoreCase(status) || "TRADE_SUCCESS".equalsIgnoreCase(status)) {
-                payment.setStatus(PaymentStatus.SUCCESS.name());
-                payment.setPaidAt(LocalDateTime.now());
-                payment.setThirdPartyTxId(node.has("transactionId") ? node.get("transactionId").asText() : "mock-tx");
-            } else if ("CLOSED".equalsIgnoreCase(status) || "TRADE_CLOSED".equalsIgnoreCase(status)) {
-                payment.setStatus(PaymentStatus.CLOSED.name());
-            }
-            return payment;
-        } catch (Exception e) {
-            log.warn("Fallback parse failed: {}", e.getMessage());
-            return null;
+            callbackReceiptService.recordRejected(provider, eventKey, paymentNo, payloadHash, outcome);
+        } catch (RuntimeException e) {
+            log.warn("[{}] Failed to record rejected callback receipt eventKey={}: {}",
+                provider, eventKey, e.getMessage());
         }
+    }
+
+    private String rejectionEventKey(String provider, String payload, String outcome) {
+        String normalized = CallbackPayloadUtils.normalizeProvider(provider);
+        return normalized + ":" + outcome + ":" + PaymentCallbackVerifier.sha256(payload);
+    }
+
+    private boolean isPaidOrRefunded(String status) {
+        return PaymentStatus.SUCCESS.name().equals(status)
+            || PaymentStatus.REFUNDING.name().equals(status)
+            || PaymentStatus.REFUNDED.name().equals(status)
+            || PaymentStatus.PARTIAL_REFUNDED.name().equals(status);
+    }
+
+    private boolean isPayableStatus(String status) {
+        return status == null
+            || PaymentStatus.CREATED.name().equals(status)
+            || PaymentStatus.PAYING.name().equals(status)
+            || PaymentStatus.PREAUTHORIZED.name().equals(status)
+            || PaymentStatus.FAILED.name().equals(status)
+            || "PENDING".equals(status)
+            || "PROCESSING".equals(status);
     }
 
     @Transactional
     public Payment markPaid(Long id, String thirdPartyTxId) {
         Payment payment = findById(id);
-        if (!PaymentStatus.CREATED.name().equals(payment.getStatus())
-                && !PaymentStatus.PAYING.name().equals(payment.getStatus())) {
+        if (!isPayableStatus(payment.getStatus())) {
             throw new DcException(DcErrorCode.PAYMENT_FAILED, "Payment is not in pending state");
         }
         payment.setStatus(PaymentStatus.SUCCESS.name());
@@ -201,18 +307,24 @@ public class PaymentService {
         }
         PaymentChannel ch = channelRegistry.get(channel);
         Refund channelRefund = ch.refund(payment, amount, reason);
+        boolean refundSucceeded = false;
         if (channelRefund != null) {
             refund.setStatus(channelRefund.getStatus());
             refund.setThirdPartyRefundId(channelRefund.getThirdPartyRefundId());
             log.info("[PaymentService] Channel refund success for payment {}, status={}", payment.getPaymentNo(), channelRefund.getStatus());
             if ("SUCCESS".equals(channelRefund.getStatus())) {
-                payment.setStatus(PaymentStatus.REFUNDED.name());
+                refundSucceeded = true;
+                boolean fullRefund = totalRefunded.add(amount).compareTo(payment.getAmount()) >= 0;
+                payment.setStatus(fullRefund ? PaymentStatus.REFUNDED.name() : PaymentStatus.PARTIAL_REFUNDED.name());
                 paymentRepository.save(payment);
             }
         }
 
         Refund saved = refundRepository.save(refund);
         eventPublisher.publishRefundRequested(payment.getPaymentNo(), saved.getRefundNo(), amount, payment.getChannel());
+        if (refundSucceeded) {
+            eventPublisher.publishPaymentRefunded(payment.getPaymentNo(), saved.getRefundNo(), amount);
+        }
         return saved;
     }
 

@@ -7,6 +7,10 @@ export interface Workspace {
   id: string
   name: string
   type: 'group' | 'maison'
+  tenantId?: string
+  maisonId?: string | null
+  description?: string
+  synthetic?: boolean
   brands?: { id: string; name: string }[]
 }
 

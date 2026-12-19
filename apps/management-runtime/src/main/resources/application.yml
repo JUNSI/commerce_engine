@@ -1,0 +1,5 @@
+# Default entry point for @SpringBootTest contexts. Production main() sets
+# spring.config.name=management-runtime, while test contexts load application.yml.
+spring:
+  config:
+    import: classpath:management-runtime.yml

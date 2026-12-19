@@ -10,7 +10,7 @@
         },
         {
           "name": "access_token",
-          "value": "eyJzdWIiOiJvcHNfbGVhZCIsInJvbGVzIjpbIm9wc19sZWFkIl0sImlhdCI6MTc5NTQzMzI1NjMwM30="
+          "value": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJvcHNfbGVhZCIsImtpbmQiOiJTRVJWSUNFIiwicm9sZXMiOlsib3BzX2xlYWQiXSwiaXNzIjoiY2UtbG9jYWwtZGV2IiwicHJlZmVycmVkX3VzZXJuYW1lIjoib3BzX2xlYWQiLCJhdWQiOlsiYWRtaW4tYmZmIiwiY29tbWVyY2UtYXBpIl0sImFjciI6Im1mYSIsInJlYWxtX2FjY2VzcyI6eyJyb2xlcyI6WyJvcHNfbGVhZCJdfSwibWFpc29uIjoibWFpc29uLWEiLCJzY29wZSI6ImFkbWluIG9yZGVyOndyaXRlIHBvbGljeTpyZWFkIiwiZXhwIjoxNzk3Njg1Mjk0LCJpYXQiOjE3OTc2ODE2OTQsInRlbmFudCI6Im1haXNvbi1hIiwianRpIjoiOWMyNTJjZDgtODk5Yi00OWRkLWI3MjUtZTcxMmJiM2ZhY2U4Iiwid29ya3NwYWNlSWQiOiJtYWlzb24tY2FydGllciJ9.1hEBo3m57uheWtSzYgnCD0GlchlBMUP3II2CUb9fVDE"
         },
         {
           "name": "user_id",
@@ -19,6 +19,14 @@
         {
           "name": "user_roles",
           "value": "[\"ops_lead\"]"
+        },
+        {
+          "name": "last_activity",
+          "value": "1797681694946"
+        },
+        {
+          "name": "current_workspace_id",
+          "value": "maison-cartier"
         }
       ]
     }

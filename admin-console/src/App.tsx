@@ -1,9 +1,9 @@
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
-import { ConsoleProvider } from './contexts/ConsoleContext'
+import { ConsoleProvider, useConsole } from './contexts/ConsoleContext'
 import ConsoleLayout from './components/layout/ConsoleLayout'
 import DegradedBanner from './components/DegradedBanner'
 import PermissionGuard from './components/PermissionGuard'
-import Dashboard from './pages/Dashboard'
+import WorkspaceOverviewPage from './pages/overview/WorkspaceOverviewPage'
 import Login from './pages/Login'
 import OCPage from './pages/oc'
 import ICPage from './pages/ic'
@@ -13,6 +13,7 @@ import IntegrationLandscapePage from './pages/ic/IntegrationLandscapePage'
 import WorkspacePage from './pages/workspace/WorkspacePage'
 import PolicySimulatorPage from './pages/policy/PolicySimulatorPage'
 import TracePage from './pages/trace/TracePage'
+import SalesWorkspacePage from './pages/commerce/SalesWorkspacePage'
 import SCPage from './pages/sc'
 import DCPage from './pages/dc'
 import DevPortalPage from './pages/devportal'
@@ -86,6 +87,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 function AppLayout() {
   useSessionTimeout()
   useTheme()
+  const { state: consoleState } = useConsole()
   const [degradedSources, setDegradedSources] = useState<string[]>([])
 
   useEffect(() => {
@@ -111,9 +113,9 @@ function AppLayout() {
       {degradedSources.map((source) => (
         <DegradedBanner key={source} source={source} />
       ))}
-      <Routes>
-        <Route path="/" element={<Dashboard />} />
-        <Route path="/dashboard" element={<Dashboard />} />
+      <Routes key={consoleState.workspaceId || 'booting'}>
+        <Route path="/" element={<WorkspaceOverviewPage />} />
+        <Route path="/dashboard" element={<WorkspaceOverviewPage />} />
         <Route path="/oc/*" element={
           <PermissionGuard permission="oc:order:view"><OCPage /></PermissionGuard>
         } />
@@ -131,6 +133,15 @@ function AppLayout() {
         } />
         <Route path="/workspace" element={
           <PermissionGuard permission="dc:dashboard:view"><WorkspacePage /></PermissionGuard>
+        } />
+        <Route path="/maisons" element={
+          <PermissionGuard permission="dc:dashboard:view"><WorkspacePage section="maisons" /></PermissionGuard>
+        } />
+        <Route path="/capabilities" element={
+          <PermissionGuard permission="dc:dashboard:view"><WorkspacePage section="capabilities" /></PermissionGuard>
+        } />
+        <Route path="/commerce" element={
+          <PermissionGuard permission="oc:order:view"><SalesWorkspacePage /></PermissionGuard>
         } />
         <Route path="/ic" element={<Navigate to="/ic/oms" replace />} />
         <Route path="/sc/saga-management" element={

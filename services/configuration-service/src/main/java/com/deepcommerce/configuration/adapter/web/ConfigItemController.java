@@ -1,0 +1,99 @@
+package com.deepcommerce.configuration.adapter.web;
+
+import com.deepcommerce.common.web.dto.Result;
+import com.deepcommerce.configuration.application.service.ConfigItemService;
+import com.deepcommerce.configuration.application.service.WorkspaceTokenService;
+import com.deepcommerce.configuration.domain.entity.ConfigItem;
+import com.deepcommerce.platform.error.DcErrorCode;
+import com.deepcommerce.platform.error.DcException;
+import com.deepcommerce.platform.security.jwt.JwtVerifier;
+import com.deepcommerce.platform.trace.TraceContext;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/v1/config")
+@RequiredArgsConstructor
+public class ConfigItemController {
+
+    private final ConfigItemService configItemService;
+    private final WorkspaceTokenService workspaceTokenService;
+
+    @GetMapping("/effective")
+    public Result<List<Map<String, Object>>> effective(
+            @RequestParam(value = "tenantId", required = false) String tenantId,
+            @RequestParam(value = "maisonId", required = false) String maisonId,
+            @RequestParam(value = "channelType", required = false) String channelType,
+            @RequestParam(value = "channelInstance", required = false) String channelInstance,
+            @RequestParam(value = "boutiqueCode", required = false) String boutiqueCode,
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        JwtVerifier.VerifiedToken token = requireToken(authorization);
+        String effectiveTenant = tenantId == null || tenantId.isBlank() ? token.tenant() : tenantId;
+        if (effectiveTenant == null || !effectiveTenant.equals(token.tenant())) {
+            throw new DcException(DcErrorCode.FORBIDDEN,
+                "Config tenant does not match authenticated tenant scope");
+        }
+        String effectiveMaison = maisonId == null || maisonId.isBlank() ? effectiveTenant : maisonId;
+        if (tokenMaison(token) != null && !tokenMaison(token).isBlank() && !tokenMaison(token).equals(effectiveMaison)) {
+            throw new DcException(DcErrorCode.FORBIDDEN,
+                "Config Maison does not match authenticated scope");
+        }
+        return Result.ok(configItemService.effective(effectiveTenant,
+            effectiveMaison, channelType, channelInstance, boutiqueCode), TraceContext.getOrCreate());
+    }
+
+    @PutMapping("/items")
+    public Result<ConfigItem> save(@RequestBody ConfigItem item,
+                                   @RequestHeader(value = "Authorization", required = false) String authorization) {
+        JwtVerifier.VerifiedToken token = requireToken(authorization);
+        if (item == null) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "Config item is required");
+        }
+        String targetTenant = "GROUP".equalsIgnoreCase(item.getScopeLevel()) ? "group" : item.getTenantId();
+        if (targetTenant == null || !token.tenant().equals(targetTenant)) {
+            throw new DcException(DcErrorCode.FORBIDDEN,
+                "Config item scope does not match authenticated tenant scope");
+        }
+        if (!"GROUP".equalsIgnoreCase(item.getScopeLevel())
+            && tokenMaison(token) != null && !tokenMaison(token).isBlank()
+            && item.getMaisonId() != null && !item.getMaisonId().isBlank()
+            && !tokenMaison(token).equals(item.getMaisonId())) {
+            throw new DcException(DcErrorCode.FORBIDDEN,
+                "Config item Maison does not match authenticated scope");
+        }
+        return Result.ok(configItemService.save(item), TraceContext.getOrCreate());
+    }
+
+    private String tokenMaison(JwtVerifier.VerifiedToken token) {
+        if (token == null || token.claims() == null) {
+            return null;
+        }
+        Object value = token.claims().get("maison");
+        return value == null ? null : String.valueOf(value);
+    }
+
+    private JwtVerifier.VerifiedToken requireToken(String authorization) {
+        if (authorization == null || authorization.isBlank()) {
+            throw new DcException(DcErrorCode.UNAUTHORIZED, "Authentication required");
+        }
+        return workspaceTokenService.verify(authorization);
+    }
+
+    @ExceptionHandler(DcException.class)
+    public ResponseEntity<Result<Void>> handleDcException(DcException e) {
+        HttpStatus status = switch (e.getErrorCode()) {
+            case UNAUTHORIZED -> HttpStatus.UNAUTHORIZED;
+            case FORBIDDEN -> HttpStatus.FORBIDDEN;
+            case INVALID_REQUEST -> HttpStatus.BAD_REQUEST;
+            case NOT_FOUND -> HttpStatus.NOT_FOUND;
+            default -> HttpStatus.INTERNAL_SERVER_ERROR;
+        };
+        return ResponseEntity.status(status)
+            .body(Result.error(e.getErrorCode().getCode(), e.getMessage(), TraceContext.getOrCreate()));
+    }
+}

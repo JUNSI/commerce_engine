@@ -2,6 +2,7 @@ package com.deepcommerce.adminbff.application;
 
 import com.deepcommerce.adminbff.domain.audit.AuditLog;
 import com.deepcommerce.adminbff.infrastructure.security.UserContext;
+import com.deepcommerce.common.web.audit.SiemAuditForwarder;
 import com.deepcommerce.platform.trace.TraceContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
@@ -24,6 +25,7 @@ import java.util.Map;
 public class AuditAspect {
     private final AuditService auditService;
     private final ObjectMapper objectMapper;
+    private final SiemAuditForwarder siemAuditForwarder;
 
     @Around("@within(org.springframework.web.bind.annotation.RestController) && " +
             "(@annotation(org.springframework.web.bind.annotation.PostMapping) || " +
@@ -74,6 +76,16 @@ public class AuditAspect {
             logEntry.setTraceId(TraceContext.getOrCreate());
             logEntry.setResult(error != null ? "FAIL" : "SUCCESS");
             auditService.record(logEntry);
+            UserContext ctx = UserContext.get();
+            siemAuditForwarder.emit(
+                ctx == null ? null : ctx.getTenantId(),
+                logEntry.getOperator(),
+                "ADMIN_MUTATION",
+                logEntry.getEntityType(),
+                logEntry.getEntityId(),
+                error == null ? "SUCCESS" : "FAIL",
+                action + (logEntry.getRequestPath() == null ? "" : " " + logEntry.getRequestPath()),
+                logEntry.getTraceId());
         } catch (Exception e) {
             log.error("Audit recording failed: {}", e.getMessage());
         }

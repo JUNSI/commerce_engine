@@ -1,36 +1,40 @@
 package com.deepcommerce.adminbff.adapter.web;
 
+import com.deepcommerce.adminbff.infrastructure.security.AdminDevTokenIssuer;
 import com.deepcommerce.platform.result.Result;
 import com.deepcommerce.platform.trace.TraceContext;
 import lombok.Data;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.annotation.Profile;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 
 /**
- * Development-mode authentication endpoints.
+ * Development-mode authentication endpoint.
  *
- * NOTE: These endpoints are intended for local development and testing only.
- * Production environments should use a proper OIDC / Keycloak integration.
- * The auth-forwarder-service validates JWT tokens against Keycloak JWKS.
+ * <p>Only active in dev/local/test profiles. Tokens are signed HS256 JWTs verified by
+ * {@code AuthInterceptor}; production uses Keycloak/OIDC JWKS.</p>
  */
 @Slf4j
 @RestController
+@Profile({"dev", "local", "test"})
 @RequestMapping("/admin/api/v1")
+@RequiredArgsConstructor
 public class AuthController {
+
+    private final AdminDevTokenIssuer tokenIssuer;
 
     @PostMapping("/auth/login")
     public Result<Map<String, Object>> login(@RequestBody LoginRequest req) {
         String username = req.getUsername() != null ? req.getUsername().trim() : "";
         String password = req.getPassword() != null ? req.getPassword() : "";
 
-        // Simple dev-only credential check (password must not be empty)
         if (username.isEmpty() || password.isEmpty()) {
             return Result.ok(Map.of(
                     "success", false,
@@ -38,12 +42,17 @@ public class AuthController {
             ), TraceContext.getOrCreate());
         }
 
-        // Infer roles from username for dev convenience
+        if (!tokenIssuer.isConfigured()) {
+            return Result.ok(Map.of(
+                    "success", false,
+                    "message", "Dev login is disabled: CE_AUTH_HMAC_SECRET is not configured"
+            ), TraceContext.getOrCreate());
+        }
+
         List<String> roles = inferRoles(username);
         String userId = username;
-        String token = buildSimpleJwt(userId, roles);
-
-        log.info("Dev login success for user: {}", userId);
+        String token = tokenIssuer.issue(userId, username, roles, 86400);
+        log.info("Dev login succeeded for user: {}", userId);
 
         return Result.ok(Map.of(
                 "success", true,
@@ -56,6 +65,26 @@ public class AuthController {
 
     private List<String> inferRoles(String username) {
         String lower = username.toLowerCase();
+        return switch (lower) {
+            case "sys_admin" -> List.of("sys_admin");
+            case "ops" -> List.of("ops");
+            case "ops_lead" -> List.of("ops_lead");
+            case "cs" -> List.of("cs");
+            case "cs_ext" -> List.of("cs_ext");
+            case "fin" -> List.of("fin");
+            case "ecom_mgr" -> List.of("ecom_mgr");
+            case "risk_rev" -> List.of("risk_rev");
+            case "integrator" -> List.of("integrator");
+            case "security" -> List.of("security");
+            case "auditor" -> List.of("auditor");
+            case "store_manager" -> List.of("store_manager");
+            case "fraud_analyst" -> List.of("fraud_analyst");
+            case "sa" -> List.of("sa");
+            default -> inferLegacyRoles(lower);
+        };
+    }
+
+    private List<String> inferLegacyRoles(String lower) {
         if (lower.contains("admin")) {
             return List.of("sys_admin", "oc_manager", "ic_manager", "dp_viewer", "sc_viewer", "cr_manager");
         }
@@ -75,29 +104,6 @@ public class AuthController {
             return List.of("dp_viewer");
         }
         return List.of("viewer");
-    }
-
-    /**
-     * Builds a simple unsigned JWT for development purposes.
-     * The admin BFF AuthInterceptor reads X-User-Id / X-Roles headers,
-     * so this token is primarily for frontend storage.
-     */
-    private String buildSimpleJwt(String userId, List<String> roles) {
-        String header = Base64.getUrlEncoder().withoutPadding()
-                .encodeToString("{\"alg\":\"none\",\"typ\":\"JWT\"}".getBytes());
-        String payload = Base64.getUrlEncoder().withoutPadding()
-                .encodeToString(("{\"sub\":\"" + userId + "\",\"roles\":" + rolesToJson(roles) + ",\"iat\":" + System.currentTimeMillis() / 1000 + "}").getBytes());
-        return header + "." + payload + ".";
-    }
-
-    private String rolesToJson(List<String> roles) {
-        StringBuilder sb = new StringBuilder("[");
-        for (int i = 0; i < roles.size(); i++) {
-            sb.append("\"").append(roles.get(i)).append("\"");
-            if (i < roles.size() - 1) sb.append(",");
-        }
-        sb.append("]");
-        return sb.toString();
     }
 
     @Data

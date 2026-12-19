@@ -81,3 +81,28 @@ resilience4j:
     instances:
       paymentChannel:
         baseConfig: default
+
+ce:
+  payment:
+    mock:
+      enabled: ${CE_PAYMENT_MOCK_ENABLED:false}
+    internal:
+      token: ${CE_PAYMENT_INTERNAL_TOKEN:}
+    callback:
+      verify:
+        enabled: ${CE_PAYMENT_CALLBACK_VERIFY_ENABLED:true}
+        tolerance-seconds: ${CE_PAYMENT_CALLBACK_TOLERANCE_SECONDS:300}
+      wechat:
+        secret: ${CE_PAYMENT_WECHAT_CALLBACK_SECRET:}
+        merchant-id: ${CE_PAYMENT_WECHAT_MERCHANT_ID:}
+        platform-public-key: ${CE_PAYMENT_WECHAT_PLATFORM_PUBLIC_KEY:}
+      alipay:
+        secret: ${CE_PAYMENT_ALIPAY_CALLBACK_SECRET:}
+        merchant-id: ${CE_PAYMENT_ALIPAY_MERCHANT_ID:}
+        alipay-public-key: ${CE_PAYMENT_ALIPAY_PUBLIC_KEY:}
+      unionpay:
+        secret: ${CE_PAYMENT_UNIONPAY_CALLBACK_SECRET:}
+        merchant-id: ${CE_PAYMENT_UNIONPAY_MERCHANT_ID:}
+      cod:
+        secret: ${CE_PAYMENT_COD_CALLBACK_SECRET:}
+        merchant-id: ${CE_PAYMENT_COD_MERCHANT_ID:}

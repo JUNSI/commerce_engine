@@ -10,8 +10,13 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 
+import java.nio.charset.StandardCharsets;
+import java.security.KeyFactory;
+import java.security.Signature;
+import java.security.spec.PKCS8EncodedKeySpec;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.TreeMap;
@@ -112,14 +117,33 @@ public class AlipayPayAdapter extends BaseHttpAdapter implements PayAdapter {
 
     private String sign(Map<String, String> params) {
         if (privateKey == null || privateKey.isBlank()) {
-            log.warn("[Alipay] Private key not configured, returning placeholder sign");
-            return "PLACEHOLDER_SIGN";
+            throw new IllegalStateException("Alipay private key is not configured");
         }
-        // TODO(B3): Implement RSA2 sign with privateKey
-        // 1. Concatenate key=value pairs (excluding sign) sorted by key
-        // 2. Sign with SHA256WithRSA
-        // 3. Base64 encode
-        return "UNSIGNED_SANDBOX_MODE";
+        StringBuilder content = new StringBuilder();
+        params.entrySet().stream()
+            .filter(entry -> !"sign".equals(entry.getKey())
+                && entry.getValue() != null && !entry.getValue().isBlank())
+            .sorted(Map.Entry.comparingByKey())
+            .forEach(entry -> {
+                if (content.length() > 0) {
+                    content.append('&');
+                }
+                content.append(entry.getKey()).append('=').append(entry.getValue());
+            });
+        try {
+            String normalizedKey = privateKey
+                .replace("-----BEGIN PRIVATE KEY-----", "")
+                .replace("-----END PRIVATE KEY-----", "")
+                .replaceAll("\\s+", "");
+            byte[] keyBytes = Base64.getDecoder().decode(normalizedKey);
+            Signature signer = Signature.getInstance("SHA256withRSA");
+            signer.initSign(KeyFactory.getInstance("RSA")
+                .generatePrivate(new PKCS8EncodedKeySpec(keyBytes)));
+            signer.update(content.toString().getBytes(StandardCharsets.UTF_8));
+            return Base64.getEncoder().encodeToString(signer.sign());
+        } catch (Exception e) {
+            throw new IllegalStateException("Failed to sign Alipay request", e);
+        }
     }
 
     @SuppressWarnings("unchecked")

@@ -45,6 +45,21 @@ public class CommerceOwnershipOperations {
     }
 
     @Transactional
+    public OrderOwnership saveNewOrder(Long orderId, String orderNo, com.deepcommerce.platform.ownership.TransactionScope scope) {
+        if (scope == null || !scope.isValid()) {
+            throw new IllegalArgumentException("A valid transaction scope is required");
+        }
+        OrderOwnership ownership = new OrderOwnership();
+        ownership.setOrderId(orderId);
+        ownership.setOrderNo(orderNo);
+        ownership.setTenantId(scope.getTenantId());
+        ownership.setMaisonId(scope.getMaisonId());
+        ownership.setMarketId(scope.getMarketId());
+        ownership.setSellingEntityId(scope.getSellingEntityId());
+        return orderOwnershipRepository.save(ownership);
+    }
+
+    @Transactional
     public OrderOwnership saveNewGuestOrder(Long orderId, String orderNo, String tenantId,
                                              String guestKey) {
         OrderOwnership ownership = new OrderOwnership();

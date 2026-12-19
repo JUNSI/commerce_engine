@@ -25,19 +25,19 @@ public class PermissionInterceptor implements HandlerInterceptor {
             return true;
         }
 
+        UserContext ctx = UserContext.get();
+        if (ctx == null || ctx.getUserId() == null) {
+            log.warn("Permission denied: anonymous access to {} {}",
+                    request.getMethod(), request.getRequestURI());
+            throw new DcException(DcErrorCode.UNAUTHORIZED, "Authentication required");
+        }
+
         RequirePermission reqPerm = AnnotatedElementUtils.findMergedAnnotation(hm.getMethod(), RequirePermission.class);
         if (reqPerm == null) {
             reqPerm = AnnotatedElementUtils.findMergedAnnotation(hm.getBeanType(), RequirePermission.class);
         }
         if (reqPerm == null) {
             return true;
-        }
-
-        UserContext ctx = UserContext.get();
-        if (ctx == null || ctx.getUserId() == null) {
-            log.warn("Permission denied: anonymous access to {} {} (required={})",
-                    request.getMethod(), request.getRequestURI(), reqPerm.value());
-            throw new DcException(DcErrorCode.UNAUTHORIZED, "Authentication required");
         }
 
         // Review mode grants read-only sc:rol/usr/aud permissions temporarily

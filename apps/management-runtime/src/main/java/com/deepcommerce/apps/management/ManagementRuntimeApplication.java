@@ -1,11 +1,14 @@
 package com.deepcommerce.apps.management;
 
 import com.deepcommerce.common.persistence.config.CommonPersistenceAutoConfiguration;
-import com.deepcommerce.common.persistence.flyway.ApplicationMigrationComposer;
 import com.deepcommerce.common.web.config.CommonWebAutoConfiguration;
+import com.deepcommerce.common.web.audit.SiemAuditForwarder;
+import com.deepcommerce.common.web.ownership.OwnershipEnforcementFilter;
+import com.deepcommerce.common.web.quota.TenantQuotaFilter;
 import com.deepcommerce.platform.config.CommonEventAutoConfiguration;
 import com.deepcommerce.platform.messaging.config.RabbitDlxTopology;
 import com.deepcommerce.platform.messaging.config.RetryDlxTopology;
+import org.flywaydb.core.Flyway;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
@@ -16,6 +19,8 @@ import org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration;
 import org.springframework.boot.autoconfigure.flyway.FlywayMigrationInitializer;
 import org.springframework.boot.sql.init.dependency.DatabaseInitializationDependencyConfigurer;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
 import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
@@ -41,6 +46,11 @@ import java.util.Map;
         "org.springframework.boot.autoconfigure.data.elasticsearch.ElasticsearchDataAutoConfiguration",
         "org.springframework.boot.autoconfigure.data.elasticsearch.ElasticsearchRepositoriesAutoConfiguration"
     })
+@ComponentScan(
+    basePackages = {"com.deepcommerce.apps.management", "com.deepcommerce.configuration"},
+    excludeFilters = @ComponentScan.Filter(
+        type = FilterType.ASSIGNABLE_TYPE,
+        classes = com.deepcommerce.configuration.UconfigurationApplication.class))
 @EntityScan(basePackages = {
     "com.deepcommerce.configuration.domain.entity",
     "com.deepcommerce.adminbff.domain.entity"
@@ -50,7 +60,8 @@ import java.util.Map;
 })
 @EnableJpaAuditing
 @Import({DatabaseInitializationDependencyConfigurer.class, RabbitDlxTopology.class, RetryDlxTopology.class,
-        com.deepcommerce.platform.config.RabbitEventConfig.class})
+        com.deepcommerce.platform.config.RabbitEventConfig.class, SiemAuditForwarder.class, OwnershipEnforcementFilter.class,
+        TenantQuotaFilter.class})
 public class ManagementRuntimeApplication {
     private static final String CONFIG_NAME = "management-runtime";
     private static final String OWNER = "management";
@@ -90,11 +101,21 @@ public class ManagementRuntimeApplication {
 
     @Bean
     FlywayMigrationInitializer managementMigration(DataSource dataSource) {
-        var migration = new ApplicationMigrationComposer().prepare(OWNER, dataSource);
+        // Management owns its application schema. The shared platform location
+        // also contains V2__outbox.sql, so loading both locations would collide
+        // with management's V2__policy_releases.sql. Management V2 includes the
+        // idempotent outbox tables needed by the runtime.
+        var migration = Flyway.configure()
+                .dataSource(dataSource)
+                .locations("classpath:db/ce-application/management")
+                .baselineOnMigrate(true)
+                .validateOnMigrate(true)
+                .outOfOrder(false)
+                .load();
         return new FlywayMigrationInitializer(migration);
     }
 
-    @Bean(initMethod = "initialize")
+    @Bean
     RabbitAdmin managementTopology(ConnectionFactory connectionFactory) {
         var admin = new RabbitAdmin(connectionFactory);
         admin.setAutoStartup(false);

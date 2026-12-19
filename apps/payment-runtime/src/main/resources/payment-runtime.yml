@@ -1,0 +1,111 @@
+# Payment Runtime Configuration
+
+spring:
+  application:
+    name: payment-runtime
+  cloud:
+    consul:
+      enabled: false
+      discovery:
+        enabled: false
+        register: false
+  datasource:
+    url: ${CE_PAYMENT_DB_URL:jdbc:h2:mem:payment_db;DB_CLOSE_DELAY=-1;MODE=MySQL}
+    username: ${CE_PAYMENT_DB_USER:sa}
+    password: ${CE_PAYMENT_DB_PASSWORD:}
+  jpa:
+    hibernate:
+      ddl-auto: none
+    open-in-view: false
+    show-sql: false
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    locations: classpath:db/migration,classpath:db/ce-application/payment
+  rabbitmq:
+    dynamic: false
+    listener:
+      simple:
+        auto-startup: false
+
+grpc:
+  server:
+    port: ${CE_PAYMENT_GRPC_PORT:0}
+
+# Feature toggles
+ce:
+  runtime:
+    enabled: true
+  ownership:
+    mode: ${CE_OWNERSHIP_MODE:enforce}
+  quota:
+    enabled: ${CE_TENANT_QUOTA_ENABLED:false}
+    requests-per-minute: ${CE_TENANT_QUOTA_RPM:600}
+  audit:
+    siem-url: ${CE_AUDIT_SIEM_URL:}
+    siem-token: ${CE_AUDIT_SIEM_TOKEN:}
+    siem-secret: ${CE_AUDIT_SIEM_SECRET:}
+  outbox:
+    relay:
+      enabled: ${CE_OUTBOX_RELAY_ENABLED:false}
+  synthetic:
+    enabled: ${CE_SYNTHETIC_ENABLED:false}
+  commerce:
+    url: ${CE_COMMERCE_URL:}
+  payment:
+    simulator:
+      allowed: ${CE_PAYMENT_SIMULATOR_ALLOWED:false}
+    intent:
+      require-binding: ${CE_PAYMENT_INTENT_REQUIRE_BINDING:true}
+      verify-quote: ${CE_PAYMENT_INTENT_VERIFY_QUOTE:true}
+    merchant:
+      default-id: ${CE_PAYMENT_MERCHANT_ID:MERCH-CN-DEFAULT}
+      routes: ${CE_PAYMENT_MERCHANT_ROUTES:}
+    mock:
+      enabled: ${CE_PAYMENT_MOCK_ENABLED:false}
+    internal:
+      token: ${CE_PAYMENT_INTERNAL_TOKEN:}
+    callback:
+      verify:
+        enabled: ${CE_PAYMENT_CALLBACK_VERIFY_ENABLED:true}
+        tolerance-seconds: ${CE_PAYMENT_CALLBACK_TOLERANCE_SECONDS:300}
+      wechat:
+        secret: ${CE_PAYMENT_WECHAT_CALLBACK_SECRET:}
+        merchant-id: ${CE_PAYMENT_WECHAT_MERCHANT_ID:}
+        platform-public-key: ${CE_PAYMENT_WECHAT_PLATFORM_PUBLIC_KEY:}
+      alipay:
+        secret: ${CE_PAYMENT_ALIPAY_CALLBACK_SECRET:}
+        merchant-id: ${CE_PAYMENT_ALIPAY_MERCHANT_ID:}
+        alipay-public-key: ${CE_PAYMENT_ALIPAY_PUBLIC_KEY:}
+      unionpay:
+        secret: ${CE_PAYMENT_UNIONPAY_CALLBACK_SECRET:}
+        merchant-id: ${CE_PAYMENT_UNIONPAY_MERCHANT_ID:}
+      cod:
+        secret: ${CE_PAYMENT_COD_CALLBACK_SECRET:}
+        merchant-id: ${CE_PAYMENT_COD_MERCHANT_ID:}
+    rabbit:
+      topology:
+        enabled: ${CE_PAYMENT_RABBIT_TOPOLOGY_ENABLED:false}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: payment-api
+  main:
+    web-application-type: servlet
+server:
+  port: ${CE_PAYMENT_PORT:8080}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: payment-worker
+  main:
+    web-application-type: none
+
+# gRPC server disabled in worker mode
+grpc:
+  server:
+    port: -1

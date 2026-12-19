@@ -1,6 +1,9 @@
 package com.deepcommerce.payment;
 
 import com.deepcommerce.payment.adapter.amqp.PaymentEventPublisher;
+import com.deepcommerce.payment.application.callback.PaymentCallbackBindingPolicy;
+import com.deepcommerce.payment.application.callback.PaymentCallbackReceiptService;
+import com.deepcommerce.payment.application.callback.PaymentCallbackResult;
 import com.deepcommerce.payment.application.channel.PaymentChannel;
 import com.deepcommerce.payment.application.channel.PaymentChannelRegistry;
 import com.deepcommerce.payment.application.service.PaymentService;
@@ -9,8 +12,8 @@ import com.deepcommerce.payment.domain.entity.PaymentStatus;
 import com.deepcommerce.payment.domain.entity.Refund;
 import com.deepcommerce.payment.domain.repository.PaymentRepository;
 import com.deepcommerce.payment.domain.repository.RefundRepository;
+import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -36,7 +39,8 @@ class PaymentServiceTest {
     @Mock private RefundRepository refundRepository;
     @Mock private PaymentChannelRegistry channelRegistry;
     @Mock private PaymentEventPublisher eventPublisher;
-    @Mock private ObjectMapper objectMapper;
+    @Mock private PaymentCallbackReceiptService callbackReceiptService;
+    @Mock private PaymentCallbackBindingPolicy callbackBindingPolicy;
 
     @InjectMocks
     private PaymentService paymentService;
@@ -44,13 +48,13 @@ class PaymentServiceTest {
     // ========== Create Payment ==========
 
     @Test
-    void shouldCreatePaymentWithPendingStatus() {
+    void shouldCreatePaymentWithCreatedStatus() {
         when(paymentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         Payment payment = paymentService.createPayment("ORD001", new BigDecimal("100.00"), "CNY", "ALIPAY");
 
         assertThat(payment.getPaymentNo()).isNotNull().hasSize(20);
-        assertThat(payment.getStatus()).isEqualTo("PENDING");
+        assertThat(payment.getStatus()).isEqualTo("CREATED");
         assertThat(payment.getOrderNo()).isEqualTo("ORD001");
         assertThat(payment.getExpiredAt()).isAfter(LocalDateTime.now().plusHours(23));
         verify(eventPublisher).publishPaymentCreated(any(), eq("ORD001"), any(), eq("CNY"));
@@ -153,6 +157,15 @@ class PaymentServiceTest {
 
     // ========== Refund ==========
 
+    private PaymentChannel mockChannel(String name, String refundStatus) {
+        PaymentChannel channel = mock(PaymentChannel.class);
+        Refund result = new Refund();
+        result.setStatus(refundStatus);
+        result.setThirdPartyRefundId("TP-REFUND-1");
+        when(channel.refund(any(), any(), any())).thenReturn(result);
+        return channel;
+    }
+
     @Test
     void shouldRefundFullAmount() {
         Payment payment = createPayment(1L, "SUCCESS");
@@ -161,11 +174,14 @@ class PaymentServiceTest {
         when(paymentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(refundRepository.findByPaymentId(1L)).thenReturn(Collections.emptyList());
         when(refundRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        PaymentChannel channel = mockChannel("alipay", "SUCCESS");
+        when(channelRegistry.get("alipay")).thenReturn(channel);
 
         Refund refund = paymentService.refund(1L, new BigDecimal("100.00"), "Customer request");
 
         assertThat(refund.getStatus()).isEqualTo("SUCCESS");
         assertThat(refund.getAmount()).isEqualTo(new BigDecimal("100.00"));
+        assertThat(payment.getStatus()).isEqualTo("REFUNDED");
         verify(eventPublisher).publishPaymentRefunded(any(), any(), any());
     }
 
@@ -177,11 +193,14 @@ class PaymentServiceTest {
         when(paymentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(refundRepository.findByPaymentId(1L)).thenReturn(Collections.emptyList());
         when(refundRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        PaymentChannel channel = mockChannel("alipay", "SUCCESS");
+        when(channelRegistry.get("alipay")).thenReturn(channel);
 
         Refund refund = paymentService.refund(1L, new BigDecimal("30.00"), "Partial return");
 
         assertThat(refund.getStatus()).isEqualTo("SUCCESS");
-        // Payment should be PARTIAL_REFUNDED
+        // Payment should transition to PARTIAL_REFUNDED
+        assertThat(payment.getStatus()).isEqualTo("PARTIAL_REFUNDED");
         verify(paymentRepository, times(2)).save(any());
     }
 
@@ -207,44 +226,181 @@ class PaymentServiceTest {
                 .hasMessageContaining("not successful");
     }
 
-    // ========== Callback Fallback Parse ==========
+    // ========== Callback Verification & Idempotency ==========
 
     @Test
-    void shouldFallbackParseSuccessCallback() throws Exception {
+    void shouldRejectUnverifiedSuccessCallbackInsteadOfFallbackParse() {
         Payment payment = createPayment(1L, "PROCESSING");
         payment.setPaymentNo("PMT001");
         PaymentChannel mockChannel = mock(PaymentChannel.class);
-        when(mockChannel.callback(any(), any())).thenReturn(null);
-        when(channelRegistry.get("ALIPAY")).thenReturn(mockChannel);
-        when(paymentRepository.findByPaymentNo("PMT001")).thenReturn(Optional.of(payment));
-        when(paymentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        when(objectMapper.readTree(anyString())).thenReturn(
-                new ObjectMapper().readTree("{\"paymentNo\":\"PMT001\",\"status\":\"SUCCESS\",\"transactionId\":\"TX001\"}")
-        );
+        when(mockChannel.verifyAndParseCallback(any(), any())).thenReturn(null);
+        when(channelRegistry.get("alipay")).thenReturn(mockChannel);
 
-        Payment result = paymentService.callback("ALIPAY",
-                "{\"paymentNo\":\"PMT001\",\"status\":\"SUCCESS\"}", Map.of());
+        assertThatThrownBy(() -> paymentService.callback("alipay",
+                "{\"paymentNo\":\"PMT001\",\"status\":\"SUCCESS\"}", Map.of()))
+                .isInstanceOf(DcException.class)
+                .hasMessageContaining("rejected");
 
-        assertThat(result.getStatus()).isEqualTo("SUCCESS");
+        assertThat(payment.getStatus()).isEqualTo("PROCESSING");
+        verify(paymentRepository, never()).save(any());
+        verify(eventPublisher, never()).publishPaymentPaid(any(), any(), any());
+        verify(callbackReceiptService).recordRejected(any(), any(), any(), any(), eq("REJECTED"));
     }
 
     @Test
-    void shouldFallbackParseClosedCallback() throws Exception {
+    void shouldRejectUnverifiedClosedCallbackInsteadOfFallbackParse() {
         Payment payment = createPayment(1L, "PROCESSING");
         payment.setPaymentNo("PMT001");
         PaymentChannel mockChannel = mock(PaymentChannel.class);
-        when(mockChannel.callback(any(), any())).thenReturn(null);
-        when(channelRegistry.get("WECHAT")).thenReturn(mockChannel);
+        when(mockChannel.verifyAndParseCallback(any(), any())).thenThrow(
+                new DcException(DcErrorCode.FORBIDDEN, "Invalid callback signature"));
+        when(channelRegistry.get("wechat-pay")).thenReturn(mockChannel);
+
+        assertThatThrownBy(() -> paymentService.callback("wechat-pay",
+                "{\"out_trade_no\":\"PMT001\",\"trade_status\":\"TRADE_CLOSED\"}", Map.of()))
+                .isInstanceOf(DcException.class)
+                .hasMessageContaining("Invalid callback signature");
+
+        assertThat(payment.getStatus()).isEqualTo("PROCESSING");
+        verify(paymentRepository, never()).save(any());
+        verify(eventPublisher, never()).publishPaymentClosed(any());
+        verify(callbackReceiptService).recordRejected(any(), any(), any(), any(), eq("REJECTED"));
+    }
+
+    @Test
+    void shouldApplySuccessfulCallbackOnceAndPublishPaidEvent() {
+        Payment payment = createPayment(1L, "PAYING");
+        payment.setPaymentNo("PMT001");
+        PaymentChannel mockChannel = mock(PaymentChannel.class);
+        PaymentCallbackResult result = callbackResult("wechat", "PMT001", "SUCCESS", "WX-TX-1",
+            new BigDecimal("100.00"), "CNY", null, "wechat:PMT001:SUCCESS:WX-TX-1");
+        when(mockChannel.verifyAndParseCallback(any(), any())).thenReturn(result);
+        when(channelRegistry.get("wechat-pay")).thenReturn(mockChannel);
         when(paymentRepository.findByPaymentNo("PMT001")).thenReturn(Optional.of(payment));
+        when(callbackReceiptService.alreadyProcessed("wechat:PMT001:SUCCESS:WX-TX-1")).thenReturn(false);
         when(paymentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        when(objectMapper.readTree(anyString())).thenReturn(
-                new ObjectMapper().readTree("{\"out_trade_no\":\"PMT001\",\"trade_status\":\"TRADE_CLOSED\"}")
-        );
 
-        Payment result = paymentService.callback("WECHAT",
-                "{\"out_trade_no\":\"PMT001\",\"trade_status\":\"TRADE_CLOSED\"}", Map.of());
+        Payment saved = paymentService.callback("wechat-pay", "{}", Map.of());
 
-        assertThat(result.getStatus()).isEqualTo("CLOSED");
+        assertThat(saved.getStatus()).isEqualTo("SUCCESS");
+        assertThat(saved.getThirdPartyTxId()).isEqualTo("WX-TX-1");
+        assertThat(saved.getPaidAt()).isNotNull();
+        verify(paymentRepository).save(payment);
+        verify(eventPublisher).publishPaymentPaid("PMT001", "ORD001", "WX-TX-1");
+        verify(callbackReceiptService).record("wechat", "wechat:PMT001:SUCCESS:WX-TX-1",
+            "PMT001", result.payloadHash(), "SUCCESS");
+    }
+
+    @Test
+    void shouldIgnoreDuplicateCallbackReceiptWithoutDuplicateEvent() {
+        Payment payment = createPayment(1L, "SUCCESS");
+        payment.setPaymentNo("PMT001");
+        PaymentChannel mockChannel = mock(PaymentChannel.class);
+        PaymentCallbackResult result = callbackResult("wechat", "PMT001", "SUCCESS", "WX-TX-1",
+            new BigDecimal("100.00"), "CNY", null, "wechat:PMT001:SUCCESS:WX-TX-1");
+        when(mockChannel.verifyAndParseCallback(any(), any())).thenReturn(result);
+        when(channelRegistry.get("wechat-pay")).thenReturn(mockChannel);
+        when(paymentRepository.findByPaymentNo("PMT001")).thenReturn(Optional.of(payment));
+        when(callbackReceiptService.alreadyProcessed("wechat:PMT001:SUCCESS:WX-TX-1")).thenReturn(true);
+
+        Payment resultPayment = paymentService.callback("wechat-pay", "{}", Map.of());
+
+        assertThat(resultPayment.getStatus()).isEqualTo("SUCCESS");
+        verify(paymentRepository, never()).save(any());
+        verify(eventPublisher, never()).publishPaymentPaid(any(), any(), any());
+        verify(callbackReceiptService, never()).record(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldNotOverwriteSuccessWithLateClosedCallback() {
+        Payment payment = createPayment(1L, "SUCCESS");
+        payment.setPaymentNo("PMT001");
+        PaymentChannel mockChannel = mock(PaymentChannel.class);
+        PaymentCallbackResult result = callbackResult("alipay", "PMT001", "CLOSED", null,
+            new BigDecimal("100.00"), "CNY", null, "alipay:PMT001:CLOSED:hash");
+        when(mockChannel.verifyAndParseCallback(any(), any())).thenReturn(result);
+        when(channelRegistry.get("alipay")).thenReturn(mockChannel);
+        when(paymentRepository.findByPaymentNo("PMT001")).thenReturn(Optional.of(payment));
+        when(callbackReceiptService.alreadyProcessed("alipay:PMT001:CLOSED:hash")).thenReturn(false);
+
+        Payment resultPayment = paymentService.callback("alipay", "{}", Map.of());
+
+        assertThat(resultPayment.getStatus()).isEqualTo("SUCCESS");
+        verify(paymentRepository, never()).save(any());
+        verify(eventPublisher, never()).publishPaymentClosed(any());
+        verify(callbackReceiptService).record("alipay", "alipay:PMT001:CLOSED:hash",
+            "PMT001", result.payloadHash(), "IGNORED_LATE");
+    }
+
+    @Test
+    void shouldKeepSuccessIdempotentWithoutDuplicateEvent() {
+        Payment payment = createPayment(1L, "SUCCESS");
+        payment.setPaymentNo("PMT001");
+        PaymentChannel mockChannel = mock(PaymentChannel.class);
+        PaymentCallbackResult result = callbackResult("alipay", "PMT001", "SUCCESS", "ALI-TX-1",
+            new BigDecimal("100.00"), "CNY", null, "alipay:PMT001:SUCCESS:ALI-TX-1");
+        when(mockChannel.verifyAndParseCallback(any(), any())).thenReturn(result);
+        when(channelRegistry.get("alipay")).thenReturn(mockChannel);
+        when(paymentRepository.findByPaymentNo("PMT001")).thenReturn(Optional.of(payment));
+        when(callbackReceiptService.alreadyProcessed("alipay:PMT001:SUCCESS:ALI-TX-1")).thenReturn(false);
+
+        Payment resultPayment = paymentService.callback("alipay", "{}", Map.of());
+
+        assertThat(resultPayment.getStatus()).isEqualTo("SUCCESS");
+        verify(paymentRepository, never()).save(any());
+        verify(eventPublisher, never()).publishPaymentPaid(any(), any(), any());
+        verify(callbackReceiptService).record("alipay", "alipay:PMT001:SUCCESS:ALI-TX-1",
+            "PMT001", result.payloadHash(), "DUPLICATE");
+    }
+
+    @Test
+    void shouldRejectCallbackWithUnknownPaymentAndRecordReceipt() {
+        PaymentChannel mockChannel = mock(PaymentChannel.class);
+        PaymentCallbackResult result = callbackResult("unionpay", "UNKNOWN", "SUCCESS", "UP-TX-1",
+            new BigDecimal("100.00"), "CNY", null, "unionpay:UNKNOWN:SUCCESS:UP-TX-1");
+        when(mockChannel.verifyAndParseCallback(any(), any())).thenReturn(result);
+        when(channelRegistry.get("unionpay")).thenReturn(mockChannel);
+        when(paymentRepository.findByPaymentNo("UNKNOWN")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> paymentService.callback("unionpay", "{}", Map.of()))
+                .isInstanceOf(DcException.class)
+                .hasMessageContaining("Unknown payment");
+
+        verify(paymentRepository, never()).save(any());
+        verify(eventPublisher, never()).publishPaymentPaid(any(), any(), any());
+        verify(callbackReceiptService).recordRejected("unionpay", "unionpay:UNKNOWN:SUCCESS:UP-TX-1",
+            "UNKNOWN", result.payloadHash(), "UNKNOWN_PAYMENT");
+    }
+
+    @Test
+    void shouldRejectCallbackWhenBindingValidationFails() {
+        Payment payment = createPayment(1L, "PAYING");
+        payment.setPaymentNo("PMT001");
+        PaymentChannel mockChannel = mock(PaymentChannel.class);
+        PaymentCallbackResult result = callbackResult("alipay", "PMT001", "SUCCESS", "ALI-TX-1",
+            new BigDecimal("999.00"), "CNY", null, "alipay:PMT001:SUCCESS:ALI-TX-1");
+        when(mockChannel.verifyAndParseCallback(any(), any())).thenReturn(result);
+        when(channelRegistry.get("alipay")).thenReturn(mockChannel);
+        when(paymentRepository.findByPaymentNo("PMT001")).thenReturn(Optional.of(payment));
+        doThrow(new DcException(DcErrorCode.INVALID_REQUEST, "Callback amount does not match payment"))
+            .when(callbackBindingPolicy).validate(eq("alipay"), eq(result), eq(payment));
+
+        assertThatThrownBy(() -> paymentService.callback("alipay", "{}", Map.of()))
+                .isInstanceOf(DcException.class)
+                .hasMessageContaining("amount does not match");
+
+        assertThat(payment.getStatus()).isEqualTo("PAYING");
+        verify(paymentRepository, never()).save(any());
+        verify(eventPublisher, never()).publishPaymentPaid(any(), any(), any());
+        verify(callbackReceiptService).recordRejected("alipay", "alipay:PMT001:SUCCESS:ALI-TX-1",
+            "PMT001", result.payloadHash(), "REJECTED_BINDING");
+    }
+
+    private PaymentCallbackResult callbackResult(String provider, String paymentNo, String targetStatus,
+                                                 String txId, BigDecimal amount, String currency,
+                                                 String merchantId, String eventKey) {
+        return new PaymentCallbackResult(provider, paymentNo, targetStatus, txId, merchantId,
+            amount, currency, null, eventKey, "hash-" + paymentNo);
     }
 
     // ========== Extend Expiry ==========

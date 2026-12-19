@@ -4,11 +4,9 @@ description: DEEP Commerce Engine - Production-ready Helm chart
 type: application
 version: 0.1.0
 appVersion: "0.1.0-SNAPSHOT"
+# MySQL is provided outside this chart (see the mysql block in values.yaml).
+# All services and Flyway migrations use MySQL.
 dependencies:
-  - name: postgresql
-    version: 13.2.0
-    repository: https://charts.bitnami.com/bitnami
-    condition: postgresql.enabled
   - name: rabbitmq
     version: 12.5.0
     repository: https://charts.bitnami.com/bitnami
