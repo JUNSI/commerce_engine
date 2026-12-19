@@ -3,7 +3,9 @@ package com.deepcommerce.payment;
 import com.deepcommerce.platform.AbstractIntegrationTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.http.*;
 
 import java.util.Map;
@@ -14,6 +16,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Integration Test for payment-service with real MySQL + RabbitMQ (Testcontainers)
  */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@DirtiesContext
 class PaymentIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
