@@ -15,6 +15,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -57,7 +58,7 @@ public class NotificationService {
     public Notification create(String channel, String recipient, String templateCode,
                                 String customerId, String orderNo, Map<String, Object> variables) {
         // Rate limit: 3 per minute per recipient+channel
-        LocalDateTime oneMinuteAgo = LocalDateTime.now().minusMinutes(1);
+        Instant oneMinuteAgo = Instant.now().minusSeconds(60);
         long recentCount = notificationRepository.countByRecipientAndChannelAndCreatedAtAfter(recipient, channel, oneMinuteAgo);
         if (recentCount >= 3) {
             throw new DcException(DcErrorCode.INVALID_REQUEST, "Rate limit exceeded for recipient " + recipient);
