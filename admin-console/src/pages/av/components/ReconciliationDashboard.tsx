@@ -1,3 +1,4 @@
+import NativeSelect from '@/components/ui/NativeSelect'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
@@ -190,7 +191,7 @@ export default function ReconciliationDashboard() {
                 <label htmlFor="recon-status-filter" className="text-xs text-surface-muted">
                   {t('av.reconciliationPageFilter', { defaultValue: 'Filter current page' })}
                 </label>
-                <select
+                <NativeSelect
                   id="recon-status-filter"
                   value={statusFilter}
                   onChange={(e) => {
@@ -205,7 +206,7 @@ export default function ReconciliationDashboard() {
                       {t(statusConfig[status].labelKey, { defaultValue: statusConfig[status].fallback })}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </div>
             }
           >

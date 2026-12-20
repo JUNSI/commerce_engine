@@ -1,3 +1,4 @@
+import NativeSelect from '@/components/ui/NativeSelect'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, NavLink, useLocation } from 'react-router-dom'
@@ -573,7 +574,8 @@ export default function SideNav({
             >
               {t('workspace.selectWorkspace')}
             </label>
-            <select
+            <NativeSelect
+              variant="sidebar"
               id="workspace-switcher"
               data-testid="workspace-switcher"
               aria-label={t('workspace.selectWorkspace')}
@@ -585,7 +587,7 @@ export default function SideNav({
               title={workspace?.name || t('workspace.selectWorkspace')}
               className={
                 collapsed
-                  ? 'sr-only'
+                  ? 'hidden'
                   : 'w-full min-h-[40px] truncate rounded-md border border-sidebar-border bg-sidebar-alt px-2.5 py-2 text-sm text-sidebar-ink transition-colors hover:border-sidebar-gold/60 focus:outline-none focus:ring-2 focus:ring-gold-300 disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100'
               }
             >
@@ -593,7 +595,7 @@ export default function SideNav({
                 <option value="" className="bg-surface-card text-surface-ink">{t('common.loading')}</option>
               )}
               {workspaceOptions}
-            </select>
+            </NativeSelect>
             {collapsed && (
               <button
                 type="button"
@@ -620,7 +622,8 @@ export default function SideNav({
                 <label htmlFor="workspace-switcher-rail" className="mb-1.5 block text-xs font-medium text-surface-muted">
                   {t('workspace.selectWorkspace')}
                 </label>
-                <select
+                <NativeSelect
+                  variant="sidebar"
                   id="workspace-switcher-rail"
                   aria-label={t('workspace.selectWorkspace')}
                   value={state.workspaceId || ''}
@@ -629,7 +632,7 @@ export default function SideNav({
                   className="w-full min-h-[40px] rounded-md border border-surface-border bg-surface-card px-2.5 py-2 text-sm text-surface-ink focus:outline-none focus:ring-2 focus:ring-status-info"
                 >
                   {workspaceOptions}
-                </select>
+                </NativeSelect>
               </div>
             )}
             {!collapsed && workspace && (
@@ -713,7 +716,8 @@ export default function SideNav({
               <label htmlFor="mobile-workspace-switcher" className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.12em] text-sidebar-muted">
                 {t('workspace.selectWorkspace')}
               </label>
-              <select
+              <NativeSelect
+                variant="sidebar"
                 id="mobile-workspace-switcher"
                 aria-label={t('workspace.selectWorkspace')}
                 value={state.workspaceId || ''}
@@ -722,7 +726,7 @@ export default function SideNav({
                 className="w-full min-h-[44px] rounded-md border border-sidebar-border bg-sidebar-alt px-3 py-2 text-sm text-sidebar-ink focus:outline-none focus:ring-2 focus:ring-gold-300"
               >
                 {workspaceOptions}
-              </select>
+              </NativeSelect>
               {workspace?.id && (
                 <div className="mt-2 flex items-center gap-2 text-xs text-sidebar-muted">
                   <span className="truncate">{workspace.name}</span>

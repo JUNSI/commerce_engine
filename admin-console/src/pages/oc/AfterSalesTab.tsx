@@ -1,3 +1,4 @@
+import NativeSelect from '@/components/ui/NativeSelect'
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -474,7 +475,7 @@ export default function AfterSalesTab() {
             {tx('oc.selectedCountPrefix')} {selectedIds.size} {tx('oc.selectedCountSuffix')}
           </span>
           <div className="w-48">
-            <select
+            <NativeSelect
               aria-label={t('oc.batchTransition')}
               className="w-full min-h-[36px] text-sm border border-surface-border rounded-md px-2 py-1 bg-surface-card text-surface-ink"
               defaultValue=""
@@ -482,7 +483,7 @@ export default function AfterSalesTab() {
             >
               <option value="">{t('oc.batchTransition')}</option>
               {ALL_STATUSES.map((s) => <option key={s} value={s}>{statusLabel('care', s)}</option>)}
-            </select>
+            </NativeSelect>
           </div>
           <Button size="sm" variant="secondary" onClick={() => { setAssignName(''); setAssignError(null); setBatchAssignOpen(true) }}>
             {tx('oc.batchAssign')}
@@ -556,7 +557,7 @@ export default function AfterSalesTab() {
               const allowedTargets = ALLOWED_TRANSITIONS[r.status] || []
               if (!canHandle || allowedTargets.length === 0) return <span className="text-xs text-surface-muted">—</span>
               return (
-                <select
+                <NativeSelect
                   aria-label={`${t('oc.transitionTo')} ${r.ticketNo}`}
                   value=""
                   onClick={(e) => e.stopPropagation()}
@@ -572,7 +573,7 @@ export default function AfterSalesTab() {
                   {allowedTargets.map((target) => (
                     <option key={target} value={target}>{statusLabel('care', target)}</option>
                   ))}
-                </select>
+                </NativeSelect>
               )
             },
           },

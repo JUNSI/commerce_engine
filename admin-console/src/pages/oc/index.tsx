@@ -1,3 +1,4 @@
+import NativeSelect from '@/components/ui/NativeSelect'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -189,9 +190,9 @@ function ProductTab() {
 
       <div className="flex flex-wrap items-end gap-3">
         <div className="w-full sm:w-44">
-          <select aria-label={t('oc.status')} value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setPage(1) }} className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30">
+          <NativeSelect aria-label={t('oc.status')} value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setPage(1) }} className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30">
             <option value="">{t('oc.allStatus')}</option><option value="ACTIVE">{t('oc.active')}</option><option value="INACTIVE">{t('oc.inactive')}</option>
-          </select>
+          </NativeSelect>
         </div>
         <div className="w-full sm:w-72">
           <Input aria-label={t('oc.searchProducts')} placeholder={t('oc.searchProducts')} value={search} onChange={e => setSearch(e.target.value)} />
@@ -489,11 +490,11 @@ function CustomerTab() {
 
       <div className="flex flex-wrap items-end gap-3">
         <div className="w-full sm:w-44">
-          <select aria-label={t('oc.status')} value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setPage(1) }} className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30">
+          <NativeSelect aria-label={t('oc.status')} value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setPage(1) }} className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30">
             <option value="">{t('oc.allStatus')}</option>
             <option value="ACTIVE">{t('oc.active')}</option>
             <option value="INACTIVE">{t('oc.inactive')}</option>
-          </select>
+          </NativeSelect>
         </div>
         <div className="w-full sm:w-72">
           <Input
@@ -792,22 +793,22 @@ function CampaignTab() {
       {/* Filters */}
       <div className="flex items-end gap-3 flex-wrap">
         <div className="w-full sm:w-44">
-          <select aria-label={txd('oc.campaignType')} value={typeFilter} onChange={e => { setTypeFilter(e.target.value); setPage(1) }} className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30">
+          <NativeSelect aria-label={txd('oc.campaignType')} value={typeFilter} onChange={e => { setTypeFilter(e.target.value); setPage(1) }} className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30">
             <option value="">{t('oc.allTypes')}</option>
             {['PRIVATE_SALON','PREVIEW','LIMITED_DROP','FLASH_SALE','BESPOKE','MEMBER_EXCLUSIVE','CROSS_BRAND','PRE_SALE'].map(v => <option key={v} value={v}>{t(`oc.${v}`)}</option>)}
-          </select>
+          </NativeSelect>
         </div>
         <div className="w-full sm:w-40">
-          <select aria-label={t('oc.accessType')} value={accessFilter} onChange={e => { setAccessFilter(e.target.value); setPage(1) }} className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30">
+          <NativeSelect aria-label={t('oc.accessType')} value={accessFilter} onChange={e => { setAccessFilter(e.target.value); setPage(1) }} className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30">
             <option value="">{t('oc.allAccess')}</option>
             {['PUBLIC','MEMBER','VIP','VIC','INVITED','EARLY_ACCESS'].map(v => <option key={v} value={v}>{t(`oc.${v}`)}</option>)}
-          </select>
+          </NativeSelect>
         </div>
         <div className="w-full sm:w-44">
-          <select aria-label={t('oc.approvalStage')} value={approvalFilter} onChange={e => { setApprovalFilter(e.target.value); setPage(1) }} className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30">
+          <NativeSelect aria-label={t('oc.approvalStage')} value={approvalFilter} onChange={e => { setApprovalFilter(e.target.value); setPage(1) }} className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30">
             <option value="">{t('oc.allApproval')}</option>
             {['DRAFT','BRAND_REVIEW','LEGAL_REVIEW','REGION_APPROVAL','APPROVED','PUBLISHED'].map(v => <option key={v} value={v}>{t(`oc.${v}`)}</option>)}
-          </select>
+          </NativeSelect>
         </div>
         <div className="w-full sm:w-64">
           <Input aria-label={t('oc.searchCampaigns')} placeholder={t('oc.searchCampaigns')} value={search} onChange={e => { setSearch(e.target.value); setPage(1) }} />
@@ -839,14 +840,14 @@ function CampaignTab() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.campaignType')}</label>
-                <select aria-label={t('oc.campaignType')} name="campaignType" defaultValue={editing?.campaignType || 'FLASH_SALE'} className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30">
+                <NativeSelect aria-label={t('oc.campaignType')} name="campaignType" defaultValue={editing?.campaignType || 'FLASH_SALE'} className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30">
                   {['PRIVATE_SALON','PREVIEW','LIMITED_DROP','FLASH_SALE','BESPOKE','MEMBER_EXCLUSIVE','CROSS_BRAND','PRE_SALE'].map(v => <option key={v} value={v}>{t(`oc.${v}`)}</option>)}
-                </select>
+                </NativeSelect>
               </div>
               <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.accessType')}</label>
-                <select aria-label={t('oc.accessType')} name="accessType" defaultValue={editing?.accessType || 'PUBLIC'} className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30">
+                <NativeSelect aria-label={t('oc.accessType')} name="accessType" defaultValue={editing?.accessType || 'PUBLIC'} className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30">
                   {['PUBLIC','MEMBER','VIP','VIC','INVITED','EARLY_ACCESS'].map(v => <option key={v} value={v}>{t(`oc.${v}`)}</option>)}
-                </select>
+                </NativeSelect>
               </div>
             </div>
             <div className="grid grid-cols-2 gap-3">
@@ -860,9 +861,9 @@ function CampaignTab() {
             <h4 className="text-sm font-semibold text-surface-ink flex items-center gap-2"><span className="w-1 h-4 bg-status-success rounded-full" />{txd('oc.discountRule')}</h4>
             <div className="grid grid-cols-2 gap-3">
               <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.type')}</label>
-                <select aria-label={t('oc.type')} name="type" defaultValue={editing?.type || 'PERCENTAGE'} className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30">
+                <NativeSelect aria-label={t('oc.type')} name="type" defaultValue={editing?.type || 'PERCENTAGE'} className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30">
                   <option value="PERCENTAGE">{t('oc.percentage')}</option><option value="FIXED_AMOUNT">{t('oc.fixedAmount')}</option>
-                </select>
+                </NativeSelect>
               </div>
               <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.value')}</label><Input name="value" type="number" defaultValue={editing?.value || 0} required className="text-sm" /></div>
             </div>
@@ -899,9 +900,9 @@ function CampaignTab() {
                 <div className="space-y-3 pt-2 border-t border-status-warning-border">
                   <div className="grid grid-cols-3 gap-3">
                     <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.depositType')}</label>
-                      <select aria-label={t('oc.depositType')} name="depositType" defaultValue={editing?.depositType || 'PERCENTAGE'} className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30">
+                      <NativeSelect aria-label={t('oc.depositType')} name="depositType" defaultValue={editing?.depositType || 'PERCENTAGE'} className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30">
                         <option value="PERCENTAGE">{t('oc.percentage')}</option><option value="FIXED_AMOUNT">{t('oc.fixedAmount')}</option>
-                      </select>
+                      </NativeSelect>
                     </div>
                     <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.depositValue')}</label><Input name="depositValue" type="number" step="0.01" defaultValue={editing?.depositValue || ''} className="text-sm" /></div>
                     <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.depositDueDays')}</label><Input name="depositDueDays" type="number" defaultValue={editing?.depositDueDays || ''} className="text-sm" /></div>
@@ -933,19 +934,19 @@ function CampaignTab() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.displayStatus')}</label>
-                <select aria-label={t('oc.displayStatus')} name="displayStatus" defaultValue={editing?.displayStatus || 'VISIBLE'} className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30">
+                <NativeSelect aria-label={t('oc.displayStatus')} name="displayStatus" defaultValue={editing?.displayStatus || 'VISIBLE'} className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30">
                   <option value="VISIBLE">{t('oc.visible')}</option>
                   <option value="HIDDEN">{t('oc.hidden')}</option>
                   <option value="SCHEDULED">{t('oc.scheduled')}</option>
-                </select>
+                </NativeSelect>
               </div>
               <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.enrollmentType')}</label>
-                <select aria-label={t('oc.enrollmentType')} name="enrollmentType" defaultValue={editing?.enrollmentType || 'NONE'} className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30">
+                <NativeSelect aria-label={t('oc.enrollmentType')} name="enrollmentType" defaultValue={editing?.enrollmentType || 'NONE'} className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30">
                   <option value="NONE">{t('oc.none')}</option>
                   <option value="REGISTER">{t('oc.register')}</option>
                   <option value="RESERVE">{t('oc.reserve')}</option>
                   <option value="CLAIM">{t('oc.claim')}</option>
-                </select>
+                </NativeSelect>
               </div>
             </div>
             <div className="grid grid-cols-2 gap-3">

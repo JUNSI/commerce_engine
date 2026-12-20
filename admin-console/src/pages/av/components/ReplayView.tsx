@@ -1,3 +1,4 @@
+import NativeSelect from '@/components/ui/NativeSelect'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowRight, ChevronDown, Clock, Loader2, Search, User } from 'lucide-react'
@@ -235,7 +236,7 @@ export default function ReplayView() {
             <label htmlFor="replay-status-filter" className="text-xs text-surface-muted">
               {t('common.filter')}
             </label>
-            <select
+            <NativeSelect
               id="replay-status-filter"
               value={approvalStatus}
               onChange={(e) => {
@@ -249,7 +250,7 @@ export default function ReplayView() {
               {['PENDING', 'OPS_REVIEW', 'APPROVED', 'REJECTED', 'ESCALATED'].map((status) => (
                 <option key={status} value={status}>{status}</option>
               ))}
-            </select>
+            </NativeSelect>
           </div>
         </div>
 

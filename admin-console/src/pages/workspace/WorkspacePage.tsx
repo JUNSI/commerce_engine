@@ -12,6 +12,7 @@ import SectionPanel from '@/components/ui/SectionPanel'
 import Button from '@/components/ui/Button'
 import StatusInline from '@/components/ui/StatusInline'
 import Tag from '@/components/ui/Tag'
+import NativeSelect from '@/components/ui/NativeSelect'
 import { useConsole } from '@/contexts/ConsoleContext'
 import { configApi, isStaleError, workspaceApi } from '@/services/api'
 import { apiErrorMessage } from '@/utils/errors'
@@ -289,7 +290,7 @@ export default function WorkspacePage({ section = 'overview' }: Props) {
           actions={!isGroup && brands.length > 0 ? (
             <div className="flex items-center gap-2 text-xs">
               <label htmlFor="brand-filter" className="text-surface-muted">{t('workspace.brand')}</label>
-              <select
+              <NativeSelect
                 id="brand-filter"
                 value={selectedBrandId || ''}
                 onChange={(e) => setSelectedBrandId(e.target.value || null)}
@@ -297,7 +298,7 @@ export default function WorkspacePage({ section = 'overview' }: Props) {
               >
                 <option value="">{t('common.all')}</option>
                 {brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-              </select>
+              </NativeSelect>
             </div>
           ) : undefined}
         >
@@ -335,14 +336,14 @@ export default function WorkspacePage({ section = 'overview' }: Props) {
           actions={(
             <div className="flex items-center gap-2 text-xs">
               <label htmlFor="config-channel" className="text-surface-muted">{t('workspace.channel')}</label>
-              <select
+              <NativeSelect
                 id="config-channel"
                 value={channel}
                 onChange={(e) => setChannel(e.target.value)}
                 className={controlSelectClass}
               >
                 {CHANNELS.map((ch) => <option key={ch} value={ch}>{t(`policy.channels.${ch}`)}</option>)}
-              </select>
+              </NativeSelect>
             </div>
           )}
         >

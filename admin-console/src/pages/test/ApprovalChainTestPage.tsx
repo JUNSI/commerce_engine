@@ -1,3 +1,4 @@
+import NativeSelect from '@/components/ui/NativeSelect'
 import { useState } from 'react'
 import ApprovalChainViewer from '@/components/ApprovalChainViewer'
 
@@ -101,7 +102,7 @@ export default function ApprovalChainTestPage() {
         <label htmlFor="fixture-select" className="text-sm font-medium text-surface-secondary mr-2">
           Fixture:
         </label>
-        <select
+        <NativeSelect
           id="fixture-select"
           data-testid="fixture-select"
           value={selectedKey}
@@ -113,7 +114,7 @@ export default function ApprovalChainTestPage() {
               {f.label}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </div>
       <div data-testid="primary-instance">
         <ApprovalChainViewer {...selected.props} />

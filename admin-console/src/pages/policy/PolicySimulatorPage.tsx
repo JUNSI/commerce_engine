@@ -1,3 +1,4 @@
+import NativeSelect from '@/components/ui/NativeSelect'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -748,7 +749,7 @@ export default function PolicySimulatorPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <label htmlFor="preview-release" className="text-surface-muted">{t('policy.previewRelease')}</label>
-          <select
+          <NativeSelect
             id="preview-release"
             value={previewReleaseNo}
             onChange={(e) => {
@@ -768,7 +769,7 @@ export default function PolicySimulatorPage() {
                 {r.releaseNo} · {t(`policy.statuses.${r.status}`, { defaultValue: r.status })}
               </option>
             ))}
-          </select>
+          </NativeSelect>
           {previewReleaseNo && <span className="text-surface-muted">{t('policy.compareHint')}</span>}
         </div>
         <PolicyInputForm
@@ -940,14 +941,14 @@ export default function PolicySimulatorPage() {
                 </div>
                 <div>
                   <label htmlFor="policy-currency" className="block text-xs text-surface-muted mb-1">{t('policy.currency')}</label>
-                  <select
+                  <NativeSelect
                     id="policy-currency"
                     value={form.currency}
                     onChange={(e) => updateForm({ currency: e.target.value })}
                     className="w-full min-h-[40px] rounded-md border border-surface-border-strong bg-surface-card px-3 py-2 text-sm"
                   >
                     {constraints.currencies.map((currency) => <option key={currency} value={currency}>{currency}</option>)}
-                  </select>
+                  </NativeSelect>
                   {formErrors.currency && <p role="alert" className="mt-1 text-xs text-status-error">{formErrorText('currency')}</p>}
                 </div>
               </div>
@@ -1125,7 +1126,7 @@ export default function PolicySimulatorPage() {
                   className="w-full min-h-[40px] rounded-md border border-surface-border bg-surface-card pl-9 pr-3 py-2 text-sm text-surface-ink"
                 />
               </div>
-              <select
+              <NativeSelect
                 aria-label={t('policy.status')}
                 value={releaseStatusFilter}
                 onChange={(e) => setReleaseStatusFilter(e.target.value)}
@@ -1135,7 +1136,7 @@ export default function PolicySimulatorPage() {
                 {['DRAFT', 'VALIDATED', 'APPROVED', 'PREPARED', 'ACTIVE', 'EXPIRED', 'REVOKED'].map((status) => (
                   <option key={status} value={status}>{t(`policy.statuses.${status}`, { defaultValue: status })}</option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
             {filteredReleases.length === 0 ? (
               <EmptyState variant="empty" compact description={t('common.noData')} />

@@ -1,3 +1,4 @@
+import NativeSelect from '@/components/ui/NativeSelect'
 import ApprovalChainViewer, { type ApprovalStep } from '@/components/ApprovalChainViewer'
 import { useMemo, useState } from 'react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
@@ -333,7 +334,7 @@ function ReferentialTab() {
         bodyClassName="p-0"
         extra={
           <div className="flex flex-wrap items-center gap-2">
-            <select
+            <NativeSelect
               aria-label={t('sc.category')}
               value={category}
               onChange={(e) => { setCategory(e.target.value); setPage(0) }}
@@ -343,7 +344,7 @@ function ReferentialTab() {
               {['COUNTRY', 'CURRENCY', 'ORDER_STATUS', 'PAYMENT_METHOD', 'SHIPPING_METHOD', 'CUSTOMER_TIER', 'LANGUAGE'].map((cat) => (
                 <option key={cat} value={cat}>{cat}</option>
               ))}
-            </select>
+            </NativeSelect>
             <Button variant="secondary" size="sm" loading={query.isFetching} onClick={() => void query.refetch()}>
               <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> {t('common.refresh')}
             </Button>
@@ -458,7 +459,7 @@ function AuditLogTab() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
           <div>
             <label className="text-xs text-surface-muted mb-1 block" htmlFor="audit-entity-type">{t('sc.entityType')}</label>
-            <select
+            <NativeSelect
               id="audit-entity-type"
               value={filters.entityType}
               onChange={(e) => setFilters({ ...filters, entityType: e.target.value })}
@@ -468,7 +469,7 @@ function AuditLogTab() {
               {['FEATURE_FLAG', 'CONFIG_ENTRY', 'COMPLIANCE_RULE', 'REFERENTIAL', 'ROLE', 'PERMISSION', 'ROLE_PERMISSION', 'ADAPTER', 'WORK_ITEM', 'APPROVAL', 'ORDER', 'PAYMENT', 'INVENTORY', 'POLICY_RELEASE'].map((type) => (
                 <option key={type} value={type}>{type}</option>
               ))}
-            </select>
+            </NativeSelect>
           </div>
           <div>
             <label className="text-xs text-surface-muted mb-1 block" htmlFor="audit-entity-id">{t('sc.entityId')}</label>
@@ -696,15 +697,15 @@ function ApprovalTab() {
         bodyClassName="p-0"
         extra={
           <div className="flex flex-wrap items-center gap-2">
-            <select aria-label={t('sc.type')} value={typeFilter} onChange={(e) => { setTypeFilter(e.target.value); setPage(0) }} className="min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-[13px] text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30">
+            <NativeSelect aria-label={t('sc.type')} value={typeFilter} onChange={(e) => { setTypeFilter(e.target.value); setPage(0) }} className="min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-[13px] text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30">
               <option value="">{t('sc.allTypes')}</option>
               <option value="ORDER_INTERCEPT">{t('sc.orderIntercept')}</option>
               <option value="CONFIG_CHANGE">{t('sc.configChange')}</option>
-            </select>
-            <select aria-label={t('sc.status')} value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(0) }} className="min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-[13px] text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30">
+            </NativeSelect>
+            <NativeSelect aria-label={t('sc.status')} value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(0) }} className="min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-[13px] text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30">
               <option value="">{t('common.all')}</option>
               {['PENDING', 'OPS_REVIEW', 'FIN_REVIEW', 'APPROVED', 'REJECTED'].map((s) => <option key={s} value={s}>{statusLabel(s)}</option>)}
-            </select>
+            </NativeSelect>
             {canExport && <Button size="sm" variant="secondary" onClick={() => void exportApprovals()}><Download className="w-3.5 h-3.5" aria-hidden="true" />{t('common.export')}</Button>}
           </div>
         }

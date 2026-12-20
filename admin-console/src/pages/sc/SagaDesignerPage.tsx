@@ -1,3 +1,4 @@
+import NativeSelect from '@/components/ui/NativeSelect'
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -1352,7 +1353,7 @@ export default function SagaDesignerPage() {
 
   const renderLoadExisting = () =>
     definitionOptions.length > 0 ? (
-      <select
+      <NativeSelect
         aria-label={t('sd.loadExisting')}
         value={routeType}
         onChange={(event) => handleLoadExisting(event.target.value)}
@@ -1364,7 +1365,7 @@ export default function SagaDesignerPage() {
             {option.sagaName || option.sagaType}
           </option>
         ))}
-      </select>
+      </NativeSelect>
     ) : null
 
   const secondaryActions = (

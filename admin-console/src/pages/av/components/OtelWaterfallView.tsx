@@ -1,3 +1,4 @@
+import NativeSelect from '@/components/ui/NativeSelect'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
@@ -268,7 +269,7 @@ export default function OtelWaterfallView() {
                   <label htmlFor="waterfall-trace-select" className="block text-xs font-medium text-surface-muted mb-1">
                     {t('av.waterfallSelectTrace', { defaultValue: 'Trace' })}
                   </label>
-                  <select
+                  <NativeSelect
                     id="waterfall-trace-select"
                     value={selectedGroup.traceId}
                     onChange={(e) => selectTrace(e.target.value)}
@@ -279,7 +280,7 @@ export default function OtelWaterfallView() {
                         {group.traceId} · {group.spans.length} spans · {toMs(group.totalDurationMs)}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-xs text-surface-muted">
                   <span className="inline-flex items-center gap-1 min-w-0">

@@ -1,3 +1,4 @@
+import NativeSelect from '@/components/ui/NativeSelect'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -1248,7 +1249,7 @@ export default function SalesWorkspacePage() {
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 items-end">
             <div>
               <label htmlFor="sales-customer" className="mb-1 block text-[13px] font-medium text-surface-secondary">{t('commerce.customer')}</label>
-              <select
+              <NativeSelect
                 id="sales-customer"
                 value={selection.customerId}
                 onChange={(e) => setSelection((prev) => ({ ...prev, customerId: e.target.value }))}
@@ -1261,11 +1262,11 @@ export default function SalesWorkspacePage() {
                   </option>
                 ))}
                 <option value="__guest__">{t('commerce.guestCustomer')}</option>
-              </select>
+              </NativeSelect>
             </div>
             <div>
               <label htmlFor="sales-channel" className="mb-1 block text-[13px] font-medium text-surface-secondary">{t('commerce.channel')}</label>
-              <select
+              <NativeSelect
                 id="sales-channel"
                 value={selection.channel}
                 onChange={(e) => handleChannelChange(e.target.value)}
@@ -1275,11 +1276,11 @@ export default function SalesWorkspacePage() {
                 <option value="web">{t('policy.channels.web')}</option>
                 <option value="crc">{t('policy.channels.crc')}</option>
                 <option value="retail">{t('policy.channels.retail')}</option>
-              </select>
+              </NativeSelect>
             </div>
             <div>
               <label htmlFor="sales-store" className="mb-1 block text-[13px] font-medium text-surface-secondary">{t('commerce.store')}</label>
-              <select
+              <NativeSelect
                 id="sales-store"
                 value={selection.storeId}
                 onChange={(e) => setSelection((prev) => ({ ...prev, storeId: e.target.value }))}
@@ -1294,11 +1295,11 @@ export default function SalesWorkspacePage() {
                 {storeOptions.filter((s) => s.channel === selection.channel).length === 0 && (
                   <option value="">{t('common.noData')}</option>
                 )}
-              </select>
+              </NativeSelect>
             </div>
             <div>
               <label htmlFor="sales-sku" className="mb-1 block text-[13px] font-medium text-surface-secondary">{t('commerce.product')}</label>
-              <select
+              <NativeSelect
                 id="sales-sku"
                 value={sku}
                 onChange={(e) => setSku(e.target.value)}
@@ -1310,7 +1311,7 @@ export default function SalesWorkspacePage() {
                     {item.sku} · {item.productName || item.name} · {formatMoney(item.unitPrice, item.currency)}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
             <div>
               <label htmlFor="sales-qty" className="mb-1 block text-[13px] font-medium text-surface-secondary">{t('commerce.quantity')}</label>
@@ -1743,7 +1744,7 @@ export default function SalesWorkspacePage() {
             <div className="flex flex-wrap items-end gap-3">
               <div className="min-w-[180px]">
                 <label htmlFor="sales-payment-method" className="mb-1 block text-[13px] font-medium text-surface-secondary">{t('commerce.paymentMethod')}</label>
-                <select
+                <NativeSelect
                   id="sales-payment-method"
                   value={paymentMethod}
                   disabled={readOnly || !canHandlePayment}
@@ -1753,7 +1754,7 @@ export default function SalesWorkspacePage() {
                   {paymentMethods.map((method: string) => (
                     <option key={method} value={method}>{t(`policy.methods.${method}`, { defaultValue: method })}</option>
                   ))}
-                </select>
+                </NativeSelect>
               </div>
               <button
                 type="button"
@@ -1956,7 +1957,7 @@ export default function SalesWorkspacePage() {
         <div className="flex flex-wrap items-end gap-2">
           <div>
             <label htmlFor="continuity-failure" className="mb-1 block text-[13px] font-medium text-surface-secondary">{t('commerce.failureType')}</label>
-            <select
+            <NativeSelect
               id="continuity-failure"
               value={failureType}
               disabled={readOnly}
@@ -1970,7 +1971,7 @@ export default function SalesWorkspacePage() {
               {['OUT_OF_STOCK', 'TIMEOUT', 'UNAVAILABLE', 'UNKNOWN', 'AUTH_ERROR', 'CONFIG_ERROR', 'NORMAL'].map((type) => (
                 <option key={type} value={type}>{t(`commerce.failures.${type}`)}</option>
               ))}
-            </select>
+            </NativeSelect>
           </div>
           <button
             type="button"

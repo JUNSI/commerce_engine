@@ -1,3 +1,4 @@
+import NativeSelect from '@/components/ui/NativeSelect'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -732,7 +733,7 @@ function ApiPlaygroundInner({ group: fallbackGroup, endpoint: fallbackEndpoint }
             >
               {t('devportal.endpointSelectorLabel', { defaultValue: '选择端点' })}
             </label>
-            <select
+            <NativeSelect
               id={endpointSelectId}
               value={selectorValue}
               onChange={(e) => handleSelectEndpoint(e.target.value)}
@@ -753,7 +754,7 @@ function ApiPlaygroundInner({ group: fallbackGroup, endpoint: fallbackEndpoint }
                   ))}
                 </optgroup>
               ))}
-            </select>
+            </NativeSelect>
           </div>
         </div>
 

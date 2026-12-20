@@ -181,3 +181,16 @@
 | 验证 | `npm run verify` PASS（3,478 keys / 30 Vitest / build:prod）；Playwright 145 passed；H2 UI smoke PASS（销售完整流程）；Maven compile + harness PASS | **PASS** |
 
 **剩余边界**：Saga Designer 等复杂画布保持专业编辑器布局；像素级截图基线仍未引入；外部环境门禁按 D-34 仍不可验证。
+
+---
+
+## 12. Round 8 自检补充（D-47）
+
+| 要求 | 改造与验证 | 自检结论 |
+|---|---|---|
+| 平台所有下拉统一自定义样式 | 新增 `SelectBase`（统一 40px 触发器、旋转 chevron、浮层列表、选中高亮+勾选、hover/active 态、右缘自动对齐、键盘导航/点外关闭、sidebar 深色变体）；`NativeSelect` 适配存量 `<select>` JSX 并保留原生代理；`Select` 原语同源重建 | **符合**（销售工作区与侧边栏截图目检） |
+| 覆盖所有页面 | 15 个存量 `.tsx` 调用点 + Workspace 品牌/渠道筛选全部迁移；`grep "<select"` 仅剩 `SelectBase` 原生代理 | **符合** |
+| 兼容既有测试/夹具 | 原生代理转发 `id/name/data-*` 与事件形态，修复 `ApprovalChainTestPage` `data-testid` 丢失导致的选择器失效；新增自定义 listbox Playwright 用例 | **符合**（Playwright 147 passed） |
+| 门禁 | `npm run verify` PASS（3,478 keys / 30 Vitest / build:prod）；Playwright 147 passed；H2 UI smoke PASS；Maven compile + harness PASS | **PASS** |
+
+**剩余边界**：Saga Designer 等复杂画布编辑器保留专用布局；外部环境门禁按 D-34 仍不可验证。

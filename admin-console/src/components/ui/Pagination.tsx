@@ -1,3 +1,4 @@
+import NativeSelect from '@/components/ui/NativeSelect'
 import { useTranslation } from 'react-i18next'
 
 interface PaginationProps {
@@ -48,16 +49,16 @@ export default function Pagination({
           {Math.min(current * pageSize, total)} {t('common.of')} {total} {t('common.entries')}
         </span>
         {onPageSizeChange && (
-          <select
+          <NativeSelect
+            className="min-w-[112px]"
             aria-label={t('common.pageSize', { defaultValue: 'Page size' })}
             value={pageSize}
             onChange={(e) => onPageSizeChange(Number(e.target.value))}
-            className="rounded-md border border-surface-border bg-surface-card px-2 py-1 text-xs text-surface-ink focus:outline-none focus:ring-2 focus:ring-status-info/30"
           >
             {pageSizeOptions.map((size) => (
               <option key={size} value={size}>{size}{t('common.perPage', { defaultValue: '/page' })}</option>
             ))}
-          </select>
+          </NativeSelect>
         )}
       </div>
       <nav aria-label={t('common.pagination', { defaultValue: 'Pagination' })} className="flex items-center gap-1 flex-wrap">

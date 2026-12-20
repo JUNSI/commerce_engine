@@ -3,7 +3,7 @@
 - **Reference review**: `docs/archi/Admin-Console-UX-Design-Review_v1.0.md`
 - **Date**: 2026-12-20
 - **Scope**: Admin Console (React/Vite), Admin BFF, Configuration/Management runtime, Saga Orchestrator, Integration Runtime, Commerce Runtime risk-release path, shared security Role definitions.
-- **Decision records**: `docs/development/DECISIONS.md` D-28 – D-46.
+- **Decision records**: `docs/development/DECISIONS.md` D-28 – D-47.
 
 ## Completed
 
@@ -88,6 +88,10 @@
 - Added 5-stage transaction progress summary with real state, current/completed/pending tags, IDs and Next step guidance; current step highlighting; seed metadata moved into data-source disclosure; visible disabled-reason callouts; wider 3-column sales form grid; auxiliary/exception tags.
 - Pending confirmation requests converted to a standard table (StatusInline, mono IDs, tabular timestamps, shared Buttons); Order Detail legacy payments and related risk reviews converted to tables.
 - Globally normalized Button and raw disabled styles to neutral disabled surface/cursor; commerce i18n keys added (parity 3,478 keys).
+
+### Unified Custom Dropdown Primitive (D-47)
+- Added `SelectBase` custom listbox (40px trigger, rotating chevron, overlay panel, selected tint + check, keyboard/outside-click handling, viewport-aware alignment, neutral disabled, sidebar variant) and `NativeSelect` adapter preserving native select proxy + event/attribute compatibility; rebuilt shared `Select` on the same base.
+- Migrated all 15 remaining native-select call sites and Workspace filters; added Playwright custom-dropdown coverage (147 total tests).
 
 ## Verification Run
 

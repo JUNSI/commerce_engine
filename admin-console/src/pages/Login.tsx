@@ -1,3 +1,4 @@
+import NativeSelect from '@/components/ui/NativeSelect'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
@@ -166,7 +167,7 @@ export default function Login() {
                 <label className="block text-xs font-medium text-surface-secondary mb-1.5" htmlFor="dev-role">
                   {t('login.devAccess')}
                 </label>
-                <select
+                <NativeSelect
                   id="dev-role"
                   aria-describedby="dev-role-hint"
                   className="w-full min-h-[40px] rounded-md border border-surface-border-strong bg-surface-card px-3 py-2 text-sm text-surface-ink focus:outline-none focus:ring-2 focus:ring-gold-600/70 focus:border-gold-600"
@@ -181,7 +182,7 @@ export default function Login() {
                   {DEV_ROLE_KEYS.map((key) => (
                     <option key={key} value={key}>{t(`roles.${key}`)}</option>
                   ))}
-                </select>
+                </NativeSelect>
                 <p id="dev-role-hint" className="text-xs text-surface-muted mt-1.5">{t('login.devRoleHint')}</p>
               </div>
             )}
