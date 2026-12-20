@@ -3,7 +3,7 @@
 - **Reference review**: `docs/archi/Admin-Console-UX-Design-Review_v1.0.md`
 - **Date**: 2026-12-20
 - **Scope**: Admin Console (React/Vite), Admin BFF, Configuration/Management runtime, Saga Orchestrator, Integration Runtime, Commerce Runtime risk-release path, shared security Role definitions.
-- **Decision records**: `docs/development/DECISIONS.md` D-28 – D-48.
+- **Decision records**: `docs/development/DECISIONS.md` D-28 – D-49.
 
 ## Completed
 
@@ -95,6 +95,9 @@
 
 ### Remove Page Header Explanatory Subtitles (D-48)
 - Removed `subtitle` from shared `PageHeader` and all page usages; headers now show only TopBar title/breadcrumb, functional meta and actions. Cleaned unused imports/deps and updated Workspace governance test assertion to the remaining `groupScopeNotice`.
+
+### Simplify Sidebar Workspace Context Line (D-49)
+- Removed the awkward workspace type/synthetic metadata line under the sidebar workspace switcher on desktop and mobile; selector + loading indicator remain.
 
 ## Verification Run
 

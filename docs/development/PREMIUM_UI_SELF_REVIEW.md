@@ -206,3 +206,15 @@
 | 测试/门禁 | 更新 Workspace 集团治理断言为 `groupScopeNotice`；`npm run verify` PASS（3,478 keys / 30 Vitest / build:prod）；Playwright 147 passed；H2 UI smoke PASS；Maven compile + harness PASS | **PASS** |
 
 **剩余边界**：页面内功能性提示（表单/禁用原因/空态引导）保留；外部环境门禁按 D-34 仍不可验证。
+
+---
+
+## 14. Round 10 自检补充（D-49）
+
+| 要求 | 改造与验证 | 自检结论 |
+|---|---|---|
+| 导航工作空间下方奇怪信息行 | 移除桌面/移动侧边栏工作空间选择器下方的 `品牌屋（Maison） · 合成数据` 元信息行，仅保留选择器与切换加载态（加载 spinner 仍保留） | **符合**（侧边栏截图目检，选择器与导航之间层级干净） |
+| 功能不回退 | 工作空间切换、收起/展开、移动抽屉、选项下拉与权限导航逻辑未改动 | **符合**（Sidebar/Workspace 组件测试通过） |
+| 门禁 | `npm run verify` PASS（3,478 keys / 30 Vitest / build:prod）；Playwright 147 passed；H2 UI smoke PASS；Maven compile + harness PASS | **PASS** |
+
+**剩余边界**：外部环境门禁按 D-34 仍不可验证。

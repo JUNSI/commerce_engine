@@ -635,18 +635,9 @@ export default function SideNav({
                 </NativeSelect>
               </div>
             )}
-            {!collapsed && workspace && (
-              <div className="mt-2 flex items-center gap-2 text-xs text-sidebar-muted">
-                <span className="truncate">{isGroup ? t('workspace.group') : t('workspace.maison')}</span>
-                {workspace.synthetic && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span className="text-sidebar-gold">{t('workspace.synthetic')}</span>
-                  </>
-                )}
-                {state.loadingWorkspace && state.workspaces.length > 0 && (
-                  <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin text-sidebar-gold" aria-hidden="true" />
-                )}
+            {!collapsed && state.loadingWorkspace && state.workspaces.length > 0 && (
+              <div className="mt-2 flex items-center justify-end text-xs text-sidebar-muted">
+                <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin text-sidebar-gold" aria-hidden="true" />
               </div>
             )}
           </div>
@@ -727,12 +718,7 @@ export default function SideNav({
               >
                 {workspaceOptions}
               </NativeSelect>
-              {workspace?.id && (
-                <div className="mt-2 flex items-center gap-2 text-xs text-sidebar-muted">
-                  <span className="truncate">{workspace.name}</span>
-                  {workspace.synthetic && <span className="text-sidebar-gold">{t('workspace.synthetic')}</span>}
-                </div>
-              )}
+
             </div>
             <nav aria-label={t('portal.mobileNav', { defaultValue: 'Mobile navigation' })} className="flex-1 space-y-1 overflow-y-auto px-3 py-3">
               {renderMobileItems()}
