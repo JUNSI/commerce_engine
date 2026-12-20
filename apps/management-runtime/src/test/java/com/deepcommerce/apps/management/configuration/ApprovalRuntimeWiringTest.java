@@ -13,7 +13,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.flyway.FlywayMigrationInitializer;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.MySQLContainer;
+import org.testcontainers.containers.RabbitMQContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.test.context.ActiveProfiles;
@@ -24,6 +30,9 @@ import org.springframework.web.context.WebApplicationContext;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -32,13 +41,11 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+@Testcontainers
 @SpringBootTest(classes = ManagementRuntimeApplication.class, properties = {
         "spring.main.web-application-type=servlet",
-        "spring.config.name=management-runtime", "spring.application.name=management-runtime",
-        "spring.datasource.url=jdbc:h2:mem:approval_wiring;DB_CLOSE_DELAY=-1",
-        "spring.jpa.hibernate.ddl-auto=create-drop",
+        "spring.config.name=management-runtime",
         "spring.cloud.discovery.enabled=false", "spring.cloud.consul.enabled=false",
-        "grpc.server.port=-1", "spring.autoconfigure.exclude=org.springframework.boot.actuate.autoconfigure.tracing.BraveAutoConfiguration",
         "ce.configuration-drafts.http.enabled=true", "ce.configuration-drafts.approvals.enabled=true",
         "ce.management.operator-assignments.drafts.enabled=true",
         "ce.management.operator-assignments.drafts.grants[0].subject=operator",
@@ -48,11 +55,25 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "ce.management.operator-assignments.drafts.grants[1].tenant=T1",
         "ce.management.operator-assignments.drafts.grants[1].maison=M1"
 })
-@ActiveProfiles({"test", "management-api"})
+@ActiveProfiles("management-api")
 class ApprovalRuntimeWiringTest {
     private static final String API = "/internal/management/configuration-drafts";
-    @MockBean(name = "managementTopology") RabbitAdmin topology;
-    @MockBean(name = "managementMigration") FlywayMigrationInitializer migration;
+    @Container static final MySQLContainer<?> mysql = new MySQLContainer<>("mysql:8.0.29");
+    @Container static final RabbitMQContainer broker = new RabbitMQContainer("rabbitmq:3.12-management-alpine");
+
+    @DynamicPropertySource
+    static void infrastructure(DynamicPropertyRegistry properties) {
+        properties.add("CE_MANAGEMENT_DB_URL", mysql::getJdbcUrl);
+        properties.add("CE_MANAGEMENT_DB_USER", mysql::getUsername);
+        properties.add("CE_MANAGEMENT_DB_PASSWORD", mysql::getPassword);
+        properties.add("CE_MANAGEMENT_MQ_HOST", broker::getHost);
+        properties.add("CE_MANAGEMENT_MQ_PORT", broker::getAmqpPort);
+        properties.add("CE_MANAGEMENT_MQ_USER", broker::getAdminUsername);
+        properties.add("CE_MANAGEMENT_MQ_PASSWORD", broker::getAdminPassword);
+    }
+
+    @Autowired RabbitAdmin topology;
+    @Autowired JdbcTemplate jdbc;
     @MockBean VerifiedAdminIdentityClient identities;
     @Autowired WebApplicationContext context;
     @Autowired ConfigEntryRepository entries;
@@ -142,6 +163,59 @@ class ApprovalRuntimeWiringTest {
         assertThat(approvals.findByInstanceNo(number).orElseThrow().getStatus()).isEqualTo("SUPERSEDED");
     }
 
+    @Test
+    void competingDecisionsCommitOneConsistentReceiptWithoutPublishing() throws Exception {
+        assertThat(context.getEnvironment().getProperty("spring.jpa.hibernate.ddl-auto")).isEqualTo("validate");
+        assertThat(topology.getQueueInfo("dlq.domain.events")).isNotNull();
+        var mvc = MockMvcBuilders.webAppContextSetup(context).build();
+        when(identities.authenticate("Bearer writer")).thenReturn(user("operator", "T1", "integrator"));
+        when(identities.authenticate("Bearer reviewer")).thenReturn(user("reviewer", "T1", "auditor"));
+        when(reviews.lockCurrent(any())).thenAnswer(invocation ->
+                Optional.of(review(invocation.getArgument(0), "r1", "r1")));
+        var created = mvc.perform(command(API, "writer", """
+                        {"key":"concurrent","value":"draft"}
+                        """)).andExpect(status().isCreated()).andReturn().getResponse();
+        long id = mapper.readTree(created.getContentAsByteArray()).at("/data/id").longValue();
+        String path = API + "/" + id + "/approvals";
+        var submitted = mvc.perform(command(path, "writer", """
+                        {"expectedVersion":0}
+                        """)).andExpect(status().isCreated()).andReturn().getResponse();
+        String number = mapper.readTree(submitted.getContentAsByteArray()).at("/data/number").textValue();
+        String decision = path + "/" + number + "/decisions";
+        var barrier = new CyclicBarrier(2);
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            var attempts = List.of("APPROVE", "REJECT").stream().map(action -> pool.submit(() -> {
+                barrier.await(10, TimeUnit.SECONDS);
+                var response = mvc.perform(command(decision, "reviewer", """
+                                {"expectedStep":0,"action":"%s"}
+                                """.formatted(action))).andReturn().getResponse();
+                if (response.getStatus() == 409) return "CONFLICT";
+                assertThat(response.getStatus()).isEqualTo(200);
+                var receipt = mapper.readTree(response.getContentAsByteArray()).path("data");
+                assertThat(receipt.path("number").asText()).isEqualTo(number);
+                String expected = action.equals("APPROVE") ? "APPROVED" : "REJECTED";
+                assertThat(receipt.path("status").asText()).isEqualTo(expected);
+                return expected;
+            })).toList();
+            var outcomes = List.of(attempts.get(0).get(30, TimeUnit.SECONDS), attempts.get(1).get(30, TimeUnit.SECONDS));
+            var stored = approvals.findByInstanceNo(number).orElseThrow();
+            assertThat(stored.getStatus()).isIn("APPROVED", "REJECTED");
+            assertThat(outcomes).containsExactlyInAnyOrder("CONFLICT", stored.getStatus());
+            assertThat(stored.getResult()).isEqualTo(stored.getStatus());
+            assertThat(jdbc.queryForList("""
+                    SELECT action FROM approval_steps
+                    WHERE instance_id=? AND step_order=0 AND assignee='reviewer'
+                      AND status=action AND decided_at IS NOT NULL
+                    """, String.class, stored.getId())).containsExactly(stored.getStatus());
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM config_history WHERE approval_instance_no=?",
+                    Integer.class, number)).isZero();
+            assertThat(entries.findById(id).orElseThrow().getVersion()).isZero();
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
     private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder command(
             String path, String token, String json) {
         return post(path).header("Authorization", "Bearer " + token).header("X-Channel", "ADMIN")
@@ -159,6 +233,7 @@ class ApprovalRuntimeWiringTest {
                 List.of(new Stage("auditor", null, 24)), Set.of(
                 new Grant("operator", Operation.SUBMIT, "integrator", Set.of()),
                 new Grant("operator", Operation.APPROVE, "integrator", Set.of()),
-                new Grant("reviewer", Operation.APPROVE, "auditor", Set.of())));
+                new Grant("reviewer", Operation.APPROVE, "auditor", Set.of()),
+                new Grant("reviewer", Operation.REJECT, "auditor", Set.of())));
     }
 }
