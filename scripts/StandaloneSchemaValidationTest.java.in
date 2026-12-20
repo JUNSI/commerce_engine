@@ -51,7 +51,7 @@ class StandaloneSchemaValidationTest {
         Set<String> expected = Set.of(__ENTITIES__);
         var mapped = new TreeSet<String>();
         factory.getMetamodel().getEntities().forEach(entity -> mapped.add(entity.getJavaType().getName()));
-        assertThat(mapped).isNotEmpty().containsAll(expected);
+        assertThat(mapped).isNotEmpty().containsAll(expected).containsAll(Set.<String>of(__INHERITED__));
         assertThat(strategies.stream().map(strategy -> strategy.getClass().getName()).toList())
                 .containsExactlyInAnyOrder(__GUARDS__);
         assertThat(flyway.info().applied()).isNotEmpty();

@@ -56,6 +56,7 @@ jobs:
             entity:
               - '**/src/main/java/**/*.java'
               - 'services/*/src/main/resources/application*.yml'
+              - 'adapters/*/src/main/resources/application*.yml'
               - '**/pom.xml'
               - 'scripts/check_entity_drift.py'
               - 'scripts/StandaloneSchemaValidationTest.java.in'

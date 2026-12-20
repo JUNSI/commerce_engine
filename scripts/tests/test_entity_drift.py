@@ -35,6 +35,34 @@ class DriftInventoryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Spring Boot"):
             discover(self.root)
 
+    def adapter(self, name):
+        module = self.root / "adapters" / name
+        self.src = module / "src/main/java/demo"
+        self.src.mkdir(parents=True)
+        (module / "pom.xml").touch()
+        self.write("App", "@SpringBootApplication class App {}")
+
+    def test_adapter_requires_real_framework_mappings_and_guard(self):
+        self.adapter("vendor")
+        self.adapter("adapter-framework")
+        self.write("Audit", "@Entity class Audit {}")
+        with self.assertRaisesRegex(ValueError, "adapter-framework"):
+            discover(self.root)
+        self.write("Guard", "class Guard implements FlywayMigrationStrategy {}")
+        apps = {s.module.name: s for s in discover(self.root)}
+        self.assertEqual(apps["vendor"].entities, [])
+        self.assertEqual(apps["vendor"].render("__INHERITED__ __GUARDS__"), '"demo.Audit" "demo.Guard"')
+        self.assertFalse(apps["demo"].inherited)
+        self.assertFalse(apps["adapter-framework"].inherited)
+
+    def test_adapter_cannot_mask_missing_service_inventory(self):
+        (self.module / "pom.xml").unlink()
+        self.adapter("adapter-framework")
+        self.write("Audit", "@Entity class Audit {}")
+        self.write("Guard", "class Guard implements FlywayMigrationStrategy {}")
+        with self.assertRaisesRegex(ValueError, "No standalone"):
+            discover(self.root)
+
     def library(self):
         module = self.module.parent / "continuity-module"
         module.mkdir()

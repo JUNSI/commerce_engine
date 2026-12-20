@@ -21,6 +21,7 @@ class Service:
     package: str
     entities: list[str]
     guards: list[str]
+    inherited: tuple[str, ...] = ()
 
     @property
     def source(self):
@@ -34,7 +35,7 @@ class Service:
         def literals(values):
             return ", ".join(f'"{value}"' for value in values)
         return (template.replace("__PACKAGE__", self.package).replace("__MODULE__", self.module.name)
-                .replace("__ENTITIES__", literals(self.entities)).replace("__GUARDS__", literals(self.guards)))
+                .replace("__ENTITIES__", literals(self.entities)).replace("__INHERITED__", literals(self.inherited)).replace("__GUARDS__", literals(self.guards)))
 
 
 # D-03 domain jars require a named runtime owner. A missing entry point alone
@@ -59,7 +60,8 @@ def check_library(root, module, apps, entities, guards):
 
 def discover(root):
     services = []
-    for module in sorted((root / "services").glob("*/pom.xml")):
+    for module in sorted(pom for group in ("services", "adapters")
+                         for pom in (root / group).glob("*/pom.xml")):
         module = module.parent
         apps, entities, guards = [], [], []
         for source in sorted((module / "src/main/java").rglob("*.java")):
@@ -75,13 +77,22 @@ def discover(root):
                 entities.append(name)
             if GUARD.search(text):
                 guards.append(name)
-        if module.name in DOMAIN_LIBRARIES:
+        if module.parent.name == "services" and module.name in DOMAIN_LIBRARIES:
             check_library(root, module, apps, entities, guards)
             continue
         if len(apps) != 1:
             raise ValueError(f"{module.name}: expected one Spring Boot application, found {apps}")
         services.append(Service(module, apps[0], entities, guards))
-    if not services or not any(service.entities for service in services):
+    adapters = [s for s in services if s.module.parent.name == "adapters"]
+    if adapters:
+        framework = next((s for s in adapters if s.module.name == "adapter-framework"), None)
+        if not framework or not framework.entities or not framework.guards:
+            raise ValueError("Missing adapter-framework persistence inventory")
+        for adapter in adapters:
+            if adapter is not framework:
+                adapter.inherited = tuple(framework.entities)
+                adapter.guards.extend(framework.guards)
+    if not any(s.entities for s in services if s.module.parent.name == "services"):
         raise ValueError("No standalone entity inventory found")
     return services
 
@@ -122,7 +133,7 @@ def main():
         started = time.time_ns()
         result = subprocess.run([
             "./mvnw", "-B", "-ntp", "-fae", f"-Dapi.version={api}",
-            "-pl", ",".join("services/" + service.module.name for service in services), "-am",
+            "-pl", ",".join(service.module.relative_to(ROOT).as_posix() for service in services), "-am",
             "clean", "test-compile", "org.apache.maven.plugins:maven-surefire-plugin:3.6.1:test",
             f"-Dtest={TEST}", "-Dsurefire.failIfNoSpecifiedTests=false",
         ], cwd=ROOT)
