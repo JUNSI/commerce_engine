@@ -35,6 +35,63 @@ class DriftInventoryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Spring Boot"):
             discover(self.root)
 
+    def library(self):
+        module = self.module.parent / "continuity-module"
+        module.mkdir()
+        (module / "pom.xml").write_text("""
+            <project xmlns="http://maven.apache.org/POM/4.0.0">
+              <parent><groupId>com.deepcommerce</groupId></parent>
+              <artifactId>continuity-module</artifactId>
+              <properties><jib.skip>true</jib.skip></properties>
+            </project>""", encoding="utf-8")
+        owner = self.root / "apps/commerce-runtime/pom.xml"
+        owner.parent.mkdir(parents=True)
+        owner.write_text("""
+            <project><dependencies><dependency>
+              <groupId>com.deepcommerce</groupId><artifactId>continuity-module</artifactId>
+            </dependency></dependencies></project>""", encoding="utf-8")
+        return module, owner
+
+    def test_owned_library_does_not_hide_shared_mapping_application(self):
+        self.library()
+        shared = self.module.parent / "shared-service"
+        shared_src = shared / "src/main/java"
+        shared_src.mkdir(parents=True)
+        (shared / "pom.xml").touch()
+        app = shared_src / "Shared.java"
+        app.write_text("package demo;\n@SpringBootApplication class Shared {}", encoding="utf-8")
+        self.assertEqual([s.module.name for s in discover(self.root)], ["demo", "shared-service"])
+        app.write_text("package demo;\nclass Shared {}", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "shared-service"):
+            discover(self.root)
+
+    def test_library_requires_non_deployable_jar_and_runtime_dependency(self):
+        module, owner = self.library()
+        pom = module / "pom.xml"
+        original = pom.read_text(encoding="utf-8")
+        pom.write_text(original.replace("true", "false"), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "domain jar"):
+            discover(self.root)
+        pom.write_text(original, encoding="utf-8")
+        owner.write_text(owner.read_text(encoding="utf-8").replace(
+            "</dependency>", "<scope>test</scope></dependency>"), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "missing runtime dependency"):
+            discover(self.root)
+
+    def test_library_cannot_hide_application_or_persistence(self):
+        module, _ = self.library()
+        source = module / "src/main/java/Example.java"
+        source.parent.mkdir(parents=True)
+        for body in ("@Entity class Example {}", "@SpringBootApplication class Example {}",
+                     "class Example implements FlywayMigrationStrategy {}"):
+            with self.subTest(body=body), self.assertRaisesRegex(ValueError, "domain jar"):
+                source.write_text("package sample;\n" + body, encoding="utf-8")
+                discover(self.root)
+        source.write_text("package sample;\nclass Example {}", encoding="utf-8")
+        (module / "src/main/resources/db/migration").mkdir(parents=True)
+        with self.assertRaisesRegex(ValueError, "domain jar"):
+            discover(self.root)
+
     def test_missing_skipped_failed_or_unrelated_reports_do_not_count(self):
         service, = discover(self.root)
         self.assertIsNone(evidence(service))

@@ -37,6 +37,26 @@ class Service:
                 .replace("__ENTITIES__", literals(self.entities)).replace("__GUARDS__", literals(self.guards)))
 
 
+# D-03 domain jars require a named runtime owner. A missing entry point alone
+# never establishes that a module is a library.
+DOMAIN_LIBRARIES = {"continuity-module": "commerce-runtime"}
+
+
+def check_library(root, module, apps, entities, guards):
+    owner = root / "apps" / DOMAIN_LIBRARIES[module.name] / "pom.xml"
+    pom = ET.parse(module / "pom.xml").getroot()
+    group = pom.findtext("{*}groupId") or pom.findtext("{*}parent/{*}groupId")
+    if (group != "com.deepcommerce" or pom.findtext("{*}artifactId") != module.name
+            or pom.findtext("{*}packaging", "jar") != "jar"
+            or pom.findtext("{*}properties/{*}jib.skip") != "true"
+            or apps or entities or guards or (module / "src/main/resources/db").exists()):
+        raise ValueError(f"{module.name}: expected a non-deployable domain jar without standalone persistence")
+    dependencies = ET.parse(owner).findall("{*}dependencies/{*}dependency") if owner.is_file() else []
+    if not any(dep.findtext("{*}groupId") == group and dep.findtext("{*}artifactId") == module.name
+               and dep.findtext("{*}scope", "compile") in {"compile", "runtime"} for dep in dependencies):
+        raise ValueError(f"{module.name}: missing runtime dependency in {owner.parent.name}")
+
+
 def discover(root):
     services = []
     for module in sorted((root / "services").glob("*/pom.xml")):
@@ -55,6 +75,9 @@ def discover(root):
                 entities.append(name)
             if GUARD.search(text):
                 guards.append(name)
+        if module.name in DOMAIN_LIBRARIES:
+            check_library(root, module, apps, entities, guards)
+            continue
         if len(apps) != 1:
             raise ValueError(f"{module.name}: expected one Spring Boot application, found {apps}")
         services.append(Service(module, apps[0], entities, guards))
