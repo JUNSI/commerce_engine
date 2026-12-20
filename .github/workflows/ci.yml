@@ -54,10 +54,15 @@ jobs:
               - 'scripts/tests/test_events.py'
               - '.github/workflows/ci.yml'
             entity:
-              - '**/src/main/java/**/domain/**/entity/*.java'
-              - '**/src/main/java/**/model/*.java'
+              - '**/src/main/java/**/*.java'
+              - 'services/*/src/main/resources/application*.yml'
+              - '**/pom.xml'
+              - 'scripts/check_entity_drift.py'
+              - 'scripts/StandaloneSchemaValidationTest.java.in'
+              - 'scripts/tests/test_entity_drift.py'
+              - '.github/workflows/ci.yml'
             migration:
-              - '**/db/migration/*.sql'
+              - '**/db/**/*.sql'
             dependencies:
               - 'contracts/dependencies.yaml'
 
@@ -195,36 +200,10 @@ jobs:
           exit 1
       - name: Compile entities
         run: ./mvnw compile -q
-      - name: Drift Guard Check
-        run: |
-          echo "=== Entity-Migration Drift Guard ==="
-          echo "Scanning for entities without matching migration columns..."
-          # TODO: Implement full diff logic (R1-014 follow-up)
-          # Baseline: fail if new entity column has no V{n+1} migration in same PR
-          drift_found=0
-          for entity_file in $(find services -path "*/domain/*" -name "*.java" | grep -E "(Entity|Model)\.java$"); do
-            svc=$(echo "$entity_file" | cut -d/ -f2)
-            migration_dir="services/$svc/src/main/resources/db/migration"
-            if [ -d "$migration_dir" ]; then
-              # Extract @Column fields
-              columns=$(grep -oE '@Column.*name\s*=\s*"[^"]+"' "$entity_file" 2>/dev/null | grep -oE '"[^"]+"' | tr -d '"' || true)
-              if [ -n "$columns" ]; then
-                for col in $columns; do
-                  if ! grep -riq "$col" "$migration_dir"/*.sql 2>/dev/null; then
-                    echo "WARNING: $svc entity column '$col' not found in migrations"
-                    drift_found=1
-                  fi
-                done
-              fi
-            fi
-          done
-          if [ "$drift_found" -eq 1 ]; then
-            echo ""
-            echo "DRIFT DETECTED: Entity columns without migration coverage."
-            echo "Fix: Add V{n+1}__*.sql migration for new columns (expand-contract)."
-            exit 1
-          fi
-          echo "No drift detected."
+      - name: Verify inventory and reporting
+        run: python3 -m unittest scripts.tests.test_entity_drift
+      - name: Validate each standalone application against MySQL
+        run: python3 scripts/check_entity_drift.py
 
   clean-reactor:
     name: Clean reactor compile
