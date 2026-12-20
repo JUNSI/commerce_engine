@@ -3421,7 +3421,8 @@
     "brandTagline": "RICHEMONT GROUP · ADMIN CONSOLE",
     "brandHome": "Commerce Engine home",
     "myTasks": "My tasks",
-    "myFavourites": "My favourites"
+    "myFavourites": "My favourites",
+    "breadcrumb": "Breadcrumb"
   },
   "errors": {
     "selfApproval": "Separation of duties: the creator cannot approve their own policy release.",
@@ -3623,5 +3624,9 @@
       "ordersLoadFailed": "Failed to load recent orders"
     },
     "searchGroupUnavailable": "Global commercial search is not available in Group workspace. Use the navigation to open governance modules."
+  },
+  "sidebar": {
+    "collapse": "Collapse navigation",
+    "expand": "Expand navigation"
   }
 }

@@ -333,13 +333,13 @@ export default function PortalHomePage() {
   const localizeDescription = workspaceDescription(workspace, t)
 
   return (
-    <div className="space-y-7">
-      <section className="portal-hero relative -mx-4 -mt-4 overflow-hidden rounded-b-lg px-4 pb-16 pt-10 sm:-mx-6 sm:-mt-6 sm:px-6 sm:pt-12 lg:-mx-8 lg:-mt-8 lg:px-8 lg:pb-20 lg:pt-14">
-        <div className="pointer-events-none absolute inset-0 portal-hero-grid opacity-60" aria-hidden="true" />
-        <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full border border-gold-300/20" aria-hidden="true" />
-        <div className="pointer-events-none absolute -left-16 bottom-0 h-56 w-56 rounded-full border border-gold-300/15" aria-hidden="true" />
+    <div className="space-y-6">
+      <section className="portal-hero relative overflow-hidden rounded-md border border-white/10 px-4 pb-12 pt-10 sm:px-6 sm:pb-14 sm:pt-11 lg:px-8 lg:pb-16 lg:pt-12">
+        <div className="pointer-events-none absolute inset-0 portal-hero-grid opacity-40" aria-hidden="true" />
+        <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full border border-gold-300/10" aria-hidden="true" />
+        <div className="pointer-events-none absolute -left-16 bottom-0 h-56 w-56 rounded-full border border-gold-300/10" aria-hidden="true" />
         <svg
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-28 w-full opacity-25 sm:h-36"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-24 w-full opacity-[0.15] sm:h-32"
           viewBox="0 0 1440 180"
           preserveAspectRatio="none"
           aria-hidden="true"
@@ -369,7 +369,7 @@ export default function PortalHomePage() {
           </g>
         </svg>
 
-        <div className="relative mx-auto flex min-h-[255px] max-w-[1400px] flex-col items-center justify-center text-center text-white sm:min-h-[285px] lg:min-h-[305px]">
+        <div className="relative mx-auto flex min-h-[220px] max-w-[1400px] flex-col items-center justify-center text-center text-white sm:min-h-[260px] lg:min-h-[288px]">
           <div className="mb-4 inline-flex flex-wrap items-center justify-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs text-white/90 backdrop-blur-sm">
             <Building2 className="h-3.5 w-3.5 text-sidebar-gold" aria-hidden="true" />
             <span className="font-medium">{workspace.name}</span>
@@ -382,7 +382,7 @@ export default function PortalHomePage() {
               </>
             )}
           </div>
-          <h1 className="max-w-3xl font-display text-[28px] font-medium leading-tight tracking-tight text-white sm:text-[36px] lg:text-[40px]">
+          <h1 className="max-w-3xl font-display text-[24px] font-semibold leading-[1.3] tracking-normal text-white sm:text-[32px] lg:text-[36px] lg:leading-[1.25]">
             {welcomeTitle}
           </h1>
           {localizeDescription && (
@@ -411,7 +411,7 @@ export default function PortalHomePage() {
         </div>
       </section>
 
-      <div className="relative z-10 -mt-8 grid grid-cols-1 gap-6 lg:-mt-10 xl:grid-cols-12">
+      <div className="relative z-10 grid grid-cols-1 gap-6 xl:grid-cols-12">
         <div className="space-y-6 xl:col-span-8">
           <PortalPanel title={t('portal.sections.quickLinks')} bodyClassName="p-4 sm:p-5">
             {quickLinks.length === 0 ? (
@@ -435,7 +435,7 @@ export default function PortalHomePage() {
                         <ArrowRight className="h-4 w-4 text-white/65 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
                       </span>
                       <span className="relative mt-4 block">
-                        <span className="block font-display text-[19px] font-semibold leading-snug tracking-tight text-white">{t(item.titleKey)}</span>
+                        <span className="block font-sans text-[16px] font-semibold leading-snug tracking-normal text-white">{t(item.titleKey)}</span>
                         <span className="mt-1.5 block line-clamp-2 text-xs leading-relaxed text-white/75">{t(item.descKey)}</span>
                       </span>
                     </Link>

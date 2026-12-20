@@ -107,7 +107,7 @@ export default function Login() {
             <div className="text-xs font-medium uppercase tracking-[0.24em] text-gold-700 mb-2">
               {t('login.brandEyebrow', { defaultValue: 'RICHEMONT GROUP' })}
             </div>
-            <h1 className="font-display text-[30px] font-semibold leading-tight tracking-tight text-surface-ink">{t('login.title')}</h1>
+            <h1 className="font-sans text-[26px] font-semibold leading-tight tracking-normal text-surface-ink">{t('login.title')}</h1>
             <p className="text-sm text-surface-secondary mt-1.5">{t('login.subtitle')}</p>
           </div>
 

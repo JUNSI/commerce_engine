@@ -79,7 +79,7 @@ export default function IntegrationCard({
           <Icon className="h-5 w-5" aria-hidden="true" />
         </div>
         <div className="min-w-0 flex-1">
-          <h3 className="break-words font-display text-base font-semibold leading-snug tracking-tight text-surface-ink">{connector.name}</h3>
+          <h3 className="break-words font-sans text-[16px] font-semibold leading-snug tracking-normal text-surface-ink">{connector.name}</h3>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-surface-muted">
             <span>{typeLabel}</span>
             <span aria-hidden="true">·</span>

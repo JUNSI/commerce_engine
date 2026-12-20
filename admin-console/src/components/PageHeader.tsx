@@ -25,7 +25,7 @@ export default function PageHeader({ title, subtitle, icon, meta, actions, bread
             </div>
           )}
           <div className="min-w-0">
-            <h1 className="font-display text-2xl sm:text-[30px] font-semibold leading-tight tracking-tight text-surface-ink break-words">
+            <h1 className="font-sans text-[22px] sm:text-[26px] font-semibold leading-tight tracking-normal text-surface-ink break-words">
               {title}
             </h1>
             {subtitle && <p className="text-sm text-surface-secondary mt-1.5 leading-relaxed break-words">{subtitle}</p>}

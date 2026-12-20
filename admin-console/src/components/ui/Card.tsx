@@ -14,7 +14,7 @@ export default function Card({ title, extra, children, className = '', bodyClass
     <div className={`bg-surface-card rounded-lg shadow-xs border border-surface-border text-surface-ink ${className}`} onClick={onClick}>
       {title && (
         <div className="px-5 sm:px-6 py-4 border-b border-surface-border/80 bg-surface-subtle/30 rounded-t-lg flex items-center justify-between gap-3 flex-wrap">
-          <h3 className="font-display text-base font-semibold tracking-tight text-surface-ink">{title}</h3>
+          <h3 className="font-sans text-[16px] font-semibold tracking-normal text-surface-ink">{title}</h3>
           {extra}
         </div>
       )}

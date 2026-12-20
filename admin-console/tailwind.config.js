@@ -77,9 +77,9 @@ export default {
         },
       },
       fontFamily: {
-        sans: ["Inter", "PingFang SC", "Microsoft YaHei", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "sans-serif"],
-        display: ["Iowan Old Style", "Palatino Linotype", "Book Antiqua", "Palatino", "Songti SC", "Noto Serif SC", "Georgia", "serif"],
-        mono: ["JetBrains Mono", "SFMono-Regular", "Consolas", "monospace"],
+        sans: ['"IBM Plex Sans"', '"Source Han Sans SC"', '"Noto Sans SC"', '"PingFang SC"', '"Microsoft YaHei"', '"Hiragino Sans GB"', '"Helvetica Neue"', 'Arial', 'sans-serif'],
+        display: ['"Source Serif 4"', '"Source Han Serif SC"', '"Noto Serif SC"', '"Songti SC"', '"STSong"', 'SimSun', 'serif'],
+        mono: ['"IBM Plex Mono"', '"SFMono-Regular"', 'Menlo', 'Consolas', '"Liberation Mono"', 'monospace'],
       },
       borderRadius: {
         sm: '4px',

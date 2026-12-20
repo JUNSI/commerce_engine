@@ -1,20 +1,44 @@
-  .login-shell {
-    background:
-      radial-gradient(920px 560px at 8% 4%, rgb(var(--gold-300) / 0.20), transparent 62%),
-      radial-gradient(760px 520px at 94% 96%, rgb(var(--primary-800, 8 42 68) / 0.10), transparent 64%),
-      rgb(var(--surface-page));
-  }
-  .login-shell::before {
-    content: '';
-    position: fixed;
-    inset: 0;
-    pointer-events: none;
-    background-image:
-      linear-gradient(rgb(var(--gold-500) / 0.035) 1px, transparent 1px),
-      linear-gradient(90deg, rgb(var(--gold-500) / 0.035) 1px, transparent 1px);
-    background-size: 64px 64px;
-    mask-image: radial-gradient(circle at center, black 0%, transparent 78%);
-  }
+@font-face {
+  font-family: 'IBM Plex Sans';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/ibm-plex-sans-latin-var.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/fonts/ibm-plex-sans-latin-var.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/ibm-plex-sans-latin-var.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/ibm-plex-mono-latin-400.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Source Serif 4';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/source-serif-4-latin-600.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -64,11 +88,12 @@
     --status-error-border: 232 193 191;
     --status-info-border: 192 208 224;
     --focus-ring: 47 106 158;
-    --topbar-h: 56px;
-    --subnav-h: 56px;
-    --shell-offset: var(--topbar-h);
-    --sidenav-w: 240px;
-    --sidenav-rail: 64px;
+    --font-sans: "IBM Plex Sans", "Source Han Sans SC", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", "Helvetica Neue", Arial, sans-serif;
+    --font-display: "Source Serif 4", "Source Han Serif SC", "Noto Serif SC", "Songti SC", "STSong", SimSun, serif;
+    --font-mono: "IBM Plex Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+    --topbar-h: 64px;
+    --sidenav-w: 248px;
+    --sidenav-rail: 72px;
   }
   .dark {
     color-scheme: dark;
@@ -110,14 +135,17 @@
     scroll-behavior: smooth;
   }
   body {
-    font-family: 'Inter', 'PingFang SC', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-family: var(--font-sans);
     background-color: rgb(var(--surface-page));
     color: rgb(var(--surface-ink));
     font-size: 14px;
+    line-height: 1.65;
     min-width: 320px;
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: 'kern' 1;
   }
   h1, h2, h3, h4 {
-    letter-spacing: -0.01em;
+    letter-spacing: 0;
   }
   .login-shell {
     background:
@@ -146,12 +174,6 @@
   ::selection {
     background: rgb(var(--gold-200) / 0.75);
     color: rgb(var(--surface-ink));
-  }
-}
-
-@media (min-width: 1024px) {
-  :root {
-    --shell-offset: calc(var(--topbar-h) + var(--subnav-h));
   }
 }
 
@@ -205,7 +227,7 @@
     font-variant-numeric: tabular-nums;
   }
   .id-text {
-    font-family: 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 12px;
   }
 }

@@ -3,7 +3,7 @@
 - **Reference review**: `docs/archi/Admin-Console-UX-Design-Review_v1.0.md`
 - **Date**: 2026-12-20
 - **Scope**: Admin Console (React/Vite), Admin BFF, Configuration/Management runtime, Saga Orchestrator, Integration Runtime, Commerce Runtime risk-release path, shared security Role definitions.
-- **Decision records**: `docs/development/DECISIONS.md` D-28 – D-38.
+- **Decision records**: `docs/development/DECISIONS.md` D-28 – D-39.
 
 ## Completed
 
@@ -37,6 +37,11 @@
 - Accessibility/responsive regression coverage: one visible h1 per route, accessible names for interactive controls/dialogs, control labels, no duplicate ids, no page-level horizontal overflow 360–1440px across representative Maison/Group routes, dark-theme WCAG AA checks on Login and key pages.
 - Legacy status/styling cleanup and localization in OC trade state helpers and policy approval chain component.
 
+### Sidebar Shell & Serious Typography (D-39)
+- Replaced top horizontal `PortalNav` with standard admin left sidebar: 248px deep-navy rail (72px collapsed icon rail persisted in `ce:ui.sidebar.collapsed`) + sticky 64px white TopBar (breadcrumb, global search, tasks/favourites, theme/language, account menu); workspace switcher moved into sidebar with desktop select + rail popover + mobile drawer; accordion groups auto-open on active route; rail flyout and mobile drawer support Escape/focus trap/focus return. Legacy `PortalNav` deleted; routes, permissions, role labels, `#workspace-switcher`, `nav[aria-label="Navigation"]`, Group/Maison boundaries and Portal Home data/favourites/retry logic unchanged.
+- Typography refined for a serious enterprise admin tone: self-hosted IBM Plex Sans (400/500/600) + Chinese Source Han Sans/Noto Sans/PingFang/Microsoft YaHei fallbacks for UI/headings; self-hosted Source Serif 4 (600) + Source Han Serif/Noto Serif/Songti SC only for brand wordmark and Portal Hero `h1`; IBM Plex Mono for identifiers. Removed Iowan/Baskerville/Palatino/Book Antiqua/Georgia stack; page/card/modal titles use Sans 600 ink, gold reserved for accents/active indicators; local font licences bundled and no external CDN requests.
+- Portal Hero contained inside content with reduced decoration; new `sidebar-layout.component.spec.ts` verifies layout metrics (248px sidebar/64px topbar), collapsed rail persistence/flyout, mobile drawer focus, computed font stacks and local-only font network requests.
+
 ### Portal Shell & Commerce Hub Home (D-38)
 - Replaced legacy sidebar shell with deep-navy 56px TopBar + white 56px permission/workspace-driven `PortalNav` (desktop horizontal menus + grouped dropdowns, mobile focus-trapped drawer, `#workspace-switcher`, `nav[aria-label="Navigation"]`), preserving existing routes, role labels and workspace boundaries; removed dead `AppMenu`/`WorkspaceOverviewPage`.
 - New `/` and `/dashboard` Portal Home with welcome `h1`, hero `GlobalSearch` (single Cmd/Ctrl+K owner; Group workspace shows honest notice and never calls commercial search), quick-action chips, 3-column quick links, 4-column popular topics with persisted heart favourites (`ce:favorites:<tenant>:<workspace>:<user>`, cleared on logout), recommended/recent orders and trace references, My items with real counts/retries, My favourites, Platform status and Group technical constraints.
@@ -50,8 +55,8 @@
 | Backend compile (`./mvnw clean compile -Dmaven.test.skip=true`) | PASS |
 | Backend tests (`common-security`, `admin-bff-service`, `configuration-service`, `saga-orchestrator-service`, `integration-runtime`, `commerce-runtime`; `-Djacoco.skip=true`) | 176 tests passed (plus 2 new risk-release tests passed) |
 | `make harness-check` | PASS (`validate`, `migrations`, `doctor`, `scan_secrets`); Trivy and gitleaks not installed (skipped) |
-| Frontend `npm run verify` (`check:i18n` 3,427 keys, `check:hygiene`, `tsc`, Vitest 30 tests, `build:prod`) | PASS |
-| Playwright full suite (component + role/approval/masked-field + Portal Home, 129 tests) | PASS (run against local dev server with mocks/storage state) |
+| Frontend `npm run verify` (`check:i18n` 3,430 keys, `check:hygiene`, `tsc`, Vitest 30 tests, `build:prod` incl. bundled local fonts) | PASS |
+| Playwright full suite (component + role/approval/masked-field + Portal Home + Sidebar Layout, 135 tests) | PASS (run against local dev server with mocks/storage state) |
 | Local H2 stack + `admin-console/scripts/run-ui-smoke.mjs` | PASS (login/workspace/policy/integration/availability/sales/quote/order/payment UNKNOWN query/continuity/trace/403/language/responsive/logout on Portal Shell) |
 
 ## Not Verified / External Gates

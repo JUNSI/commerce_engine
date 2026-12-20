@@ -3421,7 +3421,8 @@
     "brandTagline": "历峰集团 · 管理控制台",
     "brandHome": "返回 Commerce Engine 首页",
     "myTasks": "我的待办",
-    "myFavourites": "我的收藏"
+    "myFavourites": "我的收藏",
+    "breadcrumb": "面包屑导航"
   },
   "errors": {
     "selfApproval": "职责分离：创建人不能审批自己创建的政策版本，请由其他账号审批。",
@@ -3623,5 +3624,9 @@
       "ordersLoadFailed": "加载最近订单失败"
     },
     "searchGroupUnavailable": "Group 工作空间不提供商业全局搜索，请通过导航进入治理模块。"
+  },
+  "sidebar": {
+    "collapse": "收起导航",
+    "expand": "展开导航"
   }
 }

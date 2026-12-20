@@ -1,21 +1,55 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import TopBar from './TopBar'
-import PortalNav from './PortalNav'
+import SideNav from './SideNav'
 
 interface ConsoleLayoutProps {
   children: React.ReactNode
 }
 
+const SIDEBAR_STORAGE_KEY = 'ce:ui.sidebar.collapsed'
+
+function readInitialSidebarCollapsed(): boolean {
+  try {
+    const stored = localStorage.getItem(SIDEBAR_STORAGE_KEY)
+    if (stored !== null) return stored === 'true'
+  } catch {
+    // ignore storage access failures
+  }
+  return typeof window !== 'undefined' && window.innerWidth < 1280
+}
+
 export default function ConsoleLayout({ children }: ConsoleLayoutProps) {
   const { t } = useTranslation()
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [collapsed, setCollapsed] = useState(readInitialSidebarCollapsed)
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(SIDEBAR_STORAGE_KEY) === null) {
+        localStorage.setItem(SIDEBAR_STORAGE_KEY, String(collapsed))
+      }
+    } catch {
+      // ignore storage access failures
+    }
+  }, [collapsed])
 
   const toggleMobile = useCallback(() => {
     setMobileOpen((prev) => !prev)
   }, [])
   const closeMobile = useCallback(() => {
     setMobileOpen(false)
+  }, [])
+  const toggleCollapsed = useCallback(() => {
+    setCollapsed((prev) => {
+      const next = !prev
+      try {
+        localStorage.setItem(SIDEBAR_STORAGE_KEY, String(next))
+      } catch {
+        // ignore storage access failures
+      }
+      return next
+    })
   }, [])
 
   return (
@@ -26,11 +60,22 @@ export default function ConsoleLayout({ children }: ConsoleLayoutProps) {
       >
         {t('common.skipToContent', { defaultValue: 'Skip to main content' })}
       </a>
-      <TopBar onMenuToggle={toggleMobile} />
-      <PortalNav mobileOpen={mobileOpen} onMobileClose={closeMobile} />
-      <main id="main-content" className="pt-[var(--shell-offset)] transition-[margin] duration-200 ease-in-out">
-        <div className="mx-auto min-w-0 max-w-[1400px] p-4 sm:p-6 lg:p-8">{children}</div>
-      </main>
+      <SideNav
+        collapsed={collapsed}
+        mobileOpen={mobileOpen}
+        onMobileClose={closeMobile}
+        onToggleCollapsed={toggleCollapsed}
+      />
+      <div
+        className={`min-h-screen min-w-0 transition-[padding] duration-200 ease-in-out ${
+          collapsed ? 'lg:pl-[var(--sidenav-rail)]' : 'lg:pl-[var(--sidenav-w)]'
+        }`}
+      >
+        <TopBar onMenuToggle={toggleMobile} />
+        <main id="main-content">
+          <div className="mx-auto min-w-0 max-w-[1440px] p-4 sm:p-6 lg:p-8">{children}</div>
+        </main>
+      </div>
     </div>
   )
 }

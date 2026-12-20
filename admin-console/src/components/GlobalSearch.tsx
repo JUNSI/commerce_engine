@@ -152,12 +152,13 @@ export default function GlobalSearch({
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="hidden xl:inline-flex min-h-[36px] items-center gap-2 rounded-md border border-surface-border bg-surface-page/60 px-3 py-1.5 text-xs text-surface-muted transition-colors hover:border-gold-300 hover:text-surface-ink"
+          className="inline-flex min-h-[38px] items-center gap-2 rounded-md border border-surface-border bg-surface-page/60 px-2.5 py-1.5 text-xs text-surface-muted transition-colors hover:border-gold-300 hover:text-surface-ink xl:px-3"
           aria-label={t('common.globalSearchPlaceholder')}
+          title={t('common.globalSearchPlaceholder')}
         >
           <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span className="truncate">{t('common.search')}…</span>
-          <span className="inline-flex items-center gap-0.5 rounded bg-surface-subtle px-1 py-0.5 text-xs text-surface-muted">
+          <span className="hidden truncate xl:inline">{t('common.search')}…</span>
+          <span className="hidden items-center gap-0.5 rounded bg-surface-subtle px-1 py-0.5 text-xs text-surface-muted xl:inline-flex">
             <Command className="h-3 w-3" aria-hidden="true" />K
           </span>
         </button>
