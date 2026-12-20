@@ -17,6 +17,8 @@ import java.util.*;
  */
 public final class PaymentEligibility {
     private static final ObjectMapper JSON = new ObjectMapper();
+    // One cent beyond DECIMAL(18,2). Only a half-open rule may end here.
+    private static final BigDecimal EXCLUSIVE_LIMIT = new BigDecimal("10000000000000000.00");
 
     public enum Sale { DIRECT, ASSISTED }
     public enum Source { GROUP, MAISON, CHANNEL }
@@ -56,7 +58,8 @@ public final class PaymentEligibility {
             Objects.requireNonNull(source);
             Objects.requireNonNull(route);
             fromInclusive = money(fromInclusive);
-            untilExclusive = money(untilExclusive);
+            untilExclusive = untilExclusive != null && untilExclusive.compareTo(EXCLUSIVE_LIMIT) == 0
+                    ? EXCLUSIVE_LIMIT : money(untilExclusive);
             if (fromInclusive.compareTo(untilExclusive) >= 0) throw new IllegalArgumentException("Empty amount interval");
         }
     }

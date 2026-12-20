@@ -60,6 +60,42 @@ class PaymentEligibilityTest {
         assertEquals(Reason.NO_RULE, engine.decide(version, facts(WEB, "200"), GRANTS).reason());
     }
 
+    @Test void lastCentCanBeExplicitlyAllowedOrDeniedInDraftAndPinnedRules() {
+        String previous = "9999999999999999.98";
+        String maximum = "9999999999999999.99";
+        var last = facts(WEB, maximum);
+        assertEquals(Reason.NO_RULE, engine.decide(version, last, GRANTS).reason());
+        for (boolean allow : List.of(true, false)) {
+            var terminal = rule("last", WEB, maximum, "10000000000000000.00", allow);
+            assertEquals(terminal, rule("last", WEB, maximum, "1e16", allow));
+            var ranges = new Rules(A, List.of(terminal, rule("previous", WEB, previous, maximum, !allow)));
+            var draft = new Draft(8, 3, version, ranges);
+            var next = snapshot(A, ranges.encode(), 8);
+            var active = new PaymentEligibility(next);
+            for (String amount : List.of(previous, maximum)) {
+                var request = facts(WEB, amount);
+                var expected = amount.equals(maximum) == allow ? Reason.ALLOWED : Reason.RULE_DENIED;
+                String policy = amount.equals(maximum) ? "last" : "previous";
+                var preview = engine.compare(draft, request, GRANTS);
+                assertEquals(Reason.NO_RULE, preview.live().reason());
+                assertEquals(new Decision("draft/8/3", expected, policy, Source.CHANNEL), preview.draft());
+                String id = next.manifest().releaseId();
+                assertEquals(new Decision(id, expected, policy, Source.CHANNEL), active.decide(id, request, GRANTS));
+                assertEquals(Reason.NOT_GRANTED, active.decide(id, request, null).reason());
+            }
+        }
+    }
+
+    @Test void exclusiveEndDoesNotExpandPayableAmountsOrAdmitFractionalCents() {
+        for (String invalid : List.of("10000000000000000.00", "10000000000000000.01", "9999999999999999.991")) {
+            assertThrows(IllegalArgumentException.class, () -> facts(WEB, invalid));
+            assertThrows(IllegalArgumentException.class, () -> rule("start", WEB, invalid, "1e16", true));
+        }
+        for (String invalid : List.of("10000000000000000.01", "9999999999999999.999", "1e17")) {
+            assertThrows(IllegalArgumentException.class, () -> rule("end", WEB, "1", invalid, true));
+        }
+    }
+
     @Test void rejectOverlapRegardlessOfInputOrderOrOutcomeAndRejectForeignRules() {
         for (boolean allow : List.of(false, true)) {
             Rule overlap = rule("overlap", WEB, "99.99", "150", allow);
