@@ -107,10 +107,10 @@ function HealthCard({ name, entry }: { name: string; entry: HealthEntry }) {
   const detail = humanizeDetail(entry.detail)
   const hasDetail = detail !== '—' || entry.checkedAt || entry.source || entry.reasonCode
   return (
-    <div className="rounded-xl border border-surface-border bg-surface-card p-4">
+    <div className="rounded-md border border-surface-border bg-surface-card p-4">
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <div className={`p-2 rounded-lg shrink-0 ${iconColor}`}>
+          <div className={`p-2 rounded-md shrink-0 ${iconColor}`}>
             <Server className="w-4 h-4" aria-hidden="true" />
           </div>
           <div className="min-w-0">
@@ -140,7 +140,7 @@ function HealthCard({ name, entry }: { name: string; entry: HealthEntry }) {
             {t(expanded ? 'common.collapse' : 'common.expand', { defaultValue: expanded ? 'Collapse' : 'Expand' })}
           </button>
           {expanded && (
-            <div id={`health-detail-${name}`} className="mt-1 rounded-lg bg-surface-subtle p-2 text-xs text-surface-secondary break-words space-y-1">
+            <div id={`health-detail-${name}`} className="mt-1 rounded-md bg-surface-subtle p-2 text-xs text-surface-secondary break-words space-y-1">
               <div>{detail}</div>
               {entry.reasonCode && <div className="font-mono">{entry.reasonCode}</div>}
               {entry.healthSource && <div>{t('dc.healthSource', { defaultValue: 'Health source' })}: {entry.healthSource}</div>}
@@ -222,12 +222,12 @@ function HealthPanel({ mode }: { mode: 'infra' | 'services' }) {
   return (
     <div className="space-y-4">
       {isError && data && (
-        <div role="alert" className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning flex flex-wrap items-center justify-between gap-2">
+        <div role="alert" className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning flex flex-wrap items-center justify-between gap-2">
           <span>{apiErrorMessage(error, t, 'dc.loadFailed')} · {t('dc.showingStale', { defaultValue: 'Showing last known data' })}</span>
           <button type="button" onClick={() => void refetch()} className="underline">{t('common.retry')}</button>
         </div>
       )}
-      <div className="rounded-xl border border-surface-border bg-surface-card p-4 flex flex-col lg:flex-row lg:items-end gap-3 justify-between">
+      <div className="rounded-md border border-surface-border bg-surface-card p-4 flex flex-col lg:flex-row lg:items-end gap-3 justify-between">
         <div className="flex flex-wrap items-end gap-3">
           <div className="relative min-w-[180px]">
             <Search className="w-4 h-4 text-surface-muted absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
@@ -237,19 +237,19 @@ function HealthPanel({ mode }: { mode: 'infra' | 'services' }) {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t('dc.searchService', { defaultValue: 'Search service...' })}
-              className="w-full min-h-[40px] rounded-lg border border-surface-border bg-surface-card pl-9 pr-3 py-2 text-sm"
+              className="w-full min-h-[40px] rounded-md border border-surface-border bg-surface-card pl-9 pr-3 py-2 text-sm"
             />
           </div>
           <div>
             <label htmlFor={`dc-status-${mode}`} className="block text-xs text-surface-muted mb-1">{t('dc.status')}</label>
-            <select id={`dc-status-${mode}`} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="min-h-[40px] rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-sm">
+            <select id={`dc-status-${mode}`} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm">
               {statusOptions.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
             </select>
           </div>
           {mode === 'services' && (
             <div>
               <label htmlFor="dc-category" className="block text-xs text-surface-muted mb-1">{t('dc.category', { defaultValue: 'Category' })}</label>
-              <select id="dc-category" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="min-h-[40px] rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-sm">
+              <select id="dc-category" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm">
                 <option value="all">{t('common.all')}</option>
                 {categories.map((cat) => <option key={cat} value={cat}>{categoryLabel[cat]}</option>)}
               </select>
@@ -266,15 +266,15 @@ function HealthPanel({ mode }: { mode: 'infra' | 'services' }) {
       </div>
 
       {normalized.partial && (
-        <div role="status" className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
+        <div role="status" className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
           {t('dc.partialResult', { defaultValue: 'Some health probes did not complete before the timeout; results are partial.' })}
         </div>
       )}
 
       {entries.length === 0 ? (
-        <div className="rounded-xl border border-surface-border bg-surface-card p-4"><EmptyState variant="empty" /></div>
+        <div className="rounded-md border border-surface-border bg-surface-card p-4"><EmptyState variant="empty" /></div>
       ) : visible.length === 0 ? (
-        <div className="rounded-xl border border-surface-border bg-surface-card p-4"><EmptyState variant="empty" description={t('dc.noMatchingServices', { defaultValue: 'No services match the current filters.' })} /></div>
+        <div className="rounded-md border border-surface-border bg-surface-card p-4"><EmptyState variant="empty" description={t('dc.noMatchingServices', { defaultValue: 'No services match the current filters.' })} /></div>
       ) : (
         <div className="space-y-6">
           {grouped.map((group) => {
@@ -318,13 +318,13 @@ export default function DCPage() {
         title={t('dc.title')}
         subtitle={t('dc.operationsSubtitle', { defaultValue: 'Infrastructure and service health for the Group governance workspace.' })}
       />
-      <nav aria-label={t('dc.tabsLabel', { defaultValue: 'Operations sections' })} className="flex gap-1 p-1 bg-surface-subtle rounded-xl w-fit max-w-full overflow-x-auto">
+      <nav aria-label={t('dc.tabsLabel', { defaultValue: 'Operations sections' })} className="flex gap-1 p-1 bg-surface-subtle rounded-md w-fit max-w-full overflow-x-auto">
         {tabs.map((tab) => (
           <Link
             key={tab.key}
             to={`/dc/${tab.key}`}
             aria-current={activeTab === tab.key ? 'page' : undefined}
-            className={`min-h-[40px] px-4 py-2 text-sm font-medium rounded-lg whitespace-nowrap transition-colors ${
+            className={`min-h-[40px] px-4 py-2 text-sm font-medium rounded-md whitespace-nowrap transition-colors ${
               activeTab === tab.key ? 'bg-surface-card text-surface-ink shadow-xs' : 'text-surface-muted hover:text-surface-ink'
             }`}
           >

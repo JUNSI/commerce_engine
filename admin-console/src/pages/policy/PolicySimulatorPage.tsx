@@ -609,8 +609,8 @@ export default function PolicySimulatorPage() {
     const maisonWorkspaces = state.workspaces.filter((w) => w.type === 'maison')
     return (
       <div className="space-y-4">
-        <PageHeader title={t('policy.title')} subtitle={workspace.name} />
-        <div className="rounded-xl border border-status-warning-border bg-status-warning-bg p-5 text-sm text-status-warning space-y-3">
+        <PageHeader eyebrow={t('menu.businessPolicies')} title={t('policy.title')} subtitle={workspace.name} />
+        <div className="rounded-md border border-status-warning-border bg-status-warning-bg p-5 text-sm text-status-warning space-y-3">
           <div className="flex gap-2">
             <AlertTriangle className="w-5 h-5 flex-shrink-0" aria-hidden="true" />
             <span>{t('policy.groupRestricted')}</span>
@@ -622,7 +622,7 @@ export default function PolicySimulatorPage() {
                   key={ws.id}
                   type="button"
                   onClick={() => void setWorkspace(ws.id)}
-                  className="min-h-[40px] px-3 py-1.5 rounded-lg bg-surface-card border border-status-warning-border text-xs font-medium text-status-warning hover:bg-surface-subtle"
+                  className="min-h-[40px] px-3 py-1.5 rounded-md bg-surface-card border border-status-warning-border text-xs font-medium text-status-warning hover:bg-surface-subtle"
                 >
                   {t('policy.switchToMaison', { name: ws.name })}
                 </button>
@@ -659,43 +659,49 @@ export default function PolicySimulatorPage() {
   return (
     <div className="space-y-6">
       <PageHeader
+        eyebrow={t('menu.businessPolicies')}
         title={t('policy.title')}
         subtitle={`${workspace.name} · ${tenantId}`}
         icon={<FlaskConical className="w-5 h-5" aria-hidden="true" />}
-        meta={
-          <>
-            <Badge tone="info">{t('workspace.maison')}</Badge>
-            {workspace.synthetic && <Badge tone="warning">{t('workspace.synthetic')}</Badge>}
-          </>
-        }
+        meta={(
+          <div className="flex flex-wrap items-center gap-2 text-xs text-surface-secondary">
+            <span>{t('workspace.maison')}</span>
+            {workspace.synthetic && (
+              <>
+                <span className="text-surface-border-strong" aria-hidden="true">·</span>
+                <span className="text-gold-700">{t('workspace.synthetic')}</span>
+              </>
+            )}
+          </div>
+        )}
         actions={
           <Button
             variant="secondary"
-            size="sm"
+            size="md"
             loading={releasesLoading}
             onClick={() => void reloadReleases()}
           >
-            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+            <RefreshCw className="w-4 h-4" aria-hidden="true" />
             {t('common.refresh')}
           </Button>
         }
       />
 
       {releasesError && (
-        <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-sm text-status-error flex items-center justify-between gap-2">
+        <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-sm text-status-error flex items-center justify-between gap-2">
           <span>{releasesError}</span>
           <button type="button" onClick={() => void reloadReleases()} className="underline text-xs">{t('common.retry')}</button>
         </div>
       )}
 
-      <div className="rounded-xl border border-status-info-border bg-status-info-bg px-4 py-3 text-xs text-status-info flex items-start gap-2">
+      <div className="rounded-md border border-status-info-border bg-status-info-bg px-4 py-3 text-xs text-status-info flex items-start gap-2">
         <Info className="w-4 h-4 flex-shrink-0 mt-0.5" aria-hidden="true" />
         <span>{t('policy.independenceHint')}</span>
       </div>
 
-      <section className="rounded-xl border border-surface-border bg-surface-card p-5">
+      <section className="rounded-md border border-surface-border bg-surface-card p-5">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <h2 className="text-sm font-semibold text-surface-ink">{t('policy.activeRelease')}</h2>
+          <h2 className="flex items-center gap-2 text-[16px] font-semibold leading-snug text-surface-ink"><span className="h-4 w-0.5 shrink-0 rounded-full bg-gold-500" aria-hidden="true" />{t('policy.activeRelease')}</h2>
           {activeRelease && (
             <span className="text-xs text-surface-muted flex flex-wrap items-center gap-2">
               <StatusBadge
@@ -709,9 +715,9 @@ export default function PolicySimulatorPage() {
           )}
         </div>
         {releasesLoading && !activeRelease ? (
-          <div className="h-16 rounded-lg bg-surface-subtle animate-pulse" role="status" aria-label={t('common.loading')} />
+          <div className="h-16 rounded-md bg-surface-subtle animate-pulse" role="status" aria-label={t('common.loading')} />
         ) : activeRelease ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 rounded-lg border border-surface-border/70 bg-surface-subtle/30 p-4 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 rounded-md border border-surface-border/70 bg-surface-subtle/30 p-4 text-xs">
             <div className="sm:col-span-2 min-w-0">
               <div className="text-surface-muted">{t('policy.contentHash')}</div>
               <div className="font-mono break-all mt-1 leading-relaxed text-surface-ink">{activeRelease.contentHash}</div>
@@ -754,7 +760,7 @@ export default function PolicySimulatorPage() {
               setCompareMeta(null)
               setDirty(false)
             }}
-            className="min-h-[36px] rounded-lg border border-surface-border bg-surface-card px-2 py-1.5 text-xs text-surface-ink"
+            className="min-h-[36px] rounded-md border border-surface-border bg-surface-card px-2 py-1.5 text-xs text-surface-ink"
           >
             <option value="">{t('policy.activeRelease')}</option>
             {previewOptions.map((r) => (
@@ -775,7 +781,7 @@ export default function PolicySimulatorPage() {
           currency={form.currency}
         />
         {simError && (
-          <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-sm text-status-error">{simError}</div>
+          <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-sm text-status-error">{simError}</div>
         )}
       </section>
 
@@ -784,7 +790,7 @@ export default function PolicySimulatorPage() {
           <h2 className="text-sm font-semibold text-surface-ink">{t('policy.result')}</h2>
           <ResultCard result={result} dirty={dirty} />
           {compareMeta && (
-            <div className="rounded-lg border border-surface-border bg-surface-subtle px-3 py-2 text-xs text-surface-secondary space-y-1">
+            <div className="rounded-md border border-surface-border bg-surface-subtle px-3 py-2 text-xs text-surface-secondary space-y-1">
               <div>
                 {t('policy.sideEffects')}: {compareMeta.sideEffects === 'NONE' ? t('policy.noSideEffects') : compareMeta.sideEffects}
                 {' · '}
@@ -802,12 +808,12 @@ export default function PolicySimulatorPage() {
             </div>
           )}
           {channelErrors.length > 0 && (
-            <div role="status" className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
+            <div role="status" className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
               {t('policy.partialChannelFailure', { channels: channelErrors.join(', '), defaultValue: 'Some channels could not be evaluated: {{channels}}' })}
             </div>
           )}
           {channelResults.length > 0 && (
-            <div className="rounded-xl border border-surface-border bg-surface-card overflow-x-auto">
+            <div className="rounded-md border border-surface-border bg-surface-card overflow-x-auto">
               <div className="px-4 py-3 border-b border-surface-border text-sm font-medium text-surface-ink">
                 {t('policy.channelComparison')}
               </div>
@@ -859,15 +865,15 @@ export default function PolicySimulatorPage() {
         </div>
 
         {actionError && (
-          <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-sm text-status-error">{actionError}</div>
+          <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-sm text-status-error">{actionError}</div>
         )}
         {actionMessage && (
-          <div role="status" className="rounded-lg border border-status-success-border bg-status-success-bg px-3 py-2 text-sm text-status-success flex items-center gap-2">
+          <div role="status" className="rounded-md border border-status-success-border bg-status-success-bg px-3 py-2 text-sm text-status-success flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4" aria-hidden="true" /> {actionMessage}
           </div>
         )}
 
-        <div className="rounded-xl border border-surface-border bg-surface-card p-5 space-y-4">
+        <div className="rounded-md border border-surface-border bg-surface-card p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-sm font-medium text-surface-ink">{t('policy.editorTitle')}</h3>
@@ -885,7 +891,7 @@ export default function PolicySimulatorPage() {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className="rounded-lg border border-surface-border p-4 space-y-3">
+            <div className="rounded-md border border-surface-border p-4 space-y-3">
               <h4 className="text-xs font-semibold uppercase tracking-wide text-surface-muted">{t('policy.paymentSectionTitle')}</h4>
               <div>
                 <span className="block text-xs text-surface-muted mb-1.5">{t('policy.allowedMethods')}</span>
@@ -897,7 +903,7 @@ export default function PolicySimulatorPage() {
                       <label
                         key={method}
                         title={!allowed ? t('policy.groupConstraintLocked', { defaultValue: 'Locked by Group hard constraint' }) : undefined}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs ${
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs ${
                           !allowed ? 'border-surface-border text-surface-disabled cursor-not-allowed' : checked ? 'border-primary-300 bg-status-info-bg text-status-info cursor-pointer' : 'border-surface-border text-surface-muted cursor-pointer'
                         }`}
                       >
@@ -928,7 +934,7 @@ export default function PolicySimulatorPage() {
                     aria-invalid={formErrors.maxAmount ? true : undefined}
                     aria-describedby={formErrors.maxAmount ? 'policy-max-amount-error' : undefined}
                     onChange={(e) => updateForm({ maxAmount: e.target.value })}
-                    className={`w-full min-h-[40px] rounded-lg border bg-surface-card px-3 py-2 text-sm ${formErrors.maxAmount ? 'border-status-error' : 'border-surface-border-strong'}`}
+                    className={`w-full min-h-[40px] rounded-md border bg-surface-card px-3 py-2 text-sm ${formErrors.maxAmount ? 'border-status-error' : 'border-surface-border-strong'}`}
                   />
                   {formErrors.maxAmount && <p id="policy-max-amount-error" role="alert" className="mt-1 text-xs text-status-error">{formErrorText('maxAmount')}</p>}
                 </div>
@@ -938,7 +944,7 @@ export default function PolicySimulatorPage() {
                     id="policy-currency"
                     value={form.currency}
                     onChange={(e) => updateForm({ currency: e.target.value })}
-                    className="w-full min-h-[40px] rounded-lg border border-surface-border-strong bg-surface-card px-3 py-2 text-sm"
+                    className="w-full min-h-[40px] rounded-md border border-surface-border-strong bg-surface-card px-3 py-2 text-sm"
                   >
                     {constraints.currencies.map((currency) => <option key={currency} value={currency}>{currency}</option>)}
                   </select>
@@ -963,7 +969,7 @@ export default function PolicySimulatorPage() {
               </div>
             </div>
 
-            <div className="rounded-lg border border-surface-border p-4 space-y-3">
+            <div className="rounded-md border border-surface-border p-4 space-y-3">
               <h4 className="text-xs font-semibold uppercase tracking-wide text-surface-muted">{t('policy.discountSectionTitle')}</h4>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
@@ -976,7 +982,7 @@ export default function PolicySimulatorPage() {
                     value={form.goldRate}
                     aria-invalid={formErrors.goldRate ? true : undefined}
                     onChange={(e) => updateForm({ goldRate: e.target.value })}
-                    className={`w-full min-h-[40px] rounded-lg border bg-surface-card px-3 py-2 text-sm ${formErrors.goldRate ? 'border-status-error' : 'border-surface-border-strong'}`}
+                    className={`w-full min-h-[40px] rounded-md border bg-surface-card px-3 py-2 text-sm ${formErrors.goldRate ? 'border-status-error' : 'border-surface-border-strong'}`}
                   />
                   {formErrors.goldRate && <p role="alert" className="mt-1 text-xs text-status-error">{formErrorText('goldRate')}</p>}
                 </div>
@@ -990,7 +996,7 @@ export default function PolicySimulatorPage() {
                     value={form.platinumRate}
                     aria-invalid={formErrors.platinumRate ? true : undefined}
                     onChange={(e) => updateForm({ platinumRate: e.target.value })}
-                    className={`w-full min-h-[40px] rounded-lg border bg-surface-card px-3 py-2 text-sm ${formErrors.platinumRate ? 'border-status-error' : 'border-surface-border-strong'}`}
+                    className={`w-full min-h-[40px] rounded-md border bg-surface-card px-3 py-2 text-sm ${formErrors.platinumRate ? 'border-status-error' : 'border-surface-border-strong'}`}
                   />
                   {formErrors.platinumRate && <p role="alert" className="mt-1 text-xs text-status-error">{formErrorText('platinumRate')}</p>}
                 </div>
@@ -1004,7 +1010,7 @@ export default function PolicySimulatorPage() {
                     value={form.maxRate}
                     aria-invalid={formErrors.maxRate ? true : undefined}
                     onChange={(e) => updateForm({ maxRate: e.target.value })}
-                    className={`w-full min-h-[40px] rounded-lg border bg-surface-card px-3 py-2 text-sm ${formErrors.maxRate ? 'border-status-error' : 'border-surface-border-strong'}`}
+                    className={`w-full min-h-[40px] rounded-md border bg-surface-card px-3 py-2 text-sm ${formErrors.maxRate ? 'border-status-error' : 'border-surface-border-strong'}`}
                   />
                   {formErrors.maxRate && <p role="alert" className="mt-1 text-xs text-status-error">{formErrorText('maxRate')}</p>}
                 </div>
@@ -1016,7 +1022,7 @@ export default function PolicySimulatorPage() {
                   {CHANNELS.map((ch) => {
                     const checked = form.discountChannels.includes(ch)
                     return (
-                      <label key={ch} className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer ${checked ? 'border-primary-300 bg-status-info-bg text-status-info' : 'border-surface-border text-surface-muted'}`}>
+                      <label key={ch} className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs cursor-pointer ${checked ? 'border-primary-300 bg-status-info-bg text-status-info' : 'border-surface-border text-surface-muted'}`}>
                         <input
                           type="checkbox"
                           className="accent-primary-600"
@@ -1051,7 +1057,7 @@ export default function PolicySimulatorPage() {
                 aria-invalid={jsonError ? true : undefined}
                 aria-describedby={jsonError ? 'policy-content-error' : undefined}
                 onChange={(e) => handleDraftContentChange(e.target.value)}
-                className={`w-full rounded-lg border bg-surface-subtle p-3 font-mono text-xs text-surface-ink focus:outline-none focus:ring-2 focus:ring-primary-500 ${jsonError ? 'border-status-error' : 'border-surface-border-strong'}`}
+                className={`w-full rounded-md border bg-surface-subtle p-3 font-mono text-xs text-surface-ink focus:outline-none focus:ring-2 focus:ring-primary-500 ${jsonError ? 'border-status-error' : 'border-surface-border-strong'}`}
                 spellCheck={false}
               />
               {jsonError && <p id="policy-content-error" role="alert" className="text-xs text-status-error">{jsonError}</p>}
@@ -1088,7 +1094,7 @@ export default function PolicySimulatorPage() {
             </Button>
           </div>
           {verifyResult && (
-            <div className="rounded-lg bg-surface-subtle p-3 text-xs space-y-1">
+            <div className="rounded-md bg-surface-subtle p-3 text-xs space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <ShieldCheck className="w-3.5 h-3.5 text-status-success" aria-hidden="true" />
                 <span>{t('policy.verifyResult')}: {verifyResult.valid ? t('common.yes') : t('common.no')}</span>
@@ -1102,7 +1108,7 @@ export default function PolicySimulatorPage() {
         </div>
 
         {releases.length === 0 && !releasesLoading && !releasesError && (
-          <div className="rounded-xl border border-surface-border bg-surface-card p-5 text-sm text-surface-muted">{t('policy.noReleases')}</div>
+          <div className="rounded-md border border-surface-border bg-surface-card p-5 text-sm text-surface-muted">{t('policy.noReleases')}</div>
         )}
 
         {releases.length > 0 && (
@@ -1116,14 +1122,14 @@ export default function PolicySimulatorPage() {
                   value={releaseSearch}
                   onChange={(e) => setReleaseSearch(e.target.value)}
                   placeholder={t('policy.searchReleases', { defaultValue: 'Search release number or creator...' })}
-                  className="w-full min-h-[40px] rounded-lg border border-surface-border bg-surface-card pl-9 pr-3 py-2 text-sm text-surface-ink"
+                  className="w-full min-h-[40px] rounded-md border border-surface-border bg-surface-card pl-9 pr-3 py-2 text-sm text-surface-ink"
                 />
               </div>
               <select
                 aria-label={t('policy.status')}
                 value={releaseStatusFilter}
                 onChange={(e) => setReleaseStatusFilter(e.target.value)}
-                className="min-h-[40px] rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-sm"
+                className="min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm"
               >
                 <option value="">{t('common.all')}</option>
                 {['DRAFT', 'VALIDATED', 'APPROVED', 'PREPARED', 'ACTIVE', 'EXPIRED', 'REVOKED'].map((status) => (
@@ -1134,7 +1140,7 @@ export default function PolicySimulatorPage() {
             {filteredReleases.length === 0 ? (
               <EmptyState variant="empty" compact description={t('common.noData')} />
             ) : (
-              <div className="bg-surface-card border border-surface-border rounded-xl overflow-x-auto">
+              <div className="bg-surface-card border border-surface-border rounded-md overflow-x-auto">
                 <table className="w-full text-sm min-w-[760px]">
                   <caption className="sr-only">{t('policy.releaseLifecycle')}</caption>
                   <thead className="bg-surface-subtle border-b border-surface-border">
@@ -1307,7 +1313,7 @@ export default function PolicySimulatorPage() {
               type="datetime-local"
               value={confirmState.expiresAt || ''}
               onChange={(e) => setConfirmState((prev) => prev ? { ...prev, expiresAt: e.target.value } : prev)}
-              className="w-full min-h-[40px] rounded-lg border border-surface-border-strong bg-surface-card px-3 py-2 text-sm text-surface-ink"
+              className="w-full min-h-[40px] rounded-md border border-surface-border-strong bg-surface-card px-3 py-2 text-sm text-surface-ink"
             />
             <p className="text-xs text-surface-muted mt-1">{t('policy.expiresAtHint', { defaultValue: 'Leave blank to use the default policy expiry.' })}</p>
           </div>
@@ -1335,7 +1341,7 @@ export default function PolicySimulatorPage() {
         }
       >
         <div className="space-y-3">
-          <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
+          <div className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
             {t('policy.sodHint', { defaultValue: 'Separation of duties: the creator cannot approve this release. Another authorized user must review it.' })}
           </div>
           <div>
@@ -1353,12 +1359,12 @@ export default function PolicySimulatorPage() {
               }}
               aria-invalid={approvalError ? true : undefined}
               aria-describedby={approvalError ? 'approval-error' : undefined}
-              className="w-full rounded-lg border border-surface-border-strong bg-surface-card px-3 py-2 text-sm text-surface-ink"
+              className="w-full rounded-md border border-surface-border-strong bg-surface-card px-3 py-2 text-sm text-surface-ink"
               placeholder={t('policy.approvalCommentPlaceholder', { defaultValue: 'Describe why this release is approved...' })}
             />
           </div>
           {approvalError && (
-            <div id="approval-error" role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">
+            <div id="approval-error" role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">
               {approvalError}
             </div>
           )}

@@ -70,7 +70,7 @@ export default function CatalogSourceNotice({
     <div
       role={kind === 'static-fallback' ? 'alert' : 'status'}
       aria-live={kind === 'static-fallback' ? 'assertive' : 'polite'}
-      className={`flex flex-wrap items-center gap-2 px-3 py-2 rounded-lg border text-xs ${tone}`}
+      className={`flex flex-wrap items-center gap-2 px-3 py-2 rounded-md border text-xs ${tone}`}
     >
       <Icon
         className={`w-4 h-4 shrink-0 ${kind === 'loading' ? 'animate-spin' : ''}`}

@@ -41,7 +41,7 @@ export default function MttrReportView() {
             defaultValue: 'The current observability API only exposes point-in-time health metrics, which are not sufficient to compute recovery time, incident counts or uptime. No estimated or synthetic KPI values are shown.',
           })}
         />
-        <div className="mx-auto max-w-xl rounded-lg border border-surface-border bg-surface-subtle p-4">
+        <div className="mx-auto max-w-xl rounded-md border border-surface-border bg-surface-subtle p-4">
           <p className="text-xs font-medium text-surface-secondary flex items-center gap-1.5 mb-2">
             <Database className="w-3.5 h-3.5" aria-hidden="true" />
             {t('av.mttrRequiredSignals', { defaultValue: 'Required incident data before this report can be enabled' })}

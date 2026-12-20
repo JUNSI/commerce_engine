@@ -130,7 +130,7 @@ export default function OutcomePanel({ outcome }: OutcomePanelProps) {
 
   if (!outcome) {
     return (
-      <div className="bg-surface-subtle border border-surface-border rounded-xl p-5 text-center">
+      <div className="bg-surface-subtle border border-surface-border rounded-md p-5 text-center">
         <p className="text-sm text-surface-muted">{t('common.noData')}</p>
       </div>
     )
@@ -157,7 +157,7 @@ export default function OutcomePanel({ outcome }: OutcomePanelProps) {
   )
 
   return (
-    <div className={`rounded-xl border p-4 sm:p-5 space-y-4 ${config.containerClass}`}>
+    <div className={`rounded-md border p-4 sm:p-5 space-y-4 ${config.containerClass}`}>
       <div className="flex items-start gap-3">
         <span className={`shrink-0 mt-0.5 ${config.iconClass}`} aria-hidden="true">{config.icon}</span>
         <div className="min-w-0">
@@ -237,7 +237,7 @@ export default function OutcomePanel({ outcome }: OutcomePanelProps) {
                   <div key={action.action} className="flex flex-wrap items-center gap-2">
                     <Link
                       to={action.href}
-                      className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 bg-surface-card border border-surface-border rounded-lg text-sm font-medium text-status-info hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                      className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 bg-surface-card border border-surface-border rounded-md text-sm font-medium text-status-info hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
                     >
                       <span>{label}</span>
                       <ArrowUpRight className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -254,7 +254,7 @@ export default function OutcomePanel({ outcome }: OutcomePanelProps) {
                     type="button"
                     disabled
                     aria-disabled="true"
-                    className="inline-flex items-center self-start min-h-[36px] px-3 py-1.5 bg-surface-subtle border border-surface-border rounded-lg text-sm font-medium text-surface-muted opacity-70 cursor-not-allowed"
+                    className="inline-flex items-center self-start min-h-[36px] px-3 py-1.5 bg-surface-subtle border border-surface-border rounded-md text-sm font-medium text-surface-muted opacity-70 cursor-not-allowed"
                   >
                     {label}
                   </button>

@@ -35,7 +35,7 @@ const ALL_STATUSES = ['Open', 'InProgress', 'Resolved', 'Escalated', 'Reopened',
 
 function DetailItem({ icon, label, value, mono }: { icon: React.ReactNode; label: string; value?: React.ReactNode; mono?: boolean }) {
   return (
-    <div className="flex items-start gap-2 p-2.5 rounded-lg bg-surface-subtle border border-surface-border">
+    <div className="flex items-start gap-2 p-2.5 rounded-md bg-surface-subtle border border-surface-border">
       <span className="text-surface-muted mt-0.5 shrink-0">{icon}</span>
       <div className="min-w-0">
         <p className="text-xs text-surface-muted mb-0.5">{label}</p>
@@ -59,7 +59,7 @@ function Customer360Card({ ticketId }: { ticketId?: number }) {
 
   if (isLoading) {
     return (
-      <div className="border border-surface-border rounded-lg p-3">
+      <div className="border border-surface-border rounded-md p-3">
         <p className="text-sm font-semibold text-surface-ink mb-2">{tx('oc.customer360')}</p>
         <div className="space-y-2">
           <div className="flex items-center gap-3">
@@ -82,7 +82,7 @@ function Customer360Card({ ticketId }: { ticketId?: number }) {
 
   if (error || !customer) {
     return (
-      <div className="border border-surface-border rounded-lg p-3">
+      <div className="border border-surface-border rounded-md p-3">
         <p className="text-sm font-semibold text-surface-ink mb-2">{tx('oc.customer360')}</p>
         <div className="p-3 rounded bg-status-error-bg border border-status-error-border text-xs text-status-error flex items-center justify-between gap-2">
           <span>{tx('oc.customer360Error')}</span>
@@ -96,7 +96,7 @@ function Customer360Card({ ticketId }: { ticketId?: number }) {
   const recentOrders = (data as any)?.recentOrders || []
 
   return (
-    <div className="border border-surface-border rounded-lg p-3">
+    <div className="border border-surface-border rounded-md p-3">
       <p className="text-sm font-semibold text-surface-ink mb-2">{tx('oc.customer360')}</p>
       <div className="flex items-center gap-3 mb-3">
         <div className="w-10 h-10 rounded-full bg-status-info-bg dark:bg-primary-800 text-status-info dark:text-primary-100 flex items-center justify-center text-sm font-bold">
@@ -408,7 +408,7 @@ export default function AfterSalesTab() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-surface-border bg-surface-card px-3 py-2 text-xs">
         <span className="text-surface-secondary" role="status">
           {tx('oc.careServerTotalPrefix')} <strong className="text-surface-ink">{total}</strong> {tx('oc.careServerTotalSuffix')}
         </span>
@@ -418,7 +418,7 @@ export default function AfterSalesTab() {
       </div>
 
       {!canHandle && (
-        <div role="status" className="rounded-lg border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
+        <div role="status" className="rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
           {tx('oc.careReadOnlyHint')}
         </div>
       )}
@@ -469,14 +469,14 @@ export default function AfterSalesTab() {
       </div>
 
       {selectedIds.size > 0 && canHandle && (
-        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-status-info-border dark:border-primary-700 bg-status-info-bg dark:bg-primary-900/30 px-3 py-2">
+        <div className="flex flex-wrap items-center gap-3 rounded-md border border-status-info-border dark:border-primary-700 bg-status-info-bg dark:bg-primary-900/30 px-3 py-2">
           <span className="text-sm font-medium text-primary-800 dark:text-primary-100">
             {tx('oc.selectedCountPrefix')} {selectedIds.size} {tx('oc.selectedCountSuffix')}
           </span>
           <div className="w-48">
             <select
               aria-label={t('oc.batchTransition')}
-              className="w-full min-h-[36px] text-sm border border-surface-border rounded-lg px-2 py-1 bg-surface-card text-surface-ink"
+              className="w-full min-h-[36px] text-sm border border-surface-border rounded-md px-2 py-1 bg-surface-card text-surface-ink"
               defaultValue=""
               onChange={(e) => { if (e.target.value) { handleBatchTransition(e.target.value); e.target.value = '' } }}
             >
@@ -566,7 +566,7 @@ export default function AfterSalesTab() {
                     e.target.value = ''
                     if (target) openTransition(r, target, false)
                   }}
-                  className="max-w-[150px] min-h-[36px] text-xs border border-surface-border rounded-lg px-2 py-1 bg-surface-card text-surface-ink"
+                  className="max-w-[150px] min-h-[36px] text-xs border border-surface-border rounded-md px-2 py-1 bg-surface-card text-surface-ink"
                 >
                   <option value="">{t('oc.transitionTo')}</option>
                   {allowedTargets.map((target) => (
@@ -654,7 +654,7 @@ export default function AfterSalesTab() {
                 </p>
                 <div className="space-y-2">
                   {detailTicket.syncDiffs.map((diff: any, idx: number) => (
-                    <div key={idx} className={`border rounded-lg p-3 ${diff.severity === 'HIGH' ? 'border-status-error-border bg-status-error-bg/40' : diff.severity === 'MEDIUM' ? 'border-status-warning-border bg-status-warning-bg/40' : 'border-surface-border bg-surface-subtle'}`}>
+                    <div key={idx} className={`border rounded-md p-3 ${diff.severity === 'HIGH' ? 'border-status-error-border bg-status-error-bg/40' : diff.severity === 'MEDIUM' ? 'border-status-warning-border bg-status-warning-bg/40' : 'border-surface-border bg-surface-subtle'}`}>
                       <div className="flex items-center justify-between gap-2 mb-2">
                         <span className="text-xs font-semibold text-surface-ink px-1.5 py-0.5 bg-surface-card border border-surface-border rounded">{diff.field}</span>
                         <Badge tone={diff.severity === 'HIGH' ? 'danger' : diff.severity === 'MEDIUM' ? 'warning' : 'default'} size="sm">{diff.severity}</Badge>
@@ -676,7 +676,7 @@ export default function AfterSalesTab() {
             )}
 
             {detailTicket.syncState === 'DIFF' && (!detailTicket.syncDiffs || detailTicket.syncDiffs.length === 0) && (
-              <div className="p-3 rounded-lg bg-status-warning-bg border border-status-warning-border text-xs text-status-warning">
+              <div className="p-3 rounded-md bg-status-warning-bg border border-status-warning-border text-xs text-status-warning">
                 <p className="font-semibold mb-1">{t('oc.diffDetected')}</p>
                 <p>{t('oc.diffNoDetail')}</p>
               </div>
@@ -684,7 +684,7 @@ export default function AfterSalesTab() {
 
             <Customer360Card ticketId={detailTicket.id} />
 
-            <div className="border border-surface-border rounded-lg p-3">
+            <div className="border border-surface-border rounded-md p-3">
               <p className="text-sm font-semibold text-surface-ink mb-2">{t('oc.comments')} <span className="text-xs font-normal text-surface-muted">({comments.length})</span></p>
               {commentsQuery.isError ? (
                 <div role="alert" className="text-xs text-status-error flex items-center justify-between gap-2 mb-2">
@@ -730,7 +730,7 @@ export default function AfterSalesTab() {
             </div>
 
             {canHandle && (
-              <div className="border border-surface-border rounded-lg p-3">
+              <div className="border border-surface-border rounded-md p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                   <p className="text-sm font-semibold text-surface-ink">{t('oc.linkedDocuments')}</p>
                   <Button size="sm" variant="ghost" onClick={() => navigate('/oc/aftersales?tab=returns')}>
@@ -765,9 +765,9 @@ export default function AfterSalesTab() {
         {detailTicket && linkedDoc && (
           <div className="space-y-3">
             {linkedDocError && (
-              <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">{linkedDocError}</div>
+              <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">{linkedDocError}</div>
             )}
-            <div className="rounded-lg border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
+            <div className="rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
               {tx('oc.linkedDocNoSagaHint')}
             </div>
             <div className="space-y-1 text-sm">
@@ -779,11 +779,11 @@ export default function AfterSalesTab() {
             {linkedOrderQuery.isLoading ? (
               <p className="text-xs text-surface-muted">{t('common.loading')}</p>
             ) : linkedOrderQuery.isError ? (
-              <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">
+              <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">
                 {tx('oc.orderLookupFailedForReturn')}
               </div>
             ) : linkedOrderQuery.data ? (
-              <div className="rounded-lg border border-surface-border bg-surface-subtle p-3 grid grid-cols-2 gap-2 text-xs">
+              <div className="rounded-md border border-surface-border bg-surface-subtle p-3 grid grid-cols-2 gap-2 text-xs">
                 <div><div className="text-surface-muted">{t('oc.orderId')}</div><div className="font-mono text-surface-ink break-all">{linkedOrderQuery.data.orderId}</div></div>
                 <div><div className="text-surface-muted">{t('oc.customerId')}</div><div className="text-surface-ink break-all">{linkedOrderQuery.data.customerId}</div></div>
                 <div><div className="text-surface-muted">{tx('oc.currency')}</div><div className="text-surface-ink">{linkedOrderQuery.data.currency}</div></div>
@@ -827,7 +827,7 @@ export default function AfterSalesTab() {
       >
         <div className="space-y-3">
           {assignError && (
-            <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">{assignError}</div>
+            <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">{assignError}</div>
           )}
           <p className="text-xs text-surface-muted">
             {t('oc.batchAssignDesc', { count: selectedIds.size })}
@@ -989,7 +989,7 @@ export default function AfterSalesTab() {
         }}
       >
         {transitionError && (
-          <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">{transitionError}</div>
+          <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">{transitionError}</div>
         )}
         {transitionState?.targetStatus === 'Closed' && (
           <TextArea

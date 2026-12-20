@@ -46,7 +46,7 @@ export default class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBo
  const reload = i18n.t('common.reload', { defaultValue: 'Reload' })
  return (
  <div className="min-h-screen flex items-center justify-center bg-surface-page p-6 text-surface-ink">
- <div role="alert" className="w-full max-w-md rounded-xl border border-status-error-border bg-surface-card p-6 shadow-sm">
+ <div role="alert" className="w-full max-w-md rounded-md border border-status-error-border bg-surface-card p-6 shadow-sm">
  <div className="flex items-start gap-3">
  <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-status-error-bg text-status-error">
  <AlertTriangle className="h-4 w-4" aria-hidden="true" />
@@ -57,7 +57,7 @@ export default class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBo
  <button
  type="button"
  onClick={() => window.location.reload()}
- className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+ className="inline-flex min-h-[44px] items-center gap-2 rounded-md bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
  >
  <RefreshCw className="h-4 w-4" aria-hidden="true" />
  {reload}

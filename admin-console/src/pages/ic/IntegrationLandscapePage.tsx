@@ -317,7 +317,7 @@ export default function IntegrationLandscapePage() {
         }
       />
 
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-surface-border bg-surface-card px-4 py-3 text-xs text-surface-secondary">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-surface-border bg-surface-card px-4 py-3 text-xs text-surface-secondary">
         <span className="flex flex-wrap items-center gap-1.5">
           <span className="text-surface-muted">{t('integration.scope', { defaultValue: 'Scope' })}:</span>
           <Badge tone={isGroup ? 'default' : 'info'} size="sm">
@@ -367,7 +367,7 @@ export default function IntegrationLandscapePage() {
       {isGroup && (
         <div
           role="status"
-          className="flex flex-col gap-3 rounded-xl border border-status-info-border bg-status-info-bg p-4 text-status-info sm:flex-row sm:items-center sm:justify-between"
+          className="flex flex-col gap-3 rounded-md border border-status-info-border bg-status-info-bg p-4 text-status-info sm:flex-row sm:items-center sm:justify-between"
         >
           <div className="flex items-start gap-2">
             <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -385,7 +385,7 @@ export default function IntegrationLandscapePage() {
           </div>
           <Link
             to="/workspace"
-            className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-lg border border-status-info-border bg-surface-card px-3 py-2 text-xs font-medium text-status-info hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+            className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-md border border-status-info-border bg-surface-card px-3 py-2 text-xs font-medium text-status-info hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
           >
             {t('integration.switchWorkspace', { defaultValue: 'Switch Workspace' })}
           </Link>
@@ -395,14 +395,14 @@ export default function IntegrationLandscapePage() {
       {actionError && (
         <div
           role="alert"
-          className="flex items-start justify-between gap-3 rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-sm text-status-error"
+          className="flex items-start justify-between gap-3 rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-sm text-status-error"
         >
           <span>{actionError}</span>
           <button
             type="button"
             onClick={() => setActionError(null)}
             aria-label={t('common.close')}
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg hover:bg-black/5"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-black/5"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -412,7 +412,7 @@ export default function IntegrationLandscapePage() {
       {actionMessage && (
         <div
           role="status"
-          className="flex items-start gap-2 rounded-lg border border-status-success-border bg-status-success-bg px-3 py-2 text-sm text-status-success"
+          className="flex items-start gap-2 rounded-md border border-status-success-border bg-status-success-bg px-3 py-2 text-sm text-status-success"
         >
           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <div className="min-w-0 flex-1">
@@ -442,7 +442,7 @@ export default function IntegrationLandscapePage() {
               setLastSwitchResult(null)
             }}
             aria-label={t('common.close')}
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg hover:bg-black/5"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-black/5"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -452,7 +452,7 @@ export default function IntegrationLandscapePage() {
       {detailNotFound && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-sm text-status-warning"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-sm text-status-warning"
         >
           <span>
             {t('integration.detailNotFound', {
@@ -469,7 +469,7 @@ export default function IntegrationLandscapePage() {
       {error && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-status-error-border bg-status-error-bg p-4 text-sm text-status-error"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-status-error-border bg-status-error-bg p-4 text-sm text-status-error"
         >
           <span>{error}</span>
           <Button type="button" size="md" variant="secondary" loading={loading} onClick={() => void loadLandscape()}>
@@ -482,7 +482,7 @@ export default function IntegrationLandscapePage() {
         <div className="space-y-4" aria-busy="true" aria-live="polite">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {[0, 1, 2, 3].map((i) => (
-              <div key={i} className="h-32 animate-pulse rounded-xl bg-surface-subtle" />
+              <div key={i} className="h-32 animate-pulse rounded-md bg-surface-subtle" />
             ))}
           </div>
           <span className="sr-only">{t('common.loading')}</span>
@@ -494,7 +494,7 @@ export default function IntegrationLandscapePage() {
           <div
             role="tablist"
             aria-label={t('integration.tabsLabel', { defaultValue: 'Integration sections' })}
-            className="flex flex-wrap gap-1.5 rounded-xl border border-surface-border bg-surface-card p-1.5"
+            className="flex flex-wrap gap-1.5 rounded-md border border-surface-border bg-surface-card p-1.5"
           >
             {TABS.map((tab, index) => {
               const Icon = tab.icon
@@ -510,7 +510,7 @@ export default function IntegrationLandscapePage() {
                   tabIndex={active ? 0 : -1}
                   onClick={() => setTab(tab.key)}
                   onKeyDown={(event) => handleTabKeyDown(event, index)}
-                  className={`inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
+                  className={`inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
                     active
                       ? 'bg-primary-600 text-white'
                       : 'text-surface-secondary hover:bg-surface-subtle hover:text-surface-ink'
@@ -576,7 +576,7 @@ export default function IntegrationLandscapePage() {
               <div className="space-y-4">
                 <div
                   role="note"
-                  className="flex items-start gap-2 rounded-xl border border-status-info-border bg-status-info-bg p-4 text-xs text-status-info"
+                  className="flex items-start gap-2 rounded-md border border-status-info-border bg-status-info-bg p-4 text-xs text-status-info"
                 >
                   <Lock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                   <div>
@@ -693,7 +693,7 @@ export default function IntegrationLandscapePage() {
         {pendingSwitch && pendingHealth && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="rounded-lg border border-surface-border bg-surface-page p-3">
+              <div className="rounded-md border border-surface-border bg-surface-page p-3">
                 <div className="text-xs text-surface-muted">
                   {t('integration.currentOmsLabel', { defaultValue: 'Current OMS' })}
                 </div>
@@ -713,7 +713,7 @@ export default function IntegrationLandscapePage() {
                   </div>
                 )}
               </div>
-              <div className="rounded-lg border border-status-warning-border bg-status-warning-bg p-3">
+              <div className="rounded-md border border-status-warning-border bg-status-warning-bg p-3">
                 <div className="text-xs text-status-warning">
                   {t('integration.targetOmsLabel', { defaultValue: 'Target OMS' })}
                 </div>
@@ -741,7 +741,7 @@ export default function IntegrationLandscapePage() {
               </div>
             </div>
 
-            <dl className="grid grid-cols-1 gap-x-4 gap-y-2 rounded-lg border border-surface-border bg-surface-page p-3 text-xs sm:grid-cols-2">
+            <dl className="grid grid-cols-1 gap-x-4 gap-y-2 rounded-md border border-surface-border bg-surface-page p-3 text-xs sm:grid-cols-2">
               <div className="min-w-0">
                 <dt className="text-surface-muted">
                   {t('integration.scopeMaison', { defaultValue: 'Workspace / Maison scope' })}
@@ -772,7 +772,7 @@ export default function IntegrationLandscapePage() {
 
             <div
               role="alert"
-              className="rounded-lg border border-status-warning-border bg-status-warning-bg p-3 text-xs text-status-warning"
+              className="rounded-md border border-status-warning-border bg-status-warning-bg p-3 text-xs text-status-warning"
             >
               <div className="flex items-center gap-1.5 text-sm font-medium">
                 <AlertTriangle className="h-4 w-4" aria-hidden="true" />
@@ -803,7 +803,7 @@ export default function IntegrationLandscapePage() {
             {switchError && (
               <div
                 role="alert"
-                className="flex items-start gap-2 rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-sm text-status-error"
+                className="flex items-start gap-2 rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-sm text-status-error"
               >
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{switchError}</span>

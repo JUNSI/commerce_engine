@@ -104,7 +104,7 @@ export default function ServiceDetailDrawer({ serviceName, onClose, onSelectServ
     const eventLabel = dep.eventDisplayName || dep.event
 
     return (
-      <li key={`${direction}-${index}-${fromName || ''}-${toName || eventName || ''}`} className="rounded-lg border border-surface-border bg-surface-card p-2.5 space-y-1.5">
+      <li key={`${direction}-${index}-${fromName || ''}-${toName || eventName || ''}`} className="rounded-md border border-surface-border bg-surface-card p-2.5 space-y-1.5">
         <div className="flex flex-wrap items-center gap-1.5 text-xs min-w-0">
           {fromName ? (
             <button
@@ -264,14 +264,14 @@ export default function ServiceDetailDrawer({ serviceName, onClose, onSelectServ
 
           <section aria-label={t('sc.registry.services.dependenciesSummary', { defaultValue: 'Dependency summary' })}>
             <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-lg border border-surface-border bg-surface-subtle p-3">
+              <div className="rounded-md border border-surface-border bg-surface-subtle p-3">
                 <div className="flex items-center gap-1.5 text-xs text-surface-muted">
                   <Inbox className="w-3.5 h-3.5" aria-hidden="true" />
                   {t('sc.registry.services.incomingCount', { defaultValue: 'Incoming dependencies' })}
                 </div>
                 <div className="text-xl font-semibold text-surface-ink mt-1">{incomingCount}</div>
               </div>
-              <div className="rounded-lg border border-surface-border bg-surface-subtle p-3">
+              <div className="rounded-md border border-surface-border bg-surface-subtle p-3">
                 <div className="flex items-center gap-1.5 text-xs text-surface-muted">
                   <Upload className="w-3.5 h-3.5" aria-hidden="true" />
                   {t('sc.registry.services.outgoingCount', { defaultValue: 'Outgoing dependencies' })}

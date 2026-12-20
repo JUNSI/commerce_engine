@@ -62,7 +62,7 @@ export default function TraceTimeline({ events, currentEventId }: TraceTimelineP
 
   if (events.length === 0) {
     return (
-      <div className="bg-surface-subtle border border-surface-border rounded-xl p-5 text-center">
+      <div className="bg-surface-subtle border border-surface-border rounded-md p-5 text-center">
         <p className="text-sm text-surface-muted">{t('trace.noEvents')}</p>
       </div>
     )
@@ -70,7 +70,7 @@ export default function TraceTimeline({ events, currentEventId }: TraceTimelineP
 
   return (
     <div
-      className="bg-surface-card border border-surface-border rounded-xl p-4 sm:p-5"
+      className="bg-surface-card border border-surface-border rounded-md p-4 sm:p-5"
       role="list"
       aria-label={t('trace.timeline')}
     >

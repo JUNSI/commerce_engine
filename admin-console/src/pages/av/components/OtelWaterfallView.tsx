@@ -216,7 +216,7 @@ export default function OtelWaterfallView() {
           type="button"
           onClick={() => void refetch()}
           disabled={isFetching}
-          className="inline-flex shrink-0 items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-lg border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+          className="inline-flex shrink-0 items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${isFetching ? 'animate-spin' : ''}`} aria-hidden="true" />
           {t('common.refresh')}
@@ -272,7 +272,7 @@ export default function OtelWaterfallView() {
                     id="waterfall-trace-select"
                     value={selectedGroup.traceId}
                     onChange={(e) => selectTrace(e.target.value)}
-                    className="w-full min-h-[40px] max-w-full rounded-lg border border-surface-border-strong bg-surface-card px-3 py-2 text-sm text-surface-ink focus:outline-none focus:ring-2 focus:ring-primary-500"
+                    className="w-full min-h-[40px] max-w-full rounded-md border border-surface-border-strong bg-surface-card px-3 py-2 text-sm text-surface-ink focus:outline-none focus:ring-2 focus:ring-primary-500"
                   >
                     {traceGroups.map((group) => (
                       <option key={group.traceId} value={group.traceId}>
@@ -312,7 +312,7 @@ export default function OtelWaterfallView() {
               {errorSpans.length > 0 && (
                 <div
                   role="alert"
-                  className="rounded-lg border border-status-error-border bg-status-error-bg p-3 text-xs text-status-error space-y-1"
+                  className="rounded-md border border-status-error-border bg-status-error-bg p-3 text-xs text-status-error space-y-1"
                 >
                   <p className="font-medium flex items-center gap-1.5">
                     <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -358,7 +358,7 @@ export default function OtelWaterfallView() {
                 const leftPct = Math.min(100, Math.max(0, (span.startOffsetMs / scaleTotal) * 100))
                 const rawWidthPct = (span.durationMs / scaleTotal) * 100
                 const widthPct = Math.max(0.5, Math.min(100 - leftPct, Number.isFinite(rawWidthPct) ? rawWidthPct : 0))
-                const rowClass = `w-full text-left rounded-lg px-2 py-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 border ${
+                const rowClass = `w-full text-left rounded-md px-2 py-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 border ${
                   isSelected
                     ? 'bg-status-info-bg border-status-info-border'
                     : 'border-transparent hover:bg-surface-subtle'
@@ -477,7 +477,7 @@ export default function OtelWaterfallView() {
               </dl>
 
               {selectedSpan.retries !== undefined && (
-                <div className="mt-4 rounded-lg border border-status-warning-border bg-status-warning-bg p-3 text-xs text-status-warning">
+                <div className="mt-4 rounded-md border border-status-warning-border bg-status-warning-bg p-3 text-xs text-status-warning">
                   {t('av.waterfallRetryNote', {
                     count: selectedSpan.retries,
                     defaultValue: 'Span retried {{count}} time(s).',
@@ -487,7 +487,7 @@ export default function OtelWaterfallView() {
               {selectedSpan.status === 'error' && (
                 <div
                   role="alert"
-                  className="mt-4 flex items-start gap-2 rounded-lg border border-status-error-border bg-status-error-bg p-3 text-xs text-status-error"
+                  className="mt-4 flex items-start gap-2 rounded-md border border-status-error-border bg-status-error-bg p-3 text-xs text-status-error"
                 >
                   <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                   <span className="break-words">

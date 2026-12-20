@@ -29,14 +29,14 @@ function ImpactSummary({ sagaType }: { sagaType: string }) {
 
   if (impactQuery.isLoading) {
     return (
-      <div className="rounded-lg border border-surface-border bg-surface-subtle/50 p-3 text-xs text-surface-muted" role="status">
+      <div className="rounded-md border border-surface-border bg-surface-subtle/50 p-3 text-xs text-surface-muted" role="status">
         {t('common.loading')}
       </div>
     )
   }
   if (impactQuery.isError) {
     return (
-      <div className="rounded-lg border border-status-warning-border bg-status-warning-bg p-3 text-xs text-status-warning space-y-1.5" role="alert">
+      <div className="rounded-md border border-status-warning-border bg-status-warning-bg p-3 text-xs text-status-warning space-y-1.5" role="alert">
         <div>{formatSagaError(impactQuery.error, t, 'sd.impactLoadFailed')}</div>
         <button
           type="button"
@@ -54,7 +54,7 @@ function ImpactSummary({ sagaType }: { sagaType: string }) {
   const safe = impact.safeToDeactivate ?? count === 0
 
   return (
-    <div className="rounded-lg border border-surface-border bg-surface-subtle/50 p-3 space-y-2" role="group" aria-label={t('sd.impactTitle', { defaultValue: 'Runtime impact' })}>
+    <div className="rounded-md border border-surface-border bg-surface-subtle/50 p-3 space-y-2" role="group" aria-label={t('sd.impactTitle', { defaultValue: 'Runtime impact' })}>
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs font-medium text-surface-secondary">{t('sd.impactTitle', { defaultValue: 'Runtime impact' })}</span>
         <Badge tone={safe ? 'success' : 'warning'} size="sm">
@@ -251,7 +251,7 @@ export default function SagaVersionHistory({
                     type="button"
                     aria-pressed={selected}
                     onClick={() => onSelectVersion?.(row)}
-                    className={`w-full text-left rounded-lg border p-3 space-y-1.5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
+                    className={`w-full text-left rounded-md border p-3 space-y-1.5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
                       selected
                         ? 'border-primary-500 bg-status-info-bg/60'
                         : 'border-surface-border bg-surface-card hover:bg-surface-subtle/60'
@@ -261,7 +261,7 @@ export default function SagaVersionHistory({
                   </button>
                 ) : (
                   <div
-                    className={`rounded-lg border p-3 space-y-1.5 ${
+                    className={`rounded-md border p-3 space-y-1.5 ${
                       selected ? 'border-primary-500 bg-status-info-bg/60' : 'border-surface-border bg-surface-card'
                     }`}
                   >

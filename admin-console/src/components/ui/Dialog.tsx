@@ -166,8 +166,8 @@ export default function Dialog({
         data-testid={testId}
         className={`relative flex flex-col bg-surface-card text-surface-ink border border-surface-border shadow-lg focus:outline-none ${
           isDrawer
-            ? 'h-full w-full rounded-l-xl sm:rounded-l-xl rounded-r-none'
-            : `w-full max-h-[90dvh] rounded-xl ${SIZE_MAP[size]} mx-2 sm:mx-0`
+            ? 'h-full w-full rounded-l-md sm:rounded-l-md rounded-r-none'
+            : `w-full max-h-[90dvh] rounded-md ${SIZE_MAP[size]} mx-2 sm:mx-0`
         } ${className}`}
         style={panelStyle}
       >
@@ -189,7 +189,7 @@ export default function Dialog({
               onClick={() => !busy && onClose()}
               disabled={busy}
               aria-label={t('common.close')}
-              className="inline-flex h-10 w-10 sm:h-9 sm:w-9 -mr-1 -mt-1 items-center justify-center rounded-lg text-surface-muted hover:bg-surface-subtle hover:text-surface-ink disabled:opacity-50 shrink-0"
+              className="inline-flex h-10 w-10 sm:h-9 sm:w-9 -mr-1 -mt-1 items-center justify-center rounded-md text-surface-muted hover:bg-surface-subtle hover:text-surface-ink disabled:opacity-50 shrink-0"
             >
               <X className="w-5 h-5" />
             </button>

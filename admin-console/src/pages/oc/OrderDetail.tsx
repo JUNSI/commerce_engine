@@ -68,7 +68,7 @@ function CopyButton({ value, label }: { value?: string; label: string }) {
       type="button"
       aria-label={`${t('common.copy')} ${label}`}
       title={`${t('common.copy')} ${label}`}
-      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-surface-muted hover:bg-surface-subtle hover:text-surface-ink"
+      className="inline-flex h-8 w-8 items-center justify-center rounded-md text-surface-muted hover:bg-surface-subtle hover:text-surface-ink"
       onClick={async (e) => {
         e.stopPropagation()
         try {
@@ -99,19 +99,19 @@ function StatusTimeline({ status, history }: { status: string; history: any[] })
       <h3 className="text-sm font-semibold text-surface-ink">{t('oc.orderStatusFlow')}</h3>
 
       {status === 'CANCELLED' && (
-        <div role="status" className="flex items-center gap-2 rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-status-error">
+        <div role="status" className="flex items-center gap-2 rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-status-error">
           <XCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span className="text-sm font-medium">{t('oc.orderCancelled')}</span>
         </div>
       )}
       {status === 'REJECTED' && (
-        <div role="status" className="flex items-center gap-2 rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-status-error">
+        <div role="status" className="flex items-center gap-2 rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-status-error">
           <XCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span className="text-sm font-medium">{tx('oc.orderRiskRejected')}</span>
         </div>
       )}
       {(status === 'PENDING_REVIEW' || status === 'RISK_REVIEW') && (
-        <div role="status" className="flex items-center gap-2 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-status-warning">
+        <div role="status" className="flex items-center gap-2 rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-status-warning">
           <ShieldAlert className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span className="text-sm font-medium">
             {tx('oc.orderPendingRiskReviewHint')}
@@ -119,7 +119,7 @@ function StatusTimeline({ status, history }: { status: string; history: any[] })
         </div>
       )}
       {status === 'RISK_UNAVAILABLE' && (
-        <div role="alert" className="flex items-start gap-2 rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-status-error">
+        <div role="alert" className="flex items-start gap-2 rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-status-error">
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
           <span className="text-sm font-medium">
             {tx('oc.orderRiskUnavailableHint')}
@@ -127,13 +127,13 @@ function StatusTimeline({ status, history }: { status: string; history: any[] })
         </div>
       )}
       {isBranch && (
-        <div role="status" className="flex items-center gap-2 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-status-warning">
+        <div role="status" className="flex items-center gap-2 rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-status-warning">
           <RefreshCw className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span className="text-sm font-medium">{tx('oc.orderAfterSalesBranch')}{statusLabel('order', status)}</span>
         </div>
       )}
       {!knownStatus && (
-        <div role="status" className="flex items-center gap-2 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-status-warning">
+        <div role="status" className="flex items-center gap-2 rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-status-warning">
           <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span className="text-sm font-medium">{tx('oc.orderUnknownStatusHint')}{status}</span>
         </div>
@@ -381,7 +381,7 @@ function SagaTimeline({ saga, steps, timeline }: { saga: any; steps: any[]; time
           )}
           {displaySteps.map((step: any, idx: number) => (
             <div key={idx} className="flex items-start gap-3">
-              <div className={`w-56 rounded-lg border p-3 transition-shadow hover:shadow-md ${stepCardClass(step)}`}>
+              <div className={`w-56 rounded-md border p-3 transition-shadow hover:shadow-md ${stepCardClass(step)}`}>
                 <div className="flex items-center justify-between gap-2 mb-2">
                   <div className="flex items-center gap-2 min-w-0">
                     {statusIcon(step)}
@@ -777,7 +777,7 @@ export default function OrderDetail() {
               {runtimeQuery.isLoading ? (
                 <p className="text-xs text-surface-muted">{t('common.loading')}</p>
               ) : runtimeQuery.isError ? (
-                <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
+                <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
                   <span>{tx('oc.runtimeRefsUnavailable')}</span>
                   <Button size="sm" variant="secondary" onClick={() => runtimeQuery.refetch()}>{t('common.retry')}</Button>
                 </div>
@@ -809,7 +809,7 @@ export default function OrderDetail() {
               <h3 className="text-sm font-semibold text-surface-ink mb-3">{t('oc.actions')}</h3>
               <div className="space-y-2">
                 {!canHandle && (
-                  <div role="status" className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
+                  <div role="status" className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
                     {tx('oc.orderReadOnlyHint')}
                   </div>
                 )}
@@ -826,7 +826,7 @@ export default function OrderDetail() {
                   </Button>
                 )}
                 {(status === 'PENDING_PAYMENT' || status === 'WAITING_CALLBACK') && (
-                  <div className="rounded-lg border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info space-y-2">
+                  <div className="rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info space-y-2">
                     <p>
                       {tx('oc.paymentDrivenByRuntime')}
                     </p>
@@ -1027,7 +1027,7 @@ export default function OrderDetail() {
       {activeTab === 'payments' && (
         <div role="tabpanel" id="order-panel-payments" aria-labelledby="order-tab-payments" className="space-y-6">
           {(status === 'PENDING_PAYMENT' || status === 'WAITING_CALLBACK') && (
-            <div role="status" className="rounded-lg border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
+            <div role="status" className="rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
               {tx('oc.paymentPendingHonestHint')}
             </div>
           )}
@@ -1047,7 +1047,7 @@ export default function OrderDetail() {
             {intentsQuery.isLoading ? (
               <div className="flex items-center gap-2 text-xs text-surface-muted"><Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />{t('common.loading')}</div>
             ) : intentsQuery.isError ? (
-              <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">
+              <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">
                 <span>{apiErrorMessage(intentsQuery.error, t, tx('oc.paymentIntentLoadFailed'))}</span>
                 <Button size="sm" variant="secondary" onClick={() => intentsQuery.refetch()}>{t('common.retry')}</Button>
               </div>
@@ -1056,7 +1056,7 @@ export default function OrderDetail() {
             ) : (
               <div className="space-y-3">
                 {intents.map((intent: any) => (
-                  <div key={intent.intentNo} className="rounded-lg border border-surface-border p-3 space-y-3">
+                  <div key={intent.intentNo} className="rounded-md border border-surface-border p-3 space-y-3">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-xs font-medium text-surface-ink break-all">{intent.intentNo}</span>
                       <CopyButton value={intent.intentNo} label={tx('oc.intentNo')} />
@@ -1121,7 +1121,7 @@ export default function OrderDetail() {
             ) : (
               <div className="space-y-2">
                 {legacyPayments.map((p: any) => (
-                  <div key={p.id ?? p.paymentNo} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-surface-border p-3">
+                  <div key={p.id ?? p.paymentNo} className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-surface-border p-3">
                     <div className="space-y-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-mono text-xs text-surface-ink break-all">{p.paymentNo}</span>
@@ -1166,23 +1166,23 @@ export default function OrderDetail() {
             </div>
             {(riskDecision || riskReason || orderData.riskReviewer || orderData.riskReviewAt || runtime?.riskProvider != null) ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-                <div className="flex justify-between items-center gap-3 rounded-lg bg-surface-subtle px-3 py-2">
+                <div className="flex justify-between items-center gap-3 rounded-md bg-surface-subtle px-3 py-2">
                   <span className="text-surface-muted">{t('oc.riskDecision')}</span>
                   {riskDecision ? <StatusPill category="risk" status={riskDecision} size="sm" /> : <span className="text-xs text-surface-muted">—</span>}
                 </div>
-                <div className="flex justify-between items-center gap-3 rounded-lg bg-surface-subtle px-3 py-2">
+                <div className="flex justify-between items-center gap-3 rounded-md bg-surface-subtle px-3 py-2">
                   <span className="text-surface-muted">{t('oc.riskReviewer')}</span>
                   <span className="text-surface-ink text-xs break-all text-right">{orderData.riskReviewer || '—'}</span>
                 </div>
-                <div className="flex justify-between items-center gap-3 rounded-lg bg-surface-subtle px-3 py-2">
+                <div className="flex justify-between items-center gap-3 rounded-md bg-surface-subtle px-3 py-2">
                   <span className="text-surface-muted">{t('oc.riskReviewAt')}</span>
                   <span className="text-surface-ink text-xs text-right">{formatDateTime(orderData.riskReviewAt)}</span>
                 </div>
-                <div className="flex justify-between items-center gap-3 rounded-lg bg-surface-subtle px-3 py-2">
+                <div className="flex justify-between items-center gap-3 rounded-md bg-surface-subtle px-3 py-2">
                   <span className="text-surface-muted">{tx('oc.riskProvider')}</span>
                   <span className="text-surface-ink text-xs break-all text-right">{runtime?.riskProvider || '—'}</span>
                 </div>
-                <div className="flex justify-between items-center gap-3 rounded-lg bg-surface-subtle px-3 py-2">
+                <div className="flex justify-between items-center gap-3 rounded-md bg-surface-subtle px-3 py-2">
                   <span className="text-surface-muted">{tx('oc.riskSimulated')}</span>
                   {runtime?.riskSimulated == null ? <span className="text-xs text-surface-muted">—</span> : (
                     <Badge tone={runtime.riskSimulated ? 'warning' : 'default'} size="sm">
@@ -1190,7 +1190,7 @@ export default function OrderDetail() {
                     </Badge>
                   )}
                 </div>
-                <div className="sm:col-span-2 rounded-lg bg-surface-subtle px-3 py-2">
+                <div className="sm:col-span-2 rounded-md bg-surface-subtle px-3 py-2">
                   <div className="text-surface-muted text-xs mb-1">{t('oc.riskReason')}</div>
                   <div className="text-surface-ink break-words">{riskReason || tx('oc.notProvided')}</div>
                 </div>
@@ -1199,7 +1199,7 @@ export default function OrderDetail() {
               <p className="text-xs text-surface-muted">{tx('oc.noRiskInfo')}</p>
             )}
             {!canRiskHandle && riskActionable && (
-              <div role="status" className="mt-3 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
+              <div role="status" className="mt-3 rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
                 {tx('oc.riskNoPermission')}
               </div>
             )}
@@ -1212,7 +1212,7 @@ export default function OrderDetail() {
             ) : (
               <div className="space-y-2">
                 {riskReviews.map((r: any, idx: number) => (
-                  <div key={r.id ?? idx} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-surface-border p-3">
+                  <div key={r.id ?? idx} className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-surface-border p-3">
                     <div className="space-y-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-mono text-xs text-surface-ink break-all">{r.orderNo}</span>
@@ -1237,7 +1237,7 @@ export default function OrderDetail() {
             {sagasQuery.isLoading ? (
               <div className="flex items-center gap-2 text-xs text-surface-muted"><Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />{t('common.loading')}</div>
             ) : sagasQuery.isError ? (
-              <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">
+              <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">
                 <span>{apiErrorMessage(sagasQuery.error, t, tx('oc.sagaLoadFailed'))}</span>
                 <Button size="sm" variant="secondary" onClick={() => sagasQuery.refetch()}>{t('common.retry')}</Button>
               </div>
@@ -1280,7 +1280,7 @@ export default function OrderDetail() {
         onConfirm={handleActionConfirm}
       >
         {actionError && (
-          <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">
+          <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">
             {actionError}
           </div>
         )}

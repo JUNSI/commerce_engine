@@ -32,8 +32,8 @@ export default function ActionButton({
   const [showTooltip, setShowTooltip] = useState(false)
   const tooltipId = useId()
   const base = size === 'sm'
-    ? 'min-h-[36px] sm:min-h-[32px] px-2.5 py-1 text-xs rounded-lg'
-    : 'min-h-[40px] px-4 py-1.5 text-sm rounded-lg'
+    ? 'min-h-[36px] sm:min-h-[32px] px-2.5 py-1 text-xs rounded-md'
+    : 'min-h-[40px] px-4 py-1.5 text-sm rounded-md'
   const variantClass = conflict
     ? 'bg-status-error-bg text-status-error border border-status-error-border hover:opacity-90'
     : disabled

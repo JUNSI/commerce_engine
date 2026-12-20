@@ -40,7 +40,7 @@ export default function TheaterView() {
           {MOCK_SCENES.map((scene, index) => (
             <div
               key={scene.id}
-              className="flex flex-col gap-3 sm:flex-row sm:items-center p-3 sm:p-4 bg-surface-subtle rounded-lg border border-surface-border"
+              className="flex flex-col gap-3 sm:flex-row sm:items-center p-3 sm:p-4 bg-surface-subtle rounded-md border border-surface-border"
             >
               <div className="flex items-start gap-3 min-w-0 flex-1">
                 <div className="flex-shrink-0 w-8 h-8 rounded-full bg-surface-card border border-surface-border flex items-center justify-center text-sm font-bold text-surface-secondary">
@@ -67,7 +67,7 @@ export default function TheaterView() {
                   type="button"
                   disabled
                   title={t('av.lab.theaterPlayDisabled', { defaultValue: 'Playback is not connected in this environment' })}
-                  className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-lg border border-surface-border bg-surface-card text-xs font-medium text-surface-muted opacity-70 cursor-not-allowed"
+                  className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-muted opacity-70 cursor-not-allowed"
                 >
                   <Play className="w-3.5 h-3.5" aria-hidden="true" />
                   {t('av.lab.playDisabled', { defaultValue: 'Play (disabled)' })}

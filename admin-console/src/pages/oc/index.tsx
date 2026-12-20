@@ -188,7 +188,7 @@ function ProductTab() {
 
       <div className="flex flex-wrap items-end gap-3">
         <div className="w-full sm:w-44">
-          <select aria-label={t('oc.status')} value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setPage(1) }} className="w-full min-h-[40px] text-sm border border-surface-border rounded-lg px-3 py-2 bg-surface-card text-surface-ink">
+          <select aria-label={t('oc.status')} value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setPage(1) }} className="w-full min-h-[40px] text-sm border border-surface-border rounded-md px-3 py-2 bg-surface-card text-surface-ink">
             <option value="">{t('oc.allStatus')}</option><option value="ACTIVE">{t('oc.active')}</option><option value="INACTIVE">{t('oc.inactive')}</option>
           </select>
         </div>
@@ -219,8 +219,8 @@ function ProductTab() {
             {detailTab === 'info' && (
               <div className="space-y-5">
                 <div className="flex gap-4">
-                  <div className="w-28 h-28 rounded-xl bg-surface-subtle border border-surface-border flex items-center justify-center flex-shrink-0">
-                    {selectedProduct.imageUrl ? <img src={selectedProduct.imageUrl} alt={selectedProduct.name} className="w-full h-full object-cover rounded-xl" /> : <div className="flex flex-col items-center gap-1 text-surface-muted"><Package className="w-8 h-8" /><span className="text-xs">{tx('oc.noImage')}</span></div>}
+                  <div className="w-28 h-28 rounded-md bg-surface-subtle border border-surface-border flex items-center justify-center flex-shrink-0">
+                    {selectedProduct.imageUrl ? <img src={selectedProduct.imageUrl} alt={selectedProduct.name} className="w-full h-full object-cover rounded-md" /> : <div className="flex flex-col items-center gap-1 text-surface-muted"><Package className="w-8 h-8" /><span className="text-xs">{tx('oc.noImage')}</span></div>}
                   </div>
                   <div className="flex-1 min-w-0 space-y-2">
                     <div className="flex items-center gap-2 flex-wrap">
@@ -232,7 +232,7 @@ function ProductTab() {
                     <p className="text-xl font-bold text-surface-ink">{formatMoney(selectedProduct.price)}</p>
                   </div>
                 </div>
-                {(() => { const cfg = syncStatusConfig(selectedProduct); return <div className={`flex items-start gap-3 p-3 rounded-lg border ${cfg.tone}`}>{cfg.icon}<div><p className="text-sm font-semibold">{cfg.title}</p><p className="text-xs opacity-80 mt-0.5">{cfg.desc}</p></div></div> })()}
+                {(() => { const cfg = syncStatusConfig(selectedProduct); return <div className={`flex items-start gap-3 p-3 rounded-md border ${cfg.tone}`}>{cfg.icon}<div><p className="text-sm font-semibold">{cfg.title}</p><p className="text-xs opacity-80 mt-0.5">{cfg.desc}</p></div></div> })()}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <DetailItem icon={<Hash className="w-3.5 h-3.5" />} label="SPU ID" value={selectedProduct.spuId} mono />
                   <DetailItem icon={<Layers className="w-3.5 h-3.5" />} label={t('oc.category')} value={selectedProduct.category} />
@@ -245,7 +245,7 @@ function ProductTab() {
 
                 {/* Luxury Features */}
                 {selectedProduct.serialNumber && (
-                  <div className="border border-surface-border rounded-lg p-3">
+                  <div className="border border-surface-border rounded-md p-3">
                     <p className="text-sm font-semibold text-surface-ink mb-2">{t('oc.luxuryFeatures')}</p>
                     <div className="grid grid-cols-2 gap-2 text-xs">
                       <div className="p-2 rounded bg-surface-subtle">
@@ -264,7 +264,7 @@ function ProductTab() {
                   </div>
                 )}
                 {crmVendor && (
-                  <div className="flex items-center justify-between p-3 rounded-lg bg-surface-subtle border border-surface-border">
+                  <div className="flex items-center justify-between p-3 rounded-md bg-surface-subtle border border-surface-border">
                     <div className="flex items-center gap-2">
                       <RefreshCw className="w-4 h-4 text-surface-muted" />
                       <span className="text-xs font-medium text-surface-secondary">{tx('oc.crmSyncAction')}</span>
@@ -289,7 +289,7 @@ function ProductTab() {
                 {productSyncRecords.length > 0 && (
                   <div className="space-y-2">
                     <p className="text-xs font-semibold text-surface-secondary">{t('oc.syncHistory')}</p>
-                    <div className="border border-surface-border rounded-lg overflow-hidden">
+                    <div className="border border-surface-border rounded-md overflow-hidden">
                       <table className="w-full text-xs">
                         <thead className="bg-surface-subtle text-surface-secondary font-semibold">
                           <tr>
@@ -319,7 +319,7 @@ function ProductTab() {
                 )}
 
                 {getSyncStatus(selectedProduct)==='DIFF' && (
-                  <div className="p-3 rounded-lg bg-status-error-bg border border-status-error-border">
+                  <div className="p-3 rounded-md bg-status-error-bg border border-status-error-border">
                     <p className="text-xs font-semibold text-status-error mb-1">{t('oc.diffFields')}</p>
                     <p className="text-xs text-status-error">{t('oc.diffFieldsDesc')}</p>
                   </div>
@@ -348,13 +348,13 @@ function ProductTab() {
                         </div>
                       )}
                       {invItemsForSku.length === 0 ? (
-                        <div className="flex flex-col items-center justify-center py-8 text-surface-muted border border-dashed border-surface-border rounded-lg">
+                        <div className="flex flex-col items-center justify-center py-8 text-surface-muted border border-dashed border-surface-border rounded-md">
                           <Package className="w-6 h-6 mb-2" />
                           <span className="text-sm">{t('oc.noInventoryDetail')}</span>
                           <span className="text-xs text-surface-muted mt-1">{t('oc.noInventoryDetailDesc')}</span>
                         </div>
                       ) : (
-                        <div className="border border-surface-border rounded-lg overflow-hidden">
+                        <div className="border border-surface-border rounded-md overflow-hidden">
                           <table className="w-full text-sm">
                             <thead className="bg-surface-subtle text-surface-secondary font-semibold text-xs">
                               <tr><th className="px-3 py-2 text-left">{t('oc.warehouse')}</th><th className="px-3 py-2 text-right">{t('oc.availableQty')}</th><th className="px-3 py-2 text-right">{t('oc.reservedQty')}</th><th className="px-3 py-2 text-right">{t('oc.lockedQty')}</th><th className="px-3 py-2 text-right">{t('oc.totalQty')}</th></tr>
@@ -388,7 +388,7 @@ function ProductTab() {
                     <span className="text-sm">{t('oc.noReservations')}</span>
                   </div>
                 ) : (
-                  <div className="border border-surface-border rounded-lg overflow-hidden">
+                  <div className="border border-surface-border rounded-md overflow-hidden">
                     <table className="w-full text-sm">
                       <thead className="bg-surface-subtle text-surface-secondary font-semibold text-xs">
                         <tr>
@@ -426,7 +426,7 @@ function ProductTab() {
 
 function DetailItem({ icon, label, value, mono }: { icon: React.ReactNode; label: string; value?: React.ReactNode; mono?: boolean }) {
   return (
-    <div className="flex items-start gap-2 p-2.5 rounded-lg bg-surface-subtle border border-surface-border">
+    <div className="flex items-start gap-2 p-2.5 rounded-md bg-surface-subtle border border-surface-border">
       <span className="text-surface-muted mt-0.5 shrink-0">{icon}</span>
       <div className="min-w-0">
         <p className="text-xs text-surface-muted mb-0.5">{label}</p>
@@ -488,7 +488,7 @@ function CustomerTab() {
 
       <div className="flex flex-wrap items-end gap-3">
         <div className="w-full sm:w-44">
-          <select aria-label={t('oc.status')} value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setPage(1) }} className="w-full min-h-[40px] text-sm border border-surface-border rounded-lg px-3 py-2 bg-surface-card text-surface-ink">
+          <select aria-label={t('oc.status')} value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setPage(1) }} className="w-full min-h-[40px] text-sm border border-surface-border rounded-md px-3 py-2 bg-surface-card text-surface-ink">
             <option value="">{t('oc.allStatus')}</option>
             <option value="ACTIVE">{t('oc.active')}</option>
             <option value="INACTIVE">{t('oc.inactive')}</option>
@@ -777,12 +777,12 @@ function CampaignTab() {
         {txd('oc.campaignFilterScopeNote')}
       </p>
       {!canEditCampaign && (
-        <div role="status" className="rounded-lg border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
+        <div role="status" className="rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
           {txd('oc.campaignReadOnlyHint')}
         </div>
       )}
       {publishError && (
-        <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error flex items-center justify-between gap-2">
+        <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error flex items-center justify-between gap-2">
           <span>{publishError}</span>
           <button type="button" className="underline" onClick={() => setPublishError(null)}>{t('common.close')}</button>
         </div>
@@ -791,19 +791,19 @@ function CampaignTab() {
       {/* Filters */}
       <div className="flex items-end gap-3 flex-wrap">
         <div className="w-full sm:w-44">
-          <select aria-label={txd('oc.campaignType')} value={typeFilter} onChange={e => { setTypeFilter(e.target.value); setPage(1) }} className="w-full min-h-[40px] text-sm border border-surface-border rounded-lg px-3 py-2 bg-surface-card text-surface-ink">
+          <select aria-label={txd('oc.campaignType')} value={typeFilter} onChange={e => { setTypeFilter(e.target.value); setPage(1) }} className="w-full min-h-[40px] text-sm border border-surface-border rounded-md px-3 py-2 bg-surface-card text-surface-ink">
             <option value="">{t('oc.allTypes')}</option>
             {['PRIVATE_SALON','PREVIEW','LIMITED_DROP','FLASH_SALE','BESPOKE','MEMBER_EXCLUSIVE','CROSS_BRAND','PRE_SALE'].map(v => <option key={v} value={v}>{t(`oc.${v}`)}</option>)}
           </select>
         </div>
         <div className="w-full sm:w-40">
-          <select aria-label={t('oc.accessType')} value={accessFilter} onChange={e => { setAccessFilter(e.target.value); setPage(1) }} className="w-full min-h-[40px] text-sm border border-surface-border rounded-lg px-3 py-2 bg-surface-card text-surface-ink">
+          <select aria-label={t('oc.accessType')} value={accessFilter} onChange={e => { setAccessFilter(e.target.value); setPage(1) }} className="w-full min-h-[40px] text-sm border border-surface-border rounded-md px-3 py-2 bg-surface-card text-surface-ink">
             <option value="">{t('oc.allAccess')}</option>
             {['PUBLIC','MEMBER','VIP','VIC','INVITED','EARLY_ACCESS'].map(v => <option key={v} value={v}>{t(`oc.${v}`)}</option>)}
           </select>
         </div>
         <div className="w-full sm:w-44">
-          <select aria-label={t('oc.approvalStage')} value={approvalFilter} onChange={e => { setApprovalFilter(e.target.value); setPage(1) }} className="w-full min-h-[40px] text-sm border border-surface-border rounded-lg px-3 py-2 bg-surface-card text-surface-ink">
+          <select aria-label={t('oc.approvalStage')} value={approvalFilter} onChange={e => { setApprovalFilter(e.target.value); setPage(1) }} className="w-full min-h-[40px] text-sm border border-surface-border rounded-md px-3 py-2 bg-surface-card text-surface-ink">
             <option value="">{t('oc.allApproval')}</option>
             {['DRAFT','BRAND_REVIEW','LEGAL_REVIEW','REGION_APPROVAL','APPROVED','PUBLISHED'].map(v => <option key={v} value={v}>{t(`oc.${v}`)}</option>)}
           </select>
@@ -827,7 +827,7 @@ function CampaignTab() {
       <Modal open={modalOpen} onClose={() => !createMut.isPending && !updateMut.isPending && setModalOpen(false)} title={editing ? t('common.edit') + ' ' + t('oc.campaignMgmtTitle') : t('common.add') + ' ' + t('oc.campaignMgmtTitle')} size="xl" busy={createMut.isPending || updateMut.isPending}>
         <form onSubmit={handleSave} className="space-y-5 w-full">
           {formError && (
-            <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">{formError}</div>
+            <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">{formError}</div>
           )}
           {/* Basic Info */}
           <div className="space-y-3">
@@ -838,12 +838,12 @@ function CampaignTab() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.campaignType')}</label>
-                <select aria-label={t('oc.campaignType')} name="campaignType" defaultValue={editing?.campaignType || 'FLASH_SALE'} className="w-full text-sm border border-surface-border rounded-lg px-3 py-2 bg-surface-card outline-none">
+                <select aria-label={t('oc.campaignType')} name="campaignType" defaultValue={editing?.campaignType || 'FLASH_SALE'} className="w-full text-sm border border-surface-border rounded-md px-3 py-2 bg-surface-card outline-none">
                   {['PRIVATE_SALON','PREVIEW','LIMITED_DROP','FLASH_SALE','BESPOKE','MEMBER_EXCLUSIVE','CROSS_BRAND','PRE_SALE'].map(v => <option key={v} value={v}>{t(`oc.${v}`)}</option>)}
                 </select>
               </div>
               <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.accessType')}</label>
-                <select aria-label={t('oc.accessType')} name="accessType" defaultValue={editing?.accessType || 'PUBLIC'} className="w-full text-sm border border-surface-border rounded-lg px-3 py-2 bg-surface-card outline-none">
+                <select aria-label={t('oc.accessType')} name="accessType" defaultValue={editing?.accessType || 'PUBLIC'} className="w-full text-sm border border-surface-border rounded-md px-3 py-2 bg-surface-card outline-none">
                   {['PUBLIC','MEMBER','VIP','VIC','INVITED','EARLY_ACCESS'].map(v => <option key={v} value={v}>{t(`oc.${v}`)}</option>)}
                 </select>
               </div>
@@ -859,7 +859,7 @@ function CampaignTab() {
             <h4 className="text-sm font-semibold text-surface-ink flex items-center gap-2"><span className="w-1 h-4 bg-status-success rounded-full" />{txd('oc.discountRule')}</h4>
             <div className="grid grid-cols-2 gap-3">
               <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.type')}</label>
-                <select aria-label={t('oc.type')} name="type" defaultValue={editing?.type || 'PERCENTAGE'} className="w-full text-sm border border-surface-border rounded-lg px-3 py-2 bg-surface-card outline-none">
+                <select aria-label={t('oc.type')} name="type" defaultValue={editing?.type || 'PERCENTAGE'} className="w-full text-sm border border-surface-border rounded-md px-3 py-2 bg-surface-card outline-none">
                   <option value="PERCENTAGE">{t('oc.percentage')}</option><option value="FIXED_AMOUNT">{t('oc.fixedAmount')}</option>
                 </select>
               </div>
@@ -868,10 +868,10 @@ function CampaignTab() {
             <div>
               <label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.status')}</label>
               <div className="flex gap-3">
-                <label className="flex items-center gap-2 px-4 py-2 rounded-lg border border-surface-border bg-surface-card cursor-pointer hover:bg-surface-subtle transition-colors">
+                <label className="flex items-center gap-2 px-4 py-2 rounded-md border border-surface-border bg-surface-card cursor-pointer hover:bg-surface-subtle transition-colors">
                   <input type="radio" name="status" value="ACTIVE" defaultChecked={!editing || editing.status === 'ACTIVE'} className="text-status-info" /><span className="text-sm text-surface-secondary">{t('oc.active')}</span>
                 </label>
-                <label className="flex items-center gap-2 px-4 py-2 rounded-lg border border-surface-border bg-surface-card cursor-pointer hover:bg-surface-subtle transition-colors">
+                <label className="flex items-center gap-2 px-4 py-2 rounded-md border border-surface-border bg-surface-card cursor-pointer hover:bg-surface-subtle transition-colors">
                   <input type="radio" name="status" value="INACTIVE" defaultChecked={editing?.status === 'INACTIVE'} className="text-status-info" /><span className="text-sm text-surface-secondary">{t('oc.inactive')}</span>
                 </label>
               </div>
@@ -888,7 +888,7 @@ function CampaignTab() {
           </div>
 
           {/* Pre-sale */}
-          <div className={`rounded-xl border transition-colors ${preSale ? 'border-status-warning-border bg-status-warning-bg' : 'border-surface-border bg-surface-subtle'}`}>
+          <div className={`rounded-md border transition-colors ${preSale ? 'border-status-warning-border bg-status-warning-bg' : 'border-surface-border bg-surface-subtle'}`}>
             <div className="p-4">
               <div className="flex items-center justify-between mb-3">
                 <h4 className="text-sm font-semibold text-surface-ink flex items-center gap-2"><span className={`w-1 h-4 rounded-full ${preSale ? 'bg-status-warning' : 'bg-surface-border-strong'}`} />{txd('oc.preSaleSettings')}<span className="text-xs font-normal text-surface-muted">({t('common.optional')})</span></h4>
@@ -898,7 +898,7 @@ function CampaignTab() {
                 <div className="space-y-3 pt-2 border-t border-status-warning-border">
                   <div className="grid grid-cols-3 gap-3">
                     <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.depositType')}</label>
-                      <select aria-label={t('oc.depositType')} name="depositType" defaultValue={editing?.depositType || 'PERCENTAGE'} className="w-full text-sm border border-surface-border rounded-lg px-3 py-2 bg-surface-card outline-none">
+                      <select aria-label={t('oc.depositType')} name="depositType" defaultValue={editing?.depositType || 'PERCENTAGE'} className="w-full text-sm border border-surface-border rounded-md px-3 py-2 bg-surface-card outline-none">
                         <option value="PERCENTAGE">{t('oc.percentage')}</option><option value="FIXED_AMOUNT">{t('oc.fixedAmount')}</option>
                       </select>
                     </div>
@@ -932,14 +932,14 @@ function CampaignTab() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.displayStatus')}</label>
-                <select aria-label={t('oc.displayStatus')} name="displayStatus" defaultValue={editing?.displayStatus || 'VISIBLE'} className="w-full text-sm border border-surface-border rounded-lg px-3 py-2 bg-surface-card outline-none">
+                <select aria-label={t('oc.displayStatus')} name="displayStatus" defaultValue={editing?.displayStatus || 'VISIBLE'} className="w-full text-sm border border-surface-border rounded-md px-3 py-2 bg-surface-card outline-none">
                   <option value="VISIBLE">{t('oc.visible')}</option>
                   <option value="HIDDEN">{t('oc.hidden')}</option>
                   <option value="SCHEDULED">{t('oc.scheduled')}</option>
                 </select>
               </div>
               <div><label className="text-xs font-medium text-surface-muted uppercase tracking-wide block mb-1.5">{t('oc.enrollmentType')}</label>
-                <select aria-label={t('oc.enrollmentType')} name="enrollmentType" defaultValue={editing?.enrollmentType || 'NONE'} className="w-full text-sm border border-surface-border rounded-lg px-3 py-2 bg-surface-card outline-none">
+                <select aria-label={t('oc.enrollmentType')} name="enrollmentType" defaultValue={editing?.enrollmentType || 'NONE'} className="w-full text-sm border border-surface-border rounded-md px-3 py-2 bg-surface-card outline-none">
                   <option value="NONE">{t('oc.none')}</option>
                   <option value="REGISTER">{t('oc.register')}</option>
                   <option value="RESERVE">{t('oc.reserve')}</option>
@@ -995,7 +995,7 @@ function CampaignTab() {
 
             {/* Appointment & Check-in */}
             <div className="grid grid-cols-2 gap-4">
-              <div className="p-3 rounded-lg bg-surface-subtle border border-surface-border">
+              <div className="p-3 rounded-md bg-surface-subtle border border-surface-border">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-sm font-medium text-surface-secondary flex items-center gap-1.5"><Calendar className="w-3.5 h-3.5" />{t('oc.appointmentCount')} / {t('oc.checkInCount')}</span>
                   <span className="text-xs text-surface-muted">{fmtNumber(detailCampaign.appointmentCount)} / {fmtNumber(detailCampaign.checkInCount)}</span>
@@ -1005,7 +1005,7 @@ function CampaignTab() {
                 </div>
                 <div className="text-right text-xs text-surface-muted mt-1">{t('oc.appointmentRate')}: {fmtPercent((detailCampaign.checkInCount || 0) / Math.max(1, detailCampaign.appointmentCount || 1))}</div>
               </div>
-              <div className="p-3 rounded-lg bg-surface-subtle border border-surface-border">
+              <div className="p-3 rounded-md bg-surface-subtle border border-surface-border">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-sm font-medium text-surface-secondary flex items-center gap-1.5"><Package className="w-3.5 h-3.5" />{t('oc.inventoryReservation')}</span>
                   <span className="text-xs text-surface-muted">{fmtNumber(detailCampaign.inventoryLocked)} SKU</span>
@@ -1016,7 +1016,7 @@ function CampaignTab() {
 
             {/* Budget */}
             {detailCampaign.budget != null && (
-              <div className="p-3 rounded-lg bg-surface-subtle border border-surface-border">
+              <div className="p-3 rounded-md bg-surface-subtle border border-surface-border">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-sm font-medium text-surface-secondary">{txd('oc.budgetUsage')}</span>
                   <span className="text-xs text-surface-muted">{fmtMoney(detailCampaign.actualCost)} / {fmtMoney(detailCampaign.budget)}</span>
@@ -1039,7 +1039,7 @@ function CampaignTab() {
             </div>
 
             {/* Audience */}
-            <div className="p-3 rounded-lg bg-surface-subtle border border-surface-border">
+            <div className="p-3 rounded-md bg-surface-subtle border border-surface-border">
               <p className="text-sm font-medium text-surface-secondary mb-2 flex items-center gap-1.5"><Target className="w-3.5 h-3.5" />{t('oc.audienceTargeting')}</p>
               <div className="flex flex-wrap gap-2">
                 <Badge tone={detailCampaign.accessType === 'PUBLIC' ? 'default' : detailCampaign.accessType === 'VIP' ? 'warning' : detailCampaign.accessType === 'VIC' ? 'danger' : 'info'} className="text-xs">{t(`oc.${detailCampaign.accessType}`) || detailCampaign.accessType}</Badge>
@@ -1051,7 +1051,7 @@ function CampaignTab() {
 
             {/* Pre-sale */}
             {detailCampaign.preSale && (
-              <div className="p-3 rounded-lg bg-status-warning-bg border border-status-warning-border">
+              <div className="p-3 rounded-md bg-status-warning-bg border border-status-warning-border">
                 <p className="text-sm font-semibold text-status-warning mb-2">{txd('oc.preSaleRules')}</p>
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   <DetailItem icon={<FileText className="w-3 h-3" />} label={t('oc.depositType')} value={detailCampaign.depositType === 'PERCENTAGE' ? t('oc.percentage') : t('oc.fixedAmount')} />
@@ -1063,14 +1063,14 @@ function CampaignTab() {
             )}
 
             {detailCampaign.description && (
-              <div className="p-3 rounded-lg bg-surface-subtle border border-surface-border">
+              <div className="p-3 rounded-md bg-surface-subtle border border-surface-border">
                 <p className="text-sm font-medium text-surface-secondary mb-1">{txd('oc.campaignDescription')}</p>
                 <p className="text-xs text-surface-secondary">{detailCampaign.description}</p>
               </div>
             )}
 
             {/* CMS Display Info */}
-            <div className="p-3 rounded-lg bg-surface-subtle border border-surface-border">
+            <div className="p-3 rounded-md bg-surface-subtle border border-surface-border">
               <p className="text-sm font-semibold text-surface-ink mb-2">{t('oc.displaySettings')}</p>
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <DetailItem icon={<ImageIcon className="w-3 h-3" />} label={t('oc.coverImage')} value={detailCampaign.coverImage ? <a href={detailCampaign.coverImage} target="_blank" rel="noreferrer" className="text-status-info dark:text-status-info underline">{txd('oc.view')}</a> : '—'} />
@@ -1127,7 +1127,7 @@ function StoreTab() {
       </div>
 
       {isError ? (
-        <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-3 text-sm text-status-error flex flex-wrap items-center justify-between gap-2">
+        <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-3 text-sm text-status-error flex flex-wrap items-center justify-between gap-2">
           <span>{apiErrorMessage(error, t, txd('oc.storesLoadFailed'))}</span>
           <Button size="sm" variant="secondary" onClick={() => refetch()}>{t('common.retry')}</Button>
         </div>
@@ -1136,7 +1136,7 @@ function StoreTab() {
       ) : (
         <div className="space-y-3">
           {stores.map((s: any) => (
-            <div key={s.id} className="flex flex-wrap items-center gap-4 p-3 border border-surface-border rounded-lg hover:bg-surface-subtle/60">
+            <div key={s.id} className="flex flex-wrap items-center gap-4 p-3 border border-surface-border rounded-md hover:bg-surface-subtle/60">
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="font-medium text-sm text-surface-ink">{s.boutiqueCode}</span>
@@ -1240,7 +1240,7 @@ function InventoryTab() {
           <Button size="sm" variant="secondary" onClick={() => refetch()} loading={invLoading}>{t('common.refresh')}</Button>
         </div>
         {isError ? (
-          <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error flex flex-wrap items-center justify-between gap-2">
+          <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error flex flex-wrap items-center justify-between gap-2">
             <span>{apiErrorMessage(error, t, txd('oc.inventoryLoadFailed'))}</span>
             <Button size="sm" variant="secondary" onClick={() => refetch()}>{t('common.retry')}</Button>
           </div>
@@ -1251,7 +1251,7 @@ function InventoryTab() {
         ) : (
           <div className="space-y-3">
             {inventory.map((item: any) => (
-              <div key={item.id} className="flex flex-wrap items-center gap-4 p-3 border border-surface-border rounded-lg hover:bg-surface-subtle/60">
+              <div key={item.id} className="flex flex-wrap items-center gap-4 p-3 border border-surface-border rounded-md hover:bg-surface-subtle/60">
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="font-medium text-sm text-surface-ink">{item.sku}</span>
@@ -1388,7 +1388,7 @@ function ReconciliationTab() {
     <>
       <div className="space-y-3">
         {!canHandle && (
-          <div role="status" className="rounded-lg border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
+          <div role="status" className="rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
             {txd('oc.financeReadOnlyHint')}
           </div>
         )}
@@ -1401,7 +1401,7 @@ function ReconciliationTab() {
             <button type="button" onClick={() => downloadCSV('reconciliation.csv', data?.data || [], [
               { key: 'id', label: t('oc.id') }, { key: 'reconciliationNo', label: t('oc.reconciliationNo') }, { key: 'status', label: t('oc.status') },
               { key: 'channel', label: t('oc.channel') }, { key: 'amount', label: t('oc.amount') }, { key: 'difference', label: t('oc.difference') }, { key: 'createdAt', label: t('oc.createdAt') }
-            ])} className="text-xs min-h-[36px] text-surface-secondary hover:text-surface-ink font-medium flex items-center gap-1 border border-surface-border rounded-lg px-3 py-1.5 hover:bg-surface-subtle">
+            ])} className="text-xs min-h-[36px] text-surface-secondary hover:text-surface-ink font-medium flex items-center gap-1 border border-surface-border rounded-md px-3 py-1.5 hover:bg-surface-subtle">
               <Download className="w-3 h-3" aria-hidden="true" />{t('oc.export')}
             </button>
           </div>
@@ -1425,7 +1425,7 @@ function ReconciliationTab() {
       }>
         <div className="space-y-3">
           {actionError && (
-            <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">{actionError}</div>
+            <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">{actionError}</div>
           )}
           <Input label={t('oc.remark')} value={remark} onChange={e => setRemark(e.target.value)} placeholder={t('oc.remarkPlaceholder')} disabled={busy} />
         </div>
@@ -1489,7 +1489,7 @@ function DiscrepancyTab() {
   return (
     <>
       {!canHandle && (
-        <div role="status" className="mb-3 rounded-lg border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
+        <div role="status" className="mb-3 rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
           {txd('oc.financeReadOnlyHint')}
         </div>
       )}
@@ -1535,11 +1535,11 @@ function DiscrepancyTab() {
       >
         <div className="space-y-4">
           {actionError && (
-            <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">{actionError}</div>
+            <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">{actionError}</div>
           )}
           <p className="text-sm text-surface-secondary">{t('oc.confirmDiffDesc')}</p>
           {confirmModal?.row?.adapterVendor && (
-            <div className="flex items-center gap-3 p-3 bg-status-warning-bg rounded-lg border border-status-warning-border">
+            <div className="flex items-center gap-3 p-3 bg-status-warning-bg rounded-md border border-status-warning-border">
               <Switch checked={disableAdapter} onChange={setDisableAdapter} disabled={busy} aria-label={t('oc.disableAdapter')} />
               <div>
                 <p className="text-sm font-medium text-surface-ink">{t('oc.disableAdapter')}</p>

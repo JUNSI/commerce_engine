@@ -736,7 +736,7 @@ function ApiPlaygroundInner({ group: fallbackGroup, endpoint: fallbackEndpoint }
               id={endpointSelectId}
               value={selectorValue}
               onChange={(e) => handleSelectEndpoint(e.target.value)}
-              className="w-full min-h-[40px] px-3 py-2 rounded-lg border border-surface-border-strong text-sm text-surface-ink bg-surface-card focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+              className="w-full min-h-[40px] px-3 py-2 rounded-md border border-surface-border-strong text-sm text-surface-ink bg-surface-card focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
             >
               <option value="">
                 {t('devportal.selectEndpointOption', { defaultValue: '请选择 API 端点…' })}
@@ -758,7 +758,7 @@ function ApiPlaygroundInner({ group: fallbackGroup, endpoint: fallbackEndpoint }
         </div>
 
         {resolvedEndpoint ? (
-          <div className="min-w-0 rounded-lg border border-surface-border bg-surface-subtle px-3 py-2.5">
+          <div className="min-w-0 rounded-md border border-surface-border bg-surface-subtle px-3 py-2.5">
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone="info" size="sm">{resolvedEndpoint.method}</Badge>
               <span className="text-sm font-mono text-surface-ink break-all">{resolvedEndpoint.path}</span>
@@ -773,7 +773,7 @@ function ApiPlaygroundInner({ group: fallbackGroup, endpoint: fallbackEndpoint }
         ) : pathTemplate ? (
           <div
             role="status"
-            className="flex items-start gap-2 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning"
+            className="flex items-start gap-2 rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning"
           >
             <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span className="break-words">
@@ -814,7 +814,7 @@ function ApiPlaygroundInner({ group: fallbackGroup, endpoint: fallbackEndpoint }
           {!proxySupported && (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning"
+              className="flex items-start gap-2 rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning"
             >
               <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span className="break-words">
@@ -852,7 +852,7 @@ function ApiPlaygroundInner({ group: fallbackGroup, endpoint: fallbackEndpoint }
                   <span className="block text-sm font-medium text-surface-secondary mb-1.5">
                     {t('devportal.requestPath', { defaultValue: '请求路径' })}
                   </span>
-                  <div className="min-h-[40px] flex items-center px-3 py-2 rounded-lg border border-surface-border bg-surface-subtle text-sm font-mono text-surface-ink break-all">
+                  <div className="min-h-[40px] flex items-center px-3 py-2 rounded-md border border-surface-border bg-surface-subtle text-sm font-mono text-surface-ink break-all">
                     {resolvedRequest.resolvedPath || pathTemplate}
                   </div>
                 </div>
@@ -860,7 +860,7 @@ function ApiPlaygroundInner({ group: fallbackGroup, endpoint: fallbackEndpoint }
 
               <div
                 role="status"
-                className="rounded-lg border border-surface-border bg-surface-subtle px-3 py-2 text-xs text-surface-secondary break-all"
+                className="rounded-md border border-surface-border bg-surface-subtle px-3 py-2 text-xs text-surface-secondary break-all"
               >
                 <span className="font-semibold text-surface-secondary">
                   {t('devportal.actualTarget', { defaultValue: '实际请求目标' })}：
@@ -1003,7 +1003,7 @@ function ApiPlaygroundInner({ group: fallbackGroup, endpoint: fallbackEndpoint }
                 {errorMessage && (
                   <div
                     role="alert"
-                    className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-sm text-status-error break-words"
+                    className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-sm text-status-error break-words"
                   >
                     {errorMessage}
                   </div>
@@ -1035,7 +1035,7 @@ function ApiPlaygroundInner({ group: fallbackGroup, endpoint: fallbackEndpoint }
                         {t('devportal.responseHeaders', { defaultValue: '响应头' })}
                       </h4>
                       {responseHeaders.length > 0 ? (
-                        <div className="overflow-x-auto rounded-lg border border-surface-border">
+                        <div className="overflow-x-auto rounded-md border border-surface-border">
                           <table className="w-full text-xs">
                             <tbody className="divide-y divide-surface-border">
                               {responseHeaders.map((item) => (
@@ -1059,7 +1059,7 @@ function ApiPlaygroundInner({ group: fallbackGroup, endpoint: fallbackEndpoint }
                         </p>
                       )}
                     </div>
-                    <pre className="text-xs font-mono bg-surface-subtle text-surface-ink p-4 rounded-lg border border-surface-border overflow-x-auto max-h-[480px] overflow-y-auto whitespace-pre-wrap break-words">
+                    <pre className="text-xs font-mono bg-surface-subtle text-surface-ink p-4 rounded-md border border-surface-border overflow-x-auto max-h-[480px] overflow-y-auto whitespace-pre-wrap break-words">
                       {response.body || '—'}
                     </pre>
                   </>
@@ -1080,7 +1080,7 @@ function ApiPlaygroundInner({ group: fallbackGroup, endpoint: fallbackEndpoint }
                 title="cURL"
                 extra={<CopyButton text={curlCommand} label={t('devportal.copyCurl', { defaultValue: '复制 cURL' })} />}
               >
-                <pre className="text-xs font-mono bg-surface-subtle text-surface-ink p-3 rounded-lg border border-surface-border overflow-x-auto max-w-full whitespace-pre-wrap break-words">
+                <pre className="text-xs font-mono bg-surface-subtle text-surface-ink p-3 rounded-md border border-surface-border overflow-x-auto max-w-full whitespace-pre-wrap break-words">
                   {curlCommand}
                 </pre>
                 <p className="text-xs text-surface-muted mt-2">
@@ -1117,7 +1117,7 @@ function ApiPlaygroundInner({ group: fallbackGroup, endpoint: fallbackEndpoint }
             {history.map((entry) => (
               <li
                 key={entry.id}
-                className="flex flex-col sm:flex-row sm:items-center gap-2 p-2.5 rounded-lg border border-surface-border bg-surface-subtle min-w-0"
+                className="flex flex-col sm:flex-row sm:items-center gap-2 p-2.5 rounded-md border border-surface-border bg-surface-subtle min-w-0"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -1167,7 +1167,7 @@ export default function ApiPlayground(props: PlaygroundProps) {
   const canUsePlayground = usePermission('dp:api:playground')
   if (!canUsePlayground) {
     return (
-      <div className="bg-surface-card border border-surface-border rounded-xl p-4">
+      <div className="bg-surface-card border border-surface-border rounded-md p-4">
         <PageState
           state="forbidden"
           title={t('common.unauthorizedTitle', { defaultValue: '无权限访问' })}

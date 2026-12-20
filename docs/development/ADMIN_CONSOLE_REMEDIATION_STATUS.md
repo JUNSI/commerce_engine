@@ -3,7 +3,7 @@
 - **Reference review**: `docs/archi/Admin-Console-UX-Design-Review_v1.0.md`
 - **Date**: 2026-12-20
 - **Scope**: Admin Console (React/Vite), Admin BFF, Configuration/Management runtime, Saga Orchestrator, Integration Runtime, Commerce Runtime risk-release path, shared security Role definitions.
-- **Decision records**: `docs/development/DECISIONS.md` D-28 – D-40.
+- **Decision records**: `docs/development/DECISIONS.md` D-28 – D-41.
 
 ## Completed
 
@@ -55,6 +55,12 @@
 - Shell/Portal refinements: subtler sidebar active/hover tokens, exact child-route active matching (fixes duplicate active items under `/oc/*`), hairline search trigger, restrained Portal Home card hover/radii; fixed Saga Designer header wrapping at 1280 after small-control width change.
 - Self-review against the aesthetic plan recorded in `docs/development/PREMIUM_UI_SELF_REVIEW.md` (PASS for Shell/Portal/primitives/Workspace/Orders; Stage 4 legacy page migration remains next round).
 
+### Premium UI Refinement Round 2 (D-41)
+- Normalized radius geometry across 72 TSX/TS files (`rounded-xl/lg/2xl` → `rounded-md`); zero legacy large radii remain in `src`.
+- Policy Simulator: added `业务政策` eyebrow, quiet meta, 40px refresh action, accented active-release section title; shared 6px form/panel geometry.
+- Payment Monitoring & Risk Review: replaced nested Card + DataTable with single-surface panels (toolbar + embedded DataTable + integrated pagination/footer, icon refresh, unified Select/Input controls).
+- Integration/Trace/AV/SC/DC/DevPortal/OC tabs inherit shared PageHeader/Button/Badge/Status/DataTable/Card tokens and 6px geometry; added premium-ui regression assertions for migrated surfaces; updated self-review report.
+
 ## Verification Run
 
 | Gate | Result |
@@ -63,7 +69,7 @@
 | Backend tests (`common-security`, `admin-bff-service`, `configuration-service`, `saga-orchestrator-service`, `integration-runtime`, `commerce-runtime`; `-Djacoco.skip=true`) | 176 tests passed (plus 2 new risk-release tests passed) |
 | `make harness-check` | PASS (`validate`, `migrations`, `doctor`, `scan_secrets`); Trivy and gitleaks not installed (skipped) |
 | Frontend `npm run verify` (`check:i18n` 3,446 keys, `check:hygiene`, `tsc`, Vitest 30 tests, `build:prod` incl. bundled local fonts) | PASS |
-| Playwright full suite (component + role/approval/masked-field + Portal Home + Sidebar Layout + Premium UI, 139 tests) | PASS (run against local dev server with mocks/storage state) |
+| Playwright full suite (component + role/approval/masked-field + Portal Home + Sidebar Layout + Premium UI, 141 tests) | PASS (run against local dev server with mocks/storage state) |
 | Local H2 stack + `admin-console/scripts/run-ui-smoke.mjs` | PASS (login/workspace/policy/integration/availability/sales/quote/order/payment UNKNOWN query/continuity/trace/403/language/responsive/logout on Sidebar Shell) |
 
 ## Not Verified / External Gates

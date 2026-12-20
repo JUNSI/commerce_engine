@@ -151,7 +151,7 @@ export default function IntegrationLandscape({
                 type="button"
                 aria-pressed={active}
                 onClick={() => setFilterType(key)}
-                className={`inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
+                className={`inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-md border px-3 py-1.5 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
                   active
                     ? 'border-primary-500 bg-primary-600 text-white'
                     : 'border-surface-border bg-surface-card text-surface-secondary hover:bg-surface-subtle hover:text-surface-ink'
@@ -185,7 +185,7 @@ export default function IntegrationLandscape({
             />
           </div>
           <div
-            className="flex items-center overflow-hidden rounded-lg border border-surface-border bg-surface-card"
+            className="flex items-center overflow-hidden rounded-md border border-surface-border bg-surface-card"
             role="group"
             aria-label={t('integration.viewMode', { defaultValue: 'View mode' })}
           >
@@ -224,7 +224,7 @@ export default function IntegrationLandscape({
       {integrations.length === 0 ? (
         <EmptyState variant="empty" title={t('integration.noIntegrations')} />
       ) : filtered.length === 0 ? (
-        <div className="rounded-xl border border-surface-border bg-surface-card px-4 py-6">
+        <div className="rounded-md border border-surface-border bg-surface-card px-4 py-6">
           <EmptyState
             variant="empty"
             compact
@@ -249,7 +249,7 @@ export default function IntegrationLandscape({
             <section
               key={type}
               aria-labelledby={`ic-group-${type}`}
-              className="rounded-xl border border-surface-border bg-surface-page p-3 sm:p-4"
+              className="rounded-md border border-surface-border bg-surface-page p-3 sm:p-4"
             >
               <div className="mb-3 flex flex-wrap items-center gap-2">
                 <h3 id={`ic-group-${type}`} className="text-sm font-semibold text-surface-ink">

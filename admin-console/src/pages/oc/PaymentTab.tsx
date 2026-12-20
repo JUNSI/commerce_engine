@@ -8,6 +8,7 @@ import { apiErrorMessage } from '@/utils/errors'
 import { formatDateTime, formatMoney } from '@/utils/format'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
+import IconButton from '@/components/ui/IconButton'
 import DataTable from '@/components/ui/DataTable'
 import Modal from '@/components/ui/Modal'
 import Select from '@/components/ui/Select'
@@ -140,7 +141,7 @@ export default function PaymentTab() {
 
   return (
     <div className="space-y-4">
-      <div role="status" className="rounded-lg border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+      <div role="status" className="rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <div className="flex items-start gap-2">
           <Info className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
           <span>
@@ -167,7 +168,7 @@ export default function PaymentTab() {
         <Card title={tx('oc.paymentMethodDistribution')}>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
             {methodStats.map((m) => (
-              <div key={m.method} className="rounded-lg border border-surface-border p-3">
+              <div key={m.method} className="rounded-md border border-surface-border p-3">
                 <div className="flex items-center justify-between gap-2 mb-1">
                   <span className="text-sm font-medium text-surface-ink break-all">{m.method}</span>
                   <Badge tone="default" size="sm">{m.total} {t('oc.transactions')}</Badge>
@@ -181,8 +182,8 @@ export default function PaymentTab() {
         </Card>
       )}
 
-      <Card>
-        <div className="flex flex-wrap items-end justify-between gap-3 mb-4">
+      <div className="overflow-hidden rounded-md border border-surface-border bg-surface-card">
+        <div className="flex flex-col gap-3 border-b border-surface-border px-5 py-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="w-full sm:w-52">
             <Select
               label={t('oc.status')}
@@ -198,13 +199,24 @@ export default function PaymentTab() {
               ]}
             />
           </div>
-          <Button size="sm" variant="secondary" onClick={() => refetch()} loading={isFetching}>
-            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-            {t('common.refresh')}
-          </Button>
+          <div className="flex items-center justify-between gap-3 sm:justify-end">
+            <span className="text-xs text-surface-muted" role="status">
+              {t('oc.clientPagingNotice', { shown: filtered.length, total: intents.length })}
+            </span>
+            <IconButton
+              label={t('common.refresh')}
+              variant="secondary"
+              size="md"
+              loading={isFetching}
+              onClick={() => void refetch()}
+            >
+              <RefreshCw className="h-4 w-4" aria-hidden="true" />
+            </IconButton>
+          </div>
         </div>
 
         <DataTable
+          embedded
           columns={columns}
           dataSource={pageRows}
           rowKey="intentNo"
@@ -222,19 +234,16 @@ export default function PaymentTab() {
           }
         />
 
-        <div className="flex flex-wrap items-center justify-between gap-2 mt-3 text-xs text-surface-muted">
-          <span>
-            {t('oc.clientPagingNotice', { shown: filtered.length, total: intents.length })}
-          </span>
-          {filtered.length > pageSize && (
+        {filtered.length > pageSize && (
+          <div className="flex items-center justify-between gap-2 border-t border-surface-border px-5 py-3 text-xs text-surface-muted">
+            <span>{page} / {Math.max(1, Math.ceil(filtered.length / pageSize))}</span>
             <div className="flex items-center gap-2">
               <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>{t('common.previous')}</Button>
-              <span>{page} / {Math.max(1, Math.ceil(filtered.length / pageSize))}</span>
               <Button size="sm" variant="secondary" disabled={page >= Math.ceil(filtered.length / pageSize)} onClick={() => setPage((p) => p + 1)}>{t('common.next')}</Button>
             </div>
-          )}
-        </div>
-      </Card>
+          </div>
+        )}
+      </div>
 
       <Modal
         open={!!detailIntent}
@@ -245,49 +254,49 @@ export default function PaymentTab() {
         {detailIntent && (
           <div className="space-y-4 text-sm">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="rounded-lg bg-surface-subtle p-3 flex justify-between gap-3">
+              <div className="rounded-md bg-surface-subtle p-3 flex justify-between gap-3">
                 <span className="text-surface-muted">{tx('oc.intentNo')}</span>
                 <span className="font-mono text-xs break-all text-right">{detailIntent.intentNo}</span>
               </div>
-              <div className="rounded-lg bg-surface-subtle p-3 flex justify-between gap-3">
+              <div className="rounded-md bg-surface-subtle p-3 flex justify-between gap-3">
                 <span className="text-surface-muted">{t('oc.status')}</span>
                 <StatusPill category="intent" status={detailIntent.status} size="sm" />
               </div>
-              <div className="rounded-lg bg-surface-subtle p-3 flex justify-between gap-3">
+              <div className="rounded-md bg-surface-subtle p-3 flex justify-between gap-3">
                 <span className="text-surface-muted">{t('oc.orderNo')}</span>
                 <span className="font-mono text-xs break-all text-right">{detailIntent.orderNo || '—'}</span>
               </div>
-              <div className="rounded-lg bg-surface-subtle p-3 flex justify-between gap-3">
+              <div className="rounded-md bg-surface-subtle p-3 flex justify-between gap-3">
                 <span className="text-surface-muted">{t('commerce.quoteNo')}</span>
                 <span className="font-mono text-xs break-all text-right">{detailIntent.quoteNo || '—'}</span>
               </div>
-              <div className="rounded-lg bg-surface-subtle p-3 flex justify-between gap-3">
+              <div className="rounded-md bg-surface-subtle p-3 flex justify-between gap-3">
                 <span className="text-surface-muted">{t('oc.amount')}</span>
                 <span className="font-medium">{formatMoney(detailIntent.amount, detailIntent.currency)}</span>
               </div>
-              <div className="rounded-lg bg-surface-subtle p-3 flex justify-between gap-3">
+              <div className="rounded-md bg-surface-subtle p-3 flex justify-between gap-3">
                 <span className="text-surface-muted">{t('oc.method')}</span>
                 <span>{detailIntent.paymentMethod || '—'}</span>
               </div>
-              <div className="rounded-lg bg-surface-subtle p-3 flex justify-between gap-3">
+              <div className="rounded-md bg-surface-subtle p-3 flex justify-between gap-3">
                 <span className="text-surface-muted">{tx('oc.merchant')}</span>
                 <span className="text-xs break-all text-right">{detailIntent.merchantId || '—'}</span>
               </div>
-              <div className="rounded-lg bg-surface-subtle p-3 flex justify-between gap-3">
+              <div className="rounded-md bg-surface-subtle p-3 flex justify-between gap-3">
                 <span className="text-surface-muted">{tx('oc.sourceTag')}</span>
                 {detailIntent.simulated ? <Badge tone="warning" size="sm">{t('integration.simulated')}</Badge> : <span className="text-xs text-surface-muted">—</span>}
               </div>
-              <div className="rounded-lg bg-surface-subtle p-3 flex justify-between gap-3">
+              <div className="rounded-md bg-surface-subtle p-3 flex justify-between gap-3">
                 <span className="text-surface-muted">{tx('oc.policyRelease')}</span>
                 <span className="font-mono text-xs break-all text-right">{detailIntent.policyReleaseId || '—'}</span>
               </div>
-              <div className="rounded-lg bg-surface-subtle p-3 flex justify-between gap-3">
+              <div className="rounded-md bg-surface-subtle p-3 flex justify-between gap-3">
                 <span className="text-surface-muted">{t('oc.createdAt')}</span>
                 <span className="text-xs text-right">{formatDateTime(detailIntent.createdAt)}</span>
               </div>
             </div>
 
-            <div role="status" className="rounded-lg border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info flex items-start gap-2">
+            <div role="status" className="rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info flex items-start gap-2">
               <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
               <span>{t('commerce.refundDeferred')}</span>
             </div>
@@ -297,7 +306,7 @@ export default function PaymentTab() {
                 {tx('oc.attemptHistory')}
               </h3>
               {Array.isArray(detailIntent.attempts) && detailIntent.attempts.length > 0 ? (
-                <div className="overflow-x-auto rounded-lg border border-surface-border">
+                <div className="overflow-x-auto rounded-md border border-surface-border">
                   <table className="w-full min-w-[640px] text-xs">
                     <thead className="bg-surface-subtle text-surface-secondary">
                       <tr>

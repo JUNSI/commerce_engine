@@ -196,7 +196,7 @@ function TopologyDiagram({ nodes, edges, selectedId, onSelect }: TopologyDiagram
                       onClick={() => onSelect(node.id)}
                       onFocus={() => onSelect(node.id)}
                       aria-pressed={isSelected}
-                      className={`w-full text-left rounded-lg border p-3 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
+                      className={`w-full text-left rounded-md border p-3 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
                         isSelected
                           ? 'border-status-info-border bg-status-info-bg'
                           : 'border-surface-border bg-surface-card hover:bg-surface-subtle'
@@ -233,7 +233,7 @@ function TopologyDiagram({ nodes, edges, selectedId, onSelect }: TopologyDiagram
                 const fromNode = nodes.find((node) => node.id === edge.from)
                 const toNode = nodes.find((node) => node.id === edge.to)
                 return (
-                  <li key={`${edge.from}-${edge.to}-${index}`} className="rounded-lg border border-surface-border bg-surface-card px-3 py-2 break-all">
+                  <li key={`${edge.from}-${edge.to}-${index}`} className="rounded-md border border-surface-border bg-surface-card px-3 py-2 break-all">
                     <span className="font-medium text-surface-ink">{fromNode?.label || edge.from}</span>
                     <span className="mx-1.5 text-surface-muted" aria-hidden="true">→</span>
                     <span className="font-medium text-surface-ink">{toNode?.label || edge.to}</span>
@@ -252,7 +252,7 @@ function TopologyDiagram({ nodes, edges, selectedId, onSelect }: TopologyDiagram
   return (
     <div ref={ref} className="min-w-0">
     <div
-      className="relative w-full rounded-lg border border-surface-border bg-surface-subtle overflow-hidden"
+      className="relative w-full rounded-md border border-surface-border bg-surface-subtle overflow-hidden"
       style={{ height }}
     >
       <svg
@@ -325,7 +325,7 @@ function TopologyDiagram({ nodes, edges, selectedId, onSelect }: TopologyDiagram
             aria-pressed={isSelected}
             title={`${node.label} · ${node.rawType} · ${formatResponseTime(node.responseTimeMs)}`}
             style={{ left: `${position.x}px`, top: `${position.y}px` }}
-            className={`absolute -translate-x-1/2 -translate-y-1/2 w-[156px] min-h-[48px] rounded-lg border px-2.5 py-2 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
+            className={`absolute -translate-x-1/2 -translate-y-1/2 w-[156px] min-h-[48px] rounded-md border px-2.5 py-2 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
               isSelected
                 ? 'border-status-info-border bg-status-info-bg'
                 : 'border-surface-border bg-surface-card hover:bg-surface-subtle'
@@ -381,7 +381,7 @@ export default function GraphView() {
           type="button"
           onClick={() => void refetch()}
           disabled={isFetching}
-          className="inline-flex shrink-0 items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-lg border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+          className="inline-flex shrink-0 items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${isFetching ? 'animate-spin' : ''}`} aria-hidden="true" />
           {t('common.refresh')}
@@ -393,7 +393,7 @@ export default function GraphView() {
           <div role="status" aria-busy="true" className="space-y-3">
             <span className="sr-only">{t('common.loading')}</span>
             <div className="h-5 w-40 rounded bg-surface-subtle animate-pulse" />
-            <div className="h-72 w-full rounded-lg bg-surface-subtle animate-pulse" />
+            <div className="h-72 w-full rounded-md bg-surface-subtle animate-pulse" />
           </div>
         </Card>
       )}

@@ -18,7 +18,7 @@ export default function PageState({ state, title, description, onRetry, traceId,
   if (state === 'ready') return <>{children}</>
   if (state === 'partial' || state === 'stale') {
     return (
-      <div role="status" className="rounded-lg border border-status-warning-border bg-status-warning-bg px-4 py-3 text-sm text-status-warning">
+      <div role="status" className="rounded-md border border-status-warning-border bg-status-warning-bg px-4 py-3 text-sm text-status-warning">
         <div className="font-medium">{title || (state === 'stale' ? 'Data may be stale' : 'Partial data available')}</div>
         {description && <p className="text-xs mt-1 opacity-90">{description}</p>}
         {children}

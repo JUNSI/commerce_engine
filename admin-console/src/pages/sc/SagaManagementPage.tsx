@@ -142,7 +142,7 @@ function SagaDefinitionPreviewDrawer({
           />
         ) : (
           <>
-            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-lg border border-surface-border bg-surface-subtle/50 p-3 text-xs">
+            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-md border border-surface-border bg-surface-subtle/50 p-3 text-xs">
               <div>
                 <dt className="text-surface-muted">{t('sm.sagaName')}</dt>
                 <dd className="mt-0.5 text-surface-ink font-medium break-words">{target.sagaName || '—'}</dd>
@@ -229,7 +229,7 @@ function SagaVersionsDrawer({
           onSelectVersion={setSelected}
         />
         {selected && (
-          <div className="space-y-3 rounded-lg border border-surface-border bg-surface-card p-3">
+          <div className="space-y-3 rounded-md border border-surface-border bg-surface-card p-3">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-semibold text-surface-ink">v{selected.version}</span>
               <StatusBadge tone={sagaStatusTone(selected.status)} label={sagaStatusLabel(selected.status, t)} size="sm" />
@@ -241,7 +241,7 @@ function SagaVersionsDrawer({
             </div>
             <SagaFlowViewer yaml={selected.yamlContent || undefined} height={280} />
             {selected.yamlContent && (
-              <details className="rounded-lg border border-surface-border bg-surface-subtle/50 p-3">
+              <details className="rounded-md border border-surface-border bg-surface-subtle/50 p-3">
                 <summary className="cursor-pointer text-xs font-medium text-surface-secondary">
                   {t('sm.viewVersionYaml', { defaultValue: 'View YAML snapshot' })}
                 </summary>

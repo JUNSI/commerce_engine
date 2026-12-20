@@ -67,7 +67,7 @@ export default function ResultCard({ result, dirty = false }: ResultCardProps) {
 
   if (dirty) {
     return (
-      <div className="bg-status-warning-bg border border-status-warning-border rounded-xl p-5" role="status">
+      <div className="bg-status-warning-bg border border-status-warning-border rounded-md p-5" role="status">
         <div className="flex items-center gap-2 text-status-warning">
           <AlertTriangle className="w-5 h-5" aria-hidden="true" />
           <p className="text-sm font-medium">{t('policy.inputChanged')}</p>
@@ -78,7 +78,7 @@ export default function ResultCard({ result, dirty = false }: ResultCardProps) {
 
   if (!result) {
     return (
-      <div className="bg-surface-subtle border border-surface-border rounded-xl p-5">
+      <div className="bg-surface-subtle border border-surface-border rounded-md p-5">
         <div className="flex items-center gap-2 text-surface-muted">
           <Info className="w-5 h-5" aria-hidden="true" />
           <p className="text-sm">{t('policy.noMatch')}</p>
@@ -93,7 +93,7 @@ export default function ResultCard({ result, dirty = false }: ResultCardProps) {
   const policyName = localizePolicyName(result.policyName, t, lang)
 
   return (
-    <div className={`rounded-xl border p-5 space-y-4 ${
+    <div className={`rounded-md border p-5 space-y-4 ${
       result.eligible
         ? 'bg-status-success-bg border-status-success-border'
         : 'bg-status-error-bg border-status-error-border'
@@ -152,7 +152,7 @@ export default function ResultCard({ result, dirty = false }: ResultCardProps) {
           </div>
         )}
         {result.channelConflict && (
-          <div className="flex items-center gap-2 mt-2 p-2 bg-status-warning-bg rounded-lg border border-status-warning-border">
+          <div className="flex items-center gap-2 mt-2 p-2 bg-status-warning-bg rounded-md border border-status-warning-border">
             <AlertTriangle className="w-4 h-4 text-status-warning" aria-hidden="true" />
             <span className="text-status-warning text-xs font-medium">{t('policy.conflict')}</span>
           </div>

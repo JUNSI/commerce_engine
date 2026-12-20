@@ -289,7 +289,7 @@ export default function DependenciesTab({ onOpenService }: DependenciesTabProps)
       {isFiltering && filteredResult?.truncated && (
         <div
           role="status"
-          className="mb-3 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning"
+          className="mb-3 rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning"
         >
           {t('sc.registry.dependencies.truncatedWarning', {
             defaultValue: 'Not all pages could be loaded; filtered results and total may be incomplete.',

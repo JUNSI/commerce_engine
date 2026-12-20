@@ -295,7 +295,7 @@ export default function ReturnRefundTab() {
 
   return (
     <div className="space-y-4">
-      <div role="status" className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning flex items-start gap-2">
+      <div role="status" className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning flex items-start gap-2">
         <Info className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
         <span>
           {tx('oc.returnMPhaseBanner')}
@@ -303,13 +303,13 @@ export default function ReturnRefundTab() {
       </div>
 
       {!canHandle && (
-        <div role="status" className="rounded-lg border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
+        <div role="status" className="rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
           {tx('oc.careReadOnlyHint')}
         </div>
       )}
 
       {summaryQuery.isError && (
-        <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error flex flex-wrap items-center justify-between gap-2">
+        <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error flex flex-wrap items-center justify-between gap-2">
           <span>{apiErrorMessage(summaryQuery.error, t, tx('oc.returnSummaryFailed'))}</span>
           <Button size="sm" variant="secondary" onClick={() => summaryQuery.refetch()}>{t('common.retry')}</Button>
         </div>
@@ -458,9 +458,9 @@ export default function ReturnRefundTab() {
       >
         <form onSubmit={handleCreate} className="space-y-4">
           {createError && (
-            <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">{createError}</div>
+            <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">{createError}</div>
           )}
-          <div className="rounded-lg border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
+          <div className="rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
             {tx('oc.createReturnHonestHint')}
           </div>
           <div className="flex flex-wrap items-end gap-2">
@@ -486,7 +486,7 @@ export default function ReturnRefundTab() {
           </div>
 
           {createForm.order && (
-            <div className="rounded-lg border border-surface-border bg-surface-subtle p-3 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+            <div className="rounded-md border border-surface-border bg-surface-subtle p-3 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
               <div><div className="text-surface-muted">{t('oc.orderId')}</div><div className="font-mono text-surface-ink break-all">{createForm.order.orderId}</div></div>
               <div><div className="text-surface-muted">{t('oc.customerId')}</div><div className="text-surface-ink break-all">{createForm.order.customerId}</div></div>
               <div><div className="text-surface-muted">{tx('oc.currency')}</div><div className="text-surface-ink">{createForm.order.currency}</div></div>
@@ -550,7 +550,7 @@ export default function ReturnRefundTab() {
       >
         <div className="space-y-4">
           {scheduleError && (
-            <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">{scheduleError}</div>
+            <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">{scheduleError}</div>
           )}
           <p className="text-xs text-surface-muted font-mono break-all">{scheduleTarget?.row?.returnNo}</p>
           <Input
@@ -591,7 +591,7 @@ export default function ReturnRefundTab() {
       >
         <div className="space-y-4">
           {inspectError && (
-            <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">{inspectError}</div>
+            <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">{inspectError}</div>
           )}
           <p className="text-xs text-surface-muted">{tx('oc.inspectDesc')}</p>
           <p className="font-mono text-xs break-all">{inspectTarget?.row?.returnNo}</p>
@@ -639,7 +639,7 @@ export default function ReturnRefundTab() {
         }}
       >
         {confirmError && (
-          <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">{confirmError}</div>
+          <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">{confirmError}</div>
         )}
       </ConfirmDialog>
     </div>

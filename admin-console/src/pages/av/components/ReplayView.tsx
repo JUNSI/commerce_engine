@@ -79,7 +79,7 @@ function DiffView({ before, after }: { before: unknown; after: unknown }) {
         return (
           <div
             key={key}
-            className={`grid grid-cols-1 sm:grid-cols-2 gap-1 sm:gap-2 rounded-lg border p-2 text-xs min-w-0 ${
+            className={`grid grid-cols-1 sm:grid-cols-2 gap-1 sm:gap-2 rounded-md border p-2 text-xs min-w-0 ${
               changed
                 ? 'border-status-warning-border bg-status-warning-bg'
                 : 'border-surface-border bg-surface-subtle'
@@ -111,7 +111,7 @@ function LoadingSkeleton({ label }: { label: string }) {
     <div role="status" aria-busy="true" className="space-y-3">
       <span className="sr-only">{label}</span>
       {Array.from({ length: 3 }).map((_, index) => (
-        <div key={index} className="rounded-xl border border-surface-border bg-surface-card p-4 space-y-2">
+        <div key={index} className="rounded-md border border-surface-border bg-surface-card p-4 space-y-2">
           <div className="h-4 w-40 max-w-full rounded bg-surface-subtle animate-pulse" />
           <div className="h-3 w-64 max-w-full rounded bg-surface-subtle animate-pulse" />
           <div className="h-3 w-full rounded bg-surface-subtle animate-pulse" />
@@ -243,7 +243,7 @@ export default function ReplayView() {
                 setApprovalPage(1)
                 setExpandedApprovalId(null)
               }}
-              className="min-h-[40px] rounded-lg border border-surface-border-strong bg-surface-card px-3 py-2 text-sm text-surface-ink focus:outline-none focus:ring-2 focus:ring-primary-500"
+              className="min-h-[40px] rounded-md border border-surface-border-strong bg-surface-card px-3 py-2 text-sm text-surface-ink focus:outline-none focus:ring-2 focus:ring-primary-500"
             >
               <option value="">{t('common.all', { defaultValue: 'All' })}</option>
               {['PENDING', 'OPS_REVIEW', 'APPROVED', 'REJECTED', 'ESCALATED'].map((status) => (
@@ -315,7 +315,7 @@ export default function ReplayView() {
                       onClick={() => toggleApproval(chainId)}
                       aria-expanded={isExpanded}
                       aria-controls={panelId}
-                      className="inline-flex shrink-0 items-center justify-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-lg border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                      className="inline-flex shrink-0 items-center justify-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
                     >
                       {isExpanded
                         ? t('av.replayHideHistory', { defaultValue: 'Hide history' })
@@ -438,12 +438,12 @@ export default function ReplayView() {
                 value={operatorInput}
                 onChange={(e) => setOperatorInput(e.target.value)}
                 placeholder={t('av.replayFilterOperator', { defaultValue: 'Filter by operator' })}
-                className="w-full sm:w-48 min-h-[40px] rounded-lg border border-surface-border-strong bg-surface-card pl-8 pr-3 py-2 text-sm text-surface-ink placeholder:text-surface-muted focus:outline-none focus:ring-2 focus:ring-primary-500"
+                className="w-full sm:w-48 min-h-[40px] rounded-md border border-surface-border-strong bg-surface-card pl-8 pr-3 py-2 text-sm text-surface-ink placeholder:text-surface-muted focus:outline-none focus:ring-2 focus:ring-primary-500"
               />
             </div>
             <button
               type="submit"
-              className="inline-flex shrink-0 items-center min-h-[40px] px-3 py-2 rounded-lg border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+              className="inline-flex shrink-0 items-center min-h-[40px] px-3 py-2 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
             >
               {t('common.search')}
             </button>
@@ -519,7 +519,7 @@ export default function ReplayView() {
                           onClick={() => setExpandedAuditId(isExpanded ? null : logId)}
                           aria-expanded={isExpanded}
                           aria-controls={panelId}
-                          className="inline-flex items-center min-h-[40px] px-3 py-1.5 rounded-lg border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                          className="inline-flex items-center min-h-[40px] px-3 py-1.5 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
                         >
                           {isExpanded ? t('common.collapse') : t('common.expand')}
                         </button>

@@ -96,7 +96,7 @@ export default function OmsBindingPanel({
     <div className="space-y-5">
       <section
         aria-labelledby="current-oms-title"
-        className="rounded-xl border border-surface-border bg-surface-card p-4 text-surface-ink sm:p-5"
+        className="rounded-md border border-surface-border bg-surface-card p-4 text-surface-ink sm:p-5"
       >
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -179,7 +179,7 @@ export default function OmsBindingPanel({
       {(isGroup || !canSwitch) && (
         <div
           role="note"
-          className="flex items-start gap-2 rounded-lg border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info"
+          className="flex items-start gap-2 rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info"
         >
           <Lock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>
@@ -196,7 +196,7 @@ export default function OmsBindingPanel({
 
       <section
         aria-labelledby="oms-matrix-title"
-        className="space-y-3 rounded-xl border border-surface-border bg-surface-card p-4 text-surface-ink sm:p-5"
+        className="space-y-3 rounded-md border border-surface-border bg-surface-card p-4 text-surface-ink sm:p-5"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -230,7 +230,7 @@ export default function OmsBindingPanel({
               return (
                 <li
                   key={item.id}
-                  className="flex flex-col gap-3 rounded-lg border border-surface-border bg-surface-page p-3 md:flex-row md:items-start md:justify-between"
+                  className="flex flex-col gap-3 rounded-md border border-surface-border bg-surface-page p-3 md:flex-row md:items-start md:justify-between"
                 >
                   <div className="min-w-0 space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
@@ -323,7 +323,7 @@ export default function OmsBindingPanel({
 
       <section
         aria-labelledby="oms-history-title"
-        className="space-y-3 rounded-xl border border-surface-border bg-surface-card p-4 text-surface-ink sm:p-5"
+        className="space-y-3 rounded-md border border-surface-border bg-surface-card p-4 text-surface-ink sm:p-5"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -342,7 +342,7 @@ export default function OmsBindingPanel({
         {isGroup || !history.enabled ? (
           <div
             role="note"
-            className="flex items-start gap-2 rounded-lg border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info"
+            className="flex items-start gap-2 rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info"
           >
             <Lock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <span>
@@ -354,14 +354,14 @@ export default function OmsBindingPanel({
         ) : history.loading ? (
           <div className="space-y-2" role="status" aria-busy="true" aria-live="polite">
             {[0, 1, 2].map((i) => (
-              <div key={i} className="h-16 animate-pulse rounded-lg bg-surface-subtle" />
+              <div key={i} className="h-16 animate-pulse rounded-md bg-surface-subtle" />
             ))}
             <span className="sr-only">{t('common.loading')}</span>
           </div>
         ) : history.error ? (
           <div
             role="alert"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-sm text-status-error"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-sm text-status-error"
           >
             <span className="flex items-start gap-2">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -388,7 +388,7 @@ export default function OmsBindingPanel({
               return (
                 <li
                   key={row.id ?? `${fromId || 'none'}-${toId || 'none'}-${index}`}
-                  className="rounded-lg border border-surface-border bg-surface-page p-3"
+                  className="rounded-md border border-surface-border bg-surface-page p-3"
                 >
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-medium text-surface-ink">{fromName}</span>

@@ -55,7 +55,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               key={toast.id}
               role={isError ? 'alert' : 'status'}
               aria-live={isError ? 'assertive' : 'polite'}
-              className={`pointer-events-auto flex items-center gap-2 px-4 py-3 rounded-lg shadow-md text-sm font-medium border max-w-sm ${
+              className={`pointer-events-auto flex items-center gap-2 px-4 py-3 rounded-md shadow-md text-sm font-medium border max-w-sm ${
                 isError
                   ? 'bg-status-error-bg text-status-error border-status-error-border'
                   : toast.type === 'info'

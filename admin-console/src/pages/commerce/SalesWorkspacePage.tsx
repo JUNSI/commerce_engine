@@ -97,7 +97,7 @@ function CopyButton({ value }: { value: string }) {
     <button
       type="button"
       onClick={copy}
-      className="inline-flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-lg text-surface-muted hover:bg-surface-subtle"
+      className="inline-flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-md text-surface-muted hover:bg-surface-subtle"
       aria-label={`${t('common.copy')} ${value}`}
       title={copied ? t('common.copied') : t('common.copy')}
     >
@@ -1096,7 +1096,7 @@ export default function SalesWorkspacePage() {
     return (
       <div className="space-y-4">
         <h1 className="text-xl font-semibold text-surface-ink ">{t('commerce.title')}</h1>
-        <div className="rounded-xl border border-status-warning-border bg-status-warning-bg p-5 text-sm text-status-warning flex gap-2">
+        <div className="rounded-md border border-status-warning-border bg-status-warning-bg p-5 text-sm text-status-warning flex gap-2">
           <AlertTriangle className="w-5 h-5 flex-shrink-0" />
           <span>{t('commerce.groupRestricted')}</span>
         </div>
@@ -1128,25 +1128,25 @@ export default function SalesWorkspacePage() {
       </div>
 
       {readOnly && (
-        <div role="status" className="rounded-lg border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
+        <div role="status" className="rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
           {t('commerce.readOnlyRole', { defaultValue: 'Your role has read-only access to the sales workspace. Write actions are disabled.' })}
         </div>
       )}
       {restoreWarning && (
-        <div role="status" className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
+        <div role="status" className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
           {restoreWarning}
         </div>
       )}
       {quoteStale && (
-        <div role="status" className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning flex flex-wrap items-center justify-between gap-2">
+        <div role="status" className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning flex flex-wrap items-center justify-between gap-2">
           <span>{t('commerce.quoteStale', { defaultValue: 'The basket changed after this quote was created. Re-quote before placing the order.' })}</span>
-          <button type="button" onClick={() => void handleCreateQuote()} disabled={quoteLoading || !canHandleOrder || !master || !checkout} className="min-h-[32px] px-2.5 py-1 rounded-lg border border-status-warning-border font-medium disabled:opacity-50">
+          <button type="button" onClick={() => void handleCreateQuote()} disabled={quoteLoading || !canHandleOrder || !master || !checkout} className="min-h-[32px] px-2.5 py-1 rounded-md border border-status-warning-border font-medium disabled:opacity-50">
             {t('commerce.requote')}
           </button>
         </div>
       )}
 
-      <section data-testid="basket-section" className="rounded-xl border border-surface-border bg-surface-card p-5 space-y-4">
+      <section data-testid="basket-section" className="rounded-md border border-surface-border bg-surface-card p-5 space-y-4">
         <div className="flex items-center gap-2">
           <span className="w-6 h-6 rounded-full bg-primary-600 text-white text-xs font-semibold flex items-center justify-center">1</span>
           <UserRound className="w-4 h-4 text-status-info" />
@@ -1154,9 +1154,9 @@ export default function SalesWorkspacePage() {
         </div>
         <p className="text-xs text-surface-muted">{t('commerce.basketHint')}</p>
         {referenceError && (
-          <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error flex flex-wrap items-center justify-between gap-2">
+          <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error flex flex-wrap items-center justify-between gap-2">
             <span>{referenceError}</span>
-            <button type="button" onClick={() => setReferenceReloadToken((prev) => prev + 1)} className="min-h-[32px] px-2.5 py-1 rounded-lg border border-status-error-border font-medium">
+            <button type="button" onClick={() => setReferenceReloadToken((prev) => prev + 1)} className="min-h-[32px] px-2.5 py-1 rounded-md border border-status-error-border font-medium">
               {t('common.retry')}
             </button>
           </div>
@@ -1171,7 +1171,7 @@ export default function SalesWorkspacePage() {
                 value={selection.customerId}
                 onChange={(e) => setSelection((prev) => ({ ...prev, customerId: e.target.value }))}
                 disabled={Boolean(master) || readOnly}
-                className="w-full min-h-[40px] rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink disabled:opacity-60"
+                className="w-full min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink disabled:opacity-60"
               >
                 {reference.identities.map((identity) => (
                   <option key={identity.customerId} value={identity.customerId}>
@@ -1188,7 +1188,7 @@ export default function SalesWorkspacePage() {
                 value={selection.channel}
                 onChange={(e) => handleChannelChange(e.target.value)}
                 disabled={Boolean(master) || readOnly}
-                className="w-full min-h-[40px] rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink disabled:opacity-60"
+                className="w-full min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink disabled:opacity-60"
               >
                 <option value="web">{t('policy.channels.web')}</option>
                 <option value="crc">{t('policy.channels.crc')}</option>
@@ -1202,7 +1202,7 @@ export default function SalesWorkspacePage() {
                 value={selection.storeId}
                 onChange={(e) => setSelection((prev) => ({ ...prev, storeId: e.target.value }))}
                 disabled={Boolean(master) || readOnly}
-                className="w-full min-h-[40px] rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink disabled:opacity-60"
+                className="w-full min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink disabled:opacity-60"
               >
                 {storeOptions.filter((s) => s.channel === selection.channel).map((s) => (
                   <option key={s.id} value={s.id}>
@@ -1220,7 +1220,7 @@ export default function SalesWorkspacePage() {
                 id="sales-sku"
                 value={sku}
                 onChange={(e) => setSku(e.target.value)}
-                className="w-full rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink "
+                className="w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink "
               >
                 {productOptions.length === 0 && <option value="">{t('common.noData')}</option>}
                 {productOptions.map((item: any) => (
@@ -1238,7 +1238,7 @@ export default function SalesWorkspacePage() {
                 min={1}
                 value={quantity}
                 onChange={(e) => setQuantity(Math.max(1, parseInt(e.target.value) || 1))}
-                className="w-full rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink "
+                className="w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink "
               />
             </div>
             <div className="xl:col-span-2">
@@ -1249,7 +1249,7 @@ export default function SalesWorkspacePage() {
                 value={lineServices}
                 onChange={(e) => setLineServices(e.target.value)}
                 placeholder="GIFT_WRAP"
-                className="w-full rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink "
+                className="w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink "
               />
             </div>
             <div className="xl:col-span-3 flex flex-wrap gap-2 items-center">
@@ -1259,7 +1259,7 @@ export default function SalesWorkspacePage() {
                 onClick={() => void handleCreateBasket()}
                 disabled={readOnly || basketBusy || !selectedStore}
                 title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
-                className="min-h-[40px] px-3 py-2 rounded-lg bg-primary-600 text-white text-xs font-medium hover:bg-primary-700 disabled:opacity-50"
+                className="min-h-[40px] px-3 py-2 rounded-md bg-primary-600 text-white text-xs font-medium hover:bg-primary-700 disabled:opacity-50"
               >
                 {basketBusy ? t('common.processing') : t('commerce.createBasket')}
               </button>
@@ -1269,7 +1269,7 @@ export default function SalesWorkspacePage() {
                 onClick={(e) => void handleAddLine(e)}
                 disabled={readOnly || basketBusy || !master || !sku}
                 title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
-                className="min-h-[40px] px-3 py-2 rounded-lg border border-surface-border text-xs font-medium text-surface-ink disabled:opacity-50"
+                className="min-h-[40px] px-3 py-2 rounded-md border border-surface-border text-xs font-medium text-surface-ink disabled:opacity-50"
               >
                 {t('commerce.addToBasket')}
               </button>
@@ -1280,16 +1280,16 @@ export default function SalesWorkspacePage() {
           </div>
         )}
         {basketError && (
-          <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-sm text-status-error">{basketError}</div>
+          <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-sm text-status-error">{basketError}</div>
         )}
         {basketNotice && (
-          <div className="rounded-lg border border-status-success-border bg-status-success-bg px-3 py-2 text-xs text-status-success flex items-center gap-1.5">
+          <div className="rounded-md border border-status-success-border bg-status-success-bg px-3 py-2 text-xs text-status-success flex items-center gap-1.5">
             <CheckCircle2 className="w-3.5 h-3.5" /> {basketNotice}
           </div>
         )}
         {master && (
           <div className="space-y-3 text-xs" data-testid="basket-detail">
-            <div className="flex flex-wrap items-center gap-3 rounded-lg border border-surface-border bg-surface-page p-3">
+            <div className="flex flex-wrap items-center gap-3 rounded-md border border-surface-border bg-surface-page p-3">
               <span className="font-medium">{t('commerce.basketId')}:</span>
               <span data-testid="basket-id" className="font-mono font-semibold text-surface-ink ">{master.cartNo}</span>
               <CopyButton value={master.cartNo || ''} />
@@ -1299,7 +1299,7 @@ export default function SalesWorkspacePage() {
             </div>
             {masterItems.length > 0 ? (
               <div className="overflow-x-auto">
-                <table className="w-full text-xs bg-surface-card rounded-lg border border-surface-border overflow-hidden">
+                <table className="w-full text-xs bg-surface-card rounded-md border border-surface-border overflow-hidden">
                   <thead className="bg-surface-page ">
                     <tr>
                       <th className="px-2 py-2 text-left">{t('commerce.selectLine')}</th>
@@ -1383,7 +1383,7 @@ export default function SalesWorkspacePage() {
                               aria-label={`${t('common.delete')} ${line.lineId}`}
                               onClick={() => requestRemoveLine(line)}
                               disabled={basketBusy || readOnly}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-status-error hover:bg-status-error-bg disabled:opacity-50"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-status-error hover:bg-status-error-bg disabled:opacity-50"
                             ><Trash2 className="w-3.5 h-3.5" /></button>
                           </td>
                         </tr>
@@ -1402,7 +1402,7 @@ export default function SalesWorkspacePage() {
                 onClick={() => void handleSplitCheckout()}
                 disabled={readOnly || basketBusy || masterItems.length === 0}
                 title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
-                className="min-h-[40px] px-3 py-2 rounded-lg bg-primary-600 text-white text-xs font-medium hover:bg-primary-700 disabled:opacity-50"
+                className="min-h-[40px] px-3 py-2 rounded-md bg-primary-600 text-white text-xs font-medium hover:bg-primary-700 disabled:opacity-50"
               >
                 {basketBusy ? t('common.processing') : t('commerce.splitCheckout')}
               </button>
@@ -1411,7 +1411,7 @@ export default function SalesWorkspacePage() {
           </div>
         )}
         {checkout && (
-          <div className="space-y-3 text-xs rounded-lg border border-status-success-border bg-status-success-bg p-3" data-testid="checkout-detail">
+          <div className="space-y-3 text-xs rounded-md border border-status-success-border bg-status-success-bg p-3" data-testid="checkout-detail">
             <div className="flex flex-wrap items-center gap-3">
               <span className="font-medium">{t('commerce.checkoutId')}:</span>
               <span data-testid="checkout-id" className="font-mono font-semibold text-surface-ink ">{checkout.cartNo}</span>
@@ -1458,7 +1458,7 @@ export default function SalesWorkspacePage() {
         )}
       </section>
 
-      <section className="rounded-xl border border-surface-border bg-surface-card p-5 space-y-4">
+      <section className="rounded-md border border-surface-border bg-surface-card p-5 space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="w-6 h-6 rounded-full bg-primary-600 text-white text-xs font-semibold flex items-center justify-center">2</span>
@@ -1470,7 +1470,7 @@ export default function SalesWorkspacePage() {
           )}
         </div>
         {priceError && (
-          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">
             <span>{priceError}</span>
             <button type="button" onClick={() => setReferenceReloadToken((prev) => prev + 1)} className="underline">{t('common.retry')}</button>
           </div>
@@ -1481,17 +1481,17 @@ export default function SalesWorkspacePage() {
             onClick={(e) => void handleCreateQuote(e)}
             disabled={quoteLoading || !canQuote}
             title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
-            className="min-h-[40px] px-4 py-2 rounded-lg bg-primary-600 text-white text-sm font-medium hover:bg-primary-700 disabled:opacity-50"
+            className="min-h-[40px] px-4 py-2 rounded-md bg-primary-600 text-white text-sm font-medium hover:bg-primary-700 disabled:opacity-50"
           >
             {quoteLoading ? t('common.processing') : (quote ? t('commerce.requote') : t('commerce.createQuote'))}
           </button>
           {!canQuote && <span className="text-xs text-surface-muted">{t('commerce.basketRequired')}</span>}
         </div>
         {quoteError && (
-          <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-sm text-status-error">{quoteError}</div>
+          <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-sm text-status-error">{quoteError}</div>
         )}
         {quote && (
-          <div className="rounded-lg border border-surface-border bg-surface-subtle p-4 space-y-3 text-xs" data-testid="quote-result">
+          <div className="rounded-md border border-surface-border bg-surface-subtle p-4 space-y-3 text-xs" data-testid="quote-result">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono font-semibold text-surface-ink">{quote.quoteNo}</span>
               <CopyButton value={quote.quoteNo} />
@@ -1507,7 +1507,7 @@ export default function SalesWorkspacePage() {
                 className="inline-flex items-center gap-1 underline text-surface-muted"
               ><RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> {t('commerce.requeryQuote')}</button>
             </div>
-            <div className="overflow-x-auto rounded-lg border border-surface-border">
+            <div className="overflow-x-auto rounded-md border border-surface-border">
               <table className="w-full text-xs min-w-[640px] bg-surface-card">
                 <caption className="sr-only">{t('commerce.quoteSection')}</caption>
                 <thead className="bg-surface-subtle">
@@ -1546,7 +1546,7 @@ export default function SalesWorkspacePage() {
                 onClick={() => void handleCreateOrder()}
                 disabled={orderLoading || quote.status !== 'ACTIVE' || quoteStale || !canHandleOrder}
                 title={!canHandleOrder ? t('errors.permissionDenied') : quoteStale ? t('commerce.quoteStale') : undefined}
-                className="min-h-[36px] px-3 py-1.5 rounded-lg bg-primary-600 text-white font-medium hover:bg-primary-700 disabled:opacity-50"
+                className="min-h-[36px] px-3 py-1.5 rounded-md bg-primary-600 text-white font-medium hover:bg-primary-700 disabled:opacity-50"
               >
                 {orderLoading ? t('common.processing') : t('commerce.createOrder')}
               </button>
@@ -1555,7 +1555,7 @@ export default function SalesWorkspacePage() {
               </span>
             </div>
             {orderError && (
-              <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-status-error">
+              <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-status-error">
                 <span>{orderError}</span>{' '}
                 <button type="button" onClick={() => void handleCreateOrder()} className="underline">{t('common.retry')}</button>
               </div>
@@ -1569,7 +1569,7 @@ export default function SalesWorkspacePage() {
         )}
 
         {order && (
-          <div className={`rounded-lg border p-4 text-xs space-y-2 ${orderCardClass(String(order.status || ''))}`} data-testid="order-result">
+          <div className={`rounded-md border p-4 text-xs space-y-2 ${orderCardClass(String(order.status || ''))}`} data-testid="order-result">
             <div className="flex flex-wrap items-center gap-2">
               {orderResultTone(String(order.status || '')) === 'success'
                 ? <CheckCircle2 className="w-4 h-4 text-status-success" aria-hidden="true" />
@@ -1616,7 +1616,7 @@ export default function SalesWorkspacePage() {
         )}
       </section>
 
-      <section className="rounded-xl border border-surface-border bg-surface-card p-5 space-y-3">
+      <section className="rounded-md border border-surface-border bg-surface-card p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="w-6 h-6 rounded-full bg-surface-page text-surface-muted text-xs font-semibold flex items-center justify-center">3</span>
@@ -1626,7 +1626,7 @@ export default function SalesWorkspacePage() {
           <button
             onClick={() => void lookupOrder(savedOrderNo || order?.orderNo || '')}
             disabled={orderLoading || !(savedOrderNo || order?.orderNo)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-surface-border text-xs font-medium text-surface-ink disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-surface-border text-xs font-medium text-surface-ink disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${orderLoading ? 'animate-spin' : ''}`} />
             {t('commerce.requeryOrder')}
@@ -1636,13 +1636,13 @@ export default function SalesWorkspacePage() {
           {t('commerce.lastOrder')}: <span className="font-mono">{savedOrderNo || '-'}</span>
         </p>
         {orderLookupError && (
-          <div role="alert" className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
+          <div role="alert" className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
             {orderLookupError}
           </div>
         )}
       </section>
 
-      <section className="rounded-xl border border-surface-border bg-surface-card p-5 space-y-4">
+      <section className="rounded-md border border-surface-border bg-surface-card p-5 space-y-4">
         <div className="flex items-center gap-2">
           <span className="w-6 h-6 rounded-full bg-primary-600 text-white text-xs font-semibold flex items-center justify-center">4</span>
           <CreditCard className="w-4 h-4 text-status-info" />
@@ -1658,7 +1658,7 @@ export default function SalesWorkspacePage() {
                   value={paymentMethod}
                   disabled={readOnly || !canHandlePayment}
                   onChange={(e) => setPaymentMethod(e.target.value)}
-                  className="min-h-[40px] rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink disabled:opacity-60"
+                  className="min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink disabled:opacity-60"
                 >
                   {paymentMethods.map((method: string) => (
                     <option key={method} value={method}>{t(`policy.methods.${method}`, { defaultValue: method })}</option>
@@ -1670,7 +1670,7 @@ export default function SalesWorkspacePage() {
                 onClick={() => void handleCreateIntent()}
                 disabled={intentLoading || !canCreateIntent}
                 title={!canHandlePayment ? t('errors.permissionDenied') : undefined}
-                className="min-h-[40px] px-3 py-2 rounded-lg bg-primary-600 text-white text-xs font-medium hover:bg-primary-700 disabled:opacity-50"
+                className="min-h-[40px] px-3 py-2 rounded-md bg-primary-600 text-white text-xs font-medium hover:bg-primary-700 disabled:opacity-50"
               >
                 {intentLoading ? t('common.processing') : t('commerce.createIntent')}
               </button>
@@ -1679,10 +1679,10 @@ export default function SalesWorkspacePage() {
           </div>
         )}
         {intentError && (
-          <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">{intentError}</div>
+          <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">{intentError}</div>
         )}
         {intent && (
-          <div data-testid="intent-result" className="rounded-lg border border-surface-border bg-surface-subtle p-4 space-y-4 text-xs">
+          <div data-testid="intent-result" className="rounded-md border border-surface-border bg-surface-subtle p-4 space-y-4 text-xs">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono font-semibold text-surface-ink">{intent.intentNo}</span>
               <CopyButton value={intent.intentNo} />
@@ -1716,7 +1716,7 @@ export default function SalesWorkspacePage() {
             </div>
 
             {(intent.allowedActions || []).includes('CREATE_PENDING_CONFIRMATION') && (
-              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-status-warning-border bg-status-warning-bg p-3">
+              <div className="flex flex-wrap items-center gap-2 rounded-md border border-status-warning-border bg-status-warning-bg p-3">
                 <span className="text-status-warning">{t('commerce.pendingAvailableHint', { defaultValue: 'This payment outcome is unknown; you can create a pending confirmation request linked to the original order/quote.' })}</span>
                 <button
                   type="button"
@@ -1725,7 +1725,7 @@ export default function SalesWorkspacePage() {
                     setContinuityDecision(null)
                     document.getElementById('continuity')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
                   }}
-                  className="min-h-[32px] px-2.5 py-1 rounded-lg border border-status-warning-border bg-surface-card text-status-warning font-medium"
+                  className="min-h-[32px] px-2.5 py-1 rounded-md border border-status-warning-border bg-surface-card text-status-warning font-medium"
                 >
                   {t('commerce.createPending')}
                 </button>
@@ -1733,7 +1733,7 @@ export default function SalesWorkspacePage() {
             )}
 
             {(intent.attempts || []).length > 0 && (
-              <div className="overflow-x-auto rounded-lg border border-surface-border">
+              <div className="overflow-x-auto rounded-md border border-surface-border">
                 <table className="w-full text-xs min-w-[720px] bg-surface-card">
                   <caption className="sr-only">{t('commerce.attempts', { defaultValue: 'Payment attempts' })}</caption>
                   <thead className="bg-surface-subtle">
@@ -1769,7 +1769,7 @@ export default function SalesWorkspacePage() {
             )}
 
             {intent.status === 'UNKNOWN' && (
-              <div className="rounded-lg border border-status-warning-border bg-status-warning-bg p-3 space-y-2">
+              <div className="rounded-md border border-status-warning-border bg-status-warning-bg p-3 space-y-2">
                 <div className="text-status-warning font-medium flex items-center gap-1.5">
                   <Info className="w-3.5 h-3.5" aria-hidden="true" /> {t('commerce.unknownHint')}
                 </div>
@@ -1779,19 +1779,19 @@ export default function SalesWorkspacePage() {
                       type="button"
                       onClick={() => void handleQueryIntent('success')}
                       disabled={intentLoading}
-                      className="min-h-[36px] px-3 py-1.5 rounded-lg bg-primary-600 text-white font-medium hover:bg-primary-700 disabled:opacity-50"
+                      className="min-h-[36px] px-3 py-1.5 rounded-md bg-primary-600 text-white font-medium hover:bg-primary-700 disabled:opacity-50"
                     >{t('commerce.queryResultSuccess', { defaultValue: 'Query original reference: succeeded' })}</button>
                     <button
                       type="button"
                       onClick={() => void handleQueryIntent('declined')}
                       disabled={intentLoading}
-                      className="min-h-[36px] px-3 py-1.5 rounded-lg border border-surface-border bg-surface-card font-medium disabled:opacity-50"
+                      className="min-h-[36px] px-3 py-1.5 rounded-md border border-surface-border bg-surface-card font-medium disabled:opacity-50"
                     >{t('commerce.queryResultDeclined', { defaultValue: 'Query original reference: declined' })}</button>
                     <button
                       type="button"
                       onClick={() => void handleQueryIntent('unknown')}
                       disabled={intentLoading}
-                      className="min-h-[36px] px-3 py-1.5 rounded-lg border border-surface-border bg-surface-card font-medium disabled:opacity-50"
+                      className="min-h-[36px] px-3 py-1.5 rounded-md border border-surface-border bg-surface-card font-medium disabled:opacity-50"
                     >{t('commerce.queryStillUnknown')}</button>
                   </div>
                 ) : (
@@ -1811,30 +1811,30 @@ export default function SalesWorkspacePage() {
                     type="button"
                     onClick={() => void handleAttempt('success')}
                     disabled={!canHandlePayment || intentLoading || !['CREATED', 'FAILED'].includes(String(intent.status))}
-                    className="min-h-[36px] px-3 py-1.5 rounded-lg border border-surface-border bg-surface-card font-medium disabled:opacity-50"
+                    className="min-h-[36px] px-3 py-1.5 rounded-md border border-surface-border bg-surface-card font-medium disabled:opacity-50"
                   >{t('commerce.simulateSuccess')}</button>
                   <button
                     type="button"
                     onClick={() => void handleAttempt('declined')}
                     disabled={!canHandlePayment || intentLoading || !['CREATED', 'FAILED'].includes(String(intent.status))}
-                    className="min-h-[36px] px-3 py-1.5 rounded-lg border border-surface-border bg-surface-card font-medium disabled:opacity-50"
+                    className="min-h-[36px] px-3 py-1.5 rounded-md border border-surface-border bg-surface-card font-medium disabled:opacity-50"
                   >{t('commerce.simulateDeclined')}</button>
                   <button
                     type="button"
                     onClick={() => void handleAttempt('unknown')}
                     disabled={!canHandlePayment || intentLoading || !['CREATED', 'FAILED'].includes(String(intent.status))}
-                    className="min-h-[36px] px-3 py-1.5 rounded-lg border border-surface-border bg-surface-card font-medium disabled:opacity-50"
+                    className="min-h-[36px] px-3 py-1.5 rounded-md border border-surface-border bg-surface-card font-medium disabled:opacity-50"
                   >{t('commerce.simulateUnknown')}</button>
                   <button
                     type="button"
                     onClick={() => void handleAttempt('timeout')}
                     disabled={!canHandlePayment || intentLoading || !['CREATED', 'FAILED'].includes(String(intent.status))}
-                    className="min-h-[36px] px-3 py-1.5 rounded-lg border border-surface-border bg-surface-card font-medium disabled:opacity-50"
+                    className="min-h-[36px] px-3 py-1.5 rounded-md border border-surface-border bg-surface-card font-medium disabled:opacity-50"
                   >{t('commerce.simulateTimeout')}</button>
                 </div>
               </div>
             ) : (
-              <div className="rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-surface-muted">
+              <div className="rounded-md border border-surface-border bg-surface-card px-3 py-2 text-surface-muted">
                 {t('commerce.simulatorUnavailable', { defaultValue: 'Payment simulator is disabled in this environment. Payment outcomes are driven only by signed PSP callbacks and reconciliation.' })}
               </div>
             )}
@@ -1847,7 +1847,7 @@ export default function SalesWorkspacePage() {
         )}
       </section>
 
-      <section id="continuity" className="rounded-xl border border-surface-border bg-surface-card p-5 space-y-4">
+      <section id="continuity" className="rounded-md border border-surface-border bg-surface-card p-5 space-y-4">
         <div className="flex items-center gap-2">
           <span className="w-6 h-6 rounded-full bg-surface-subtle text-surface-muted text-xs font-semibold flex items-center justify-center">5</span>
           <Clock className="w-4 h-4 text-status-info" aria-hidden="true" />
@@ -1865,7 +1865,7 @@ export default function SalesWorkspacePage() {
                 setContinuityDecision(null)
                 setContinuityError(null)
               }}
-              className="min-h-[40px] rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink disabled:opacity-60"
+              className="min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink disabled:opacity-60"
             >
               {['OUT_OF_STOCK', 'TIMEOUT', 'UNAVAILABLE', 'UNKNOWN', 'AUTH_ERROR', 'CONFIG_ERROR', 'NORMAL'].map((type) => (
                 <option key={type} value={type}>{t(`commerce.failures.${type}`)}</option>
@@ -1877,18 +1877,18 @@ export default function SalesWorkspacePage() {
             onClick={() => void handleEvaluateContinuity()}
             disabled={!canHandleOrder || continuityBusy}
             title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
-            className="min-h-[40px] px-3 py-2 rounded-lg border border-surface-border text-xs font-medium text-surface-ink disabled:opacity-50"
+            className="min-h-[40px] px-3 py-2 rounded-md border border-surface-border text-xs font-medium text-surface-ink disabled:opacity-50"
           >{t('commerce.evaluateContinuity')}</button>
           <button
             type="button"
             onClick={() => void handleCreatePending()}
             disabled={!canCreatePending || continuityBusy}
             title={!canCreatePending ? (continuityDecision?.failureType !== failureType ? t('commerce.evaluateBeforePending', { defaultValue: 'Evaluate the current failure type before creating a pending confirmation request.' }) : t('commerce.contextRequiredForPending', { defaultValue: 'A quote or order reference is required.' })) : undefined}
-            className="min-h-[40px] px-3 py-2 rounded-lg bg-primary-600 text-white text-xs font-medium hover:bg-primary-700 disabled:opacity-50"
+            className="min-h-[40px] px-3 py-2 rounded-md bg-primary-600 text-white text-xs font-medium hover:bg-primary-700 disabled:opacity-50"
           >{t('commerce.createPending')}</button>
         </div>
         {continuityError && (
-          <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">{continuityError}</div>
+          <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">{continuityError}</div>
         )}
         {continuityDecision && (() => {
           const mode = continuityDecision.decisionMode
@@ -1902,7 +1902,7 @@ export default function SalesWorkspacePage() {
           const messageKey = `commerce.continuityMessages.${continuityDecision.failureType || failureType}`
           const localMessage = t(messageKey, { defaultValue: continuityDecision.message || '—' })
           return (
-            <div data-testid="continuity-result" className={`rounded-lg border p-3 text-xs space-y-1 ${cardClass}`}>
+            <div data-testid="continuity-result" className={`rounded-md border p-3 text-xs space-y-1 ${cardClass}`}>
               <div className={`font-medium flex flex-wrap items-center gap-2 ${textClass}`}>
                 <span>{statusLabel(continuityDecision.decision, 'commerce.decisions')}</span>
                 {continuityDecision.decisionMode && <span className="text-surface-muted">({continuityDecision.decisionMode})</span>}
@@ -1924,21 +1924,21 @@ export default function SalesWorkspacePage() {
               type="button"
               onClick={() => void loadPending()}
               disabled={pendingLoading}
-              className="inline-flex min-h-[32px] items-center gap-1 px-2.5 py-1 rounded-lg border border-surface-border text-xs text-surface-secondary hover:bg-surface-subtle disabled:opacity-50"
+              className="inline-flex min-h-[32px] items-center gap-1 px-2.5 py-1 rounded-md border border-surface-border text-xs text-surface-secondary hover:bg-surface-subtle disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${pendingLoading ? 'animate-spin' : ''}`} aria-hidden="true" /> {t('common.refresh')}
             </button>
           </div>
           {pendingError && (
-            <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error flex items-center justify-between gap-2">
+            <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error flex items-center justify-between gap-2">
               <span>{pendingError}</span>
               <button type="button" onClick={() => void loadPending()} className="underline">{t('common.retry')}</button>
             </div>
           )}
-          {pendingLoading && pendingRequests.length === 0 && <div role="status" className="h-12 rounded-lg bg-surface-subtle animate-pulse" />}
+          {pendingLoading && pendingRequests.length === 0 && <div role="status" className="h-12 rounded-md bg-surface-subtle animate-pulse" />}
           {!pendingLoading && !pendingError && pendingRequests.length === 0 && <p className="text-xs text-surface-muted">{t('common.noData')}</p>}
           {pendingRequests.map((req) => (
-            <div key={req.requestNo} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-surface-border px-3 py-2 text-xs">
+            <div key={req.requestNo} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-surface-border px-3 py-2 text-xs">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-surface-ink">{req.requestNo}</span>
                 <StatusBadge tone={statusTone(String(req.status || ''))} label={statusLabel(req.status, 'commerce.pendingStatuses')} size="sm" />
@@ -1953,14 +1953,14 @@ export default function SalesWorkspacePage() {
                     onClick={() => handleResolvePending(req.requestNo, 'RECOVERED')}
                     disabled={continuityBusy || readOnly}
                     title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
-                    className="min-h-[32px] px-2.5 py-1 rounded-lg border border-surface-border text-xs font-medium disabled:opacity-50"
+                    className="min-h-[32px] px-2.5 py-1 rounded-md border border-surface-border text-xs font-medium disabled:opacity-50"
                   >{t('commerce.markRecovered')}</button>
                   <button
                     type="button"
                     onClick={() => handleResolvePending(req.requestNo, 'CANCELLED')}
                     disabled={continuityBusy || readOnly}
                     title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
-                    className="min-h-[32px] px-2.5 py-1 rounded-lg border border-status-error-border text-status-error text-xs font-medium disabled:opacity-50"
+                    className="min-h-[32px] px-2.5 py-1 rounded-md border border-status-error-border text-status-error text-xs font-medium disabled:opacity-50"
                   >{t('commerce.cancelPending', { defaultValue: 'Cancel request' })}</button>
                 </div>
               )}

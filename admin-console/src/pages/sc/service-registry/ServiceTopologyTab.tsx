@@ -411,7 +411,7 @@ function SubgraphModal({ open, serviceName, nodes, edges, onClose, onOpenService
       )
     }
     return (
-      <li key={edge.id} className="rounded-lg border border-surface-border bg-surface-card p-2.5 space-y-1.5">
+      <li key={edge.id} className="rounded-md border border-surface-border bg-surface-card p-2.5 space-y-1.5">
         <div className="flex flex-wrap items-center gap-1.5 text-xs min-w-0">
           {renderEndpoint(fromNode)}
           <ArrowRight className="w-3.5 h-3.5 text-surface-muted shrink-0" aria-hidden="true" />
@@ -450,7 +450,7 @@ function SubgraphModal({ open, serviceName, nodes, edges, onClose, onOpenService
           </span>
         </div>
 
-        <div className="w-full min-w-0 overflow-auto rounded-lg border border-surface-border bg-surface-page">
+        <div className="w-full min-w-0 overflow-auto rounded-md border border-surface-border bg-surface-page">
           <svg
             viewBox={`0 0 ${svgW} ${svgH}`}
             className="block h-auto w-full"
@@ -863,7 +863,7 @@ export default function ServiceTopologyTab({ onOpenService }: ServiceTopologyTab
         {truncated && (
           <div
             role="status"
-            className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning"
+            className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning"
           >
             {t('sc.registry.topology.truncatedWarning', {
               defaultValue: 'Topology data may be truncated because not all pages could be loaded.',
@@ -893,7 +893,7 @@ export default function ServiceTopologyTab({ onOpenService }: ServiceTopologyTab
                 type="button"
                 aria-pressed={enabled}
                 onClick={() => handleToggleType(type)}
-                className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-surface-border bg-surface-card px-2.5 py-1.5 text-xs text-surface-secondary hover:bg-surface-subtle ${
+                className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-surface-border bg-surface-card px-2.5 py-1.5 text-xs text-surface-secondary hover:bg-surface-subtle ${
                   enabled ? '' : 'opacity-50'
                 }`}
               >
@@ -977,7 +977,7 @@ export default function ServiceTopologyTab({ onOpenService }: ServiceTopologyTab
         </div>
 
         <div
-          className="w-full min-w-0 overflow-auto rounded-lg border border-surface-border bg-surface-page max-h-[70vh]"
+          className="w-full min-w-0 overflow-auto rounded-md border border-surface-border bg-surface-page max-h-[70vh]"
           role="region"
           aria-label={t('sc.registry.topology.label', { defaultValue: 'Topology graph' })}
           tabIndex={0}
@@ -1103,7 +1103,7 @@ export default function ServiceTopologyTab({ onOpenService }: ServiceTopologyTab
           </svg>
         </div>
 
-        <details className="rounded-lg border border-surface-border bg-surface-card">
+        <details className="rounded-md border border-surface-border bg-surface-card">
           <summary className="flex min-h-[44px] cursor-pointer items-center gap-2 px-3 py-2 text-sm font-medium text-surface-ink">
             {t('sc.registry.topology.summaryTitle', { defaultValue: 'Accessible summary table' })}
           </summary>

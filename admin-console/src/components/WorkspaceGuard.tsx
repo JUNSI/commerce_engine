@@ -24,14 +24,14 @@ export default function WorkspaceGuard({ allow, permission, permissions, childre
   }
   if (state.workspaceError && !state.currentWorkspace) {
     return (
-      <div className="bg-surface-card border border-surface-border rounded-xl p-4">
+      <div className="bg-surface-card border border-surface-border rounded-md p-4">
         <EmptyState variant="error" description={state.workspaceError} onRetry={() => window.location.reload()} />
       </div>
     )
   }
   if (!state.currentWorkspace) {
     return (
-      <div className="bg-surface-card border border-surface-border rounded-xl p-4">
+      <div className="bg-surface-card border border-surface-border rounded-md p-4">
         <EmptyState variant="empty" description={t('workspace.noWorkspaces')} />
       </div>
     )
@@ -39,7 +39,7 @@ export default function WorkspaceGuard({ allow, permission, permissions, childre
   if (allow !== 'any' && state.currentWorkspace.type !== allow) {
     const target = state.workspaces.find((w) => w.type === allow)
     return (
-      <div className="bg-surface-card border border-surface-border rounded-xl p-4">
+      <div className="bg-surface-card border border-surface-border rounded-md p-4">
         <EmptyState
           variant="unauthorized"
           title={allow === 'maison' ? t('common.unauthorizedTitle') : t('workspace.modeRestrictedTitle', { defaultValue: 'Workspace scope restricted' })}
@@ -50,7 +50,7 @@ export default function WorkspaceGuard({ allow, permission, permissions, childre
             <button
               type="button"
               onClick={() => void setWorkspace(target.id)}
-              className="min-h-[40px] px-4 py-2 rounded-lg bg-primary-600 text-white text-sm font-medium hover:bg-primary-700"
+              className="min-h-[40px] px-4 py-2 rounded-md bg-primary-600 text-white text-sm font-medium hover:bg-primary-700"
             >
               {t('workspace.switchTo', { defaultValue: 'Switch to' })} {target.name}
             </button>
@@ -61,7 +61,7 @@ export default function WorkspaceGuard({ allow, permission, permissions, childre
   }
   if (!hasPerm) {
     return (
-      <div className="bg-surface-card border border-surface-border rounded-xl p-4">
+      <div className="bg-surface-card border border-surface-border rounded-md p-4">
         <EmptyState
           variant="unauthorized"
           title={t('common.unauthorizedTitle')}

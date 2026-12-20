@@ -80,9 +80,9 @@ export default function PolicyInputForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="bg-surface-card border border-surface-border rounded-xl p-5 space-y-4" noValidate>
+    <form onSubmit={handleSubmit} className="bg-surface-card border border-surface-border rounded-md p-5 space-y-4" noValidate>
       {disabled && disabledReason && (
-        <div role="status" className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
+        <div role="status" className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
           {disabledReason}
         </div>
       )}

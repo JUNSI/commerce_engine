@@ -375,7 +375,7 @@ export default function YamlTab({ onDirtyChange }: YamlTabProps) {
         <div
           id="yaml-validation-status"
           role="status"
-          className="flex items-start gap-2 rounded-lg border border-status-success-border bg-status-success-bg px-3 py-2 text-xs text-status-success"
+          className="flex items-start gap-2 rounded-md border border-status-success-border bg-status-success-bg px-3 py-2 text-xs text-status-success"
         >
           <CheckCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
           <span>
@@ -391,7 +391,7 @@ export default function YamlTab({ onDirtyChange }: YamlTabProps) {
         <div
           id="yaml-validation-status"
           role="alert"
-          className="flex items-start gap-2 rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error"
+          className="flex items-start gap-2 rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error"
         >
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
           <div className="min-w-0">
@@ -407,7 +407,7 @@ export default function YamlTab({ onDirtyChange }: YamlTabProps) {
       <div
         id="yaml-validation-status"
         role="status"
-        className="rounded-lg border border-surface-border bg-surface-subtle px-3 py-2 text-xs text-surface-secondary"
+        className="rounded-md border border-surface-border bg-surface-subtle px-3 py-2 text-xs text-surface-secondary"
       >
         {dirty
           ? t('sc.registry.yaml.saveRequiresValidation', {
@@ -469,7 +469,7 @@ export default function YamlTab({ onDirtyChange }: YamlTabProps) {
               <div
                 id="yaml-readonly-notice"
                 role="note"
-                className="flex items-start gap-2 rounded-lg border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info"
+                className="flex items-start gap-2 rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info"
               >
                 <Lock className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                 <span>
@@ -485,7 +485,7 @@ export default function YamlTab({ onDirtyChange }: YamlTabProps) {
             {yamlQuery.isError && hydrated && (
               <div
                 role="status"
-                className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning"
+                className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning"
               >
                 {apiErrorMessage(yamlQuery.error, t, 'sc.loadFailed')}
               </div>
@@ -547,7 +547,7 @@ export default function YamlTab({ onDirtyChange }: YamlTabProps) {
         }
       >
         <div className="space-y-3">
-          <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
+          <div className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
             {t('sc.registry.yaml.saveDesc', {
               defaultValue: 'This overwrites the registry file. A backup is created automatically.',
             })}
@@ -562,7 +562,7 @@ export default function YamlTab({ onDirtyChange }: YamlTabProps) {
             </div>
           )}
           {previewLines.length > 0 ? (
-            <pre className="max-h-64 overflow-auto rounded-lg border border-surface-border bg-surface-subtle p-3 text-xs font-mono whitespace-pre-wrap break-all">
+            <pre className="max-h-64 overflow-auto rounded-md border border-surface-border bg-surface-subtle p-3 text-xs font-mono whitespace-pre-wrap break-all">
               {previewLines.map((line, index) => (
                 <div
                   key={`${index}-${line.kind}`}
@@ -587,7 +587,7 @@ export default function YamlTab({ onDirtyChange }: YamlTabProps) {
           {saveError && (
             <div
               role="alert"
-              className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error break-words"
+              className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error break-words"
             >
               {saveError}
             </div>
@@ -640,7 +640,7 @@ export default function YamlTab({ onDirtyChange }: YamlTabProps) {
               return (
                 <li
                   key={fileName || `${index}`}
-                  className="rounded-lg border border-surface-border bg-surface-card p-3 flex flex-col sm:flex-row sm:items-center gap-2 justify-between"
+                  className="rounded-md border border-surface-border bg-surface-card p-3 flex flex-col sm:flex-row sm:items-center gap-2 justify-between"
                 >
                   <div className="min-w-0 space-y-1">
                     <div className="font-mono text-xs text-surface-ink break-all">{fileName || '—'}</div>

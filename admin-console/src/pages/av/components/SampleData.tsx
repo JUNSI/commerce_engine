@@ -23,7 +23,7 @@ export function LabNotice({ title, description }: LabNoticeProps) {
   return (
     <div
       role="note"
-      className="flex items-start gap-2 rounded-lg border border-status-warning-border bg-status-warning-bg p-3 text-sm text-status-warning"
+      className="flex items-start gap-2 rounded-md border border-status-warning-border bg-status-warning-bg p-3 text-sm text-status-warning"
     >
       <Construction className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
       <div className="min-w-0">

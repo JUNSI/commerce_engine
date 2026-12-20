@@ -62,7 +62,7 @@ export default function DevPortalPage() {
 
   if (activeRoute.id === 'playground' && !canUsePlayground) {
     return (
-      <div className="bg-surface-card border border-surface-border rounded-xl p-4">
+      <div className="bg-surface-card border border-surface-border rounded-md p-4">
         <PageState
           state="forbidden"
           title={t('common.unauthorizedTitle', { defaultValue: '无权限访问' })}
@@ -95,7 +95,7 @@ export default function DevPortalPage() {
 
       <nav
         aria-label={t('devportal.tabsLabel', { defaultValue: '开发者门户导航' })}
-        className="bg-surface-card border border-surface-border rounded-xl p-1.5 min-w-0"
+        className="bg-surface-card border border-surface-border rounded-md p-1.5 min-w-0"
       >
         <div className="flex flex-wrap gap-1.5">
           {visibleRoutes.map((route) => {
@@ -105,7 +105,7 @@ export default function DevPortalPage() {
                 key={route.id}
                 to={route.path}
                 aria-current={active ? 'page' : undefined}
-                className={`inline-flex items-center justify-center min-h-[40px] px-3 sm:px-4 py-2 rounded-lg text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
+                className={`inline-flex items-center justify-center min-h-[40px] px-3 sm:px-4 py-2 rounded-md text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
                   active
                     ? 'bg-primary-600 text-white shadow-xs'
                     : 'text-surface-secondary hover:bg-surface-subtle hover:text-surface-ink'

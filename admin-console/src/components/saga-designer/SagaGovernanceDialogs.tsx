@@ -32,7 +32,7 @@ function InlineError({ message }: { message: string | null }) {
   if (!message) return null
   return (
     <div
-      className="flex items-start gap-2 rounded-lg border border-status-error-border bg-status-error-bg p-3 text-xs text-status-error"
+      className="flex items-start gap-2 rounded-md border border-status-error-border bg-status-error-bg p-3 text-xs text-status-error"
       role="alert"
     >
       <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
@@ -136,7 +136,7 @@ export function SagaDeactivateDialog({
       }
     >
       <div className="space-y-3 text-sm">
-        <dl className="grid grid-cols-1 gap-2 rounded-lg border border-surface-border bg-surface-subtle/50 p-3 text-xs">
+        <dl className="grid grid-cols-1 gap-2 rounded-md border border-surface-border bg-surface-subtle/50 p-3 text-xs">
           <div className="flex gap-2">
             <dt className="text-surface-muted shrink-0">{t('sm.sagaName')}:</dt>
             <dd className="text-surface-ink font-medium break-words">{sagaName || sagaType}</dd>
@@ -166,7 +166,7 @@ export function SagaDeactivateDialog({
         )}
 
         {impact && (
-          <div className="space-y-2 rounded-lg border border-surface-border p-3" role="group" aria-label={t('sd.impactTitle', { defaultValue: 'Runtime impact' })}>
+          <div className="space-y-2 rounded-md border border-surface-border p-3" role="group" aria-label={t('sd.impactTitle', { defaultValue: 'Runtime impact' })}>
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone={activeCount > 0 ? 'warning' : 'success'} size="sm">
                 {t('sd.activeInstances', { count: activeCount, defaultValue: '{{count}} active instance(s)' })}
@@ -284,7 +284,7 @@ export function SagaApproveDialog({ open, sagaType, version, onClose, onApproved
       }
     >
       <div className="space-y-3">
-        <dl className="grid grid-cols-1 gap-2 rounded-lg border border-surface-border bg-surface-subtle/50 p-3 text-xs">
+        <dl className="grid grid-cols-1 gap-2 rounded-md border border-surface-border bg-surface-subtle/50 p-3 text-xs">
           <div className="flex gap-2">
             <dt className="text-surface-muted shrink-0">{t('sm.sagaType')}:</dt>
             <dd className="font-mono text-surface-ink break-all">{sagaType}</dd>
@@ -420,7 +420,7 @@ export function SagaRollbackDialog({
       }
     >
       <div className="space-y-3">
-        <dl className="grid grid-cols-1 gap-2 rounded-lg border border-surface-border bg-surface-subtle/50 p-3 text-xs">
+        <dl className="grid grid-cols-1 gap-2 rounded-md border border-surface-border bg-surface-subtle/50 p-3 text-xs">
           <div className="flex gap-2">
             <dt className="text-surface-muted shrink-0">{t('sm.sagaType')}:</dt>
             <dd className="font-mono text-surface-ink break-all">{sagaType}</dd>
@@ -444,7 +444,7 @@ export function SagaRollbackDialog({
           />
         )}
         {!versionsQuery.isLoading && !versionsQuery.isError && candidates.length === 0 && (
-          <div className="rounded-lg border border-status-warning-border bg-status-warning-bg p-3 text-xs text-status-warning" role="status">
+          <div className="rounded-md border border-status-warning-border bg-status-warning-bg p-3 text-xs text-status-warning" role="status">
             {t('sd.noRollbackTarget', { defaultValue: 'No previous published version is available for rollback.' })}
           </div>
         )}
@@ -549,7 +549,7 @@ export function SagaDryRunDialog({ open, sagaType, version, onClose }: SagaDryRu
       }
     >
       <div className="space-y-3">
-        <dl className="grid grid-cols-1 gap-2 rounded-lg border border-surface-border bg-surface-subtle/50 p-3 text-xs">
+        <dl className="grid grid-cols-1 gap-2 rounded-md border border-surface-border bg-surface-subtle/50 p-3 text-xs">
           <div className="flex gap-2">
             <dt className="text-surface-muted shrink-0">{t('sm.sagaType')}:</dt>
             <dd className="font-mono text-surface-ink break-all">{sagaType}</dd>
@@ -571,7 +571,7 @@ export function SagaDryRunDialog({ open, sagaType, version, onClose }: SagaDryRu
         <InlineError message={error} />
 
         {result && (
-          <div className="space-y-2 rounded-lg border border-surface-border bg-surface-card p-3" role="status">
+          <div className="space-y-2 rounded-md border border-surface-border bg-surface-card p-3" role="status">
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone={result.valid === false ? 'danger' : 'success'} size="sm">
                 {result.valid === false

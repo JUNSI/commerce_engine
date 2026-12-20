@@ -138,7 +138,7 @@ export default function IntegrationDetailDrawer({
         {readOnly && (
           <div
             role="note"
-            className="flex items-start gap-2 rounded-lg border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info"
+            className="flex items-start gap-2 rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info"
           >
             <Lock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <div className="min-w-0">
@@ -194,7 +194,7 @@ export default function IntegrationDetailDrawer({
               {integration.storedStatus || integration.status || '-'}
             </DetailRow>
           </dl>
-          <div className="mt-3 flex items-start gap-2 rounded-lg bg-surface-subtle px-3 py-2 text-xs text-surface-secondary">
+          <div className="mt-3 flex items-start gap-2 rounded-md bg-surface-subtle px-3 py-2 text-xs text-surface-secondary">
             <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <span className="break-words">{healthDetailLabel(integration, t)}</span>
           </div>
@@ -239,7 +239,7 @@ export default function IntegrationDetailDrawer({
             <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-surface-muted">
               {t('integration.operationLogs')}
             </h4>
-            <div className="rounded-lg border border-surface-border bg-surface-page p-3 text-sm">
+            <div className="rounded-md border border-surface-border bg-surface-page p-3 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-medium text-surface-ink">
                   {operationActionLabel(integration.lastOperation.action, t)}

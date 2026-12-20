@@ -47,7 +47,7 @@ export default function SagaCompensationView() {
         </div>
         <Link
           to="/sc/saga-management"
-          className="inline-flex shrink-0 items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-lg border border-surface-border bg-surface-card text-xs font-medium text-status-info hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+          className="inline-flex shrink-0 items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-status-info hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
         >
           {t('av.lab.openSagaOrchestration', { defaultValue: 'Open Saga Orchestration' })}
           <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -64,7 +64,7 @@ export default function SagaCompensationView() {
             const Icon = cfg.icon
             const progress = saga.steps > 0 ? Math.round((saga.completedSteps / saga.steps) * 100) : 0
             return (
-              <div key={saga.id} className="p-3 sm:p-4 bg-surface-subtle rounded-lg border border-surface-border">
+              <div key={saga.id} className="p-3 sm:p-4 bg-surface-subtle rounded-md border border-surface-border">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                   <div className="flex flex-wrap items-center gap-2 min-w-0">
                     <span className="font-mono text-xs text-surface-muted">{saga.id}</span>
@@ -96,7 +96,7 @@ export default function SagaCompensationView() {
                       type="button"
                       disabled
                       title={t('av.lab.controlsDisabled', { defaultValue: 'Control is not connected in this environment' })}
-                      className="inline-flex items-center justify-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-lg border border-surface-border bg-surface-card text-xs font-medium text-surface-muted opacity-70 cursor-not-allowed"
+                      className="inline-flex items-center justify-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-muted opacity-70 cursor-not-allowed"
                     >
                       <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                       {t('av.lab.compensateDisabled', { defaultValue: 'Compensate (disabled)' })}

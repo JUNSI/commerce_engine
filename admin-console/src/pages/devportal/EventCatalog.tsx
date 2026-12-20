@@ -127,7 +127,7 @@ export default function EventCatalog() {
       {malformed && (
         <div
           role="alert"
-          className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error break-words"
+          className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error break-words"
         >
           {errorMessage}
         </div>
@@ -137,7 +137,7 @@ export default function EventCatalog() {
         <div
           className={`${
             mobileDetail ? 'hidden lg:flex' : 'flex'
-          } flex-col min-w-0 bg-surface-card rounded-xl border border-surface-border overflow-hidden`}
+          } flex-col min-w-0 bg-surface-card rounded-md border border-surface-border overflow-hidden`}
         >
           <div className="p-3 border-b border-surface-border space-y-2">
             <Input
@@ -364,7 +364,7 @@ export default function EventCatalog() {
                     })}
                   </p>
                 ) : (
-                  <div className="overflow-x-auto rounded-lg border border-surface-border min-w-0">
+                  <div className="overflow-x-auto rounded-md border border-surface-border min-w-0">
                     <table className="w-full min-w-[480px] text-sm">
                       <thead className="bg-surface-subtle text-surface-secondary text-xs font-semibold uppercase">
                         <tr>
@@ -419,7 +419,7 @@ export default function EventCatalog() {
                 }
               >
                 {selectedEvent.example ? (
-                  <pre className="text-xs font-mono bg-surface-subtle text-surface-ink p-4 rounded-lg border border-surface-border overflow-x-auto max-w-full whitespace-pre-wrap break-words">
+                  <pre className="text-xs font-mono bg-surface-subtle text-surface-ink p-4 rounded-md border border-surface-border overflow-x-auto max-w-full whitespace-pre-wrap break-words">
                     {selectedEvent.example}
                   </pre>
                 ) : (

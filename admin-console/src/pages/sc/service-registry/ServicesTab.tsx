@@ -253,7 +253,7 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
       {isSearching && searchResult?.truncated && (
         <div
           role="status"
-          className="mb-3 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning"
+          className="mb-3 rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning"
         >
           {t('sc.registry.services.truncatedWarning', {
             defaultValue: 'Not all pages could be loaded; search results and total may be incomplete.',

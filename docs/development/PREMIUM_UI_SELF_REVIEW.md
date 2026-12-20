@@ -78,3 +78,23 @@
 ## 5. 结论
 
 对照 `Admin-Console-Premium-UI-Refinement-Plan_v1.0.md`，**本轮已实现范围内（Shell/Portal 微调、设计系统与公用原语、渠道与精品店、交易管理 Orders）的审美要求判定为 PASS**：标题与命名一致、字体层级清晰、圆角/边框/阴影收敛、状态色低饱和且语法统一、配置与能力信息渐进披露、Orders 页面布局紧凑且操作位置合理，亮/暗/移动端与全部自动化门禁通过。存量其他页面的逐页迁移作为下一轮（Stage 4）继续推进。
+
+---
+
+## 6. Round 2 自检补充（D-41）
+
+**范围**：全局旧圆角/材质收敛、Policy Simulator、Payment Monitoring、Risk Review 单一面板整合及存量页面继承新原语。
+
+| 审美/一致性要求 | 实现与验证 | 自检结论 |
+|---|---|---|
+| 全局几何统一为 6px 体系 | 对 72 个 TSX/TS 文件执行定向半径归一（`rounded-xl/lg/2xl` 及方向变体 → `rounded-md`），`src` 中无 `rounded-xl/lg/2xl` 残留；新增 `premium-ui` 断言检查 `/policy`、`/ic/landscape`、`/oc/orders?tab=payments` 的 `main` 内旧圆角数量为 0 | **符合** |
+| 单层表面、禁止嵌套卡片 | Payment Monitoring 与 Risk Review 从外层 `Card` + 内层 `DataTable` 改为单一圆角 Panel（Toolbar + `embedded` DataTable + 集成 footer/分页）；WorkSafe/Orders 已在前轮达标 | **符合** |
+| PageHeader 统一模式 | Policy Simulator 增加 `业务政策` eyebrow、中性 meta、40px 次按钮与金线 section 标题；其余页面继承全局 Display Serif H1 + eyebrow 结构 | **符合** |
+| 色彩与状态语言 | 全部共享 `Badge/StatusBadge/StatusInline/Tag` 使用低饱和状态 token 与 4px 圆角；Payment/Risk 状态统一 `StatusInline` 圆点+文本；表格/筛选控件统一 6px + hairline 边框 | **符合**（存量页面徽章密度仍可在后续页面专项继续精简） |
+| 视觉审阅 | 审阅 `/policy`、`/ic/landscape`、`/oc/orders?tab=payments` 截图：页头层级/字体、Panel 单一边框、表单控件圆角/高度统一；Payment 统计卡与下方表格不再双层边框；Integration 卡片与筛选条几何统一 | **符合**（Integration 卡片信息密度仍偏高，属后续渐进式披露优化项） |
+| 回归门禁 | `npm run verify` PASS（3,446 keys / 30 Vitest / build:prod）；Playwright 141 passed；H2 UI smoke PASS；Maven compile + harness-check PASS（Trivy/gitleaks 缺失跳过） | **PASS** |
+
+**本轮发现并确认的剩余边界**：
+- OC 其他子 Tab（Product/Customer/Campaign/After-sales/Return/Store 等）及部分 SC/DC/AV 页面仍存在 Card 内嵌 DataTable 或页面自定义控件组合，本轮只统一了半径/token/共享组件，尚未逐页改为单一面板结构。
+- Integration/AV/SC 等页面的徽章密度仍高于 Workspace/Orders 样板页，下一轮可按「状态圆点+文本 / 中性 Tag」继续做页面专项减法。
+- Portal Home 与 Logout/Empty/Loading 的细节打磨仍可继续；外部环境门禁边界同 D-34。

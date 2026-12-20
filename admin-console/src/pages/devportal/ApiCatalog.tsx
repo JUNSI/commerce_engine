@@ -76,7 +76,7 @@ function SchemaFieldsTable({ fields }: { fields: ApiSchemaField[] }) {
   const { t } = useTranslation()
   if (!fields || fields.length === 0) return null
   return (
-    <div className="overflow-x-auto rounded-lg border border-surface-border min-w-0">
+    <div className="overflow-x-auto rounded-md border border-surface-border min-w-0">
       <table className="w-full min-w-[520px] text-sm">
         <thead className="bg-surface-subtle text-surface-secondary text-xs font-semibold uppercase">
           <tr>
@@ -121,7 +121,7 @@ function ParamTable({ params }: { params?: ApiParam[] }) {
     )
   }
   return (
-    <div className="overflow-x-auto rounded-lg border border-surface-border min-w-0">
+    <div className="overflow-x-auto rounded-md border border-surface-border min-w-0">
       <table className="w-full min-w-[520px] text-sm">
         <thead className="bg-surface-subtle text-surface-secondary text-xs font-semibold uppercase">
           <tr>
@@ -167,7 +167,7 @@ function ResponseTable({ responses }: { responses: ApiResponse[] }) {
   return (
     <div className="space-y-2">
       {responses.map((r) => (
-        <div key={r.code} className="flex items-start gap-3 p-3 rounded-lg bg-surface-subtle border border-surface-border min-w-0">
+        <div key={r.code} className="flex items-start gap-3 p-3 rounded-md bg-surface-subtle border border-surface-border min-w-0">
           <Badge
             tone={
               r.code.startsWith('2')
@@ -184,7 +184,7 @@ function ResponseTable({ responses }: { responses: ApiResponse[] }) {
           <div className="flex-1 min-w-0 space-y-2">
             <p className="text-sm text-surface-ink break-words">{r.description || '—'}</p>
             {r.example && (
-              <pre className="text-xs font-mono text-surface-ink bg-surface-card p-3 rounded-lg border border-surface-border overflow-x-auto max-w-full">
+              <pre className="text-xs font-mono text-surface-ink bg-surface-card p-3 rounded-md border border-surface-border overflow-x-auto max-w-full">
                 {r.example}
               </pre>
             )}
@@ -315,7 +315,7 @@ export default function ApiCatalog({ onTryItOut }: { onTryItOut?: (group: ApiGro
       {error && (
         <div
           role="alert"
-          className="flex flex-wrap items-center gap-2 px-3 py-2 rounded-lg border border-status-error-border bg-status-error-bg text-status-error text-xs"
+          className="flex flex-wrap items-center gap-2 px-3 py-2 rounded-md border border-status-error-border bg-status-error-bg text-status-error text-xs"
         >
           <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span className="min-w-0 break-words">{error}</span>
@@ -334,7 +334,7 @@ export default function ApiCatalog({ onTryItOut }: { onTryItOut?: (group: ApiGro
       {mode === 'static' ? (
         <div
           role="status"
-          className="flex flex-wrap items-center gap-2 px-3 py-2 rounded-lg border border-status-warning-border bg-status-warning-bg text-status-warning text-xs"
+          className="flex flex-wrap items-center gap-2 px-3 py-2 rounded-md border border-status-warning-border bg-status-warning-bg text-status-warning text-xs"
         >
           <span className="w-1.5 h-1.5 rounded-full bg-current shrink-0" aria-hidden="true" />
           <span className="min-w-0 break-words">{staticBannerText}</span>
@@ -345,7 +345,7 @@ export default function ApiCatalog({ onTryItOut }: { onTryItOut?: (group: ApiGro
       ) : (
         <div
           role="status"
-          className="flex flex-wrap items-center gap-2 px-3 py-2 rounded-lg border border-status-success-border bg-status-success-bg text-status-success text-xs"
+          className="flex flex-wrap items-center gap-2 px-3 py-2 rounded-md border border-status-success-border bg-status-success-bg text-status-success text-xs"
         >
           <span className="w-1.5 h-1.5 rounded-full bg-current shrink-0" aria-hidden="true" />
           <span className="min-w-0 break-words">{dynamicBannerText}</span>
@@ -374,7 +374,7 @@ export default function ApiCatalog({ onTryItOut }: { onTryItOut?: (group: ApiGro
         <div
           className={`${
             mobileDetail ? 'hidden lg:flex' : 'flex'
-          } flex-col min-w-0 bg-surface-card rounded-xl border border-surface-border overflow-hidden`}
+          } flex-col min-w-0 bg-surface-card rounded-md border border-surface-border overflow-hidden`}
         >
           <div className="p-3 border-b border-surface-border flex items-center gap-2">
             <div className="relative flex-1 min-w-0">
@@ -387,7 +387,7 @@ export default function ApiCatalog({ onTryItOut }: { onTryItOut?: (group: ApiGro
                 placeholder={t('devportal.searchApis', { defaultValue: '搜索 API...' })}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full min-h-[40px] pl-3 pr-11 py-2 text-sm rounded-lg border border-surface-border-strong bg-surface-card text-surface-ink placeholder:text-surface-muted/70 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                className="w-full min-h-[40px] pl-3 pr-11 py-2 text-sm rounded-md border border-surface-border-strong bg-surface-card text-surface-ink placeholder:text-surface-muted/70 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
               />
               {search && (
                 <button
@@ -604,7 +604,7 @@ export default function ApiCatalog({ onTryItOut }: { onTryItOut?: (group: ApiGro
                     )}
                   </div>
                   {selectedEndpoint.ep.requestBody.example ? (
-                    <pre className="text-xs font-mono bg-surface-subtle text-surface-ink p-4 rounded-lg border border-surface-border overflow-x-auto max-w-full">
+                    <pre className="text-xs font-mono bg-surface-subtle text-surface-ink p-4 rounded-md border border-surface-border overflow-x-auto max-w-full">
                       {selectedEndpoint.ep.requestBody.example}
                     </pre>
                   ) : (

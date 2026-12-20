@@ -112,7 +112,7 @@ export default function AVPage() {
         actions={
           <Link
             to="/trace"
-            className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-lg border border-surface-border bg-surface-card text-sm font-medium text-surface-ink hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+            className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-md border border-surface-border bg-surface-card text-sm font-medium text-surface-ink hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
           >
             <Activity className="w-4 h-4" aria-hidden="true" />
             {t('av.openTrace', { defaultValue: 'Open Transaction Trace' })}
@@ -123,7 +123,7 @@ export default function AVPage() {
 
       <nav
         aria-label={t('av.tabsLabel', { defaultValue: 'Observability views' })}
-        className="rounded-xl border border-surface-border bg-surface-card p-2 sm:p-3 space-y-2 min-w-0"
+        className="rounded-md border border-surface-border bg-surface-card p-2 sm:p-3 space-y-2 min-w-0"
       >
         {GROUPS.map((group) => (
           <div key={group.key} className="flex flex-col gap-1 md:flex-row md:items-center md:gap-3 min-w-0">
@@ -151,7 +151,7 @@ export default function AVPage() {
                     to={`/av/${tab.key}`}
                     data-av-tab={tab.key}
                     aria-current={active ? 'page' : undefined}
-                    className={`inline-flex shrink-0 items-center whitespace-nowrap min-h-[40px] px-3 py-1.5 rounded-lg text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
+                    className={`inline-flex shrink-0 items-center whitespace-nowrap min-h-[40px] px-3 py-1.5 rounded-md text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
                       active
                         ? 'bg-primary-600 text-white'
                         : 'text-surface-secondary hover:bg-surface-subtle hover:text-surface-ink'
@@ -167,7 +167,7 @@ export default function AVPage() {
       </nav>
 
       {!knownView ? (
-        <div className="rounded-xl border border-surface-border bg-surface-card">
+        <div className="rounded-md border border-surface-border bg-surface-card">
           <EmptyState
             variant="empty"
             title={t('av.unknownViewTitle', { defaultValue: 'Observability view not found' })}
@@ -179,13 +179,13 @@ export default function AVPage() {
           <div className="flex flex-wrap items-center justify-center gap-3 pb-6">
             <Link
               to="/av/waterfall"
-              className="inline-flex items-center min-h-[40px] px-3 py-2 rounded-lg border border-surface-border text-sm font-medium text-status-info hover:bg-surface-subtle"
+              className="inline-flex items-center min-h-[40px] px-3 py-2 rounded-md border border-surface-border text-sm font-medium text-status-info hover:bg-surface-subtle"
             >
               {t('menu.avWaterfall', { defaultValue: 'Trace Waterfall' })}
             </Link>
             <Link
               to="/trace"
-              className="inline-flex items-center min-h-[40px] px-3 py-2 rounded-lg border border-surface-border text-sm font-medium text-status-info hover:bg-surface-subtle"
+              className="inline-flex items-center min-h-[40px] px-3 py-2 rounded-md border border-surface-border text-sm font-medium text-status-info hover:bg-surface-subtle"
             >
               {t('menu.trace', { defaultValue: 'Transaction Trace' })}
             </Link>

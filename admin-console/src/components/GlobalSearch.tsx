@@ -202,7 +202,7 @@ export default function GlobalSearch({
           />
           {loading && <Loader2 className="w-4 h-4 animate-spin text-surface-muted" aria-hidden="true" />}
           {query && (
-            <button type="button" onClick={() => setQuery('')} aria-label={t('common.clear')} className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-surface-muted hover:bg-surface-subtle">
+            <button type="button" onClick={() => setQuery('')} aria-label={t('common.clear')} className="inline-flex h-9 w-9 items-center justify-center rounded-md text-surface-muted hover:bg-surface-subtle">
               <X className="w-4 h-4" />
             </button>
           )}
@@ -247,7 +247,7 @@ export default function GlobalSearch({
                     aria-selected={activeIndex === item.index}
                     onMouseEnter={() => setActiveIndex(item.index)}
                     onClick={() => go(item.path)}
-                    className={`w-full min-h-[44px] flex items-center gap-3 px-3 py-2 rounded-lg text-left ${activeIndex === item.index ? 'bg-surface-subtle' : 'hover:bg-surface-subtle'}`}
+                    className={`w-full min-h-[44px] flex items-center gap-3 px-3 py-2 rounded-md text-left ${activeIndex === item.index ? 'bg-surface-subtle' : 'hover:bg-surface-subtle'}`}
                   >
                     <span className="text-sm font-medium text-surface-ink truncate">{item.title}</span>
                     {item.subtitle && <span className="text-xs text-surface-muted truncate">{item.subtitle}</span>}

@@ -15,7 +15,7 @@ export default function PermissionGuard({ permission, children, fallback }: Perm
   if (!allowed) {
     if (fallback) return <>{fallback}</>
     return (
-      <div className="bg-surface-card border border-surface-border rounded-xl p-4">
+      <div className="bg-surface-card border border-surface-border rounded-md p-4">
         <EmptyState
           variant="unauthorized"
           title={t('common.unauthorizedTitle')}

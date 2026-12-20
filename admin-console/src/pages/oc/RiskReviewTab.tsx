@@ -9,6 +9,7 @@ import { apiErrorMessage } from '@/utils/errors'
 import { formatDateTime, formatMoney } from '@/utils/format'
 import DataTable from '@/components/ui/DataTable'
 import Button from '@/components/ui/Button'
+import IconButton from '@/components/ui/IconButton'
 import Select from '@/components/ui/Select'
 import EmptyState from '@/components/EmptyState'
 import Badge from '@/components/ui/Badge'
@@ -165,87 +166,100 @@ export default function RiskReviewTab() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h2 className="text-base sm:text-lg font-semibold text-surface-ink">{t('oc.riskReviewWorkbench')}</h2>
-          <p className="text-sm text-surface-muted">
-            {tx('oc.riskReviewUnifiedSubtitle')}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="secondary" onClick={() => refetch()} loading={isFetching}>
-            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-            {t('common.refresh')}
-          </Button>
-          <div className="w-52">
-            <Select
-              aria-label={tx('oc.filterByStatus')}
-              value={statusFilter}
-              onChange={(value) => {
-                setPage(1)
-                setParam('status', value)
-              }}
-              options={[
-                { value: '', label: t('oc.allStatus') },
-                ...STATUS_OPTIONS.map((s) => ({
-                  value: s,
-                  label: statusLabel('order', s),
-                })),
-              ]}
-            />
+      <div className="overflow-hidden rounded-md border border-surface-border bg-surface-card">
+        <div className="flex flex-col gap-3 border-b border-surface-border px-5 py-4 sm:flex-row sm:items-end sm:justify-between">
+          <div className="min-w-0">
+            <h2 className="flex items-center gap-2 text-[16px] font-semibold leading-snug text-surface-ink">
+              <span className="h-4 w-0.5 shrink-0 rounded-full bg-gold-500" aria-hidden="true" />
+              <span>{t('oc.riskReviewWorkbench')}</span>
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-surface-muted">{tx('oc.riskReviewUnifiedSubtitle')}</p>
+          </div>
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="w-52">
+              <Select
+                label={t('oc.status')}
+                aria-label={tx('oc.filterByStatus')}
+                value={statusFilter}
+                onChange={(value) => {
+                  setPage(1)
+                  setParam('status', value)
+                }}
+                options={[
+                  { value: '', label: t('oc.allStatus') },
+                  ...STATUS_OPTIONS.map((s) => ({
+                    value: s,
+                    label: statusLabel('order', s),
+                  })),
+                ]}
+              />
+            </div>
+            <IconButton
+              label={t('common.refresh')}
+              variant="secondary"
+              size="md"
+              loading={isFetching}
+              onClick={() => void refetch()}
+            >
+              <RefreshCw className="h-4 w-4" aria-hidden="true" />
+            </IconButton>
           </div>
         </div>
+
+        {(orderNoParam || !canRiskHandle) && (
+          <div className="space-y-2 border-b border-surface-border px-5 py-4">
+            {orderNoParam && (
+              <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
+                <span>{tx('oc.riskDeepLinkHint').replace('{{orderNo}}', orderNoParam)}</span>
+                <button
+                  type="button"
+                  className="underline"
+                  onClick={() => {
+                    autoOpenedRef.current = null
+                    setParam('orderNo', '')
+                  }}
+                >
+                  {t('common.clear')}
+                </button>
+              </div>
+            )}
+            {!canRiskHandle && (
+              <div role="status" className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
+                {tx('oc.riskNoPermission')}
+              </div>
+            )}
+          </div>
+        )}
+
+        <DataTable
+          embedded
+          columns={columns}
+          dataSource={orders}
+          rowKey="id"
+          loading={isLoading}
+          error={isError ? apiErrorMessage(error, t, tx('oc.riskQueueLoadFailed')) : null}
+          onRetry={() => refetch()}
+          caption={t('oc.riskReviewWorkbench')}
+          empty={
+            <EmptyState
+              variant="empty"
+              compact
+              title={tx('oc.noRiskOrders')}
+              description={tx('oc.noRiskOrdersDesc')}
+            />
+          }
+          pagination={
+            data
+              ? {
+                  current: page,
+                  pageSize: size,
+                  total,
+                  onChange: (p: number) => setPage(p),
+                }
+              : undefined
+          }
+        />
       </div>
-
-      {orderNoParam && (
-        <div role="status" className="rounded-lg border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info flex flex-wrap items-center justify-between gap-2">
-          <span>{tx('oc.riskDeepLinkHint').replace('{{orderNo}}', orderNoParam)}</span>
-          <button
-            type="button"
-            className="underline"
-            onClick={() => {
-              autoOpenedRef.current = null
-              setParam('orderNo', '')
-            }}
-          >
-            {t('common.clear')}
-          </button>
-        </div>
-      )}
-
-      {!canRiskHandle && (
-        <div role="status" className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
-          {tx('oc.riskNoPermission')}
-        </div>
-      )}
-
-      <DataTable
-        columns={columns}
-        dataSource={orders}
-        rowKey="id"
-        loading={isLoading}
-        error={isError ? apiErrorMessage(error, t, tx('oc.riskQueueLoadFailed')) : null}
-        onRetry={() => refetch()}
-        caption={t('oc.riskReviewWorkbench')}
-        empty={
-          <EmptyState
-            variant="empty"
-            compact
-            title={tx('oc.noRiskOrders')}
-            description={tx('oc.noRiskOrdersDesc')}
-          />
-        }
-        pagination={
-          data
-            ? {
-                current: page,
-                pageSize: size,
-                total,
-                onChange: (p) => setPage(p),
-              }
-            : undefined
-        }
-      />
 
       <RiskDecisionDialog
         open={!!detailOrder}

@@ -1250,7 +1250,7 @@ export default function SagaDesignerPage() {
     const status = (error as { response?: { status?: number } } | null)?.response?.status
     return (
       <div className="min-w-0">
-        <div className="bg-surface-card rounded-xl border border-surface-border shadow-xs p-4">
+        <div className="bg-surface-card rounded-md border border-surface-border shadow-xs p-4">
           <div className="mb-3">
             <Button size="sm" variant="ghost" onClick={handleBack}>
               <ArrowLeft className="w-4 h-4" aria-hidden="true" />
@@ -1354,7 +1354,7 @@ export default function SagaDesignerPage() {
         aria-label={t('sd.loadExisting')}
         value={routeType}
         onChange={(event) => handleLoadExisting(event.target.value)}
-        className="h-9 max-w-[180px] rounded-lg border border-surface-border-strong bg-surface-card px-2 text-xs text-surface-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+        className="h-9 max-w-[180px] rounded-md border border-surface-border-strong bg-surface-card px-2 text-xs text-surface-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
       >
         <option value="" disabled>{t('sd.selectSaga')}</option>
         {definitionOptions.map((option) => (
@@ -1471,7 +1471,7 @@ export default function SagaDesignerPage() {
 
   return (
     <div className="flex flex-col min-w-0 max-w-full h-[calc(100dvh-var(--topbar-h)-2rem)] sm:h-[calc(100dvh-var(--topbar-h)-3rem)] xl:h-[calc(100dvh-var(--topbar-h)-4rem)] min-h-[520px]">
-      <div className="flex-1 min-h-0 flex flex-col bg-surface-card rounded-xl border border-surface-border shadow-xs overflow-hidden">
+      <div className="flex-1 min-h-0 flex flex-col bg-surface-card rounded-md border border-surface-border shadow-xs overflow-hidden">
         {/* Header / toolbar */}
         <header className="px-3 sm:px-4 py-2.5 border-b border-surface-border flex flex-col gap-2.5 shrink-0">
           <div className="flex flex-wrap items-start justify-between gap-2">
@@ -1574,7 +1574,7 @@ export default function SagaDesignerPage() {
                   <div
                     role="menu"
                     aria-label={t('sd.moreActions', { defaultValue: 'More actions' })}
-                    className="absolute right-0 top-full mt-1 z-50 w-64 max-w-[calc(100vw-2rem)] max-h-[70dvh] overflow-y-auto rounded-lg border border-surface-border bg-surface-card shadow-lg p-2 flex flex-col gap-1.5"
+                    className="absolute right-0 top-full mt-1 z-50 w-64 max-w-[calc(100vw-2rem)] max-h-[70dvh] overflow-y-auto rounded-md border border-surface-border bg-surface-card shadow-lg p-2 flex flex-col gap-1.5"
                   >
                     {secondaryActions}
                   </div>
@@ -1597,7 +1597,7 @@ export default function SagaDesignerPage() {
 
           {actionError && (
             <div
-              className="flex items-start justify-between gap-2 rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error"
+              className="flex items-start justify-between gap-2 rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error"
               role="alert"
             >
               <span className="flex items-start gap-1.5 break-words">
@@ -1616,7 +1616,7 @@ export default function SagaDesignerPage() {
 
           {yamlError && (
             <div
-              className="flex items-start gap-1.5 rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error"
+              className="flex items-start gap-1.5 rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error"
               role="alert"
             >
               <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
@@ -1671,12 +1671,12 @@ export default function SagaDesignerPage() {
                 pannable
                 nodeColor={() => 'rgb(var(--surface-border-strong))'}
                 maskColor="rgb(var(--surface-page) / 0.6)"
-                className="!hidden lg:!block !bg-surface-card !border !border-surface-border !rounded-lg"
+                className="!hidden lg:!block !bg-surface-card !border !border-surface-border !rounded-md"
               />
 
               {canEdit && (
                 <Panel position="top-left">
-                  <div className="flex flex-wrap items-center gap-2 px-2.5 py-2 bg-surface-card rounded-lg shadow-sm border border-surface-border mt-1 ml-1 max-w-[calc(100vw-3rem)]">
+                  <div className="flex flex-wrap items-center gap-2 px-2.5 py-2 bg-surface-card rounded-md shadow-sm border border-surface-border mt-1 ml-1 max-w-[calc(100vw-3rem)]">
                     <span className="text-xs font-medium text-surface-muted">{t('sd.palette')}:</span>
                     <button
                       type="button"
@@ -1685,7 +1685,7 @@ export default function SagaDesignerPage() {
                       onDragEnd={onDragEnd}
                       onClick={() => addStep('sync')}
                       title={t('sd.paletteHint', { defaultValue: 'Click or drag to add a step' })}
-                      className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-lg bg-status-info-bg border border-status-info-border text-status-info text-xs font-medium cursor-grab active:cursor-grabbing hover:opacity-90 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                      className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-md bg-status-info-bg border border-status-info-border text-status-info text-xs font-medium cursor-grab active:cursor-grabbing hover:opacity-90 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
                     >
                       <Zap className="w-3.5 h-3.5" aria-hidden="true" />
                       {t('sd.syncStep')}
@@ -1697,7 +1697,7 @@ export default function SagaDesignerPage() {
                       onDragEnd={onDragEnd}
                       onClick={() => addStep('async')}
                       title={t('sd.paletteHint', { defaultValue: 'Click or drag to add a step' })}
-                      className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-lg bg-status-info-bg border border-status-info-border text-status-info text-xs font-medium cursor-grab active:cursor-grabbing hover:opacity-90 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                      className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-md bg-status-info-bg border border-status-info-border text-status-info text-xs font-medium cursor-grab active:cursor-grabbing hover:opacity-90 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
                     >
                       <Clock className="w-3.5 h-3.5" aria-hidden="true" />
                       {t('sd.asyncStep')}
@@ -1709,7 +1709,7 @@ export default function SagaDesignerPage() {
                       onDragEnd={onDragEnd}
                       onClick={() => addStep('branch')}
                       title={t('sd.paletteHint', { defaultValue: 'Click or drag to add a step' })}
-                      className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-lg bg-status-warning-bg border border-status-warning-border text-status-warning text-xs font-medium cursor-grab active:cursor-grabbing hover:opacity-90 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                      className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-md bg-status-warning-bg border border-status-warning-border text-status-warning text-xs font-medium cursor-grab active:cursor-grabbing hover:opacity-90 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
                     >
                       <GitBranch className="w-3.5 h-3.5" aria-hidden="true" />
                       {t('sd.branchGate')}
@@ -1778,7 +1778,7 @@ export default function SagaDesignerPage() {
             role="dialog"
             aria-modal="true"
             aria-label={t('sd.panelTitle', { defaultValue: 'Saga inspector' })}
-            className="absolute inset-x-0 bottom-0 max-h-[80dvh] rounded-t-2xl border-t border-surface-border bg-surface-card shadow-lg flex flex-col min-h-0 sm:inset-y-0 sm:left-auto sm:right-0 sm:w-[420px] sm:max-h-none sm:rounded-none sm:border-l sm:border-t-0"
+            className="absolute inset-x-0 bottom-0 max-h-[80dvh] rounded-t-md border-t border-surface-border bg-surface-card shadow-lg flex flex-col min-h-0 sm:inset-y-0 sm:left-auto sm:right-0 sm:w-[420px] sm:max-h-none sm:rounded-none sm:border-l sm:border-t-0"
           >
             <div className="flex items-center justify-between px-3 py-2 border-b border-surface-border shrink-0">
               <h2 className="text-sm font-semibold text-surface-ink">{t('sd.panelTitle', { defaultValue: 'Saga inspector' })}</h2>
@@ -1838,7 +1838,7 @@ export default function SagaDesignerPage() {
                 {validationResult.errors.map((entry, index) => (
                   <li
                     key={`${entry.field || 'error'}-${index}`}
-                    className="flex items-start gap-1.5 rounded-lg border border-status-error-border bg-status-error-bg p-2.5 text-xs text-status-error"
+                    className="flex items-start gap-1.5 rounded-md border border-status-error-border bg-status-error-bg p-2.5 text-xs text-status-error"
                   >
                     <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden="true" />
                     <span className="break-words">
@@ -1903,7 +1903,7 @@ export default function SagaDesignerPage() {
         }
       >
         <div className="space-y-3">
-          <dl className="grid grid-cols-1 gap-2 rounded-lg border border-surface-border bg-surface-subtle/50 p-3 text-xs">
+          <dl className="grid grid-cols-1 gap-2 rounded-md border border-surface-border bg-surface-subtle/50 p-3 text-xs">
             <div className="flex gap-2">
               <dt className="text-surface-muted shrink-0">{t('sm.sagaType')}:</dt>
               <dd className="font-mono text-surface-ink break-all">{lockedType || '—'}</dd>
@@ -1919,21 +1919,21 @@ export default function SagaDesignerPage() {
           </dl>
 
           {dirty && (
-            <div className="flex items-start gap-1.5 rounded-lg border border-status-warning-border bg-status-warning-bg p-2.5 text-xs text-status-warning">
+            <div className="flex items-start gap-1.5 rounded-md border border-status-warning-border bg-status-warning-bg p-2.5 text-xs text-status-warning">
               <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden="true" />
               {dirtyHint}
             </div>
           )}
 
           {lifecycleError && (
-            <div className="flex items-start gap-1.5 rounded-lg border border-status-error-border bg-status-error-bg p-2.5 text-xs text-status-error" role="alert">
+            <div className="flex items-start gap-1.5 rounded-md border border-status-error-border bg-status-error-bg p-2.5 text-xs text-status-error" role="alert">
               <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden="true" />
               <span className="break-words">{lifecycleError}</span>
             </div>
           )}
 
           {prepareResult && (
-            <div className="space-y-2 rounded-lg border border-surface-border bg-surface-card p-3" role="status">
+            <div className="space-y-2 rounded-md border border-surface-border bg-surface-card p-3" role="status">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge tone="success" size="sm">
                   {t('sd.preparedBadge', { defaultValue: 'Prepared' })}

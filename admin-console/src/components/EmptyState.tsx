@@ -80,7 +80,7 @@ export default function EmptyState({
         <button
           type="button"
           onClick={onRetry}
-          className="mt-3 min-h-[36px] px-3 py-1.5 text-xs font-medium text-status-error bg-status-error-bg rounded-lg hover:opacity-90 border border-status-error-border"
+          className="mt-3 min-h-[36px] px-3 py-1.5 text-xs font-medium text-status-error bg-status-error-bg rounded-md hover:opacity-90 border border-status-error-border"
         >
           {t('common.retry')}
         </button>

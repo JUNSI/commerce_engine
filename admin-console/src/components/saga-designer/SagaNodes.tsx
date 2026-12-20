@@ -7,7 +7,7 @@ import type { SagaFlowNodeData, SagaStep } from '@/types/saga'
 export type SagaRfNode = Node<SagaFlowNodeData, 'sagaStart' | 'sagaEnd' | 'sagaSync' | 'sagaAsync' | 'sagaBranch'>
 
 const baseNodeClass =
-  'relative rounded-xl border-2 shadow-sm px-4 py-3 w-[220px] transition-all cursor-pointer select-none text-left'
+  'relative rounded-md border-2 shadow-sm px-4 py-3 w-[220px] transition-all cursor-pointer select-none text-left'
 
 const serviceStripeColors: Record<string, string> = {
   'order-service': 'bg-status-success',
@@ -82,7 +82,7 @@ function NodeContent({
       )}
       {showTargetHandle && <Handle type="target" position={Position.Top} className="!w-2.5 !h-2.5 !bg-surface-muted" />}
       <div className="flex items-center gap-2.5">
-        <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${iconColor}`}>
+        <div className={`w-8 h-8 rounded-md flex items-center justify-center shrink-0 ${iconColor}`}>
           <Icon className="w-4 h-4 text-white" aria-hidden="true" />
         </div>
         <div className="flex-1 min-w-0">

@@ -97,11 +97,11 @@ export default function Login() {
   return (
     <div className="login-shell relative min-h-screen flex items-center justify-center px-4 py-10">
       <div className="relative w-full max-w-[460px]">
-        <div className="relative overflow-hidden bg-surface-card rounded-xl shadow-lg border border-surface-border p-7 sm:p-9">
+        <div className="relative overflow-hidden bg-surface-card rounded-md shadow-lg border border-surface-border p-7 sm:p-9">
           <span className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-gold-400/80 to-transparent" aria-hidden="true" />
           <div className="flex flex-col items-center mb-7">
-            <div className="relative w-16 h-16 rounded-xl bg-gradient-to-br from-primary-800 to-primary-900 ring-1 ring-gold-400/50 shadow-sm flex items-center justify-center mb-5">
-              <span className="absolute inset-1.5 rounded-lg border border-gold-300/25" aria-hidden="true" />
+            <div className="relative w-16 h-16 rounded-md bg-gradient-to-br from-primary-800 to-primary-900 ring-1 ring-gold-400/50 shadow-sm flex items-center justify-center mb-5">
+              <span className="absolute inset-1.5 rounded-md border border-gold-300/25" aria-hidden="true" />
               <ShoppingBag className="relative w-7 h-7 text-sidebar-gold" aria-hidden="true" />
             </div>
             <div className="text-xs font-medium uppercase tracking-[0.24em] text-gold-700 mb-2">
@@ -112,7 +112,7 @@ export default function Login() {
           </div>
 
           {reason && (
-            <div role="status" className="mb-4 flex items-start gap-2 text-xs text-status-warning bg-status-warning-bg border border-status-warning-border rounded-lg px-3 py-2">
+            <div role="status" className="mb-4 flex items-start gap-2 text-xs text-status-warning bg-status-warning-bg border border-status-warning-border rounded-md px-3 py-2">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
               <span>{reason === 'timeout' ? t('login.sessionTimeout', { defaultValue: 'Your session expired due to inactivity. Please sign in again.' }) : t('login.sessionExpired', { defaultValue: 'Your session has expired. Please sign in again.' })}</span>
             </div>
@@ -156,13 +156,13 @@ export default function Login() {
               </button>
             </div>
             {!isDev && (
-              <div className="flex items-start gap-2 text-xs text-surface-muted bg-surface-subtle border border-surface-border rounded-lg px-3 py-2">
+              <div className="flex items-start gap-2 text-xs text-surface-muted bg-surface-subtle border border-surface-border rounded-md px-3 py-2">
                 <ShieldCheck className="w-4 h-4 flex-shrink-0 mt-0.5" aria-hidden="true" />
                 <span>{t('login.ssoNotice')}</span>
               </div>
             )}
             {isDev && (
-              <div className="border border-gold-200/70 rounded-lg p-4 bg-gold-50/50">
+              <div className="border border-gold-200/70 rounded-md p-4 bg-gold-50/50">
                 <label className="block text-xs font-medium text-surface-secondary mb-1.5" htmlFor="dev-role">
                   {t('login.devAccess')}
                 </label>
@@ -186,7 +186,7 @@ export default function Login() {
               </div>
             )}
             {error && (
-              <div role="alert" className="text-xs text-status-error bg-status-error-bg border border-status-error-border rounded-lg px-3 py-2">
+              <div role="alert" className="text-xs text-status-error bg-status-error-bg border border-status-error-border rounded-md px-3 py-2">
                 {error}
               </div>
             )}

@@ -14,7 +14,7 @@ export default function PolicyComparison({ baseline, current }: PolicyComparison
 
   if (!baseline || !current) {
     return (
-      <div className="bg-surface-subtle border border-surface-border rounded-xl p-5 text-center">
+      <div className="bg-surface-subtle border border-surface-border rounded-md p-5 text-center">
         <p className="text-sm text-surface-muted">{t('common.noData')}</p>
       </div>
     )
@@ -55,7 +55,7 @@ export default function PolicyComparison({ baseline, current }: PolicyComparison
   ]
 
   return (
-    <div className="bg-surface-card border border-surface-border rounded-xl overflow-hidden">
+    <div className="bg-surface-card border border-surface-border rounded-md overflow-hidden">
       <div className="px-4 py-3 border-b border-surface-border flex items-center gap-2">
         <ArrowRightLeft className="w-4 h-4 text-surface-muted" aria-hidden="true" />
         <h3 className="text-sm font-semibold text-surface-ink">{t('policy.comparisonTitle')}</h3>

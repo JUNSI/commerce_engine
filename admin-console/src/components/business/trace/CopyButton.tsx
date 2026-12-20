@@ -74,7 +74,7 @@ export default function TraceCopyButton({ value, label, className = '' }: TraceC
         onClick={handleCopy}
         aria-label={label ? `${tooltip}: ${label}` : tooltip}
         title={tooltip}
-        className="inline-flex h-11 w-11 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-surface-muted hover:bg-surface-subtle hover:text-surface-ink transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+        className="inline-flex h-11 w-11 sm:h-8 sm:w-8 items-center justify-center rounded-md text-surface-muted hover:bg-surface-subtle hover:text-surface-ink transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
       >
         {copied ? (
           <Check className="h-4 w-4 text-status-success" aria-hidden="true" />

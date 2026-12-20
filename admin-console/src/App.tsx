@@ -111,7 +111,7 @@ function serviceKey(url?: string): string | null {
 function NotFoundPage() {
   const { t } = useTranslation()
   return (
-    <div className="bg-surface-card border border-surface-border rounded-xl p-6">
+    <div className="bg-surface-card border border-surface-border rounded-md p-6">
       <PageState state="empty" title={t('common.notFoundTitle', { defaultValue: 'Page not found' })} description={t('common.notFoundDesc', { defaultValue: 'The requested page does not exist or has moved.' })} />
       <div className="flex justify-center">
         <Link to="/dashboard" className="text-sm font-medium text-status-info hover:underline">{t('common.backToOverview', { defaultValue: 'Back to overview' })}</Link>
@@ -166,9 +166,9 @@ function AppLayout() {
   return (
     <ConsoleLayout>
       {consoleState.workspaceError && consoleState.currentWorkspace && (
-        <div role="alert" className="mb-4 rounded-lg border border-status-error-border bg-status-error-bg px-4 py-3 text-sm text-status-error flex flex-wrap items-center justify-between gap-2">
+        <div role="alert" className="mb-4 rounded-md border border-status-error-border bg-status-error-bg px-4 py-3 text-sm text-status-error flex flex-wrap items-center justify-between gap-2">
           <span>{consoleState.workspaceError}</span>
-          <button type="button" onClick={() => void reloadWorkspace()} className="min-h-[36px] px-3 py-1.5 rounded-lg border border-status-error-border text-xs font-medium hover:bg-black/5">
+          <button type="button" onClick={() => void reloadWorkspace()} className="min-h-[36px] px-3 py-1.5 rounded-md border border-status-error-border text-xs font-medium hover:bg-black/5">
             {t('common.retry')}
           </button>
         </div>
@@ -243,14 +243,14 @@ function AppLayout() {
             <button
               type="button"
               onClick={() => { clearAuth(); window.location.href = '/login?reason=timeout' }}
-              className="min-h-[40px] px-4 py-2 rounded-lg border border-surface-border text-sm font-medium text-surface-ink hover:bg-surface-subtle"
+              className="min-h-[40px] px-4 py-2 rounded-md border border-surface-border text-sm font-medium text-surface-ink hover:bg-surface-subtle"
             >
               {t('menu.logout')}
             </button>
             <button
               type="button"
               onClick={extend}
-              className="min-h-[40px] px-4 py-2 rounded-lg bg-primary-600 text-white text-sm font-medium hover:bg-primary-700"
+              className="min-h-[40px] px-4 py-2 rounded-md bg-primary-600 text-white text-sm font-medium hover:bg-primary-700"
             >
               {t('session.staySignedIn', { defaultValue: 'Stay signed in' })}
             </button>

@@ -46,7 +46,7 @@ export default function ApprovalChainViewer({
 
   return (
     <div
-      className="bg-surface-card rounded-xl border border-surface-border p-4 text-surface-ink"
+      className="bg-surface-card rounded-md border border-surface-border p-4 text-surface-ink"
       role="region"
       aria-label={t('approvalChain.ariaLabel', { chainId, defaultValue: 'Approval chain {{chainId}}' })}
     >
@@ -100,7 +100,7 @@ export default function ApprovalChainViewer({
               aria-current={isCurrent ? 'step' : undefined}
               aria-label={ariaLabel}
               aria-describedby={rejectionId}
-              className={`flex items-center gap-3 p-2.5 rounded-lg border ${rowBg} ${
+              className={`flex items-center gap-3 p-2.5 rounded-md border ${rowBg} ${
                 isFuture ? 'border-surface-border/60' : 'border-surface-border'
               }`}
             >

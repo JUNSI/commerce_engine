@@ -35,7 +35,7 @@ interface RuntimePanelProps {
 
 function SummaryTile({ label, value }: { label: string; value: number }) {
   return (
-    <div className="rounded-xl border border-surface-border bg-surface-card p-4">
+    <div className="rounded-md border border-surface-border bg-surface-card p-4">
       <div className="text-xs text-surface-muted">{label}</div>
       <div className="mt-1 text-xl font-semibold tabular-nums text-surface-ink">{value}</div>
     </div>
@@ -66,7 +66,7 @@ export default function RuntimePanel({ integrations, isGroup, onOpenTab }: Runti
     <div className="space-y-5">
       <div
         role="note"
-        className="flex flex-col gap-3 rounded-xl border border-status-info-border bg-status-info-bg p-4 text-status-info sm:flex-row sm:items-center sm:justify-between"
+        className="flex flex-col gap-3 rounded-md border border-status-info-border bg-status-info-bg p-4 text-status-info sm:flex-row sm:items-center sm:justify-between"
       >
         <div className="flex items-start gap-2 text-xs">
           <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -105,7 +105,7 @@ export default function RuntimePanel({ integrations, isGroup, onOpenTab }: Runti
 
       <section
         aria-labelledby="runtime-ops-title"
-        className="space-y-3 rounded-xl border border-surface-border bg-surface-card p-4 text-surface-ink sm:p-5"
+        className="space-y-3 rounded-md border border-surface-border bg-surface-card p-4 text-surface-ink sm:p-5"
       >
         <div className="flex flex-wrap items-center gap-2">
           <Activity className="h-4 w-4 text-status-info dark:text-primary-200" aria-hidden="true" />
@@ -127,7 +127,7 @@ export default function RuntimePanel({ integrations, isGroup, onOpenTab }: Runti
               return (
                 <li
                   key={item.id}
-                  className="flex flex-col gap-2 rounded-lg border border-surface-border bg-surface-page p-3 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-2 rounded-md border border-surface-border bg-surface-page p-3 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <span className="text-sm font-medium text-surface-ink">{item.name}</span>
@@ -162,7 +162,7 @@ export default function RuntimePanel({ integrations, isGroup, onOpenTab }: Runti
 
       <section
         aria-labelledby="runtime-snapshot-title"
-        className="space-y-3 rounded-xl border border-surface-border bg-surface-card p-4 text-surface-ink sm:p-5"
+        className="space-y-3 rounded-md border border-surface-border bg-surface-card p-4 text-surface-ink sm:p-5"
       >
         <div className="flex flex-wrap items-center gap-2">
           <RefreshCw className="h-4 w-4 text-status-info dark:text-primary-200" aria-hidden="true" />
@@ -181,7 +181,7 @@ export default function RuntimePanel({ integrations, isGroup, onOpenTab }: Runti
               return (
                 <li
                   key={item.id}
-                  className="rounded-lg border border-surface-border bg-surface-page p-3"
+                  className="rounded-md border border-surface-border bg-surface-page p-3"
                 >
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-medium text-surface-ink">{item.name}</span>

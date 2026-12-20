@@ -60,7 +60,7 @@ export default function SagaFlowViewer({ yaml, definition, sagaType, height = 30
 
   if (shouldFetch && !canView) {
     return (
-      <div style={containerStyle} className="rounded-lg border border-surface-border bg-surface-card overflow-hidden">
+      <div style={containerStyle} className="rounded-md border border-surface-border bg-surface-card overflow-hidden">
         <PageState
           state="forbidden"
           title={t('common.unauthorizedTitle')}
@@ -73,7 +73,7 @@ export default function SagaFlowViewer({ yaml, definition, sagaType, height = 30
 
   if (shouldFetch && detailQuery.isLoading) {
     return (
-      <div style={containerStyle} className="rounded-lg border border-surface-border bg-surface-card overflow-hidden">
+      <div style={containerStyle} className="rounded-md border border-surface-border bg-surface-card overflow-hidden">
         <PageState state="loading" title={t('common.loadingTitle')} description={t('common.loadingDesc')} compact />
       </div>
     )
@@ -81,7 +81,7 @@ export default function SagaFlowViewer({ yaml, definition, sagaType, height = 30
 
   if (shouldFetch && detailQuery.isError) {
     return (
-      <div style={containerStyle} className="rounded-lg border border-surface-border bg-surface-card overflow-hidden">
+      <div style={containerStyle} className="rounded-md border border-surface-border bg-surface-card overflow-hidden">
         <PageState
           state="error"
           title={t('common.errorTitle')}
@@ -95,7 +95,7 @@ export default function SagaFlowViewer({ yaml, definition, sagaType, height = 30
 
   if (parsed.error) {
     return (
-      <div style={containerStyle} className="rounded-lg border border-surface-border bg-surface-card overflow-hidden">
+      <div style={containerStyle} className="rounded-md border border-surface-border bg-surface-card overflow-hidden">
         <PageState
           state="error"
           title={t('sd.yamlParseFailed', { defaultValue: 'Definition YAML could not be parsed' })}
@@ -108,7 +108,7 @@ export default function SagaFlowViewer({ yaml, definition, sagaType, height = 30
 
   if (!parsed.definition) {
     return (
-      <div style={containerStyle} className="rounded-lg border border-surface-border bg-surface-card overflow-hidden">
+      <div style={containerStyle} className="rounded-md border border-surface-border bg-surface-card overflow-hidden">
         <PageState
           state="empty"
           title={t('sd.noDefinitionTitle', { defaultValue: 'No Saga definition available' })}
@@ -127,7 +127,7 @@ export default function SagaFlowViewer({ yaml, definition, sagaType, height = 30
   return (
     <div
       style={containerStyle}
-      className="relative rounded-lg border border-surface-border overflow-hidden bg-surface-card"
+      className="relative rounded-md border border-surface-border overflow-hidden bg-surface-card"
       role="region"
       aria-label={t('sd.flowViewerLabel', {
         type: parsed.definition.type || sagaType || 'saga',

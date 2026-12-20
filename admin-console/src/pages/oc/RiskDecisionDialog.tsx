@@ -193,23 +193,23 @@ export default function RiskDecisionDialog({ open, order, onClose, onUpdated }: 
       >
         <div className="space-y-4">
           {detailQuery.isError && (
-            <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error flex flex-wrap items-center justify-between gap-2">
+            <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error flex flex-wrap items-center justify-between gap-2">
               <span>{apiErrorMessage(detailQuery.error, t, tx('oc.orderDetailLoadFailed'))}</span>
               <Button size="sm" variant="secondary" onClick={() => detailQuery.refetch()}>{t('common.retry')}</Button>
             </div>
           )}
           {error && (
-            <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-sm text-status-error">
+            <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-sm text-status-error">
               {error}
             </div>
           )}
           {!canRiskHandle && (
-            <div role="status" className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
+            <div role="status" className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
               {tx('oc.riskNoPermission')}
             </div>
           )}
           {isUnavailable && (
-            <div role="status" className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning space-y-1">
+            <div role="status" className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning space-y-1">
               <div className="flex items-center gap-1.5 font-medium">
                 <AlertTriangle className="w-4 h-4" aria-hidden="true" />
                 {tx('oc.riskUnavailableHint')}
@@ -221,7 +221,7 @@ export default function RiskDecisionDialog({ open, order, onClose, onUpdated }: 
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-            <div className="rounded-lg border border-surface-border bg-surface-subtle p-3 space-y-2">
+            <div className="rounded-md border border-surface-border bg-surface-subtle p-3 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-surface-muted">{t('oc.orderNo')}</span>
                 <span className="font-mono text-xs text-surface-ink break-all">{order.orderNo}</span>
@@ -239,7 +239,7 @@ export default function RiskDecisionDialog({ open, order, onClose, onUpdated }: 
                 <span className="font-medium">{formatMoney(detail?.totalAmount ?? order.totalAmount, detail?.currency || order.currency)}</span>
               </div>
             </div>
-            <div className="rounded-lg border border-surface-border bg-surface-subtle p-3 space-y-2">
+            <div className="rounded-md border border-surface-border bg-surface-subtle p-3 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-surface-muted">{t('oc.customerId')}</span>
                 <span className="text-surface-ink">{detail?.customerId ?? order.customerId ?? '—'}</span>
@@ -263,7 +263,7 @@ export default function RiskDecisionDialog({ open, order, onClose, onUpdated }: 
             </div>
           </div>
 
-          <div className="rounded-lg border border-surface-border p-3 space-y-2 text-sm">
+          <div className="rounded-md border border-surface-border p-3 space-y-2 text-sm">
             <h3 className="text-xs font-semibold uppercase tracking-wide text-surface-muted">{tx('oc.riskContext')}</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
               <div className="rounded-md bg-surface-subtle p-2">
@@ -296,7 +296,7 @@ export default function RiskDecisionDialog({ open, order, onClose, onUpdated }: 
             ) : items.length === 0 ? (
               <div className="text-xs text-surface-muted py-2">{tx('oc.noItems')}</div>
             ) : (
-              <div className="overflow-x-auto rounded-lg border border-surface-border">
+              <div className="overflow-x-auto rounded-md border border-surface-border">
                 <table className="w-full text-xs">
                   <thead className="bg-surface-subtle text-surface-secondary">
                     <tr>
@@ -321,7 +321,7 @@ export default function RiskDecisionDialog({ open, order, onClose, onUpdated }: 
             )}
           </div>
 
-          <div className="rounded-lg border border-surface-border p-3 space-y-2">
+          <div className="rounded-md border border-surface-border p-3 space-y-2">
             <h3 className="text-xs font-semibold uppercase tracking-wide text-surface-muted flex items-center gap-1.5">
               <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
               {tx('oc.paymentIntentFacts')}
@@ -361,7 +361,7 @@ export default function RiskDecisionDialog({ open, order, onClose, onUpdated }: 
             )}
           </div>
 
-          <div className="rounded-lg border border-surface-border p-3 space-y-1">
+          <div className="rounded-md border border-surface-border p-3 space-y-1">
             <h3 className="text-xs font-semibold uppercase tracking-wide text-surface-muted">{tx('oc.reviewHistory')}</h3>
             {history.length === 0 ? (
               <div className="text-xs text-surface-muted">{tx('oc.noReviewHistory')}</div>
@@ -419,7 +419,7 @@ export default function RiskDecisionDialog({ open, order, onClose, onUpdated }: 
         onConfirm={() => riskMutation.mutate({ decision: confirmDecision })}
       >
         {error && (
-          <div role="alert" className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">
+          <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">
             {error}
           </div>
         )}

@@ -250,7 +250,7 @@ function GeneralIssues({
 }) {
   if (entries.length === 0) return null
   return (
-    <div className="space-y-1 rounded-lg border border-status-error-border bg-status-error-bg p-2.5" role="alert">
+    <div className="space-y-1 rounded-md border border-status-error-border bg-status-error-bg p-2.5" role="alert">
       {entries.map(({ issue }, index) => (
         <div key={`${issue.code}-${index}`} className="flex items-start gap-1.5 text-xs text-status-error">
           <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden="true" />
@@ -288,14 +288,14 @@ function DefinitionForm({
   return (
     <div className="space-y-3">
       {readOnly && (
-        <div className="flex items-start gap-1.5 rounded-lg border border-status-info-border bg-status-info-bg p-2.5 text-xs text-status-info" role="status">
+        <div className="flex items-start gap-1.5 rounded-md border border-status-info-border bg-status-info-bg p-2.5 text-xs text-status-info" role="status">
           <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden="true" />
           {t('sd.readOnly', { defaultValue: 'Read-only view. You do not have permission to edit Saga definitions.' })}
         </div>
       )}
 
       {governance && (
-        <div className="rounded-lg border border-surface-border bg-surface-subtle/60 p-3 space-y-2">
+        <div className="rounded-md border border-surface-border bg-surface-subtle/60 p-3 space-y-2">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-medium text-surface-secondary">{t('sd.governanceInfo', { defaultValue: 'Governance' })}</span>
             {governance.status && (
@@ -414,7 +414,7 @@ function DefinitionForm({
       <div className="pt-2">
         <div className="text-xs font-medium text-surface-secondary mb-2">{t('sd.stepOverview')}</div>
         {stepsError && (
-          <div className="mb-2 rounded-lg border border-status-error-border bg-status-error-bg p-2 text-xs text-status-error" role="alert">
+          <div className="mb-2 rounded-md border border-status-error-border bg-status-error-bg p-2 text-xs text-status-error" role="alert">
             {stepsError}
           </div>
         )}
@@ -571,11 +571,11 @@ function StepForm({
           <div className="block text-xs font-medium text-surface-secondary mb-1.5">
             {t('sd.description')}
           </div>
-          <p className="rounded-lg border border-surface-border bg-surface-subtle/60 px-3 py-2 text-sm text-surface-secondary">
+          <p className="rounded-md border border-surface-border bg-surface-subtle/60 px-3 py-2 text-sm text-surface-secondary">
             {isStart ? t('sd.startNodeDesc', { defaultValue: 'Saga entry point' }) : t('sd.endNodeDesc', { defaultValue: 'Saga completion' })}
           </p>
         </div>
-        <div className="flex items-start gap-1.5 rounded-lg border border-surface-border bg-surface-subtle/60 p-2.5 text-xs text-surface-muted" role="note">
+        <div className="flex items-start gap-1.5 rounded-md border border-surface-border bg-surface-subtle/60 p-2.5 text-xs text-surface-muted" role="note">
           <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden="true" />
           {t('sd.fixedStepReadOnly', { defaultValue: 'Start and End are fixed flow anchors; they cannot be edited or deleted.' })}
         </div>
@@ -586,7 +586,7 @@ function StepForm({
   return (
     <div className="space-y-3">
       {readOnly && (
-        <div className="flex items-start gap-1.5 rounded-lg border border-status-info-border bg-status-info-bg p-2.5 text-xs text-status-info" role="status">
+        <div className="flex items-start gap-1.5 rounded-md border border-status-info-border bg-status-info-bg p-2.5 text-xs text-status-info" role="status">
           <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden="true" />
           {t('sd.readOnly', { defaultValue: 'Read-only view. You do not have permission to edit Saga definitions.' })}
         </div>
@@ -740,7 +740,7 @@ function StepForm({
             })}
 
           {!readOnly && (
-            <div className="rounded-lg border border-dashed border-surface-border-strong p-2 space-y-1.5">
+            <div className="rounded-md border border-dashed border-surface-border-strong p-2 space-y-1.5">
               <div className="flex flex-col sm:flex-row gap-1.5">
                 <Input
                   value={onResultKey}

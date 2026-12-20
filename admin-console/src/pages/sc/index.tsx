@@ -147,7 +147,7 @@ function ConfigManagementTab() {
 
   return (
     <div className="space-y-4">
-      <div role="status" className="rounded-lg border border-status-info-border bg-status-info-bg px-4 py-3 text-xs text-status-info">
+      <div role="status" className="rounded-md border border-status-info-border bg-status-info-bg px-4 py-3 text-xs text-status-info">
         {t('sc.governedConfigNotice', { defaultValue: 'Configuration is read-only here. Use Business Policies / Policy Release for governed draft → validate → independent approval → prepare → activate → rollback workflows; external master data is always read-only.' })}
         <div className="flex flex-wrap gap-3 mt-2">
           {canViewPolicy && <Link to="/workspace" className="underline font-medium">{t('workspace.effectiveConfig')}</Link>}
@@ -233,7 +233,7 @@ function ComplianceTab() {
 
   return (
     <div className="space-y-4">
-      <div role="status" className="rounded-lg border border-status-info-border bg-status-info-bg px-4 py-3 text-xs text-status-info">
+      <div role="status" className="rounded-md border border-status-info-border bg-status-info-bg px-4 py-3 text-xs text-status-info">
         {t('sc.complianceReadOnlyNotice', { defaultValue: 'Compliance rules are read-only in this view. Policy and compliance changes must go through the governed draft → validate → independent approval → release workflow.' })}
       </div>
       <Card
@@ -252,7 +252,7 @@ function ComplianceTab() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t('sc.searchRules', { defaultValue: 'Search rules...' })}
-            className="w-full min-h-[40px] rounded-lg border border-surface-border bg-surface-card pl-9 pr-3 py-2 text-sm"
+            className="w-full min-h-[40px] rounded-md border border-surface-border bg-surface-card pl-9 pr-3 py-2 text-sm"
           />
         </div>
         {query.isLoading ? (
@@ -302,7 +302,7 @@ function ReferentialTab() {
 
   return (
     <div className="space-y-4">
-      <div role="status" className="rounded-lg border border-status-info-border bg-status-info-bg px-4 py-3 text-xs text-status-info">
+      <div role="status" className="rounded-md border border-status-info-border bg-status-info-bg px-4 py-3 text-xs text-status-info">
         {t('sc.referentialReadOnlyNotice', { defaultValue: 'External master data and referential tables are read-only in CE; edits are rejected server-side.' })}
       </div>
       <Card
@@ -313,7 +313,7 @@ function ReferentialTab() {
               aria-label={t('sc.category')}
               value={category}
               onChange={(e) => { setCategory(e.target.value); setPage(0) }}
-              className="min-h-[40px] rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-sm"
+              className="min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm"
             >
               <option value="">{t('common.all')}</option>
               {['COUNTRY', 'CURRENCY', 'ORDER_STATUS', 'PAYMENT_METHOD', 'SHIPPING_METHOD', 'CUSTOMER_TIER', 'LANGUAGE'].map((cat) => (
@@ -420,7 +420,7 @@ function AuditLogTab() {
     {
       title: t('sc.detail'), key: 'detail',
       render: (_: any, row: any) => (
-        <button type="button" onClick={() => setSelected(row)} className="min-h-[32px] px-2.5 py-1 rounded-lg border border-surface-border text-xs hover:bg-surface-subtle">
+        <button type="button" onClick={() => setSelected(row)} className="min-h-[32px] px-2.5 py-1 rounded-md border border-surface-border text-xs hover:bg-surface-subtle">
           {t('common.view')}
         </button>
       ),
@@ -437,7 +437,7 @@ function AuditLogTab() {
               id="audit-entity-type"
               value={filters.entityType}
               onChange={(e) => setFilters({ ...filters, entityType: e.target.value })}
-              className="w-full min-h-[40px] rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-sm"
+              className="w-full min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm"
             >
               <option value="">{t('common.all')}</option>
               {['FEATURE_FLAG', 'CONFIG_ENTRY', 'COMPLIANCE_RULE', 'REFERENTIAL', 'ROLE', 'PERMISSION', 'ROLE_PERMISSION', 'ADAPTER', 'WORK_ITEM', 'APPROVAL', 'ORDER', 'PAYMENT', 'INVENTORY', 'POLICY_RELEASE'].map((type) => (
@@ -447,19 +447,19 @@ function AuditLogTab() {
           </div>
           <div>
             <label className="text-xs text-surface-muted mb-1 block" htmlFor="audit-entity-id">{t('sc.entityId')}</label>
-            <input id="audit-entity-id" value={filters.entityId} onChange={(e) => setFilters({ ...filters, entityId: e.target.value })} placeholder={t('sc.searchIdOrNumber')} className="w-full min-h-[40px] rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-sm" />
+            <input id="audit-entity-id" value={filters.entityId} onChange={(e) => setFilters({ ...filters, entityId: e.target.value })} placeholder={t('sc.searchIdOrNumber')} className="w-full min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm" />
           </div>
           <div>
             <label className="text-xs text-surface-muted mb-1 block" htmlFor="audit-operator">{t('sc.operator')}</label>
-            <input id="audit-operator" value={filters.operator} onChange={(e) => setFilters({ ...filters, operator: e.target.value })} placeholder={t('sc.searchUserId')} className="w-full min-h-[40px] rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-sm" />
+            <input id="audit-operator" value={filters.operator} onChange={(e) => setFilters({ ...filters, operator: e.target.value })} placeholder={t('sc.searchUserId')} className="w-full min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm" />
           </div>
           <div>
             <label className="text-xs text-surface-muted mb-1 block" htmlFor="audit-start">{t('sc.startDate', { defaultValue: 'Start date' })}</label>
-            <input id="audit-start" type="date" value={filters.startDate} onChange={(e) => setFilters({ ...filters, startDate: e.target.value })} className="w-full min-h-[40px] rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-sm" />
+            <input id="audit-start" type="date" value={filters.startDate} onChange={(e) => setFilters({ ...filters, startDate: e.target.value })} className="w-full min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm" />
           </div>
           <div>
             <label className="text-xs text-surface-muted mb-1 block" htmlFor="audit-end">{t('sc.endDate', { defaultValue: 'End date' })}</label>
-            <input id="audit-end" type="date" value={filters.endDate} onChange={(e) => setFilters({ ...filters, endDate: e.target.value })} className="w-full min-h-[40px] rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-sm" />
+            <input id="audit-end" type="date" value={filters.endDate} onChange={(e) => setFilters({ ...filters, endDate: e.target.value })} className="w-full min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm" />
           </div>
         </div>
         <div className="flex flex-wrap gap-2 mt-3">
@@ -499,11 +499,11 @@ function AuditLogTab() {
             </dl>
             <div>
               <div className="text-xs font-medium text-surface-secondary mb-1">{t('sc.beforeSnapshot', { defaultValue: 'Before snapshot' })}</div>
-              <pre className="rounded-lg bg-surface-subtle border border-surface-border p-3 text-xs overflow-auto max-h-52 whitespace-pre-wrap break-all">{prettyJson(selected.beforeSnapshot)}</pre>
+              <pre className="rounded-md bg-surface-subtle border border-surface-border p-3 text-xs overflow-auto max-h-52 whitespace-pre-wrap break-all">{prettyJson(selected.beforeSnapshot)}</pre>
             </div>
             <div>
               <div className="text-xs font-medium text-surface-secondary mb-1">{t('sc.afterSnapshot', { defaultValue: 'After snapshot' })}</div>
-              <pre className="rounded-lg bg-surface-subtle border border-surface-border p-3 text-xs overflow-auto max-h-52 whitespace-pre-wrap break-all">{prettyJson(selected.afterSnapshot)}</pre>
+              <pre className="rounded-md bg-surface-subtle border border-surface-border p-3 text-xs overflow-auto max-h-52 whitespace-pre-wrap break-all">{prettyJson(selected.afterSnapshot)}</pre>
             </div>
           </div>
         )}
@@ -669,12 +669,12 @@ function ApprovalTab() {
         title={t('sc.approvalMgmtTitle')}
         extra={
           <div className="flex flex-wrap items-center gap-2">
-            <select aria-label={t('sc.type')} value={typeFilter} onChange={(e) => { setTypeFilter(e.target.value); setPage(0) }} className="min-h-[36px] rounded-lg border border-surface-border bg-surface-card px-2.5 py-1.5 text-xs">
+            <select aria-label={t('sc.type')} value={typeFilter} onChange={(e) => { setTypeFilter(e.target.value); setPage(0) }} className="min-h-[36px] rounded-md border border-surface-border bg-surface-card px-2.5 py-1.5 text-xs">
               <option value="">{t('sc.allTypes')}</option>
               <option value="ORDER_INTERCEPT">{t('sc.orderIntercept')}</option>
               <option value="CONFIG_CHANGE">{t('sc.configChange')}</option>
             </select>
-            <select aria-label={t('sc.status')} value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(0) }} className="min-h-[36px] rounded-lg border border-surface-border bg-surface-card px-2.5 py-1.5 text-xs">
+            <select aria-label={t('sc.status')} value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(0) }} className="min-h-[36px] rounded-md border border-surface-border bg-surface-card px-2.5 py-1.5 text-xs">
               <option value="">{t('common.all')}</option>
               {['PENDING', 'OPS_REVIEW', 'FIN_REVIEW', 'APPROVED', 'REJECTED'].map((s) => <option key={s} value={s}>{statusLabel(s)}</option>)}
             </select>
@@ -712,7 +712,7 @@ function ApprovalTab() {
       >
         <div className="space-y-3">
           {actionModal && (
-            <div className="rounded-lg bg-surface-subtle px-3 py-2 text-xs text-surface-secondary">
+            <div className="rounded-md bg-surface-subtle px-3 py-2 text-xs text-surface-secondary">
               {t('sc.approvalSoDHint', { defaultValue: 'Reviews are recorded with the current user and must satisfy separation of duties; the requester cannot review their own request.' })}
             </div>
           )}
@@ -832,7 +832,7 @@ function PermissionTab() {
 
   return (
     <>
-      <div role="status" className="mb-4 rounded-lg border border-status-info-border bg-status-info-bg px-4 py-3 text-xs text-status-info">
+      <div role="status" className="mb-4 rounded-md border border-status-info-border bg-status-info-bg px-4 py-3 text-xs text-status-info">
         {t('sc.permissionsReadOnlyNotice', { defaultValue: 'Permissions are derived from the backend Role definitions and are read-only here. Changing database rows does not grant permissions; use a controlled deployment/role change process.' })}
       </div>
       <Card title={t('sc.permissionMgmtTitle')}>
@@ -844,7 +844,7 @@ function PermissionTab() {
             value={search}
             onChange={(e) => { setSearch(e.target.value); setPage(0) }}
             placeholder={t('sc.searchRoles', { defaultValue: 'Search roles...' })}
-            className="w-full min-h-[40px] rounded-lg border border-surface-border bg-surface-card pl-9 pr-3 py-2 text-sm"
+            className="w-full min-h-[40px] rounded-md border border-surface-border bg-surface-card pl-9 pr-3 py-2 text-sm"
           />
         </div>
         {rolesQuery.isLoading ? (
@@ -870,14 +870,14 @@ function PermissionTab() {
           <EmptyState variant="error" description={permsError} onRetry={() => selectedRole && void openRole(selectedRole)} />
         ) : (
           <div className="space-y-4">
-            <div className="rounded-lg bg-surface-subtle p-3 text-xs text-surface-secondary">
+            <div className="rounded-md bg-surface-subtle p-3 text-xs text-surface-secondary">
               {selectedRole?.roleName || selectedRole?.roleCode}
               {selectedRole?.description ? ` · ${selectedRole.description}` : ''}
             </div>
             {rolePerms.length > 0 ? (
               <div className="space-y-1.5">
                 {rolePerms.map((p: any, idx: number) => (
-                  <div key={`${p.permCode || p.code || idx}`} className="flex items-center gap-2 rounded-lg border border-surface-border px-3 py-2 text-sm">
+                  <div key={`${p.permCode || p.code || idx}`} className="flex items-center gap-2 rounded-md border border-surface-border px-3 py-2 text-sm">
                     <CheckCircle className="w-4 h-4 text-status-success" aria-hidden="true" />
                     <span className="font-mono text-xs break-all">{p.permCode || p.code || String(p)}</span>
                     {p.permName || p.name ? <span className="text-xs text-surface-muted ml-auto">{p.permName || p.name}</span> : null}
@@ -888,7 +888,7 @@ function PermissionTab() {
               <div className="space-y-1.5">
                 <p className="text-xs text-surface-muted">{t('sc.rolePermissionsFromDefinitions', { defaultValue: 'Authoritative permissions for this role:' })}</p>
                 {Array.from(new Set(allPermissions.map((p: any) => p.permCode || p.code).filter(Boolean))).slice(0, 200).map((code: any) => (
-                  <div key={code} className="flex items-center gap-2 rounded-lg border border-surface-border px-3 py-2 text-sm">
+                  <div key={code} className="flex items-center gap-2 rounded-md border border-surface-border px-3 py-2 text-sm">
                     <span className="font-mono text-xs">{code}</span>
                     {rolePermCodes.has(code) && <CheckCircle className="w-4 h-4 text-status-success ml-auto" aria-hidden="true" />}
                   </div>

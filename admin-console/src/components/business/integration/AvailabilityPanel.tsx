@@ -178,7 +178,7 @@ export default function AvailabilityPanel({
   return (
     <section
       aria-labelledby="availability-title"
-      className="space-y-4 rounded-xl border border-surface-border bg-surface-card p-4 text-surface-ink sm:p-5"
+      className="space-y-4 rounded-md border border-surface-border bg-surface-card p-4 text-surface-ink sm:p-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
@@ -199,7 +199,7 @@ export default function AvailabilityPanel({
       {isGroup && (
         <div
           role="note"
-          className="flex items-start gap-2 rounded-lg border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info"
+          className="flex items-start gap-2 rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info"
         >
           <Lock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>
@@ -213,7 +213,7 @@ export default function AvailabilityPanel({
       {!isGroup && !canQuery && (
         <div
           role="note"
-          className="flex items-start gap-2 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning"
+          className="flex items-start gap-2 rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning"
         >
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>
@@ -314,7 +314,7 @@ export default function AvailabilityPanel({
       {availabilityError && (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-sm text-status-error"
+          className="flex items-start gap-2 rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-sm text-status-error"
         >
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{availabilityError}</span>
@@ -326,7 +326,7 @@ export default function AvailabilityPanel({
           data-testid="availability-result"
           role="status"
           aria-live="polite"
-          className="space-y-4 rounded-xl border border-surface-border bg-surface-page p-4"
+          className="space-y-4 rounded-md border border-surface-border bg-surface-page p-4"
         >
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge
@@ -360,7 +360,7 @@ export default function AvailabilityPanel({
             )}
           </div>
 
-          <div className={`rounded-lg border px-3 py-2 text-sm font-medium ${meaningClass}`}>
+          <div className={`rounded-md border px-3 py-2 text-sm font-medium ${meaningClass}`}>
             {t(presentation.meaningKey, { defaultValue: presentation.meaningDefault })}
           </div>
 
@@ -458,7 +458,7 @@ export default function AvailabilityPanel({
           </section>
 
           {result.message && (
-            <details className="rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-xs text-surface-secondary">
+            <details className="rounded-md border border-surface-border bg-surface-card px-3 py-2 text-xs text-surface-secondary">
               <summary className="cursor-pointer font-medium text-surface-ink">
                 {t('integration.technicalMessage', { defaultValue: 'Technical Details' })}
               </summary>

@@ -91,7 +91,7 @@ export default function ScriptLibraryView() {
       >
         <div className="space-y-4">
           {MOCK_SCRIPTS.map((script) => (
-            <div key={script.id} className="p-3 sm:p-4 bg-surface-subtle rounded-lg border border-surface-border">
+            <div key={script.id} className="p-3 sm:p-4 bg-surface-subtle rounded-md border border-surface-border">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
@@ -111,7 +111,7 @@ export default function ScriptLibraryView() {
                     type="button"
                     onClick={() => handleCopy(script.id, script.code)}
                     aria-label={t('av.lab.copySample', { defaultValue: 'Copy sample snippet' })}
-                    className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-lg border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                    className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
                   >
                     {copied === script.id ? (
                       <CheckCircle className="w-3.5 h-3.5 text-status-success" aria-hidden="true" />
@@ -128,7 +128,7 @@ export default function ScriptLibraryView() {
                     type="button"
                     disabled
                     title={t('av.lab.scriptsRunDisabled', { defaultValue: 'Remote script execution is not available' })}
-                    className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-lg border border-surface-border bg-surface-card text-xs font-medium text-surface-muted opacity-70 cursor-not-allowed"
+                    className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-muted opacity-70 cursor-not-allowed"
                   >
                     <Play className="w-3.5 h-3.5" aria-hidden="true" />
                     {t('av.lab.runDisabled', { defaultValue: 'Run (disabled)' })}
@@ -143,7 +143,7 @@ export default function ScriptLibraryView() {
                   <Badge key={tag} tone="default" size="sm">{tag}</Badge>
                 ))}
               </div>
-              <pre className="mt-2 bg-surface-card border border-surface-border text-surface-ink p-3 rounded-lg text-xs overflow-x-auto font-mono whitespace-pre">
+              <pre className="mt-2 bg-surface-card border border-surface-border text-surface-ink p-3 rounded-md text-xs overflow-x-auto font-mono whitespace-pre">
                 {script.code}
               </pre>
             </div>

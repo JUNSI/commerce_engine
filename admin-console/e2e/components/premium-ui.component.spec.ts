@@ -125,4 +125,21 @@ test.describe('Premium quiet-luxury UI grammar', () => {
     const radius = await page.locator('main .overflow-hidden.rounded-md').first().evaluate((el) => getComputedStyle(el).borderTopLeftRadius)
     expect(radius).toBe('6px')
   })
+
+  test('migrated legacy surfaces share 6px radii and single-surface payment/risk panels', async ({ page }) => {
+    await installMockPlatform(page)
+    await loginAsMock(page, 'sys_admin', 'maison-cartier')
+    for (const path of ['/policy', '/ic/landscape', '/oc/orders?tab=payments']) {
+      await page.goto(path)
+      await page.waitForLoadState('networkidle')
+      await expect(page.locator('main')).toBeVisible()
+      expect(await page.locator('main .rounded-xl, main .rounded-lg, main .rounded-2xl').count(), path).toBe(0)
+    }
+    await page.goto('/oc/orders?tab=payments')
+    await expect(page.getByRole('tab', { name: 'Payment Monitoring' })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('button', { name: 'Refresh' })).toBeVisible()
+    await page.goto('/policy')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Policy Simulator')
+    await expect(page.getByText('Business Policies', { exact: true }).first()).toBeVisible()
+  })
 })

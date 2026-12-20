@@ -49,7 +49,7 @@ export default function ChaosDrillView() {
             return (
               <div
                 key={drill.id}
-                className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between p-3 sm:p-4 rounded-lg border border-surface-border bg-surface-subtle"
+                className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between p-3 sm:p-4 rounded-md border border-surface-border bg-surface-subtle"
               >
                 <div className="space-y-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
@@ -81,7 +81,7 @@ export default function ChaosDrillView() {
                     type="button"
                     disabled
                     title={t('av.lab.controlsDisabled', { defaultValue: 'Control is not connected in this environment' })}
-                    className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-lg border border-surface-border bg-surface-card text-xs font-medium text-surface-muted opacity-70 cursor-not-allowed"
+                    className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-muted opacity-70 cursor-not-allowed"
                   >
                     <Play className="w-3.5 h-3.5" aria-hidden="true" />
                     {drill.status === 'scheduled'

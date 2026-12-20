@@ -117,7 +117,7 @@ export default function GrpcCatalog() {
       {malformed && (
         <div
           role="alert"
-          className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error break-words"
+          className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error break-words"
         >
           {errorMessage}
         </div>
@@ -127,7 +127,7 @@ export default function GrpcCatalog() {
         <div
           className={`${
             mobileDetail ? 'hidden lg:flex' : 'flex'
-          } flex-col min-w-0 bg-surface-card rounded-xl border border-surface-border overflow-hidden`}
+          } flex-col min-w-0 bg-surface-card rounded-md border border-surface-border overflow-hidden`}
         >
           <div className="p-3 border-b border-surface-border space-y-2">
             <Input
@@ -323,7 +323,7 @@ export default function GrpcCatalog() {
                     {selectedService.methods.map((method) => (
                       <div
                         key={method.name}
-                        className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 p-3 rounded-lg bg-surface-subtle border border-surface-border min-w-0"
+                        className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 p-3 rounded-md bg-surface-subtle border border-surface-border min-w-0"
                       >
                         <span className="text-sm font-semibold text-surface-ink break-all min-w-0">
                           {method.name}
@@ -335,7 +335,7 @@ export default function GrpcCatalog() {
                             onClick={() =>
                               setSelectedMessageName((prev) => (prev === method.request ? null : method.request))
                             }
-                            className={`min-h-[40px] text-xs font-mono px-2.5 py-1 rounded-lg border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 break-all ${
+                            className={`min-h-[40px] text-xs font-mono px-2.5 py-1 rounded-md border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 break-all ${
                               selectedMessageName === method.request
                                 ? 'border-status-info-border bg-status-info-bg text-status-info'
                                 : 'border-surface-border bg-surface-card text-status-info hover:bg-surface-subtle'
@@ -350,7 +350,7 @@ export default function GrpcCatalog() {
                             onClick={() =>
                               setSelectedMessageName((prev) => (prev === method.response ? null : method.response))
                             }
-                            className={`min-h-[40px] text-xs font-mono px-2.5 py-1 rounded-lg border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 break-all ${
+                            className={`min-h-[40px] text-xs font-mono px-2.5 py-1 rounded-md border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 break-all ${
                               selectedMessageName === method.response
                                 ? 'border-status-info-border bg-status-info-bg text-status-info'
                                 : 'border-surface-border bg-surface-card text-status-info hover:bg-surface-subtle'
@@ -387,7 +387,7 @@ export default function GrpcCatalog() {
                           onClick={() =>
                             setSelectedMessageName((prev) => (prev === message.name ? null : message.name))
                           }
-                          className={`text-left p-3 min-h-[44px] rounded-lg border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 min-w-0 ${
+                          className={`text-left p-3 min-h-[44px] rounded-md border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 min-w-0 ${
                             isSelected
                               ? 'border-primary-400 bg-status-info-bg'
                               : 'border-surface-border bg-surface-card hover:bg-surface-subtle'
@@ -440,7 +440,7 @@ export default function GrpcCatalog() {
                 }
               >
                 {selectedMessage ? (
-                  <pre className="text-xs font-mono bg-surface-subtle text-surface-ink p-4 rounded-lg border border-surface-border overflow-x-auto max-w-full whitespace-pre-wrap break-words">
+                  <pre className="text-xs font-mono bg-surface-subtle text-surface-ink p-4 rounded-md border border-surface-border overflow-x-auto max-w-full whitespace-pre-wrap break-words">
                     {protoText}
                   </pre>
                 ) : (
