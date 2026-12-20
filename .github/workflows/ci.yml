@@ -233,7 +233,7 @@ jobs:
         run: |
           api=$(docker version --format '{{.Server.MinAPIVersion}}')
           test -n "$api"
-          ./mvnw -B -ntp "-Dapi.version=$api" -Dmaven.repo.local="$(mktemp -d)" clean verify
+          ./mvnw -B -ntp -fae "-Dapi.version=$api" -Dmaven.repo.local="$(mktemp -d)" clean verify
       - name: Report failing module and test counts without exposing logs
         if: failure()
         run: |
