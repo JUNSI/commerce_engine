@@ -6,6 +6,7 @@ import {
   AlertTriangle,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
+import Button from './ui/Button'
 
 interface EmptyStateProps {
   variant: 'empty' | 'unauthorized' | 'loading' | 'error'
@@ -32,28 +33,28 @@ export default function EmptyState({
     empty: {
       icon: Inbox,
       iconColor: 'text-surface-muted',
-      bg: 'bg-surface-subtle',
+      bg: 'border-surface-border bg-surface-subtle',
       title: title || t('common.emptyTitle'),
       desc: description || t('common.emptyDesc'),
     },
     unauthorized: {
       icon: ShieldAlert,
       iconColor: 'text-status-warning',
-      bg: 'bg-status-warning-bg',
+      bg: 'border-status-warning-border bg-status-warning-bg',
       title: title || t('common.unauthorizedTitle'),
       desc: description || t('common.unauthorizedDesc'),
     },
     loading: {
       icon: Loader2,
       iconColor: 'text-surface-muted',
-      bg: 'bg-surface-subtle',
+      bg: 'border-surface-border bg-surface-subtle',
       title: title || t('common.loadingTitle'),
       desc: description || t('common.loadingDesc'),
     },
     error: {
       icon: AlertTriangle,
       iconColor: 'text-status-error',
-      bg: 'bg-status-error-bg',
+      bg: 'border-status-error-border bg-status-error-bg',
       title: title || t('common.errorTitle'),
       desc: description || t('common.errorDesc'),
     },
@@ -65,25 +66,21 @@ export default function EmptyState({
 
   return (
     <div
-      className={`flex flex-col items-center justify-center text-center ${compact ? 'py-6' : 'py-12'}`}
+      className={`flex flex-col items-center justify-center px-4 text-center ${compact ? 'py-6' : 'py-10'}`}
       role={role}
       aria-live={variant === 'error' ? 'assertive' : 'polite'}
       aria-busy={variant === 'loading' || undefined}
     >
-      <div className={`w-12 h-12 rounded-full ${cfg.bg} flex items-center justify-center mb-3`}>
-        <Icon className={`w-6 h-6 ${cfg.iconColor} ${variant === 'loading' ? 'animate-spin' : ''}`} aria-hidden="true" />
+      <div className={`mb-3 flex h-10 w-10 items-center justify-center rounded-md border ${cfg.bg}`}>
+        <Icon className={`h-5 w-5 ${cfg.iconColor} ${variant === 'loading' ? 'animate-spin' : ''}`} aria-hidden="true" />
       </div>
-      <h3 className="text-sm font-semibold text-surface-ink">{cfg.title}</h3>
-      {cfg.desc && <p className="text-xs text-surface-muted mt-1 max-w-md">{cfg.desc}</p>}
-      {traceId && <p className="text-xs font-mono text-surface-muted mt-1">traceId: {traceId}</p>}
+      <h3 className="text-[15px] font-semibold text-surface-ink">{cfg.title}</h3>
+      {cfg.desc && <p className="mt-1 max-w-md text-[13px] leading-relaxed text-surface-muted">{cfg.desc}</p>}
+      {traceId && <p className="mt-1 font-mono text-xs text-surface-muted">traceId: {traceId}</p>}
       {variant === 'error' && onRetry && (
-        <button
-          type="button"
-          onClick={onRetry}
-          className="mt-3 min-h-[36px] px-3 py-1.5 text-xs font-medium text-status-error bg-status-error-bg rounded-md hover:opacity-90 border border-status-error-border"
-        >
+        <Button variant="secondary" size="sm" onClick={onRetry} className="mt-3">
           {t('common.retry')}
-        </button>
+        </Button>
       )}
     </div>
   )

@@ -125,7 +125,7 @@ export default function SagaPropertyPanel({
           aria-selected={activeTab === 'definition'}
           aria-controls="saga-prop-panel-definition"
           onClick={() => setActiveTab('definition')}
-          className={`flex-1 min-h-[40px] px-3 py-2 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500 ${
+          className={`flex-1 min-h-[40px] px-3 py-2 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-status-info/50 ${
             activeTab === 'definition'
               ? 'text-status-info border-b-2 border-primary-500'
               : 'text-surface-secondary hover:text-surface-ink'
@@ -145,7 +145,7 @@ export default function SagaPropertyPanel({
           aria-selected={activeTab === 'step'}
           aria-controls="saga-prop-panel-step"
           onClick={() => setActiveTab('step')}
-          className={`flex-1 min-h-[40px] px-3 py-2 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500 ${
+          className={`flex-1 min-h-[40px] px-3 py-2 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-status-info/50 ${
             activeTab === 'step'
               ? 'text-status-info border-b-2 border-primary-500'
               : 'text-surface-secondary hover:text-surface-ink'
@@ -436,7 +436,7 @@ function DefinitionForm({
                 type="button"
                 onClick={() => onSelectStep?.(item.id)}
                 disabled={!onSelectStep}
-                className="w-full flex items-center gap-2 text-xs text-left rounded-md px-1 py-1 hover:bg-surface-subtle disabled:hover:bg-transparent focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                className="w-full flex items-center gap-2 text-xs text-left rounded-md px-1 py-1 hover:bg-surface-subtle disabled:hover:bg-transparent focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
               >
                 <span className="text-surface-muted w-5 text-right">{index + 1}</span>
                 <Badge

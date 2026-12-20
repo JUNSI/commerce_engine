@@ -151,9 +151,9 @@ export default function IntegrationLandscape({
                 type="button"
                 aria-pressed={active}
                 onClick={() => setFilterType(key)}
-                className={`inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-md border px-3 py-1.5 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
+                className={`inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-md border px-3 py-1.5 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 ${
                   active
-                    ? 'border-primary-500 bg-primary-600 text-white'
+                    ? 'border-primary-500 bg-primary-700 text-white'
                     : 'border-surface-border bg-surface-card text-surface-secondary hover:bg-surface-subtle hover:text-surface-ink'
                 }`}
               >
@@ -195,9 +195,9 @@ export default function IntegrationLandscape({
               aria-pressed={viewMode === 'grid'}
               aria-label={t('integration.gridView')}
               title={t('integration.gridView')}
-              className={`inline-flex h-10 w-10 items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500 ${
+              className={`inline-flex h-10 w-10 items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-status-info/50 ${
                 viewMode === 'grid'
-                  ? 'bg-primary-600 text-white'
+                  ? 'bg-primary-700 text-white'
                   : 'text-surface-secondary hover:bg-surface-subtle'
               }`}
             >
@@ -209,9 +209,9 @@ export default function IntegrationLandscape({
               aria-pressed={viewMode === 'grouped'}
               aria-label={t('integration.groupedView', { defaultValue: 'Grouped by Type' })}
               title={t('integration.groupedView', { defaultValue: 'Grouped by Type' })}
-              className={`inline-flex h-10 w-10 items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500 ${
+              className={`inline-flex h-10 w-10 items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-status-info/50 ${
                 viewMode === 'grouped'
-                  ? 'bg-primary-600 text-white'
+                  ? 'bg-primary-700 text-white'
                   : 'text-surface-secondary hover:bg-surface-subtle'
               }`}
             >

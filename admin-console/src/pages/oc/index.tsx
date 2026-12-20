@@ -28,6 +28,7 @@ import Pagination from '@/components/ui/Pagination'
 import PageHeader from '@/components/PageHeader'
 import PageState from '@/components/PageState'
 import PermissionGuard from '@/components/PermissionGuard'
+import Tabs from '@/components/ui/Tabs'
 
 function ProductTab() {
   const { t } = useTranslation()
@@ -211,7 +212,7 @@ function ProductTab() {
             {/* Tabs */}
             <div className="flex border-b border-surface-border">
               {[{k:'info',l:t('oc.tabProductInfo')},{k:'inventory',l:t('oc.tabInventory')},{k:'reservations',l:t('oc.tabReservations')}].map(tab => (
-                <button key={tab.k} type="button" aria-pressed={detailTab === tab.k} onClick={() => setDetailTab(tab.k as any)} className={`min-h-[40px] px-4 py-2 text-sm font-medium border-b-2 transition-colors ${detailTab===tab.k?'border-primary-600 text-status-info dark:text-status-info':'border-transparent text-surface-secondary hover:text-surface-ink'}`}>{tab.l}</button>
+                <button key={tab.k} type="button" aria-pressed={detailTab === tab.k} onClick={() => setDetailTab(tab.k as any)} className={`min-h-[40px] px-4 py-2 text-sm font-medium border-b-2 transition-colors ${detailTab===tab.k?'border-primary-600 text-status-info':'border-transparent text-surface-secondary hover:text-surface-ink'}`}>{tab.l}</button>
               ))}
             </div>
 
@@ -276,7 +277,7 @@ function ProductTab() {
                         onClick={() => syncProductMut.mutate()}
                         disabled={syncProductMut.isPending || !canSyncProduct}
                         title={!canSyncProduct ? txd('oc.crmSyncPermissionHint') : undefined}
-                        className="text-xs min-h-[36px] px-3 py-1.5 rounded-md bg-primary-600 text-white hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
+                        className="text-xs min-h-[36px] px-3 py-1.5 rounded-md bg-primary-700 text-white hover:bg-primary-800 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
                       >
                         {syncProductMut.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
                         {tx('oc.triggerSync')}
@@ -526,7 +527,7 @@ function CustomerTab() {
         {selectedCustomer ? (
           <div className="space-y-5">
             <div className="flex items-center gap-3">
-              <div className="w-14 h-14 rounded-full bg-status-info-bg dark:bg-primary-800 flex items-center justify-center text-status-info dark:text-primary-100">
+              <div className="w-14 h-14 rounded-full bg-status-info-bg flex items-center justify-center text-status-info">
                 <User className="w-7 h-7" aria-hidden="true" />
               </div>
               <div>
@@ -1073,8 +1074,8 @@ function CampaignTab() {
             <div className="p-3 rounded-md bg-surface-subtle border border-surface-border">
               <p className="text-sm font-semibold text-surface-ink mb-2">{t('oc.displaySettings')}</p>
               <div className="grid grid-cols-2 gap-2 text-xs">
-                <DetailItem icon={<ImageIcon className="w-3 h-3" />} label={t('oc.coverImage')} value={detailCampaign.coverImage ? <a href={detailCampaign.coverImage} target="_blank" rel="noreferrer" className="text-status-info dark:text-status-info underline">{txd('oc.view')}</a> : '—'} />
-                <DetailItem icon={<Link className="w-3 h-3" />} label={t('oc.cmsPageUrl')} value={detailCampaign.cmsPageUrl ? <a href={detailCampaign.cmsPageUrl} target="_blank" rel="noreferrer" className="text-status-info dark:text-status-info underline">{txd('oc.open')}</a> : '—'} />
+                <DetailItem icon={<ImageIcon className="w-3 h-3" />} label={t('oc.coverImage')} value={detailCampaign.coverImage ? <a href={detailCampaign.coverImage} target="_blank" rel="noreferrer" className="text-status-info underline">{txd('oc.view')}</a> : '—'} />
+                <DetailItem icon={<Link className="w-3 h-3" />} label={t('oc.cmsPageUrl')} value={detailCampaign.cmsPageUrl ? <a href={detailCampaign.cmsPageUrl} target="_blank" rel="noreferrer" className="text-status-info underline">{txd('oc.open')}</a> : '—'} />
                 <DetailItem icon={<Share2 className="w-3 h-3" />} label={t('oc.shareTitle')} value={detailCampaign.shareTitle || '—'} />
                 <DetailItem icon={<Tag className="w-3 h-3" />} label={t('oc.tags')} value={detailCampaign.tags || '—'} />
                 <DetailItem icon={<ArrowUpDown className="w-3 h-3" />} label={t('oc.sortOrder')} value={detailCampaign.sortOrder != null ? String(detailCampaign.sortOrder) : '—'} />
@@ -1366,7 +1367,7 @@ function ReconciliationTab() {
     { title: t('oc.id'), dataIndex: 'id', key: 'id' },
     { title: t('ic.reconciliationNo'), dataIndex: 'reconciliationNo', key: 'reconciliationNo' },
     { title: t('ic.channel'), dataIndex: 'channel', key: 'channel' },
-    { title: t('ic.adapter'), dataIndex: 'adapterVendor', key: 'adapterVendor', render: (v: string) => v ? <a href={`/ic/landscape?tab=adapters&detail=${v}`} className="text-status-info dark:text-status-info hover:underline text-sm break-all">{v}</a> : '-' },
+    { title: t('ic.adapter'), dataIndex: 'adapterVendor', key: 'adapterVendor', render: (v: string) => v ? <a href={`/ic/landscape?tab=adapters&detail=${v}`} className="text-status-info hover:underline text-sm break-all">{v}</a> : '-' },
     { title: t('oc.orderNo'), dataIndex: 'orderNo', key: 'orderNo' },
     { title: t('ic.platform'), dataIndex: 'platformAmount', key: 'platformAmount', render: (v: number) => formatMoney(v) },
     { title: t('ic.channelAmt'), dataIndex: 'channelAmount', key: 'channelAmount', render: (v: number) => formatMoney(v) },
@@ -1497,7 +1498,7 @@ function DiscrepancyTab() {
         columns={[
           { title: t('ic.reconciliationNo'), dataIndex: 'reconciliationNo', key: 'reconciliationNo' },
           { title: t('ic.channel'), dataIndex: 'channel', key: 'channel' },
-          { title: t('ic.adapter'), dataIndex: 'adapterVendor', key: 'adapterVendor', render: (v: string) => v ? <a href={`/ic/landscape?tab=adapters&detail=${v}`} className="text-status-info dark:text-status-info hover:underline text-sm break-all">{v}</a> : '-' },
+          { title: t('ic.adapter'), dataIndex: 'adapterVendor', key: 'adapterVendor', render: (v: string) => v ? <a href={`/ic/landscape?tab=adapters&detail=${v}`} className="text-status-info hover:underline text-sm break-all">{v}</a> : '-' },
           { title: t('oc.orderNo'), dataIndex: 'orderNo', key: 'orderNo' },
           { title: t('ic.diff'), dataIndex: 'diffAmount', key: 'diffAmount', render: (v: number) => <span className="text-status-error font-medium">{formatMoney(v)}</span> },
           { title: t('ic.status'), dataIndex: 'status', key: 'status', render: (s: string) => <Badge tone="danger" size="sm">{s}</Badge> },
@@ -1570,22 +1571,7 @@ function AfterSalesDomainTab() {
   ]
   return (
     <div className="space-y-4">
-      <div role="tablist" aria-label={t('oc.title')} className="flex flex-wrap gap-1 border-b border-surface-border">
-        {tabs.map(tab => (
-          <button
-            key={tab.key}
-            type="button"
-            role="tab"
-            aria-selected={subTab === tab.key}
-            onClick={() => setSubTab(tab.key)}
-            className={`min-h-[44px] border-b-2 px-4 py-2.5 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 ${
-              subTab === tab.key ? 'border-primary-700 text-surface-ink' : 'border-transparent text-surface-secondary hover:text-surface-ink'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      <Tabs items={tabs} value={subTab} onChange={setSubTab} ariaLabel={t('oc.title')} />
       {subTab === 'tickets' && <AfterSalesTab />}
       {subTab === 'returns' && <ReturnRefundTab />}
     </div>
@@ -1611,22 +1597,7 @@ function TradingDomainTab() {
   ]
   return (
     <div className="space-y-4">
-      <div role="tablist" aria-label={t('oc.tradingDomainTitle')} className="flex flex-wrap gap-1 border-b border-surface-border">
-        {tabs.map(tab => (
-          <button
-            key={tab.key}
-            type="button"
-            role="tab"
-            aria-selected={subTab === tab.key}
-            onClick={() => setSubTab(tab.key)}
-            className={`min-h-[44px] border-b-2 px-4 py-2.5 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 ${
-              subTab === tab.key ? 'border-primary-700 text-surface-ink' : 'border-transparent text-surface-secondary hover:text-surface-ink'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      <Tabs items={tabs} value={subTab} onChange={setSubTab} ariaLabel={t('oc.tradingDomainTitle')} />
       {subTab === 'orders' && <OrderTab />}
       {subTab === 'payments' && <PermissionGuard permission="oc:payment:view"><PaymentTab /></PermissionGuard>}
       {subTab === 'risk-review' && <RiskReviewTab />}
@@ -1651,22 +1622,7 @@ function FinanceDomainTab() {
   ]
   return (
     <div className="space-y-4">
-      <div role="tablist" aria-label={t('oc.financeDomainTitle')} className="flex flex-wrap gap-1 border-b border-surface-border">
-        {tabs.map(tab => (
-          <button
-            key={tab.key}
-            type="button"
-            role="tab"
-            aria-selected={subTab === tab.key}
-            onClick={() => setSubTab(tab.key)}
-            className={`min-h-[44px] border-b-2 px-4 py-2.5 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 ${
-              subTab === tab.key ? 'border-primary-700 text-surface-ink' : 'border-transparent text-surface-secondary hover:text-surface-ink'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      <Tabs items={tabs} value={subTab} onChange={setSubTab} ariaLabel={t('oc.financeDomainTitle')} />
       {subTab === 'reconciliation' && <ReconciliationTab />}
       {subTab === 'discrepancy' && <DiscrepancyTab />}
     </div>
@@ -1795,22 +1751,20 @@ export default function OCPage() {
           <TradingDomainTab />
         </PermissionGuard>
       ) : (
-        <Card>
-          <PermissionGuard permission={config.permission}>
-            {activeTab === 'risk-review' && <RiskReviewTab />}
-            {activeTab === 'products' && <ProductTab />}
-            {activeTab === 'customers' && <CustomerTab />}
-            {activeTab === 'campaigns' && <CampaignTab />}
-            {activeTab === 'aftersales' && <AfterSalesDomainTab />}
-            {activeTab === 'returns' && <ReturnRefundTab />}
-            {activeTab === 'stores' && <StoreTab />}
-            {activeTab === 'reservations' && <ReservationTab />}
-            {activeTab === 'payments' && <FinanceDomainTab />}
-            {activeTab === 'inventory' && <InventoryTab />}
-            {activeTab === 'reconciliation' && <ReconciliationTab />}
-            {activeTab === 'discrepancy' && <DiscrepancyTab />}
-          </PermissionGuard>
-        </Card>
+        <PermissionGuard permission={config.permission}>
+          {activeTab === 'risk-review' && <RiskReviewTab />}
+          {activeTab === 'products' && <ProductTab />}
+          {activeTab === 'customers' && <CustomerTab />}
+          {activeTab === 'campaigns' && <CampaignTab />}
+          {activeTab === 'aftersales' && <AfterSalesDomainTab />}
+          {activeTab === 'returns' && <ReturnRefundTab />}
+          {activeTab === 'stores' && <StoreTab />}
+          {activeTab === 'reservations' && <ReservationTab />}
+          {activeTab === 'payments' && <FinanceDomainTab />}
+          {activeTab === 'inventory' && <InventoryTab />}
+          {activeTab === 'reconciliation' && <ReconciliationTab />}
+          {activeTab === 'discrepancy' && <DiscrepancyTab />}
+        </PermissionGuard>
       )}
     </div>
   )

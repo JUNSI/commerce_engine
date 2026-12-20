@@ -35,7 +35,8 @@ import PageState from '@/components/PageState'
 import EmptyState from '@/components/EmptyState'
 import Card from '@/components/ui/Card'
 import Badge from '@/components/ui/Badge'
-import StatusBadge from '@/components/ui/StatusBadge'
+import StatusInline from '@/components/ui/StatusInline'
+import Tag from '@/components/ui/Tag'
 import DataTable from '@/components/ui/DataTable'
 import Button from '@/components/ui/Button'
 import TextArea from '@/components/ui/TextArea'
@@ -94,16 +95,32 @@ function ConfigManagementTab() {
   const definitions = Array.isArray(definitionsQuery.data) ? definitionsQuery.data : []
   const effectiveItems = Array.isArray(effectiveQuery.data) ? effectiveQuery.data : []
 
+  const configDescription = (key: string, raw?: string) => {
+    const translationKey = `workspace.configDescriptions.${String(key || '').replace(/\./g, '_')}`
+    const translated = t(translationKey, { defaultValue: '' })
+    return translated || raw || '—'
+  }
+
   const definitionColumns = [
-    { title: t('sc.configKey'), dataIndex: 'key', key: 'key', render: (v: string) => <span className="font-mono text-xs">{v}</span> },
-    { title: t('workspace.configScope'), dataIndex: 'ownerLevel', key: 'ownerLevel', render: (v: string) => <Badge tone="default" size="sm">{v || '—'}</Badge> },
-    { title: t('dc.type'), dataIndex: 'type', key: 'type' },
-    { title: t('common.description'), dataIndex: 'description', key: 'description' },
+    { title: t('sc.configKey'), dataIndex: 'key', key: 'key', width: 200, render: (v: string) => <span className="font-mono text-xs break-all">{v}</span> },
+    { title: t('workspace.configScope'), dataIndex: 'ownerLevel', key: 'ownerLevel', render: (v: string) => <Tag>{v || '—'}</Tag> },
+    { title: t('dc.type'), dataIndex: 'type', key: 'type', render: (v?: string) => <span className="font-mono text-xs text-surface-secondary">{v || '—'}</span> },
+    {
+      title: t('common.description'),
+      dataIndex: 'description',
+      key: 'description',
+      width: 260,
+      render: (v: string, row: any) => (
+        <span className="block min-w-[220px] max-w-[320px] whitespace-normal text-[13px] leading-relaxed text-surface-secondary">
+          {configDescription(row?.key, v)}
+        </span>
+      ),
+    },
     {
       title: t('workspace.hardConstraint', { defaultValue: 'Hard constraint' }),
       dataIndex: 'groupHardConstraint',
       key: 'groupHardConstraint',
-      render: (v: boolean) => v ? <Badge tone="warning" size="sm">{t('common.yes')}</Badge> : <span>—</span>,
+      render: (v: boolean) => v ? <Tag tone="gold">{t('common.yes')}</Tag> : <span className="text-surface-muted">—</span>,
     },
     {
       title: t('workspace.externalReadOnly', { defaultValue: 'External read-only' }),
@@ -111,7 +128,7 @@ function ConfigManagementTab() {
       key: 'externalReadOnly',
       render: (v: boolean, row: any) => {
         const external = v || String(row?.ownerLevel || '').toUpperCase() === 'EXTERNAL' || String(row?.type || '').toUpperCase() === 'EXTERNAL'
-        return external ? <Badge tone="info" size="sm">{t('workspace.configExternal')}</Badge> : <span>—</span>
+        return external ? <Tag>{t('workspace.configExternal')}</Tag> : <span className="text-surface-muted">—</span>
       },
     },
     {
@@ -129,9 +146,9 @@ function ConfigManagementTab() {
   ]
 
   const effectiveColumns = [
-    { title: t('sc.configKey'), dataIndex: 'key', key: 'key', render: (v: string) => <span className="font-mono text-xs">{v}</span> },
-    { title: t('sc.configValue'), dataIndex: 'value', key: 'value', render: (v: any) => v === null || v === undefined || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v) },
-    { title: t('workspace.configScope'), dataIndex: 'scope', key: 'scope', render: (v: string) => <Badge tone="default" size="sm">{v || '—'}</Badge> },
+    { title: t('sc.configKey'), dataIndex: 'key', key: 'key', width: 220, render: (v: string) => <span className="font-mono text-xs break-all">{v}</span> },
+    { title: t('sc.configValue'), dataIndex: 'value', key: 'value', width: 180, render: (v: any) => <span className="font-mono text-xs break-all text-surface-ink">{v === null || v === undefined || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v)}</span> },
+    { title: t('workspace.configScope'), dataIndex: 'scope', key: 'scope', render: (v: string) => <Tag>{v || '—'}</Tag> },
     {
       title: t('workspace.configStatus'),
       dataIndex: 'status',
@@ -139,7 +156,7 @@ function ConfigManagementTab() {
       render: (v: string, row: any) => {
         const status = v || (row?.locked ? 'LOCKED' : 'SET')
         const tone = status === 'LOCKED' ? 'warning' : status === 'EXTERNAL_READONLY' || status === 'INHERITED' ? 'info' : status === 'MISSING' || status === 'DISABLED' ? 'default' : 'success'
-        return <StatusBadge tone={tone} label={t(`workspace.configStatuses.${status}`, { defaultValue: status })} size="sm" />
+        return <StatusInline tone={tone} label={t(`workspace.configStatuses.${status}`, { defaultValue: status })} />
       },
     },
     { title: t('workspace.configVersion'), dataIndex: 'version', key: 'version', render: (v: any) => v !== null && v !== undefined ? `v${v}` : '—' },
@@ -155,7 +172,7 @@ function ConfigManagementTab() {
         </div>
       </div>
 
-      <Card title={t('sc.configDefinitionsTitle', { defaultValue: 'Authoritative configuration definitions' })}>
+      <Card title={t('sc.configDefinitionsTitle', { defaultValue: 'Authoritative configuration definitions' })} bodyClassName="p-0">
         {definitionsQuery.isLoading ? (
           <PageState state="loading" compact />
         ) : definitionsQuery.isError ? (
@@ -164,6 +181,7 @@ function ConfigManagementTab() {
           <EmptyState variant="empty" />
         ) : (
           <DataTable
+            embedded
             columns={definitionColumns}
             dataSource={definitions}
             rowKey="key"
@@ -176,6 +194,7 @@ function ConfigManagementTab() {
       <Card
         title={t('sc.effectiveConfigTitle', { defaultValue: 'Effective configuration (read-only)' })}
         extra={<Button variant="secondary" size="sm" loading={effectiveQuery.isFetching} onClick={() => void effectiveQuery.refetch()}><RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> {t('common.refresh')}</Button>}
+        bodyClassName="p-0"
       >
         {effectiveQuery.isLoading ? (
           <PageState state="loading" compact />
@@ -185,6 +204,7 @@ function ConfigManagementTab() {
           <EmptyState variant="empty" />
         ) : (
           <DataTable
+            embedded
             columns={effectiveColumns}
             dataSource={effectiveItems}
             rowKey="key"
@@ -243,17 +263,20 @@ function ComplianceTab() {
             <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> {t('common.refresh')}
           </Button>
         }
+        bodyClassName="p-0"
       >
-        <div className="relative max-w-sm mb-4">
-          <Search className="w-4 h-4 text-surface-muted absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
-          <input
-            type="search"
-            aria-label={t('common.search')}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={t('sc.searchRules', { defaultValue: 'Search rules...' })}
-            className="w-full min-h-[40px] rounded-md border border-surface-border bg-surface-card pl-9 pr-3 py-2 text-sm"
-          />
+        <div className="border-b border-surface-border px-5 py-4">
+          <div className="relative max-w-sm">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-surface-muted" aria-hidden="true" />
+            <input
+              type="search"
+              aria-label={t('common.search')}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={t('sc.searchRules', { defaultValue: 'Search rules...' })}
+              className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card py-2 pl-9 pr-3 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30"
+            />
+          </div>
         </div>
         {query.isLoading ? (
           <PageState state="loading" compact />
@@ -261,6 +284,7 @@ function ComplianceTab() {
           <EmptyState variant="error" description={apiErrorMessage(query.error, t, 'sc.loadFailed')} onRetry={() => void query.refetch()} />
         ) : (
           <DataTable
+            embedded
             columns={columns}
             dataSource={rows}
             rowKey="id"
@@ -307,6 +331,7 @@ function ReferentialTab() {
       </div>
       <Card
         title={t('sc.referentialDataTitle')}
+        bodyClassName="p-0"
         extra={
           <div className="flex flex-wrap items-center gap-2">
             <select
@@ -332,6 +357,7 @@ function ReferentialTab() {
           <EmptyState variant="error" description={apiErrorMessage(query.error, t, 'sc.loadFailed')} onRetry={() => void query.refetch()} />
         ) : (
           <DataTable
+            embedded
             columns={columns}
             dataSource={rows}
             rowKey="id"
@@ -416,7 +442,7 @@ function AuditLogTab() {
     { title: t('sc.actor'), dataIndex: 'operator', key: 'operator' },
     { title: t('sc.action'), dataIndex: 'action', key: 'action', render: (v: string) => <Badge tone="info" size="sm">{v || '—'}</Badge> },
     { title: t('sc.target'), dataIndex: 'entityType', key: 'entityType', render: (v: string, row: any) => <span className="font-mono text-xs">{v || '—'}:{row.entityId || '—'}</span> },
-    { title: t('sc.result'), dataIndex: 'result', key: 'result', render: (v: string) => <StatusBadge tone={v === 'SUCCESS' ? 'success' : 'danger'} label={v || '—'} size="sm" /> },
+    { title: t('sc.result'), dataIndex: 'result', key: 'result', render: (v: string) => <StatusInline tone={v === 'SUCCESS' ? 'success' : 'danger'} label={v || '—'} /> },
     {
       title: t('sc.detail'), key: 'detail',
       render: (_: any, row: any) => (
@@ -472,13 +498,14 @@ function AuditLogTab() {
           )}
         </div>
       </Card>
-      <Card title={t('sc.auditLogsTitle')} extra={<Button variant="secondary" size="sm" loading={query.isFetching} onClick={() => void query.refetch()}><RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> {t('common.refresh')}</Button>}>
+      <Card title={t('sc.auditLogsTitle')} bodyClassName="p-0" extra={<Button variant="secondary" size="sm" loading={query.isFetching} onClick={() => void query.refetch()}><RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> {t('common.refresh')}</Button>}>
         {query.isLoading ? (
           <PageState state="loading" compact />
         ) : query.isError ? (
           <EmptyState variant="error" description={apiErrorMessage(query.error, t, 'sc.loadFailed')} onRetry={() => void query.refetch()} />
         ) : (
           <DataTable
+            embedded
             columns={columns}
             dataSource={rows}
             rowKey={(row: any) => row.id ?? `${row.entityType}-${row.createdAt}-${row.action}`}
@@ -629,7 +656,7 @@ function ApprovalTab() {
     { title: t('sc.target'), dataIndex: 'targetNo', key: 'targetNo' },
     { title: t('sc.requester'), dataIndex: 'requester', key: 'requester' },
     { title: t('sc.approver'), dataIndex: 'approver', key: 'approver', render: (v: string) => v || '—' },
-    { title: t('sc.status'), dataIndex: 'status', key: 'status', render: (s: string) => <StatusBadge tone={statusTone(s)} label={statusLabel(s)} size="sm" /> },
+    { title: t('sc.status'), dataIndex: 'status', key: 'status', render: (s: string) => <StatusInline tone={statusTone(s)} label={statusLabel(s)} /> },
     { title: t('sc.requestedAt'), dataIndex: 'requestedAt', key: 'requestedAt', render: (v: string) => formatDateTime(v) },
     { title: t('sc.comment'), dataIndex: 'comment', key: 'comment', render: (v: string) => <span className="text-xs text-surface-muted break-words">{v || '—'}</span> },
     { title: t('sc.actions'), key: 'actions', render: (_: any, row: any) => renderActions(row) },
@@ -667,6 +694,7 @@ function ApprovalTab() {
     <>
       <Card
         title={t('sc.approvalMgmtTitle')}
+        bodyClassName="p-0"
         extra={
           <div className="flex flex-wrap items-center gap-2">
             <select aria-label={t('sc.type')} value={typeFilter} onChange={(e) => { setTypeFilter(e.target.value); setPage(0) }} className="min-h-[36px] rounded-md border border-surface-border bg-surface-card px-2.5 py-1.5 text-xs">
@@ -688,6 +716,7 @@ function ApprovalTab() {
           <EmptyState variant="error" description={apiErrorMessage(query.error, t, 'sc.loadFailed')} onRetry={() => void query.refetch()} />
         ) : (
           <DataTable
+            embedded
             columns={columns}
             dataSource={pagedApprovals}
             rowKey="id"
@@ -835,17 +864,19 @@ function PermissionTab() {
       <div role="status" className="mb-4 rounded-md border border-status-info-border bg-status-info-bg px-4 py-3 text-xs text-status-info">
         {t('sc.permissionsReadOnlyNotice', { defaultValue: 'Permissions are derived from the backend Role definitions and are read-only here. Changing database rows does not grant permissions; use a controlled deployment/role change process.' })}
       </div>
-      <Card title={t('sc.permissionMgmtTitle')}>
-        <div className="relative max-w-sm mb-4">
-          <Search className="w-4 h-4 text-surface-muted absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
-          <input
-            type="search"
-            aria-label={t('common.search')}
-            value={search}
-            onChange={(e) => { setSearch(e.target.value); setPage(0) }}
-            placeholder={t('sc.searchRoles', { defaultValue: 'Search roles...' })}
-            className="w-full min-h-[40px] rounded-md border border-surface-border bg-surface-card pl-9 pr-3 py-2 text-sm"
-          />
+      <Card title={t('sc.permissionMgmtTitle')} bodyClassName="p-0">
+        <div className="border-b border-surface-border px-5 py-4">
+          <div className="relative max-w-sm">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-surface-muted" aria-hidden="true" />
+            <input
+              type="search"
+              aria-label={t('common.search')}
+              value={search}
+              onChange={(e) => { setSearch(e.target.value); setPage(0) }}
+              placeholder={t('sc.searchRoles', { defaultValue: 'Search roles...' })}
+              className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card py-2 pl-9 pr-3 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30"
+            />
+          </div>
         </div>
         {rolesQuery.isLoading ? (
           <PageState state="loading" compact />
@@ -853,6 +884,7 @@ function PermissionTab() {
           <EmptyState variant="error" description={apiErrorMessage(rolesQuery.error, t, 'sc.loadFailed')} onRetry={() => void rolesQuery.refetch()} />
         ) : (
           <DataTable
+            embedded
             columns={columns}
             dataSource={pagedRoles}
             rowKey={(row: any) => row.id ?? row.roleCode}
@@ -913,7 +945,7 @@ export default function SCPage() {
   if (activeTab === 'configmgmt' || activeTab === 'flags' || activeTab === 'configs') {
     return (
       <div className="space-y-6">
-        <PageHeader title={t('menu.configMgmt')} subtitle={t('sc.configReadOnlySubtitle', { defaultValue: 'Read-only governed configuration definitions and effective values.' })} />
+        <PageHeader eyebrow={isGroup ? t('menu.administration') : t('menu.governance')} title={t('menu.configMgmt')} subtitle={t('sc.configReadOnlySubtitle', { defaultValue: 'Read-only governed configuration definitions and effective values.' })} />
         <ConfigManagementTab />
       </div>
     )
@@ -922,7 +954,7 @@ export default function SCPage() {
     if (!isGroup) return <Navigate to="/sc/approvals" replace />
     return (
       <div className="space-y-6">
-        <PageHeader title={t('menu.complianceRules')} subtitle={t('sc.complianceSubtitle', { defaultValue: 'Read-only compliance rule catalog.' })} />
+        <PageHeader eyebrow={isGroup ? t('menu.administration') : t('menu.governance')} title={t('menu.complianceRules')} subtitle={t('sc.complianceSubtitle', { defaultValue: 'Read-only compliance rule catalog.' })} />
         <ComplianceTab />
       </div>
     )
@@ -930,7 +962,7 @@ export default function SCPage() {
   if (activeTab === 'referentials') {
     return (
       <div className="space-y-6">
-        <PageHeader title={t('menu.referentialMgmt')} subtitle={t('sc.referentialSubtitle', { defaultValue: 'External master data is read-only.' })} />
+        <PageHeader eyebrow={isGroup ? t('menu.administration') : t('menu.governance')} title={t('menu.referentialMgmt')} subtitle={t('sc.referentialSubtitle', { defaultValue: 'External master data is read-only.' })} />
         <ReferentialTab />
       </div>
     )
@@ -938,7 +970,7 @@ export default function SCPage() {
   if (activeTab === 'audit') {
     return (
       <div className="space-y-6">
-        <PageHeader title={t('menu.auditLogs')} subtitle={t('sc.auditSubtitle', { defaultValue: 'Redacted audit trail with filters, export and detail snapshots.' })} />
+        <PageHeader eyebrow={isGroup ? t('menu.administration') : t('menu.governance')} title={t('menu.auditLogs')} subtitle={t('sc.auditSubtitle', { defaultValue: 'Redacted audit trail with filters, export and detail snapshots.' })} />
         <AuditLogTab />
       </div>
     )
@@ -946,7 +978,7 @@ export default function SCPage() {
   if (activeTab === 'approvals') {
     return (
       <div className="space-y-6">
-        <PageHeader title={t('menu.approvalMgmt')} subtitle={t('sc.approvalsSubtitle', { defaultValue: 'Independent review queue with separation of duties.' })} />
+        <PageHeader eyebrow={isGroup ? t('menu.administration') : t('menu.governance')} title={t('menu.approvalMgmt')} subtitle={t('sc.approvalsSubtitle', { defaultValue: 'Independent review queue with separation of duties.' })} />
         <ApprovalTab />
       </div>
     )
@@ -955,7 +987,7 @@ export default function SCPage() {
     if (!isGroup) return <Navigate to="/sc/approvals" replace />
     return (
       <div className="space-y-6">
-        <PageHeader title={t('menu.permissionMgmt')} subtitle={t('sc.permissionsSubtitle', { defaultValue: 'Read-only view of authoritative role permissions.' })} />
+        <PageHeader eyebrow={isGroup ? t('menu.administration') : t('menu.governance')} title={t('menu.permissionMgmt')} subtitle={t('sc.permissionsSubtitle', { defaultValue: 'Read-only view of authoritative role permissions.' })} />
         <PermissionTab />
       </div>
     )
@@ -964,7 +996,7 @@ export default function SCPage() {
     return (
       <div className="space-y-6">
         <PageHeader
-          title={t('menu.serviceRegistry')}
+          eyebrow={isGroup ? t('menu.administration') : t('menu.governance')} title={t('menu.serviceRegistry')}
           subtitle={t('sc.servicesSubtitle', { defaultValue: 'Service registry, dependencies, topology and dependency registry YAML for the Group workspace.' })}
         />
         <ServiceRegistryTab />

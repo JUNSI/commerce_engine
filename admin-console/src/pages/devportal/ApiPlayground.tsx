@@ -695,7 +695,7 @@ function ApiPlaygroundInner({ group: fallbackGroup, endpoint: fallbackEndpoint }
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Link
             to="/devportal/apis"
-            className="inline-flex items-center gap-1.5 min-h-[40px] text-sm font-medium text-status-info hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded"
+            className="inline-flex items-center gap-1.5 min-h-[40px] text-sm font-medium text-status-info hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 rounded"
           >
             <ArrowLeft className="w-4 h-4" aria-hidden="true" />
             {t('devportal.backToCatalog', { defaultValue: '返回 API 目录' })}
@@ -736,7 +736,7 @@ function ApiPlaygroundInner({ group: fallbackGroup, endpoint: fallbackEndpoint }
               id={endpointSelectId}
               value={selectorValue}
               onChange={(e) => handleSelectEndpoint(e.target.value)}
-              className="w-full min-h-[40px] px-3 py-2 rounded-md border border-surface-border-strong text-sm text-surface-ink bg-surface-card focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+              className="w-full min-h-[40px] px-3 py-2 rounded-md border border-surface-border-strong text-sm text-surface-ink bg-surface-card focus:outline-none focus:ring-2 focus:ring-status-info/30 focus:border-primary-500"
             >
               <option value="">
                 {t('devportal.selectEndpointOption', { defaultValue: '请选择 API 端点…' })}

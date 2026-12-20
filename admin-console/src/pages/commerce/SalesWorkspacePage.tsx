@@ -1148,7 +1148,7 @@ export default function SalesWorkspacePage() {
 
       <section data-testid="basket-section" className="rounded-md border border-surface-border bg-surface-card p-5 space-y-4">
         <div className="flex items-center gap-2">
-          <span className="w-6 h-6 rounded-full bg-primary-600 text-white text-xs font-semibold flex items-center justify-center">1</span>
+          <span className="w-6 h-6 rounded-full bg-primary-700 text-white text-xs font-semibold flex items-center justify-center">1</span>
           <UserRound className="w-4 h-4 text-status-info" />
           <h2 className="text-sm font-semibold text-surface-ink ">{t('commerce.basketSection')}</h2>
         </div>
@@ -1259,7 +1259,7 @@ export default function SalesWorkspacePage() {
                 onClick={() => void handleCreateBasket()}
                 disabled={readOnly || basketBusy || !selectedStore}
                 title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
-                className="min-h-[40px] px-3 py-2 rounded-md bg-primary-600 text-white text-xs font-medium hover:bg-primary-700 disabled:opacity-50"
+                className="min-h-[40px] px-3 py-2 rounded-md bg-primary-700 text-white text-xs font-medium hover:bg-primary-800 disabled:opacity-50"
               >
                 {basketBusy ? t('common.processing') : t('commerce.createBasket')}
               </button>
@@ -1402,7 +1402,7 @@ export default function SalesWorkspacePage() {
                 onClick={() => void handleSplitCheckout()}
                 disabled={readOnly || basketBusy || masterItems.length === 0}
                 title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
-                className="min-h-[40px] px-3 py-2 rounded-md bg-primary-600 text-white text-xs font-medium hover:bg-primary-700 disabled:opacity-50"
+                className="min-h-[40px] px-3 py-2 rounded-md bg-primary-700 text-white text-xs font-medium hover:bg-primary-800 disabled:opacity-50"
               >
                 {basketBusy ? t('common.processing') : t('commerce.splitCheckout')}
               </button>
@@ -1461,7 +1461,7 @@ export default function SalesWorkspacePage() {
       <section className="rounded-md border border-surface-border bg-surface-card p-5 space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="w-6 h-6 rounded-full bg-primary-600 text-white text-xs font-semibold flex items-center justify-center">2</span>
+            <span className="w-6 h-6 rounded-full bg-primary-700 text-white text-xs font-semibold flex items-center justify-center">2</span>
             <ShoppingBag className="w-4 h-4 text-status-info" aria-hidden="true" />
             <h2 className="text-sm font-semibold text-surface-ink">{t('commerce.quoteSection')}</h2>
           </div>
@@ -1481,7 +1481,7 @@ export default function SalesWorkspacePage() {
             onClick={(e) => void handleCreateQuote(e)}
             disabled={quoteLoading || !canQuote}
             title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
-            className="min-h-[40px] px-4 py-2 rounded-md bg-primary-600 text-white text-sm font-medium hover:bg-primary-700 disabled:opacity-50"
+            className="min-h-[40px] px-4 py-2 rounded-md bg-primary-700 text-white text-sm font-medium hover:bg-primary-800 disabled:opacity-50"
           >
             {quoteLoading ? t('common.processing') : (quote ? t('commerce.requote') : t('commerce.createQuote'))}
           </button>
@@ -1546,7 +1546,7 @@ export default function SalesWorkspacePage() {
                 onClick={() => void handleCreateOrder()}
                 disabled={orderLoading || quote.status !== 'ACTIVE' || quoteStale || !canHandleOrder}
                 title={!canHandleOrder ? t('errors.permissionDenied') : quoteStale ? t('commerce.quoteStale') : undefined}
-                className="min-h-[36px] px-3 py-1.5 rounded-md bg-primary-600 text-white font-medium hover:bg-primary-700 disabled:opacity-50"
+                className="min-h-[36px] px-3 py-1.5 rounded-md bg-primary-700 text-white font-medium hover:bg-primary-800 disabled:opacity-50"
               >
                 {orderLoading ? t('common.processing') : t('commerce.createOrder')}
               </button>
@@ -1644,7 +1644,7 @@ export default function SalesWorkspacePage() {
 
       <section className="rounded-md border border-surface-border bg-surface-card p-5 space-y-4">
         <div className="flex items-center gap-2">
-          <span className="w-6 h-6 rounded-full bg-primary-600 text-white text-xs font-semibold flex items-center justify-center">4</span>
+          <span className="w-6 h-6 rounded-full bg-primary-700 text-white text-xs font-semibold flex items-center justify-center">4</span>
           <CreditCard className="w-4 h-4 text-status-info" />
           <h2 className="text-sm font-semibold text-surface-ink ">{t('commerce.paymentSection')}</h2>
         </div>
@@ -1670,7 +1670,7 @@ export default function SalesWorkspacePage() {
                 onClick={() => void handleCreateIntent()}
                 disabled={intentLoading || !canCreateIntent}
                 title={!canHandlePayment ? t('errors.permissionDenied') : undefined}
-                className="min-h-[40px] px-3 py-2 rounded-md bg-primary-600 text-white text-xs font-medium hover:bg-primary-700 disabled:opacity-50"
+                className="min-h-[40px] px-3 py-2 rounded-md bg-primary-700 text-white text-xs font-medium hover:bg-primary-800 disabled:opacity-50"
               >
                 {intentLoading ? t('common.processing') : t('commerce.createIntent')}
               </button>
@@ -1779,7 +1779,7 @@ export default function SalesWorkspacePage() {
                       type="button"
                       onClick={() => void handleQueryIntent('success')}
                       disabled={intentLoading}
-                      className="min-h-[36px] px-3 py-1.5 rounded-md bg-primary-600 text-white font-medium hover:bg-primary-700 disabled:opacity-50"
+                      className="min-h-[36px] px-3 py-1.5 rounded-md bg-primary-700 text-white font-medium hover:bg-primary-800 disabled:opacity-50"
                     >{t('commerce.queryResultSuccess', { defaultValue: 'Query original reference: succeeded' })}</button>
                     <button
                       type="button"
@@ -1884,7 +1884,7 @@ export default function SalesWorkspacePage() {
             onClick={() => void handleCreatePending()}
             disabled={!canCreatePending || continuityBusy}
             title={!canCreatePending ? (continuityDecision?.failureType !== failureType ? t('commerce.evaluateBeforePending', { defaultValue: 'Evaluate the current failure type before creating a pending confirmation request.' }) : t('commerce.contextRequiredForPending', { defaultValue: 'A quote or order reference is required.' })) : undefined}
-            className="min-h-[40px] px-3 py-2 rounded-md bg-primary-600 text-white text-xs font-medium hover:bg-primary-700 disabled:opacity-50"
+            className="min-h-[40px] px-3 py-2 rounded-md bg-primary-700 text-white text-xs font-medium hover:bg-primary-800 disabled:opacity-50"
           >{t('commerce.createPending')}</button>
         </div>
         {continuityError && (

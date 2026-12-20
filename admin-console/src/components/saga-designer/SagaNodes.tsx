@@ -18,7 +18,7 @@ const serviceStripeColors: Record<string, string> = {
   'detection-service': 'bg-status-warning',
   'oms-service': 'bg-status-info',
   'care-service': 'bg-status-info',
-  'subscription-service': 'bg-primary-600',
+  'subscription-service': 'bg-primary-700',
   'adapter-service': 'bg-primary-400',
   'notification-service': 'bg-primary-400',
   'catalog-service': 'bg-primary-500',

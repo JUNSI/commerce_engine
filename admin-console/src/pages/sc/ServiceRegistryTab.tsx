@@ -178,7 +178,7 @@ export default function ServiceRegistryTab() {
                 data-registry-tab
                 onClick={() => handleTabSelect(tab.key)}
                 onKeyDown={(event) => handleTabKeyDown(event, index)}
-                className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-2 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 sm:text-sm ${
+                className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-2 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 sm:text-sm ${
                   selected
                     ? 'bg-surface-card text-surface-ink shadow-sm'
                     : 'text-surface-secondary hover:bg-surface-card/60 hover:text-surface-ink'
@@ -192,7 +192,7 @@ export default function ServiceRegistryTab() {
         </div>
         <Link
           to="/sc/saga-management"
-          className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-2 text-xs font-medium text-status-info hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 sm:text-sm"
+          className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-2 text-xs font-medium text-status-info hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 sm:text-sm"
         >
           <GitBranch className="w-4 h-4 shrink-0" aria-hidden="true" />
           {t('menu.sagaManagement', { defaultValue: 'Saga management' })}

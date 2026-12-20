@@ -251,7 +251,7 @@ export default function SagaVersionHistory({
                     type="button"
                     aria-pressed={selected}
                     onClick={() => onSelectVersion?.(row)}
-                    className={`w-full text-left rounded-md border p-3 space-y-1.5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
+                    className={`w-full text-left rounded-md border p-3 space-y-1.5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 ${
                       selected
                         ? 'border-primary-500 bg-status-info-bg/60'
                         : 'border-surface-border bg-surface-card hover:bg-surface-subtle/60'

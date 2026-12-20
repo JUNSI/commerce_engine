@@ -129,7 +129,7 @@ test.describe('Premium quiet-luxury UI grammar', () => {
   test('migrated legacy surfaces share 6px radii and single-surface payment/risk panels', async ({ page }) => {
     await installMockPlatform(page)
     await loginAsMock(page, 'sys_admin', 'maison-cartier')
-    for (const path of ['/policy', '/ic/landscape', '/oc/orders?tab=payments']) {
+    for (const path of ['/policy', '/ic/landscape', '/oc/orders?tab=payments', '/sc/configmgmt']) {
       await page.goto(path)
       await page.waitForLoadState('networkidle')
       await expect(page.locator('main')).toBeVisible()
@@ -141,5 +141,22 @@ test.describe('Premium quiet-luxury UI grammar', () => {
     await page.goto('/policy')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Policy Simulator')
     await expect(page.getByText('Business Policies', { exact: true }).first()).toBeVisible()
+  })
+
+  test('login page uses editorial Display Serif h1 and shared control styling', async ({ page }) => {
+    await installMockPlatform(page)
+    await page.goto('/login')
+    await page.evaluate(() => localStorage.clear())
+    await page.goto('/login')
+    const h1 = page.getByRole('heading', { level: 1 })
+    await expect(h1).toBeVisible()
+    const style = await h1.evaluate((el) => {
+      const computed = getComputedStyle(el)
+      return { font: computed.fontFamily, size: computed.fontSize, weight: computed.fontWeight }
+    })
+    expect(style.font).toContain('Source Serif 4')
+    expect(style.size).toBe('30px')
+    expect(style.weight).toBe('600')
+    await expect(page.locator('button[type="submit"]')).toBeVisible()
   })
 })

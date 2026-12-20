@@ -112,7 +112,7 @@ function IdentifierField({ label, value, linkTo, copyLabel }: IdentifierFieldPro
         {linkTo ? (
           <Link
             to={linkTo}
-            className="font-mono text-sm break-all text-status-info hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded"
+            className="font-mono text-sm break-all text-status-info hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 rounded"
           >
             {value}
           </Link>
@@ -237,7 +237,7 @@ export default function OutcomePanel({ outcome }: OutcomePanelProps) {
                   <div key={action.action} className="flex flex-wrap items-center gap-2">
                     <Link
                       to={action.href}
-                      className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 bg-surface-card border border-surface-border rounded-md text-sm font-medium text-status-info hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                      className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 bg-surface-card border border-surface-border rounded-md text-sm font-medium text-status-info hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
                     >
                       <span>{label}</span>
                       <ArrowUpRight className="w-4 h-4 shrink-0" aria-hidden="true" />

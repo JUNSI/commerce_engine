@@ -98,3 +98,23 @@
 - OC 其他子 Tab（Product/Customer/Campaign/After-sales/Return/Store 等）及部分 SC/DC/AV 页面仍存在 Card 内嵌 DataTable 或页面自定义控件组合，本轮只统一了半径/token/共享组件，尚未逐页改为单一面板结构。
 - Integration/AV/SC 等页面的徽章密度仍高于 Workspace/Orders 样板页，下一轮可按「状态圆点+文本 / 中性 Tag」继续做页面专项减法。
 - Portal Home 与 Logout/Empty/Loading 的细节打磨仍可继续；外部环境门禁边界同 D-34。
+
+---
+
+## 7. Round 3 自检补充（D-42）
+
+**范围**：Login 衬线标题、暗色覆盖清理、Tabs/FilterBar 原语、OC 非订单子 Tab 去外层 Card、SC 治理页表格单表面与配置描述本地化、Dialog/Empty 细节。
+
+| 审美/一致性要求 | 实现与验证 | 自检结论 |
+|---|---|---|
+| Login 标题符合 §3.2 | Login h1 改为 `font-display`（`Source Serif 4 / 思源宋体`）26px 移动 / 30px 桌面、600；`premium-ui` 断言计算字体包含 `Source Serif 4`、30px/600 | **符合** |
+| 暗色主题统一由 token 承担 | 删除 `index.css` 的 legacy `.dark .bg-* / text-* / border-*` 覆盖块；`src` 中 `dark:` 颜色类清零；主按钮 manual `primary-600` 统一为 `primary-700 / hover:primary-800`；亮/暗对比度测试通过 | **符合** |
+| Tabs/FilterBar 原语化 | 新增 `Tabs`（深蓝下划线 + ink 600、键盘方向/Home/End、roving tabindex）与 `FilterBar`；OC 子 Tab、Order Detail Tab、Orders/Payment/Risk 工具栏均复用 | **符合** |
+| OC 页面单层面板 | 移除 OCPage 对非订单子 Tab 的外层 `Card`，Customer/Product/Campaign/Store/After-sales 等直接使用页面画布 + 统一 DataTable Panel | **符合** |
+| SC 治理页表面与本地化 | SC Config/Compliance/Referential/Audit/Approvals/Permissions 卡片使用 `bodyClassName="p-0"` + `embedded` DataTable；Config 定义描述本地化并设置合理列宽；作用域/硬约束/外部只读使用 `Tag`，状态使用 `StatusInline`；SC PageHeader 增加模块 eyebrow | **符合**（截图审阅 `/sc/configmgmt` 中文描述与行高清晰） |
+| Dialog/Drawer/Empty | Dialog overlay 改深蓝半透明、`shadow-overlay`、标题 17–18px；Empty 图标容器 40px 边框轻底、标题 15/600、说明 13、统一 secondary Button | **符合** |
+| 回归门禁 | `npm run verify` PASS（3,446 keys / 30 Vitest / build:prod）；Playwright 143 passed；H2 UI smoke PASS；Maven compile + harness-check PASS（Trivy/gitleaks 缺失跳过） | **PASS** |
+
+**本轮视觉审阅页面**：`/login`、`/oc/customers`、`/sc/configmgmt`（均确认字体层级、6px 几何、单层表格边框与控件一致性）。
+
+**剩余边界（后续可选）**：Integration/AV/SC 部分页面徽章密度仍偏高；部分旧页面（如 SalesWorkspace 长流程、Saga Designer 复杂画布）保留页面专用交互样式，未纳入本轮整体重构；未引入像素级截图基线；外部环境门禁按 D-34 仍不可验证。

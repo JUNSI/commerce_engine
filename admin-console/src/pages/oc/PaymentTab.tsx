@@ -9,6 +9,7 @@ import { formatDateTime, formatMoney } from '@/utils/format'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import IconButton from '@/components/ui/IconButton'
+import FilterBar from '@/components/ui/FilterBar'
 import DataTable from '@/components/ui/DataTable'
 import Modal from '@/components/ui/Modal'
 import Select from '@/components/ui/Select'
@@ -77,7 +78,7 @@ export default function PaymentTab() {
         v ? (
           <button
             type="button"
-            className="font-mono text-xs text-status-info hover:underline dark:text-status-info break-all text-left"
+            className="font-mono text-xs text-status-info hover:underline  break-all text-left"
             onClick={(e) => {
               e.stopPropagation()
               navigate(`/oc/orders/${encodeURIComponent(v)}`, { state: { from: location.pathname + location.search } })
@@ -183,37 +184,41 @@ export default function PaymentTab() {
       )}
 
       <div className="overflow-hidden rounded-md border border-surface-border bg-surface-card">
-        <div className="flex flex-col gap-3 border-b border-surface-border px-5 py-4 sm:flex-row sm:items-end sm:justify-between">
-          <div className="w-full sm:w-52">
-            <Select
-              label={t('oc.status')}
-              aria-label={tx('oc.filterByStatus')}
-              value={statusFilter}
-              onChange={(value) => {
-                setStatusFilter(value)
-                setPage(1)
-              }}
-              options={[
-                { value: '', label: t('oc.allStatus') },
-                ...INTENT_STATUSES.map((s) => ({ value: s, label: statusLabel('intent', s) })),
-              ]}
-            />
-          </div>
-          <div className="flex items-center justify-between gap-3 sm:justify-end">
-            <span className="text-xs text-surface-muted" role="status">
-              {t('oc.clientPagingNotice', { shown: filtered.length, total: intents.length })}
-            </span>
-            <IconButton
-              label={t('common.refresh')}
-              variant="secondary"
-              size="md"
-              loading={isFetching}
-              onClick={() => void refetch()}
-            >
-              <RefreshCw className="h-4 w-4" aria-hidden="true" />
-            </IconButton>
-          </div>
-        </div>
+        <FilterBar
+          left={(
+            <div className="w-full sm:w-52">
+              <Select
+                label={t('oc.status')}
+                aria-label={tx('oc.filterByStatus')}
+                value={statusFilter}
+                onChange={(value) => {
+                  setStatusFilter(value)
+                  setPage(1)
+                }}
+                options={[
+                  { value: '', label: t('oc.allStatus') },
+                  ...INTENT_STATUSES.map((s) => ({ value: s, label: statusLabel('intent', s) })),
+                ]}
+              />
+            </div>
+          )}
+          right={(
+            <>
+              <span className="text-xs text-surface-muted" role="status">
+                {t('oc.clientPagingNotice', { shown: filtered.length, total: intents.length })}
+              </span>
+              <IconButton
+                label={t('common.refresh')}
+                variant="secondary"
+                size="md"
+                loading={isFetching}
+                onClick={() => void refetch()}
+              >
+                <RefreshCw className="h-4 w-4" aria-hidden="true" />
+              </IconButton>
+            </>
+          )}
+        />
 
         <DataTable
           embedded

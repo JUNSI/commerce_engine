@@ -39,7 +39,7 @@ export default function ActionButton({
     : disabled
     ? 'bg-surface-subtle text-surface-disabled cursor-not-allowed border border-surface-border'
     : variant === 'primary'
-    ? 'bg-primary-600 text-white hover:bg-primary-700'
+    ? 'bg-primary-700 text-white hover:bg-primary-800'
     : variant === 'danger'
     ? 'bg-status-error-solid text-white hover:opacity-90'
     : 'bg-surface-card text-surface-ink border border-surface-border hover:bg-surface-subtle'
@@ -62,7 +62,7 @@ export default function ActionButton({
         aria-busy={loading || undefined}
         aria-describedby={tooltip ? tooltipId : undefined}
         title={tooltip || undefined}
-        className={`inline-flex items-center gap-1.5 font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${base} ${variantClass}`}
+        className={`inline-flex items-center gap-1.5 font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 ${base} ${variantClass}`}
       >
         {loading && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
         {conflict && <AlertCircle className="w-3.5 h-3.5" aria-hidden="true" />}

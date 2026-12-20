@@ -105,9 +105,9 @@ export default function DevPortalPage() {
                 key={route.id}
                 to={route.path}
                 aria-current={active ? 'page' : undefined}
-                className={`inline-flex items-center justify-center min-h-[40px] px-3 sm:px-4 py-2 rounded-md text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
+                className={`inline-flex items-center justify-center min-h-[40px] px-3 sm:px-4 py-2 rounded-md text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 ${
                   active
-                    ? 'bg-primary-600 text-white shadow-xs'
+                    ? 'bg-primary-700 text-white shadow-xs'
                     : 'text-surface-secondary hover:bg-surface-subtle hover:text-surface-ink'
                 }`}
               >

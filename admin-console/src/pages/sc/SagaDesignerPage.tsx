@@ -1298,7 +1298,7 @@ export default function SagaDesignerPage() {
           role="tab"
           aria-selected={rightPanelMode === tab.key}
           onClick={() => setRightPanelMode(tab.key)}
-          className={`flex-1 min-h-[40px] px-2 py-2 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500 ${
+          className={`flex-1 min-h-[40px] px-2 py-2 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-status-info/50 ${
             rightPanelMode === tab.key
               ? 'text-status-info border-b-2 border-primary-500'
               : 'text-surface-secondary hover:text-surface-ink'
@@ -1354,7 +1354,7 @@ export default function SagaDesignerPage() {
         aria-label={t('sd.loadExisting')}
         value={routeType}
         onChange={(event) => handleLoadExisting(event.target.value)}
-        className="h-9 max-w-[180px] rounded-md border border-surface-border-strong bg-surface-card px-2 text-xs text-surface-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+        className="h-9 max-w-[180px] rounded-md border border-surface-border-strong bg-surface-card px-2 text-xs text-surface-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
       >
         <option value="" disabled>{t('sd.selectSaga')}</option>
         {definitionOptions.map((option) => (
@@ -1685,7 +1685,7 @@ export default function SagaDesignerPage() {
                       onDragEnd={onDragEnd}
                       onClick={() => addStep('sync')}
                       title={t('sd.paletteHint', { defaultValue: 'Click or drag to add a step' })}
-                      className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-md bg-status-info-bg border border-status-info-border text-status-info text-xs font-medium cursor-grab active:cursor-grabbing hover:opacity-90 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                      className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-md bg-status-info-bg border border-status-info-border text-status-info text-xs font-medium cursor-grab active:cursor-grabbing hover:opacity-90 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
                     >
                       <Zap className="w-3.5 h-3.5" aria-hidden="true" />
                       {t('sd.syncStep')}
@@ -1697,7 +1697,7 @@ export default function SagaDesignerPage() {
                       onDragEnd={onDragEnd}
                       onClick={() => addStep('async')}
                       title={t('sd.paletteHint', { defaultValue: 'Click or drag to add a step' })}
-                      className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-md bg-status-info-bg border border-status-info-border text-status-info text-xs font-medium cursor-grab active:cursor-grabbing hover:opacity-90 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                      className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-md bg-status-info-bg border border-status-info-border text-status-info text-xs font-medium cursor-grab active:cursor-grabbing hover:opacity-90 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
                     >
                       <Clock className="w-3.5 h-3.5" aria-hidden="true" />
                       {t('sd.asyncStep')}
@@ -1709,7 +1709,7 @@ export default function SagaDesignerPage() {
                       onDragEnd={onDragEnd}
                       onClick={() => addStep('branch')}
                       title={t('sd.paletteHint', { defaultValue: 'Click or drag to add a step' })}
-                      className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-md bg-status-warning-bg border border-status-warning-border text-status-warning text-xs font-medium cursor-grab active:cursor-grabbing hover:opacity-90 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                      className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-md bg-status-warning-bg border border-status-warning-border text-status-warning text-xs font-medium cursor-grab active:cursor-grabbing hover:opacity-90 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
                     >
                       <GitBranch className="w-3.5 h-3.5" aria-hidden="true" />
                       {t('sd.branchGate')}
@@ -1720,7 +1720,7 @@ export default function SagaDesignerPage() {
 
               {isDraggingFromPalette && (
                 <Panel position="top-center">
-                  <div className="px-3 py-1.5 bg-primary-600 text-white text-xs rounded-full shadow-lg">
+                  <div className="px-3 py-1.5 bg-primary-700 text-white text-xs rounded-full shadow-lg">
                     {t('sd.dropToAddStep')}
                   </div>
                 </Panel>
@@ -1737,7 +1737,7 @@ export default function SagaDesignerPage() {
             <button
               type="button"
               onClick={() => setRightPanelCollapsed((collapsed) => !collapsed)}
-              className="w-12 min-h-[44px] flex items-center justify-center border-r border-surface-border hover:bg-surface-subtle transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500"
+              className="w-12 min-h-[44px] flex items-center justify-center border-r border-surface-border hover:bg-surface-subtle transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-status-info/50"
               aria-label={
                 rightPanelCollapsed
                   ? t('sd.expandPanel', { defaultValue: 'Expand inspector panel' })

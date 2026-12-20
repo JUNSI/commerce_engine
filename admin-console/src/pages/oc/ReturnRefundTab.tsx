@@ -355,7 +355,7 @@ export default function ReturnRefundTab() {
               r.orderId ? (
                 <button
                   type="button"
-                  className="font-mono text-xs text-status-info hover:underline dark:text-status-info break-all text-left"
+                  className="font-mono text-xs text-status-info hover:underline  break-all text-left"
                   onClick={(e) => {
                     e.stopPropagation()
                     navigate(`/oc/orders/${r.orderId}`, { state: { from: location.pathname + location.search } })

@@ -162,7 +162,7 @@ export default function AdapterGalleryView() {
           type="button"
           onClick={() => void refetch()}
           disabled={isFetching}
-          className="inline-flex shrink-0 items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+          className="inline-flex shrink-0 items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${isFetching ? 'animate-spin' : ''}`} aria-hidden="true" />
           {t('common.refresh')}
@@ -217,7 +217,7 @@ export default function AdapterGalleryView() {
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder={t('av.adaptersSearch', { defaultValue: 'Search adapters…' })}
                   aria-label={t('av.adaptersSearch', { defaultValue: 'Search adapters…' })}
-                  className="w-full min-h-[40px] rounded-md border border-surface-border-strong bg-surface-card pl-9 pr-3 py-2 text-sm text-surface-ink placeholder:text-surface-muted focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  className="w-full min-h-[40px] rounded-md border border-surface-border-strong bg-surface-card pl-9 pr-3 py-2 text-sm text-surface-ink placeholder:text-surface-muted focus:outline-none focus:ring-2 focus:ring-status-info/30"
                 />
               </div>
               <span className="text-xs text-surface-muted">
@@ -257,7 +257,7 @@ export default function AdapterGalleryView() {
                 <button
                   type="button"
                   onClick={() => setSearch('')}
-                  className="inline-flex items-center min-h-[40px] px-3 py-2 rounded-md border border-surface-border text-xs font-medium text-surface-ink hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                  className="inline-flex items-center min-h-[40px] px-3 py-2 rounded-md border border-surface-border text-xs font-medium text-surface-ink hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
                 >
                   {t('av.adaptersClearSearch', { defaultValue: 'Clear search' })}
                 </button>

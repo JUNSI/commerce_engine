@@ -474,7 +474,7 @@ export default function SagaManagementPage() {
 
   const content = (
     <>
-      <div className="flex flex-col sm:flex-row gap-3 mb-4">
+      <div className="flex flex-col gap-3 border-b border-surface-border px-5 py-4 sm:flex-row">
         <div className="relative flex-1 min-w-0">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-surface-muted" aria-hidden="true" />
           <Input
@@ -504,6 +504,7 @@ export default function SagaManagementPage() {
       </div>
 
       <DataTable
+        embedded
         columns={columns}
         dataSource={rows}
         rowKey={(record) => record.sagaType}
@@ -532,10 +533,10 @@ export default function SagaManagementPage() {
       {standalone ? (
         <>
           <PageHeader title={t('sm.title')} subtitle={t('sm.subtitle', { defaultValue: 'Versioned Saga definitions with draft, validation, approval and activation governance.' })} actions={actions} />
-          <Card>{content}</Card>
+          <Card bodyClassName="p-0">{content}</Card>
         </>
       ) : (
-        <Card title={t('sm.title')} extra={actions}>
+        <Card title={t('sm.title')} extra={actions} bodyClassName="p-0">
           {content}
         </Card>
       )}

@@ -346,14 +346,14 @@ export default function TracePage() {
                 onChange={(e) => setReference(e.target.value)}
                 placeholder={t('trace.searchPlaceholder')}
                 aria-label={t('common.searchTrace')}
-                className="w-full min-h-[44px] pl-9 pr-4 py-2.5 rounded-md border border-surface-border-strong bg-surface-card text-sm text-surface-ink placeholder:text-surface-muted focus:outline-none focus:ring-2 focus:ring-primary-500"
+                className="w-full min-h-[44px] pl-9 pr-4 py-2.5 rounded-md border border-surface-border-strong bg-surface-card text-sm text-surface-ink placeholder:text-surface-muted focus:outline-none focus:ring-2 focus:ring-status-info/30"
               />
             </div>
             <div className="flex gap-2">
               <button
                 type="submit"
                 disabled={!reference.trim()}
-                className="inline-flex flex-1 sm:flex-none items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-md bg-primary-600 text-white text-sm font-medium hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                className="inline-flex flex-1 sm:flex-none items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-md bg-primary-700 text-white text-sm font-medium hover:bg-primary-800 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
               >
                 {loading && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
                 {loading ? t('common.querying') : t('common.search')}
@@ -363,7 +363,7 @@ export default function TracePage() {
                   type="button"
                   onClick={() => queryFromUser(submittedReference)}
                   disabled={loading}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 py-2.5 rounded-md border border-surface-border bg-surface-card text-sm font-medium text-surface-ink hover:bg-surface-subtle disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 py-2.5 rounded-md border border-surface-border bg-surface-card text-sm font-medium text-surface-ink hover:bg-surface-subtle disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
                 >
                   <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
                   {t('common.refresh')}
@@ -417,7 +417,7 @@ export default function TracePage() {
               <button
                 type="button"
                 onClick={retryError}
-                className="self-start sm:self-center shrink-0 min-h-[40px] px-3 py-1.5 rounded-md border border-status-error-border bg-surface-card text-xs font-medium text-status-error hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                className="self-start sm:self-center shrink-0 min-h-[40px] px-3 py-1.5 rounded-md border border-status-error-border bg-surface-card text-xs font-medium text-status-error hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
               >
                 {t('trace.retryReference', {
                   reference: errorReference,
@@ -442,7 +442,7 @@ export default function TracePage() {
                   type="button"
                   onClick={() => setRecentOpen((open) => !open)}
                   aria-expanded={recentOpen}
-                  className="inline-flex items-center gap-2 min-h-[40px] px-1 text-sm font-medium text-surface-ink hover:text-status-info focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded"
+                  className="inline-flex items-center gap-2 min-h-[40px] px-1 text-sm font-medium text-surface-ink hover:text-status-info focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 rounded"
                 >
                   <History className="w-4 h-4 text-surface-muted" aria-hidden="true" />
                   {t('trace.recentReferences')}
@@ -456,7 +456,7 @@ export default function TracePage() {
                   <button
                     type="button"
                     onClick={handleClearRecent}
-                    className="inline-flex items-center gap-1.5 min-h-[40px] px-2 text-xs font-medium text-surface-muted hover:text-status-error rounded-md hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                    className="inline-flex items-center gap-1.5 min-h-[40px] px-2 text-xs font-medium text-surface-muted hover:text-status-error rounded-md hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
                   >
                     <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                     {t('trace.clearRecent', { defaultValue: 'Clear recent' })}
@@ -473,7 +473,7 @@ export default function TracePage() {
                       <button
                         type="button"
                         onClick={() => queryFromUser(item)}
-                        className="min-h-[36px] min-w-0 px-2.5 py-1 font-mono text-xs text-surface-ink hover:text-status-info rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 break-all text-left"
+                        className="min-h-[36px] min-w-0 px-2.5 py-1 font-mono text-xs text-surface-ink hover:text-status-info rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 break-all text-left"
                       >
                         {item}
                       </button>
@@ -520,7 +520,7 @@ export default function TracePage() {
                   type="button"
                   onClick={() => setShowDetails((v) => !v)}
                   aria-expanded={showDetails}
-                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
                 >
                   {showDetails ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
                   {showDetails ? t('trace.hideTechnicalDetails') : t('trace.showTechnicalDetails')}

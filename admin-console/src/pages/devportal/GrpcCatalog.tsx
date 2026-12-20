@@ -212,7 +212,7 @@ export default function GrpcCatalog() {
                     type="button"
                     onClick={() => selectService(service.name)}
                     aria-current={isActive ? 'true' : undefined}
-                    className={`w-full text-left px-4 py-3 min-h-[44px] border-b border-surface-border last:border-b-0 hover:bg-surface-subtle transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500 ${
+                    className={`w-full text-left px-4 py-3 min-h-[44px] border-b border-surface-border last:border-b-0 hover:bg-surface-subtle transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-status-info/50 ${
                       isActive ? 'bg-status-info-bg' : ''
                     }`}
                   >
@@ -335,7 +335,7 @@ export default function GrpcCatalog() {
                             onClick={() =>
                               setSelectedMessageName((prev) => (prev === method.request ? null : method.request))
                             }
-                            className={`min-h-[40px] text-xs font-mono px-2.5 py-1 rounded-md border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 break-all ${
+                            className={`min-h-[40px] text-xs font-mono px-2.5 py-1 rounded-md border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 break-all ${
                               selectedMessageName === method.request
                                 ? 'border-status-info-border bg-status-info-bg text-status-info'
                                 : 'border-surface-border bg-surface-card text-status-info hover:bg-surface-subtle'
@@ -350,7 +350,7 @@ export default function GrpcCatalog() {
                             onClick={() =>
                               setSelectedMessageName((prev) => (prev === method.response ? null : method.response))
                             }
-                            className={`min-h-[40px] text-xs font-mono px-2.5 py-1 rounded-md border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 break-all ${
+                            className={`min-h-[40px] text-xs font-mono px-2.5 py-1 rounded-md border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 break-all ${
                               selectedMessageName === method.response
                                 ? 'border-status-info-border bg-status-info-bg text-status-info'
                                 : 'border-surface-border bg-surface-card text-status-info hover:bg-surface-subtle'
@@ -387,7 +387,7 @@ export default function GrpcCatalog() {
                           onClick={() =>
                             setSelectedMessageName((prev) => (prev === message.name ? null : message.name))
                           }
-                          className={`text-left p-3 min-h-[44px] rounded-md border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 min-w-0 ${
+                          className={`text-left p-3 min-h-[44px] rounded-md border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 min-w-0 ${
                             isSelected
                               ? 'border-primary-400 bg-status-info-bg'
                               : 'border-surface-border bg-surface-card hover:bg-surface-subtle'

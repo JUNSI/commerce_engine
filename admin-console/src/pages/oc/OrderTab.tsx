@@ -9,6 +9,7 @@ import { formatDateTime, formatMoney } from '@/utils/format'
 import DataTable from '@/components/ui/DataTable'
 import Button from '@/components/ui/Button'
 import IconButton from '@/components/ui/IconButton'
+import FilterBar from '@/components/ui/FilterBar'
 import Input from '@/components/ui/Input'
 import Select from '@/components/ui/Select'
 import EmptyState from '@/components/EmptyState'
@@ -153,42 +154,46 @@ export default function OrderTab() {
 
   return (
     <div className="overflow-hidden rounded-md border border-surface-border bg-surface-card">
-      <div className="flex flex-col gap-3 border-b border-surface-border px-5 py-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex flex-1 flex-wrap items-end gap-3">
-          <div className="w-full sm:w-48">
-            <Select
-              label={t('oc.status')}
-              value={statusFilter}
-              onChange={(value) => updateParams({ status: value || undefined, page: undefined })}
-              options={[{ value: '', label: t('oc.allStatus') }, ...statusOptions]}
-            />
-          </div>
-          <div className="w-full sm:max-w-[360px] sm:flex-1">
-            <Input
-              label={t('common.search')}
-              aria-label={tx('oc.searchOrdersAria')}
-              placeholder={t('oc.searchOrders')}
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              className="min-w-0"
-            />
-          </div>
-        </div>
-        <div className="flex items-center justify-between gap-3 sm:justify-end">
-          <p className="text-xs text-surface-muted" role="status">
-            {tx('oc.serverResultCount').replace('{{total}}', String(total))}
-          </p>
-          <IconButton
-            label={t('common.refresh')}
-            variant="secondary"
-            size="md"
-            loading={isFetching}
-            onClick={() => void refetch()}
-          >
-            <RefreshCw className="h-4 w-4" aria-hidden="true" />
-          </IconButton>
-        </div>
-      </div>
+      <FilterBar
+        left={(
+          <>
+            <div className="w-full sm:w-48">
+              <Select
+                label={t('oc.status')}
+                value={statusFilter}
+                onChange={(value) => updateParams({ status: value || undefined, page: undefined })}
+                options={[{ value: '', label: t('oc.allStatus') }, ...statusOptions]}
+              />
+            </div>
+            <div className="w-full sm:max-w-[360px] sm:flex-1">
+              <Input
+                label={t('common.search')}
+                aria-label={tx('oc.searchOrdersAria')}
+                placeholder={t('oc.searchOrders')}
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                className="min-w-0"
+              />
+            </div>
+          </>
+        )}
+        right={(
+          <>
+            <p className="text-xs text-surface-muted" role="status">
+              {tx('oc.serverResultCount').replace('{{total}}', String(total))}
+            </p>
+            <IconButton
+              label={t('common.refresh')}
+              variant="secondary"
+              size="md"
+              loading={isFetching}
+              onClick={() => void refetch()}
+            >
+              <RefreshCw className="h-4 w-4" aria-hidden="true" />
+            </IconButton>
+          </>
+        )}
+      />
 
       <DataTable
         embedded

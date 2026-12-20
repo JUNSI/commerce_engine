@@ -216,7 +216,7 @@ export default function OtelWaterfallView() {
           type="button"
           onClick={() => void refetch()}
           disabled={isFetching}
-          className="inline-flex shrink-0 items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+          className="inline-flex shrink-0 items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${isFetching ? 'animate-spin' : ''}`} aria-hidden="true" />
           {t('common.refresh')}
@@ -272,7 +272,7 @@ export default function OtelWaterfallView() {
                     id="waterfall-trace-select"
                     value={selectedGroup.traceId}
                     onChange={(e) => selectTrace(e.target.value)}
-                    className="w-full min-h-[40px] max-w-full rounded-md border border-surface-border-strong bg-surface-card px-3 py-2 text-sm text-surface-ink focus:outline-none focus:ring-2 focus:ring-primary-500"
+                    className="w-full min-h-[40px] max-w-full rounded-md border border-surface-border-strong bg-surface-card px-3 py-2 text-sm text-surface-ink focus:outline-none focus:ring-2 focus:ring-status-info/30"
                   >
                     {traceGroups.map((group) => (
                       <option key={group.traceId} value={group.traceId}>
@@ -326,7 +326,7 @@ export default function OtelWaterfallView() {
                       key={span.id}
                       type="button"
                       onClick={() => scrollToSpan(span.id)}
-                      className="block text-left w-full rounded px-1 py-0.5 hover:bg-surface-card/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 break-words"
+                      className="block text-left w-full rounded px-1 py-0.5 hover:bg-surface-card/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 break-words"
                     >
                       <span className="font-mono">{span.service}</span> · {span.operation}
                       {span.errorMessage ? ` — ${span.errorMessage}` : ` — ${t('av.waterfallErrorGeneric', { defaultValue: 'Span reported error status' })}`}
@@ -358,7 +358,7 @@ export default function OtelWaterfallView() {
                 const leftPct = Math.min(100, Math.max(0, (span.startOffsetMs / scaleTotal) * 100))
                 const rawWidthPct = (span.durationMs / scaleTotal) * 100
                 const widthPct = Math.max(0.5, Math.min(100 - leftPct, Number.isFinite(rawWidthPct) ? rawWidthPct : 0))
-                const rowClass = `w-full text-left rounded-md px-2 py-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 border ${
+                const rowClass = `w-full text-left rounded-md px-2 py-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 border ${
                   isSelected
                     ? 'bg-status-info-bg border-status-info-border'
                     : 'border-transparent hover:bg-surface-subtle'

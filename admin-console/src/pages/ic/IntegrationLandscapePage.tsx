@@ -385,7 +385,7 @@ export default function IntegrationLandscapePage() {
           </div>
           <Link
             to="/workspace"
-            className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-md border border-status-info-border bg-surface-card px-3 py-2 text-xs font-medium text-status-info hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+            className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-md border border-status-info-border bg-surface-card px-3 py-2 text-xs font-medium text-status-info hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
           >
             {t('integration.switchWorkspace', { defaultValue: 'Switch Workspace' })}
           </Link>
@@ -510,9 +510,9 @@ export default function IntegrationLandscapePage() {
                   tabIndex={active ? 0 : -1}
                   onClick={() => setTab(tab.key)}
                   onKeyDown={(event) => handleTabKeyDown(event, index)}
-                  className={`inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
+                  className={`inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 ${
                     active
-                      ? 'bg-primary-600 text-white'
+                      ? 'bg-primary-700 text-white'
                       : 'text-surface-secondary hover:bg-surface-subtle hover:text-surface-ink'
                   }`}
                 >

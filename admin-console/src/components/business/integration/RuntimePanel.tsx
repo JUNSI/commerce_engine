@@ -108,7 +108,7 @@ export default function RuntimePanel({ integrations, isGroup, onOpenTab }: Runti
         className="space-y-3 rounded-md border border-surface-border bg-surface-card p-4 text-surface-ink sm:p-5"
       >
         <div className="flex flex-wrap items-center gap-2">
-          <Activity className="h-4 w-4 text-status-info dark:text-primary-200" aria-hidden="true" />
+          <Activity className="h-4 w-4 text-status-info" aria-hidden="true" />
           <h2 id="runtime-ops-title" className="text-base font-semibold text-surface-ink">
             {t('integration.runtimeRecentOperations', { defaultValue: 'Recent Connector Operations' })}
           </h2>
@@ -165,7 +165,7 @@ export default function RuntimePanel({ integrations, isGroup, onOpenTab }: Runti
         className="space-y-3 rounded-md border border-surface-border bg-surface-card p-4 text-surface-ink sm:p-5"
       >
         <div className="flex flex-wrap items-center gap-2">
-          <RefreshCw className="h-4 w-4 text-status-info dark:text-primary-200" aria-hidden="true" />
+          <RefreshCw className="h-4 w-4 text-status-info" aria-hidden="true" />
           <h2 id="runtime-snapshot-title" className="text-base font-semibold text-surface-ink">
             {t('integration.runtimeConnectorSnapshot', { defaultValue: 'Connector Health & Probe Metadata' })}
           </h2>

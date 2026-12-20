@@ -210,7 +210,7 @@ function EndpointRow({
       type="button"
       onClick={onSelect}
       aria-current={isActive ? 'true' : undefined}
-      className={`w-full text-left px-4 py-3 min-h-[44px] border-b border-surface-border last:border-b-0 hover:bg-surface-subtle transition-colors flex items-start gap-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500 ${
+      className={`w-full text-left px-4 py-3 min-h-[44px] border-b border-surface-border last:border-b-0 hover:bg-surface-subtle transition-colors flex items-start gap-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-status-info/50 ${
         isActive ? 'bg-status-info-bg' : ''
       }`}
     >
@@ -352,7 +352,7 @@ export default function ApiCatalog({ onTryItOut }: { onTryItOut?: (group: ApiGro
           <button
             type="button"
             onClick={useStatic}
-            className="ml-auto underline hover:no-underline min-h-[36px] px-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded"
+            className="ml-auto underline hover:no-underline min-h-[36px] px-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 rounded"
           >
             {t('devportal.viewStaticDocs', { defaultValue: '查看静态文档' })}
           </button>
@@ -387,7 +387,7 @@ export default function ApiCatalog({ onTryItOut }: { onTryItOut?: (group: ApiGro
                 placeholder={t('devportal.searchApis', { defaultValue: '搜索 API...' })}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full min-h-[40px] pl-3 pr-11 py-2 text-sm rounded-md border border-surface-border-strong bg-surface-card text-surface-ink placeholder:text-surface-muted/70 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                className="w-full min-h-[40px] pl-3 pr-11 py-2 text-sm rounded-md border border-surface-border-strong bg-surface-card text-surface-ink placeholder:text-surface-muted/70 focus:outline-none focus:ring-2 focus:ring-status-info/30 focus:border-primary-500"
               />
               {search && (
                 <button
@@ -472,7 +472,7 @@ export default function ApiCatalog({ onTryItOut }: { onTryItOut?: (group: ApiGro
                     onClick={() => toggleGroup(group.id)}
                     aria-expanded={isExpanded}
                     aria-controls={`api-group-${group.id}`}
-                    className="w-full flex items-center gap-2 px-3 py-2.5 min-h-[44px] text-left text-sm font-semibold text-surface-ink hover:bg-surface-subtle transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500"
+                    className="w-full flex items-center gap-2 px-3 py-2.5 min-h-[44px] text-left text-sm font-semibold text-surface-ink hover:bg-surface-subtle transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-status-info/50"
                   >
                     {isExpanded ? (
                       <ChevronDown className="w-4 h-4 text-surface-muted shrink-0" aria-hidden="true" />

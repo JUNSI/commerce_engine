@@ -243,7 +243,7 @@ export default function ReplayView() {
                 setApprovalPage(1)
                 setExpandedApprovalId(null)
               }}
-              className="min-h-[40px] rounded-md border border-surface-border-strong bg-surface-card px-3 py-2 text-sm text-surface-ink focus:outline-none focus:ring-2 focus:ring-primary-500"
+              className="min-h-[40px] rounded-md border border-surface-border-strong bg-surface-card px-3 py-2 text-sm text-surface-ink focus:outline-none focus:ring-2 focus:ring-status-info/30"
             >
               <option value="">{t('common.all', { defaultValue: 'All' })}</option>
               {['PENDING', 'OPS_REVIEW', 'APPROVED', 'REJECTED', 'ESCALATED'].map((status) => (
@@ -315,7 +315,7 @@ export default function ReplayView() {
                       onClick={() => toggleApproval(chainId)}
                       aria-expanded={isExpanded}
                       aria-controls={panelId}
-                      className="inline-flex shrink-0 items-center justify-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                      className="inline-flex shrink-0 items-center justify-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
                     >
                       {isExpanded
                         ? t('av.replayHideHistory', { defaultValue: 'Hide history' })
@@ -368,7 +368,7 @@ export default function ReplayView() {
                             {historyRows.map((entry: any, index: number) => (
                               <li key={String(entry.id ?? index)} className="relative min-w-0">
                                 <span
-                                  className="absolute -left-[21px] top-1.5 w-2.5 h-2.5 rounded-full bg-primary-600 border-2 border-surface-card"
+                                  className="absolute -left-[21px] top-1.5 w-2.5 h-2.5 rounded-full bg-primary-700 border-2 border-surface-card"
                                   aria-hidden="true"
                                 />
                                 <div className="flex flex-wrap items-center gap-2">
@@ -438,12 +438,12 @@ export default function ReplayView() {
                 value={operatorInput}
                 onChange={(e) => setOperatorInput(e.target.value)}
                 placeholder={t('av.replayFilterOperator', { defaultValue: 'Filter by operator' })}
-                className="w-full sm:w-48 min-h-[40px] rounded-md border border-surface-border-strong bg-surface-card pl-8 pr-3 py-2 text-sm text-surface-ink placeholder:text-surface-muted focus:outline-none focus:ring-2 focus:ring-primary-500"
+                className="w-full sm:w-48 min-h-[40px] rounded-md border border-surface-border-strong bg-surface-card pl-8 pr-3 py-2 text-sm text-surface-ink placeholder:text-surface-muted focus:outline-none focus:ring-2 focus:ring-status-info/30"
               />
             </div>
             <button
               type="submit"
-              className="inline-flex shrink-0 items-center min-h-[40px] px-3 py-2 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+              className="inline-flex shrink-0 items-center min-h-[40px] px-3 py-2 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
             >
               {t('common.search')}
             </button>
@@ -519,7 +519,7 @@ export default function ReplayView() {
                           onClick={() => setExpandedAuditId(isExpanded ? null : logId)}
                           aria-expanded={isExpanded}
                           aria-controls={panelId}
-                          className="inline-flex items-center min-h-[40px] px-3 py-1.5 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                          className="inline-flex items-center min-h-[40px] px-3 py-1.5 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
                         >
                           {isExpanded ? t('common.collapse') : t('common.expand')}
                         </button>

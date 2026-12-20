@@ -3,7 +3,7 @@
 - **Reference review**: `docs/archi/Admin-Console-UX-Design-Review_v1.0.md`
 - **Date**: 2026-12-20
 - **Scope**: Admin Console (React/Vite), Admin BFF, Configuration/Management runtime, Saga Orchestrator, Integration Runtime, Commerce Runtime risk-release path, shared security Role definitions.
-- **Decision records**: `docs/development/DECISIONS.md` D-28 – D-41.
+- **Decision records**: `docs/development/DECISIONS.md` D-28 – D-42.
 
 ## Completed
 
@@ -61,6 +61,12 @@
 - Payment Monitoring & Risk Review: replaced nested Card + DataTable with single-surface panels (toolbar + embedded DataTable + integrated pagination/footer, icon refresh, unified Select/Input controls).
 - Integration/Trace/AV/SC/DC/DevPortal/OC tabs inherit shared PageHeader/Button/Badge/Status/DataTable/Card tokens and 6px geometry; added premium-ui regression assertions for migrated surfaces; updated self-review report.
 
+### Premium UI Refinement Round 3 (D-42)
+- Login h1 now Display Serif 28–30/600 per plan; removed legacy `.dark .bg-*/text-*/border-*` override block and cleared all scattered `dark:` color classes (0 remaining) plus normalized manual primary button/focus colors.
+- Added shared `Tabs` (navy underline, roving keyboard focus) and `FilterBar` (filters left / count+actions right); migrated OC sub-tabs, Order Detail tabs and Orders/Payment/Risk toolbars.
+- Removed outer Card wrapper around OC non-orders tabs (single surface DataTable panels); SC governance cards now use `p-0` + embedded DataTables, localized config descriptions via shared i18n mapping, Tag/StatusInline semantics and module eyebrows.
+- Refined Dialog/Drawer/Empty primitives (navy overlay, overlay shadow token, 17–18px headers, 40px muted icon containers, shared secondary retry Button); added Login/migrated-surface regression assertions and updated self-review.
+
 ## Verification Run
 
 | Gate | Result |
@@ -69,7 +75,7 @@
 | Backend tests (`common-security`, `admin-bff-service`, `configuration-service`, `saga-orchestrator-service`, `integration-runtime`, `commerce-runtime`; `-Djacoco.skip=true`) | 176 tests passed (plus 2 new risk-release tests passed) |
 | `make harness-check` | PASS (`validate`, `migrations`, `doctor`, `scan_secrets`); Trivy and gitleaks not installed (skipped) |
 | Frontend `npm run verify` (`check:i18n` 3,446 keys, `check:hygiene`, `tsc`, Vitest 30 tests, `build:prod` incl. bundled local fonts) | PASS |
-| Playwright full suite (component + role/approval/masked-field + Portal Home + Sidebar Layout + Premium UI, 141 tests) | PASS (run against local dev server with mocks/storage state) |
+| Playwright full suite (component + role/approval/masked-field + Portal Home + Sidebar Layout + Premium UI, 143 tests) | PASS (run against local dev server with mocks/storage state) |
 | Local H2 stack + `admin-console/scripts/run-ui-smoke.mjs` | PASS (login/workspace/policy/integration/availability/sales/quote/order/payment UNKNOWN query/continuity/trace/403/language/responsive/logout on Sidebar Shell) |
 
 ## Not Verified / External Gates

@@ -50,7 +50,7 @@ export default function WorkspaceGuard({ allow, permission, permissions, childre
             <button
               type="button"
               onClick={() => void setWorkspace(target.id)}
-              className="min-h-[40px] px-4 py-2 rounded-md bg-primary-600 text-white text-sm font-medium hover:bg-primary-700"
+              className="min-h-[40px] px-4 py-2 rounded-md bg-primary-700 text-white text-sm font-medium hover:bg-primary-800"
             >
               {t('workspace.switchTo', { defaultValue: 'Switch to' })} {target.name}
             </button>

@@ -1057,7 +1057,7 @@ export default function PolicySimulatorPage() {
                 aria-invalid={jsonError ? true : undefined}
                 aria-describedby={jsonError ? 'policy-content-error' : undefined}
                 onChange={(e) => handleDraftContentChange(e.target.value)}
-                className={`w-full rounded-md border bg-surface-subtle p-3 font-mono text-xs text-surface-ink focus:outline-none focus:ring-2 focus:ring-primary-500 ${jsonError ? 'border-status-error' : 'border-surface-border-strong'}`}
+                className={`w-full rounded-md border bg-surface-subtle p-3 font-mono text-xs text-surface-ink focus:outline-none focus:ring-2 focus:ring-status-info/30 ${jsonError ? 'border-status-error' : 'border-surface-border-strong'}`}
                 spellCheck={false}
               />
               {jsonError && <p id="policy-content-error" role="alert" className="text-xs text-status-error">{jsonError}</p>}

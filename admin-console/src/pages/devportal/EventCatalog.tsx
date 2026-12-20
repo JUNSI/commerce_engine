@@ -220,7 +220,7 @@ export default function EventCatalog() {
                     type="button"
                     onClick={() => selectEvent(evt.name)}
                     aria-current={isActive ? 'true' : undefined}
-                    className={`w-full text-left px-4 py-3 min-h-[44px] border-b border-surface-border last:border-b-0 hover:bg-surface-subtle transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500 ${
+                    className={`w-full text-left px-4 py-3 min-h-[44px] border-b border-surface-border last:border-b-0 hover:bg-surface-subtle transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-status-info/50 ${
                       isActive ? 'bg-status-info-bg' : ''
                     }`}
                   >

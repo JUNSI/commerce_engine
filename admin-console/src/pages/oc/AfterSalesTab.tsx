@@ -99,7 +99,7 @@ function Customer360Card({ ticketId }: { ticketId?: number }) {
     <div className="border border-surface-border rounded-md p-3">
       <p className="text-sm font-semibold text-surface-ink mb-2">{tx('oc.customer360')}</p>
       <div className="flex items-center gap-3 mb-3">
-        <div className="w-10 h-10 rounded-full bg-status-info-bg dark:bg-primary-800 text-status-info dark:text-primary-100 flex items-center justify-center text-sm font-bold">
+        <div className="w-10 h-10 rounded-full bg-status-info-bg text-status-info flex items-center justify-center text-sm font-bold">
           {initials}
         </div>
         <div className="flex-1 min-w-0">
@@ -469,8 +469,8 @@ export default function AfterSalesTab() {
       </div>
 
       {selectedIds.size > 0 && canHandle && (
-        <div className="flex flex-wrap items-center gap-3 rounded-md border border-status-info-border dark:border-primary-700 bg-status-info-bg dark:bg-primary-900/30 px-3 py-2">
-          <span className="text-sm font-medium text-primary-800 dark:text-primary-100">
+        <div className="flex flex-wrap items-center gap-3 rounded-md border border-status-info-border bg-status-info-bg px-3 py-2">
+          <span className="text-sm font-medium text-status-info">
             {tx('oc.selectedCountPrefix')} {selectedIds.size} {tx('oc.selectedCountSuffix')}
           </span>
           <div className="w-48">
@@ -528,7 +528,7 @@ export default function AfterSalesTab() {
               v ? (
                 <button
                   type="button"
-                  className="text-status-info dark:text-status-info hover:underline text-xs font-mono break-all text-left"
+                  className="text-status-info hover:underline text-xs font-mono break-all text-left"
                   onClick={(e) => { e.stopPropagation(); orderSearchLink(v) }}
                 >
                   {v}
@@ -637,7 +637,7 @@ export default function AfterSalesTab() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <DetailItem icon={<Hash className="w-3.5 h-3.5" />} label={t('oc.order')} value={
                 detailTicket.orderNo ? (
-                  <button type="button" className="text-status-info dark:text-status-info hover:underline text-xs font-mono break-all text-left" onClick={() => orderSearchLink(detailTicket.orderNo)}>{detailTicket.orderNo}</button>
+                  <button type="button" className="text-status-info hover:underline text-xs font-mono break-all text-left" onClick={() => orderSearchLink(detailTicket.orderNo)}>{detailTicket.orderNo}</button>
                 ) : undefined
               } />
               <DetailItem icon={<User className="w-3.5 h-3.5" />} label={t('oc.assigned')} value={detailTicket.assignedTo || t('oc.unassigned')} />

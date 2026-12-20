@@ -152,7 +152,7 @@ export default function Dialog({
   return createPortal(
     <div className={`fixed inset-0 z-[80] ${isDrawer ? 'flex justify-end' : 'flex items-center justify-center p-2 sm:p-4'}`}>
       <div
-        className="absolute inset-0 bg-black/45 backdrop-blur-[1px]"
+        className="absolute inset-0 bg-primary-900/45 backdrop-blur-[2px]"
         onClick={() => !busy && onClose()}
         aria-hidden="true"
       />
@@ -164,16 +164,16 @@ export default function Dialog({
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
         data-testid={testId}
-        className={`relative flex flex-col bg-surface-card text-surface-ink border border-surface-border shadow-lg focus:outline-none ${
+        className={`relative flex flex-col border border-surface-border bg-surface-card text-surface-ink shadow-overlay focus:outline-none ${
           isDrawer
             ? 'h-full w-full rounded-l-md sm:rounded-l-md rounded-r-none'
             : `w-full max-h-[90dvh] rounded-md ${SIZE_MAP[size]} mx-2 sm:mx-0`
         } ${className}`}
         style={panelStyle}
       >
-        <div className="flex items-start justify-between gap-3 px-4 sm:px-5 py-3.5 border-b border-surface-border shrink-0">
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-surface-border px-5 py-4">
           <div className="min-w-0">
-            <h2 id={titleId} className="text-base sm:text-lg font-semibold text-surface-ink break-words">
+            <h2 id={titleId} className="break-words text-[17px] font-semibold leading-snug text-surface-ink sm:text-[18px]">
               {title}
             </h2>
             {description && (
@@ -195,9 +195,9 @@ export default function Dialog({
             </button>
           )}
         </div>
-        <div className={`flex-1 min-h-0 overflow-y-auto px-4 sm:px-5 py-4 ${bodyClassName}`}>{children}</div>
+        <div className={`min-h-0 flex-1 overflow-y-auto px-5 py-4 ${bodyClassName}`}>{children}</div>
         {footer && (
-          <div className="px-4 sm:px-5 py-3 border-t border-surface-border bg-surface-page/70 shrink-0 flex flex-wrap justify-end gap-2">
+          <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-surface-border bg-surface-subtle/50 px-5 py-3">
             {footer}
           </div>
         )}

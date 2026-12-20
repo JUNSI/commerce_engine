@@ -121,7 +121,7 @@ export default function ReconciliationDashboard() {
           type="button"
           onClick={() => void refetch()}
           disabled={isFetching}
-          className="inline-flex shrink-0 items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+          className="inline-flex shrink-0 items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${isFetching ? 'animate-spin' : ''}`} aria-hidden="true" />
           {t('common.refresh')}
@@ -197,7 +197,7 @@ export default function ReconciliationDashboard() {
                     setStatusFilter(e.target.value)
                     setExpandedId(null)
                   }}
-                  className="min-h-[40px] rounded-md border border-surface-border-strong bg-surface-card px-3 py-2 text-sm text-surface-ink focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  className="min-h-[40px] rounded-md border border-surface-border-strong bg-surface-card px-3 py-2 text-sm text-surface-ink focus:outline-none focus:ring-2 focus:ring-status-info/30"
                 >
                   <option value="">{t('common.all', { defaultValue: 'All' })}</option>
                   {(['matched', 'mismatch', 'missing', 'pending', 'unknown'] as ReconStatus[]).map((status) => (
@@ -327,7 +327,7 @@ function FragmentRow({ row, cfg, Icon, isExpanded, panelId, colSpan, onToggle }:
             onClick={onToggle}
             aria-expanded={isExpanded}
             aria-controls={panelId}
-            className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+            className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
           >
             {isExpanded ? t('common.collapse') : t('common.details')}
             <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isExpanded ? 'rotate-180' : ''}`} aria-hidden="true" />
@@ -362,7 +362,7 @@ function FragmentRow({ row, cfg, Icon, isExpanded, panelId, colSpan, onToggle }:
               </dl>
               <Link
                 to={`/oc/payments?search=${encodeURIComponent(row.id)}`}
-                className="inline-flex shrink-0 items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-status-info hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                className="inline-flex shrink-0 items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-status-info hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
               >
                 {t('av.reconciliationOpenRecord', { defaultValue: 'Open in transaction operations' })}
                 <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />

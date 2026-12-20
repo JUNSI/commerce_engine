@@ -111,7 +111,7 @@ export default function ScriptLibraryView() {
                     type="button"
                     onClick={() => handleCopy(script.id, script.code)}
                     aria-label={t('av.lab.copySample', { defaultValue: 'Copy sample snippet' })}
-                    className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                    className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
                   >
                     {copied === script.id ? (
                       <CheckCircle className="w-3.5 h-3.5 text-status-success" aria-hidden="true" />

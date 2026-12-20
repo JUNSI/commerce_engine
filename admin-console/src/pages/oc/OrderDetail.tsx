@@ -38,6 +38,7 @@ import PageHeader from '@/components/PageHeader'
 import PageState from '@/components/PageState'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import TextArea from '@/components/ui/TextArea'
+import Tabs from '@/components/ui/Tabs'
 import { StatusPill, canCancelOrder, isRiskActionable, statusMeta, useStatusLabel, useTx } from './tradeState'
 import RiskDecisionDialog from './RiskDecisionDialog'
 
@@ -151,7 +152,7 @@ function StatusTimeline({ status, history }: { status: string; history: any[] })
                   <div
                     className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold border ${
                       current
-                        ? 'bg-primary-600 text-white border-primary-600 ring-2 ring-primary-300'
+                        ? 'bg-primary-700 text-white border-primary-600 ring-2 ring-primary-300'
                         : active
                           ? 'bg-status-success-bg text-status-success border-status-success-border'
                           : 'bg-surface-subtle text-surface-muted border-surface-border'
@@ -159,7 +160,7 @@ function StatusTimeline({ status, history }: { status: string; history: any[] })
                   >
                     {active && !current ? <Check className="w-4 h-4" aria-hidden="true" /> : idx + 1}
                   </div>
-                  <span className={`text-xs mt-1 font-medium text-center leading-tight ${current ? 'text-status-info dark:text-status-info' : active ? 'text-surface-ink' : 'text-surface-muted'}`}>
+                  <span className={`text-xs mt-1 font-medium text-center leading-tight ${current ? 'text-status-info' : active ? 'text-surface-ink' : 'text-surface-muted'}`}>
                     {statusLabel('order', key)}
                   </span>
                 </div>
@@ -285,7 +286,7 @@ function BusinessLifecycleTimeline({ order, steps }: { order: any; steps: any[] 
                       !phase.integrated
                         ? 'border-dashed border-surface-border-strong bg-surface-subtle text-surface-muted'
                         : isCurrent
-                          ? 'bg-primary-600 text-white border-primary-600 ring-2 ring-primary-300'
+                          ? 'bg-primary-700 text-white border-primary-600 ring-2 ring-primary-300'
                           : isCompleted
                             ? 'bg-status-success-bg text-status-success border-status-success-border'
                             : 'bg-surface-subtle text-surface-muted border-surface-border'
@@ -293,7 +294,7 @@ function BusinessLifecycleTimeline({ order, steps }: { order: any; steps: any[] 
                   >
                     <Icon className="w-4 h-4" aria-hidden="true" />
                   </div>
-                  <span className={`text-xs mt-1 font-medium text-center leading-tight ${isCurrent ? 'text-status-info dark:text-status-info' : 'text-surface-secondary'}`}>
+                  <span className={`text-xs mt-1 font-medium text-center leading-tight ${isCurrent ? 'text-status-info' : 'text-surface-secondary'}`}>
                     {phase.label}
                   </span>
                   <span className="text-xs text-surface-muted">{phase.system}</span>
@@ -406,7 +407,7 @@ function SagaTimeline({ saga, steps, timeline }: { saga: any; steps: any[]; time
                   <button
                     type="button"
                     onClick={() => setExpandedStep(expandedStep === idx ? null : idx)}
-                    className="flex items-center gap-1 text-xs text-status-info dark:text-status-info font-medium mt-1"
+                    className="flex items-center gap-1 text-xs text-status-info font-medium mt-1"
                   >
                     {expandedStep === idx ? <ChevronUp className="w-3 h-3" aria-hidden="true" /> : <ChevronDown className="w-3 h-3" aria-hidden="true" />}
                     {expandedStep === idx ? t('oc.collapseData') : t('oc.viewDataFlow')}
@@ -731,32 +732,14 @@ export default function OrderDetail() {
         }
       />
 
-      <div role="tablist" aria-label={tx('oc.orderDetailTabs')} className="flex flex-wrap gap-1 border-b border-surface-border">
-        {tabs.map((tab) => {
-          const selected = activeTab === tab.key
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              role="tab"
-              id={`order-tab-${tab.key}`}
-              aria-selected={selected}
-              aria-controls={`order-panel-${tab.key}`}
-              onClick={() => setTab(tab.key)}
-              className={`min-h-[40px] px-3 py-2 text-sm font-medium border-b-2 transition-colors inline-flex items-center gap-1.5 ${
-                selected
-                  ? 'border-primary-600 text-status-info dark:text-status-info'
-                  : 'border-transparent text-surface-secondary hover:text-surface-ink'
-              }`}
-            >
-              {tab.label}
-              {typeof tab.count === 'number' && tab.count > 0 && (
-                <span className="rounded-full bg-surface-subtle px-1.5 py-0.5 text-xs text-surface-secondary">{tab.count}</span>
-              )}
-            </button>
-          )
-        })}
-      </div>
+      <Tabs
+        items={tabs}
+        value={activeTab}
+        onChange={setTab}
+        ariaLabel={tx('oc.orderDetailTabs')}
+        idPrefix="order-tab"
+        controlsPrefix="order-panel"
+      />
 
       {activeTab === 'overview' && (
         <div role="tabpanel" id="order-panel-overview" aria-labelledby="order-tab-overview" className="grid grid-cols-1 lg:grid-cols-3 gap-6">

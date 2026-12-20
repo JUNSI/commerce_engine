@@ -47,7 +47,7 @@ export default function SagaCompensationView() {
         </div>
         <Link
           to="/sc/saga-management"
-          className="inline-flex shrink-0 items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-status-info hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+          className="inline-flex shrink-0 items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-status-info hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
         >
           {t('av.lab.openSagaOrchestration', { defaultValue: 'Open Saga Orchestration' })}
           <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -86,7 +86,7 @@ export default function SagaCompensationView() {
                     aria-valuemax={100}
                     aria-label={t('av.lab.sampleProgress', { defaultValue: 'Sample step progress' })}
                   >
-                    <div className="h-full bg-primary-600 rounded-full" style={{ width: `${progress}%` }} />
+                    <div className="h-full bg-primary-700 rounded-full" style={{ width: `${progress}%` }} />
                   </div>
                   <span className="text-xs text-surface-secondary font-mono">{saga.completedSteps}/{saga.steps}</span>
                 </div>

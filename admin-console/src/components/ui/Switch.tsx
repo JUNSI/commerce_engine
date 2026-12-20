@@ -25,8 +25,8 @@ export default function Switch({ checked, onChange, disabled, label, id, ...aria
           aria-label={label}
           disabled={disabled}
           onClick={() => onChange(!checked)}
-          className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 disabled:opacity-50 ${
-            checked ? 'bg-primary-600' : 'bg-surface-border-strong'
+          className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 focus-visible:ring-offset-2 disabled:opacity-50 ${
+            checked ? 'bg-primary-700' : 'bg-surface-border-strong'
           } ${disabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}
         >
           <span
@@ -49,8 +49,8 @@ export default function Switch({ checked, onChange, disabled, label, id, ...aria
       aria-labelledby={aria['aria-labelledby']}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 disabled:opacity-50 ${
-        checked ? 'bg-primary-600' : 'bg-surface-border-strong'
+      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 focus-visible:ring-offset-2 disabled:opacity-50 ${
+        checked ? 'bg-primary-700' : 'bg-surface-border-strong'
       } ${disabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}
     >
       <span

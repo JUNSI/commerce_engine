@@ -112,7 +112,7 @@ export default function AVPage() {
         actions={
           <Link
             to="/trace"
-            className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-md border border-surface-border bg-surface-card text-sm font-medium text-surface-ink hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+            className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-md border border-surface-border bg-surface-card text-sm font-medium text-surface-ink hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
           >
             <Activity className="w-4 h-4" aria-hidden="true" />
             {t('av.openTrace', { defaultValue: 'Open Transaction Trace' })}
@@ -151,9 +151,9 @@ export default function AVPage() {
                     to={`/av/${tab.key}`}
                     data-av-tab={tab.key}
                     aria-current={active ? 'page' : undefined}
-                    className={`inline-flex shrink-0 items-center whitespace-nowrap min-h-[40px] px-3 py-1.5 rounded-md text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
+                    className={`inline-flex shrink-0 items-center whitespace-nowrap min-h-[40px] px-3 py-1.5 rounded-md text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 ${
                       active
-                        ? 'bg-primary-600 text-white'
+                        ? 'bg-primary-700 text-white'
                         : 'text-surface-secondary hover:bg-surface-subtle hover:text-surface-ink'
                     }`}
                   >

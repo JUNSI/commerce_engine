@@ -196,7 +196,7 @@ function TopologyDiagram({ nodes, edges, selectedId, onSelect }: TopologyDiagram
                       onClick={() => onSelect(node.id)}
                       onFocus={() => onSelect(node.id)}
                       aria-pressed={isSelected}
-                      className={`w-full text-left rounded-md border p-3 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
+                      className={`w-full text-left rounded-md border p-3 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 ${
                         isSelected
                           ? 'border-status-info-border bg-status-info-bg'
                           : 'border-surface-border bg-surface-card hover:bg-surface-subtle'
@@ -325,7 +325,7 @@ function TopologyDiagram({ nodes, edges, selectedId, onSelect }: TopologyDiagram
             aria-pressed={isSelected}
             title={`${node.label} · ${node.rawType} · ${formatResponseTime(node.responseTimeMs)}`}
             style={{ left: `${position.x}px`, top: `${position.y}px` }}
-            className={`absolute -translate-x-1/2 -translate-y-1/2 w-[156px] min-h-[48px] rounded-md border px-2.5 py-2 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
+            className={`absolute -translate-x-1/2 -translate-y-1/2 w-[156px] min-h-[48px] rounded-md border px-2.5 py-2 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 ${
               isSelected
                 ? 'border-status-info-border bg-status-info-bg'
                 : 'border-surface-border bg-surface-card hover:bg-surface-subtle'
@@ -381,7 +381,7 @@ export default function GraphView() {
           type="button"
           onClick={() => void refetch()}
           disabled={isFetching}
-          className="inline-flex shrink-0 items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+          className="inline-flex shrink-0 items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${isFetching ? 'animate-spin' : ''}`} aria-hidden="true" />
           {t('common.refresh')}

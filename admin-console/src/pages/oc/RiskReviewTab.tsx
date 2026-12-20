@@ -10,6 +10,7 @@ import { formatDateTime, formatMoney } from '@/utils/format'
 import DataTable from '@/components/ui/DataTable'
 import Button from '@/components/ui/Button'
 import IconButton from '@/components/ui/IconButton'
+import FilterBar from '@/components/ui/FilterBar'
 import Select from '@/components/ui/Select'
 import EmptyState from '@/components/EmptyState'
 import Badge from '@/components/ui/Badge'
@@ -83,7 +84,7 @@ export default function RiskReviewTab() {
       render: (v: string, row: any) => (
         <button
           type="button"
-          className="font-mono text-xs font-medium text-status-info hover:underline dark:text-status-info"
+          className="font-mono text-xs font-medium text-status-info hover:underline "
           onClick={(e) => {
             e.stopPropagation()
             navigate(`/oc/orders/${row.id}`, { state: { from: location.pathname + location.search } })
@@ -167,7 +168,7 @@ export default function RiskReviewTab() {
   return (
     <div className="space-y-4">
       <div className="overflow-hidden rounded-md border border-surface-border bg-surface-card">
-        <div className="flex flex-col gap-3 border-b border-surface-border px-5 py-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex flex-col gap-2 border-b border-surface-border px-5 pt-5 pb-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
             <h2 className="flex items-center gap-2 text-[16px] font-semibold leading-snug text-surface-ink">
               <span className="h-4 w-0.5 shrink-0 rounded-full bg-gold-500" aria-hidden="true" />
@@ -175,8 +176,12 @@ export default function RiskReviewTab() {
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-surface-muted">{tx('oc.riskReviewUnifiedSubtitle')}</p>
           </div>
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="w-52">
+        </div>
+
+        <FilterBar
+          className="border-b-0 pt-0"
+          left={(
+            <div className="w-full sm:w-52">
               <Select
                 label={t('oc.status')}
                 aria-label={tx('oc.filterByStatus')}
@@ -194,6 +199,8 @@ export default function RiskReviewTab() {
                 ]}
               />
             </div>
+          )}
+          right={(
             <IconButton
               label={t('common.refresh')}
               variant="secondary"
@@ -203,11 +210,11 @@ export default function RiskReviewTab() {
             >
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
             </IconButton>
-          </div>
-        </div>
+          )}
+        />
 
         {(orderNoParam || !canRiskHandle) && (
-          <div className="space-y-2 border-b border-surface-border px-5 py-4">
+          <div className="space-y-2 border-b border-surface-border px-5 pb-4 pt-1">
             {orderNoParam && (
               <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
                 <span>{tx('oc.riskDeepLinkHint').replace('{{orderNo}}', orderNoParam)}</span>

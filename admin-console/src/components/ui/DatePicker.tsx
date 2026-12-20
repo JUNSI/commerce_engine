@@ -31,7 +31,7 @@ const DatePicker = React.forwardRef<HTMLInputElement, DatePickerProps>(
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
           onChange={(e) => onChange?.(e.target.value)}
-          className={`w-full min-h-[40px] px-3 py-2 rounded-md border text-sm text-surface-ink bg-surface-card focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-colors ${
+          className={`w-full min-h-[40px] px-3 py-2 rounded-md border text-sm text-surface-ink bg-surface-card focus:outline-none focus:ring-2 focus:ring-status-info/30 focus:border-primary-500 transition-colors ${
             error ? 'border-status-error focus:ring-status-error focus:border-status-error' : 'border-surface-border-strong'
           } ${className}`}
           {...props}

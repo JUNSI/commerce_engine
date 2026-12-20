@@ -1,4 +1,5 @@
 import type React from 'react'
+import { cn } from '@/utils/cn'
 
 interface CardProps {
   title?: React.ReactNode
@@ -11,14 +12,14 @@ interface CardProps {
 
 export default function Card({ title, extra, children, className = '', bodyClassName = '', onClick }: CardProps) {
   return (
-    <div className={`bg-surface-card rounded-md border border-surface-border text-surface-ink ${className}`} onClick={onClick}>
+    <div className={cn('rounded-md border border-surface-border bg-surface-card text-surface-ink', className)} onClick={onClick}>
       {title && (
-        <div className="px-5 sm:px-6 py-4 border-b border-surface-border flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-surface-border px-5 py-4 sm:px-6">
           <h3 className="font-sans text-[16px] font-semibold leading-snug tracking-normal text-surface-ink">{title}</h3>
           {extra}
         </div>
       )}
-      <div className={`p-4 sm:p-5 lg:p-6 ${bodyClassName}`}>{children}</div>
+      <div className={cn('p-4 sm:p-5 lg:p-6', bodyClassName)}>{children}</div>
     </div>
   )
 }
