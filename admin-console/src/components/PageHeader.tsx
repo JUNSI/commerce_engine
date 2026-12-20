@@ -15,7 +15,7 @@ export default function PageHeader({ title, icon, meta, actions, breadcrumb, eye
   useRegisterPageTitle(title, eyebrowContent)
   if (!meta && !actions) return null
   return (
-    <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <div className={`mb-5 flex flex-col gap-3 sm:flex-row sm:items-end ${meta ? 'sm:justify-between' : 'sm:justify-end'}`}>
       {meta && (
         <div className="flex min-w-0 items-start gap-3">
           {icon && (

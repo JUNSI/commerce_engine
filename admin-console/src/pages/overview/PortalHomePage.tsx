@@ -373,14 +373,6 @@ export default function PortalHomePage() {
           <div className="mb-4 inline-flex flex-wrap items-center justify-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs text-white/90 backdrop-blur-sm">
             <Building2 className="h-3.5 w-3.5 text-sidebar-gold" aria-hidden="true" />
             <span className="font-medium">{workspace.name}</span>
-            <span className="text-sidebar-gold" aria-hidden="true">·</span>
-            <span>{isGroup ? t('workspace.group') : t('workspace.maison')}</span>
-            {workspace.synthetic && (
-              <>
-                <span className="text-sidebar-gold" aria-hidden="true">·</span>
-                <span className="text-sidebar-gold">{t('workspace.synthetic')}</span>
-              </>
-            )}
           </div>
           <h1 className="max-w-3xl font-display text-[24px] font-semibold leading-[1.3] tracking-normal text-white sm:text-[32px] lg:text-[36px] lg:leading-[1.25]">
             {welcomeTitle}

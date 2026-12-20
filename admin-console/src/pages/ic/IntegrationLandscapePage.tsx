@@ -148,13 +148,6 @@ export default function IntegrationLandscapePage() {
     [integrations],
   )
 
-  const workspaceTypeLabel =
-    workspace?.type === 'group'
-      ? t('workspace.group')
-      : workspace?.type === 'maison'
-        ? t('workspace.maison')
-        : ''
-
   const scopeId = workspace?.maisonId || workspace?.tenantId || ''
   const scopeLabel = workspace
     ? `${workspace.name}${scopeId ? ` · ${scopeId}` : ''}`
@@ -306,14 +299,13 @@ export default function IntegrationLandscapePage() {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-surface-border bg-surface-card px-4 py-3 text-xs text-surface-secondary">
         <span className="flex flex-wrap items-center gap-1.5">
           <span className="text-surface-muted">{t('integration.scope', { defaultValue: 'Scope' })}:</span>
-          <span className="font-medium text-surface-ink">{workspaceTypeLabel || '-'} · {workspace?.name || '-'}</span>
+          <span className="font-medium text-surface-ink">{workspace?.name || '-'}</span>
           {scopeId && <span className="font-mono text-xs text-surface-muted">{scopeId}</span>}
         </span>
         <span className="flex flex-wrap items-center gap-1.5">
           <span className="text-surface-muted">{t('integration.environment')}:</span>
           <span className="font-mono text-surface-ink">{state.environment}</span>
         </span>
-        {workspace?.synthetic && <Tag tone="gold">{t('workspace.synthetic')}</Tag>}
         {boundOms && boundHealth ? (
           <span className="flex min-w-0 flex-wrap items-center gap-1.5">
             <span className="text-surface-muted">

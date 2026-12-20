@@ -218,3 +218,15 @@
 | 门禁 | `npm run verify` PASS（3,478 keys / 30 Vitest / build:prod）；Playwright 147 passed；H2 UI smoke PASS；Maven compile + harness PASS | **PASS** |
 
 **剩余边界**：外部环境门禁按 D-34 仍不可验证。
+
+---
+
+## 15. Round 11 自检补充（D-50）
+
+| 要求 | 改造与验证 | 自检结论 |
+|---|---|---|
+| 删除页面头部 `品牌屋（Maison） · 合成数据` 等说明性元信息 | 移除 Policy、Workspace 头部 meta 与装饰图标；移除 Sales 头部数据来源折叠及报价区价格来源标签；移除 Trace 头部 Workspace scope 行；`PageHeader` 无 meta 时操作按钮右对齐 | **符合**（Policy/Workspace/Sales/Integration/Trace 截图目检：顶部干净，刷新按钮靠右） |
+| 排查并清理平台其他同类出现位置 | Portal Home hero badge 仅保留工作空间名称；Integration 范围条去掉类型前缀与合成数据 Tag；WorkspaceOverview 卡片去掉类型行与合成数据、保留品牌数；侧边栏此前已清理（D-49） | **符合**（`grep workspace.synthetic` 无 UI 引用；仅保留事务结果内的功能性来源字段与订单状态 pills） |
+| 测试/门禁 | 更新 Workspace 治理测试去掉 Synthetic 断言；`npm run verify` PASS（3,478 keys / 30 Vitest / build:prod）；Playwright 147 passed；H2 UI smoke PASS；Maven compile + harness PASS | **PASS** |
+
+**剩余边界**：外部环境门禁按 D-34 仍不可验证；i18n 中保留未使用的旧 key 以兼容未来复用。

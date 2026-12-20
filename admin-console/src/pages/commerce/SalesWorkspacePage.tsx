@@ -257,9 +257,6 @@ export default function SalesWorkspacePage() {
     const unique = Array.from(new Set(methods)) as string[]
     return unique.length ? unique : ['ALIPAY', 'WECHAT_PAY']
   }, [reference])
-  const priceSourceDisplay = quote?.priceSource
-    ? `${quote.priceSource}${quote.priceSourceVersion ? ` · ${quote.priceSourceVersion}` : ''}`
-    : `${selectedProduct?.priceSource || selectedProduct?.source || '—'}${selectedProduct?.priceVersion ? ` · ${selectedProduct.priceVersion}` : ''}`
 
   useEffect(() => {
     if (paymentMethods.length > 0 && !paymentMethods.includes(paymentMethod)) {
@@ -1142,20 +1139,6 @@ export default function SalesWorkspacePage() {
       <PageHeader
         eyebrow={t('menu.commerce')}
         title={t('commerce.title')}
-        meta={reference ? (
-          <details className="text-xs text-surface-muted">
-            <summary className="cursor-pointer select-none list-none font-sans text-gold-700">
-              {t('workspace.synthetic')} · {t('commerce.dataSource')}
-            </summary>
-            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono">
-              <span>{t('commerce.seedVersion')}: {reference.seedVersion}</span>
-              <span aria-hidden="true">·</span>
-              <span>{t('commerce.source')}: {reference.source}</span>
-              <span aria-hidden="true">·</span>
-              <span>{t('commerce.priceAuthority')}: {priceSourceDisplay}</span>
-            </div>
-          </details>
-        ) : undefined}
       />
 
       {readOnly && (
@@ -1548,9 +1531,6 @@ export default function SalesWorkspacePage() {
             <h2 className="text-[15px] font-semibold text-surface-ink">{t('commerce.quoteSection')}</h2>
             <span>{order ? <Tag>{t('commerce.stepCompleted')}</Tag> : quote && !quoteStale ? <Tag tone="gold">{t('commerce.stepCurrent')}</Tag> : null}</span>
           </div>
-          {reference && (
-            <span className="text-xs text-surface-muted">{t('commerce.priceSource')}: {priceSourceDisplay}</span>
-          )}
         </div>
         {priceError && (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">

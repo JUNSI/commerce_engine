@@ -2,7 +2,6 @@ import NativeSelect from '@/components/ui/NativeSelect'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  FlaskConical,
   RefreshCw,
   ShieldCheck,
   AlertTriangle,
@@ -662,18 +661,6 @@ export default function PolicySimulatorPage() {
       <PageHeader
         eyebrow={t('menu.businessPolicies')}
         title={t('policy.title')}
-        icon={<FlaskConical className="w-5 h-5" aria-hidden="true" />}
-        meta={(
-          <div className="flex flex-wrap items-center gap-2 text-xs text-surface-secondary">
-            <span>{t('workspace.maison')}</span>
-            {workspace.synthetic && (
-              <>
-                <span className="text-surface-border-strong" aria-hidden="true">·</span>
-                <span className="text-gold-700">{t('workspace.synthetic')}</span>
-              </>
-            )}
-          </div>
-        )}
         actions={
           <Button
             variant="secondary"

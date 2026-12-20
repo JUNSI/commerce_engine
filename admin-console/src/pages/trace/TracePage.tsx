@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
 import {
-  Activity,
   AlertTriangle,
   ChevronDown,
   Clock,
@@ -318,19 +317,8 @@ export default function TracePage() {
   return (
     <div className="space-y-5 sm:space-y-6 min-w-0">
       <PageHeader
-        icon={<Activity className="w-5 h-5" aria-hidden="true" />}
         eyebrow={t('menu.operations')}
         title={t('trace.title')}
-        meta={
-          state.currentWorkspace ? (
-            <span className="text-xs text-surface-secondary">
-              {t('trace.workspaceScope', {
-                workspace: state.currentWorkspace.name,
-                defaultValue: 'Workspace: {{workspace}}',
-              })}
-            </span>
-          ) : undefined
-        }
       />
 
       {!workspaceReady ? (

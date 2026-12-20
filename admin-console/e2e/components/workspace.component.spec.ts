@@ -9,7 +9,6 @@ test.describe('Workspace & Capability Matrix', () => {
     await expect(page.getByRole('heading', { name: 'Channels & Boutiques', level: 1 })).toBeVisible()
     await expect(page.locator('main').getByText('Richemont Group').first()).toBeVisible()
     await expect(page.locator('main').getByText('Cartier Maison').first()).toBeVisible()
-    await expect(page.getByText('Synthetic').first()).toBeVisible()
     await expect(page.getByText(/Group workspace only displays technical governance/).first()).toBeVisible()
     await expect(page.getByText('Order Creation').first()).toHaveCount(0)
     await expect(page.getByText('payment.currency').first()).toHaveCount(0)

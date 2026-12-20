@@ -216,17 +216,6 @@ export default function WorkspacePage({ section = 'overview' }: Props) {
       <PageHeader
         eyebrow={section === 'overview' ? t('workspace.title') : undefined}
         title={title}
-        meta={(
-          <div className="flex flex-wrap items-center gap-2 text-xs text-surface-secondary">
-            <span>{isGroup ? t('workspace.group') : t('workspace.maison')}</span>
-            {workspace.synthetic && (
-              <>
-                <span className="text-surface-border-strong" aria-hidden="true">·</span>
-                <span className="text-gold-700">{t('workspace.synthetic')}</span>
-              </>
-            )}
-          </div>
-        )}
         actions={(
           <Button
             type="button"

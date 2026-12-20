@@ -3,7 +3,7 @@
 - **Reference review**: `docs/archi/Admin-Console-UX-Design-Review_v1.0.md`
 - **Date**: 2026-12-20
 - **Scope**: Admin Console (React/Vite), Admin BFF, Configuration/Management runtime, Saga Orchestrator, Integration Runtime, Commerce Runtime risk-release path, shared security Role definitions.
-- **Decision records**: `docs/development/DECISIONS.md` D-28 – D-49.
+- **Decision records**: `docs/development/DECISIONS.md` D-28 – D-50.
 
 ## Completed
 
@@ -98,6 +98,9 @@
 
 ### Simplify Sidebar Workspace Context Line (D-49)
 - Removed the awkward workspace type/synthetic metadata line under the sidebar workspace switcher on desktop and mobile; selector + loading indicator remain.
+
+### Remove Workspace Type/Synthetic Metadata Everywhere (D-50)
+- Removed decorative workspace-type/synthetic labels from Policy/Workspace headers, Sales data-source/price-source header labels, Trace scope meta, Portal hero badge, Integration scope bar, and Workspace Overview cards; PageHeader right-aligns actions when meta is removed.
 
 ## Verification Run
 

@@ -26,7 +26,6 @@ export default function WorkspaceOverview({ workspaces, currentWorkspaceId, onSe
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {workspaces.map((workspace) => {
         const isCurrent = workspace.id === currentWorkspaceId
-        const typeLabel = workspace.type === 'group' ? t('workspace.group') : t('workspace.maison')
         return (
           <button
             key={workspace.id}
@@ -48,7 +47,6 @@ export default function WorkspaceOverview({ workspaces, currentWorkspaceId, onSe
               </div>
               <div className="min-w-0 flex-1">
                 <h3 className="break-words text-[15px] font-semibold text-surface-ink">{workspace.name}</h3>
-                <span className="mt-0.5 block text-xs text-surface-muted">{typeLabel}</span>
               </div>
               {isCurrent && (
                 <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-gold-700">
@@ -62,15 +60,11 @@ export default function WorkspaceOverview({ workspaces, currentWorkspaceId, onSe
                 {workspaceDescription(workspace, t)}
               </p>
             )}
-            <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-surface-muted">
-              {workspace.type === 'maison' && workspace.brands && (
+            {workspace.type === 'maison' && workspace.brands && (
+              <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-surface-muted">
                 <span>{workspace.brands.length} {t('workspace.brand')}</span>
-              )}
-              {workspace.type === 'maison' && workspace.brands && workspace.synthetic && (
-                <span className="text-surface-border-strong" aria-hidden="true">·</span>
-              )}
-              {workspace.synthetic && <span>{t('workspace.synthetic')}</span>}
-            </div>
+              </div>
+            )}
           </button>
         )
       })}
