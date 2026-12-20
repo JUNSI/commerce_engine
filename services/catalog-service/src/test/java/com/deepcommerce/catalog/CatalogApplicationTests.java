@@ -64,6 +64,7 @@ class CatalogApplicationTests {
                 + mongo.getMappedPort(27017) + "/catalog_test?directConnection=true");
     }
 
+    @Autowired org.flywaydb.core.Flyway flyway;
     @Autowired ProductService products;
     @Autowired ProductRepository database;
     @Autowired ProductSearchRepository index;
@@ -80,6 +81,8 @@ class CatalogApplicationTests {
 
     @Test
     void contextLoads() {
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("5");
+        assertThat(flyway.info().pending()).isEmpty();
         assertThat(index.count()).isNotNegative();
         assertThat(documents.count()).isNotNegative();
     }
