@@ -91,17 +91,17 @@ components:
     SkuReference:
       type: object
       properties:
-        skuId: {type: string}
-        name: {type: string}
-        brand: {type: string}
-        category: {type: string}
-        attrs: {type: object}
-        updatedAt: {type: string, format: date-time}
+        skuId: {type: string, example: "SKU-12345"}
+        name: {type: string, example: "示例腕表"}
+        brand: {type: string, example: "示例品牌"}
+        category: {type: string, example: "腕表"}
+        attrs: {type: object, example: {"SIZE": "M"}}
+        updatedAt: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}
     ExchangeRate:
       type: object
       properties:
-        rateId: {type: string}
-        fromCurrency: {type: string}
-        toCurrency: {type: string}
-        rate: {type: number}
-        effectiveDate: {type: string, format: date}
+        rateId: {type: string, example: "RATE-001"}
+        fromCurrency: {type: string, example: "USD"}
+        toCurrency: {type: string, example: "CNY"}
+        rate: {type: number, example: 7.1}
+        effectiveDate: {type: string, format: date, example: "2024-11-21"}

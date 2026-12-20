@@ -81,14 +81,15 @@ paths:
 components:
   schemas:
     SagaInstance:
+      example: {"sagaId": "SAGA-001", "type": "place_order"}
       type: object
       properties:
-        sagaId: {type: string}
-        type: {type: string}
-        status: {type: string, enum: [pending, running, paused, compensating, completed, failed]}
-        currentStep: {type: integer}
-        totalSteps: {type: integer}
-        steps: {type: array, items: {type: object, properties: {stepIndex: {type: integer}, service: {type: string}, action: {type: string}, status: {type: string}, startedAt: {type: string}, endedAt: {type: string}, error: {type: string}}}}
-        createdAt: {type: string, format: date-time}
-        completedAt: {type: string, format: date-time}
-    SagaInstanceEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/SagaInstance'}, traceId: {type: string}}}
+        sagaId: {type: string, example: "SAGA-001"}
+        type: {type: string, example: "place_order"}
+        status: {type: string, enum: [pending, running, paused, compensating, completed, failed], example: "pending"}
+        currentStep: {type: integer, example: 1}
+        totalSteps: {type: integer, example: 6}
+        steps: {type: array, items: {type: object, properties: {stepIndex: {type: integer}, service: {type: string}, action: {type: string}, status: {type: string}, startedAt: {type: string}, endedAt: {type: string}, error: {type: string}}}, example: [{"stepIndex": 1, "service": "order-service"}]}
+        createdAt: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}
+        completedAt: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}
+    SagaInstanceEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/SagaInstance'}, traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}}}

@@ -103,18 +103,19 @@ paths:
 components:
   schemas:
     Ticket:
+      example: {"ticketId": "TKT-001", "orderId": "ORD-20241120-001"}
       type: object
       properties:
-        ticketId: {type: string}
-        orderId: {type: string}
-        customerId: {type: string}
-        type: {type: string}
-        reason: {type: string}
-        status: {type: string}
-        lineItems: {type: array, items: {type: object}}
-        description: {type: string}
-        attachments: {type: array, items: {type: string}}
-        resolution: {type: string}
-        createdAt: {type: string, format: date-time}
-        updatedAt: {type: string, format: date-time}
-    TicketEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/Ticket'}, traceId: {type: string}}}
+        ticketId: {type: string, example: "TKT-001"}
+        orderId: {type: string, example: "ORD-20241120-001"}
+        customerId: {type: string, example: "CUST-001"}
+        type: {type: string, example: "inquiry"}
+        reason: {type: string, example: "配送进度查询"}
+        status: {type: string, example: "resolved"}
+        lineItems: {type: array, items: {type: object}, example: [{"skuId": "SKU-12345"}]}
+        description: {type: string, example: "查询包裹预计送达时间"}
+        attachments: {type: array, items: {type: string}, example: ["https://example.com/returns/photo.jpg"]}
+        resolution: {type: string, example: "已告知预计送达时间"}
+        createdAt: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}
+        updatedAt: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}
+    TicketEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/Ticket'}, traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}}}

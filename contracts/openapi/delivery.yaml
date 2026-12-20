@@ -97,19 +97,21 @@ paths:
 components:
   schemas:
     Address:
+      example: {"name": "张三", "city": "北京市"}
       type: object
-      properties: {name: {type: string}, phone: {type: string}, city: {type: string}, district: {type: string}, detail: {type: string}, regionCode: {type: string}, latitude: {type: number}, longitude: {type: number}, boutiqueCode: {type: string}}
+      properties: {name: {type: string, example: "张三"}, phone: {type: string, example: "138****8000"}, city: {type: string, example: "北京市"}, district: {type: string, example: "朝阳区"}, detail: {type: string, example: "示例路1号"}, regionCode: {type: string, example: "110105"}, latitude: {type: number, example: 39.92}, longitude: {type: number, example: 116.46}, boutiqueCode: {type: string, example: "BTQ-001"}}
     Delivery:
+      example: {"deliveryId": "DEL-001", "orderId": "ORD-20241120-001"}
       type: object
       properties:
-        deliveryId: {type: string}
-        orderId: {type: string}
-        trackingNumber: {type: string}
-        carrier: {type: string}
-        status: {type: string}
-        deliveryType: {type: string}
+        deliveryId: {type: string, example: "DEL-001"}
+        orderId: {type: string, example: "ORD-20241120-001"}
+        trackingNumber: {type: string, example: "SF000000000001"}
+        carrier: {type: string, example: "SF"}
+        status: {type: string, example: "delivered"}
+        deliveryType: {type: string, example: "standard"}
         shippingAddress: {$ref: '#/components/schemas/Address'}
-        requestedDate: {type: string, format: date}
-        deliveredAt: {type: string, format: date-time}
-        createdAt: {type: string, format: date-time}
-    DeliveryEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/Delivery'}, traceId: {type: string}}}
+        requestedDate: {type: string, format: date, example: "2024-11-21"}
+        deliveredAt: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}
+        createdAt: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}
+    DeliveryEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/Delivery'}, traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}}}

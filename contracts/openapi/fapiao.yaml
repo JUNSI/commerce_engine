@@ -86,18 +86,19 @@ paths:
 components:
   schemas:
     Fapiao:
+      example: {"fapiaoId": "FP-001", "orderId": "ORD-20241120-001"}
       type: object
       properties:
-        fapiaoId: {type: string}
-        orderId: {type: string}
-        type: {type: string}
-        title: {type: string}
-        taxNumber: {type: string}
-        email: {type: string}
-        amount: {type: number}
-        taxAmount: {type: number}
-        status: {type: string, enum: [pending, issuing, issued, failed, cancelled]}
-        pdfUrl: {type: string}
-        issuedAt: {type: string, format: date-time}
-        createdAt: {type: string, format: date-time}
-    FapiaoEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/Fapiao'}, traceId: {type: string}}}
+        fapiaoId: {type: string, example: "FP-001"}
+        orderId: {type: string, example: "ORD-20241120-001"}
+        type: {type: string, example: "company"}
+        title: {type: string, example: "示例有限公司"}
+        taxNumber: {type: string, example: "TEST-TAX-001"}
+        email: {type: string, example: "user@example.com"}
+        amount: {type: number, example: 106}
+        taxAmount: {type: number, example: 6}
+        status: {type: string, enum: [pending, issuing, issued, failed, cancelled], example: "issued"}
+        pdfUrl: {type: string, example: "https://example.com/invoices/FP-001.pdf"}
+        issuedAt: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}
+        createdAt: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}
+    FapiaoEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/Fapiao'}, traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}}}

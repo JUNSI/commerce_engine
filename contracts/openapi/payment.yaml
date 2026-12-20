@@ -445,6 +445,7 @@ paths:
 components:
   schemas:
     Payment:
+      example: {"paymentId": "PAY-20241120-001", "orderId": "ORD-20241120-001"}
       type: object
       properties:
         paymentId: {type: string, example: "PAY-20241120-001"}
@@ -454,22 +455,24 @@ components:
         status: {type: string, enum: [PENDING, PROCESSING, SUCCESS, FAILED, CANCELLED], example: "PENDING"}
         provider: {type: string, example: "alipay"}
         transactionId: {type: string, example: "TXN-20241120-001"}
-        createdAt: {type: string, format: date-time}
-        paidAt: {type: string, format: date-time}
+        createdAt: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}
+        paidAt: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}
     PaymentEnvelope:
       type: object
       properties:
         data: {$ref: '#/components/schemas/Payment'}
-        traceId: {type: string}
+        traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}
     PaymentListEnvelope:
       type: object
       properties:
         data:
+          example: {"items": []}
           type: object
           properties:
             items: {type: array, items: {$ref: '#/components/schemas/Payment'}}
-        traceId: {type: string}
+        traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}
     Refund:
+      example: {"refundId": "REF-20241120-001", "paymentId": "PAY-20241120-001"}
       type: object
       properties:
         refundId: {type: string, example: "REF-20241120-001"}
@@ -477,12 +480,12 @@ components:
         amount: {$ref: '_common.yaml#/components/schemas/Money'}
         reason: {type: string, example: "CUSTOMER_REQUEST"}
         status: {type: string, enum: [PENDING, PROCESSING, SUCCESS, FAILED], example: "PENDING"}
-        createdAt: {type: string, format: date-time}
+        createdAt: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}
     RefundEnvelope:
       type: object
       properties:
         data: {$ref: '#/components/schemas/Refund'}
-        traceId: {type: string}
+        traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}
     PaymentMethod:
       type: object
       properties:
@@ -494,40 +497,44 @@ components:
       type: object
       properties:
         data:
+          example: {"items": []}
           type: object
           properties:
             items: {type: array, items: {$ref: '#/components/schemas/PaymentMethod'}}
-        traceId: {type: string}
+        traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}
     PaymentSplit:
       type: object
       properties:
         splitId: {type: string, example: "SPLIT-20241120-001"}
         orderId: {type: string, example: "ORD-20241120-001"}
-        parts: {type: array, items: {type: object, properties: {method: {type: string}, amount: {$ref: '_common.yaml#/components/schemas/Money'}}}}
+        parts: {type: array, items: {type: object, properties: {method: {type: string}, amount: {$ref: '_common.yaml#/components/schemas/Money'}}}, example: [{"method": "alipay", "amount": {"amount": "19999.00", "currency": "CNY"}}]}
         status: {type: string, example: "PENDING"}
     PaymentRule:
+      example: {"ruleType": "METHOD_AVAILABILITY", "store": "STORE-001"}
       type: object
       properties:
         ruleType: {type: string, example: "METHOD_AVAILABILITY"}
         store: {type: string, example: "STORE-001"}
         country: {type: string, example: "CN"}
         channel: {type: string, example: "WEB"}
-        methods: {type: array, items: {type: string}}
-        ineligibleReasons: {type: array, items: {type: string}}
+        methods: {type: array, items: {type: string}, example: ["alipay"]}
+        ineligibleReasons: {type: array, items: {type: string}, example: []}
     PaymentRuleEnvelope:
       type: object
       properties:
         data: {$ref: '#/components/schemas/PaymentRule'}
-        traceId: {type: string}
+        traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}
     PaymentRuleListEnvelope:
       type: object
       properties:
         data:
+          example: {"items": []}
           type: object
           properties:
             items: {type: array, items: {$ref: '#/components/schemas/PaymentRule'}}
-        traceId: {type: string}
+        traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}
     InstallmentPlan:
+      example: {"planId": "INST-20241120-001", "provider": "alipay"}
       type: object
       properties:
         planId: {type: string, example: "INST-20241120-001"}
@@ -539,29 +546,31 @@ components:
       type: object
       properties:
         data: {$ref: '#/components/schemas/InstallmentPlan'}
-        traceId: {type: string}
+        traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}
     PayByLink:
+      example: {"linkId": "PBL-20241120-001", "orderId": "ORD-20241120-001"}
       type: object
       properties:
         linkId: {type: string, example: "PBL-20241120-001"}
         orderId: {type: string, example: "ORD-20241120-001"}
         payUrl: {type: string, example: "https://pay.example.com/l/abc123"}
         qrCode: {type: string, example: "data:image/png;base64,..."}
-        expiresAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time, example: "2024-11-21T08:00:00Z"}
         status: {type: string, enum: [ACTIVE, USED, EXPIRED, CANCELLED], example: "ACTIVE"}
     PayByLinkEnvelope:
       type: object
       properties:
         data: {$ref: '#/components/schemas/PayByLink'}
-        traceId: {type: string}
+        traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}
     QrCode:
+      example: {"qrCodeId": "QR-20241120-001", "expiresAt": "2024-11-21T08:00:00Z"}
       type: object
       properties:
         qrCodeId: {type: string, example: "QR-20241120-001"}
         qrCodeData: {type: string, example: "weixin://wxpay/bizpayurl?pr=xxx"}
-        expiresAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time, example: "2024-11-21T08:00:00Z"}
     QrCodeEnvelope:
       type: object
       properties:
         data: {$ref: '#/components/schemas/QrCode'}
-        traceId: {type: string}
+        traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}

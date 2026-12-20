@@ -125,20 +125,20 @@ components:
     ConfigItem:
       type: object
       properties:
-        configId: {type: string}
-        key: {type: string}
-        value: {type: string}
-        scope: {type: string}
-        scopeId: {type: string}
-        type: {type: string}
-        description: {type: string}
-        updatedAt: {type: string, format: date-time}
+        configId: {type: string, example: "CFG-001"}
+        key: {type: string, example: "receipt.title"}
+        value: {type: string, example: "门店小票"}
+        scope: {type: string, example: "store"}
+        scopeId: {type: string, example: "STORE-001"}
+        type: {type: string, example: "string"}
+        description: {type: string, example: "小票标题"}
+        updatedAt: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}
     FeatureFlag:
       type: object
       properties:
-        flagId: {type: string}
-        key: {type: string}
-        enabled: {type: boolean}
-        description: {type: string}
-        rules: {type: array, items: {type: object}}
-        updatedAt: {type: string, format: date-time}
+        flagId: {type: string, example: "FLAG-001"}
+        key: {type: string, example: "receipt.preview"}
+        enabled: {type: boolean, example: true}
+        description: {type: string, example: "小票预览开关"}
+        rules: {type: array, items: {type: object}, example: []}
+        updatedAt: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}

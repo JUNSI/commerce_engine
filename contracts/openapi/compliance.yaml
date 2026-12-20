@@ -114,18 +114,18 @@ components:
     ComplianceRule:
       type: object
       properties:
-        ruleId: {type: string}
-        ruleCode: {type: string}
-        ruleType: {type: string}
-        expression: {type: string}
-        severity: {type: string}
-        active: {type: boolean}
-        createdAt: {type: string, format: date-time}
+        ruleId: {type: string, example: "RULE-001"}
+        ruleCode: {type: string, example: "LIMIT-001"}
+        ruleType: {type: string, example: "purchase_limit"}
+        expression: {type: string, example: "purchase_limit"}
+        severity: {type: string, example: "warning"}
+        active: {type: boolean, example: true}
+        createdAt: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}
     BlacklistEntry:
       type: object
       properties:
-        entryId: {type: string}
-        type: {type: string}
-        value: {type: string}
-        reason: {type: string}
-        expiryAt: {type: string, format: date-time}
+        entryId: {type: string, example: "ENTRY-001"}
+        type: {type: string, example: "customer"}
+        value: {type: string, example: "CUST-001"}
+        reason: {type: string, example: "测试账户"}
+        expiryAt: {type: string, format: date-time, example: "2024-11-21T08:00:00Z"}

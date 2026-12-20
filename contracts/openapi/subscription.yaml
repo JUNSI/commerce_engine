@@ -102,18 +102,19 @@ paths:
 components:
   schemas:
     Subscription:
+      example: {"subscriptionId": "SUB-001", "customerId": "CUST-001"}
       type: object
       properties:
-        subscriptionId: {type: string}
-        customerId: {type: string}
-        planId: {type: string}
-        skuId: {type: string}
-        qty: {type: integer}
-        status: {type: string}
-        frequency: {type: string}
-        nextDeliveryDate: {type: string, format: date}
-        shippingAddress: {type: object}
-        paymentMethod: {type: object}
-        createdAt: {type: string, format: date-time}
-        cancelledAt: {type: string, format: date-time}
-    SubscriptionEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/Subscription'}, traceId: {type: string}}}
+        subscriptionId: {type: string, example: "SUB-001"}
+        customerId: {type: string, example: "CUST-001"}
+        planId: {type: string, example: "PLAN-001"}
+        skuId: {type: string, example: "SKU-12345"}
+        qty: {type: integer, example: 1}
+        status: {type: string, example: "active"}
+        frequency: {type: string, example: "monthly"}
+        nextDeliveryDate: {type: string, format: date, example: "2024-11-21"}
+        shippingAddress: {type: object, example: {"city": "北京市", "district": "朝阳区"}}
+        paymentMethod: {type: object, example: {"method": "alipay"}}
+        createdAt: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}
+        cancelledAt: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}
+    SubscriptionEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/Subscription'}, traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}}}

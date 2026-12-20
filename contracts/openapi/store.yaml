@@ -100,20 +100,21 @@ paths:
 components:
   schemas:
     Store:
+      example: {"storeId": "STORE-001", "storeCode": "STORE-001"}
       type: object
       properties:
-        storeId: {type: string}
-        storeCode: {type: string}
-        name: {type: string}
-        city: {type: string}
-        district: {type: string}
-        address: {type: string}
-        latitude: {type: number}
-        longitude: {type: number}
-        phone: {type: string}
-        boutiqueCode: {type: string}
-        channel: {type: string}
-        openingHours: {type: object}
-        active: {type: boolean}
-        createdAt: {type: string, format: date-time}
-    StoreEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/Store'}, traceId: {type: string}}}
+        storeId: {type: string, example: "STORE-001"}
+        storeCode: {type: string, example: "STORE-001"}
+        name: {type: string, example: "示例门店"}
+        city: {type: string, example: "北京市"}
+        district: {type: string, example: "朝阳区"}
+        address: {type: string, example: "示例路1号"}
+        latitude: {type: number, example: 39.92}
+        longitude: {type: number, example: 116.46}
+        phone: {type: string, example: "138****8000"}
+        boutiqueCode: {type: string, example: "BTQ-001"}
+        channel: {type: string, example: "RETAIL"}
+        openingHours: {type: object, example: {"Monday": "09:00-18:00"}}
+        active: {type: boolean, example: true}
+        createdAt: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}
+    StoreEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/Store'}, traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}}}

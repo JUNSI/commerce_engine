@@ -98,21 +98,21 @@ components:
     ScheduledJob:
       type: object
       properties:
-        jobId: {type: string}
-        name: {type: string}
-        type: {type: string}
-        cronExpression: {type: string}
-        targetService: {type: string}
-        targetEndpoint: {type: string}
-        active: {type: boolean}
-        lastExecutedAt: {type: string, format: date-time}
-        nextExecuteAt: {type: string, format: date-time}
+        jobId: {type: string, example: "JOB-001"}
+        name: {type: string, example: "商品目录查询"}
+        type: {type: string, example: "cron"}
+        cronExpression: {type: string, example: "0 0 9 * * *"}
+        targetService: {type: string, example: "catalog-service"}
+        targetEndpoint: {type: string, example: "/api/v1/products"}
+        active: {type: boolean, example: true}
+        lastExecutedAt: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}
+        nextExecuteAt: {type: string, format: date-time, example: "2024-11-21T08:00:00Z"}
     JobExecution:
       type: object
       properties:
-        executionId: {type: string}
-        jobId: {type: string}
-        status: {type: string, enum: [running, success, failed, timeout]}
-        startedAt: {type: string, format: date-time}
-        endedAt: {type: string, format: date-time}
-        error: {type: string}
+        executionId: {type: string, example: "EXEC-001"}
+        jobId: {type: string, example: "JOB-001"}
+        status: {type: string, enum: [running, success, failed, timeout], example: "running"}
+        startedAt: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}
+        endedAt: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}
+        error: {type: string, example: "请求超时"}

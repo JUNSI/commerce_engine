@@ -94,18 +94,19 @@ paths:
 components:
   schemas:
     Address:
+      example: {"addressId": "ADDR-001", "customerId": "CUST-001"}
       type: object
       properties:
-        addressId: {type: string}
-        customerId: {type: string}
-        name: {type: string}
-        phone: {type: string}
-        city: {type: string}
-        district: {type: string}
-        detail: {type: string}
-        regionCode: {type: string}
-        latitude: {type: number}
-        longitude: {type: number}
-        boutiqueCode: {type: string}
-        isDefault: {type: boolean}
-    AddressEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/Address'}, traceId: {type: string}}}
+        addressId: {type: string, example: "ADDR-001"}
+        customerId: {type: string, example: "CUST-001"}
+        name: {type: string, example: "张三"}
+        phone: {type: string, example: "138****8000"}
+        city: {type: string, example: "北京市"}
+        district: {type: string, example: "朝阳区"}
+        detail: {type: string, example: "示例路1号"}
+        regionCode: {type: string, example: "110105"}
+        latitude: {type: number, example: 39.92}
+        longitude: {type: number, example: 116.46}
+        boutiqueCode: {type: string, example: "BTQ-001"}
+        isDefault: {type: boolean, example: true}
+    AddressEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/Address'}, traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}}}

@@ -150,12 +150,12 @@ components:
     AuditLog:
       type: object
       properties:
-        logId: {type: string}
-        entityType: {type: string}
-        entityId: {type: string}
-        action: {type: string}
-        operator: {type: string}
-        beforeSnapshot: {type: object}
-        afterSnapshot: {type: object}
-        ipAddress: {type: string}
-        createdAt: {type: string, format: date-time}
+        logId: {type: string, example: "LOG-001"}
+        entityType: {type: string, example: "order"}
+        entityId: {type: string, example: "ORD-20241120-001"}
+        action: {type: string, example: "update"}
+        operator: {type: string, example: "REP-001"}
+        beforeSnapshot: {type: object, example: {"version": 1}}
+        afterSnapshot: {type: object, example: {"version": 2}}
+        ipAddress: {type: string, example: "192.0.2.12"}
+        createdAt: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}

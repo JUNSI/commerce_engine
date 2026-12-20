@@ -77,19 +77,20 @@ paths:
 components:
   schemas:
     RetailDocument:
+      example: {"documentId": "DOC-001", "documentNumber": "SALE-20241120-001"}
       type: object
       properties:
-        documentId: {type: string}
-        documentNumber: {type: string}
-        type: {type: string}
-        storeCode: {type: string}
-        posId: {type: string}
-        salesRepId: {type: string}
-        customerId: {type: string}
-        items: {type: array, items: {type: object}}
-        payments: {type: array, items: {type: object}}
-        totalAmount: {type: number}
-        status: {type: string, enum: [draft, confirmed, voided]}
-        comment: {type: string}
-        createdAt: {type: string, format: date-time}
-    DocumentEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/RetailDocument'}, traceId: {type: string}}}
+        documentId: {type: string, example: "DOC-001"}
+        documentNumber: {type: string, example: "SALE-20241120-001"}
+        type: {type: string, example: "sale"}
+        storeCode: {type: string, example: "STORE-001"}
+        posId: {type: string, example: "POS-001"}
+        salesRepId: {type: string, example: "REP-001"}
+        customerId: {type: string, example: "CUST-001"}
+        items: {type: array, items: {type: object}, example: [{"skuId": "SKU-12345"}]}
+        payments: {type: array, items: {type: object}, example: [{"method": "alipay"}]}
+        totalAmount: {type: number, example: 19999}
+        status: {type: string, enum: [draft, confirmed, voided], example: "draft"}
+        comment: {type: string, example: "门店自提"}
+        createdAt: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}
+    DocumentEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/RetailDocument'}, traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}}}

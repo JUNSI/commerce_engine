@@ -119,11 +119,11 @@ components:
     DetectionRule:
       type: object
       properties:
-        ruleId: {type: string}
-        name: {type: string}
-        condition: {type: string}
-        action: {type: string}
-        score: {type: integer}
-        priority: {type: integer}
-        active: {type: boolean}
-        createdAt: {type: string, format: date-time}
+        ruleId: {type: string, example: "RULE-001"}
+        name: {type: string, example: "订单金额复核"}
+        condition: {type: string, example: "amount>1000"}
+        action: {type: string, example: "REVIEW"}
+        score: {type: integer, example: 45}
+        priority: {type: integer, example: 100}
+        active: {type: boolean, example: true}
+        createdAt: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}

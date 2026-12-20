@@ -226,12 +226,14 @@ components:
     Consent: {type: object, required: [type, granted], properties: {type: {type: string, enum: [newsletter, postalMarketing, smsMarketing, socialMarketing, voiceMarketing, contactByBrand], example: "newsletter"}, granted: {type: boolean, example: true}, channel: {type: string, example: "WEB"}}}
     Address:
       type: object
-      properties: {label: {type: string, example: "家"}, name: {type: string, example: "张三"}, phone: {type: string, example: "138****8000"}, localFirstName: {type: string}, localLastName: {type: string}, district: {type: string, example: "朝阳区"}, regionCode: {type: string, example: "110105"}, city: {type: string, example: "北京市"}, detail: {type: string, example: "某某街道1号"}, latitude: {type: number}, longitude: {type: number}, boutiqueCode: {type: string}, pickupLocationRef: {type: string}, isDefault: {type: boolean, example: true}}
+      properties: {label: {type: string, example: "家"}, name: {type: string, example: "张三"}, phone: {type: string, example: "138****8000"}, localFirstName: {type: string, example: "三"}, localLastName: {type: string, example: "张"}, district: {type: string, example: "朝阳区"}, regionCode: {type: string, example: "110105"}, city: {type: string, example: "北京市"}, detail: {type: string, example: "某某街道1号"}, latitude: {type: number, example: 39.92}, longitude: {type: number, example: 116.46}, boutiqueCode: {type: string, example: "BTQ-001"}, pickupLocationRef: {type: string, example: "BTQ-001"}, isDefault: {type: boolean, example: true}}
     Profile:
+      example: {"customerId": "CUST-001", "name": "张*"}
       type: object
-      properties: {customerId: {type: string, example: "CUST-001"}, name: {type: string, description: 脱敏}, phone: {type: string, description: 脱敏}, tier: {type: string, example: "GOLD"}, tags: {type: array, items: {type: string}}, gender: {type: string, example: "F"}, preferredLanguage: {type: string, example: "zh"}, consents: {type: array, items: {$ref: '#/components/schemas/Consent'}}, addresses: {type: array, items: {$ref: '#/components/schemas/Address'}}, socialBindings: {type: array, items: {type: object, properties: {channel: {type: string, example: "WECHAT"}, boundAt: {type: string, example: "2024-11-20T10:00:00Z"}}}}}
-    ProfileEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/Profile'}, traceId: {type: string}}}
+      properties: {customerId: {type: string, example: "CUST-001"}, name: {type: string, description: 脱敏, example: "张*"}, phone: {type: string, description: 脱敏, example: "138****8000"}, tier: {type: string, example: "GOLD"}, tags: {type: array, items: {type: string}, example: ["GOLD"]}, gender: {type: string, example: "F"}, preferredLanguage: {type: string, example: "zh"}, consents: {type: array, items: {$ref: '#/components/schemas/Consent'}, example: []}, addresses: {type: array, items: {$ref: '#/components/schemas/Address'}, example: [{"city": "北京市", "district": "朝阳区"}]}, socialBindings: {type: array, items: {type: object, properties: {channel: {type: string, example: "WECHAT"}, boundAt: {type: string, example: "2024-11-20T10:00:00Z"}}}, example: [{"channel": "WECHAT"}]}}
+    ProfileEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/Profile'}, traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}}}
     Customer:
+      example: {"customerId": "CUST-001", "name": "张三"}
       type: object
       properties:
         customerId: {type: string, example: "CUST-001"}
@@ -239,26 +241,28 @@ components:
         mobile: {type: string, example: "13800138000"}
         name: {type: string, example: "张三"}
         tier: {type: string, example: "GOLD"}
-        consents: {type: array, items: {$ref: '#/components/schemas/Consent'}}
-        addresses: {type: array, items: {$ref: '#/components/schemas/Address'}}
+        consents: {type: array, items: {$ref: '#/components/schemas/Consent'}, example: []}
+        addresses: {type: array, items: {$ref: '#/components/schemas/Address'}, example: [{"city": "北京市", "district": "朝阳区"}]}
     CustomerEnvelope:
       type: object
       properties:
         data: {$ref: '#/components/schemas/Customer'}
-        traceId: {type: string}
+        traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}
     CustomerListEnvelope:
       type: object
       properties:
         data:
+          example: {"items": []}
           type: object
           properties:
             items: {type: array, items: {$ref: '#/components/schemas/Customer'}}
-        traceId: {type: string}
+        traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}
     AddressListEnvelope:
       type: object
       properties:
         data:
+          example: {"items": []}
           type: object
           properties:
             items: {type: array, items: {$ref: '#/components/schemas/Address'}}
-        traceId: {type: string}
+        traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}

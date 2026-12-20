@@ -261,26 +261,29 @@ components:
       type: object
       properties:
         data:
+          example: {"items": []}
           type: object
           properties:
             items: {type: array, items: {$ref: '#/components/schemas/AvailabilityItem'}}
-        traceId: {type: string}
+        traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}
     Reservation:
+      example: {"reservationId": "RES-20241120-001", "orderId": "ORD-20241120-001"}
       type: object
       properties:
         reservationId: {type: string, example: "RES-20241120-001"}
         orderId: {type: string, example: "ORD-20241120-001"}
         skuId: {type: string, example: "SKU-12345"}
         quantity: {type: integer, example: 1}
-        state: {type: string, enum: [FULL, PARTIAL, NONE]}
+        state: {type: string, enum: [FULL, PARTIAL, NONE], example: "FULL"}
         source: {type: string, example: "ORDER_RESERVE"}
-        expireAt: {type: string, format: date-time}
+        expireAt: {type: string, format: date-time, example: "2024-11-21T08:00:00Z"}
     ReservationEnvelope:
       type: object
       properties:
         data: {$ref: '#/components/schemas/Reservation'}
-        traceId: {type: string}
+        traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}
     Adjustment:
+      example: {"skuId": "SKU-12345", "warehouseId": "WH-001"}
       type: object
       properties:
         skuId: {type: string, example: "SKU-12345"}
@@ -292,26 +295,28 @@ components:
       type: object
       properties:
         data: {$ref: '#/components/schemas/Adjustment'}
-        traceId: {type: string}
+        traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}
     BackInStockRegistration:
+      example: {"id": "BIS-20241120-001", "skuId": "SKU-12345"}
       type: object
       properties:
         id: {type: string, example: "BIS-20241120-001"}
         skuId: {type: string, example: "SKU-12345"}
         customerExternalId: {type: string, example: "CUST-001"}
         channel: {type: string, example: "WEB"}
-        status: {type: string, enum: [ACTIVE, NOTIFIED, EXPIRED, CANCELLED]}
-        createdAt: {type: string, format: date-time}
+        status: {type: string, enum: [ACTIVE, NOTIFIED, EXPIRED, CANCELLED], example: "ACTIVE"}
+        createdAt: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}
     BackInStockRegistrationEnvelope:
       type: object
       properties:
         data: {$ref: '#/components/schemas/BackInStockRegistration'}
-        traceId: {type: string}
+        traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}
     BackInStockRegistrationListEnvelope:
       type: object
       properties:
         data:
+          example: {"items": []}
           type: object
           properties:
             items: {type: array, items: {$ref: '#/components/schemas/BackInStockRegistration'}}
-        traceId: {type: string}
+        traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}

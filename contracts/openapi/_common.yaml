@@ -12,6 +12,7 @@ paths: {}
 components:
   schemas:
     Money:
+      example: {"currency": "CNY", "amount": "19999.00"}
       type: object
       description: 货币金额结构（DEC-11）
       required: [currency, amount]
@@ -31,6 +32,7 @@ components:
       required: [data, page, size, totalElements, totalPages]
       properties:
         data:
+          example: []
           type: array
           description: 当前页数据列表
           items:
@@ -65,6 +67,7 @@ components:
           description: 业务消息
           example: success
         data:
+          example: {"orderId": "ORD-20241120-001"}
           type: object
           description: 响应数据体
         traceId:
@@ -99,6 +102,7 @@ components:
           description: 响应时间戳（毫秒）
           example: 1700000000000
         errors:
+          example: [{"field": "amount", "message": "金额格式错误"}]
           type: array
           description: 详细字段级错误（可选）
           items:
@@ -115,15 +119,18 @@ components:
       description: 分页查询参数
       properties:
         page:
+          example: 0
           type: integer
           default: 0
           description: 页码（0-based）
         size:
+          example: 20
           type: integer
           default: 20
           maximum: 200
           description: 每页大小（最大200）
         sort:
+          example: "createdAt,desc"
           type: string
           description: 排序字段，如 createdAt,desc
   parameters:

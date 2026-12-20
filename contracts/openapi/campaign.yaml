@@ -130,17 +130,18 @@ paths:
 components:
   schemas:
     Campaign:
+      example: {"campaignId": "CMP-001", "name": "冬季优惠"}
       type: object
       properties:
-        campaignId: {type: string}
-        name: {type: string}
-        type: {type: string}
-        status: {type: string, enum: [draft, active, paused, ended]}
-        startDate: {type: string, format: date-time}
-        endDate: {type: string, format: date-time}
-        rules: {type: object}
-        targetSkus: {type: array, items: {type: string}}
-        targetCustomerTags: {type: array, items: {type: string}}
-        channels: {type: array, items: {type: string}}
-        createdAt: {type: string, format: date-time}
-    CampaignEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/Campaign'}, traceId: {type: string}}}
+        campaignId: {type: string, example: "CMP-001"}
+        name: {type: string, example: "冬季优惠"}
+        type: {type: string, example: "discount"}
+        status: {type: string, enum: [draft, active, paused, ended], example: "draft"}
+        startDate: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}
+        endDate: {type: string, format: date-time, example: "2024-11-21T08:00:00Z"}
+        rules: {type: object, example: {}}
+        targetSkus: {type: array, items: {type: string}, example: ["SKU-12345"]}
+        targetCustomerTags: {type: array, items: {type: string}, example: ["GOLD"]}
+        channels: {type: array, items: {type: string}, example: ["WEB"]}
+        createdAt: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}
+    CampaignEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/Campaign'}, traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}}}

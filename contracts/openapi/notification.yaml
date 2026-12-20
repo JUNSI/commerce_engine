@@ -106,20 +106,20 @@ components:
     Notification:
       type: object
       properties:
-        notificationId: {type: string}
-        channel: {type: string}
-        templateCode: {type: string}
-        recipient: {type: string}
-        status: {type: string}
-        sentAt: {type: string, format: date-time}
-        error: {type: string}
+        notificationId: {type: string, example: "NTF-001"}
+        channel: {type: string, example: "email"}
+        templateCode: {type: string, example: "ORDER_CREATED"}
+        recipient: {type: string, example: "user@example.com"}
+        status: {type: string, example: "failed"}
+        sentAt: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}
+        error: {type: string, example: "请求超时"}
     MessageTemplate:
       type: object
       properties:
-        templateId: {type: string}
-        code: {type: string}
-        channel: {type: string}
-        subject: {type: string}
-        content: {type: string}
-        variables: {type: array, items: {type: string}}
-        active: {type: boolean}
+        templateId: {type: string, example: "TPL-001"}
+        code: {type: string, example: "ORDER_CREATED"}
+        channel: {type: string, example: "email"}
+        subject: {type: string, example: "订单已创建"}
+        content: {type: string, example: "您的订单已创建，可在订单列表查看。"}
+        variables: {type: array, items: {type: string}, example: ["orderId"]}
+        active: {type: boolean, example: true}

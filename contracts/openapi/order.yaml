@@ -396,90 +396,95 @@ paths:
 components:
   schemas:
     Address:
+      example: {"name": "张三", "city": "北京市"}
       type: object
-      properties: {name: {type: string, example: "张三"}, phone: {type: string, example: "138****8000"}, city: {type: string, example: "北京市"}, detail: {type: string, example: "某某街道1号"}, boutiqueCode: {type: string, example: "BTQ-001"}, pickupLocationRef: {type: string}, latitude: {type: number}, longitude: {type: number}, district: {type: string, example: "朝阳区"}, regionCode: {type: string, example: "110105"}}
+      properties: {name: {type: string, example: "张三"}, phone: {type: string, example: "138****8000"}, city: {type: string, example: "北京市"}, detail: {type: string, example: "某某街道1号"}, boutiqueCode: {type: string, example: "BTQ-001"}, pickupLocationRef: {type: string, example: "BTQ-001"}, latitude: {type: number, example: 39.92}, longitude: {type: number, example: 116.46}, district: {type: string, example: "朝阳区"}, regionCode: {type: string, example: "110105"}}
     OrderItemService:
       type: object
       description: 行级个性化服务快照（刻字/换表带/SFY 等）
-      properties: {serviceId: {type: integer, example: 1}, parentLineId: {type: integer, example: 1}, serviceType: {type: string, enum: [SFY, ENGRAVING, STRAP, GIFT_WRAP, CASE, REFILL]}, attrs: {type: object, description: "FONT/MESSAGE/SIZE/LOCATION/CURRENT_STRAP_REFERENCE/NEW_STRAP_REFERENCE/FOIL..."}, taxDetails: {type: string}}
+      properties: {serviceId: {type: integer, example: 1}, parentLineId: {type: integer, example: 1}, serviceType: {type: string, enum: [SFY, ENGRAVING, STRAP, GIFT_WRAP, CASE, REFILL], example: "SFY"}, attrs: {type: object, description: "FONT/MESSAGE/SIZE/LOCATION/CURRENT_STRAP_REFERENCE/NEW_STRAP_REFERENCE/FOIL...", example: {"SIZE": "M"}}, taxDetails: {type: string}}
     OrderItem:
       type: object
-      properties: {lineId: {type: integer, example: 1}, skuId: {type: string, example: "SKU-12345"}, skuNameSnapshot: {type: string, example: "Cartier 手表"}, priceSnapshot: {$ref: '_common.yaml#/components/schemas/Money'}, qty: {type: integer, example: 1}, lineTotal: {$ref: '_common.yaml#/components/schemas/Money'}, transactionType: {type: string, enum: [WalkoutSales, Reservations, InStoreReturn, Standard]}, serialNumber: {type: string}, batchNumber: {type: string}, stockHoldId: {type: string}, ndsk: {type: boolean}, nstk: {type: boolean}, ndskLeadTime: {type: integer}, masterCartLineId: {type: string}, newOrderNumber: {type: string}, services: {type: array, items: {$ref: '#/components/schemas/OrderItemService'}}}
+      properties: {lineId: {type: integer, example: 1}, skuId: {type: string, example: "SKU-12345"}, skuNameSnapshot: {type: string, example: "Cartier 手表"}, priceSnapshot: {$ref: '_common.yaml#/components/schemas/Money'}, qty: {type: integer, example: 1}, lineTotal: {$ref: '_common.yaml#/components/schemas/Money'}, transactionType: {type: string, enum: [WalkoutSales, Reservations, InStoreReturn, Standard], example: "WalkoutSales"}, serialNumber: {type: string, example: "SN-001"}, batchNumber: {type: string, example: "BATCH-001"}, stockHoldId: {type: string, example: "HOLD-001"}, ndsk: {type: boolean, example: false}, nstk: {type: boolean, example: false}, ndskLeadTime: {type: integer, example: 1}, masterCartLineId: {type: string, example: "LINE-001"}, newOrderNumber: {type: string, example: "ORD-20241120-002"}, services: {type: array, items: {$ref: '#/components/schemas/OrderItemService'}, example: [{"serviceType": "SFY"}]}}
     Order:
+      example: {"orderId": "ORD-20241120-001", "orderNumber": "ORD20241120001"}
       type: object
       properties:
         orderId: {type: string, example: "ORD-20241120-001"}
         orderNumber: {type: string, example: "ORD20241120001"}
         externalOrderNumber: {type: string, example: "EXT-20241120-001"}
-        status: {type: string, enum: [DRAFT, CONFIRMED, RISK_REVIEW, PENDING_PAYMENT, PAID, HANDOFF, ALLOCATED, SHIPPED, PARTIAL_SHIPPED, DELIVERED, FULFILLED, CANCELLED, RETURNING, RETURNED, EXCHANGE_PENDING, EXCHANGE_CONFIRMED, EXCHANGE_SHIPPED]}
+        status: {type: string, enum: [DRAFT, CONFIRMED, RISK_REVIEW, PENDING_PAYMENT, PAID, HANDOFF, ALLOCATED, SHIPPED, PARTIAL_SHIPPED, DELIVERED, FULFILLED, CANCELLED, RETURNING, RETURNED, EXCHANGE_PENDING, EXCHANGE_CONFIRMED, EXCHANGE_SHIPPED], example: "DRAFT"}
         channel: {type: string, example: "WEB"}
         storeCode: {type: string, example: "STORE-001"}
         boutiqueCode: {type: string, example: "BTQ-001"}
-        guest: {type: boolean}
-        corporateOrder: {type: boolean}
-        corporateFields: {type: object}
+        guest: {type: boolean, example: false}
+        corporateOrder: {type: boolean, example: false}
+        corporateFields: {type: object, example: {"name": "示例有限公司"}}
         customerId: {type: string, example: "CUST-001"}
         customerExternalId: {type: string, example: "EXT-001"}
         salesRepLegacyId: {type: string, example: "REP-001"}
         posId: {type: string, example: "POS-001"}
-        draftOrder: {type: boolean}
-        draftStep: {type: string}
-        ecomManagerDecision: {type: string, enum: [Accepted, Pending, Rejected, NA]}
-        ecomManagerComment: {type: string}
-        ecomManagerValidationDate: {type: string, format: date-time}
-        riskDecision: {type: string, enum: [PASS, REVIEW, REJECT, manualAccept, manualReject]}
-        items: {type: array, items: {$ref: '#/components/schemas/OrderItem'}}
+        draftOrder: {type: boolean, example: false}
+        draftStep: {type: string, example: "edited"}
+        ecomManagerDecision: {type: string, enum: [Accepted, Pending, Rejected, NA], example: "Accepted"}
+        ecomManagerComment: {type: string, example: "信息已核对"}
+        ecomManagerValidationDate: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}
+        riskDecision: {type: string, enum: [PASS, REVIEW, REJECT, manualAccept, manualReject], example: "PASS"}
+        items: {type: array, items: {$ref: '#/components/schemas/OrderItem'}, example: [{"skuId": "SKU-12345"}]}
         total: {$ref: '_common.yaml#/components/schemas/Money'}
-        paymentTypes: {type: array, items: {type: string}}
+        paymentTypes: {type: array, items: {type: string}, example: ["alipay"]}
         shippingAddress: {$ref: '#/components/schemas/Address'}
         billingAddress: {$ref: '#/components/schemas/Address'}
-        estimatedDeliveryDate: {type: string, format: date}
-        requestedDeliveryDate: {type: string, format: date}
-        requestedDeliveryTimeSlot: {type: string}
-        shippingEtaAgreed: {type: integer}
-        shippingLocationAgreed: {type: string}
-        invoices: {type: array, items: {type: object, properties: {type: {type: string, enum: [IVDB, IVCR, IVGR]}, invoiceId: {type: string}, url: {type: string}, exchangeNumber: {type: string}}}}
+        estimatedDeliveryDate: {type: string, format: date, example: "2024-11-21"}
+        requestedDeliveryDate: {type: string, format: date, example: "2024-11-21"}
+        requestedDeliveryTimeSlot: {type: string, example: "10:00-12:00"}
+        shippingEtaAgreed: {type: integer, example: 1}
+        shippingLocationAgreed: {type: string, example: "BTQ-001"}
+        invoices: {type: array, items: {type: object, properties: {type: {type: string, enum: [IVDB, IVCR, IVGR]}, invoiceId: {type: string}, url: {type: string}, exchangeNumber: {type: string}}}, example: [{"type": "IVDB", "invoiceId": "INV-001"}]}
         previousOrderNumber: {type: string, example: "ORD-20241119-001"}
         returnNumber: {type: string, example: "RET-20241120-001"}
         replacementOf: {type: string, example: "ORD-20241119-001"}
-        newOrderNumbers: {type: array, items: {type: string}}
+        newOrderNumbers: {type: array, items: {type: string}, example: ["ORD-20241120-002"]}
         omsId: {type: string, example: "OMS-001"}
         legacyNumber: {type: string, example: "LEG-001"}
-        blockPicking: {type: boolean}
-        comments: {type: array, items: {type: object, properties: {type: {type: string, enum: [ECMV, LOGT, InternalRetail]}, comment: {type: string}, authorLegacyId: {type: string}, createdAt: {type: string}}}}
-        expireAt: {type: string, format: date-time}
+        blockPicking: {type: boolean, example: false}
+        comments: {type: array, items: {type: object, properties: {type: {type: string, enum: [ECMV, LOGT, InternalRetail]}, comment: {type: string}, authorLegacyId: {type: string}, createdAt: {type: string}}}, example: [{"comment": "门店自提"}]}
+        expireAt: {type: string, format: date-time, example: "2024-11-21T08:00:00Z"}
         version: {type: integer, example: 1}
     OrderEnvelope:
       type: object
-      properties: {data: {$ref: '#/components/schemas/Order'}, traceId: {type: string}}
+      properties: {data: {$ref: '#/components/schemas/Order'}, traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}}
     StagedEdit:
+      example: {"editId": "EDIT-20241120-001", "orderId": "ORD-20241120-001"}
       type: object
       properties:
         editId: {type: string, example: "EDIT-20241120-001"}
         orderId: {type: string, example: "ORD-20241120-001"}
         status: {type: string, enum: [PENDING, APPLIED, CANCELLED], example: "PENDING"}
-        createdAt: {type: string, format: date-time}
+        createdAt: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}
     StagedEditEnvelope:
       type: object
       properties:
         data: {$ref: '#/components/schemas/StagedEdit'}
-        traceId: {type: string}
+        traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}
     Return:
+      example: {"returnId": "RET-20241120-001", "orderId": "ORD-20241120-001"}
       type: object
       properties:
         returnId: {type: string, example: "RET-20241120-001"}
         orderId: {type: string, example: "ORD-20241120-001"}
         status: {type: string, enum: [PENDING, APPROVED, REJECTED, COMPLETED], example: "PENDING"}
         reason: {type: string, example: "CUSTOMER_REQUEST"}
-        items: {type: array, items: {$ref: '#/components/schemas/OrderItem'}}
+        items: {type: array, items: {$ref: '#/components/schemas/OrderItem'}, example: [{"skuId": "SKU-12345"}]}
         refundAmount: {$ref: '_common.yaml#/components/schemas/Money'}
-        createdAt: {type: string, format: date-time}
+        createdAt: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}
     ReturnEnvelope:
       type: object
       properties:
         data: {$ref: '#/components/schemas/Return'}
-        traceId: {type: string}
+        traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}
     Eligibility:
+      example: {"eligible": true, "reason": "WITHIN_POLICY_WINDOW"}
       type: object
       properties:
         eligible: {type: boolean, example: true}
@@ -488,4 +493,4 @@ components:
       type: object
       properties:
         data: {$ref: '#/components/schemas/Eligibility'}
-        traceId: {type: string}
+        traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}

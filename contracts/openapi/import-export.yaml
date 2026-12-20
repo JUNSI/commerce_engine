@@ -96,15 +96,16 @@ paths:
 components:
   schemas:
     ImportExportJob:
+      example: {"jobId": "JOB-001", "type": "sku"}
       type: object
       properties:
-        jobId: {type: string}
-        type: {type: string}
-        status: {type: string, enum: [pending, processing, completed, failed]}
-        totalRecords: {type: integer}
-        successCount: {type: integer}
-        errorCount: {type: integer}
-        fileUrl: {type: string}
-        createdAt: {type: string, format: date-time}
-        completedAt: {type: string, format: date-time}
-    JobEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/ImportExportJob'}, traceId: {type: string}}}
+        jobId: {type: string, example: "JOB-001"}
+        type: {type: string, example: "sku"}
+        status: {type: string, enum: [pending, processing, completed, failed], example: "completed"}
+        totalRecords: {type: integer, example: 10}
+        successCount: {type: integer, example: 9}
+        errorCount: {type: integer, example: 1}
+        fileUrl: {type: string, example: "https://example.com/imports/sku.csv"}
+        createdAt: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}
+        completedAt: {type: string, format: date-time, example: "2024-11-20T08:00:00Z"}
+    JobEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/ImportExportJob'}, traceId: {type: string, example: "4bf92f3577b34da6a3ce929d0e0e4736"}}}
