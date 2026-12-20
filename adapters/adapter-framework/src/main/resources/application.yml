@@ -1,3 +1,15 @@
+spring:
+  application:
+    name: adapter-framework
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+    baseline-on-migrate: false
+
 # Adapter Framework default Resilience4j configuration
 # Per-adapter overrides should be placed in each adapter's application.yml
 

@@ -5,7 +5,7 @@ spring:
   application:
     name: crm-webpower-adapter
   datasource:
-    url: jdbc:mysql://${DB_HOST:localhost}:3306/commerce_engine?useSSL=false&serverTimezone=Asia/Shanghai
+    url: jdbc:mysql://${DB_HOST:localhost}:3306/${DB_NAME}?useSSL=false&serverTimezone=Asia/Shanghai
     username: ${DB_USER:commerce}
     password: ${DB_PASS:commerce_pass}
   jpa:
