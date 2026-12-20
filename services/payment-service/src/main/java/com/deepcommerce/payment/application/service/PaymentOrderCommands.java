@@ -151,9 +151,10 @@ public class PaymentOrderCommands {
 
     private String confirmation(Order order, Action action, String key, String original) {
         var proof = evidence.orElseThrow(() -> new Rejection(Failure.UNAVAILABLE))
-                .confirmed(action, order, key, original);
-        if (proof == null) throw new Rejection(Failure.UNAVAILABLE);
-        if (action != proof.action() || !key.equals(proof.commandKey())
+                .confirmed(action, order.orderNo(), key, original);
+        if (proof == null || !text(proof.snapshotId(), 64)) throw new Rejection(Failure.UNAVAILABLE);
+        if (!confirmationSnapshotId(order).equals(proof.snapshotId())
+                || action != proof.action() || !key.equals(proof.commandKey())
                 || !order.merchantId().equals(proof.merchantId()) || !order.orderNo().equals(proof.orderNo())
                 || !order.currency().equals(proof.currency()) || proof.amount() == null
                 || order.amount().compareTo(proof.amount()) != 0 || !text(proof.reference(), 255)
@@ -218,6 +219,12 @@ public class PaymentOrderCommands {
     private static String commandKey(Order o, Action action, String key) {
         if (!text(key, 255)) throw new Rejection(Failure.BAD_REQUEST);
         return HexFormat.of().formatHex(digest("payment.v1", o.issuer(), o.subject(), o.tenant(), action.name(), key));
+    }
+
+    /** Capture once with the trusted channel evidence. The command key and stored origin remain stable. */
+    public static String confirmationSnapshotId(Order order) {
+        return HexFormat.of().formatHex(digest("payment.confirmation.v1",
+                HexFormat.of().formatHex(origin(order)), order.expiresAt().toString()));
     }
 
     private static byte[] origin(Order o) {

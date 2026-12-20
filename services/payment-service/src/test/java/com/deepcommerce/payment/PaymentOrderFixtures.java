@@ -4,6 +4,7 @@ import com.deepcommerce.payment.application.service.PaymentOrderAccess;
 import com.deepcommerce.payment.application.service.PaymentOrderAccess.Action;
 import com.deepcommerce.payment.application.service.PaymentOrderAccess.Confirmation;
 import com.deepcommerce.payment.application.service.PaymentOrderAccess.Order;
+import com.deepcommerce.payment.application.service.PaymentOrderCommands;
 import com.deepcommerce.payment.application.service.PaymentOrderCommands.Failure;
 import com.deepcommerce.payment.application.service.PaymentOrderCommands.Rejection;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -56,12 +57,23 @@ class PaymentOrderFixtures {
 
     @Bean
     PaymentOrderAccess.ChannelEvidence evidence() {
-        return (action, order, key, original) -> {
-            if ("UNKNOWN-PSP".equals(order.orderNo())) return null;
-            if (action == Action.CANCEL && (original == null || !original.startsWith("auth-"))) return null;
-            String merchant = "WRONG-PSP".equals(order.orderNo()) ? "merchant-B" : order.merchantId();
-            return new Confirmation(action, key, merchant, order.orderNo(), order.currency(), order.amount(),
-                    (action == Action.CANCEL ? "cancel-" : "auth-") + key, original);
+        var snapshots = Map.of("ORD002", captured("ORD002", 82), "WRONG-PSP", captured("WRONG-PSP", 84));
+        var authorizations = new java.util.concurrent.ConcurrentHashMap<String, String>();
+        return (action, number, key, original) -> {
+            Order order = snapshots.get(number);
+            if (order == null) return null;
+            String reference = (action == Action.CANCEL ? "cancel-" : "auth-") + key;
+            if (action == Action.PREAUTHORIZE) authorizations.putIfAbsent(reference, number);
+            if (action == Action.CANCEL && (original == null || !number.equals(authorizations.get(original)))) return null;
+            String merchant = "WRONG-PSP".equals(number) ? "merchant-B" : order.merchantId();
+            return new Confirmation(action, key, merchant, number, order.currency(), order.amount(),
+                    reference, original, PaymentOrderCommands.confirmationSnapshotId(order));
         };
+    }
+
+    private Order captured(String number, long id) {
+        return new Order("test-issuer", "Alice", "Tenant-A", "Maison-A", "CN", "Seller-A", "WEB",
+                id, number, "quote-" + id, "release-A", "merchant-A", "CREDIT_CARD",
+                new BigDecimal("200.00"), "CNY", EXPIRES);
     }
 }

@@ -20,12 +20,16 @@ public interface PaymentOrderAccess {
 
     /**
      * Read an already authenticated channel confirmation from Payment's own evidence.
+     * Lookup arguments are selectors only. Return the snapshot ID and original authorization
+     * stored with the authenticated evidence, independently of the local command transaction.
+     * Never reconstruct either value from a retry or echo the selectors as proof.
      * This method must not initiate an external side effect or convert an unknown result to success.
      */
     interface ChannelEvidence {
-        Confirmation confirmed(Action action, Order order, String commandKey, String originalAuthorization);
+        Confirmation confirmed(Action action, String orderNo, String commandKey, String originalAuthorization);
     }
 
     record Confirmation(Action action, String commandKey, String merchantId, String orderNo,
-                        String currency, BigDecimal amount, String reference, String originalAuthorization) {}
+                        String currency, BigDecimal amount, String reference, String originalAuthorization,
+                        String snapshotId) {}
 }
