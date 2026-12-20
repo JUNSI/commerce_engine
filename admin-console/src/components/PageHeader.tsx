@@ -7,32 +7,34 @@ interface PageHeaderProps {
   meta?: ReactNode
   actions?: ReactNode
   breadcrumb?: ReactNode
+  eyebrow?: ReactNode
 }
 
-export default function PageHeader({ title, subtitle, icon, meta, actions, breadcrumb }: PageHeaderProps) {
+export default function PageHeader({ title, subtitle, icon, meta, actions, breadcrumb, eyebrow }: PageHeaderProps) {
+  const eyebrowContent = eyebrow ?? breadcrumb
   return (
-    <div className="mb-6 pb-5 border-b border-surface-border/80">
-      {breadcrumb && (
-        <div className="mb-2 text-xs font-medium uppercase tracking-[0.16em] text-gold-700">
-          {breadcrumb}
+    <div className="mb-6 border-b border-surface-border pb-5">
+      {eyebrowContent && (
+        <div className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-gold-700">
+          {eyebrowContent}
         </div>
       )}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex items-start gap-3.5 min-w-0">
+        <div className="flex min-w-0 items-start gap-3.5">
           {icon && (
-            <div className="w-11 h-11 rounded-lg bg-gradient-to-br from-primary-800 to-primary-900 text-sidebar-gold ring-1 ring-gold-400/40 shadow-sm flex items-center justify-center shrink-0">
+            <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-surface-border bg-surface-card text-primary-700">
               {icon}
             </div>
           )}
           <div className="min-w-0">
-            <h1 className="font-sans text-[22px] sm:text-[26px] font-semibold leading-tight tracking-normal text-surface-ink break-words">
+            <h1 className="break-words font-display text-[26px] font-semibold leading-[1.25] tracking-normal text-surface-ink sm:text-[30px]">
               {title}
             </h1>
-            {subtitle && <p className="text-sm text-surface-secondary mt-1.5 leading-relaxed break-words">{subtitle}</p>}
-            {meta && <div className="flex flex-wrap items-center gap-2 mt-2.5">{meta}</div>}
+            {subtitle && <p className="mt-1.5 break-words text-sm leading-relaxed text-surface-secondary">{subtitle}</p>}
+            {meta && <div className="mt-2.5 flex flex-wrap items-center gap-2">{meta}</div>}
           </div>
         </div>
-        {actions && <div className="flex flex-wrap items-center gap-2 shrink-0 sm:pt-1">{actions}</div>}
+        {actions && <div className="flex shrink-0 flex-wrap items-center gap-2 sm:pt-1">{actions}</div>}
       </div>
     </div>
   )

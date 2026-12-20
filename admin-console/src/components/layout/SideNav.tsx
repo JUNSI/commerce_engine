@@ -317,9 +317,14 @@ export default function SideNav({
     [isSA, location.pathname],
   )
 
+  const childActiveFor = useCallback(
+    (to: string) => simpleActive(location.pathname, to),
+    [location.pathname],
+  )
+
   const activeDescendant = useCallback(
-    (item: MenuItem) => (item.children || []).some((child) => activeFor(child.to)),
-    [activeFor],
+    (item: MenuItem) => (item.children || []).some((child) => childActiveFor(child.to)),
+    [childActiveFor],
   )
 
   const workspaceOptions = state.workspaces.map((ws) => (
@@ -413,7 +418,7 @@ export default function SideNav({
           {!collapsed && open && (
             <div id={sectionId(item.to)} className="mt-0.5 space-y-0.5 pl-4">
               {children.map((child) => {
-                const childActive = activeFor(child.to)
+                const childActive = childActiveFor(child.to)
                 return (
                   <NavLink
                     key={`${item.to}-${child.to}`}
@@ -437,7 +442,7 @@ export default function SideNav({
               <div className="px-2 pb-1.5 pt-1 text-xs font-semibold text-surface-muted">{t(item.labelKey)}</div>
               <div className="space-y-0.5">
                 {children.map((child) => {
-                  const childActive = activeFor(child.to)
+                  const childActive = childActiveFor(child.to)
                   return (
                     <NavLink
                       key={`${item.to}-${child.to}-flyout`}
@@ -495,7 +500,7 @@ export default function SideNav({
           </div>
           <div className="ml-4 space-y-0.5 border-l border-sidebar-border pl-3">
             {children.map((child) => {
-              const childActive = activeFor(child.to)
+              const childActive = childActiveFor(child.to)
               return (
                 <NavLink
                   key={`${item.to}-${child.to}`}

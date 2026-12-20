@@ -57,7 +57,7 @@ test.describe('Standard admin sidebar shell and typography', () => {
     expect(metrics.h1Font).toContain('Source Serif 4')
     expect(metrics.h1Weight).toBe('600')
     expect(metrics.panelTitleFont).toContain('IBM Plex Sans')
-    expect(metrics.panelTitleColor).toBe('rgb(30, 42, 54)')
+    expect(metrics.panelTitleColor).toBe('rgb(27, 40, 54)')
     expect(metrics.loadedFonts).toEqual(expect.arrayContaining(['Source Serif 4:600']))
     expect(metrics.loadedFonts.some((font) => font.startsWith('IBM Plex Sans:'))).toBe(true)
 

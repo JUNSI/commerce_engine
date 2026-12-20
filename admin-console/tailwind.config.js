@@ -89,10 +89,12 @@ export default {
         '2xl': '12px',
       },
       boxShadow: {
-        xs: '0 1px 2px rgba(15, 29, 43, 0.04)',
-        sm: '0 1px 3px rgba(15, 29, 43, 0.08)',
-        md: '0 4px 12px rgba(15, 29, 43, 0.10)',
-        lg: '0 16px 40px rgba(15, 29, 43, 0.18)',
+        xs: '0 1px 2px rgba(15, 29, 43, 0.03)',
+        sm: '0 1px 3px rgba(15, 29, 43, 0.06)',
+        md: '0 6px 18px rgba(15, 29, 43, 0.08)',
+        lg: '0 16px 40px rgba(15, 29, 43, 0.14)',
+        sticky: '-8px 0 12px -12px rgba(15, 29, 43, 0.10)',
+        overlay: '0 12px 32px rgba(15, 29, 43, 0.12)',
       },
       animation: {
         'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',

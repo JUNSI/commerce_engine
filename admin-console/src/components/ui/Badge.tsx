@@ -20,12 +20,12 @@ const toneMap: Record<BadgeTone, string> = {
 
 const sizeMap = {
   sm: 'px-1.5 py-0.5 text-xs',
-  md: 'px-2.5 py-0.5 text-xs',
+  md: 'px-2 py-0.5 text-xs',
 }
 
 export default function Badge({ children, tone = 'default', size = 'md', className = '', title }: BadgeProps) {
   return (
-    <span title={title} className={`inline-flex items-center gap-1 rounded-full font-medium border whitespace-nowrap ${toneMap[tone]} ${sizeMap[size]} ${className}`}>
+    <span title={title} className={`inline-flex items-center gap-1 rounded font-medium border whitespace-nowrap leading-none ${toneMap[tone]} ${sizeMap[size]} ${className}`}>
       {children}
     </span>
   )

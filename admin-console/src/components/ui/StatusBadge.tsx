@@ -17,7 +17,7 @@ interface StatusBadgeProps {
 export default function StatusBadge({ tone, label, icon: Icon, size = 'md', className = '', title }: StatusBadgeProps) {
   return (
     <Badge tone={tone} size={size} className={className} title={title}>
-      {Icon && <Icon className="w-3.5 h-3.5" aria-hidden="true" />}
+      {Icon && <Icon className="w-3 h-3" aria-hidden="true" />}
       <span>{label}</span>
     </Badge>
   )

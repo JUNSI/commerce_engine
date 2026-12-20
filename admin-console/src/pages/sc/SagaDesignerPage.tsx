@@ -1475,7 +1475,7 @@ export default function SagaDesignerPage() {
         {/* Header / toolbar */}
         <header className="px-3 sm:px-4 py-2.5 border-b border-surface-border flex flex-col gap-2.5 shrink-0">
           <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="flex items-start gap-2 min-w-0 flex-1">
+            <div className="flex min-w-[260px] flex-1 items-start gap-2">
               <Button
                 size="sm"
                 variant="ghost"

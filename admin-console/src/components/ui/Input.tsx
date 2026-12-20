@@ -16,7 +16,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
     return (
       <div className="w-full">
         {label && (
-          <label htmlFor={inputId} className="block text-xs font-medium tracking-wide text-surface-secondary mb-1.5">
+          <label htmlFor={inputId} className="mb-1.5 block text-[13px] font-medium text-surface-secondary">
             {label}
             {props.required && <span className="text-status-error ml-0.5" aria-hidden="true">*</span>}
           </label>
@@ -26,8 +26,8 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
           id={inputId}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
-          className={`w-full min-h-[40px] px-3 py-2 rounded-md border text-sm text-surface-ink placeholder:text-surface-muted/70 bg-surface-card hover:border-surface-border-strong focus:outline-none focus:ring-2 focus:ring-gold-600/70 focus:border-gold-600 transition-colors ${
-            error ? 'border-status-error focus:ring-status-error focus:border-status-error' : 'border-surface-border-strong'
+          className={`w-full min-h-[40px] rounded-md border bg-surface-card px-3 py-2 text-sm text-surface-ink transition-colors placeholder:text-surface-muted/70 hover:border-surface-border-strong focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30 ${
+            error ? 'border-status-error focus:border-status-error focus:ring-status-error/30' : 'border-surface-border'
           } ${className}`}
           {...props}
         />

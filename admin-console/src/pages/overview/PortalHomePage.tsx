@@ -424,7 +424,7 @@ export default function PortalHomePage() {
                     <Link
                       key={`${item.to}-${index}`}
                       to={item.to}
-                      className={`group relative flex min-h-[156px] flex-col justify-between overflow-hidden rounded-md border border-white/10 p-4 text-white shadow-xs transition-all hover:-translate-y-0.5 hover:border-gold-300/60 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400 ${item.coverClass}`}
+                      className={`group relative flex min-h-[156px] flex-col justify-between overflow-hidden rounded-md border border-white/10 p-5 text-white transition-colors hover:border-gold-300/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400 ${item.coverClass}`}
                     >
                       <span className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full border border-white/15" aria-hidden="true" />
                       <span className="pointer-events-none absolute -bottom-10 -left-6 h-24 w-24 rounded-full border border-gold-300/15" aria-hidden="true" />
@@ -457,14 +457,14 @@ export default function PortalHomePage() {
                   return (
                     <div
                       key={item.id}
-                      className="group relative flex min-h-[142px] flex-col rounded-md border border-surface-border bg-surface-card transition-all hover:border-gold-300 hover:shadow-sm"
+                      className="group relative flex min-h-[142px] flex-col rounded-md border border-surface-border bg-surface-card transition-colors hover:border-gold-400/70 hover:bg-surface-subtle/30"
                     >
                       <button
                         type="button"
                         onClick={() => toggleFavorite(item.id)}
                         aria-label={fav ? t('portal.favorite.remove', { name: label }) : t('portal.favorite.add', { name: label })}
                         aria-pressed={fav}
-                        className={`absolute right-2 top-2 z-10 inline-flex h-9 w-9 items-center justify-center rounded-full transition-colors ${
+                        className={`absolute right-2 top-2 z-10 inline-flex h-9 w-9 items-center justify-center rounded-md transition-colors ${
                           fav ? 'text-status-error hover:bg-status-error-bg' : 'text-surface-muted hover:bg-gold-50 hover:text-gold-700'
                         }`}
                       >

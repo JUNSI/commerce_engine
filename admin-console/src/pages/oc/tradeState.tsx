@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import StatusBadge from '@/components/ui/StatusBadge'
+import StatusInline from '@/components/ui/StatusInline'
 import type { BadgeTone } from '@/components/ui/Badge'
 
 export type StatusCategory =
@@ -166,7 +166,6 @@ export function useStatusLabel() {
 export function StatusPill({
   category,
   status,
-  size = 'md',
   className,
 }: {
   category: StatusCategory
@@ -177,10 +176,9 @@ export function StatusPill({
   const label = useStatusLabel()
   if (!status) return <span className="text-xs text-surface-muted">—</span>
   return (
-    <StatusBadge
+    <StatusInline
       tone={statusTone(category, status)}
       label={label(category, status)}
-      size={size}
       className={className}
     />
   )

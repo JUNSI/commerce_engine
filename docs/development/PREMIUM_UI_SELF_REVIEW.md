@@ -1,0 +1,80 @@
+# Premium UI Refinement Round 1 — 审美自检报告
+
+- **日期**: 2026-12-20
+- **基线**: `05294301` / tag `v20261220-sidebar-shell`
+- **改造范围**: 设计 token、公用原语、Shell/Portal 微调、渠道与精品店（Workspace）、交易管理（Orders）样板页及全局共享组件收敛
+- **对标文档**: `docs/archi/Admin-Console-Premium-UI-Refinement-Plan_v1.0.md`（Quiet Luxury Enterprise 方案）
+- **验证方式**: 自动化断言 + 亮/暗/移动端截图人工审阅 + 全量门禁
+
+---
+
+## 1. 自动化门禁结果
+
+| 门禁 | 结果 |
+|---|---|
+| `npm run verify`（i18n parity 3,446 keys、hygiene、tsc、Vitest 30 tests、`build:prod`） | PASS |
+| Playwright 全量（含新增 `premium-ui.component.spec.ts`） | 139 passed |
+| 本地 H2 `node scripts/run-ui-smoke.mjs`（10 个流程） | PASS |
+| 本地 `accessibility-responsive.component.spec.ts`（25 用例：单 h1/可访问名称/无重复 ID/360–1440 无横向溢出/亮暗对比度） | PASS |
+| `./mvnw clean compile -Dmaven.test.skip=true` | PASS |
+| `make harness-check` | PASS（Trivy/gitleaks 本机未安装，按 D-34 边界跳过） |
+
+新增 `premium-ui.component.spec.ts` 直接断言关键审美约束：
+
+- Workspace：`h1` 计算字体包含 `Source Serif 4`、字号 `30px`；Panel 圆角 `6px`；Panel 标题 `IBM Plex Sans` / `16px` / `600` / `rgb(27,40,54)`；当前工作空间卡圆角 `6px`、边框古铜金 `rgb(139,120,83)`；`main .rounded-xl` 数量为 0；能力矩阵无 `<details>`、通过 info 按钮展开原因；配置表头精确为 `Details / Config key / Effective value / Scope / Status`，无 `Locked` / `Version` 列；展开行展示 `v1`、`GROUP` 与技术说明。
+- Orders：`h1` 为 `Order Management`；Tab 为 `Order Management`（不再出现 `Order Orchestration`）；页头 `Create order in Sales Workspace` 仅 1 个；`Refresh` 按钮存在；表头 `Payment status` 不再含 `legacy`；渠道显示本地化 `Web`；金额列与表头右对齐；三列状态（订单/风控/支付）均为 `圆点 + 文本`（3 个状态圆点）；底部 CTA 移除、分页 footer 集成；面板圆角 `6px`。
+
+---
+
+## 2. 对照文档审美要求的逐项自检
+
+| 文档要求 | 实现/证据 | 自检结论 |
+|---|---|---|
+| 视觉定位：Quiet Luxury Enterprise，减法、克制 | 状态胶囊改为 `StatusInline` 圆点+文本；分类/作用域改为中性 `Tag`；取消卡片 hover 上浮与重阴影；古铜金只用于细线、eyebrow、激活指示与当前态细边 | **符合** |
+| 色彩 token 化、低饱和状态色 | `index.css` 更新暖中性画布 `#F4F5F6`、深墨 `#1B2836`、低饱和 success/warning/error/info 色及浅底/边框；`portal-hero`/`portal-cover-*` 改用 `rgb(var(--...))` 变量不再写死 raw hex；亮/暗对比度回归通过 | **符合** |
+| 字体层级：Display Serif H1 + Sans 标题/正文 + Mono 编号 | `PageHeader` 使用 `Source Serif 4/思源宋体` 26–30px/600；Section/Panel 标题 Sans 16px/600 ink；表头 12px/600 muted；正文 13.5–14px；配置 key/编号 mono；无 10/11px 文本、无 >600 字重 | **符合** |
+| 圆角/边框/阴影统一 | 新原语统一 `rounded-md` 6px、1px hairline、默认无阴影（浮层/sticky 用 shadow token）；Workspace/Orders 面板单层边框、无嵌套卡片；Workspace 主页 `rounded-xl` 清零；配置展开/订单表格无任意阴影值 | **符合** |
+| 控件统一：高度 40/36、统一 Button/Input/Select | `Button` 4 variants/3 sizes 重构，主按钮深蓝实心，次按钮白底 hairline，ghost 用于行内操作；`Input/Select` 统一 40px/6px/焦点环；Orders Toolbar 控件统一 40px；Workspace 区块筛选 36px compact | **符合** |
+| 表格统一语法 | `DataTable` 重构：表头 12px muted、横向 hairline、行 hover 轻背景、sticky 阴影 token、分页 footer 集成到面板；支持 `embedded` 避免嵌套边框；Workspace 三张表共用同一表头/行高/边界规则 | **符合** |
+| 状态语义统一 | `StatusPill` 全局切到 `StatusInline`（圆点+标签，文本始终存在）；分类/作用域用 `Tag`；选中态单色（金色边 + `✓ 当前使用` 文本）；能力矩阵/配置表不再重复图例与多色 pill | **符合** |
+| 渐进披露 | 配置表折叠为 4 个数据列 + 展开按钮；展开显示描述、生效值、定义归属、锁定状态、版本、值类型、约束/允许值/范围/解析链；能力矩阵每行 info 按钮展开各渠道来源与原因；已知 key 描述本地化，未知描述仅在展开技术说明中展示 | **符合** |
+| Workspace 页面专项 | H1/侧栏/面包屑统一 `渠道与精品店`，eyebrow `工作空间`；副标题单行描述；meta 使用中性文字+圆点；四区结构：授权工作空间卡 / 能力 Panel / 品牌 Panel / 生效配置 Panel；配置 CSV 值格式化逗号空格；整页高度明显下降 | **符合** |
+| Orders 页面专项 | PageHeader 含 `交易` eyebrow + `交易管理` H1 + 主 CTA（去销售工作区创建订单）；Tab 术语统一为 `订单管理 / 支付监控 / 风控复核`；Tab 下划线改深蓝+ink；PageHeader 下为 Tabs + 单一交易 Panel（Toolbar + Table + Pagination footer）；移除底部孤立 CTA；渠道本地化；`支付状态（遗留表）`→`支付状态`；金额右对齐；客户 ID mono；行内状态统一 | **符合** |
+| Shell / Portal 微调 | 侧栏激活态收敛为轻底+金竖条、hover 与 active token 区分；并修复 `/oc/*` 下销售工作区/交易管理重复激活；Topbar 搜索按钮改白底 hairline；Portal Home 快捷入口取消上浮/重阴影，统一 6px 圆角与低饱和封面渐变；PortalPanel 标题改 Sans 600 ink | **符合** |
+| 既有功能/权限/边界不回退 | 角色权限 11 角色 + Group 边界测试通过；Portal Home 收藏/重试/Group 无商业请求测试通过；H2 UI smoke 全流程通过；无后端/API 改动 | **符合** |
+
+---
+
+## 3. 截图人工审阅记录（2026-12-20）
+
+审阅页面：`/workspace`（亮色全页、展开态、暗色）、`/oc/orders`（亮色）、`/oc/orders`（390px 移动端，Group 受限提示与无溢出）。
+
+- **Workspace 亮色**：标题/面包屑/侧栏命名一致；页头层级清晰（金色 eyebrow → 宋体 H1 → 中性说明/元信息 → 右侧次按钮）；工作空间卡片选中态只保留金色细边与 `✓ 当前使用`；能力/品牌/配置三块 Panel 视觉一致；状态列由彩色胶囊转为低饱和圆点+文本，视觉噪音显著下降；配置表已收敛为 4 列数据 + 展开箭头，滚动长度明显缩短；中文描述已本地化，未见中英混排。
+- **Workspace 展开态**：能力行 info 按钮展开后以三列呈现各渠道原因/来源；配置展开行以 definition grid 展示描述、生效值、归属、锁定、版本、值类型、允许值/范围/解析链；信息密度可控且保留全部真实数据。
+- **Orders 亮色**：页头主 CTA 明确；Tab 与面板工具栏/表格/分页形成单一视觉容器；订单/风控/支付三列状态语法统一；渠道显示 `官网 (Web)` 而非裸 `web`；金额右对齐 tabular；操作列 ghost `详情` 轻量；无底部孤立按钮。
+- **暗色 Workspace**：侧栏保持深蓝，页面/卡片层级清晰，选中卡片金色细边与文字可读；对比度自动测试通过。
+- **移动端**：无页面级横向溢出，Group 受限提示与切换按钮正常展示。
+
+**自检中发现并修复的问题**：
+
+1. 侧栏在 `/oc/orders` 下同时高亮「销售工作区」与「交易管理」——子菜单激活改为精确路径匹配，父级仅由 active descendant 推导。
+2. 配置展开行出现无意义的 `- ~ -` 范围与 `ALIPAY,WECHAT_PAY,UNIONPAY` 无空格——限制范围仅在非空时展示，CSV 类型值格式化逗号+空格。
+3. 全局 `Button size="sm"` 字号从 12→13px 后，Saga Designer 页头在 1280px 下工具按钮挤压标题导致 `h1` 被压缩为竖排且 Playwright 判定 hidden——为 Saga Designer 页头标题区增加最小宽度使右侧工具组自然换行。
+4. 更新旧断言：Workspace 标题统一后 `workspace.component.spec.ts` 的 H1 断言与能力详情按钮定位按新语义更新；`sidebar-layout.component.spec.ts` 更新为新的 ink 色值。
+
+---
+
+## 4. 尚未覆盖 / 下一轮计划（诚实边界）
+
+- 本次为**第一轮**：完成 Stage 0–3 核心范围（token/原语 + Shell/Portal 微调 + Workspace + Orders 样板页），并通过全局共享原语与 token 让其他页面同步获得更克制的按钮/Badge/DataTable/PageHeader 样式；但 **Stage 4 存量页面逐页迁移尚未完成**（Policy、Integration、SC、Trace/AV、DC、DevPortal 及 OC 其他子 Tab 仍可能保留旧 `rounded-xl`、嵌套 Card + DataTable、局部彩色 pill 或旧卡片标题），这些页面需要下一轮按迁移矩阵逐页收敛。
+- Portal Home 保留了少量产品化的圆角按钮/心形收藏胶囊与 Hero 装饰，属于设计意图；未在本轮进行逐像素重审。
+- 配置项本地化覆盖当前已知 key；未知 key 的后端英文描述仅在展开的技术说明中出现，后续可由后端/前端词条继续补齐。
+- 当前未引入 Playwright 像素级截图基线（人工审阅 + DOM/计算样式断言）；后续可在稳定 CI Chrome 环境中补充截图基线。
+- 外部环境门禁（真实 MySQL、Docker/Testcontainers、Helm/K8s/Istio、Keycloak/Vault/SIEM/Kong/WAF、真实 PSP/OMS/SAP/CRM、RabbitMQ/ES 故障恢复、连续三轮 S-AC01–12）仍按 D-34 未验证、未声称通过。
+- `services/auth-forwarder-service/dump.rdb` 未提交。
+
+---
+
+## 5. 结论
+
+对照 `Admin-Console-Premium-UI-Refinement-Plan_v1.0.md`，**本轮已实现范围内（Shell/Portal 微调、设计系统与公用原语、渠道与精品店、交易管理 Orders）的审美要求判定为 PASS**：标题与命名一致、字体层级清晰、圆角/边框/阴影收敛、状态色低饱和且语法统一、配置与能力信息渐进披露、Orders 页面布局紧凑且操作位置合理，亮/暗/移动端与全部自动化门禁通过。存量其他页面的逐页迁移作为下一轮（Stage 4）继续推进。

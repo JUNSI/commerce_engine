@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { workspaceDescription } from '@/utils/workspace'
-import { RefreshCw, Lock, Unlock, Info, ChevronDown, ChevronRight, ExternalLink } from 'lucide-react'
+import { RefreshCw, Info, ChevronDown, ChevronRight, ExternalLink } from 'lucide-react'
 import WorkspaceOverview from '@/components/business/workspace/WorkspaceOverview'
 import BrandList from '@/components/business/workspace/BrandList'
 import CapabilityMatrix from '@/components/business/capability/CapabilityMatrix'
 import EmptyState from '@/components/EmptyState'
 import PageHeader from '@/components/PageHeader'
 import PageState from '@/components/PageState'
-import StatusBadge from '@/components/ui/StatusBadge'
-import Badge from '@/components/ui/Badge'
+import SectionPanel from '@/components/ui/SectionPanel'
+import Button from '@/components/ui/Button'
+import StatusInline from '@/components/ui/StatusInline'
+import Tag from '@/components/ui/Tag'
 import { useConsole } from '@/contexts/ConsoleContext'
 import { configApi, isStaleError, workspaceApi } from '@/services/api'
 import { apiErrorMessage } from '@/utils/errors'
@@ -38,6 +40,9 @@ function formatConfigValue(item: any): string {
   if (typeof value === 'object') {
     try { return JSON.stringify(value) } catch { return String(value) }
   }
+  if (item?.type === 'CSV' && typeof value === 'string') {
+    return value.split(',').map((part) => part.trim()).filter(Boolean).join(', ')
+  }
   return String(value)
 }
 
@@ -49,6 +54,8 @@ const STATUS_TONE: Record<string, 'success' | 'warning' | 'danger' | 'info' | 'd
   DISABLED: 'default',
   EXTERNAL_READONLY: 'info',
 }
+
+const controlSelectClass = 'min-h-[36px] rounded-md border border-surface-border bg-surface-card px-2.5 py-1.5 text-[13px] text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30'
 
 export default function WorkspacePage({ section = 'overview' }: Props) {
   const { t } = useTranslation()
@@ -169,9 +176,9 @@ export default function WorkspacePage({ section = 'overview' }: Props) {
   if (state.loadingWorkspace && !workspace) {
     return (
       <div className="space-y-4" aria-busy="true">
-        <div className="h-7 w-56 bg-surface-subtle rounded animate-pulse" />
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          {[0, 1, 2].map((i) => <div key={i} className="h-28 bg-surface-subtle rounded-xl animate-pulse" />)}
+        <div className="h-8 w-56 animate-pulse rounded bg-surface-subtle" />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          {[0, 1, 2].map((i) => <div key={i} className="h-28 animate-pulse rounded-md bg-surface-subtle" />)}
         </div>
       </div>
     )
@@ -179,7 +186,7 @@ export default function WorkspacePage({ section = 'overview' }: Props) {
 
   if (state.workspaceError && !workspace) {
     return (
-      <div className="bg-surface-card border border-surface-border rounded-xl p-4">
+      <div className="rounded-md border border-surface-border bg-surface-card p-4">
         <EmptyState variant="error" description={state.workspaceError} onRetry={() => void reloadWorkspace()} />
       </div>
     )
@@ -187,7 +194,7 @@ export default function WorkspacePage({ section = 'overview' }: Props) {
 
   if (state.workspaces.length === 0) {
     return (
-      <div className="bg-surface-card border border-surface-border rounded-xl p-4">
+      <div className="rounded-md border border-surface-border bg-surface-card p-4">
         <EmptyState variant="empty" title={t('workspace.noWorkspaces')} description={t('workspace.noWorkspacesHint', { defaultValue: 'Your account has no authorized workspaces. Contact an administrator.' })} />
       </div>
     )
@@ -197,7 +204,7 @@ export default function WorkspacePage({ section = 'overview' }: Props) {
 
   const title = section === 'capabilities'
     ? t('menu.platformCapabilities')
-    : section === 'maisons' ? t('menu.maisons') : t('workspace.title')
+    : section === 'maisons' ? t('menu.maisons') : t('menu.channelsBoutiques')
 
   const showWorkspaces = section !== 'capabilities'
   const showCapabilities = section !== 'maisons' && (!isGroup || section === 'capabilities')
@@ -205,42 +212,56 @@ export default function WorkspacePage({ section = 'overview' }: Props) {
   const showConfig = section === 'overview' && !isGroup
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <PageHeader
+        eyebrow={section === 'overview' ? t('workspace.title') : undefined}
         title={title}
         subtitle={isGroup
           ? t('workspace.groupConfigHint')
-          : `${workspace.name} — ${workspaceDescription(workspace, t) || t('workspace.selectWorkspace')}`}
+          : (workspaceDescription(workspace, t) || t('workspace.selectWorkspace'))}
         meta={(
-          <>
-            <Badge tone={isGroup ? 'info' : 'success'}>{isGroup ? t('workspace.group') : t('workspace.maison')}</Badge>
-            {workspace.synthetic && <Badge tone="warning">{t('workspace.synthetic')}</Badge>}
-          </>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-surface-secondary">
+            <span>{isGroup ? t('workspace.group') : t('workspace.maison')}</span>
+            {workspace.synthetic && (
+              <>
+                <span className="text-surface-border-strong" aria-hidden="true">·</span>
+                <span className="text-gold-700">{t('workspace.synthetic')}</span>
+              </>
+            )}
+          </div>
         )}
-        actions={
-          <button
+        actions={(
+          <Button
             type="button"
+            size="md"
+            variant="secondary"
+            loading={reloading || state.loadingWorkspace}
             onClick={() => void handleReload()}
-            disabled={reloading || state.loadingWorkspace}
-            className="inline-flex min-h-[40px] items-center gap-1.5 px-3 py-1.5 rounded-lg border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle disabled:opacity-50"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${reloading || state.loadingWorkspace ? 'animate-spin' : ''}`} aria-hidden="true" />
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
             {t('common.refresh')}
-          </button>
-        }
+          </Button>
+        )}
       />
 
       {isGroup && section === 'overview' && (
-        <div className="rounded-xl border border-status-info-border bg-status-info-bg p-4 text-sm text-status-info">
+        <div className="rounded-md border border-status-info-border bg-status-info-bg px-4 py-3 text-[13px] text-status-info">
           {t('workspace.groupScopeNotice', { defaultValue: 'Group workspace only displays technical governance and workspace boundaries. Commercial channels, capabilities and pricing belong to each Maison.' })}
         </div>
       )}
 
       {showWorkspaces && (
         <section>
-          <h2 className="text-sm font-medium text-surface-muted mb-3">{t('workspace.availableSpaces')}</h2>
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-[16px] font-semibold leading-snug text-surface-ink">
+              <span className="h-4 w-0.5 shrink-0 rounded-full bg-gold-500" aria-hidden="true" />
+              <span>{t('workspace.availableSpaces')}</span>
+            </h2>
+          </div>
           {displayWorkspaces.length === 0 ? (
-            <EmptyState variant="empty" compact description={t('workspace.noWorkspaces')} />
+            <div className="rounded-md border border-surface-border bg-surface-card p-4">
+              <EmptyState variant="empty" compact description={t('workspace.noWorkspaces')} />
+            </div>
           ) : (
             <WorkspaceOverview
               workspaces={displayWorkspaces as any}
@@ -254,100 +275,108 @@ export default function WorkspacePage({ section = 'overview' }: Props) {
       )}
 
       {showCapabilities && (
-        <section id="capabilities">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <div>
-              <h2 className="text-sm font-medium text-surface-ink">{section === 'capabilities' ? t('menu.platformCapabilities') : t('workspace.capability')}</h2>
-              <p className="text-xs text-surface-muted mt-0.5">
-                {isGroup
-                  ? t('workspace.groupCapabilityHint', { defaultValue: 'Group only reviews platform/technical capabilities; commercial capabilities are managed per Maison.' })
-                  : t('workspace.capabilityHint')}
-                {!isGroup && selectedBrandId ? ` · ${selectedBrandId}` : ''}
-              </p>
+        <SectionPanel
+          id="capabilities"
+          title={section === 'capabilities' ? t('menu.platformCapabilities') : t('workspace.capability')}
+          description={(
+            <>
+              {isGroup
+                ? t('workspace.groupCapabilityHint', { defaultValue: 'Group only reviews platform/technical capabilities; commercial capabilities are managed per Maison.' })
+                : t('workspace.capabilityHint')}
+              {!isGroup && selectedBrandId ? ` · ${selectedBrandId}` : ''}
+            </>
+          )}
+          actions={!isGroup && brands.length > 0 ? (
+            <div className="flex items-center gap-2 text-xs">
+              <label htmlFor="brand-filter" className="text-surface-muted">{t('workspace.brand')}</label>
+              <select
+                id="brand-filter"
+                value={selectedBrandId || ''}
+                onChange={(e) => setSelectedBrandId(e.target.value || null)}
+                className={controlSelectClass}
+              >
+                <option value="">{t('common.all')}</option>
+                {brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select>
             </div>
-            {!isGroup && brands.length > 0 && (
-              <div className="flex items-center gap-2 text-xs">
-                <label htmlFor="brand-filter" className="text-surface-muted">{t('workspace.brand')}</label>
-                <select
-                  id="brand-filter"
-                  value={selectedBrandId || ''}
-                  onChange={(e) => setSelectedBrandId(e.target.value || null)}
-                  className="min-h-[36px] rounded-lg border border-surface-border bg-surface-card px-2 py-1.5 text-xs text-surface-ink"
-                >
-                  <option value="">{t('common.all')}</option>
-                  {brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-                </select>
-              </div>
-            )}
-          </div>
-          {capLoading && <div role="status" className="text-xs text-surface-muted mb-2">{t('common.loading')}</div>}
+          ) : undefined}
+        >
+          {capLoading && (
+            <div role="status" className="px-5 py-4 text-xs text-surface-muted">{t('common.loading')}</div>
+          )}
           {capError && (
-            <div role="alert" className="text-xs text-status-error mb-2 flex items-center gap-2">
+            <div role="alert" className="flex items-center gap-2 px-5 py-4 text-xs text-status-error">
               {capError}
               <button type="button" className="underline" onClick={() => setCapRetry((prev) => prev + 1)}>{t('common.retry')}</button>
             </div>
           )}
           {!capLoading && !capError && (
             visibleCapabilities.length === 0 ? (
-              <EmptyState variant="empty" compact description={isGroup ? t('workspace.noTechnicalCapabilities', { defaultValue: 'No technical capabilities are exposed in the Group workspace.' }) : undefined} />
+              <div className="p-4">
+                <EmptyState variant="empty" compact description={isGroup ? t('workspace.noTechnicalCapabilities', { defaultValue: 'No technical capabilities are exposed in the Group workspace.' }) : undefined} />
+              </div>
             ) : (
               <CapabilityMatrix rows={visibleCapabilities as any} channels={CHANNELS} />
             )
           )}
-        </section>
+        </SectionPanel>
       )}
 
       {showBrands && (
-        <section>
-          <h2 className="text-sm font-medium text-surface-ink mb-3">{t('workspace.brand')} ({brands.length})</h2>
+        <SectionPanel title={t('workspace.brandWithCount', { count: brands.length, defaultValue: `${t('workspace.brand')} (${brands.length})` })}>
           <BrandList brands={brands as any} onSelectBrand={(id) => setSelectedBrandId(id)} />
-        </section>
+        </SectionPanel>
       )}
 
       {showConfig && (
-        <section>
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <div>
-              <h2 className="text-sm font-medium text-surface-ink">{t('workspace.effectiveConfig')}</h2>
-              <p className="text-xs text-surface-muted mt-0.5">{t('workspace.configHint')}</p>
-            </div>
+        <SectionPanel
+          title={t('workspace.effectiveConfig')}
+          description={t('workspace.configHint')}
+          actions={(
             <div className="flex items-center gap-2 text-xs">
               <label htmlFor="config-channel" className="text-surface-muted">{t('workspace.channel')}</label>
               <select
                 id="config-channel"
                 value={channel}
                 onChange={(e) => setChannel(e.target.value)}
-                className="min-h-[36px] rounded-lg border border-surface-border bg-surface-card px-2 py-1.5 text-xs text-surface-ink"
+                className={controlSelectClass}
               >
                 {CHANNELS.map((ch) => <option key={ch} value={ch}>{t(`policy.channels.${ch}`)}</option>)}
               </select>
             </div>
-          </div>
-          {configLoading && <div role="status" className="h-24 rounded-xl border border-surface-border bg-surface-subtle animate-pulse" />}
+          )}
+        >
+          {configLoading && (
+            <div role="status" className="space-y-2 p-5" aria-busy="true">
+              <div className="h-10 animate-pulse rounded bg-surface-subtle" />
+              <div className="h-10 animate-pulse rounded bg-surface-subtle" />
+              <div className="h-10 animate-pulse rounded bg-surface-subtle" />
+            </div>
+          )}
           {configError && !configLoading && (
-            <div role="alert" className="rounded-xl border border-status-error-border bg-status-error-bg p-4 text-sm text-status-error flex items-center justify-between gap-2">
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 text-sm text-status-error">
               <span>{configError}</span>
-              <button type="button" onClick={() => void loadConfig()} className="min-h-[36px] px-3 py-1.5 rounded-lg border border-status-error-border text-xs font-medium hover:bg-black/5">{t('common.retry')}</button>
+              <Button type="button" size="sm" variant="secondary" onClick={() => void loadConfig()}>{t('common.retry')}</Button>
             </div>
           )}
           {!configLoading && !configError && visibleConfigItems.length === 0 && (
-            <div className="rounded-xl border border-surface-border bg-surface-card p-4 flex items-center gap-2 text-xs text-surface-muted">
-              <Info className="w-4 h-4" aria-hidden="true" /> {t('common.noData')}
+            <div className="flex items-center gap-2 px-5 py-6 text-xs text-surface-muted">
+              <Info className="h-4 w-4" aria-hidden="true" /> {t('common.noData')}
             </div>
           )}
           {!configLoading && !configError && visibleConfigItems.length > 0 && (
-            <div className="bg-surface-card border border-surface-border rounded-xl overflow-x-auto">
-              <table className="w-full text-sm min-w-[760px]">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[720px] text-left text-sm">
                 <caption className="sr-only">{t('workspace.effectiveConfig')}</caption>
-                <thead className="bg-surface-subtle border-b border-surface-border">
+                <thead className="bg-surface-subtle/60 text-xs font-semibold tracking-[0.04em] text-surface-muted">
                   <tr>
-                    <th scope="col" className="px-4 py-3 text-left font-medium text-surface-muted w-8" />
-                    <th scope="col" className="px-4 py-3 text-left font-medium text-surface-muted">{t('workspace.configKey')}</th>
-                    <th scope="col" className="px-4 py-3 text-left font-medium text-surface-muted">{t('workspace.configValue')}</th>
-                    <th scope="col" className="px-4 py-3 text-left font-medium text-surface-muted">{t('workspace.configScope')}</th>
-                    <th scope="col" className="px-4 py-3 text-left font-medium text-surface-muted">{t('workspace.configStatus')}</th>
-                    <th scope="col" className="px-4 py-3 text-left font-medium text-surface-muted">{t('workspace.configLocked')}</th>
-                    <th scope="col" className="px-4 py-3 text-left font-medium text-surface-muted">{t('workspace.configVersion')}</th>
+                    <th scope="col" className="w-10 border-b border-surface-border px-3 py-3 text-left font-semibold">
+                      <span className="sr-only">{t('common.details', { defaultValue: 'Details' })}</span>
+                    </th>
+                    <th scope="col" className="border-b border-surface-border px-4 py-3 text-left font-semibold">{t('workspace.configKey')}</th>
+                    <th scope="col" className="border-b border-surface-border px-4 py-3 text-left font-semibold">{t('workspace.configValue')}</th>
+                    <th scope="col" className="border-b border-surface-border px-4 py-3 text-left font-semibold">{t('workspace.configScope')}</th>
+                    <th scope="col" className="border-b border-surface-border px-5 py-3 text-left font-semibold">{t('workspace.configStatus')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -372,7 +401,7 @@ export default function WorkspacePage({ section = 'overview' }: Props) {
               </table>
             </div>
           )}
-        </section>
+        </SectionPanel>
       )}
     </div>
   )
@@ -401,74 +430,116 @@ function FragmentRow({
   const resolution = item.resolution && typeof item.resolution === 'object'
     ? Object.entries(item.resolution).map(([k, v]) => `${k}: ${String(v)}`).join(' · ')
     : item.resolution
+  const descriptionKey = `workspace.configDescriptions.${String(item.key || '').replace(/\./g, '_')}`
+  const localizedDescription = t(descriptionKey, { defaultValue: '' })
+  const rawDescription = item.description ? String(item.description) : ''
+  const lockState = item.locked || isExternal
+    ? (isExternal ? t('workspace.externalReadOnly', { defaultValue: 'Read-only' }) : (item.lockedBy || t('overview.locked')))
+    : '—'
+
   return (
     <>
-      <tr className="border-b border-surface-border/60 align-top">
-        <td className="px-2 py-3">
+      <tr className="border-b border-surface-border/60 align-middle transition-colors last:border-b-0 hover:bg-surface-subtle/40">
+        <td className="px-3 py-3 align-middle">
           <button
             type="button"
             onClick={onToggle}
             aria-expanded={expanded}
             aria-controls={detailsId}
-            aria-label={t('common.details', { defaultValue: 'Details' })}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-surface-muted hover:bg-surface-subtle"
+            aria-label={`${t('common.details', { defaultValue: 'Details' })} ${item.key}`}
+            title={t('common.details', { defaultValue: 'Details' })}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-surface-muted transition-colors hover:bg-surface-subtle hover:text-surface-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
           >
-            {expanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+            {expanded ? <ChevronDown className="h-4 w-4" aria-hidden="true" /> : <ChevronRight className="h-4 w-4" aria-hidden="true" />}
           </button>
         </td>
         <td className="px-4 py-3">
-          <div className="font-mono text-xs text-surface-ink break-all">{item.key}</div>
-          {item.description && <div className="text-xs text-surface-muted mt-0.5">{item.description}</div>}
-          <div className="flex flex-wrap gap-1 mt-1">
-            {item.hardConstraint && <Badge tone="warning" size="sm">{t('workspace.hardConstraint', { defaultValue: 'Hard constraint' })}</Badge>}
-            {isExternal && <Badge tone="info" size="sm">{t('workspace.externalReadOnly', { defaultValue: 'External · read-only' })}</Badge>}
-            {item.type && <Badge tone="default" size="sm">{item.type}</Badge>}
+          <div className="break-all font-mono text-[13px] font-medium text-surface-ink">{item.key}</div>
+          {(localizedDescription || rawDescription) && (
+            <div className="mt-0.5 max-w-[480px] truncate text-xs text-surface-muted">
+              {localizedDescription || rawDescription}
+            </div>
+          )}
+        </td>
+        <td className="px-4 py-3">
+          <span className="break-all font-mono text-xs text-surface-ink">{formatConfigValue(item)}</span>
+        </td>
+        <td className="px-4 py-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Tag>{isExternal ? t('workspace.configExternal') : scopeLabel(item.scope)}</Tag>
+            {item.hardConstraint && <Tag tone="gold">{t('workspace.hardConstraint', { defaultValue: 'Hard constraint' })}</Tag>}
           </div>
         </td>
-        <td className="px-4 py-3 text-surface-ink break-all">{formatConfigValue(item)}</td>
-        <td className="px-4 py-3 text-xs text-surface-muted">
-          <div className="flex flex-wrap items-center gap-1">
-            <Badge tone="default" size="sm">{isExternal ? t('workspace.configExternal') : scopeLabel(item.scope)}</Badge>
-            <span>{resolvedSource}</span>
-          </div>
-        </td>
-        <td className="px-4 py-3 text-xs">
-          <StatusBadge
+        <td className="px-5 py-3">
+          <StatusInline
             tone={tone}
-            size="sm"
             label={t(`workspace.configStatuses.${status}`, { defaultValue: status })}
           />
         </td>
-        <td className="px-4 py-3 text-xs">
-          {item.locked || isExternal
-            ? (
-              <span className="inline-flex items-center gap-1 text-status-warning">
-                <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-                {isExternal ? t('workspace.externalReadOnly', { defaultValue: 'Read-only' }) : (item.lockedBy || t('overview.locked'))}
-              </span>
-            )
-            : (
-              <span className="inline-flex items-center gap-1 text-surface-muted">
-                <Unlock className="w-3.5 h-3.5" aria-hidden="true" /> —
-              </span>
-            )}
-        </td>
-        <td className="px-4 py-3 text-xs font-mono text-surface-muted">
-          {item.version !== null && item.version !== undefined ? `v${item.version}` : '—'}
-        </td>
       </tr>
       {expanded && (
-        <tr id={detailsId} className="border-b border-surface-border/60 bg-surface-subtle/50">
-          <td colSpan={7} className="px-4 py-3 text-xs text-surface-secondary space-y-1">
-            {item.description && <div><span className="text-surface-muted">{t('common.description')}:</span> {item.description}</div>}
-            <div><span className="text-surface-muted">{t('workspace.definitionOwner', { defaultValue: 'Definition owner' })}:</span> {item.definitionOwner || item.source || '—'}</div>
-            {item.allowedValues && <div><span className="text-surface-muted">{t('workspace.allowedValues', { defaultValue: 'Allowed values' })}:</span> {Array.isArray(item.allowedValues) ? item.allowedValues.join(', ') : String(item.allowedValues)}</div>}
-            {(item.min !== undefined || item.max !== undefined) && <div><span className="text-surface-muted">{t('workspace.allowedRange', { defaultValue: 'Range' })}:</span> {item.min ?? '—'} ~ {item.max ?? '—'}</div>}
-            {resolution && <div><span className="text-surface-muted">{t('workspace.resolutionChain', { defaultValue: 'Resolution' })}:</span> {String(resolution)}</div>}
-            <div className="flex items-center gap-1 text-surface-muted mt-1">
-              <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-              {t('workspace.resolvedValueHint', { defaultValue: 'Effective value is resolved from the scope chain; external master data is always read-only.' })}
-            </div>
+        <tr id={detailsId} className="border-b border-surface-border/60 bg-surface-subtle/40 last:border-b-0">
+          <td colSpan={5} className="px-5 py-4">
+            <dl className="grid grid-cols-1 gap-x-8 gap-y-3 text-xs sm:grid-cols-2 lg:grid-cols-3">
+              {(localizedDescription || rawDescription) && (
+                <div className="min-w-0 sm:col-span-2 lg:col-span-3">
+                  <dt className="text-surface-muted">{t('common.description')}</dt>
+                  <dd className="mt-0.5 break-words leading-relaxed text-surface-secondary">{localizedDescription || rawDescription}</dd>
+                </div>
+              )}
+              <div className="min-w-0">
+                <dt className="text-surface-muted">{t('workspace.configValue')}</dt>
+                <dd className="mt-0.5 break-all font-mono text-surface-secondary">{formatConfigValue(item)}</dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-surface-muted">{t('workspace.definitionOwner', { defaultValue: 'Definition owner' })}</dt>
+                <dd className="mt-0.5 break-words text-surface-secondary">{resolvedSource || '—'}</dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-surface-muted">{t('workspace.configLocked')}</dt>
+                <dd className="mt-0.5 break-words text-surface-secondary">{lockState}</dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-surface-muted">{t('workspace.configVersion')}</dt>
+                <dd className="mt-0.5 font-mono text-surface-secondary">{item.version !== null && item.version !== undefined ? `v${item.version}` : '—'}</dd>
+              </div>
+              {item.type && (
+                <div className="min-w-0">
+                  <dt className="text-surface-muted">{t('workspace.configType', { defaultValue: 'Value type' })}</dt>
+                  <dd className="mt-0.5 font-mono text-surface-secondary">{item.type}</dd>
+                </div>
+              )}
+              {item.hardConstraint && (
+                <div className="min-w-0">
+                  <dt className="text-surface-muted">{t('workspace.hardConstraint', { defaultValue: 'Hard constraint' })}</dt>
+                  <dd className="mt-0.5 text-surface-secondary">{t('common.yes', { defaultValue: 'Yes' })}</dd>
+                </div>
+              )}
+              {item.allowedValues && (
+                <div className="min-w-0 sm:col-span-2 lg:col-span-3">
+                  <dt className="text-surface-muted">{t('workspace.allowedValues', { defaultValue: 'Allowed values' })}</dt>
+                  <dd className="mt-0.5 break-words font-mono text-surface-secondary">
+                    {Array.isArray(item.allowedValues) ? item.allowedValues.join(', ') : String(item.allowedValues)}
+                  </dd>
+                </div>
+              )}
+              {(item.min != null || item.max != null) && (
+                <div className="min-w-0">
+                  <dt className="text-surface-muted">{t('workspace.allowedRange', { defaultValue: 'Range' })}</dt>
+                  <dd className="mt-0.5 font-mono text-surface-secondary">{item.min ?? '—'} ~ {item.max ?? '—'}</dd>
+                </div>
+              )}
+              {resolution && (
+                <div className="min-w-0 sm:col-span-2">
+                  <dt className="text-surface-muted">{t('workspace.resolutionChain', { defaultValue: 'Resolution' })}</dt>
+                  <dd className="mt-0.5 break-words text-surface-secondary">{String(resolution)}</dd>
+                </div>
+              )}
+              <div className="flex items-start gap-1.5 text-surface-muted sm:col-span-2 lg:col-span-3">
+                <ExternalLink className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="leading-relaxed">{t('workspace.resolvedValueHint', { defaultValue: 'Effective value is resolved from the scope chain; external master data is always read-only.' })}</span>
+              </div>
+            </dl>
           </td>
         </tr>
       )}

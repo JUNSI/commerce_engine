@@ -46,17 +46,19 @@
 @layer base {
   :root {
     color-scheme: light;
-    /* Richemont portal palette: deep petrol navy, antique gold, cool snow canvas */
-    --surface-page: 243 245 247;
+    /* Richemont quiet-luxury palette: deep navy, antique bronze, warm-neutral canvas */
+    --surface-page: 244 245 246;
     --surface-card: 255 255 255;
     --surface-elevated: 255 255 255;
-    --surface-subtle: 242 244 247;
-    --surface-border: 226 231 236;
+    --surface-subtle: 246 247 249;
+    --surface-border: 228 232 236;
     --surface-border-strong: 203 212 221;
-    --surface-ink: 30 42 54;
+    --surface-ink: 27 40 54;
     --surface-secondary: 70 82 94;
     --surface-muted: 92 103 114;
     --surface-disabled: 95 111 127;
+    --brand-mid: 25 79 115;
+    --brand-soft: 47 106 158;
     --gold-50: 250 248 243;
     --gold-100: 244 238 227;
     --gold-200: 231 219 197;
@@ -71,23 +73,23 @@
     --sidebar-ink: 245 241 232;
     --sidebar-muted: 183 201 217;
     --sidebar-border: 29 79 113;
-    --sidebar-hover: 21 76 114;
-    --sidebar-active: 17 67 104;
+    --sidebar-hover: 20 67 98;
+    --sidebar-active: 27 73 104;
     --sidebar-gold: 217 195 153;
-    --status-success: 30 122 86;
-    --status-warning: 152 96 10;
-    --status-error: 166 27 27;
-    --status-error-solid: 166 27 27;
-    --status-info: 47 106 158;
-    --status-success-bg: 235 247 241;
-    --status-warning-bg: 252 247 234;
-    --status-error-bg: 252 240 239;
-    --status-info-bg: 238 243 248;
-    --status-success-border: 190 222 207;
-    --status-warning-border: 233 214 174;
-    --status-error-border: 232 193 191;
-    --status-info-border: 192 208 224;
-    --focus-ring: 47 106 158;
+    --status-success: 47 107 85;
+    --status-warning: 138 99 38;
+    --status-error: 155 51 51;
+    --status-error-solid: 155 51 51;
+    --status-info: 61 100 133;
+    --status-success-bg: 238 246 241;
+    --status-warning-bg: 250 245 234;
+    --status-error-bg: 251 241 240;
+    --status-info-bg: 240 244 248;
+    --status-success-border: 207 227 216;
+    --status-warning-border: 232 217 188;
+    --status-error-border: 234 205 204;
+    --status-info-border: 211 223 233;
+    --focus-ring: 61 100 133;
     --font-sans: "IBM Plex Sans", "Source Han Sans SC", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", "Helvetica Neue", Arial, sans-serif;
     --font-display: "Source Serif 4", "Source Han Serif SC", "Noto Serif SC", "Songti SC", "STSong", SimSun, serif;
     --font-mono: "IBM Plex Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
@@ -179,35 +181,35 @@
 
 @layer utilities {
   .portal-hero {
-    background-color: #082A44;
+    background-color: rgb(var(--sidebar-bg-alt));
     background-image:
-      radial-gradient(900px 420px at 18% 18%, rgb(201 174 124 / 0.20), transparent 62%),
-      radial-gradient(720px 360px at 82% 12%, rgb(255 255 255 / 0.09), transparent 60%),
-      linear-gradient(135deg, #082A44 0%, #0C3D5E 54%, #17557C 100%);
+      radial-gradient(900px 420px at 18% 18%, rgb(var(--gold-400) / 0.16), transparent 62%),
+      radial-gradient(720px 360px at 82% 12%, rgb(255 255 255 / 0.07), transparent 60%),
+      linear-gradient(135deg, rgb(var(--sidebar-bg-alt)) 0%, rgb(var(--sidebar-bg)) 54%, rgb(var(--brand-mid)) 100%);
   }
   .portal-hero-grid {
     background-image:
-      linear-gradient(rgb(255 255 255 / 0.045) 1px, transparent 1px),
-      linear-gradient(90deg, rgb(255 255 255 / 0.045) 1px, transparent 1px);
+      linear-gradient(rgb(255 255 255 / 0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(255 255 255 / 0.04) 1px, transparent 1px);
     background-size: 48px 48px;
   }
   .portal-cover-0 {
-    background-color: #0C3D5E;
+    background-color: rgb(var(--sidebar-bg));
     background-image:
-      radial-gradient(220px 160px at 88% 12%, rgb(201 174 124 / 0.34), transparent 65%),
-      linear-gradient(135deg, #082A44 0%, #0C3D5E 55%, #2F6A9E 100%);
+      radial-gradient(220px 160px at 88% 12%, rgb(var(--gold-400) / 0.22), transparent 65%),
+      linear-gradient(135deg, rgb(var(--sidebar-bg-alt)) 0%, rgb(var(--sidebar-bg)) 58%, rgb(var(--brand-soft)) 120%);
   }
   .portal-cover-1 {
-    background-color: #0C3D5E;
+    background-color: rgb(var(--sidebar-bg));
     background-image:
-      radial-gradient(220px 160px at 88% 12%, rgb(201 174 124 / 0.28), transparent 65%),
-      linear-gradient(135deg, #0C3D5E 0%, #194F73 55%, #8B7853 135%);
+      radial-gradient(220px 160px at 88% 12%, rgb(var(--gold-400) / 0.20), transparent 65%),
+      linear-gradient(135deg, rgb(var(--sidebar-bg)) 0%, rgb(var(--brand-mid)) 62%, rgb(var(--gold-600)) 145%);
   }
   .portal-cover-2 {
-    background-color: #0A3250;
+    background-color: rgb(var(--sidebar-bg-alt));
     background-image:
-      radial-gradient(220px 160px at 88% 12%, rgb(201 174 124 / 0.26), transparent 65%),
-      linear-gradient(135deg, #1E2A36 0%, #0C3D5E 58%, #3D6C8E 100%);
+      radial-gradient(220px 160px at 88% 12%, rgb(var(--gold-400) / 0.18), transparent 65%),
+      linear-gradient(135deg, rgb(var(--sidebar-bg-alt)) 0%, rgb(var(--sidebar-bg)) 62%, rgb(var(--brand-mid)) 120%);
   }
   .no-scrollbar::-webkit-scrollbar {
     display: none;

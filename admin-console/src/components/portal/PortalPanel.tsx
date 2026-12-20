@@ -22,9 +22,9 @@ export default function PortalPanel({
   return (
     <section
       id={id}
-      className={`overflow-hidden rounded-md border border-surface-border bg-surface-card shadow-xs ${className}`}
+      className={`overflow-hidden rounded-md border border-surface-border bg-surface-card ${className}`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-surface-border px-5 py-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-surface-border px-5 py-4 sm:px-6">
         <div className="min-w-0">
           <h2 className="flex items-center gap-2 font-sans text-[16px] font-semibold leading-snug text-surface-ink">
             <span className="h-4 w-0.5 shrink-0 rounded-full bg-gold-500" aria-hidden="true" />

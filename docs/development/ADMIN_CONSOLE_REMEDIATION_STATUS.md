@@ -3,7 +3,7 @@
 - **Reference review**: `docs/archi/Admin-Console-UX-Design-Review_v1.0.md`
 - **Date**: 2026-12-20
 - **Scope**: Admin Console (React/Vite), Admin BFF, Configuration/Management runtime, Saga Orchestrator, Integration Runtime, Commerce Runtime risk-release path, shared security Role definitions.
-- **Decision records**: `docs/development/DECISIONS.md` D-28 – D-39.
+- **Decision records**: `docs/development/DECISIONS.md` D-28 – D-40.
 
 ## Completed
 
@@ -48,6 +48,13 @@
 - Group workspace home requests only governance/integration data; independent per-card loading/error/retry/empty states never fabricate zero/healthy values.
 - Cold-gray/deep-navy/bronze-gold token refresh; new Portal Playwright spec covers maison/group/mobile/error-retry flows and existing accessibility/responsive/contrast gates pass.
 
+### Premium UI Refinement Round 1 (D-40)
+- Refined light/dark tokens (warm-neutral canvas, deeper ink, desaturated status tones, tokenized Portal gradients, lighter shadows) and added `cn()` plus shared primitives (`Tag`, `StatusInline`, `SectionPanel`, refined Button/IconButton/Badge/Input/Select/Pagination/DataTable/Card/PageHeader).
+- Redesigned `/workspace` (渠道与精品店): unified H1/eyebrow naming, single-accent workspace cards, SectionPanel capabilities/brand/config tables, click-to-expand capability details (no per-row link paragraphs/duplicated legend), neutral scope tags and progressive-disclosure config rows (4 data columns + expandable detail grid, localized known descriptions, CSV formatting); removed legacy nested borders/rounded-xl from the page.
+- Redesigned `/oc/orders` (交易管理): eyebrow+H1+primary header CTA, `订单管理` tab naming with navy underline, single trading panel with toolbar + embedded DataTable + pagination footer, unified dot+label status grammar across order/risk/payment, localized channel labels, right-aligned tabular amounts, mono customer IDs, removed `遗留表` header wording and orphan bottom CTA.
+- Shell/Portal refinements: subtler sidebar active/hover tokens, exact child-route active matching (fixes duplicate active items under `/oc/*`), hairline search trigger, restrained Portal Home card hover/radii; fixed Saga Designer header wrapping at 1280 after small-control width change.
+- Self-review against the aesthetic plan recorded in `docs/development/PREMIUM_UI_SELF_REVIEW.md` (PASS for Shell/Portal/primitives/Workspace/Orders; Stage 4 legacy page migration remains next round).
+
 ## Verification Run
 
 | Gate | Result |
@@ -55,9 +62,9 @@
 | Backend compile (`./mvnw clean compile -Dmaven.test.skip=true`) | PASS |
 | Backend tests (`common-security`, `admin-bff-service`, `configuration-service`, `saga-orchestrator-service`, `integration-runtime`, `commerce-runtime`; `-Djacoco.skip=true`) | 176 tests passed (plus 2 new risk-release tests passed) |
 | `make harness-check` | PASS (`validate`, `migrations`, `doctor`, `scan_secrets`); Trivy and gitleaks not installed (skipped) |
-| Frontend `npm run verify` (`check:i18n` 3,430 keys, `check:hygiene`, `tsc`, Vitest 30 tests, `build:prod` incl. bundled local fonts) | PASS |
-| Playwright full suite (component + role/approval/masked-field + Portal Home + Sidebar Layout, 135 tests) | PASS (run against local dev server with mocks/storage state) |
-| Local H2 stack + `admin-console/scripts/run-ui-smoke.mjs` | PASS (login/workspace/policy/integration/availability/sales/quote/order/payment UNKNOWN query/continuity/trace/403/language/responsive/logout on Portal Shell) |
+| Frontend `npm run verify` (`check:i18n` 3,446 keys, `check:hygiene`, `tsc`, Vitest 30 tests, `build:prod` incl. bundled local fonts) | PASS |
+| Playwright full suite (component + role/approval/masked-field + Portal Home + Sidebar Layout + Premium UI, 139 tests) | PASS (run against local dev server with mocks/storage state) |
+| Local H2 stack + `admin-console/scripts/run-ui-smoke.mjs` | PASS (login/workspace/policy/integration/availability/sales/quote/order/payment UNKNOWN query/continuity/trace/403/language/responsive/logout on Sidebar Shell) |
 
 ## Not Verified / External Gates
 

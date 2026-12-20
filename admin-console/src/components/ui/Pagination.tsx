@@ -7,6 +7,7 @@ interface PaginationProps {
   onChange: (page: number) => void
   onPageSizeChange?: (pageSize: number) => void
   pageSizeOptions?: number[]
+  className?: string
 }
 
 export function getPageWindow(current: number, totalPages: number): Array<number | 'ellipsis-start' | 'ellipsis-end'> {
@@ -32,6 +33,7 @@ export default function Pagination({
   onChange,
   onPageSizeChange,
   pageSizeOptions = [10, 20, 50, 100],
+  className = 'mt-4',
 }: PaginationProps) {
   const { t } = useTranslation()
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
@@ -39,7 +41,7 @@ export default function Pagination({
   const pages = getPageWindow(current, totalPages)
 
   return (
-    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mt-4">
+    <div className={`flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between ${className}`}>
       <div className="flex flex-wrap items-center gap-2 text-xs text-surface-muted">
         <span>
           {t('common.showing')} {(current - 1) * pageSize + 1} {t('common.to')}{' '}
@@ -50,7 +52,7 @@ export default function Pagination({
             aria-label={t('common.pageSize', { defaultValue: 'Page size' })}
             value={pageSize}
             onChange={(e) => onPageSizeChange(Number(e.target.value))}
-            className="rounded-md border border-surface-border-strong/70 bg-surface-card px-2 py-1 text-xs text-surface-ink focus:outline-none focus:ring-2 focus:ring-gold-600/70"
+            className="rounded-md border border-surface-border bg-surface-card px-2 py-1 text-xs text-surface-ink focus:outline-none focus:ring-2 focus:ring-status-info/30"
           >
             {pageSizeOptions.map((size) => (
               <option key={size} value={size}>{size}{t('common.perPage', { defaultValue: '/page' })}</option>
@@ -63,7 +65,7 @@ export default function Pagination({
           type="button"
           onClick={() => onChange(current - 1)}
           disabled={current <= 1}
-          className="min-h-[34px] px-3 py-1.5 text-xs rounded-md border border-surface-border-strong/70 text-surface-secondary hover:bg-gold-50 hover:text-surface-ink disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          className="min-h-[32px] rounded-md border border-surface-border bg-surface-card px-3 py-1.5 text-xs text-surface-secondary transition-colors hover:bg-surface-subtle hover:text-surface-ink disabled:cursor-not-allowed disabled:opacity-40"
         >
           {t('common.previous')}
         </button>
@@ -74,10 +76,10 @@ export default function Pagination({
               type="button"
               onClick={() => onChange(page)}
               aria-current={page === current ? 'page' : undefined}
-              className={`min-h-[34px] min-w-[34px] px-3 py-1.5 text-xs rounded-md transition-colors ${
+              className={`min-h-[32px] min-w-[32px] rounded-md px-3 py-1.5 text-xs transition-colors ${
                 page === current
-                  ? 'bg-primary-700 text-sidebar-ink border border-primary-700 font-medium'
-                  : 'border border-surface-border-strong/70 text-surface-secondary hover:bg-gold-50 hover:text-surface-ink'
+                  ? 'border border-primary-700 bg-primary-700 font-medium text-white'
+                  : 'border border-surface-border bg-surface-card text-surface-secondary hover:bg-surface-subtle hover:text-surface-ink'
               }`}
             >
               {page}
@@ -90,7 +92,7 @@ export default function Pagination({
           type="button"
           onClick={() => onChange(current + 1)}
           disabled={current >= totalPages}
-          className="min-h-[34px] px-3 py-1.5 text-xs rounded-md border border-surface-border-strong/70 text-surface-secondary hover:bg-gold-50 hover:text-surface-ink disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          className="min-h-[32px] rounded-md border border-surface-border bg-surface-card px-3 py-1.5 text-xs text-surface-secondary transition-colors hover:bg-surface-subtle hover:text-surface-ink disabled:cursor-not-allowed disabled:opacity-40"
         >
           {t('common.next')}
         </button>

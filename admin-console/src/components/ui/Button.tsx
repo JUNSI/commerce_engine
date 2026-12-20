@@ -9,16 +9,16 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const variantMap = {
-  primary: 'bg-primary-700 text-sidebar-ink hover:bg-primary-800 focus-visible:ring-gold-600 border border-primary-700 shadow-xs',
-  secondary: 'bg-surface-card text-surface-ink border border-surface-border-strong/70 hover:bg-gold-50 hover:border-gold-300 focus-visible:ring-gold-600 shadow-xs',
+  primary: 'bg-primary-700 text-white hover:bg-primary-800 focus-visible:ring-status-info border border-primary-700',
+  secondary: 'bg-surface-card text-surface-ink border border-surface-border hover:bg-surface-subtle hover:border-surface-border-strong focus-visible:ring-status-info',
   danger: 'bg-status-error-solid text-white hover:opacity-90 focus-visible:ring-status-error border border-transparent',
-  ghost: 'bg-transparent text-surface-secondary hover:bg-gold-50 hover:text-surface-ink focus-visible:ring-gold-600 border border-transparent',
+  ghost: 'bg-transparent text-surface-secondary hover:bg-surface-subtle hover:text-surface-ink focus-visible:ring-status-info border border-transparent',
 }
 
 const sizeMap = {
-  sm: 'min-h-[36px] sm:min-h-[32px] px-3 py-1.5 text-xs',
+  sm: 'min-h-[36px] px-3 py-1.5 text-[13px]',
   md: 'min-h-[40px] px-4 py-2 text-sm',
-  lg: 'min-h-[44px] px-6 py-3 text-base',
+  lg: 'min-h-[44px] px-5 py-2.5 text-sm',
 }
 
 export default function Button({

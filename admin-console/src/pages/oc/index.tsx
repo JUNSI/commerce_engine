@@ -2,7 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useSearchParams, Navigate } from 'react-router-dom'
-import { CheckCircle, Loader2, Download, Eye, Wrench, Lock, Package, Calendar, Tag, Hash, FileText, Layers, AlertCircle, CheckCircle2, Clock, User, ShieldAlert, Users, Crown, Sparkles, Gift, Diamond, BarChart3, Target, RefreshCw, ImageIcon, Link, Share2, ArrowUpDown, Phone, Mail, Store } from 'lucide-react'
+import { CheckCircle, Loader2, Download, Eye, Wrench, Lock, Package, Calendar, Tag, Hash, FileText, Layers, AlertCircle, CheckCircle2, Clock, User, ShieldAlert, Users, Crown, Sparkles, Gift, Diamond, BarChart3, Target, RefreshCw, ImageIcon, Link, Share2, ArrowUpDown, Phone, Mail, Store, Plus } from 'lucide-react'
 import { usePermission } from '@/hooks/usePermission'
 import { customerApi, productApi, campaignApi, storeApi, reservationApi, inventoryApi, reconciliationApi, adapterApi, crmApi } from '@/services/api'
 import OrderDetail from './OrderDetail'
@@ -1570,7 +1570,7 @@ function AfterSalesDomainTab() {
   ]
   return (
     <div className="space-y-4">
-      <div role="tablist" aria-label={t('oc.title')} className="flex flex-wrap border-b border-surface-border">
+      <div role="tablist" aria-label={t('oc.title')} className="flex flex-wrap gap-1 border-b border-surface-border">
         {tabs.map(tab => (
           <button
             key={tab.key}
@@ -1578,8 +1578,8 @@ function AfterSalesDomainTab() {
             role="tab"
             aria-selected={subTab === tab.key}
             onClick={() => setSubTab(tab.key)}
-            className={`min-h-[40px] px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
-              subTab === tab.key ? 'border-primary-600 text-status-info dark:text-status-info' : 'border-transparent text-surface-secondary hover:text-surface-ink'
+            className={`min-h-[44px] border-b-2 px-4 py-2.5 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 ${
+              subTab === tab.key ? 'border-primary-700 text-surface-ink' : 'border-transparent text-surface-secondary hover:text-surface-ink'
             }`}
           >
             {tab.label}
@@ -1611,7 +1611,7 @@ function TradingDomainTab() {
   ]
   return (
     <div className="space-y-4">
-      <div role="tablist" aria-label={t('oc.tradingDomainTitle')} className="flex flex-wrap border-b border-surface-border">
+      <div role="tablist" aria-label={t('oc.tradingDomainTitle')} className="flex flex-wrap gap-1 border-b border-surface-border">
         {tabs.map(tab => (
           <button
             key={tab.key}
@@ -1619,8 +1619,8 @@ function TradingDomainTab() {
             role="tab"
             aria-selected={subTab === tab.key}
             onClick={() => setSubTab(tab.key)}
-            className={`min-h-[40px] px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
-              subTab === tab.key ? 'border-primary-600 text-status-info dark:text-status-info' : 'border-transparent text-surface-secondary hover:text-surface-ink'
+            className={`min-h-[44px] border-b-2 px-4 py-2.5 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 ${
+              subTab === tab.key ? 'border-primary-700 text-surface-ink' : 'border-transparent text-surface-secondary hover:text-surface-ink'
             }`}
           >
             {tab.label}
@@ -1651,7 +1651,7 @@ function FinanceDomainTab() {
   ]
   return (
     <div className="space-y-4">
-      <div role="tablist" aria-label={t('oc.financeDomainTitle')} className="flex flex-wrap border-b border-surface-border">
+      <div role="tablist" aria-label={t('oc.financeDomainTitle')} className="flex flex-wrap gap-1 border-b border-surface-border">
         {tabs.map(tab => (
           <button
             key={tab.key}
@@ -1659,8 +1659,8 @@ function FinanceDomainTab() {
             role="tab"
             aria-selected={subTab === tab.key}
             onClick={() => setSubTab(tab.key)}
-            className={`min-h-[40px] px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
-              subTab === tab.key ? 'border-primary-600 text-status-info dark:text-status-info' : 'border-transparent text-surface-secondary hover:text-surface-ink'
+            className={`min-h-[44px] border-b-2 px-4 py-2.5 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 ${
+              subTab === tab.key ? 'border-primary-700 text-surface-ink' : 'border-transparent text-surface-secondary hover:text-surface-ink'
             }`}
           >
             {tab.label}
@@ -1778,25 +1778,40 @@ export default function OCPage() {
   }
 
   return (
-    <div className="space-y-4">
-      <PageHeader title={config.title} subtitle={config.subtitle} breadcrumb={t('menu.commerce')} />
-      <Card>
+    <div className="space-y-5">
+      <PageHeader
+        eyebrow={t('menu.commerce')}
+        title={config.title}
+        subtitle={config.subtitle}
+        actions={activeTab === 'orders' ? (
+          <Button size="md" variant="primary" onClick={() => navigate('/commerce')}>
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            {tx('oc.goCreateOrder')}
+          </Button>
+        ) : undefined}
+      />
+      {activeTab === 'orders' ? (
         <PermissionGuard permission={config.permission}>
-          {activeTab === 'orders' && <TradingDomainTab />}
-          {activeTab === 'risk-review' && <RiskReviewTab />}
-          {activeTab === 'products' && <ProductTab />}
-          {activeTab === 'customers' && <CustomerTab />}
-          {activeTab === 'campaigns' && <CampaignTab />}
-          {activeTab === 'aftersales' && <AfterSalesDomainTab />}
-          {activeTab === 'returns' && <ReturnRefundTab />}
-          {activeTab === 'stores' && <StoreTab />}
-          {activeTab === 'reservations' && <ReservationTab />}
-          {activeTab === 'payments' && <FinanceDomainTab />}
-          {activeTab === 'inventory' && <InventoryTab />}
-          {activeTab === 'reconciliation' && <ReconciliationTab />}
-          {activeTab === 'discrepancy' && <DiscrepancyTab />}
+          <TradingDomainTab />
         </PermissionGuard>
-      </Card>
+      ) : (
+        <Card>
+          <PermissionGuard permission={config.permission}>
+            {activeTab === 'risk-review' && <RiskReviewTab />}
+            {activeTab === 'products' && <ProductTab />}
+            {activeTab === 'customers' && <CustomerTab />}
+            {activeTab === 'campaigns' && <CampaignTab />}
+            {activeTab === 'aftersales' && <AfterSalesDomainTab />}
+            {activeTab === 'returns' && <ReturnRefundTab />}
+            {activeTab === 'stores' && <StoreTab />}
+            {activeTab === 'reservations' && <ReservationTab />}
+            {activeTab === 'payments' && <FinanceDomainTab />}
+            {activeTab === 'inventory' && <InventoryTab />}
+            {activeTab === 'reconciliation' && <ReconciliationTab />}
+            {activeTab === 'discrepancy' && <DiscrepancyTab />}
+          </PermissionGuard>
+        </Card>
+      )}
     </div>
   )
 }

@@ -152,7 +152,7 @@ export default function GlobalSearch({
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="inline-flex min-h-[38px] items-center gap-2 rounded-md border border-surface-border bg-surface-page/60 px-2.5 py-1.5 text-xs text-surface-muted transition-colors hover:border-gold-300 hover:text-surface-ink xl:px-3"
+          className="inline-flex min-h-[38px] items-center gap-2 rounded-md border border-surface-border bg-surface-card px-2.5 py-1.5 text-xs text-surface-muted transition-colors hover:border-surface-border-strong hover:bg-surface-subtle hover:text-surface-ink xl:px-3"
           aria-label={t('common.globalSearchPlaceholder')}
           title={t('common.globalSearchPlaceholder')}
         >

@@ -1,0 +1,128 @@
+import { test, expect, type Page, type Route } from '@playwright/test'
+import { installMockPlatform, loginAsMock } from '../support/mockApi'
+
+async function fulfillResult(route: Route, data: unknown) {
+  await route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ code: '200', message: 'success', data, traceId: 'premium-test' }),
+  })
+}
+
+async function installOrders(page: Page) {
+  await page.route(/\/admin\/api\/v1\/orders(\?|$)/, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    await fulfillResult(route, {
+      data: [
+        {
+          id: 701,
+          orderNo: 'ORD-UI-001',
+          status: 'DRAFT',
+          riskDecision: 'PASS',
+          paymentStatus: 'UNPAID',
+          channel: 'web',
+          customerId: 313234638789078000,
+          totalAmount: 12000,
+          currency: 'CNY',
+          createdAt: '2026-12-20T11:39:00Z',
+          storeCode: 'WEB-CARTIER',
+        },
+      ],
+      total: 1,
+      page: 0,
+      size: 10,
+      hasNext: false,
+    })
+  })
+}
+
+test.describe('Premium quiet-luxury UI grammar', () => {
+  test('workspace page follows unified panel, typography and progressive disclosure rules', async ({ page }) => {
+    await installMockPlatform(page)
+    await loginAsMock(page, 'sys_admin', 'maison-cartier')
+    await page.goto('/workspace')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Channels & Boutiques')
+    await expect(page.getByText('Workspace', { exact: true }).first()).toBeVisible()
+
+    const styles = await page.evaluate(() => {
+      const h1 = document.querySelector('main h1') as HTMLElement
+      const panel = document.querySelector('#capabilities') as HTMLElement
+      const panelTitle = panel?.querySelector('h2') as HTMLElement
+      const current = document.querySelector('main button[aria-current="true"]') as HTMLElement
+      return {
+        h1Font: getComputedStyle(h1).fontFamily,
+        h1Size: getComputedStyle(h1).fontSize,
+        panelRadius: getComputedStyle(panel).borderTopLeftRadius,
+        panelTitleFont: getComputedStyle(panelTitle).fontFamily,
+        panelTitleSize: getComputedStyle(panelTitle).fontSize,
+        panelTitleWeight: getComputedStyle(panelTitle).fontWeight,
+        panelTitleColor: getComputedStyle(panelTitle).color,
+        selectedRadius: getComputedStyle(current).borderTopLeftRadius,
+        selectedBorder: getComputedStyle(current).borderTopColor,
+      }
+    })
+    expect(styles.h1Font).toContain('Source Serif 4')
+    expect(styles.h1Size).toBe('30px')
+    expect(styles.panelRadius).toBe('6px')
+    expect(styles.panelTitleFont).toContain('IBM Plex Sans')
+    expect(styles.panelTitleSize).toBe('16px')
+    expect(styles.panelTitleWeight).toBe('600')
+    expect(styles.panelTitleColor).toBe('rgb(27, 40, 54)')
+    expect(styles.selectedRadius).toBe('6px')
+    expect(styles.selectedBorder).toBe('rgb(139, 120, 83)')
+    expect(await page.locator('main .rounded-xl').count()).toBe(0)
+
+    // Capability matrix uses info-button expansion instead of per-row link paragraphs and duplicated legend
+    const capabilityPanel = page.locator('#capabilities')
+    await expect(capabilityPanel.locator('details')).toHaveCount(0)
+    const capabilityRow = capabilityPanel.locator('tbody tr', { hasText: 'Order Creation' }).first()
+    const infoButton = capabilityRow.getByRole('button', { name: /Details & source/ })
+    await expect(infoButton).toHaveAttribute('aria-expanded', 'false')
+    await infoButton.click()
+    await expect(infoButton).toHaveAttribute('aria-expanded', 'true')
+    await expect(capabilityPanel.getByText('Retail assisted sale requires store scope').first()).toBeVisible()
+
+    // Effective configuration collapses to 4 data columns (plus disclosure) with details on demand
+    const configPanel = page.getByRole('heading', { name: 'Effective configuration' }).locator('xpath=ancestor::section[1]')
+    const headers = await configPanel.locator('thead th').allTextContents()
+    expect(headers).toEqual(['Details', 'Config key', 'Effective value', 'Scope', 'Status'])
+    expect(headers.join(' ')).not.toContain('Locked')
+    expect(headers.join(' ')).not.toContain('Version')
+    const detailsButton = configPanel.getByRole('button', { name: 'Details security.require_mfa' })
+    await detailsButton.click()
+    const expanded = page.locator('#config-detail-security-require-mfa')
+    await expect(expanded).toBeVisible()
+    await expect(expanded).toContainText('v1')
+    await expect(expanded).toContainText('GROUP')
+    await expect(expanded).toContainText('Group security hard constraint: MFA is required')
+  })
+
+  test('orders page uses integrated panel toolbar/table/footer, inline status grammar and header CTA', async ({ page }) => {
+    await installMockPlatform(page)
+    await installOrders(page)
+    await loginAsMock(page, 'sys_admin', 'maison-cartier')
+    await page.goto('/oc/orders')
+
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Order Management')
+    await expect(page.getByRole('tab', { name: 'Order Management' })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('tab', { name: 'Order Orchestration' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Create order in Sales Workspace' })).toHaveCount(1)
+    await expect(page.getByRole('button', { name: 'Refresh' })).toBeVisible()
+
+    const table = page.locator('main table')
+    await expect(table.getByRole('rowheader').or(table.locator('thead th')).filter({ hasText: 'Payment status' }).first()).toBeVisible()
+    await expect(table.locator('thead')).toContainText('Payment status')
+    await expect(table.locator('thead')).not.toContainText('legacy')
+    const row = table.locator('tbody tr', { hasText: 'ORD-UI-001' })
+    await expect(row).toContainText('Web')
+    await expect(row).toContainText('12,000')
+    // Three status cells (order, risk, payment) all use the same dot + label inline grammar
+    await expect(row.locator('.rounded-full')).toHaveCount(3)
+    const amountHeader = table.locator('thead th', { hasText: 'Amount' })
+    await expect(amountHeader).toHaveClass(/text-right/)
+    const nav = page.getByRole('navigation', { name: 'Pagination' })
+    await expect(nav).toBeVisible()
+    const radius = await page.locator('main .overflow-hidden.rounded-md').first().evaluate((el) => getComputedStyle(el).borderTopLeftRadius)
+    expect(radius).toBe('6px')
+  })
+})

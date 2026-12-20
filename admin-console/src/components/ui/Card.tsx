@@ -11,10 +11,10 @@ interface CardProps {
 
 export default function Card({ title, extra, children, className = '', bodyClassName = '', onClick }: CardProps) {
   return (
-    <div className={`bg-surface-card rounded-lg shadow-xs border border-surface-border text-surface-ink ${className}`} onClick={onClick}>
+    <div className={`bg-surface-card rounded-md border border-surface-border text-surface-ink ${className}`} onClick={onClick}>
       {title && (
-        <div className="px-5 sm:px-6 py-4 border-b border-surface-border/80 bg-surface-subtle/30 rounded-t-lg flex items-center justify-between gap-3 flex-wrap">
-          <h3 className="font-sans text-[16px] font-semibold tracking-normal text-surface-ink">{title}</h3>
+        <div className="px-5 sm:px-6 py-4 border-b border-surface-border flex items-center justify-between gap-3 flex-wrap">
+          <h3 className="font-sans text-[16px] font-semibold leading-snug tracking-normal text-surface-ink">{title}</h3>
           {extra}
         </div>
       )}
