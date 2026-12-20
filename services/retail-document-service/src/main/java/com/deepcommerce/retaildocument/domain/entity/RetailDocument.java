@@ -10,7 +10,7 @@ import java.time.LocalDateTime;
 
 @Data
 @Entity
-@Table(name = "retail-documents")
+@Table(name = "`retail-documents`")
 @EqualsAndHashCode(callSuper = true)
 public class RetailDocument extends AuditEntity {
     @Id

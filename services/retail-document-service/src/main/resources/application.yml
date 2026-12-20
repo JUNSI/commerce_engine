@@ -10,7 +10,7 @@ spring:
         register: false
   flyway:
     enabled: true
-    baseline-on-migrate: true
+    baseline-on-migrate: false
     locations: classpath:db/migration
   application:
     name: retail-document-service
