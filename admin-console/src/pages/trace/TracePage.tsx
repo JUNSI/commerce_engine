@@ -354,7 +354,7 @@ export default function TracePage() {
               <button
                 type="submit"
                 disabled={!reference.trim()}
-                className="inline-flex flex-1 sm:flex-none items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-md bg-primary-700 text-white text-sm font-medium hover:bg-primary-800 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
+                className="inline-flex flex-1 sm:flex-none items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-md bg-primary-700 text-white text-sm font-medium hover:bg-primary-800 disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
               >
                 {loading && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
                 {loading ? t('common.querying') : t('common.search')}
@@ -364,7 +364,7 @@ export default function TracePage() {
                   type="button"
                   onClick={() => queryFromUser(submittedReference)}
                   disabled={loading}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 py-2.5 rounded-md border border-surface-border bg-surface-card text-sm font-medium text-surface-ink hover:bg-surface-subtle disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 py-2.5 rounded-md border border-surface-border bg-surface-card text-sm font-medium text-surface-ink hover:bg-surface-subtle disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
                 >
                   <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
                   {t('common.refresh')}

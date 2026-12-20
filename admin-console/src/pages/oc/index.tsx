@@ -277,7 +277,7 @@ function ProductTab() {
                         onClick={() => syncProductMut.mutate()}
                         disabled={syncProductMut.isPending || !canSyncProduct}
                         title={!canSyncProduct ? txd('oc.crmSyncPermissionHint') : undefined}
-                        className="text-xs min-h-[36px] px-3 py-1.5 rounded-md bg-primary-700 text-white hover:bg-primary-800 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
+                        className="text-xs min-h-[36px] px-3 py-1.5 rounded-md bg-primary-700 text-white hover:bg-primary-800 disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100 disabled:cursor-not-allowed flex items-center gap-1"
                       >
                         {syncProductMut.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
                         {tx('oc.triggerSync')}

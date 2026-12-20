@@ -16,6 +16,7 @@ import {
   UserRound,
   Trash2,
   Link2,
+  ArrowRight,
 } from 'lucide-react'
 import { useConsole } from '@/contexts/ConsoleContext'
 import {
@@ -34,6 +35,9 @@ import { hasPermission } from '@/services/permissions'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import StatusBadge from '@/components/ui/StatusBadge'
 import Badge from '@/components/ui/Badge'
+import Button from '@/components/ui/Button'
+import StatusInline from '@/components/ui/StatusInline'
+import Tag from '@/components/ui/Tag'
 import PageHeader from '@/components/PageHeader'
 
 type Tone = 'success' | 'warning' | 'danger' | 'info' | 'default'
@@ -1112,6 +1116,25 @@ export default function SalesWorkspacePage() {
   const canCreateIntent = Boolean(canHandlePayment && (quote || order) && !['REJECTED', 'PENDING_REVIEW', 'RISK_UNAVAILABLE'].includes(String(order?.status || '')))
   const hasOrderContext = Boolean(quote?.quoteNo || order?.orderNo)
   const canCreatePending = Boolean(canHandleOrder && continuityDecision && continuityDecision.failureType === failureType && hasOrderContext)
+  const flowSteps = [
+    { key: 'basket', label: t('commerce.stepBasket'), done: Boolean(master), current: !master, detail: master?.cartNo || '' },
+    { key: 'checkout', label: t('commerce.stepCheckout'), done: Boolean(checkout), current: Boolean(master) && !checkout, detail: checkout?.cartNo || '' },
+    { key: 'quote', label: t('commerce.stepQuote'), done: Boolean(quote && !quoteStale), current: Boolean(checkout) && (!quote || quoteStale), detail: quote ? `${quote.quoteNo}${quoteStale ? ` · ${t('commerce.quoteStale')}` : ''}` : '' },
+    { key: 'order', label: t('commerce.stepOrder'), done: Boolean(order), current: Boolean(quote && quote.status === 'ACTIVE' && !order), detail: order?.orderNo || savedOrderNo || '' },
+    { key: 'payment', label: t('commerce.stepPayment'), done: Boolean(intent), current: Boolean(order || quote) && !intent, detail: intent ? `${intent.intentNo}${intent.status ? ` · ${statusLabel(intent.status, 'commerce.intentStatuses')}` : ''}` : '' },
+  ]
+  const nextGuidance = !master
+    ? t('commerce.nextBasket')
+    : !checkout
+      ? t('commerce.nextCheckout')
+      : (!quote || quoteStale)
+        ? t('commerce.nextQuote')
+        : !order
+          ? t('commerce.nextOrder')
+          : !intent
+            ? t('commerce.nextPayment')
+            : t('commerce.nextContinuity')
+  const activeFlowSection = !master || !checkout ? 'basket' : ((!quote || quoteStale) || !order) ? 'quote' : !intent ? 'payment' : 'continuity'
 
   return (
     <div className="space-y-6">
@@ -1120,15 +1143,18 @@ export default function SalesWorkspacePage() {
         title={t('commerce.title')}
         subtitle={`${workspace.name} · ${t('commerce.subtitle')}`}
         meta={reference ? (
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs text-surface-muted">
-            <span className="font-sans text-gold-700">{t('workspace.synthetic')}</span>
-            <span aria-hidden="true">·</span>
-            <span>{t('commerce.seedVersion')}: {reference.seedVersion}</span>
-            <span aria-hidden="true">·</span>
-            <span>{t('commerce.source')}: {reference.source}</span>
-            <span aria-hidden="true">·</span>
-            <span>{t('commerce.priceAuthority')}: {priceSourceDisplay}</span>
-          </div>
+          <details className="text-xs text-surface-muted">
+            <summary className="cursor-pointer select-none list-none font-sans text-gold-700">
+              {t('workspace.synthetic')} · {t('commerce.dataSource')}
+            </summary>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono">
+              <span>{t('commerce.seedVersion')}: {reference.seedVersion}</span>
+              <span aria-hidden="true">·</span>
+              <span>{t('commerce.source')}: {reference.source}</span>
+              <span aria-hidden="true">·</span>
+              <span>{t('commerce.priceAuthority')}: {priceSourceDisplay}</span>
+            </div>
+          </details>
         ) : undefined}
       />
 
@@ -1145,17 +1171,68 @@ export default function SalesWorkspacePage() {
       {quoteStale && (
         <div role="status" className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning flex flex-wrap items-center justify-between gap-2">
           <span>{t('commerce.quoteStale', { defaultValue: 'The basket changed after this quote was created. Re-quote before placing the order.' })}</span>
-          <button type="button" onClick={() => void handleCreateQuote()} disabled={quoteLoading || !canHandleOrder || !master || !checkout} className="min-h-[32px] px-2.5 py-1 rounded-md border border-status-warning-border font-medium disabled:opacity-50">
+          <button type="button" onClick={() => void handleCreateQuote()} disabled={quoteLoading || !canHandleOrder || !master || !checkout} className="min-h-[32px] px-2.5 py-1 rounded-md border border-status-warning-border font-medium disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100">
             {t('commerce.requote')}
           </button>
         </div>
       )}
 
-      <section data-testid="basket-section" className="rounded-md border border-surface-border bg-surface-card p-5 space-y-4">
+      <section className="rounded-md border border-surface-border bg-surface-card p-4 sm:p-5" aria-label={t('commerce.progressTitle')}>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="flex items-center gap-2 text-[16px] font-semibold leading-snug text-surface-ink">
+              <span className="h-4 w-0.5 shrink-0 rounded-full bg-gold-500" aria-hidden="true" />
+              {t('commerce.progressTitle')}
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-surface-muted">{t('commerce.progressHint')}</p>
+          </div>
+          <div className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-surface-border bg-surface-subtle px-3 py-1.5 text-xs text-surface-secondary">
+            <ArrowRight className="h-3.5 w-3.5 shrink-0 text-gold-700" aria-hidden="true" />
+            <span className="truncate"><span className="font-semibold text-surface-ink">{t('commerce.nextStepLabel')}:</span> {nextGuidance}</span>
+          </div>
+        </div>
+        <ol className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+          {flowSteps.map((step, index) => (
+            <li
+              key={step.key}
+              aria-current={step.current ? 'step' : undefined}
+              className={`rounded-md border px-3 py-2.5 ${step.current ? 'border-primary-700 bg-surface-subtle' : 'border-surface-border bg-surface-card'}`}
+            >
+              <div className="flex items-center gap-2">
+                <span
+                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+                    step.done
+                      ? 'bg-status-success text-white'
+                      : step.current
+                        ? 'bg-primary-700 text-white'
+                        : 'border border-surface-border bg-surface-subtle text-surface-muted'
+                  }`}
+                >
+                  {step.done ? <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> : index + 1}
+                </span>
+                <span className={`truncate text-[13px] font-semibold ${step.done || step.current ? 'text-surface-ink' : 'text-surface-muted'}`}>{step.label}</span>
+                <span className="ml-auto shrink-0">
+                  {step.done
+                    ? <Tag>{t('commerce.stepCompleted')}</Tag>
+                    : step.current
+                      ? <Tag tone="gold">{t('commerce.stepCurrent')}</Tag>
+                      : <span className="text-xs text-surface-muted">{t('commerce.stepPending')}</span>}
+                </span>
+              </div>
+              {step.detail ? (
+                <div className="mt-1.5 truncate pl-8 font-mono text-xs text-surface-muted" title={String(step.detail)}>{step.detail}</div>
+              ) : null}
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section data-testid="basket-section" className={`rounded-md border bg-surface-card p-5 space-y-4 ${activeFlowSection === 'basket' ? 'border-primary-700/70' : 'border-surface-border'}`}>
         <div className="flex items-center gap-2">
-          <span className="w-6 h-6 rounded-full bg-primary-700 text-white text-xs font-semibold flex items-center justify-center">1</span>
-          <UserRound className="w-4 h-4 text-status-info" />
-          <h2 className="text-sm font-semibold text-surface-ink ">{t('commerce.basketSection')}</h2>
+          <span className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold ${master ? 'bg-status-success text-white' : 'bg-primary-700 text-white'}`}>{master ? <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> : 1}</span>
+          <UserRound className="h-4 w-4 text-status-info" aria-hidden="true" />
+          <h2 className="text-[15px] font-semibold text-surface-ink">{t('commerce.basketSection')}</h2>
+          <span className="ml-auto">{master ? <Tag>{t('commerce.stepCompleted')}</Tag> : <Tag tone="gold">{t('commerce.stepCurrent')}</Tag>}</span>
         </div>
         <p className="text-xs text-surface-muted">{t('commerce.basketHint')}</p>
         {referenceError && (
@@ -1168,15 +1245,15 @@ export default function SalesWorkspacePage() {
         )}
         {referenceLoading && <div role="status" className="text-xs text-surface-muted">{t('common.loading')}</div>}
         {reference && (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-3 items-end">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 items-end">
             <div>
-              <label htmlFor="sales-customer" className="block text-xs text-surface-muted mb-1">{t('commerce.customer')}</label>
+              <label htmlFor="sales-customer" className="mb-1 block text-[13px] font-medium text-surface-secondary">{t('commerce.customer')}</label>
               <select
                 id="sales-customer"
                 value={selection.customerId}
                 onChange={(e) => setSelection((prev) => ({ ...prev, customerId: e.target.value }))}
                 disabled={Boolean(master) || readOnly}
-                className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30 text-surface-ink disabled:opacity-60"
+                className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30 disabled:bg-surface-subtle disabled:text-surface-muted"
               >
                 {reference.identities.map((identity) => (
                   <option key={identity.customerId} value={identity.customerId}>
@@ -1187,13 +1264,13 @@ export default function SalesWorkspacePage() {
               </select>
             </div>
             <div>
-              <label htmlFor="sales-channel" className="block text-xs text-surface-muted mb-1">{t('commerce.channel')}</label>
+              <label htmlFor="sales-channel" className="mb-1 block text-[13px] font-medium text-surface-secondary">{t('commerce.channel')}</label>
               <select
                 id="sales-channel"
                 value={selection.channel}
                 onChange={(e) => handleChannelChange(e.target.value)}
                 disabled={Boolean(master) || readOnly}
-                className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30 text-surface-ink disabled:opacity-60"
+                className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30 disabled:bg-surface-subtle disabled:text-surface-muted"
               >
                 <option value="web">{t('policy.channels.web')}</option>
                 <option value="crc">{t('policy.channels.crc')}</option>
@@ -1201,13 +1278,13 @@ export default function SalesWorkspacePage() {
               </select>
             </div>
             <div>
-              <label htmlFor="sales-store" className="block text-xs text-surface-muted mb-1">{t('commerce.store')}</label>
+              <label htmlFor="sales-store" className="mb-1 block text-[13px] font-medium text-surface-secondary">{t('commerce.store')}</label>
               <select
                 id="sales-store"
                 value={selection.storeId}
                 onChange={(e) => setSelection((prev) => ({ ...prev, storeId: e.target.value }))}
                 disabled={Boolean(master) || readOnly}
-                className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30 text-surface-ink disabled:opacity-60"
+                className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30 disabled:bg-surface-subtle disabled:text-surface-muted"
               >
                 {storeOptions.filter((s) => s.channel === selection.channel).map((s) => (
                   <option key={s.id} value={s.id}>
@@ -1220,12 +1297,12 @@ export default function SalesWorkspacePage() {
               </select>
             </div>
             <div>
-              <label htmlFor="sales-sku" className="block text-xs text-surface-muted mb-1">{t('commerce.product')}</label>
+              <label htmlFor="sales-sku" className="mb-1 block text-[13px] font-medium text-surface-secondary">{t('commerce.product')}</label>
               <select
                 id="sales-sku"
                 value={sku}
                 onChange={(e) => setSku(e.target.value)}
-                className="w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink "
+                className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30"
               >
                 {productOptions.length === 0 && <option value="">{t('common.noData')}</option>}
                 {productOptions.map((item: any) => (
@@ -1236,35 +1313,35 @@ export default function SalesWorkspacePage() {
               </select>
             </div>
             <div>
-              <label htmlFor="sales-qty" className="block text-xs text-surface-muted mb-1">{t('commerce.quantity')}</label>
+              <label htmlFor="sales-qty" className="mb-1 block text-[13px] font-medium text-surface-secondary">{t('commerce.quantity')}</label>
               <input
                 id="sales-qty"
                 type="number"
                 min={1}
                 value={quantity}
                 onChange={(e) => setQuantity(Math.max(1, parseInt(e.target.value) || 1))}
-                className="w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink "
+                className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30"
               />
             </div>
-            <div className="xl:col-span-2">
-              <label htmlFor="sales-line-services" className="block text-xs text-surface-muted mb-1">{t('commerce.lineServices')}</label>
+            <div>
+              <label htmlFor="sales-line-services" className="mb-1 block text-[13px] font-medium text-surface-secondary">{t('commerce.lineServices')}</label>
               <input
                 id="sales-line-services"
                 type="text"
                 value={lineServices}
                 onChange={(e) => setLineServices(e.target.value)}
                 placeholder="GIFT_WRAP"
-                className="w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink "
+                className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30"
               />
             </div>
-            <div className="xl:col-span-3 flex flex-wrap gap-2 items-center">
+            <div className="flex flex-wrap gap-2 items-center md:col-span-2 xl:col-span-3">
               <button
                 type="button"
                 id="sales-create-basket"
                 onClick={() => void handleCreateBasket()}
                 disabled={readOnly || basketBusy || !selectedStore}
                 title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
-                className="min-h-[40px] px-3 py-2 rounded-md bg-primary-700 text-white text-xs font-medium hover:bg-primary-800 disabled:opacity-50"
+                className="min-h-[40px] px-3 py-2 rounded-md bg-primary-700 text-white text-xs font-medium hover:bg-primary-800 disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100"
               >
                 {basketBusy ? t('common.processing') : t('commerce.createBasket')}
               </button>
@@ -1274,7 +1351,7 @@ export default function SalesWorkspacePage() {
                 onClick={(e) => void handleAddLine(e)}
                 disabled={readOnly || basketBusy || !master || !sku}
                 title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
-                className="min-h-[40px] px-3 py-2 rounded-md border border-surface-border text-xs font-medium text-surface-ink disabled:opacity-50"
+                className="min-h-[40px] px-3 py-2 rounded-md border border-surface-border text-xs font-medium text-surface-ink disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100"
               >
                 {t('commerce.addToBasket')}
               </button>
@@ -1354,7 +1431,7 @@ export default function SalesWorkspacePage() {
                               aria-label={`${t('commerce.updateBasketQty', { defaultValue: 'Update basket quantity' })} ${line.lineId}`}
                               onClick={() => void handleUpdateLineQty(line, Number.parseInt(draftQty, 10) || 0)}
                               disabled={basketBusy || readOnly}
-                              className="ml-1 min-h-[32px] px-2 py-1 rounded border border-surface-border disabled:opacity-50"
+                              className="ml-1 min-h-[32px] px-2 py-1 rounded border border-surface-border disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100"
                             >{t('common.confirm')}</button>
                           </td>
                           <td className="px-2 py-1.5 text-right">
@@ -1388,7 +1465,7 @@ export default function SalesWorkspacePage() {
                               aria-label={`${t('common.delete')} ${line.lineId}`}
                               onClick={() => requestRemoveLine(line)}
                               disabled={basketBusy || readOnly}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-status-error hover:bg-status-error-bg disabled:opacity-50"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-status-error hover:bg-status-error-bg disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100"
                             ><Trash2 className="w-3.5 h-3.5" /></button>
                           </td>
                         </tr>
@@ -1407,7 +1484,7 @@ export default function SalesWorkspacePage() {
                 onClick={() => void handleSplitCheckout()}
                 disabled={readOnly || basketBusy || masterItems.length === 0}
                 title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
-                className="min-h-[40px] px-3 py-2 rounded-md bg-primary-700 text-white text-xs font-medium hover:bg-primary-800 disabled:opacity-50"
+                className="min-h-[40px] px-3 py-2 rounded-md bg-primary-700 text-white text-xs font-medium hover:bg-primary-800 disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100"
               >
                 {basketBusy ? t('common.processing') : t('commerce.splitCheckout')}
               </button>
@@ -1463,12 +1540,13 @@ export default function SalesWorkspacePage() {
         )}
       </section>
 
-      <section className="rounded-md border border-surface-border bg-surface-card p-5 space-y-4">
+      <section className={`rounded-md border bg-surface-card p-5 space-y-4 ${activeFlowSection === 'quote' ? 'border-primary-700/70' : 'border-surface-border'}`}>
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="w-6 h-6 rounded-full bg-primary-700 text-white text-xs font-semibold flex items-center justify-center">2</span>
-            <ShoppingBag className="w-4 h-4 text-status-info" aria-hidden="true" />
-            <h2 className="text-sm font-semibold text-surface-ink">{t('commerce.quoteSection')}</h2>
+            <span className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold ${order ? 'bg-status-success text-white' : quote && !quoteStale ? 'bg-primary-700 text-white' : 'border border-surface-border bg-surface-subtle text-surface-muted'}`}>{order ? <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> : 2}</span>
+            <ShoppingBag className="h-4 w-4 text-status-info" aria-hidden="true" />
+            <h2 className="text-[15px] font-semibold text-surface-ink">{t('commerce.quoteSection')}</h2>
+            <span>{order ? <Tag>{t('commerce.stepCompleted')}</Tag> : quote && !quoteStale ? <Tag tone="gold">{t('commerce.stepCurrent')}</Tag> : null}</span>
           </div>
           {reference && (
             <span className="text-xs text-surface-muted">{t('commerce.priceSource')}: {priceSourceDisplay}</span>
@@ -1486,11 +1564,16 @@ export default function SalesWorkspacePage() {
             onClick={(e) => void handleCreateQuote(e)}
             disabled={quoteLoading || !canQuote}
             title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
-            className="min-h-[40px] px-4 py-2 rounded-md bg-primary-700 text-white text-sm font-medium hover:bg-primary-800 disabled:opacity-50"
+            className="min-h-[40px] px-4 py-2 rounded-md bg-primary-700 text-white text-sm font-medium hover:bg-primary-800 disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100"
           >
             {quoteLoading ? t('common.processing') : (quote ? t('commerce.requote') : t('commerce.createQuote'))}
           </button>
-          {!canQuote && <span className="text-xs text-surface-muted">{t('commerce.basketRequired')}</span>}
+          {!canQuote && (
+            <p role="status" className="flex items-start gap-1.5 text-[13px] leading-relaxed text-surface-muted">
+              <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              {t('commerce.quoteNeedsBasket')}
+            </p>
+          )}
         </div>
         {quoteError && (
           <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-sm text-status-error">{quoteError}</div>
@@ -1551,7 +1634,7 @@ export default function SalesWorkspacePage() {
                 onClick={() => void handleCreateOrder()}
                 disabled={orderLoading || quote.status !== 'ACTIVE' || quoteStale || !canHandleOrder}
                 title={!canHandleOrder ? t('errors.permissionDenied') : quoteStale ? t('commerce.quoteStale') : undefined}
-                className="min-h-[36px] px-3 py-1.5 rounded-md bg-primary-700 text-white font-medium hover:bg-primary-800 disabled:opacity-50"
+                className="min-h-[36px] px-3 py-1.5 rounded-md bg-primary-700 text-white font-medium hover:bg-primary-800 disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100"
               >
                 {orderLoading ? t('common.processing') : t('commerce.createOrder')}
               </button>
@@ -1621,17 +1704,18 @@ export default function SalesWorkspacePage() {
         )}
       </section>
 
-      <section className="rounded-md border border-surface-border bg-surface-card p-5 space-y-3">
+      <section className="rounded-md border border-surface-border bg-surface-card p-4 sm:p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="w-6 h-6 rounded-full bg-surface-page text-surface-muted text-xs font-semibold flex items-center justify-center">3</span>
-            <ReceiptText className="w-4 h-4 text-status-info" />
-            <h2 className="text-sm font-semibold text-surface-ink ">{t('commerce.orderReadback')}</h2>
+            <span className="flex h-6 w-6 items-center justify-center rounded-full border border-surface-border bg-surface-subtle text-xs font-semibold text-surface-muted">3</span>
+            <ReceiptText className="h-4 w-4 text-surface-muted" aria-hidden="true" />
+            <h2 className="text-[15px] font-semibold text-surface-ink">{t('commerce.orderReadback')}</h2>
+            <Tag>{t('commerce.auxiliaryTool')}</Tag>
           </div>
           <button
             onClick={() => void lookupOrder(savedOrderNo || order?.orderNo || '')}
             disabled={orderLoading || !(savedOrderNo || order?.orderNo)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-surface-border text-xs font-medium text-surface-ink disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-surface-border text-xs font-medium text-surface-ink disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${orderLoading ? 'animate-spin' : ''}`} />
             {t('commerce.requeryOrder')}
@@ -1647,23 +1731,24 @@ export default function SalesWorkspacePage() {
         )}
       </section>
 
-      <section className="rounded-md border border-surface-border bg-surface-card p-5 space-y-4">
+      <section className={`rounded-md border bg-surface-card p-5 space-y-4 ${activeFlowSection === 'payment' ? 'border-primary-700/70' : 'border-surface-border'}`}>
         <div className="flex items-center gap-2">
-          <span className="w-6 h-6 rounded-full bg-primary-700 text-white text-xs font-semibold flex items-center justify-center">4</span>
-          <CreditCard className="w-4 h-4 text-status-info" />
-          <h2 className="text-sm font-semibold text-surface-ink ">{t('commerce.paymentSection')}</h2>
+          <span className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold ${intent ? 'bg-status-success text-white' : 'border border-surface-border bg-surface-subtle text-surface-muted'}`}>{intent ? <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> : 4}</span>
+          <CreditCard className="h-4 w-4 text-status-info" aria-hidden="true" />
+          <h2 className="text-[15px] font-semibold text-surface-ink">{t('commerce.paymentSection')}</h2>
+          <span className="ml-auto">{intent ? <Tag>{t('commerce.stepCompleted')}</Tag> : activeFlowSection === 'payment' ? <Tag tone="gold">{t('commerce.stepCurrent')}</Tag> : null}</span>
         </div>
         {!intent && (
           <div className="space-y-3">
             <div className="flex flex-wrap items-end gap-3">
               <div className="min-w-[180px]">
-                <label htmlFor="sales-payment-method" className="block text-xs text-surface-muted mb-1">{t('commerce.paymentMethod')}</label>
+                <label htmlFor="sales-payment-method" className="mb-1 block text-[13px] font-medium text-surface-secondary">{t('commerce.paymentMethod')}</label>
                 <select
                   id="sales-payment-method"
                   value={paymentMethod}
                   disabled={readOnly || !canHandlePayment}
                   onChange={(e) => setPaymentMethod(e.target.value)}
-                  className="min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30 text-surface-ink disabled:opacity-60"
+                  className="min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30 disabled:bg-surface-subtle disabled:text-surface-muted"
                 >
                   {paymentMethods.map((method: string) => (
                     <option key={method} value={method}>{t(`policy.methods.${method}`, { defaultValue: method })}</option>
@@ -1675,12 +1760,21 @@ export default function SalesWorkspacePage() {
                 onClick={() => void handleCreateIntent()}
                 disabled={intentLoading || !canCreateIntent}
                 title={!canHandlePayment ? t('errors.permissionDenied') : undefined}
-                className="min-h-[40px] px-3 py-2 rounded-md bg-primary-700 text-white text-xs font-medium hover:bg-primary-800 disabled:opacity-50"
+                className="min-h-[40px] px-3 py-2 rounded-md bg-primary-700 text-white text-xs font-medium hover:bg-primary-800 disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100"
               >
                 {intentLoading ? t('common.processing') : t('commerce.createIntent')}
               </button>
-              <span className="text-xs text-surface-muted">{t('commerce.paymentHint')}</span>
             </div>
+            <p className="flex items-start gap-1.5 text-[13px] leading-relaxed text-surface-muted">
+              <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              {t('commerce.paymentHint')}
+            </p>
+            {!canCreateIntent && (
+              <p role="status" className="flex items-start gap-1.5 text-[13px] leading-relaxed text-surface-muted">
+                <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                {t('commerce.paymentRequiresContext')}
+              </p>
+            )}
           </div>
         )}
         {intentError && (
@@ -1784,19 +1878,19 @@ export default function SalesWorkspacePage() {
                       type="button"
                       onClick={() => void handleQueryIntent('success')}
                       disabled={intentLoading}
-                      className="min-h-[36px] px-3 py-1.5 rounded-md bg-primary-700 text-white font-medium hover:bg-primary-800 disabled:opacity-50"
+                      className="min-h-[36px] px-3 py-1.5 rounded-md bg-primary-700 text-white font-medium hover:bg-primary-800 disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100"
                     >{t('commerce.queryResultSuccess', { defaultValue: 'Query original reference: succeeded' })}</button>
                     <button
                       type="button"
                       onClick={() => void handleQueryIntent('declined')}
                       disabled={intentLoading}
-                      className="min-h-[36px] px-3 py-1.5 rounded-md border border-surface-border bg-surface-card font-medium disabled:opacity-50"
+                      className="min-h-[36px] px-3 py-1.5 rounded-md border border-surface-border bg-surface-card font-medium disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100"
                     >{t('commerce.queryResultDeclined', { defaultValue: 'Query original reference: declined' })}</button>
                     <button
                       type="button"
                       onClick={() => void handleQueryIntent('unknown')}
                       disabled={intentLoading}
-                      className="min-h-[36px] px-3 py-1.5 rounded-md border border-surface-border bg-surface-card font-medium disabled:opacity-50"
+                      className="min-h-[36px] px-3 py-1.5 rounded-md border border-surface-border bg-surface-card font-medium disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100"
                     >{t('commerce.queryStillUnknown')}</button>
                   </div>
                 ) : (
@@ -1816,25 +1910,25 @@ export default function SalesWorkspacePage() {
                     type="button"
                     onClick={() => void handleAttempt('success')}
                     disabled={!canHandlePayment || intentLoading || !['CREATED', 'FAILED'].includes(String(intent.status))}
-                    className="min-h-[36px] px-3 py-1.5 rounded-md border border-surface-border bg-surface-card font-medium disabled:opacity-50"
+                    className="min-h-[36px] px-3 py-1.5 rounded-md border border-surface-border bg-surface-card font-medium disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100"
                   >{t('commerce.simulateSuccess')}</button>
                   <button
                     type="button"
                     onClick={() => void handleAttempt('declined')}
                     disabled={!canHandlePayment || intentLoading || !['CREATED', 'FAILED'].includes(String(intent.status))}
-                    className="min-h-[36px] px-3 py-1.5 rounded-md border border-surface-border bg-surface-card font-medium disabled:opacity-50"
+                    className="min-h-[36px] px-3 py-1.5 rounded-md border border-surface-border bg-surface-card font-medium disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100"
                   >{t('commerce.simulateDeclined')}</button>
                   <button
                     type="button"
                     onClick={() => void handleAttempt('unknown')}
                     disabled={!canHandlePayment || intentLoading || !['CREATED', 'FAILED'].includes(String(intent.status))}
-                    className="min-h-[36px] px-3 py-1.5 rounded-md border border-surface-border bg-surface-card font-medium disabled:opacity-50"
+                    className="min-h-[36px] px-3 py-1.5 rounded-md border border-surface-border bg-surface-card font-medium disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100"
                   >{t('commerce.simulateUnknown')}</button>
                   <button
                     type="button"
                     onClick={() => void handleAttempt('timeout')}
                     disabled={!canHandlePayment || intentLoading || !['CREATED', 'FAILED'].includes(String(intent.status))}
-                    className="min-h-[36px] px-3 py-1.5 rounded-md border border-surface-border bg-surface-card font-medium disabled:opacity-50"
+                    className="min-h-[36px] px-3 py-1.5 rounded-md border border-surface-border bg-surface-card font-medium disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100"
                   >{t('commerce.simulateTimeout')}</button>
                 </div>
               </div>
@@ -1852,15 +1946,16 @@ export default function SalesWorkspacePage() {
         )}
       </section>
 
-      <section id="continuity" className="rounded-md border border-surface-border bg-surface-card p-5 space-y-4">
+      <section id="continuity" className="rounded-md border border-surface-border bg-surface-card p-4 sm:p-5 space-y-4">
         <div className="flex items-center gap-2">
-          <span className="w-6 h-6 rounded-full bg-surface-subtle text-surface-muted text-xs font-semibold flex items-center justify-center">5</span>
-          <Clock className="w-4 h-4 text-status-info" aria-hidden="true" />
-          <h2 className="text-sm font-semibold text-surface-ink">{t('commerce.continuitySection')}</h2>
+          <span className="flex h-6 w-6 items-center justify-center rounded-full border border-surface-border bg-surface-subtle text-xs font-semibold text-surface-muted">5</span>
+          <Clock className="h-4 w-4 text-status-muted" aria-hidden="true" />
+          <h2 className="text-[15px] font-semibold text-surface-ink">{t('commerce.continuitySection')}</h2>
+          <Tag>{t('commerce.exceptionHandling')}</Tag>
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <div>
-            <label htmlFor="continuity-failure" className="block text-xs text-surface-muted mb-1">{t('commerce.failureType')}</label>
+            <label htmlFor="continuity-failure" className="mb-1 block text-[13px] font-medium text-surface-secondary">{t('commerce.failureType')}</label>
             <select
               id="continuity-failure"
               value={failureType}
@@ -1870,7 +1965,7 @@ export default function SalesWorkspacePage() {
                 setContinuityDecision(null)
                 setContinuityError(null)
               }}
-              className="min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30 text-surface-ink disabled:opacity-60"
+              className="min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30 disabled:bg-surface-subtle disabled:text-surface-muted"
             >
               {['OUT_OF_STOCK', 'TIMEOUT', 'UNAVAILABLE', 'UNKNOWN', 'AUTH_ERROR', 'CONFIG_ERROR', 'NORMAL'].map((type) => (
                 <option key={type} value={type}>{t(`commerce.failures.${type}`)}</option>
@@ -1882,15 +1977,22 @@ export default function SalesWorkspacePage() {
             onClick={() => void handleEvaluateContinuity()}
             disabled={!canHandleOrder || continuityBusy}
             title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
-            className="min-h-[40px] px-3 py-2 rounded-md border border-surface-border text-xs font-medium text-surface-ink disabled:opacity-50"
+            className="min-h-[40px] px-3 py-2 rounded-md border border-surface-border text-xs font-medium text-surface-ink disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100"
           >{t('commerce.evaluateContinuity')}</button>
-          <button
+          <Button
             type="button"
             onClick={() => void handleCreatePending()}
             disabled={!canCreatePending || continuityBusy}
-            title={!canCreatePending ? (continuityDecision?.failureType !== failureType ? t('commerce.evaluateBeforePending', { defaultValue: 'Evaluate the current failure type before creating a pending confirmation request.' }) : t('commerce.contextRequiredForPending', { defaultValue: 'A quote or order reference is required.' })) : undefined}
-            className="min-h-[40px] px-3 py-2 rounded-md bg-primary-700 text-white text-xs font-medium hover:bg-primary-800 disabled:opacity-50"
-          >{t('commerce.createPending')}</button>
+            loading={continuityBusy}
+          >{t('commerce.createPending')}</Button>
+          {!canCreatePending && (
+            <p role="status" className="flex w-full items-start gap-1.5 text-[13px] leading-relaxed text-surface-muted">
+              <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              {continuityDecision?.failureType !== failureType
+                ? t('commerce.evaluateBeforePending', { defaultValue: 'Evaluate the current failure type before creating a pending confirmation request.' })
+                : t('commerce.contextRequiredForPending', { defaultValue: 'A quote or order reference is required.' })}
+            </p>
+          )}
         </div>
         {continuityError && (
           <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">{continuityError}</div>
@@ -1922,55 +2024,76 @@ export default function SalesWorkspacePage() {
             </div>
           )
         })()}
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-xs font-medium text-surface-muted">{t('commerce.pendingList')} ({pendingRequests.length})</div>
-            <button
-              type="button"
-              onClick={() => void loadPending()}
-              disabled={pendingLoading}
-              className="inline-flex min-h-[32px] items-center gap-1 px-2.5 py-1 rounded-md border border-surface-border text-xs text-surface-secondary hover:bg-surface-subtle disabled:opacity-50"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${pendingLoading ? 'animate-spin' : ''}`} aria-hidden="true" /> {t('common.refresh')}
-            </button>
+        <div className="overflow-hidden rounded-md border border-surface-border">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-surface-border px-4 py-3">
+            <div className="text-[13px] font-semibold text-surface-secondary">{t('commerce.pendingList')} ({pendingRequests.length})</div>
+            <Button size="sm" variant="secondary" loading={pendingLoading} onClick={() => void loadPending()}>
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> {t('common.refresh')}
+            </Button>
           </div>
           {pendingError && (
-            <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error flex items-center justify-between gap-2">
+            <div role="alert" className="flex items-center justify-between gap-2 border-b border-surface-border bg-status-error-bg px-4 py-3 text-xs text-status-error">
               <span>{pendingError}</span>
               <button type="button" onClick={() => void loadPending()} className="underline">{t('common.retry')}</button>
             </div>
           )}
-          {pendingLoading && pendingRequests.length === 0 && <div role="status" className="h-12 rounded-md bg-surface-subtle animate-pulse" />}
-          {!pendingLoading && !pendingError && pendingRequests.length === 0 && <p className="text-xs text-surface-muted">{t('common.noData')}</p>}
-          {pendingRequests.map((req) => (
-            <div key={req.requestNo} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-surface-border px-3 py-2 text-xs">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-surface-ink">{req.requestNo}</span>
-                <StatusBadge tone={statusTone(String(req.status || ''))} label={statusLabel(req.status, 'commerce.pendingStatuses')} size="sm" />
-                <span>{t(`commerce.failures.${req.failureType}`, { defaultValue: req.failureType })}</span>
-                <span className="text-surface-muted">{req.quoteNo || req.orderNo || '—'}</span>
-                {req.createdAt && <span className="text-surface-muted">{formatDateTime(req.createdAt)}</span>}
-              </div>
-              {req.status === 'PENDING_CONFIRMATION' && (
-                <div className="flex flex-wrap gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => handleResolvePending(req.requestNo, 'RECOVERED')}
-                    disabled={continuityBusy || readOnly}
-                    title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
-                    className="min-h-[32px] px-2.5 py-1 rounded-md border border-surface-border text-xs font-medium disabled:opacity-50"
-                  >{t('commerce.markRecovered')}</button>
-                  <button
-                    type="button"
-                    onClick={() => handleResolvePending(req.requestNo, 'CANCELLED')}
-                    disabled={continuityBusy || readOnly}
-                    title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
-                    className="min-h-[32px] px-2.5 py-1 rounded-md border border-status-error-border text-status-error text-xs font-medium disabled:opacity-50"
-                  >{t('commerce.cancelPending', { defaultValue: 'Cancel request' })}</button>
-                </div>
-              )}
+          {pendingLoading && pendingRequests.length === 0 ? (
+            <div role="status" className="p-4"><div className="h-10 animate-pulse rounded bg-surface-subtle" /></div>
+          ) : !pendingLoading && !pendingError && pendingRequests.length === 0 ? (
+            <div className="p-5 text-center text-[13px] text-surface-muted">{t('commerce.pendingEmpty')}</div>
+          ) : pendingRequests.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[860px] text-left text-sm">
+                <thead className="bg-surface-subtle/60 text-xs font-semibold tracking-[0.04em] text-surface-muted">
+                  <tr>
+                    <th scope="col" className="border-b border-surface-border px-4 py-3 font-semibold">{t('commerce.pendingRequestNo')}</th>
+                    <th scope="col" className="border-b border-surface-border px-4 py-3 font-semibold">{t('commerce.status')}</th>
+                    <th scope="col" className="border-b border-surface-border px-4 py-3 font-semibold">{t('commerce.failureType')}</th>
+                    <th scope="col" className="border-b border-surface-border px-4 py-3 font-semibold">{t('commerce.pendingReference')}</th>
+                    <th scope="col" className="border-b border-surface-border px-4 py-3 font-semibold">{t('commerce.pendingCreatedAt')}</th>
+                    <th scope="col" className="border-b border-surface-border px-4 py-3 text-right font-semibold">{t('commerce.pendingActions')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pendingRequests.map((req) => (
+                    <tr key={req.requestNo} className="border-b border-surface-border/60 last:border-b-0 hover:bg-surface-subtle/40">
+                      <td className="px-4 py-3 font-mono text-xs text-surface-ink">{req.requestNo}</td>
+                      <td className="px-4 py-3"><StatusInline tone={statusTone(String(req.status || ''))} label={statusLabel(req.status, 'commerce.pendingStatuses')} /></td>
+                      <td className="px-4 py-3 text-[13px] text-surface-secondary">{t(`commerce.failures.${req.failureType}`, { defaultValue: req.failureType })}</td>
+                      <td className="px-4 py-3 font-mono text-xs text-surface-secondary">{req.quoteNo || req.orderNo || '—'}</td>
+                      <td className="px-4 py-3 text-xs tabular-nums text-surface-muted">{req.createdAt ? formatDateTime(req.createdAt) : '—'}</td>
+                      <td className="px-4 py-3 text-right">
+                        {req.status === 'PENDING_CONFIRMATION' ? (
+                          <div className="flex flex-wrap justify-end gap-1.5">
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={continuityBusy || readOnly}
+                              loading={continuityBusy}
+                              title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
+                              onClick={() => handleResolvePending(req.requestNo, 'RECOVERED')}
+                            >
+                              {t('commerce.markRecovered')}
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={continuityBusy || readOnly}
+                              title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
+                              onClick={() => handleResolvePending(req.requestNo, 'CANCELLED')}
+                              className="border-status-error-border text-status-error hover:bg-status-error-bg"
+                            >
+                              {t('commerce.cancelPending', { defaultValue: 'Cancel request' })}
+                            </Button>
+                          </div>
+                        ) : <span className="text-xs text-surface-muted">—</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          ))}
+          ) : null}
         </div>
       </section>
       <ConfirmDialog

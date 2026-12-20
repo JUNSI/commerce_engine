@@ -586,7 +586,7 @@ export default function SideNav({
               className={
                 collapsed
                   ? 'sr-only'
-                  : 'w-full min-h-[40px] truncate rounded-md border border-sidebar-border bg-sidebar-alt px-2.5 py-2 text-sm text-sidebar-ink transition-colors hover:border-sidebar-gold/60 focus:outline-none focus:ring-2 focus:ring-gold-300 disabled:opacity-60'
+                  : 'w-full min-h-[40px] truncate rounded-md border border-sidebar-border bg-sidebar-alt px-2.5 py-2 text-sm text-sidebar-ink transition-colors hover:border-sidebar-gold/60 focus:outline-none focus:ring-2 focus:ring-gold-300 disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100'
               }
             >
               {state.workspaces.length === 0 && (

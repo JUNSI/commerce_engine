@@ -189,7 +189,7 @@ export default function Dialog({
               onClick={() => !busy && onClose()}
               disabled={busy}
               aria-label={t('common.close')}
-              className="inline-flex h-10 w-10 sm:h-9 sm:w-9 -mr-1 -mt-1 items-center justify-center rounded-md text-surface-muted hover:bg-surface-subtle hover:text-surface-ink disabled:opacity-50 shrink-0"
+              className="inline-flex h-10 w-10 sm:h-9 sm:w-9 -mr-1 -mt-1 items-center justify-center rounded-md text-surface-muted hover:bg-surface-subtle hover:text-surface-ink disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100 shrink-0"
             >
               <X className="w-5 h-5" />
             </button>

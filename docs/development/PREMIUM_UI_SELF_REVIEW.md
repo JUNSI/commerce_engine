@@ -167,3 +167,17 @@
 | 技术路线决策 | 明确继续 Tailwind + tokens + shared primitives，不整体迁移 AntD（避免双设计系统/主题冲突/体积与全量重写成本）；后续仅按需引入 headless combobox/popover | **已记录** |
 
 **剩余边界**：未引入像素级截图基线；极端复杂的长流程页面内部保持功能优先；外部环境门禁按 D-34 仍不可验证。
+
+---
+
+## 11. Round 7 自检补充（D-46）
+
+| 分析问题 | 改造与验证 | 自检结论 |
+|---|---|---|
+| 销售工作区无当前步骤/下一步 | 顶部新增 5 阶段交易进度摘要（购物篮→部分结账→可信报价→订单→支付意图），基于真实状态显示当前/完成/待开始、ID 与“下一步”引导；当前区块边框强调 | **符合**（H2 smoke 销售全流程通过） |
+| 无状态摘要、禁用态误导 | 禁用按钮统一中性灰底+灰字+cursor-not-allowed（共享 Button + 13 文件清理）；销售各步骤增加可见禁用原因 callout；seed 来源收进“数据来源”details | **符合** |
+| 堆叠列表代替表格 | 待确认申请列表改标准表格（表头/StatusInline/mono ID/tabular 时间/操作列/共享 Button）；OrderDetail 遗留支付与风险复核同步改表格 | **符合** |
+| 布局密度/表单宽度 | 销售步骤 1 改 3 列栅格扩大客户/门店/商品下拉宽度；标签统一 13px、控件 40px；原订单回读/连续性标为辅助工具/异常处理 | **符合** |
+| 验证 | `npm run verify` PASS（3,478 keys / 30 Vitest / build:prod）；Playwright 145 passed；H2 UI smoke PASS（销售完整流程）；Maven compile + harness PASS | **PASS** |
+
+**剩余边界**：Saga Designer 等复杂画布保持专业编辑器布局；像素级截图基线仍未引入；外部环境门禁按 D-34 仍不可验证。

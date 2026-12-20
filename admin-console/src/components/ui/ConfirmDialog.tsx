@@ -58,7 +58,7 @@ export default function ConfirmDialog({
             type="button"
             disabled={busy}
             onClick={onCancel}
-            className="inline-flex min-h-[40px] items-center justify-center px-4 py-2 rounded-md border border-surface-border bg-surface-card text-sm font-medium text-surface-ink hover:bg-surface-subtle disabled:opacity-50"
+            className="inline-flex min-h-[40px] items-center justify-center px-4 py-2 rounded-md border border-surface-border bg-surface-card text-sm font-medium text-surface-ink hover:bg-surface-subtle disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100"
           >
             {cancelLabel || t('common.cancel')}
           </button>
@@ -66,7 +66,7 @@ export default function ConfirmDialog({
             type="button"
             disabled={busy}
             onClick={onConfirm}
-            className={`inline-flex min-h-[40px] items-center justify-center px-4 py-2 rounded-md text-sm font-medium text-white disabled:opacity-50 ${
+            className={`inline-flex min-h-[40px] items-center justify-center px-4 py-2 rounded-md text-sm font-medium text-white disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100 ${
               danger ? 'bg-status-error-solid hover:opacity-90' : 'bg-primary-700 hover:bg-primary-800'
             }`}
           >

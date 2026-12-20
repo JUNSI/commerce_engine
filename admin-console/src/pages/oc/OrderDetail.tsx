@@ -1102,22 +1102,29 @@ export default function OrderDetail() {
             {legacyPayments.length === 0 ? (
               <p className="text-xs text-surface-muted">{tx('oc.noLegacyPayments')}</p>
             ) : (
-              <div className="space-y-2">
-                {legacyPayments.map((p: any) => (
-                  <div key={p.id ?? p.paymentNo} className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-surface-border p-3">
-                    <div className="space-y-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-xs text-surface-ink break-all">{p.paymentNo}</span>
-                        <StatusPill category="payment" status={p.status} size="sm" />
-                      </div>
-                      <div className="text-xs text-surface-muted">
-                        {p.paymentMethod && <span>{p.paymentMethod} · </span>}
-                        <span className="font-medium text-surface-secondary">{formatMoney(p.amount, p.currency)}</span>
-                        {p.paidAt && <span> · {t('oc.paidAt')}: {formatDateTime(p.paidAt)}</span>}
-                      </div>
-                    </div>
-                  </div>
-                ))}
+              <div className="overflow-x-auto rounded-md border border-surface-border">
+                <table className="w-full min-w-[640px] text-left text-sm">
+                  <thead className="bg-surface-subtle/60 text-xs font-semibold tracking-[0.04em] text-surface-muted">
+                    <tr>
+                      <th scope="col" className="border-b border-surface-border px-4 py-3 font-semibold">{t('oc.paymentNo')}</th>
+                      <th scope="col" className="border-b border-surface-border px-4 py-3 font-semibold">{t('oc.status')}</th>
+                      <th scope="col" className="border-b border-surface-border px-4 py-3 font-semibold">{tx('oc.method')}</th>
+                      <th scope="col" className="border-b border-surface-border px-4 py-3 text-right font-semibold">{t('oc.amount')}</th>
+                      <th scope="col" className="border-b border-surface-border px-4 py-3 font-semibold">{t('oc.paidAt')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {legacyPayments.map((p: any) => (
+                      <tr key={p.id ?? p.paymentNo} className="border-b border-surface-border/60 last:border-b-0 hover:bg-surface-subtle/40">
+                        <td className="px-4 py-3 font-mono text-xs text-surface-ink break-all">{p.paymentNo}</td>
+                        <td className="px-4 py-3"><StatusPill category="payment" status={p.status} size="sm" /></td>
+                        <td className="px-4 py-3 text-[13px] text-surface-secondary">{p.paymentMethod || '—'}</td>
+                        <td className="px-4 py-3 text-right text-[13px] font-medium tabular-nums text-surface-ink">{formatMoney(p.amount, p.currency)}</td>
+                        <td className="px-4 py-3 text-xs tabular-nums text-surface-muted">{p.paidAt ? formatDateTime(p.paidAt) : '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
           </Card>
@@ -1193,21 +1200,27 @@ export default function OrderDetail() {
             {riskReviews.length === 0 ? (
               <p className="text-xs text-surface-muted">{tx('oc.noRelatedRiskReviews')}</p>
             ) : (
-              <div className="space-y-2">
-                {riskReviews.map((r: any, idx: number) => (
-                  <div key={r.id ?? idx} className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-surface-border p-3">
-                    <div className="space-y-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-xs text-surface-ink break-all">{r.orderNo}</span>
-                        {r.riskDecision && <StatusPill category="risk" status={r.riskDecision} size="sm" />}
-                      </div>
-                      <div className="text-xs text-surface-muted">
-                        <span className="font-medium text-surface-secondary">{formatMoney(r.totalAmount, r.currency)}</span>
-                        {r.createdAt && <span> · {t('oc.reviewAt')}: {formatDateTime(r.createdAt)}</span>}
-                      </div>
-                    </div>
-                  </div>
-                ))}
+              <div className="overflow-x-auto rounded-md border border-surface-border">
+                <table className="w-full min-w-[560px] text-left text-sm">
+                  <thead className="bg-surface-subtle/60 text-xs font-semibold tracking-[0.04em] text-surface-muted">
+                    <tr>
+                      <th scope="col" className="border-b border-surface-border px-4 py-3 font-semibold">{t('oc.orderNo')}</th>
+                      <th scope="col" className="border-b border-surface-border px-4 py-3 font-semibold">{t('oc.riskDecision')}</th>
+                      <th scope="col" className="border-b border-surface-border px-4 py-3 text-right font-semibold">{t('oc.amount')}</th>
+                      <th scope="col" className="border-b border-surface-border px-4 py-3 font-semibold">{t('oc.reviewAt')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {riskReviews.map((r: any, idx: number) => (
+                      <tr key={r.id ?? idx} className="border-b border-surface-border/60 last:border-b-0 hover:bg-surface-subtle/40">
+                        <td className="px-4 py-3 font-mono text-xs text-surface-ink break-all">{r.orderNo}</td>
+                        <td className="px-4 py-3">{r.riskDecision ? <StatusPill category="risk" status={r.riskDecision} size="sm" /> : <span className="text-xs text-surface-muted">—</span>}</td>
+                        <td className="px-4 py-3 text-right text-[13px] font-medium tabular-nums text-surface-ink">{formatMoney(r.totalAmount, r.currency)}</td>
+                        <td className="px-4 py-3 text-xs tabular-nums text-surface-muted">{r.createdAt ? formatDateTime(r.createdAt) : '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
           </Card>
