@@ -10,7 +10,7 @@ export interface RouteMeta {
 
 /**
  * Route metadata drives TopBar breadcrumbs, menu highlighting and permission tests.
- * Keep paths aligned with App.tsx and AppMenu.tsx.
+ * Keep paths aligned with App.tsx and PortalNav.tsx.
  */
 export const ROUTE_META: RouteMeta[] = [
   { path: '/dashboard', titleKey: 'menu.dashboard', workspaceTypes: ['group', 'maison'] },

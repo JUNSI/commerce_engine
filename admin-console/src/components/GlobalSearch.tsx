@@ -1,13 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
-import { Search, X, ShoppingBag, Users, Package, Command, Loader2 } from 'lucide-react'
+import { Search, X, ShoppingBag, Users, Package, Command, Loader2, Sparkles } from 'lucide-react'
 import Dialog from '@/components/ui/Dialog'
 import { searchApi } from '@/services/api'
 import { apiErrorMessage } from '@/utils/errors'
 import { formatMoney } from '@/utils/format'
 
-export default function GlobalSearch() {
+interface GlobalSearchProps {
+  variant?: 'default' | 'nav' | 'hero'
+  placeholder?: string
+  /** Only one mounted instance should own the Cmd/Ctrl+K shortcut. */
+  enableShortcut?: boolean
+  /** Group workspaces must not issue commercial search requests. */
+  workspaceScope?: 'maison' | 'group'
+}
+
+export default function GlobalSearch({
+  variant = 'default',
+  placeholder,
+  enableShortcut = true,
+  workspaceScope = 'maison',
+}: GlobalSearchProps) {
+  const isGroupScope = workspaceScope === 'group'
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -22,7 +37,7 @@ export default function GlobalSearch() {
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      if (enableShortcut && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         setOpen((prev) => !prev)
       }
@@ -30,7 +45,7 @@ export default function GlobalSearch() {
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [])
+  }, [enableShortcut])
 
   useEffect(() => {
     if (!open) return
@@ -45,6 +60,12 @@ export default function GlobalSearch() {
   const loadResults = useCallback(async (q: string) => {
     abortRef.current?.abort()
     if (q.length < 2) {
+      setData(null)
+      setError(null)
+      setLoading(false)
+      return
+    }
+    if (isGroupScope) {
       setData(null)
       setError(null)
       setLoading(false)
@@ -68,7 +89,7 @@ export default function GlobalSearch() {
     } finally {
       if (!controller.signal.aborted) setLoading(false)
     }
-  }, [t])
+  }, [t, isGroupScope])
 
   useEffect(() => {
     if (open) void loadResults(debounced)
@@ -114,18 +135,46 @@ export default function GlobalSearch() {
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="flex items-center gap-2 w-full min-h-[40px] px-3 py-1.5 bg-surface-card border border-surface-border rounded-lg text-xs text-surface-muted hover:border-surface-border-strong hover:text-surface-ink transition-colors"
-        aria-label={t('common.globalSearchPlaceholder')}
-      >
-        <Search className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-        <span className="truncate flex-1 text-left">{t('common.search')}...</span>
-        <span className="hidden lg:inline-flex items-center gap-0.5 px-1 py-0.5 bg-surface-subtle rounded text-xs text-surface-muted">
-          <Command className="w-3 h-3" aria-hidden="true" />K
-        </span>
-      </button>
+      {variant === 'hero' ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="group flex w-full min-h-[54px] items-center gap-3 rounded-full bg-surface-card px-5 py-3 text-left shadow-lg transition-shadow hover:shadow-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-300 focus-visible:ring-offset-2 focus-visible:ring-offset-primary-700"
+          aria-label={placeholder || t('common.globalSearchPlaceholder')}
+        >
+          <Sparkles className="h-5 w-5 shrink-0 text-gold-600" aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate text-sm text-surface-muted sm:text-base">
+            {placeholder || t('common.globalSearchPlaceholder')}
+          </span>
+          <Search className="h-5 w-5 shrink-0 text-status-info" aria-hidden="true" />
+        </button>
+      ) : variant === 'nav' ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="hidden xl:inline-flex min-h-[36px] items-center gap-2 rounded-md border border-surface-border bg-surface-page/60 px-3 py-1.5 text-xs text-surface-muted transition-colors hover:border-gold-300 hover:text-surface-ink"
+          aria-label={t('common.globalSearchPlaceholder')}
+        >
+          <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span className="truncate">{t('common.search')}…</span>
+          <span className="inline-flex items-center gap-0.5 rounded bg-surface-subtle px-1 py-0.5 text-xs text-surface-muted">
+            <Command className="h-3 w-3" aria-hidden="true" />K
+          </span>
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="flex w-full min-h-[40px] items-center gap-2 rounded-md border border-surface-border bg-surface-card px-3 py-1.5 text-xs text-surface-muted transition-colors hover:border-surface-border-strong hover:text-surface-ink"
+          aria-label={t('common.globalSearchPlaceholder')}
+        >
+          <Search className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          <span className="truncate flex-1 text-left">{t('common.search')}...</span>
+          <span className="hidden lg:inline-flex items-center gap-0.5 rounded bg-surface-subtle px-1 py-0.5 text-xs text-surface-muted">
+            <Command className="w-3 h-3" aria-hidden="true" />K
+          </span>
+        </button>
+      )}
 
       <Dialog
         open={open}
@@ -169,7 +218,12 @@ export default function GlobalSearch() {
               <button type="button" onClick={() => void loadResults(debounced)} className="ml-2 underline">{t('common.retry')}</button>
             </div>
           )}
-          {!loading && !error && query.trim().length >= 2 && results.length === 0 && (
+          {isGroupScope && query.trim().length >= 2 && !loading && (
+            <div className="px-4 py-8 text-center text-sm text-surface-muted" role="status">
+              {t('portal.searchGroupUnavailable')}
+            </div>
+          )}
+          {!loading && !error && !isGroupScope && query.trim().length >= 2 && results.length === 0 && (
             <div className="px-4 py-8 text-center text-sm text-surface-muted" role="status">
               {t('common.searchNoResults', { defaultValue: 'No matching results' })}
             </div>

@@ -3418,7 +3418,10 @@
     "dashboard": "Overview",
     "environment": "Environment",
     "accountMenu": "Account menu",
-    "brandTagline": "RICHEMONT GROUP · ADMIN CONSOLE"
+    "brandTagline": "RICHEMONT GROUP · ADMIN CONSOLE",
+    "brandHome": "Commerce Engine home",
+    "myTasks": "My tasks",
+    "myFavourites": "My favourites"
   },
   "errors": {
     "selfApproval": "Separation of duties: the creator cannot approve their own policy release.",
@@ -3544,5 +3547,81 @@
     "rejected": "Rejected",
     "reason": "Reason: {{reason}}",
     "rejectedWithReason": "rejected: {{reason}}"
+  },
+  "portal": {
+    "welcome": "Welcome back, {{name}}, how can we help?",
+    "welcomeGuest": "Welcome back, how can we help?",
+    "searchPlaceholder": "Search orders, quotes, customers, policies, APIs...",
+    "getSupport": "Get support",
+    "mobileNav": "Mobile navigation",
+    "sections": {
+      "quickLinks": "Quick links",
+      "myItems": "My items",
+      "popularTopics": "Popular topics",
+      "favorites": "My favourites",
+      "recommended": "Recommended for you",
+      "platformStatus": "Platform status"
+    },
+    "quick": {
+      "salesDesc": "Build baskets, create trusted quotes, partial checkout and payments",
+      "policyDesc": "Simulate policies, compare draft vs active and manage release lifecycle",
+      "integrationDesc": "Review connector health, OMS bindings and availability queries",
+      "ordersDesc": "Manage orders by status, channel and search criteria",
+      "traceDesc": "Trace the full transaction chain by original reference",
+      "servicesDesc": "Services, dependencies, topology and registry YAML",
+      "capabilitiesDesc": "Review platform capabilities, channel boundaries and effective config",
+      "auditDesc": "Search and export governance audit records",
+      "empty": "No quick links are available for your role"
+    },
+    "topics": {
+      "ordersDesc": "Order search and status management",
+      "riskDesc": "Risk queue and manual review",
+      "traceDesc": "Transaction tracing and troubleshooting",
+      "devportalDesc": "API docs, events and Playground",
+      "salesDesc": "Trusted quotes and order placement",
+      "servicesDesc": "Service registry and topology",
+      "approvalsDesc": "Approval queue and history",
+      "auditDesc": "Governance audit trail",
+      "permissionsDesc": "Read-only roles and permission matrix",
+      "capabilitiesDesc": "Platform capabilities and constraints",
+      "empty": "No popular topics are available for your role"
+    },
+    "tasks": {
+      "riskReview": "Pending risk reviews",
+      "pendingRequests": "Pending confirmations",
+      "pendingApprovals": "Pending approvals",
+      "careTickets": "After-sales tickets",
+      "unprobedConnectors": "Unprobed connectors",
+      "services": "Services",
+      "maisons": "Maisons",
+      "empty": "Nothing needs your attention right now"
+    },
+    "status": {
+      "activePolicy": "Active policy",
+      "noActivePolicy": "No active release",
+      "connectors": "Connectors",
+      "connectorsSummary": "{{total}} total · {{unprobed}} unprobed · {{degraded}} degraded",
+      "services": "Services",
+      "empty": "No platform status available"
+    },
+    "favorites": {
+      "emptyTitle": "You have not favourited anything yet",
+      "emptyDesc": "Use the heart icon on a popular topic to pin it here."
+    },
+    "favorite": {
+      "add": "Add {{name}} to favourites",
+      "remove": "Remove {{name}} from favourites"
+    },
+    "recommended": {
+      "emptyTitle": "No recent activity yet",
+      "emptyDesc": "Recent orders and traced references will appear here after you start working in the Sales Workspace.",
+      "noAuditTitle": "No recent audit records",
+      "noAuditDesc": "Governance actions will appear here once performed.",
+      "recentOrders": "Recent orders",
+      "recentTraces": "Recent trace references",
+      "auditLoadFailed": "Failed to load recent audit records",
+      "ordersLoadFailed": "Failed to load recent orders"
+    },
+    "searchGroupUnavailable": "Global commercial search is not available in Group workspace. Use the navigation to open governance modules."
   }
 }

@@ -1,3 +1,20 @@
+  .login-shell {
+    background:
+      radial-gradient(920px 560px at 8% 4%, rgb(var(--gold-300) / 0.20), transparent 62%),
+      radial-gradient(760px 520px at 94% 96%, rgb(var(--primary-800, 8 42 68) / 0.10), transparent 64%),
+      rgb(var(--surface-page));
+  }
+  .login-shell::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+      linear-gradient(rgb(var(--gold-500) / 0.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(var(--gold-500) / 0.035) 1px, transparent 1px);
+    background-size: 64px 64px;
+    mask-image: radial-gradient(circle at center, black 0%, transparent 78%);
+  }
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -5,40 +22,40 @@
 @layer base {
   :root {
     color-scheme: light;
-    /* Warm ivory/stone neutrals paired with Richemont navy and champagne gold */
-    --surface-page: 247 245 240;
-    --surface-card: 255 254 251;
+    /* Richemont portal palette: deep petrol navy, antique gold, cool snow canvas */
+    --surface-page: 243 245 247;
+    --surface-card: 255 255 255;
     --surface-elevated: 255 255 255;
-    --surface-subtle: 241 237 229;
-    --surface-border: 228 222 211;
-    --surface-border-strong: 203 193 176;
-    --surface-ink: 20 37 54;
-    --surface-secondary: 83 82 77;
-    --surface-muted: 104 99 90;
+    --surface-subtle: 242 244 247;
+    --surface-border: 226 231 236;
+    --surface-border-strong: 203 212 221;
+    --surface-ink: 30 42 54;
+    --surface-secondary: 70 82 94;
+    --surface-muted: 92 103 114;
     --surface-disabled: 95 111 127;
-    --gold-50: 250 247 241;
-    --gold-100: 244 237 224;
-    --gold-200: 232 218 194;
-    --gold-300: 216 192 153;
-    --gold-400: 200 172 126;
-    --gold-500: 178 152 104;
-    --gold-600: 148 123 81;
-    --gold-700: 116 95 62;
-    --gold-800: 85 70 46;
-    --sidebar-bg: 20 37 54;
-    --sidebar-bg-alt: 15 29 43;
+    --gold-50: 250 248 243;
+    --gold-100: 244 238 227;
+    --gold-200: 231 219 197;
+    --gold-300: 212 191 150;
+    --gold-400: 201 174 124;
+    --gold-500: 159 137 96;
+    --gold-600: 139 120 83;
+    --gold-700: 112 96 65;
+    --gold-800: 82 70 47;
+    --sidebar-bg: 12 61 94;
+    --sidebar-bg-alt: 8 42 68;
     --sidebar-ink: 245 241 232;
-    --sidebar-muted: 182 177 165;
-    --sidebar-border: 43 63 83;
-    --sidebar-hover: 31 56 79;
-    --sidebar-active: 28 51 72;
-    --sidebar-gold: 216 192 153;
-    --status-success: 22 112 78;
+    --sidebar-muted: 183 201 217;
+    --sidebar-border: 29 79 113;
+    --sidebar-hover: 21 76 114;
+    --sidebar-active: 17 67 104;
+    --sidebar-gold: 217 195 153;
+    --status-success: 30 122 86;
     --status-warning: 152 96 10;
-    --status-error: 158 55 55;
-    --status-error-solid: 158 55 55;
-    --status-info: 38 82 137;
-    --status-success-bg: 237 247 241;
+    --status-error: 166 27 27;
+    --status-error-solid: 166 27 27;
+    --status-info: 47 106 158;
+    --status-success-bg: 235 247 241;
     --status-warning-bg: 252 247 234;
     --status-error-bg: 252 240 239;
     --status-info-bg: 238 243 248;
@@ -46,22 +63,24 @@
     --status-warning-border: 233 214 174;
     --status-error-border: 232 193 191;
     --status-info-border: 192 208 224;
-    --focus-ring: 142 111 62;
-    --topbar-h: 64px;
+    --focus-ring: 47 106 158;
+    --topbar-h: 56px;
+    --subnav-h: 56px;
+    --shell-offset: var(--topbar-h);
     --sidenav-w: 240px;
     --sidenav-rail: 64px;
   }
   .dark {
     color-scheme: dark;
-    --surface-page: 10 19 29;
-    --surface-card: 17 32 48;
-    --surface-elevated: 25 43 62;
-    --surface-subtle: 22 40 57;
+    --surface-page: 10 20 30;
+    --surface-card: 18 33 48;
+    --surface-elevated: 26 44 62;
+    --surface-subtle: 23 40 56;
     --surface-border: 43 62 82;
     --surface-border-strong: 66 89 113;
-    --surface-ink: 237 240 243;
-    --surface-secondary: 194 204 216;
-    --surface-muted: 158 172 188;
+    --surface-ink: 236 242 247;
+    --surface-secondary: 196 208 220;
+    --surface-muted: 158 173 188;
     --surface-disabled: 148 163 184;
     --gold-50: 39 34 25;
     --gold-100: 55 46 31;
@@ -69,8 +88,8 @@
     --gold-300: 123 102 65;
     --gold-400: 171 145 99;
     --gold-500: 199 171 124;
-    --gold-600: 216 190 146;
-    --gold-700: 230 209 172;
+    --gold-600: 214 188 146;
+    --gold-700: 229 208 174;
     --gold-800: 240 225 198;
     --status-success: 91 210 149;
     --status-warning: 238 190 92;
@@ -130,7 +149,51 @@
   }
 }
 
+@media (min-width: 1024px) {
+  :root {
+    --shell-offset: calc(var(--topbar-h) + var(--subnav-h));
+  }
+}
+
 @layer utilities {
+  .portal-hero {
+    background-color: #082A44;
+    background-image:
+      radial-gradient(900px 420px at 18% 18%, rgb(201 174 124 / 0.20), transparent 62%),
+      radial-gradient(720px 360px at 82% 12%, rgb(255 255 255 / 0.09), transparent 60%),
+      linear-gradient(135deg, #082A44 0%, #0C3D5E 54%, #17557C 100%);
+  }
+  .portal-hero-grid {
+    background-image:
+      linear-gradient(rgb(255 255 255 / 0.045) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(255 255 255 / 0.045) 1px, transparent 1px);
+    background-size: 48px 48px;
+  }
+  .portal-cover-0 {
+    background-color: #0C3D5E;
+    background-image:
+      radial-gradient(220px 160px at 88% 12%, rgb(201 174 124 / 0.34), transparent 65%),
+      linear-gradient(135deg, #082A44 0%, #0C3D5E 55%, #2F6A9E 100%);
+  }
+  .portal-cover-1 {
+    background-color: #0C3D5E;
+    background-image:
+      radial-gradient(220px 160px at 88% 12%, rgb(201 174 124 / 0.28), transparent 65%),
+      linear-gradient(135deg, #0C3D5E 0%, #194F73 55%, #8B7853 135%);
+  }
+  .portal-cover-2 {
+    background-color: #0A3250;
+    background-image:
+      radial-gradient(220px 160px at 88% 12%, rgb(201 174 124 / 0.26), transparent 65%),
+      linear-gradient(135deg, #1E2A36 0%, #0C3D5E 58%, #3D6C8E 100%);
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
   .text-balance {
     text-wrap: balance;
   }
@@ -207,8 +270,6 @@
 .dark .text-red-700 { color: rgb(var(--status-error)); }
 .dark .text-blue-600,
 .dark .text-blue-700,
-.dark .text-primary-600,
-.dark .text-primary-700 { color: rgb(var(--status-info)); }
 .dark .border-emerald-200 { border-color: rgb(var(--status-success-border)); }
 .dark .border-amber-200 { border-color: rgb(var(--status-warning-border)); }
 .dark .border-rose-200,

@@ -3418,7 +3418,10 @@
     "dashboard": "概览",
     "environment": "环境",
     "accountMenu": "账户菜单",
-    "brandTagline": "历峰集团 · 管理控制台"
+    "brandTagline": "历峰集团 · 管理控制台",
+    "brandHome": "返回 Commerce Engine 首页",
+    "myTasks": "我的待办",
+    "myFavourites": "我的收藏"
   },
   "errors": {
     "selfApproval": "职责分离：创建人不能审批自己创建的政策版本，请由其他账号审批。",
@@ -3544,5 +3547,81 @@
     "rejected": "已驳回",
     "reason": "原因：{{reason}}",
     "rejectedWithReason": "已驳回：{{reason}}"
+  },
+  "portal": {
+    "welcome": "欢迎回来，{{name}}，今天想处理什么？",
+    "welcomeGuest": "欢迎回来，今天想处理什么？",
+    "searchPlaceholder": "搜索订单、报价、客户、政策、API…",
+    "getSupport": "获取支持",
+    "mobileNav": "移动导航",
+    "sections": {
+      "quickLinks": "快捷入口",
+      "myItems": "我的事项",
+      "popularTopics": "常用功能",
+      "favorites": "我的收藏",
+      "recommended": "推荐与最近",
+      "platformStatus": "平台状态"
+    },
+    "quick": {
+      "salesDesc": "创建购物篮、可信报价、部分结账与订单支付",
+      "policyDesc": "模拟政策、比较草稿与生效版本并管理发布生命周期",
+      "integrationDesc": "查看连接器健康、OMS 绑定与可售查询",
+      "ordersDesc": "按状态、渠道与搜索条件管理订单",
+      "traceDesc": "按原始引用追踪完整交易链路",
+      "servicesDesc": "服务列表、依赖、拓扑与注册表 YAML",
+      "capabilitiesDesc": "查看平台能力、渠道边界与生效配置",
+      "auditDesc": "查询与导出治理操作审计记录",
+      "empty": "当前角色暂无可用的快捷入口"
+    },
+    "topics": {
+      "ordersDesc": "订单查询与状态管理",
+      "riskDesc": "风控待办与人工复核",
+      "traceDesc": "交易追踪与排障",
+      "devportalDesc": "API 文档、事件与 Playground",
+      "salesDesc": "可信报价与下单",
+      "servicesDesc": "服务注册与拓扑",
+      "approvalsDesc": "审批待办与历史",
+      "auditDesc": "治理操作审计",
+      "permissionsDesc": "只读角色与权限矩阵",
+      "capabilitiesDesc": "平台能力与约束",
+      "empty": "当前角色暂无可用的常用功能"
+    },
+    "tasks": {
+      "riskReview": "待风控复核",
+      "pendingRequests": "待确认申请",
+      "pendingApprovals": "待审批事项",
+      "careTickets": "售后工单",
+      "unprobedConnectors": "未探测连接器",
+      "services": "服务总数",
+      "maisons": "品牌屋（Maison）",
+      "empty": "当前没有需要处理的事项"
+    },
+    "status": {
+      "activePolicy": "当前生效政策",
+      "noActivePolicy": "暂无生效版本",
+      "connectors": "连接器",
+      "connectorsSummary": "共 {{total}} 个 · {{unprobed}} 个未探测 · {{degraded}} 个异常",
+      "services": "服务总数",
+      "empty": "暂无可展示的平台状态"
+    },
+    "favorites": {
+      "emptyTitle": "还没有收藏任何内容",
+      "emptyDesc": "使用常用功能右上角的心形图标收藏模块。"
+    },
+    "favorite": {
+      "add": "收藏 {{name}}",
+      "remove": "取消收藏 {{name}}"
+    },
+    "recommended": {
+      "emptyTitle": "暂无最近动态",
+      "emptyDesc": "从销售工作区创建订单或查询交易追踪后，最近记录会显示在这里。",
+      "noAuditTitle": "暂无最近审计记录",
+      "noAuditDesc": "治理操作发生后会显示在这里。",
+      "recentOrders": "最近订单",
+      "recentTraces": "最近追踪引用",
+      "auditLoadFailed": "加载最近审计记录失败",
+      "ordersLoadFailed": "加载最近订单失败"
+    },
+    "searchGroupUnavailable": "Group 工作空间不提供商业全局搜索，请通过导航进入治理模块。"
   }
 }

@@ -169,7 +169,7 @@ function clearAllDrafts() {
     const keys: string[] = []
     for (let i = 0; i < localStorage.length; i += 1) {
       const key = localStorage.key(i)
-      if (key && (key.startsWith('ce:draft:') || key.startsWith('ce:sales:') || key.startsWith('ce:trace:recent'))) {
+      if (key && (key.startsWith('ce:draft:') || key.startsWith('ce:sales:') || key.startsWith('ce:trace:recent') || key.startsWith('ce:favorites:'))) {
         keys.push(key)
       }
     }

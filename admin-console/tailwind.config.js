@@ -9,16 +9,16 @@ export default {
     extend: {
       colors: {
         primary: {
-          50: '#EEF3F7',
-          100: '#DDE7EF',
-          200: '#C2D3E0',
-          300: '#9BB5CA',
-          400: '#6C8BA6',
-          500: '#234560',
-          600: '#19364D',
-          700: '#142536',
-          800: '#0F1D2B',
-          900: '#0A1420',
+          50: '#EEF5FA',
+          100: '#D8E8F4',
+          200: '#B3D0E6',
+          300: '#83AFCE',
+          400: '#4E85AE',
+          500: '#2F6A9E',
+          600: '#1F5B8C',
+          700: '#0C3D5E',
+          800: '#0A3250',
+          900: '#082A44',
         },
         commerce: {
           core: '#142536',
@@ -84,9 +84,9 @@ export default {
       borderRadius: {
         sm: '4px',
         md: '6px',
-        lg: '10px',
-        xl: '12px',
-        '2xl': '16px',
+        lg: '8px',
+        xl: '10px',
+        '2xl': '12px',
       },
       boxShadow: {
         xs: '0 1px 2px rgba(15, 29, 43, 0.04)',

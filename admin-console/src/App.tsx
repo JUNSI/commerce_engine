@@ -4,7 +4,7 @@ import ConsoleLayout from './components/layout/ConsoleLayout'
 import DegradedBanner from './components/DegradedBanner'
 import WorkspaceGuard from './components/WorkspaceGuard'
 import PageState from './components/PageState'
-import WorkspaceOverviewPage from './pages/overview/WorkspaceOverviewPage'
+import PortalHomePage from './pages/overview/PortalHomePage'
 import Login from './pages/Login'
 import OCPage from './pages/oc'
 import IntegrationLandscapePage from './pages/ic/IntegrationLandscapePage'
@@ -187,8 +187,8 @@ function AppLayout() {
         />
       ))}
       <Routes key={consoleState.workspaceId || 'booting'}>
-        <Route path="/" element={<WorkspaceOverviewPage />} />
-        <Route path="/dashboard" element={<WorkspaceOverviewPage />} />
+        <Route path="/" element={<PortalHomePage />} />
+        <Route path="/dashboard" element={<PortalHomePage />} />
         <Route path="/maisons" element={<WorkspaceGuard allow="group" permission="dc:dashboard:view"><WorkspacePage section="maisons" /></WorkspaceGuard>} />
         <Route path="/capabilities" element={<WorkspaceGuard allow="any" permission="dc:dashboard:view"><WorkspacePage section="capabilities" /></WorkspaceGuard>} />
         <Route path="/workspace" element={<WorkspaceGuard allow="any" permission="dc:dashboard:view"><WorkspacePage /></WorkspaceGuard>} />

@@ -75,7 +75,7 @@ export default function IntegrationCard({
       className="relative flex h-full flex-col rounded-lg border border-surface-border bg-surface-card p-5 text-surface-ink shadow-xs transition-all hover:border-gold-300 hover:shadow-md"
     >
       <div className="flex min-w-0 items-start gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-gold-50 border border-gold-200 text-primary-700">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-gold-50 border border-gold-200 text-status-info">
           <Icon className="h-5 w-5" aria-hidden="true" />
         </div>
         <div className="min-w-0 flex-1">

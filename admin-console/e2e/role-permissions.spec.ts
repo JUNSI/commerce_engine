@@ -50,7 +50,7 @@ for (const [role, expected] of Object.entries(EXPECTED_BY_ROLE)) {
         await expect(nav.getByText('Order Management', { exact: true }).first()).toBeVisible()
         await expect(nav.getByText('Business Policies', { exact: true })).toHaveCount(0)
       }
-      await expect(page.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 1 })).toContainText('Welcome back')
     })
   })
 }
@@ -65,7 +65,7 @@ test.describe('Group workspace governance overview', () => {
       await expect(nav.getByText(label, { exact: true }).first()).toBeVisible()
     }
     await expect(nav.getByText('Commerce', { exact: true })).toHaveCount(0)
-    await expect(page.getByRole('heading', { name: 'Group Overview', level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Welcome back')
     await expect(page.getByText('Group technical constraints').first()).toBeVisible()
     const body = await page.locator('body').innerText()
     expect(body).not.toContain('Total Orders')

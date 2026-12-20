@@ -42,9 +42,9 @@ export default function WorkspaceOverview({ workspaces, currentWorkspaceId, onSe
             <div className="flex items-center gap-3 mb-3">
               <div className="w-10 h-10 rounded-lg bg-gold-50 border border-gold-200 flex items-center justify-center shrink-0">
                 {workspace.type === 'group' ? (
-                  <Building2 className="w-5 h-5 text-primary-700" aria-hidden="true" />
+                  <Building2 className="w-5 h-5 text-gold-700" aria-hidden="true" />
                 ) : (
-                  <Store className="w-5 h-5 text-primary-700" aria-hidden="true" />
+                  <Store className="w-5 h-5 text-gold-700" aria-hidden="true" />
                 )}
               </div>
               <div className="min-w-0 flex-1">
