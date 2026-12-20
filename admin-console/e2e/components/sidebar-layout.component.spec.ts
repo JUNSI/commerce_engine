@@ -21,6 +21,8 @@ test.describe('Standard admin sidebar shell and typography', () => {
     await expect(page.locator('header nav[aria-label="Breadcrumb"]')).toContainText('Cartier Maison')
     await expect(page.locator('header nav[aria-label="Breadcrumb"]')).toContainText('Overview')
     await expect(page.locator('header nav[aria-label="Navigation"]')).toHaveCount(0)
+    await expect(page.locator('header').getByRole('link', { name: 'Get support' })).toBeVisible()
+    await expect(page.getByTestId('side-nav').getByRole('link', { name: 'Get support' })).toHaveCount(0)
 
     const metrics = await page.evaluate(async () => {
       await Promise.all([
@@ -81,6 +83,8 @@ test.describe('Standard admin sidebar shell and typography', () => {
 
     const sidebar = page.getByTestId('side-nav')
     await expect(sidebar).toBeVisible()
+    await expect(page.locator('header').getByRole('button', { name: 'Collapse navigation' })).toBeVisible()
+    await expect(sidebar.getByRole('button', { name: 'Collapse navigation' })).toHaveCount(0)
     await page.getByRole('button', { name: 'Collapse navigation' }).click()
     await expect(page.getByRole('button', { name: 'Expand navigation' })).toBeVisible()
     expect(await page.evaluate(() => localStorage.getItem('ce:ui.sidebar.collapsed'))).toBe('true')

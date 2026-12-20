@@ -3677,6 +3677,7 @@
   },
   "sidebar": {
     "collapse": "收起导航",
-    "expand": "展开导航"
+    "expand": "展开导航",
+    "environment": "环境"
   }
 }

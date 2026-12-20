@@ -66,14 +66,13 @@ export default function ConsoleLayout({ children }: ConsoleLayoutProps) {
         collapsed={collapsed}
         mobileOpen={mobileOpen}
         onMobileClose={closeMobile}
-        onToggleCollapsed={toggleCollapsed}
       />
       <div
         className={`min-h-screen min-w-0 transition-[padding] duration-200 ease-in-out ${
           collapsed ? 'lg:pl-[var(--sidenav-rail)]' : 'lg:pl-[var(--sidenav-w)]'
         }`}
       >
-        <TopBar onMenuToggle={toggleMobile} />
+        <TopBar onMenuToggle={toggleMobile} collapsed={collapsed} onToggleCollapsed={toggleCollapsed} />
         <main id="main-content">
           <div className="mx-auto min-w-0 max-w-[1440px] p-4 sm:p-6 lg:p-8">{children}</div>
         </main>

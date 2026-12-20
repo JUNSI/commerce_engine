@@ -12,6 +12,9 @@ import {
   Monitor,
   Heart,
   ClipboardList,
+  HelpCircle,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react'
 import { useConsole } from '@/contexts/ConsoleContext'
 import { getToken, parseToken } from '@/services/auth'
@@ -19,10 +22,13 @@ import { useTheme } from '@/hooks/useTheme'
 import { useRoles } from '@/hooks/useRoles'
 import { matchRouteMeta } from '@/config/routes'
 import GlobalSearch from '@/components/GlobalSearch'
+import { hasPermission } from '@/services/permissions'
 import { usePageTitle } from '@/contexts/PageTitleContext'
 
 interface TopBarProps {
   onMenuToggle?: () => void
+  collapsed?: boolean
+  onToggleCollapsed?: () => void
 }
 
 function getInitials(name: string): string {
@@ -32,7 +38,7 @@ function getInitials(name: string): string {
   return name.slice(0, 2).toUpperCase()
 }
 
-export default function TopBar({ onMenuToggle }: TopBarProps) {
+export default function TopBar({ onMenuToggle, collapsed = false, onToggleCollapsed }: TopBarProps) {
   const { t, i18n } = useTranslation()
   const location = useLocation()
   const { state, logout, setLanguage } = useConsole()
@@ -141,6 +147,21 @@ export default function TopBar({ onMenuToggle }: TopBarProps) {
         <Menu className="h-5 w-5" aria-hidden="true" />
       </button>
 
+      {onToggleCollapsed && (
+        <button
+          type="button"
+          onClick={onToggleCollapsed}
+          data-testid="sidebar-toggle-button"
+          aria-label={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}
+          title={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}
+          className="hidden lg:inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-surface-secondary transition-colors hover:bg-surface-subtle hover:text-surface-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info"
+        >
+          {collapsed
+            ? <PanelLeftOpen className="h-[18px] w-[18px]" aria-hidden="true" />
+            : <PanelLeftClose className="h-[18px] w-[18px]" aria-hidden="true" />}
+        </button>
+      )}
+
       {pageTitle?.title ? (
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <div className="min-w-0">
@@ -192,6 +213,26 @@ export default function TopBar({ onMenuToggle }: TopBarProps) {
         </Link>
 
         <span className="hidden h-5 w-px bg-surface-border sm:block" aria-hidden="true" />
+
+        {state.environment && (
+          <span
+            className="hidden lg:inline-flex items-center rounded border border-surface-border bg-surface-subtle px-1.5 py-0.5 text-xs font-semibold tracking-wide text-surface-muted"
+            title={t('sidebar.environment')}
+          >
+            {state.environment.toUpperCase()}
+          </span>
+        )}
+
+        {hasPermission(effectiveRoles, 'dp:api:view') && (
+          <Link
+            to="/devportal/apis"
+            aria-label={t('portal.getSupport')}
+            title={t('portal.getSupport')}
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-surface-secondary transition-colors hover:bg-surface-subtle hover:text-surface-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info"
+          >
+            <HelpCircle className="h-[18px] w-[18px]" aria-hidden="true" />
+          </Link>
+        )}
 
         <button
           type="button"

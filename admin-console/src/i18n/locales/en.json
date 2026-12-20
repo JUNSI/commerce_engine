@@ -3677,6 +3677,7 @@
   },
   "sidebar": {
     "collapse": "Collapse navigation",
-    "expand": "Expand navigation"
+    "expand": "Expand navigation",
+    "environment": "Environment"
   }
 }

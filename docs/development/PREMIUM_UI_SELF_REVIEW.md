@@ -242,3 +242,15 @@
 | 布局/测试/门禁 | 清理未使用按钮/图标/状态与解构变量；Playwright 断言刷新按钮已移除；`npm run verify` PASS（3,478 keys / 30 Vitest / build:prod）；Playwright 147 passed；H2 UI smoke PASS；Maven compile + harness PASS | **PASS** |
 
 **剩余边界**：外部环境门禁按 D-34 仍不可验证；i18n 保留旧 key 以兼容。
+
+---
+
+## 17. Round 13 自检补充（D-52）
+
+| 要求 | 改造与验证 | 自检结论 |
+|---|---|---|
+| 底部导航改为两个小图标按钮 | 侧边栏底部「获得支持」「收起导航」及旧环境徽章行整体移除；「收起导航/展开导航」变 40px 图标按钮放 TopBar 左侧（移动菜单右侧，桌面端显示）；「获得支持」变 40px HelpCircle 图标链接放 TopBar 右侧工具区（权限 `dp:api:view` 控制）；`DEV` 环境徽章移至 TopBar 工具区（lg+） | **符合**（桌面展开/收起、360px 移动端截图目检；移动端无溢出） |
+| 交互/权限/状态保持 | 折叠状态持久化、无障碍名称、rail flyout、移动抽屉关闭与焦点恢复保持；移动端也可通过 TopBar 图标访问支持 | **符合**（sidebar-layout + accessibility-responsive 28 passed） |
+| 测试/门禁 | 更新 sidebar-layout 断言支持在 header、折叠按钮在 header；`sidebar.environment` zh/en 词条新增（parity 3,479）；`npm run verify` PASS；Playwright 147 passed；H2 UI smoke PASS；Maven compile + harness PASS | **PASS** |
+
+**剩余边界**：外部环境门禁按 D-34 仍不可验证。

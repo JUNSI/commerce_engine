@@ -9,11 +9,8 @@ import {
   ChevronDown,
   Code2,
   FlaskConical,
-  HelpCircle,
   LayoutDashboard,
   Package,
-  PanelLeftClose,
-  PanelLeftOpen,
   Plug,
   RefreshCw,
   Settings,
@@ -188,12 +185,10 @@ export default function SideNav({
   collapsed,
   mobileOpen,
   onMobileClose,
-  onToggleCollapsed,
 }: {
   collapsed: boolean
   mobileOpen: boolean
   onMobileClose: () => void
-  onToggleCollapsed: () => void
 }) {
   const { t } = useTranslation()
   const location = useLocation()
@@ -523,20 +518,6 @@ export default function SideNav({
       )
     })
 
-  const supportLink = hasPermission(roles, 'dp:api:view') ? (
-    <Link
-      to="/devportal/apis"
-      title={collapsed ? t('portal.getSupport') : undefined}
-      aria-label={collapsed ? t('portal.getSupport') : undefined}
-      className={`flex min-h-[40px] w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-sidebar-ink transition-colors hover:bg-sidebar-hover hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-300 ${
-        collapsed ? 'justify-center px-0' : ''
-      }`}
-    >
-      <HelpCircle className="h-[18px] w-[18px] shrink-0 text-sidebar-muted" aria-hidden="true" />
-      {!collapsed && <span>{t('portal.getSupport')}</span>}
-    </Link>
-  ) : null
-
   return (
     <>
       <aside
@@ -647,28 +628,6 @@ export default function SideNav({
           {renderDesktopItems()}
         </nav>
 
-        <div className={`shrink-0 space-y-1 border-t border-sidebar-border py-3 ${collapsed ? 'px-2' : 'px-3'}`}>
-          {supportLink}
-          <button
-            type="button"
-            onClick={onToggleCollapsed}
-            aria-label={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}
-            title={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}
-            className={`flex min-h-[40px] w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-sidebar-ink transition-colors hover:bg-sidebar-hover hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-300 ${
-              collapsed ? 'justify-center px-0' : ''
-            }`}
-          >
-            {collapsed
-              ? <PanelLeftOpen className="h-[18px] w-[18px] shrink-0 text-sidebar-muted" aria-hidden="true" />
-              : <PanelLeftClose className="h-[18px] w-[18px] shrink-0 text-sidebar-muted" aria-hidden="true" />}
-            {!collapsed && <span className="flex-1 truncate text-left">{t('sidebar.collapse')}</span>}
-            {!collapsed && (
-              <span className="rounded border border-sidebar-border bg-sidebar-alt px-1.5 py-0.5 text-xs font-semibold tracking-wide text-sidebar-gold">
-                {state.environment.toUpperCase()}
-              </span>
-            )}
-          </button>
-        </div>
       </aside>
 
       {mobileOpen && (
@@ -723,18 +682,6 @@ export default function SideNav({
             <nav aria-label={t('portal.mobileNav', { defaultValue: 'Mobile navigation' })} className="flex-1 space-y-1 overflow-y-auto px-3 py-3">
               {renderMobileItems()}
             </nav>
-            {hasPermission(roles, 'dp:api:view') && (
-              <div className="shrink-0 border-t border-sidebar-border px-3 py-3">
-                <Link
-                  to="/devportal/apis"
-                  onClick={onMobileClose}
-                  className="flex min-h-[44px] items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-sidebar-ink hover:bg-sidebar-hover"
-                >
-                  <HelpCircle className="h-[18px] w-[18px] shrink-0 text-sidebar-muted" aria-hidden="true" />
-                  <span>{t('portal.getSupport')}</span>
-                </Link>
-              </div>
-            )}
           </aside>
         </div>
       )}

@@ -3,7 +3,7 @@
 - **Reference review**: `docs/archi/Admin-Console-UX-Design-Review_v1.0.md`
 - **Date**: 2026-12-20
 - **Scope**: Admin Console (React/Vite), Admin BFF, Configuration/Management runtime, Saga Orchestrator, Integration Runtime, Commerce Runtime risk-release path, shared security Role definitions.
-- **Decision records**: `docs/development/DECISIONS.md` D-28 – D-51.
+- **Decision records**: `docs/development/DECISIONS.md` D-28 – D-52.
 
 ## Completed
 
@@ -105,6 +105,9 @@
 ### Remove Redundant Refresh Buttons (D-51)
 - Removed generic manual Refresh buttons from headers/toolbars/cards across Sales, SC, Saga, Service Registry, AV, Trace, OC tabs, Order Detail, Workspace, DC, Integration and Policy; kept only error retries, explicit domain query commands and Dev Portal dynamic catalog loader. Updated Premium UI tests to assert Refresh controls are absent.
 
+### Move Support/Collapse to TopBar Icon Buttons (D-52)
+- Removed sidebar footer support/collapse rows and mobile support footer; added TopBar sidebar toggle icon button (desktop), support icon link (permission-gated), and environment pill. Updated sidebar Playwright assertions and i18n keys (3,479 parity).
+
 ## Verification Run
 
 | Gate | Result |
@@ -112,7 +115,7 @@
 | Backend compile (`./mvnw clean compile -Dmaven.test.skip=true`) | PASS |
 | Backend tests (`common-security`, `admin-bff-service`, `configuration-service`, `saga-orchestrator-service`, `integration-runtime`, `commerce-runtime`; `-Djacoco.skip=true`) | 176 tests passed (plus 2 new risk-release tests passed) |
 | `make harness-check` | PASS (`validate`, `migrations`, `doctor`, `scan_secrets`); Trivy and gitleaks not installed (skipped) |
-| Frontend `npm run verify` (`check:i18n` 3,478 keys, `check:hygiene`, `tsc`, Vitest 30 tests, `build:prod` incl. bundled local fonts) | PASS |
+| Frontend `npm run verify` (`check:i18n` 3,479 keys, `check:hygiene`, `tsc`, Vitest 30 tests, `build:prod` incl. bundled local fonts) | PASS |
 | Playwright full suite (component + role/approval/masked-field + Portal Home + Sidebar Layout + Premium UI, 145 tests) | PASS (run against local dev server with mocks/storage state) |
 | Local H2 stack + `admin-console/scripts/run-ui-smoke.mjs` | PASS (login/workspace/policy/integration/availability/sales/quote/order/payment UNKNOWN query/continuity/trace/403/language/responsive/logout on Sidebar Shell) |
 
