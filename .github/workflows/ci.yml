@@ -29,6 +29,7 @@ jobs:
         with:
           filters: |
             java:
+              - '.github/actions/bootstrap-maven/**'
               - 'apps/**'
               - 'contracts/proto/**'
               - '.mvn/**'
@@ -54,6 +55,7 @@ jobs:
               - 'scripts/tests/test_events.py'
               - '.github/workflows/ci.yml'
             entity:
+              - '.github/actions/bootstrap-maven/**'
               - '**/src/main/java/**/*.java'
               - 'services/*/src/main/resources/application*.yml'
               - 'adapters/*/src/main/resources/application*.yml'
@@ -88,15 +90,7 @@ jobs:
             git fetch --no-tags origin "$ledger"
           fi
           test "$(git rev-parse --is-shallow-repository)" = false
-      - name: Bootstrap pinned Maven
-        run: |
-          for delay in 0 10 30; do
-            sleep "$delay"
-            if ./mvnw -v; then
-              exit 0
-            fi
-          done
-          exit 1
+      - uses: ./.github/actions/bootstrap-maven
       - name: Exercise harness and repository checks
         run: |
           python3 -m unittest scripts.tests.test_ce_harness
@@ -199,15 +193,7 @@ jobs:
           java-version: ${{ env.JAVA_VERSION }}
           distribution: 'temurin'
           cache: 'maven'
-      - name: Bootstrap pinned Maven
-        run: |
-          for delay in 0 10 30; do
-            sleep "$delay"
-            if ./mvnw -v; then
-              exit 0
-            fi
-          done
-          exit 1
+      - uses: ./.github/actions/bootstrap-maven
       - name: Compile entities
         run: ./mvnw compile -q
       - name: Verify inventory and reporting
@@ -226,15 +212,7 @@ jobs:
         with:
           java-version: ${{ env.JAVA_VERSION }}
           distribution: temurin
-      - name: Bootstrap pinned Maven
-        run: |
-          for delay in 0 10 30; do
-            sleep "$delay"
-            if ./mvnw -v; then
-              exit 0
-            fi
-          done
-          exit 1
+      - uses: ./.github/actions/bootstrap-maven
       - name: Compile without preinstalled internal artifacts
         run: ./mvnw -B -ntp -Dmaven.repo.local="$(mktemp -d)" clean compile -Dmaven.test.skip=true
 
@@ -250,15 +228,7 @@ jobs:
         with:
           java-version: ${{ env.JAVA_VERSION }}
           distribution: 'temurin'
-      - name: Bootstrap pinned Maven before the single verification run
-        run: |
-          for delay in 0 10 30; do
-            sleep "$delay"
-            if ./mvnw -v; then
-              exit 0
-            fi
-          done
-          exit 1
+      - uses: ./.github/actions/bootstrap-maven
       - name: Clean reactor compile and verify (isolated repository)
         run: |
           api=$(docker version --format '{{.Server.MinAPIVersion}}')

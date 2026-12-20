@@ -4,6 +4,9 @@ on:
   pull_request:
     branches: [main, develop]
     paths:
+      - '.github/actions/bootstrap-maven/**'
+      - '.mvn/wrapper/**'
+      - 'mvnw'
       - 'platform/common-event/**'
       - 'platform/common-test/**'
       - 'platform/common-core/**'
@@ -27,6 +30,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: ./.github/actions/bootstrap-maven
       - name: Verify common-event with MySQL and RabbitMQ
         run: |
           # Testcontainers 1.19.3 defaults to Docker API 1.32, below the hosted runner's minimum.

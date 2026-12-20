@@ -4,6 +4,9 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - '.github/actions/bootstrap-maven/**'
+      - '.mvn/wrapper/**'
+      - 'mvnw'
       - 'pom.xml'
       - 'platform/contracts-java/**'
       - 'contracts/proto/**'
@@ -25,13 +28,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Bootstrap Maven
-        run: |
-          for attempt in 1 2 3; do
-            if ./mvnw -v; then exit 0; fi
-            sleep "$((attempt * 4))"
-          done
-          exit 1
+      - uses: ./.github/actions/bootstrap-maven
       - name: Compile from an empty repository and verify the shared contracts
         run: |
           cache=$(mktemp -d)
