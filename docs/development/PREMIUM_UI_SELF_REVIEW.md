@@ -254,3 +254,15 @@
 | 测试/门禁 | 更新 sidebar-layout 断言支持在 header、折叠按钮在 header；`sidebar.environment` zh/en 词条新增（parity 3,479）；`npm run verify` PASS；Playwright 147 passed；H2 UI smoke PASS；Maven compile + harness PASS | **PASS** |
 
 **剩余边界**：外部环境门禁按 D-34 仍不可验证。
+
+---
+
+## 18. Round 14 自检补充（D-53）
+
+| 要求 | 改造与验证 | 自检结论 |
+|---|---|---|
+| 评估 TopBar 按钮必要性并精简 | 保留：全局搜索（⌘K）、获取支持图标（权限控制）、语言切换、账户菜单（头像/角色/退出）；删除：我的待办/我的收藏顶栏快捷链接（Dashboard 已有区块）；主题切换移入账户菜单（全尺寸可用）；DEV 环境标识移入账户菜单头部（Workspace · DEV） | **符合**（桌面 1440、移动 360 截图目检，无溢出；账户菜单展示主题与退出） |
+| 功能与测试不回退 | 搜索、语言切换（H2 smoke）、支持链接权限、账户登出、移动抽屉/折叠/焦点恢复保持；sidebar-layout 增加 TopBar 不再有 My tasks/My favourites 断言 | **符合**（组件用例 7 passed） |
+| 门禁 | `npm run verify` PASS（3,479 keys / 30 Vitest / build:prod）；Playwright 147 passed；H2 UI smoke PASS；Maven compile + harness PASS | **PASS** |
+
+**剩余边界**：外部环境门禁按 D-34 仍不可验证。

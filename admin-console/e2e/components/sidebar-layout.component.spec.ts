@@ -23,6 +23,8 @@ test.describe('Standard admin sidebar shell and typography', () => {
     await expect(page.locator('header nav[aria-label="Navigation"]')).toHaveCount(0)
     await expect(page.locator('header').getByRole('link', { name: 'Get support' })).toBeVisible()
     await expect(page.getByTestId('side-nav').getByRole('link', { name: 'Get support' })).toHaveCount(0)
+    await expect(page.locator('header').getByRole('link', { name: 'My tasks' })).toHaveCount(0)
+    await expect(page.locator('header').getByRole('link', { name: 'My favourites' })).toHaveCount(0)
 
     const metrics = await page.evaluate(async () => {
       await Promise.all([

@@ -10,8 +10,6 @@ import {
   Sun,
   Moon,
   Monitor,
-  Heart,
-  ClipboardList,
   HelpCircle,
   PanelLeftClose,
   PanelLeftOpen,
@@ -197,31 +195,7 @@ export default function TopBar({ onMenuToggle, collapsed = false, onToggleCollap
       </div>
 
       <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1.5">
-        <Link
-          to="/dashboard#my-items"
-          className="hidden xl:inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-2 text-sm text-surface-secondary transition-colors hover:bg-surface-subtle hover:text-surface-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info"
-        >
-          <ClipboardList className="h-4 w-4" aria-hidden="true" />
-          <span>{t('topbar.myTasks', { defaultValue: 'My tasks' })}</span>
-        </Link>
-        <Link
-          to="/dashboard#my-favourites"
-          className="hidden xl:inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-2 text-sm text-surface-secondary transition-colors hover:bg-surface-subtle hover:text-surface-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info"
-        >
-          <Heart className="h-4 w-4" aria-hidden="true" />
-          <span>{t('topbar.myFavourites', { defaultValue: 'My favourites' })}</span>
-        </Link>
-
         <span className="hidden h-5 w-px bg-surface-border sm:block" aria-hidden="true" />
-
-        {state.environment && (
-          <span
-            className="hidden lg:inline-flex items-center rounded border border-surface-border bg-surface-subtle px-1.5 py-0.5 text-xs font-semibold tracking-wide text-surface-muted"
-            title={t('sidebar.environment')}
-          >
-            {state.environment.toUpperCase()}
-          </span>
-        )}
 
         {hasPermission(effectiveRoles, 'dp:api:view') && (
           <Link
@@ -234,15 +208,6 @@ export default function TopBar({ onMenuToggle, collapsed = false, onToggleCollap
           </Link>
         )}
 
-        <button
-          type="button"
-          onClick={cycleTheme}
-          className="hidden sm:inline-flex h-10 w-10 items-center justify-center rounded-md text-surface-secondary transition-colors hover:bg-surface-subtle hover:text-surface-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info"
-          aria-label={themeLabel}
-          title={`${t('menu.theme', { defaultValue: 'Theme' })}: ${themeLabel}`}
-        >
-          {theme === 'system' ? <Monitor className="h-4 w-4" aria-hidden="true" /> : isDark ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
-        </button>
         <button
           type="button"
           onClick={switchLanguage}
@@ -286,7 +251,15 @@ export default function TopBar({ onMenuToggle, collapsed = false, onToggleCollap
               <div className="border-b border-surface-border px-4 py-3">
                 <div className="truncate text-sm font-semibold text-surface-ink">{username || t('menu.guest')}</div>
                 <div className="mt-0.5 text-xs text-surface-muted">{roleLabel}</div>
-                <div className="mt-1 truncate text-xs text-surface-muted">{workspace?.name || '-'}</div>
+                <div className="mt-1 flex items-center gap-1.5 truncate text-xs text-surface-muted">
+                  <span className="truncate">{workspace?.name || '-'}</span>
+                  {state.environment && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono text-xs uppercase tracking-wide">{state.environment}</span>
+                    </>
+                  )}
+                </div>
               </div>
               <div className="space-y-0.5 p-1.5">
                 <button
@@ -310,7 +283,7 @@ export default function TopBar({ onMenuToggle, collapsed = false, onToggleCollap
                     setUserMenuOpen(false)
                     cycleTheme()
                   }}
-                  className="flex min-h-[40px] w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-surface-ink hover:bg-surface-subtle sm:hidden"
+                  className="flex min-h-[40px] w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-surface-ink hover:bg-surface-subtle"
                 >
                   {theme === 'system' ? <Monitor className="h-4 w-4" aria-hidden="true" /> : isDark ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
                   {themeLabel}

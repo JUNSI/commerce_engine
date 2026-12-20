@@ -3,7 +3,7 @@
 - **Reference review**: `docs/archi/Admin-Console-UX-Design-Review_v1.0.md`
 - **Date**: 2026-12-20
 - **Scope**: Admin Console (React/Vite), Admin BFF, Configuration/Management runtime, Saga Orchestrator, Integration Runtime, Commerce Runtime risk-release path, shared security Role definitions.
-- **Decision records**: `docs/development/DECISIONS.md` D-28 – D-52.
+- **Decision records**: `docs/development/DECISIONS.md` D-28 – D-53.
 
 ## Completed
 
@@ -107,6 +107,9 @@
 
 ### Move Support/Collapse to TopBar Icon Buttons (D-52)
 - Removed sidebar footer support/collapse rows and mobile support footer; added TopBar sidebar toggle icon button (desktop), support icon link (permission-gated), and environment pill. Updated sidebar Playwright assertions and i18n keys (3,479 parity).
+
+### Streamline TopBar Utilities (D-53)
+- Removed TopBar My tasks/My favourites shortcuts; moved theme toggle and DEV environment indicator into the account menu; kept Search, Support, Language and Account utilities. Updated sidebar-layout assertions.
 
 ## Verification Run
 
