@@ -71,15 +71,25 @@ public final class ReleaseActivationService {
             var current = approved(credential, draftId, manifest.approval(), publisher);
             if (!current.equals(manifest) || !Objects.equals(head, manifest.baseline())) throw conflict();
             verifyRollback(manifest);
-            var ready = authority.lockReadiness(scope, id);
-            if (ready == null || ready.size() != Application.values().length) throw conflict();
+            // Lock in declaration order. Validate the intersection at the actual CAS, after all lock waits.
+            long validFrom = 0;
+            long validUntil = Long.MAX_VALUE;
             for (var app : Application.values()) {
-                if (!ready.contains(new Ready(scope, app, id))) throw conflict();
+                var expected = new Ready(scope, app, id);
+                var matches = authority.lockReadiness(expected);
+                if (matches == null || matches.size() != 1) throw conflict();
+                var receipt = matches.get(0);
+                if (receipt == null || !expected.equals(receipt.target()) || receipt.authenticatedSource() != app
+                        || receipt.state() != Delivery.READY || !manifest.components().equals(receipt.installed())
+                        || receipt.issuedAtEpochSecond() <= 0) throw conflict();
+                validFrom = Math.max(validFrom, receipt.issuedAtEpochSecond());
+                validUntil = Math.min(validUntil, receipt.expiresAtEpochSecond());
             }
             int updated = db.update("""
                     UPDATE config_release_heads SET active_id=?
                     WHERE tenant_id=? AND maison_id=? AND active_id <=> ?
-                    """, id, scope.tenant(), scope.maison(), head);
+                      AND UNIX_TIMESTAMP() >= ? AND UNIX_TIMESTAMP() < ?
+                    """, id, scope.tenant(), scope.maison(), head, validFrom, validUntil);
             if (updated != 1) throw conflict();
             db.update("""
                     INSERT INTO config_release_activations(tenant_id, maison_id, release_id, previous_id, activated_by)

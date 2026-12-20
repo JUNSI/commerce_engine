@@ -25,7 +25,8 @@ class ReleaseActivationMySqlIT {
     private static final Components FIRST = components("1");
     private static final Components SECOND = components("2");
     private final Map<Long, ReleaseManifest> approvals = new ConcurrentHashMap<>();
-    private final Map<String, Set<Ready>> readiness = new ConcurrentHashMap<>();
+    private Runnable afterPublisher = () -> {};
+    private java.util.function.Consumer<Application> afterRead = app -> {};
     private JdbcTemplate db;
     private ReleaseActivationService service;
     private DriverManagerDataSource source;
@@ -43,6 +44,7 @@ class ReleaseActivationMySqlIT {
 
     private final ReleaseAuthority authority = new ReleaseAuthority() {
         public Optional<Publisher> lockPublisher(String credential, long draftId, Operation operation) {
+            if (operation == Operation.ACTIVATE) afterPublisher.run();
             return switch (credential) {
                 case "publisher" -> Optional.of(new Publisher(SCOPE, "employee"));
                 case "switched" -> Optional.of(new Publisher(SCOPE, "another-employee"));
@@ -56,8 +58,20 @@ class ReleaseActivationMySqlIT {
         public Optional<ReleaseManifest> lockApproved(String credential, long draftId, String approval) {
             return Optional.ofNullable(approvals.get(draftId));
         }
-        public Set<Ready> lockReadiness(Workspace workspace, String releaseId) {
-            return readiness.get(releaseId);
+        public List<Acknowledgement> lockReadiness(Ready expected) {
+            assertTrue(org.springframework.transaction.support.TransactionSynchronizationManager.hasResource(source));
+            var rows = db.query("""
+                    SELECT * FROM fixture_delivery WHERE lookup_id=? AND slot=? FOR UPDATE
+                    """, (rs, i) -> new Acknowledgement(
+                    new Ready(new Workspace(rs.getString("tenant"), rs.getString("maison")),
+                            Application.valueOf(rs.getString("claimed_app")), rs.getString("manifest_id")),
+                    Application.valueOf(rs.getString("verified_app")),
+                    new Components(rs.getString("configuration"), rs.getString("rules_digest"),
+                            rs.getString("workflow"), rs.getString("connector")),
+                    Delivery.valueOf(rs.getString("state")), rs.getLong("issued"), rs.getLong("expires")),
+                    expected.releaseId(), expected.application().name());
+            afterRead.accept(expected.application());
+            return rows;
         }
     };
 
@@ -79,6 +93,15 @@ class ReleaseActivationMySqlIT {
                 new org.springframework.core.io.ClassPathResource("release/V8__configuration_releases.sql"))
                 .execute(source);
         db.update("INSERT INTO config_release_heads VALUES ('T1','Maison',NULL),('T1','maison',NULL)");
+        // Local stand-in for the authenticated delivery source. Keep selectors separate from evidence.
+        db.execute("""
+                CREATE TABLE fixture_delivery (
+                    lookup_id CHAR(64), slot VARCHAR(32), tenant VARCHAR(64), maison VARCHAR(64),
+                    claimed_app VARCHAR(32), verified_app VARCHAR(32), manifest_id CHAR(64),
+                    configuration CHAR(64), rules_digest CHAR(64), workflow CHAR(64), connector CHAR(64),
+                    state VARCHAR(16), issued BIGINT, expires BIGINT, INDEX delivery_key(lookup_id,slot)
+                ) ENGINE=InnoDB
+                """);
         service = restart();
     }
 
@@ -98,8 +121,18 @@ class ReleaseActivationMySqlIT {
     }
 
     private void ready(String id) {
-        readiness.put(id, Set.of(new Ready(SCOPE, Application.COMMERCE, id),
-                new Ready(SCOPE, Application.PAYMENT, id), new Ready(SCOPE, Application.INTEGRATION, id)));
+        db.update("DELETE FROM fixture_delivery WHERE lookup_id=?", id);
+        for (var app : Application.values()) delivery(id, app, new Ready(SCOPE, app, id));
+    }
+
+    private void delivery(String id, Application slot, Ready target) {
+        var parts = ReleaseManifest.decode(db.queryForObject(
+                "SELECT manifest FROM config_releases WHERE release_id=?", byte[].class, id), id).components();
+        db.update("""
+                INSERT INTO fixture_delivery VALUES (?,?,?,?,?,?,?,?,?,?,?,'READY',UNIX_TIMESTAMP()-1,UNIX_TIMESTAMP()+600)
+                """, id, slot.name(), target.workspace().tenant(), target.workspace().maison(),
+                target.application().name(), slot.name(), target.releaseId(), parts.configuration(),
+                parts.rules(), parts.workflow(), parts.connectorCompatibility());
     }
 
     private String head() {
@@ -123,12 +156,108 @@ class ReleaseActivationMySqlIT {
         rejected(DcErrorCode.CONFLICT, () -> service.activate("publisher", 2, next));
         for (var wrong : List.of(new Ready(OTHER, Application.PAYMENT, next),
                 new Ready(SCOPE, Application.PAYMENT, first), new Ready(SCOPE, Application.COMMERCE, first))) {
-            readiness.put(next, Set.of(new Ready(SCOPE, Application.COMMERCE, next),
-                    new Ready(SCOPE, Application.INTEGRATION, next), wrong));
+            ready(next);
+            db.update("DELETE FROM fixture_delivery WHERE lookup_id=? AND slot='PAYMENT'", next);
+            delivery(next, Application.PAYMENT, wrong);
             rejected(DcErrorCode.CONFLICT, () -> service.activate("publisher", 2, next));
             assertEquals(first, head());
         }
         assertEquals(1, receipts());
+    }
+
+    @Test void onlyOneCurrentAuthenticatedReceiptPerApplicationCanActivate() {
+        String id = prepare(1, null, FIRST, null);
+        for (var change : List.of("verified_app='COMMERCE'", "claimed_app='INTEGRATION'",
+                "state='FAILED'", "state='REVOKED'", "issued=UNIX_TIMESTAMP()+300",
+                "expires=UNIX_TIMESTAMP()", "issued=0", "configuration=REPEAT('9',64)",
+                "rules_digest=REPEAT('9',64)", "workflow=REPEAT('9',64)", "connector=REPEAT('9',64)")) {
+            ready(id);
+            assertEquals(1, db.update("UPDATE fixture_delivery SET " + change + " WHERE slot='PAYMENT'"));
+            rejected(DcErrorCode.CONFLICT, () -> restart().activate("publisher", 1, id));
+            assertNull(head());
+            assertEquals(0, receipts());
+        }
+        ready(id);
+        delivery(id, Application.PAYMENT, new Ready(SCOPE, Application.PAYMENT, id));
+        rejected(DcErrorCode.CONFLICT, () -> service.activate("publisher", 1, id));
+        assertNull(head());
+        assertEquals(0, receipts());
+    }
+
+    @Test void expiryDuringReadinessLocksIsCheckedAtHeadUpdate() {
+        String id = prepare(1, null, FIRST, null);
+        ready(id);
+        db.update("UPDATE fixture_delivery SET expires=UNIX_TIMESTAMP()+2 WHERE slot='COMMERCE'");
+        var order = new ArrayList<Application>();
+        afterRead = app -> {
+            order.add(app);
+            if (app == Application.INTEGRATION) {
+                assertEquals(0, db.queryForObject("SELECT SLEEP(2.1)", Integer.class));
+            }
+        };
+        rejected(DcErrorCode.CONFLICT, () -> service.activate("publisher", 1, id));
+        assertEquals(List.of(Application.COMMERCE, Application.PAYMENT, Application.INTEGRATION), order);
+        assertNull(head());
+        assertEquals(0, receipts());
+    }
+
+    private void revokePayment(String id) {
+        db.queryForObject("""
+                SELECT active_id FROM config_release_heads WHERE tenant_id='T1' AND maison_id='Maison' FOR UPDATE
+                """, String.class);
+        assertEquals(1, db.update("""
+                UPDATE fixture_delivery SET state='REVOKED' WHERE lookup_id=? AND slot='PAYMENT'
+                """, id));
+    }
+
+    @Test void revocationHoldingHeadBeforeActivationWins() throws Exception {
+        String id = prepare(1, null, FIRST, null);
+        ready(id);
+        var entered = new CountDownLatch(1);
+        afterPublisher = entered::countDown;
+        var pool = Executors.newSingleThreadExecutor();
+        var tx = new org.springframework.transaction.support.TransactionTemplate(new DataSourceTransactionManager(source));
+        try {
+            var attempt = tx.execute(status -> {
+                revokePayment(id);
+                var pending = pool.submit(() -> rejected(DcErrorCode.CONFLICT,
+                        () -> restart().activate("publisher", 1, id)));
+                assertTrue(assertDoesNotThrow(() -> entered.await(10, TimeUnit.SECONDS)));
+                return pending;
+            });
+            attempt.get(15, TimeUnit.SECONDS);
+            assertNull(head());
+            assertEquals(0, receipts());
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test void committedActivationRemainsIdempotentAfterConcurrentRevocation() throws Exception {
+        String id = prepare(1, null, FIRST, null);
+        ready(id);
+        var tx = new org.springframework.transaction.support.TransactionTemplate(new DataSourceTransactionManager(source));
+        var pool = Executors.newSingleThreadExecutor();
+        var entered = new CountDownLatch(1);
+        try {
+            var revocation = tx.execute(status -> {
+                assertEquals(id, service.activate("publisher", 1, id));
+                var pending = pool.submit(() -> tx.executeWithoutResult(other -> {
+                    entered.countDown();
+                    revokePayment(id);
+                }));
+                assertTrue(assertDoesNotThrow(() -> entered.await(10, TimeUnit.SECONDS)));
+                return pending;
+            });
+            revocation.get(15, TimeUnit.SECONDS);
+            assertEquals("REVOKED", db.queryForObject(
+                    "SELECT state FROM fixture_delivery WHERE slot='PAYMENT'", String.class));
+            assertEquals(id, restart().activate("publisher", 1, id));
+            assertEquals(id, head());
+            assertEquals(1, receipts());
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     @Test void missingPublicationCheckCannotConstructAReleaseService() {
@@ -196,7 +325,7 @@ class ReleaseActivationMySqlIT {
     @Test void revokedReadinessAndChangedApprovedContentCannotActivatePreparedBytes() {
         String id = prepare(1, null, FIRST, null);
         ready(id);
-        readiness.remove(id);
+        db.update("UPDATE fixture_delivery SET state='REVOKED' WHERE lookup_id=?", id);
         rejected(DcErrorCode.CONFLICT, () -> service.activate("publisher", 1, id));
         ready(id);
         var prior = approvals.get(1L);
