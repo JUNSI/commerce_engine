@@ -1,8 +1,10 @@
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import TopBar from './TopBar'
 import SideNav from './SideNav'
 import { PageTitleProvider } from '@/contexts/PageTitleContext'
+import { useConsole } from '@/contexts/ConsoleContext'
 
 interface ConsoleLayoutProps {
   children: React.ReactNode
@@ -22,8 +24,23 @@ function readInitialSidebarCollapsed(): boolean {
 
 export default function ConsoleLayout({ children }: ConsoleLayoutProps) {
   const { t } = useTranslation()
+  const { state } = useConsole()
+  const location = useLocation()
+  const navigate = useNavigate()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(readInitialSidebarCollapsed)
+  const previousWorkspaceIdRef = useRef<string | null>(state.workspaceId ?? null)
+
+  // Workspace-scoped record detail URLs (e.g. /oc/orders/:id) belong to the previous
+  // workspace; return to the list instead of requesting another workspace's record.
+  useEffect(() => {
+    const previous = previousWorkspaceIdRef.current
+    const next = state.workspaceId ?? null
+    previousWorkspaceIdRef.current = next
+    if (previous && next && previous !== next && /^\/oc\/orders\/[^/]+\/?$/.test(location.pathname)) {
+      navigate('/oc/orders', { replace: true })
+    }
+  }, [state.workspaceId, location.pathname, navigate])
 
   useEffect(() => {
     try {

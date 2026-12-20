@@ -145,25 +145,6 @@ interface ConsoleContextValue {
 
 const ConsoleContext = createContext<ConsoleContextValue | null>(null)
 
-/**
- * Remove only drafts belonging to a workspace (keys use `:<workspaceId>` suffix)
- * so switching between workspaces preserves other workspaces' editable state.
- */
-function clearWorkspaceDrafts(workspaceId?: string | null) {
-  try {
-    const keys: string[] = []
-    for (let i = 0; i < localStorage.length; i += 1) {
-      const key = localStorage.key(i)
-      if (!key) continue
-      if (!(key.startsWith('ce:draft:') || key.startsWith('ce:sales:'))) continue
-      if (!workspaceId || key.includes(`:${workspaceId}`)) keys.push(key)
-    }
-    keys.forEach((key) => localStorage.removeItem(key))
-  } catch {
-    // ignore storage access failure
-  }
-}
-
 function clearAllDrafts() {
   try {
     const keys: string[] = []
@@ -208,18 +189,14 @@ export function ConsoleProvider({ children }: { children: React.ReactNode }) {
         throw new Error('Workspace session response is incomplete')
       }
       const previous = stateRef.current.currentWorkspace
-      const changed = Boolean(previous && previous.id !== session.workspace.id)
-      const tokenSwitched = Boolean(previous && previous.id === session.workspace.id && mode === 'reload')
+      const nextWorkspaceId = session.workspace.id
+      const changed = Boolean(previous && previous.id !== nextWorkspaceId)
+      const tokenSwitched = Boolean(previous && previous.id === nextWorkspaceId && mode === 'reload')
       let generation = stateRef.current.generation
 
-      if (changed) {
+      // Abort in-flight requests from the previous workspace before switching auth/scope.
+      if (changed || tokenSwitched) {
         generation = resetApiGeneration()
-        queryClient.clear()
-        clearWorkspaceDrafts(previous?.id)
-      } else if (tokenSwitched) {
-        // Reload only refreshes server session/capabilities; never clear drafts/cache.
-        generation = resetApiGeneration()
-        void queryClient.invalidateQueries()
       } else if (mode === 'bootstrap') {
         generation = getApiGeneration()
       }
@@ -231,6 +208,22 @@ export function ConsoleProvider({ children }: { children: React.ReactNode }) {
         const userId = payload?.sub || localStorage.getItem('user_id') || ''
         setAuth(newToken, roles, userId)
       }
+      // Keep the persisted workspace scope in sync before any remounted page issues requests.
+      try {
+        localStorage.setItem('current_workspace_id', nextWorkspaceId)
+      } catch {
+        // ignore storage access failures
+      }
+
+      if (changed) {
+        // Clear cached data from the previous workspace; per-workspace sales/draft state stays
+        // namespaced in localStorage so returning to a workspace restores its in-progress flow.
+        queryClient.clear()
+      } else if (tokenSwitched) {
+        // Reload only refreshes server session/capabilities; never clear drafts/cache.
+        void queryClient.invalidateQueries()
+      }
+
       dispatch({
         type: 'SET_WORKSPACE_SESSION',
         payload: {

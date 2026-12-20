@@ -266,3 +266,16 @@
 | 门禁 | `npm run verify` PASS（3,479 keys / 30 Vitest / build:prod）；Playwright 147 passed；H2 UI smoke PASS；Maven compile + harness PASS | **PASS** |
 
 **剩余边界**：外部环境门禁按 D-34 仍不可验证。
+
+---
+
+## 19. Round 15 自检补充（D-54）
+
+| 要求 | 改造与验证 | 自检结论 |
+|---|---|---|
+| 1. 检查工作空间切换功能与数据并修复问题 | H2 真栈验证三工作空间切换：token/tenant/maison/workspace 头、Workspace 能力/品牌/当前卡、Portal 数据、订单（VCA 空/ Cartier 列表）、政策生效版本（REL3792…/REL2157…）、集成绑定 OMS（Baison/Baozun）、销售参考数据（Client A/B）、Group 限制、折叠 rail 弹层、移动抽屉切换均正常。修复：切换不再删除上一工作空间 `ce:sales:*` 状态（Cartier 建篮→切 VCA→切回可恢复）；切换时先持久化 `current_workspace_id` 再清缓存/重挂载；在 `/oc/orders/:id` 切换工作空间自动返回 `/oc/orders` | **符合**（新增 workspace 切换 Playwright 用例通过；真栈脚本验证） |
+| 2. 导航栏滚动不显示滚动条 | 桌面与移动侧边导航增加 `no-scrollbar`（`scrollbar-width:none` / `::-webkit-scrollbar{display:none}`），短视口下仍可滚动且无滚动条 | **符合**（computed `scrollbarWidth: none`，截图无滚动条） |
+| 3. 一二级导航背景区分度 | 二级子菜单改为深色内嵌圆角面板（`bg-sidebar-alt/75` + 细边框 + 内边距），一级项保留侧栏底色；桌面和移动抽屉同步；子项文本/内边距微调 | **符合**（展开「交易」截图目检，层级清晰） |
+| 门禁 | `npm run verify` PASS（3,479 keys / 30 Vitest / build:prod）；Playwright **149 passed**；H2 UI smoke PASS；Maven compile + harness PASS | **PASS** |
+
+**剩余边界**：外部环境门禁按 D-34 仍不可验证。

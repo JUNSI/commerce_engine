@@ -70,11 +70,13 @@ test.describe('Standard admin sidebar shell and typography', () => {
 
     // Accordion navigation: parent expands on demand and exposes grouped children
     const nav = sidebar.locator('nav[aria-label="Navigation"]')
+    await expect(nav).toHaveClass(/no-scrollbar/)
     const commerceButton = nav.getByRole('button', { name: 'Commerce' })
     await expect(commerceButton).toHaveAttribute('aria-expanded', 'false')
     await commerceButton.click()
     await expect(commerceButton).toHaveAttribute('aria-expanded', 'true')
     await expect(nav.getByRole('link', { name: 'Sales Workspace' })).toBeVisible()
+    await expect(sidebar.locator('#nav-section-commerce')).toHaveClass(/bg-sidebar-alt\/75/)
   })
 
   test('sidebar collapse persists, switches to icon rail and rail flyout navigates', async ({ page }) => {

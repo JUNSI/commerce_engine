@@ -345,10 +345,10 @@ export default function SideNav({
     }`
 
   const childClass = (active: boolean) =>
-    `relative flex min-h-[36px] items-center rounded-md px-3 py-1.5 text-[13px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-300 ${
+    `relative flex min-h-[36px] items-center rounded-md py-1.5 pl-4 pr-3 text-[13px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-300 ${
       active
         ? 'bg-sidebar-active font-semibold text-white before:absolute before:bottom-1.5 before:left-0 before:top-1.5 before:w-[2px] before:rounded-r before:bg-sidebar-gold'
-        : 'text-sidebar-ink/90 hover:bg-sidebar-hover hover:text-white'
+        : 'text-sidebar-ink/85 hover:bg-sidebar-hover hover:text-white'
     }`
 
   const renderDesktopItems = () =>
@@ -412,7 +412,7 @@ export default function SideNav({
             )}
           </button>
           {!collapsed && open && (
-            <div id={sectionId(item.to)} className="mt-0.5 space-y-0.5 pl-4">
+            <div id={sectionId(item.to)} className="ml-2 mt-1 space-y-0.5 rounded-md border border-sidebar-border/70 bg-sidebar-alt/75 p-1">
               {children.map((child) => {
                 const childActive = childActiveFor(child.to)
                 return (
@@ -494,7 +494,7 @@ export default function SideNav({
             <Icon className={`h-[18px] w-[18px] shrink-0 ${active ? 'text-sidebar-gold' : 'text-sidebar-muted'}`} aria-hidden="true" />
             <span>{t(item.labelKey)}</span>
           </div>
-          <div className="ml-4 space-y-0.5 border-l border-sidebar-border pl-3">
+          <div className="ml-4 mt-1 space-y-0.5 rounded-md border border-sidebar-border/70 bg-sidebar-alt/75 p-1">
             {children.map((child) => {
               const childActive = childActiveFor(child.to)
               return (
@@ -624,7 +624,7 @@ export default function SideNav({
           </div>
         </div>
 
-        <nav aria-label={t('menu.navigation')} className="flex-1 space-y-1 overflow-y-auto px-2 py-3">
+        <nav aria-label={t('menu.navigation')} className="no-scrollbar flex-1 space-y-1 overflow-y-auto px-2 py-3">
           {renderDesktopItems()}
         </nav>
 
@@ -679,7 +679,7 @@ export default function SideNav({
               </NativeSelect>
 
             </div>
-            <nav aria-label={t('portal.mobileNav', { defaultValue: 'Mobile navigation' })} className="flex-1 space-y-1 overflow-y-auto px-3 py-3">
+            <nav aria-label={t('portal.mobileNav', { defaultValue: 'Mobile navigation' })} className="no-scrollbar flex-1 space-y-1 overflow-y-auto px-3 py-3">
               {renderMobileItems()}
             </nav>
           </aside>

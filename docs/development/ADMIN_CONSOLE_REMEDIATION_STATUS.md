@@ -3,7 +3,7 @@
 - **Reference review**: `docs/archi/Admin-Console-UX-Design-Review_v1.0.md`
 - **Date**: 2026-12-20
 - **Scope**: Admin Console (React/Vite), Admin BFF, Configuration/Management runtime, Saga Orchestrator, Integration Runtime, Commerce Runtime risk-release path, shared security Role definitions.
-- **Decision records**: `docs/development/DECISIONS.md` D-28 – D-53.
+- **Decision records**: `docs/development/DECISIONS.md` D-28 – D-54.
 
 ## Completed
 
@@ -110,6 +110,10 @@
 
 ### Streamline TopBar Utilities (D-53)
 - Removed TopBar My tasks/My favourites shortcuts; moved theme toggle and DEV environment indicator into the account menu; kept Search, Support, Language and Account utilities. Updated sidebar-layout assertions.
+
+### Workspace Switching Hardening & Sidebar Hierarchy (D-54)
+- Fixed workspace switch state handling: preserve per-workspace `ce:sales:*` state, sync `current_workspace_id` before cache clear/remount, redirect order detail to list when switching workspace on `/oc/orders/:id`.
+- Hid sidebar nav scrollbar (`no-scrollbar` desktop/mobile); added darker inset panels for second-level navigation groups. Added Playwright coverage (workspace switch/data boundary + sidebar hierarchy/scrollbar).
 
 ## Verification Run
 
