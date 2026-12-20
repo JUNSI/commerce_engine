@@ -610,7 +610,7 @@ export default function PolicySimulatorPage() {
     const maisonWorkspaces = state.workspaces.filter((w) => w.type === 'maison')
     return (
       <div className="space-y-4">
-        <PageHeader eyebrow={t('menu.businessPolicies')} title={t('policy.title')} subtitle={workspace.name} />
+        <PageHeader eyebrow={t('menu.businessPolicies')} title={t('policy.title')} />
         <div className="rounded-md border border-status-warning-border bg-status-warning-bg p-5 text-sm text-status-warning space-y-3">
           <div className="flex gap-2">
             <AlertTriangle className="w-5 h-5 flex-shrink-0" aria-hidden="true" />
@@ -662,7 +662,6 @@ export default function PolicySimulatorPage() {
       <PageHeader
         eyebrow={t('menu.businessPolicies')}
         title={t('policy.title')}
-        subtitle={`${workspace.name} · ${tenantId}`}
         icon={<FlaskConical className="w-5 h-5" aria-hidden="true" />}
         meta={(
           <div className="flex flex-wrap items-center gap-2 text-xs text-surface-secondary">

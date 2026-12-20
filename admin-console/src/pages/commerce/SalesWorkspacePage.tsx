@@ -1142,7 +1142,6 @@ export default function SalesWorkspacePage() {
       <PageHeader
         eyebrow={t('menu.commerce')}
         title={t('commerce.title')}
-        subtitle={`${workspace.name} · ${t('commerce.subtitle')}`}
         meta={reference ? (
           <details className="text-xs text-surface-muted">
             <summary className="cursor-pointer select-none list-none font-sans text-gold-700">

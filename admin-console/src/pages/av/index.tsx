@@ -107,9 +107,6 @@ export default function AVPage() {
         icon={<Gauge className="w-5 h-5" aria-hidden="true" />}
         eyebrow={t('menu.operations')}
         title={t('menu.avCenter', { defaultValue: 'Observability' })}
-        subtitle={t('av.centerSubtitle', {
-          defaultValue: 'Operational observability views and clearly separated sample lab pages. Transaction tracing lives under /trace.',
-        })}
         actions={
           <Link
             to="/trace"

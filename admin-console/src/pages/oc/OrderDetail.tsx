@@ -704,7 +704,6 @@ export default function OrderDetail() {
     <div className="space-y-6">
       <PageHeader
         title={t('oc.orderDetailTitle', { orderNo: orderData.orderNo })}
-        subtitle={tx('oc.orderDetailSubtitle')}
         breadcrumb={`${t('menu.commerce')} / ${t('menu.orderMgmt')}`}
         meta={
           <>

@@ -318,7 +318,6 @@ export default function DCPage() {
       <PageHeader
         eyebrow={t('menu.platformOperations')}
         title={activeTab === 'services' ? t('menu.businessServices') : t('menu.infrastructure')}
-        subtitle={t('dc.operationsSubtitle', { defaultValue: 'Infrastructure and service health for the Group governance workspace.' })}
       />
       <nav aria-label={t('dc.tabsLabel', { defaultValue: 'Operations sections' })} className="flex w-fit max-w-full gap-1 overflow-x-auto border-b border-surface-border">
         {tabs.map((tab) => (

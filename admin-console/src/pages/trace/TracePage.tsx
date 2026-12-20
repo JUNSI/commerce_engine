@@ -321,7 +321,6 @@ export default function TracePage() {
         icon={<Activity className="w-5 h-5" aria-hidden="true" />}
         eyebrow={t('menu.operations')}
         title={t('trace.title')}
-        subtitle={t('trace.subtitle')}
         meta={
           state.currentWorkspace ? (
             <span className="text-xs text-surface-secondary">

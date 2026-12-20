@@ -3,7 +3,7 @@
 - **Reference review**: `docs/archi/Admin-Console-UX-Design-Review_v1.0.md`
 - **Date**: 2026-12-20
 - **Scope**: Admin Console (React/Vite), Admin BFF, Configuration/Management runtime, Saga Orchestrator, Integration Runtime, Commerce Runtime risk-release path, shared security Role definitions.
-- **Decision records**: `docs/development/DECISIONS.md` D-28 – D-47.
+- **Decision records**: `docs/development/DECISIONS.md` D-28 – D-48.
 
 ## Completed
 
@@ -92,6 +92,9 @@
 ### Unified Custom Dropdown Primitive (D-47)
 - Added `SelectBase` custom listbox (40px trigger, rotating chevron, overlay panel, selected tint + check, keyboard/outside-click handling, viewport-aware alignment, neutral disabled, sidebar variant) and `NativeSelect` adapter preserving native select proxy + event/attribute compatibility; rebuilt shared `Select` on the same base.
 - Migrated all 15 remaining native-select call sites and Workspace filters; added Playwright custom-dropdown coverage (147 total tests).
+
+### Remove Page Header Explanatory Subtitles (D-48)
+- Removed `subtitle` from shared `PageHeader` and all page usages; headers now show only TopBar title/breadcrumb, functional meta and actions. Cleaned unused imports/deps and updated Workspace governance test assertion to the remaining `groupScopeNotice`.
 
 ## Verification Run
 

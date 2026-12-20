@@ -1,6 +1,5 @@
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Code2 } from 'lucide-react'
 import type { ApiGroup, ApiEndpoint } from '@/data/apiData'
 import PageHeader from '@/components/PageHeader'
 import PageState from '@/components/PageState'
@@ -86,12 +85,8 @@ export default function DevPortalPage() {
   return (
     <div className="space-y-4 min-w-0">
       <PageHeader
-        icon={<Code2 className="w-5 h-5" aria-hidden="true" />}
         eyebrow={t('menu.devPortal')}
         title={t('devportal.shellTitle', { defaultValue: '开发者门户' })}
-        subtitle={t('devportal.subtitle', {
-          defaultValue: 'API 文档、事件 Schema 和交互式 Playground',
-        })}
       />
 
       <nav aria-label={t('devportal.tabsLabel', { defaultValue: '开发者门户导航' })} className="border-b border-surface-border">

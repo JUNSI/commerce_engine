@@ -194,3 +194,15 @@
 | 门禁 | `npm run verify` PASS（3,478 keys / 30 Vitest / build:prod）；Playwright 147 passed；H2 UI smoke PASS；Maven compile + harness PASS | **PASS** |
 
 **剩余边界**：Saga Designer 等复杂画布编辑器保留专用布局；外部环境门禁按 D-34 仍不可验证。
+
+---
+
+## 13. Round 9 自检补充（D-48）
+
+| 要求 | 改造与验证 | 自检结论 |
+|---|---|---|
+| 每个页面顶部解释说明块去掉 | `PageHeader` 移除 `subtitle` 支持；所有页面调用点删除 subtitle（销售工作区、OC 全部 Tab、订单详情、风控复核、政策模拟、Saga、SC 各子页、集成、DC、开发者门户、Trace、AV、Workspace）；仅保留功能性 meta 与操作按钮 | **符合**（`/oc/products`、`/commerce`、`/workspace`、`/policy` 截图目检，标题下方不再出现解释性句子） |
+| 头部布局不塌陷 | 无 meta/actions 时 `PageHeader` 返回 null；只有 actions 时按钮右对齐；有 meta 时图标仅随 meta 渲染；TopBar 唯一 h1 与面包屑保持不变 | **符合** |
+| 测试/门禁 | 更新 Workspace 集团治理断言为 `groupScopeNotice`；`npm run verify` PASS（3,478 keys / 30 Vitest / build:prod）；Playwright 147 passed；H2 UI smoke PASS；Maven compile + harness PASS | **PASS** |
+
+**剩余边界**：页面内功能性提示（表单/禁用原因/空态引导）保留；外部环境门禁按 D-34 仍不可验证。

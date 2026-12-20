@@ -174,7 +174,6 @@ export default function RiskReviewTab() {
               <span className="h-4 w-0.5 shrink-0 rounded-full bg-gold-500" aria-hidden="true" />
               <span>{t('oc.riskReviewWorkbench')}</span>
             </h2>
-            <p className="mt-1 text-xs leading-relaxed text-surface-muted">{tx('oc.riskReviewUnifiedSubtitle')}</p>
           </div>
         </div>
 

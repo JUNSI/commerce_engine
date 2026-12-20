@@ -1648,70 +1648,57 @@ export default function OCPage() {
     return <OrderDetail />
   }
 
-  const headerConfig: Record<string, { title: string; subtitle: string; permission: string }> = {
+  const headerConfig: Record<string, { title: string; permission: string }> = {
     orders: {
       title: t('menu.orderMgmt'),
-      subtitle: tx('oc.tradingDomainSubtitle'),
       permission: 'oc:order:view',
     },
     'risk-review': {
       title: t('menu.riskReview'),
-      subtitle: tx('oc.riskReviewUnifiedSubtitle'),
       permission: 'oc:order:view',
     },
     products: {
       title: t('menu.productMgmt'),
-      subtitle: t('oc.productInventorySubtitle'),
       permission: 'oc:order:view',
     },
     customers: {
       title: t('menu.customerMgmt'),
-      subtitle: tx('oc.customerMgmtSubtitle'),
       permission: 'oc:customer:view',
     },
     campaigns: {
       title: t('menu.campaignMgmt'),
-      subtitle: t('oc.campaignRuleSubtitle'),
       permission: 'oc:order:view',
     },
     aftersales: {
       title: t('menu.afterSalesMgmt'),
-      subtitle: t('oc.afterSalesDomainSubtitle'),
       permission: 'oc:care:view',
     },
     returns: {
       title: t('oc.returnRefundTitle'),
-      subtitle: t('oc.returnRefundSubtitle'),
       permission: 'oc:care:view',
     },
     stores: {
       title: t('menu.storeMgmt'),
-      subtitle: t('oc.storeSyncSubtitle'),
       permission: 'oc:order:view',
     },
     reservations: {
       title: t('oc.reservationTitle'),
-      subtitle: t('oc.reservationSubtitle'),
       permission: 'oc:inventory:view',
     },
     payments: {
       title: t('menu.paymentMgmt'),
-      subtitle: t('oc.financeDomainSubtitle'),
       permission: 'oc:payment:view',
     },
     inventory: {
       title: t('oc.inventorySyncTitle'),
-      subtitle: t('oc.inventorySyncSubtitle'),
       permission: 'oc:inventory:view',
     },
     reconciliation: {
       title: t('oc.reconciliationTitle'),
-      subtitle: t('oc.reconciliationSubtitle'),
       permission: 'oc:payment:view',
     },
     discrepancy: {
       title: t('oc.discrepancyTitle'),
-      subtitle: t('oc.discrepancySubtitle'),
       permission: 'oc:payment:view',
     },
   }
@@ -1739,7 +1726,6 @@ export default function OCPage() {
       <PageHeader
         eyebrow={t('menu.commerce')}
         title={config.title}
-        subtitle={config.subtitle}
         actions={activeTab === 'orders' ? (
           <Button size="md" variant="primary" onClick={() => navigate('/commerce')}>
             <Plus className="h-4 w-4" aria-hidden="true" />

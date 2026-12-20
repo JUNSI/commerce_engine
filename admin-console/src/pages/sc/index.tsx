@@ -945,7 +945,7 @@ export default function SCPage() {
   if (activeTab === 'configmgmt' || activeTab === 'flags' || activeTab === 'configs') {
     return (
       <div className="space-y-6">
-        <PageHeader eyebrow={isGroup ? t('menu.administration') : t('menu.governance')} title={t('menu.configMgmt')} subtitle={t('sc.configReadOnlySubtitle', { defaultValue: 'Read-only governed configuration definitions and effective values.' })} />
+        <PageHeader eyebrow={isGroup ? t('menu.administration') : t('menu.governance')} title={t('menu.configMgmt')} />
         <ConfigManagementTab />
       </div>
     )
@@ -954,7 +954,7 @@ export default function SCPage() {
     if (!isGroup) return <Navigate to="/sc/approvals" replace />
     return (
       <div className="space-y-6">
-        <PageHeader eyebrow={isGroup ? t('menu.administration') : t('menu.governance')} title={t('menu.complianceRules')} subtitle={t('sc.complianceSubtitle', { defaultValue: 'Read-only compliance rule catalog.' })} />
+        <PageHeader eyebrow={isGroup ? t('menu.administration') : t('menu.governance')} title={t('menu.complianceRules')} />
         <ComplianceTab />
       </div>
     )
@@ -962,7 +962,7 @@ export default function SCPage() {
   if (activeTab === 'referentials') {
     return (
       <div className="space-y-6">
-        <PageHeader eyebrow={isGroup ? t('menu.administration') : t('menu.governance')} title={t('menu.referentialMgmt')} subtitle={t('sc.referentialSubtitle', { defaultValue: 'External master data is read-only.' })} />
+        <PageHeader eyebrow={isGroup ? t('menu.administration') : t('menu.governance')} title={t('menu.referentialMgmt')} />
         <ReferentialTab />
       </div>
     )
@@ -970,7 +970,7 @@ export default function SCPage() {
   if (activeTab === 'audit') {
     return (
       <div className="space-y-6">
-        <PageHeader eyebrow={isGroup ? t('menu.administration') : t('menu.governance')} title={t('menu.auditLogs')} subtitle={t('sc.auditSubtitle', { defaultValue: 'Redacted audit trail with filters, export and detail snapshots.' })} />
+        <PageHeader eyebrow={isGroup ? t('menu.administration') : t('menu.governance')} title={t('menu.auditLogs')} />
         <AuditLogTab />
       </div>
     )
@@ -978,7 +978,7 @@ export default function SCPage() {
   if (activeTab === 'approvals') {
     return (
       <div className="space-y-6">
-        <PageHeader eyebrow={isGroup ? t('menu.administration') : t('menu.governance')} title={t('menu.approvalMgmt')} subtitle={t('sc.approvalsSubtitle', { defaultValue: 'Independent review queue with separation of duties.' })} />
+        <PageHeader eyebrow={isGroup ? t('menu.administration') : t('menu.governance')} title={t('menu.approvalMgmt')} />
         <ApprovalTab />
       </div>
     )
@@ -987,7 +987,7 @@ export default function SCPage() {
     if (!isGroup) return <Navigate to="/sc/approvals" replace />
     return (
       <div className="space-y-6">
-        <PageHeader eyebrow={isGroup ? t('menu.administration') : t('menu.governance')} title={t('menu.permissionMgmt')} subtitle={t('sc.permissionsSubtitle', { defaultValue: 'Read-only view of authoritative role permissions.' })} />
+        <PageHeader eyebrow={isGroup ? t('menu.administration') : t('menu.governance')} title={t('menu.permissionMgmt')} />
         <PermissionTab />
       </div>
     )
@@ -996,8 +996,8 @@ export default function SCPage() {
     return (
       <div className="space-y-6">
         <PageHeader
-          eyebrow={isGroup ? t('menu.administration') : t('menu.governance')} title={t('menu.serviceRegistry')}
-          subtitle={t('sc.servicesSubtitle', { defaultValue: 'Service registry, dependencies, topology and dependency registry YAML for the Group workspace.' })}
+          eyebrow={isGroup ? t('menu.administration') : t('menu.governance')}
+          title={t('menu.serviceRegistry')}
         />
         <ServiceRegistryTab />
       </div>

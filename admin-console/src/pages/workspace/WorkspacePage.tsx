@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { workspaceDescription } from '@/utils/workspace'
 import { RefreshCw, Info, ChevronDown, ChevronRight, ExternalLink } from 'lucide-react'
 import WorkspaceOverview from '@/components/business/workspace/WorkspaceOverview'
 import BrandList from '@/components/business/workspace/BrandList'
@@ -217,9 +216,6 @@ export default function WorkspacePage({ section = 'overview' }: Props) {
       <PageHeader
         eyebrow={section === 'overview' ? t('workspace.title') : undefined}
         title={title}
-        subtitle={isGroup
-          ? t('workspace.groupConfigHint')
-          : (workspaceDescription(workspace, t) || t('workspace.selectWorkspace'))}
         meta={(
           <div className="flex flex-wrap items-center gap-2 text-xs text-surface-secondary">
             <span>{isGroup ? t('workspace.group') : t('workspace.maison')}</span>

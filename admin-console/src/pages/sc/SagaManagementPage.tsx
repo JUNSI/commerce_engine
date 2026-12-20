@@ -532,7 +532,7 @@ export default function SagaManagementPage() {
     <div className={standalone ? 'space-y-6 min-w-0' : 'min-w-0'}>
       {standalone ? (
         <>
-          <PageHeader title={t('sm.title')} subtitle={t('sm.subtitle', { defaultValue: 'Versioned Saga definitions with draft, validation, approval and activation governance.' })} actions={actions} />
+          <PageHeader title={t('sm.title')} actions={actions} />
           <Card bodyClassName="p-0">{content}</Card>
         </>
       ) : (

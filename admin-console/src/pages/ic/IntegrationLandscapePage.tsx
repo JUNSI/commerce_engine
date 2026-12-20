@@ -287,10 +287,6 @@ export default function IntegrationLandscapePage() {
     <div className="space-y-4">
       <PageHeader
         title={t('integration.title')}
-        subtitle={t('integration.shellSubtitle', {
-          defaultValue:
-            'Integration Runtime is the single source of truth for connectors, OMS binding, sellable availability and switch history.',
-        })}
         icon={<Plug className="h-5 w-5" aria-hidden="true" />}
         breadcrumb={t('menu.integration')}
         actions={
