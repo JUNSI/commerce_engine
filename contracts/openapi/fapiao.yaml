@@ -3,10 +3,21 @@ info:
   title: Fapiao Service API
   version: 0.1.0
   description: 发票域北向契约（电子发票开具、红冲、查询、适配 X-Force）
+  contact:
+    name: Commerce Engine
+    url: https://github.com/JUNSI/commerce_engine/issues
+servers:
+  - url: /
+tags:
+  - name: fapiao
+    description: Fapiao Service
 paths:
   /api/v1/fapiao:
     post:
+      operationId: requestInvoice
       summary: 申请开具发票
+      tags: [fapiao]
+      description: 提交订单的开票申请。
       requestBody:
         required: true
         content:
@@ -24,19 +35,28 @@ paths:
                 items: {type: array, items: {type: object, properties: {name: {type: string}, amount: {type: number}, taxRate: {type: number}}}}
       responses: {'201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/FapiaoEnvelope'}}}}}
     get:
+      operationId: listInvoices
       summary: 查询发票列表
+      tags: [fapiao]
+      description: 使用订单标识或开票状态筛选发票。
       parameters:
         - {name: orderId, in: query, schema: {type: string}}
         - {name: status, in: query, schema: {type: string, enum: [pending, issued, failed, cancelled]}}
       responses: {'200': {description: OK}}
   /api/v1/fapiao/{id}:
     get:
+      operationId: getInvoice
       summary: 获取发票详情
+      tags: [fapiao]
+      description: 按发票标识读取开票详情。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FapiaoEnvelope'}}}}}
   /api/v1/fapiao/{id}/cancel:
     post:
+      operationId: cancelInvoice
       summary: 红冲发票
+      tags: [fapiao]
+      description: 对已开具的指定发票提出红冲申请。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       requestBody:
         content:
@@ -45,12 +65,18 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/fapiao/{id}/download:
     get:
+      operationId: downloadInvoice
       summary: 下载发票 PDF
+      tags: [fapiao]
+      description: 下载指定发票的 PDF 文件。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK, content: {application/pdf: {schema: {type: string, format: binary}}}}}
   /api/v1/fapiao/{id}/resend:
     post:
+      operationId: resendInvoice
       summary: 重发发票到邮箱
+      tags: [fapiao]
+      description: 将指定发票再次发送至邮箱。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       requestBody:
         content:

@@ -3,11 +3,21 @@ info:
   title: Cart Service API（含 Retail Basket）
   version: 0.1.0
   description: 购物车域北向契约（Web/Phone 单篮 + Retail 双层篮/预留/定金/店内退货）
+  contact:
+    name: Commerce Engine
+    url: https://github.com/JUNSI/commerce_engine/issues
+servers:
+  - url: /
+tags:
+  - name: cart
+    description: Cart Service
 paths:
   /api/v1/carts:
     post:
       operationId: createCart
       summary: 创建购物车（type=OnlineSales/Checkout/OnlineExchanges/Reservation）
+      tags: [cart]
+      description: 创建线上销售、结账、线上换货或预留类型的购物车。
       parameters:
         - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
@@ -45,6 +55,8 @@ paths:
     get:
       operationId: searchCarts
       summary: 购物车搜索（where 结构化参数/paymentId/paymentState）
+      tags: [cart]
+      description: 使用结构化条件、支付标识或支付状态检索购物车。
       parameters:
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
       responses:
@@ -58,6 +70,8 @@ paths:
     post:
       operationId: createRetailCart
       summary: 零售创建主篮/结账篮/预留篮/定金篮
+      tags: [cart]
+      description: 为零售流程创建主篮、结账篮、预留篮或定金篮。
       parameters:
         - {name: storeKey, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
@@ -80,6 +94,8 @@ paths:
     get:
       operationId: getCartById
       summary: 购物车详情
+      tags: [cart]
+      description: 按购物车标识查询当前内容。
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
@@ -95,6 +111,8 @@ paths:
     post:
       operationId: updateCart
       summary: 更新购物车（actions[]：addLineItem/removeLineItem/setShippingAddress/setBillingAddress/addDiscountCode/setShippingMethod/addCustomLineItem/setLineItemCustomField/setTransactionType/客户选择/评论/配送偏好）
+      tags: [cart]
+      description: 携带版本提交动作列表，支持行项目、地址、优惠和配送信息变更。
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {name: version, in: query, required: true, schema: {type: integer}}
@@ -118,6 +136,8 @@ paths:
     post:
       operationId: updateRetailCart
       summary: '零售篮更新（含主-结关联回写/店内退货行/定金/礼品券/Send Sale 地址）'
+      tags: [cart]
+      description: 提交零售篮变更，包括关联篮回写及店内退货行处理。
       parameters:
         - {name: storeKey, in: path, required: true, schema: {type: string}}
         - {name: cartId, in: path, required: true, schema: {type: string}}
@@ -140,6 +160,8 @@ paths:
     get:
       operationId: getRetailCart
       summary: 零售篮获取（确认页）
+      tags: [cart]
+      description: 为零售确认页读取指定购物篮。
       parameters:
         - {name: storeKey, in: path, required: true, schema: {type: string}}
         - {name: cartId, in: path, required: true, schema: {type: string}}
@@ -157,6 +179,8 @@ paths:
     post:
       operationId: splitCheckoutCart
       summary: 主篮分拆结账篮（行状态 Open→CheckedOut 同事务）
+      tags: [cart]
+      description: 从主篮选行创建结账篮，并在同一事务中将所选行从 Open 改为 CheckedOut。
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
@@ -188,6 +212,8 @@ paths:
     post:
       operationId: applyCartPromotion
       summary: 应用促销码
+      tags: [cart]
+      description: 为指定购物车提交促销码。
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
@@ -210,6 +236,8 @@ paths:
     post:
       operationId: removeCartPromotion
       summary: 移除促销
+      tags: [cart]
+      description: 取消已应用到购物车的促销。
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
@@ -232,6 +260,8 @@ paths:
     post:
       operationId: checkCartIdentity
       summary: 合规身份预检（fail-closed）
+      tags: [cart]
+      description: 对购物车进行合规身份校验，无法确认身份时拒绝放行。
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}

@@ -3,10 +3,21 @@ info:
   title: Detection Service API
   version: 0.1.0
   description: 风控检测域北向契约（规则引擎、风险评分、设备指纹、行为分析）
+  contact:
+    name: Commerce Engine
+    url: https://github.com/JUNSI/commerce_engine/issues
+servers:
+  - url: /
+tags:
+  - name: detection
+    description: Detection Service
 paths:
   /api/v1/detection/evaluate:
     post:
+      operationId: evaluateRisk
       summary: 风险评分评估（Saga Step 2 调用）
+      tags: [detection]
+      description: 在 Saga 第二步提交订单与客户信息进行风险评分。
       requestBody:
         required: true
         content:
@@ -39,7 +50,10 @@ paths:
         '400': {description: 参数错误}
   /api/v1/detection/rules:
     post:
+      operationId: createDetectionRule
       summary: 创建风控规则
+      tags: [detection]
+      description: 新增一条风控检测规则。
       requestBody:
         required: true
         content:
@@ -56,21 +70,33 @@ paths:
                 active: {type: boolean, default: true}
       responses: {'201': {description: Created}}
     get:
+      operationId: listDetectionRules
       summary: 查询风控规则
+      tags: [detection]
+      description: 按启用状态筛选风险检测规则。
       parameters: [{name: active, in: query, schema: {type: boolean}}]
       responses: {'200': {description: OK}}
   /api/v1/detection/rules/{id}:
     put:
+      operationId: updateDetectionRule
       summary: 更新规则
+      tags: [detection]
+      description: 修改指定的风控检测规则。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK}}
     delete:
+      operationId: deleteDetectionRule
       summary: 删除规则
+      tags: [detection]
+      description: 移除指定的风险检测规则。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'204': {description: No Content}}
   /api/v1/detection/device-fingerprint:
     post:
+      operationId: reportDeviceFingerprint
       summary: 上报设备指纹
+      tags: [detection]
+      description: 将设备指纹上报给风控检测服务。
       requestBody:
         content:
           application/json:
@@ -78,7 +104,10 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/detection/whitelists:
     post:
+      operationId: addDetectionWhitelistEntry
       summary: 添加白名单
+      tags: [detection]
+      description: 向风控白名单添加条目。
       requestBody:
         required: true
         content:

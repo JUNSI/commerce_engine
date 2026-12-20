@@ -3,10 +3,21 @@ info:
   title: Delivery Service API
   version: 0.1.0
   description: 配送域北向契约（物流跟踪、配送单、自提点、预约配送）
+  contact:
+    name: Commerce Engine
+    url: https://github.com/JUNSI/commerce_engine/issues
+servers:
+  - url: /
+tags:
+  - name: delivery
+    description: Delivery Service
 paths:
   /api/v1/deliveries:
     post:
+      operationId: createDelivery
       summary: 创建配送单
+      tags: [delivery]
+      description: 提交配送信息以创建配送单。
       requestBody:
         required: true
         content:
@@ -23,19 +34,28 @@ paths:
                 requestedTimeSlot: {type: string}
       responses: {'201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/DeliveryEnvelope'}}}}}
     get:
+      operationId: listDeliveries
       summary: 查询配送单列表
+      tags: [delivery]
+      description: 按订单标识或配送状态查询配送单。
       parameters:
         - {name: orderId, in: query, schema: {type: string}}
         - {name: status, in: query, schema: {type: string, enum: [pending, picked, packed, handed_over, in_transit, out_for_delivery, delivered, failed, returned]}}
       responses: {'200': {description: OK}}
   /api/v1/deliveries/{id}:
     get:
+      operationId: getDelivery
       summary: 获取配送单详情
+      tags: [delivery]
+      description: 根据配送单标识读取配送详情。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/DeliveryEnvelope'}}}}}
   /api/v1/deliveries/{id}/track:
     get:
+      operationId: trackDelivery
       summary: 物流跟踪
+      tags: [delivery]
+      description: 查询指定配送单的物流轨迹。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses:
         '200':
@@ -45,12 +65,18 @@ paths:
               schema: {type: object, properties: {trackingNumber: {type: string}, carrier: {type: string}, events: {type: array, items: {type: object, properties: {timestamp: {type: string}, location: {type: string}, status: {type: string}, description: {type: string}}}}}}
   /api/v1/deliveries/{id}/confirm:
     post:
+      operationId: confirmDelivery
       summary: 确认收货
+      tags: [delivery]
+      description: 对指定配送单提交收货确认。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK}}
   /api/v1/deliveries/{id}/reschedule:
     post:
+      operationId: rescheduleDelivery
       summary: 改约配送
+      tags: [delivery]
+      description: 为已有配送单申请变更配送时间。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       requestBody:
         content:
@@ -59,7 +85,10 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/pickup-locations:
     get:
+      operationId: listPickupLocations
       summary: 查询自提点
+      tags: [delivery]
+      description: 按城市、区县或精品店编码查找自提点。
       parameters:
         - {name: city, in: query, required: true, schema: {type: string}}
         - {name: district, in: query, schema: {type: string}}

@@ -3,10 +3,21 @@ info:
   title: Campaign Service API
   version: 0.1.0
   description: 营销域北向契约（促销活动、优惠券、积分规则）
+  contact:
+    name: Commerce Engine
+    url: https://github.com/JUNSI/commerce_engine/issues
+servers:
+  - url: /
+tags:
+  - name: campaign
+    description: Campaign Service
 paths:
   /api/v1/campaigns:
     post:
+      operationId: createCampaign
       summary: 创建营销活动
+      tags: [campaign]
+      description: 登记一项新的营销活动。
       requestBody:
         required: true
         content:
@@ -25,7 +36,10 @@ paths:
                 channels: {type: array, items: {type: string, enum: [WEB, WECHAT, RETAIL, TMALL, CCP, CRC]}}
       responses: {'201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/CampaignEnvelope'}}}}}
     get:
+      operationId: listCampaigns
       summary: 查询活动列表
+      tags: [campaign]
+      description: 按状态和销售渠道分页查询营销活动。
       parameters:
         - {name: status, in: query, schema: {type: string, enum: [draft, active, paused, ended]}}
         - {name: channel, in: query, schema: {type: string}}
@@ -34,11 +48,17 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/campaigns/{id}:
     get:
+      operationId: getCampaign
       summary: 获取活动详情
+      tags: [campaign]
+      description: 根据活动标识读取活动详情。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/CampaignEnvelope'}}}}}
     put:
+      operationId: updateCampaign
       summary: 更新活动
+      tags: [campaign]
+      description: 修改指定营销活动的配置。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       requestBody:
         required: true
@@ -47,12 +67,18 @@ paths:
             schema: {$ref: '#/components/schemas/Campaign'}
       responses: {'200': {description: OK}}
     delete:
+      operationId: deleteCampaign
       summary: 删除活动
+      tags: [campaign]
+      description: 删除路径标识对应的营销活动。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'204': {description: No Content}}
   /api/v1/campaigns/{id}/toggle:
     post:
+      operationId: toggleCampaign
       summary: 启用/停用活动
+      tags: [campaign]
+      description: 启用或停用已有营销活动。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       requestBody:
         content:
@@ -61,7 +87,10 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/campaigns/{id}/evaluate:
     post:
+      operationId: evaluateCampaign
       summary: 评估购物车适用优惠
+      tags: [campaign]
+      description: 对购物车评估指定活动的优惠适用性。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       requestBody:
         content:
@@ -70,7 +99,10 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/coupons:
     post:
+      operationId: createCouponBatch
       summary: 创建优惠券批次
+      tags: [campaign]
+      description: 创建可供用户领取的优惠券批次。
       requestBody:
         required: true
         content:
@@ -86,7 +118,10 @@ paths:
       responses: {'201': {description: Created}}
   /api/v1/coupons/claim:
     post:
+      operationId: claimCoupon
       summary: 用户领取优惠券
+      tags: [campaign]
+      description: 提交用户领取优惠券的请求。
       requestBody:
         content:
           application/json:

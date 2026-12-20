@@ -3,10 +3,21 @@ info:
   title: Notification Service API
   version: 0.1.0
   description: 通知域北向契约（邮件、短信、微信模板消息、推送）
+  contact:
+    name: Commerce Engine
+    url: https://github.com/JUNSI/commerce_engine/issues
+servers:
+  - url: /
+tags:
+  - name: notification
+    description: Notification Service
 paths:
   /api/v1/notifications:
     post:
+      operationId: sendNotification
       summary: 发送通知
+      tags: [notification]
+      description: 提交需要通过通知渠道发送的消息。
       requestBody:
         required: true
         content:
@@ -23,7 +34,10 @@ paths:
                 scheduledAt: {type: string, format: date-time}
       responses: {'202': {description: Accepted}}
     get:
+      operationId: listNotifications
       summary: 查询通知记录
+      tags: [notification]
+      description: 按接收人、渠道和状态检索通知记录。
       parameters:
         - {name: recipient, in: query, schema: {type: string}}
         - {name: channel, in: query, schema: {type: string}}
@@ -31,17 +45,26 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/notifications/{id}:
     get:
+      operationId: getNotification
       summary: 获取通知详情
+      tags: [notification]
+      description: 查看指定通知的发送详情。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK}}
   /api/v1/notifications/{id}/retry:
     post:
+      operationId: retryNotification
       summary: 重发失败通知
+      tags: [notification]
+      description: 重新提交发送失败的通知。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'202': {description: Accepted}}
   /api/v1/templates:
     post:
+      operationId: createNotificationTemplate
       summary: 创建消息模板
+      tags: [notification]
+      description: 为消息发送创建通知模板。
       requestBody:
         required: true
         content:
@@ -57,16 +80,25 @@ paths:
                 variables: {type: array, items: {type: string}}
       responses: {'201': {description: Created}}
     get:
+      operationId: listNotificationTemplates
       summary: 查询模板列表
+      tags: [notification]
+      description: 按发送渠道筛选消息模板。
       parameters: [{name: channel, in: query, schema: {type: string}}]
       responses: {'200': {description: OK}}
   /api/v1/templates/{id}:
     put:
+      operationId: updateNotificationTemplate
       summary: 更新模板
+      tags: [notification]
+      description: 修改指定消息模板的内容。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK}}
     delete:
+      operationId: deleteNotificationTemplate
       summary: 删除模板
+      tags: [notification]
+      description: 移除指定的通知模板。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'204': {description: No Content}}
 components:

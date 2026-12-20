@@ -3,11 +3,21 @@ info:
   title: Payment Service API
   version: 0.1.0
   description: 支付域北向契约（种子版；provider 变量：alipay/wechat-pay/unionpay/unionpay-ums/cod/offline-pos）
+  contact:
+    name: Commerce Engine
+    url: https://github.com/JUNSI/commerce_engine/issues
+servers:
+  - url: /
+tags:
+  - name: payment
+    description: Payment Service
 paths:
   /api/v1/payments:
     post:
       operationId: createPayment
       summary: 创建支付单（Saga 步 3 / checkout 调起）
+      tags: [payment]
+      description: 在结账或 Saga 第三步为订单创建支付单。
       parameters:
         - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
@@ -41,6 +51,8 @@ paths:
     post:
       operationId: initiatePayment
       summary: 调起支付（适配器路由）
+      tags: [payment]
+      description: 通过支付适配器路由向渠道发起支付。
       parameters:
         - {name: provider, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
@@ -69,6 +81,8 @@ paths:
     post:
       operationId: confirmPayment
       summary: 确认/继续支付
+      tags: [payment]
+      description: 提交支付确认或继续已有的支付流程。
       parameters:
         - {name: provider, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
@@ -91,6 +105,8 @@ paths:
     get:
       operationId: getPaymentDetails
       summary: 支付详情
+      tags: [payment]
+      description: 按支付标识查询支付单详情。
       parameters:
         - {name: provider, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
@@ -107,6 +123,8 @@ paths:
     get:
       operationId: checkPaymentEligibility
       summary: 资格检查（cartId/country）
+      tags: [payment]
+      description: 根据购物车和国家检查支付资格。
       parameters:
         - {name: provider, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
@@ -121,6 +139,8 @@ paths:
     post:
       operationId: handlePaymentCallback
       summary: 异步回调（验签+幂等+受理入队）
+      tags: [payment]
+      description: 接收异步支付通知，执行验签、幂等检查和受理入队。
       parameters:
         - {name: provider, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
@@ -143,6 +163,8 @@ paths:
     post:
       operationId: refundPayment
       summary: 退款（原路）
+      tags: [payment]
+      description: 为指定支付发起原路退款。
       parameters:
         - {name: provider, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
@@ -171,6 +193,8 @@ paths:
     post:
       operationId: generatePaymentQrCode
       summary: 生成扫码支付二维码
+      tags: [payment]
+      description: 为扫码支付流程生成二维码。
       parameters:
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
@@ -198,6 +222,8 @@ paths:
     post:
       operationId: extendPayment
       summary: 支付有效期延长（PBL/草稿）
+      tags: [payment]
+      description: 延长支付链接或草稿场景中的支付有效期。
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
@@ -220,6 +246,8 @@ paths:
     get:
       operationId: getInstallmentPlan
       summary: 分期计划查询/校验
+      tags: [payment]
+      description: 查询并校验适用的分期支付计划。
       parameters:
         - {name: provider, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
@@ -234,6 +262,8 @@ paths:
     post:
       operationId: createSplitPayment
       summary: 分笔支付创建
+      tags: [payment]
+      description: 创建分笔支付记录。
       parameters:
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
@@ -261,6 +291,8 @@ paths:
     get:
       operationId: getSplitPayment
       summary: 分笔支付查询
+      tags: [payment]
+      description: 查询已有分笔支付的详情。
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
@@ -277,6 +309,8 @@ paths:
     post:
       operationId: initiateExchangePayment
       summary: 换货支付发起（even/upgrade/downgrade）
+      tags: [payment]
+      description: 根据平换、升级或降级场景发起换货支付。
       parameters:
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
@@ -304,6 +338,8 @@ paths:
     post:
       operationId: confirmExchangePayment
       summary: 换货支付确认
+      tags: [payment]
+      description: 提交已有换货支付的确认信息。
       parameters:
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
@@ -325,6 +361,8 @@ paths:
     post:
       operationId: generatePayByLink
       summary: PBL 生成（JWT 签名+过期）
+      tags: [payment]
+      description: 生成带 JWT 签名及过期时间的支付链接。
       parameters:
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
@@ -352,6 +390,8 @@ paths:
     post:
       operationId: cancelPayByLink
       summary: PBL 取消
+      tags: [payment]
+      description: 取消指定的支付链接。
       parameters:
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
@@ -373,6 +413,8 @@ paths:
     get:
       operationId: getPaymentRules
       summary: 支付规则（store/country/channel → methods + 不适用原因码）
+      tags: [payment]
+      description: 根据门店、国家和渠道查询支付方式及不适用原因码。
       parameters:
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
       responses:
@@ -386,6 +428,8 @@ paths:
     get:
       operationId: getPaymentRule
       summary: 规则实例与不适用原因
+      tags: [payment]
+      description: 读取单个支付规则实例及其不适用原因。
       parameters:
         - {name: type, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}

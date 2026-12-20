@@ -3,10 +3,21 @@ info:
   title: Store Service API
   version: 0.1.0
   description: 门店域北向契约（门店管理、营业时间、库存视图、人员）
+  contact:
+    name: Commerce Engine
+    url: https://github.com/JUNSI/commerce_engine/issues
+servers:
+  - url: /
+tags:
+  - name: store
+    description: Store Service
 paths:
   /api/v1/stores:
     post:
+      operationId: createStore
       summary: 创建门店
+      tags: [store]
+      description: 登记一家新门店。
       requestBody:
         required: true
         content:
@@ -29,7 +40,10 @@ paths:
                 active: {type: boolean, default: true}
       responses: {'201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/StoreEnvelope'}}}}}
     get:
+      operationId: listStores
       summary: 查询门店列表
+      tags: [store]
+      description: 按城市、渠道或启用状态查询门店。
       parameters:
         - {name: city, in: query, schema: {type: string}}
         - {name: channel, in: query, schema: {type: string}}
@@ -37,11 +51,17 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/stores/{id}:
     get:
+      operationId: getStore
       summary: 获取门店详情
+      tags: [store]
+      description: 根据门店标识读取门店详情。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/StoreEnvelope'}}}}}
     put:
+      operationId: updateStore
       summary: 更新门店
+      tags: [store]
+      description: 修改指定门店的基础信息。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       requestBody:
         required: true
@@ -51,7 +71,10 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/stores/{id}/toggle:
     post:
+      operationId: toggleStore
       summary: 启用/停用门店
+      tags: [store]
+      description: 切换指定门店的启用状态。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       requestBody:
         content:
@@ -60,12 +83,18 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/stores/{id}/inventory:
     get:
+      operationId: getStoreInventory
       summary: 查询门店库存视图
+      tags: [store]
+      description: 读取指定门店的库存视图。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK}}
   /api/v1/stores/{id}/staff:
     get:
+      operationId: listStoreStaff
       summary: 查询门店人员
+      tags: [store]
+      description: 查询与指定门店关联的人员。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK}}
 components:

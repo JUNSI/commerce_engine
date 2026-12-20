@@ -3,11 +3,21 @@ info:
   title: Customer Service API
   version: 0.1.0-frozen
   description: P1 冻结版（S-06）；转写自 D-03 Checkout/Customer + Model Extension 客户字段；PII 脱敏按 SE-01
+  contact:
+    name: Commerce Engine
+    url: https://github.com/JUNSI/commerce_engine/issues
+servers:
+  - url: /
+tags:
+  - name: customer
+    description: Customer Service
 paths:
   /api/v1/customers:
     post:
       operationId: createCustomer
       summary: 从匿名订单创建完整客户
+      tags: [customer]
+      description: 将匿名订单中的客户资料用于建立完整客户档案。
       parameters:
         - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
@@ -43,6 +53,8 @@ paths:
     post:
       operationId: createLightCustomer
       summary: 创建轻账户（访客+consents）
+      tags: [customer]
+      description: 为访客创建轻账户并记录授权选择。
       parameters:
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
@@ -75,6 +87,8 @@ paths:
     post:
       operationId: updateCustomer
       summary: 更新客户（consents/档案字段）
+      tags: [customer]
+      description: 携带版本更新客户档案字段或授权选择。
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {name: version, in: query, required: true, schema: {type: integer}}
@@ -104,6 +118,8 @@ paths:
     get:
       operationId: getCustomerProfile
       summary: 客户档案（脱敏 DTO）
+      tags: [customer]
+      description: 查询指定客户的脱敏档案。
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
@@ -120,6 +136,8 @@ paths:
     get:
       operationId: getCustomerAddresses
       summary: 地址簿
+      tags: [customer]
+      description: 获取客户档案关联的地址簿。
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
@@ -136,6 +154,8 @@ paths:
     get:
       operationId: searchCustomers
       summary: 拼音/手机号模糊搜索（VIP 优先）
+      tags: [customer]
+      description: 按拼音或手机号模糊查找客户，可限制返回数量，VIP 优先。
       parameters:
         - {name: q, in: query, required: true, schema: {type: string}}
         - {name: limit, in: query, schema: {type: integer, default: 10}}
@@ -151,6 +171,8 @@ paths:
     post:
       operationId: createBinding
       summary: 渠道身份绑定（openid/unionid/tmall_oid）
+      tags: [customer]
+      description: 将 openid、unionid 或 tmall_oid 与客户档案关联。
       parameters:
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
@@ -183,6 +205,8 @@ paths:
     delete:
       operationId: deleteBinding
       summary: 解绑
+      tags: [customer]
+      description: 解除指定渠道身份与客户之间的绑定。
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}

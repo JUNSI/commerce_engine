@@ -3,10 +3,21 @@ info:
   title: Admin BFF API
   version: 0.1.0
   description: Admin 管理后台 BFF 聚合层北向契约（OC/IC/SC/DC 管理操作 + 审计）
+  contact:
+    name: Commerce Engine
+    url: https://github.com/JUNSI/commerce_engine/issues
+servers:
+  - url: /
+tags:
+  - name: admin-bff
+    description: Admin BFF
 paths:
   /api/v1/admin/orders:
     get:
+      operationId: listAdminOrders
       summary: OC 订单列表查询
+      tags: [admin-bff]
+      description: 在订单中心按状态、订单号、客户或日期区间分页检索。
       parameters:
         - {name: status, in: query, schema: {type: string}}
         - {name: orderNumber, in: query, schema: {type: string}}
@@ -18,12 +29,18 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/admin/orders/{id}:
     get:
+      operationId: getAdminOrder
       summary: OC 订单详情
+      tags: [admin-bff]
+      description: 读取订单中心中指定订单的详情。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK}}
   /api/v1/admin/orders/{id}/actions:
     post:
+      operationId: applyAdminOrderAction
       summary: OC 订单操作（拦截/释放/取消/改约/审批）
+      tags: [admin-bff]
+      description: 对指定订单提交拦截、释放、取消、改约或审批操作。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       requestBody:
         required: true
@@ -33,12 +50,18 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/admin/orders/{id}/timeline:
     get:
+      operationId: getAdminOrderTimeline
       summary: 订单生命周期时间线
+      tags: [admin-bff]
+      description: 按订单标识查询生命周期中的事件。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK}}
   /api/v1/admin/inventory:
     get:
+      operationId: listAdminInventory
       summary: IC 库存列表查询
+      tags: [admin-bff]
+      description: 按 SKU、精品店及库存类型筛选库存记录。
       parameters:
         - {name: skuId, in: query, schema: {type: string}}
         - {name: boutiqueCode, in: query, schema: {type: string}}
@@ -46,7 +69,10 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/admin/inventory/adjust:
     post:
+      operationId: adjustAdminInventory
       summary: IC 库存调整
+      tags: [admin-bff]
+      description: 从库存中心提交库存调整。
       requestBody:
         required: true
         content:
@@ -55,7 +81,10 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/admin/skus:
     get:
+      operationId: listAdminSkus
       summary: SC 商品列表查询
+      tags: [admin-bff]
+      description: 在商品中心按关键词、品牌或品类分页查找 SKU。
       parameters:
         - {name: q, in: query, schema: {type: string}}
         - {name: brand, in: query, schema: {type: string}}
@@ -65,12 +94,18 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/admin/skus/{id}:
     get:
+      operationId: getAdminSku
       summary: SC 商品详情
+      tags: [admin-bff]
+      description: 根据标识读取单个 SKU 的管理信息。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK}}
   /api/v1/admin/skus/{id}/toggle:
     post:
+      operationId: toggleAdminSku
       summary: SC 商品上下架
+      tags: [admin-bff]
+      description: 对指定 SKU 执行上架或下架操作。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       requestBody:
         content:
@@ -79,7 +114,10 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/admin/customers:
     get:
+      operationId: listAdminCustomers
       summary: DC 客户列表查询
+      tags: [admin-bff]
+      description: 在客户中心按关键词和客户等级分页查询。
       parameters:
         - {name: q, in: query, schema: {type: string}}
         - {name: tier, in: query, schema: {type: string}}
@@ -88,12 +126,18 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/admin/customers/{id}:
     get:
+      operationId: getAdminCustomer
       summary: DC 客户详情（PII 脱敏）
+      tags: [admin-bff]
+      description: 返回指定客户的资料，其中个人信息按脱敏规则展示。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK}}
   /api/v1/admin/audit-logs:
     get:
+      operationId: listAdminAuditLogs
       summary: 审计日志查询
+      tags: [admin-bff]
+      description: 按实体类型、实体标识、操作人和日期范围筛选审计记录。
       parameters:
         - {name: entityType, in: query, schema: {type: string}}
         - {name: entityId, in: query, schema: {type: string}}

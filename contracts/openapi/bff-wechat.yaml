@@ -3,10 +3,21 @@ info:
   title: WeChat BFF API
   version: 0.1.0
   description: 微信渠道 BFF 北向契约（小程序/公众号 专用接口，聚合支付、消息模板、社交绑定）
+  contact:
+    name: Commerce Engine
+    url: https://github.com/JUNSI/commerce_engine/issues
+servers:
+  - url: /
+tags:
+  - name: bff-wechat
+    description: WeChat BFF
 paths:
   /api/v1/wechat/login:
     post:
+      operationId: loginWechat
       summary: 微信登录（code2session）
+      tags: [bff-wechat]
+      description: 使用小程序登录码执行 code2session 登录流程。
       requestBody:
         required: true
         content:
@@ -15,12 +26,18 @@ paths:
       responses: {'200': {description: OK, content: {application/json: {schema: {type: object, properties: {token: {type: string}, customerId: {type: string}, isNewUser: {type: boolean}}}}}}}
   /api/v1/wechat/products:
     get:
+      operationId: listWechatProducts
       summary: 小程序商品列表
+      tags: [bff-wechat]
+      description: 在小程序中按品类分页浏览商品。
       parameters: [{name: category, in: query, schema: {type: string}}, {name: page, in: query, schema: {type: integer, default: 0}}]
       responses: {'200': {description: OK}}
   /api/v1/wechat/checkout:
     post:
+      operationId: checkoutWechatCart
       summary: 小程序下单
+      tags: [bff-wechat]
+      description: 从小程序提交结算并创建订单。
       requestBody:
         required: true
         content:
@@ -29,7 +46,10 @@ paths:
       responses: {'201': {description: Created}}
   /api/v1/wechat/pay/unifiedorder:
     post:
+      operationId: createWechatUnifiedOrder
       summary: 微信支付统一下单
+      tags: [bff-wechat]
+      description: 向微信支付发起统一下单请求。
       requestBody:
         required: true
         content:
@@ -38,7 +58,10 @@ paths:
       responses: {'200': {description: OK, content: {application/json: {schema: {type: object, properties: {prepayId: {type: string}, paySign: {type: string}, nonceStr: {type: string}, timeStamp: {type: string}, package: {type: string}, signType: {type: string}}}}}}}
   /api/v1/wechat/pay/notify:
     post:
+      operationId: handleWechatPayNotification
       summary: 微信支付回调通知
+      tags: [bff-wechat]
+      description: 接收微信支付渠道异步发送的支付通知。
       requestBody:
         content:
           application/xml:
@@ -46,7 +69,10 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/wechat/template-message:
     post:
+      operationId: sendWechatTemplateMessage
       summary: 发送模板消息
+      tags: [bff-wechat]
+      description: 按微信模板发送小程序消息。
       requestBody:
         required: true
         content:

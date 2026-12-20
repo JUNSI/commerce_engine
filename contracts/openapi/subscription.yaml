@@ -3,10 +3,21 @@ info:
   title: Subscription Service API
   version: 0.1.0
   description: 订阅域北向契约（订阅计划、周期配送、自动扣款、暂停/恢复/取消）
+  contact:
+    name: Commerce Engine
+    url: https://github.com/JUNSI/commerce_engine/issues
+servers:
+  - url: /
+tags:
+  - name: subscription
+    description: Subscription Service
 paths:
   /api/v1/subscriptions:
     post:
+      operationId: createSubscription
       summary: 创建订阅
+      tags: [subscription]
+      description: 为客户提交新订阅。
       requestBody:
         required: true
         content:
@@ -25,19 +36,28 @@ paths:
                 frequency: {type: string, enum: [weekly, biweekly, monthly, quarterly]}
       responses: {'201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/SubscriptionEnvelope'}}}}}
     get:
+      operationId: listSubscriptions
       summary: 查询订阅列表
+      tags: [subscription]
+      description: 按客户标识及订阅状态筛选订阅记录。
       parameters:
         - {name: customerId, in: query, schema: {type: string}}
         - {name: status, in: query, schema: {type: string, enum: [active, paused, cancelled, expired]}}
       responses: {'200': {description: OK}}
   /api/v1/subscriptions/{id}:
     get:
+      operationId: getSubscription
       summary: 获取订阅详情
+      tags: [subscription]
+      description: 读取指定订阅的详细信息。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/SubscriptionEnvelope'}}}}}
   /api/v1/subscriptions/{id}/pause:
     post:
+      operationId: pauseSubscription
       summary: 暂停订阅
+      tags: [subscription]
+      description: 暂停指定订阅的后续执行。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       requestBody:
         content:
@@ -46,12 +66,18 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/subscriptions/{id}/resume:
     post:
+      operationId: resumeSubscription
       summary: 恢复订阅
+      tags: [subscription]
+      description: 请求恢复已暂停的订阅。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK}}
   /api/v1/subscriptions/{id}/cancel:
     post:
+      operationId: cancelSubscription
       summary: 取消订阅
+      tags: [subscription]
+      description: 提交指定订阅的取消请求。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       requestBody:
         content:
@@ -60,12 +86,18 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/subscriptions/{id}/orders:
     get:
+      operationId: listSubscriptionOrders
       summary: 查询订阅历史订单
+      tags: [subscription]
+      description: 按订阅标识查询已产生的历史订单。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK}}
   /api/v1/plans:
     get:
+      operationId: listSubscriptionPlans
       summary: 查询订阅计划
+      tags: [subscription]
+      description: 查询订阅计划清单。
       responses: {'200': {description: OK}}
 components:
   schemas:

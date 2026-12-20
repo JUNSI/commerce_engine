@@ -3,10 +3,21 @@ info:
   title: Referential Service API
   version: 0.1.0
   description: 参考数据域北向契约（SKU参考库、品牌、品类、汇率、地区码表）
+  contact:
+    name: Commerce Engine
+    url: https://github.com/JUNSI/commerce_engine/issues
+servers:
+  - url: /
+tags:
+  - name: referential
+    description: Referential Service
 paths:
   /api/v1/referential/skus:
     get:
+      operationId: listReferenceSkus
       summary: 查询SKU参考数据
+      tags: [referential]
+      description: 根据 SKU、品牌和品类分页查询商品参考数据。
       parameters:
         - {name: skuId, in: query, schema: {type: string}}
         - {name: brand, in: query, schema: {type: string}}
@@ -15,7 +26,10 @@ paths:
         - {name: size, in: query, schema: {type: integer, default: 20}}
       responses: {'200': {description: OK}}
     post:
+      operationId: importReferenceSkus
       summary: 批量导入SKU参考数据
+      tags: [referential]
+      description: 批量提交 SKU 参考数据供导入。
       requestBody:
         required: true
         content:
@@ -24,25 +38,40 @@ paths:
       responses: {'201': {description: Created}}
   /api/v1/referential/skus/{id}:
     get:
+      operationId: getReferenceSku
       summary: 获取SKU详情
+      tags: [referential]
+      description: 读取指定 SKU 的参考资料。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK}}
   /api/v1/referential/brands:
     get:
+      operationId: listReferenceBrands
       summary: 品牌列表
+      tags: [referential]
+      description: 查询参考数据中的品牌清单。
       responses: {'200': {description: OK}}
   /api/v1/referential/categories:
     get:
+      operationId: getCategoryTree
       summary: 品类树
+      tags: [referential]
+      description: 通过父品类标识查询下级品类结构。
       parameters: [{name: parentId, in: query, schema: {type: string}}]
       responses: {'200': {description: OK}}
   /api/v1/referential/exchange-rates:
     get:
+      operationId: listExchangeRates
       summary: 查询汇率
+      tags: [referential]
+      description: 根据源币种、目标币种和日期查询汇率。
       parameters: [{name: fromCurrency, in: query, required: true, schema: {type: string}}, {name: toCurrency, in: query, required: true, schema: {type: string}}, {name: date, in: query, schema: {type: string, format: date}}]
       responses: {'200': {description: OK}}
     post:
+      operationId: updateExchangeRates
       summary: 更新汇率
+      tags: [referential]
+      description: 提交汇率参考数据更新。
       requestBody:
         required: true
         content:
@@ -51,7 +80,10 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/referential/regions:
     get:
+      operationId: listRegions
       summary: 地区码表
+      tags: [referential]
+      description: 根据上级地区编码查询地区码表。
       parameters: [{name: parentCode, in: query, schema: {type: string}}]
       responses: {'200': {description: OK}}
 components:

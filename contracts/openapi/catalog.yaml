@@ -3,11 +3,21 @@ info:
   title: Catalog Service API
   version: 0.1.0-frozen
   description: P1 冻结版（S-05）；转写自 D-03 Product 模块 + Model Extension 商品字段
+  contact:
+    name: Commerce Engine
+    url: https://github.com/JUNSI/commerce_engine/issues
+servers:
+  - url: /
+tags:
+  - name: catalog
+    description: Catalog Service
 paths:
   /api/v1/products:
     get:
       operationId: listProducts
       summary: 批量查询商品（结构化 where + 增量游标）
+      tags: [catalog]
+      description: 按 SKU、品类、状态或修改时间查询商品，可选择是否统计总数。
       parameters:
         - {name: skus, in: query, schema: {type: string}, description: 逗号分隔}
         - {name: category, in: query, schema: {type: string}}
@@ -28,6 +38,8 @@ paths:
     get:
       operationId: getProductById
       summary: 商品详情（带价格上下文）
+      tags: [catalog]
+      description: 按商品标识读取详情，并按价格渠道、国家和币种选择价格上下文。
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {name: priceChannel, in: query, schema: {type: string}}
@@ -47,6 +59,8 @@ paths:
     get:
       operationId: getStandalonePrice
       summary: SKU 独立价格
+      tags: [catalog]
+      description: 根据 SKU、定价国家和币种查询独立价格。
       parameters:
         - {name: sku, in: query, required: true, schema: {type: string}}
         - {name: priceCountry, in: query, schema: {type: string}}
@@ -63,6 +77,8 @@ paths:
     get:
       operationId: searchProducts
       summary: 全文搜索（filter/facet/sort/cursor）
+      tags: [catalog]
+      description: 用关键词和过滤条件检索商品，支持分面、排序和游标翻页。
       parameters:
         - {name: q, in: query, schema: {type: string}}
         - {name: filter, in: query, schema: {type: array, items: {type: string}}}

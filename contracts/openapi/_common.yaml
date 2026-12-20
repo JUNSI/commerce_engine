@@ -2,6 +2,12 @@ openapi: 3.0.3
 info:
   title: Common Schemas
   version: 1.0.0
+  contact:
+    name: Commerce Engine
+    url: https://github.com/JUNSI/commerce_engine/issues
+  description: 供各服务引用的金额、分页、响应信封和公共参数定义。
+servers:
+  - url: /
 paths: {}
 components:
   schemas:

@@ -3,10 +3,21 @@ info:
   title: Scheduler Service API
   version: 0.1.0
   description: 调度域北向契约（定时任务、批量作业、工作流触发、Cron管理）
+  contact:
+    name: Commerce Engine
+    url: https://github.com/JUNSI/commerce_engine/issues
+servers:
+  - url: /
+tags:
+  - name: scheduler
+    description: Scheduler Service
 paths:
   /api/v1/jobs:
     post:
+      operationId: createJob
       summary: 创建定时任务
+      tags: [scheduler]
+      description: 登记一个新的定时任务。
       requestBody:
         required: true
         content:
@@ -26,25 +37,40 @@ paths:
                 active: {type: boolean, default: true}
       responses: {'201': {description: Created}}
     get:
+      operationId: listJobs
       summary: 查询任务列表
+      tags: [scheduler]
+      description: 按启用状态查询定时任务。
       parameters: [{name: active, in: query, schema: {type: boolean}}]
       responses: {'200': {description: OK}}
   /api/v1/jobs/{id}:
     get:
+      operationId: getJob
       summary: 获取任务详情
+      tags: [scheduler]
+      description: 读取指定任务的调度配置。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK}}
     put:
+      operationId: updateJob
       summary: 更新任务
+      tags: [scheduler]
+      description: 修改已有定时任务的配置。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK}}
     delete:
+      operationId: deleteJob
       summary: 删除任务
+      tags: [scheduler]
+      description: 删除指定的定时任务。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'204': {description: No Content}}
   /api/v1/jobs/{id}/toggle:
     post:
+      operationId: toggleJob
       summary: 启用/停用任务
+      tags: [scheduler]
+      description: 启用或停用指定任务的调度。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       requestBody:
         content:
@@ -53,12 +79,18 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/jobs/{id}/trigger:
     post:
+      operationId: triggerJob
       summary: 手动触发任务
+      tags: [scheduler]
+      description: 手动触发指定任务的一次执行。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'202': {description: Accepted}}
   /api/v1/jobs/{id}/executions:
     get:
+      operationId: listJobExecutions
       summary: 查询执行历史
+      tags: [scheduler]
+      description: 查看指定定时任务的历史执行记录。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK}}
 components:

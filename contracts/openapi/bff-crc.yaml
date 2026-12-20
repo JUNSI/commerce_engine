@@ -3,20 +3,37 @@ info:
   title: CRC BFF API
   version: 0.1.0
   description: CRC 客服渠道 BFF 北向契约（客户 360° 视图、订单查询、售后处理、工单创建）
+  contact:
+    name: Commerce Engine
+    url: https://github.com/JUNSI/commerce_engine/issues
+servers:
+  - url: /
+tags:
+  - name: bff-crc
+    description: CRC BFF
 paths:
   /api/v1/crc/customers/{id}/360:
     get:
+      operationId: getCrcCustomerOverview
       summary: 客户 360° 视图
+      tags: [bff-crc]
+      description: 按客户标识读取客服工作台的客户全景信息。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK}}
   /api/v1/crc/orders:
     get:
+      operationId: listCrcOrders
       summary: 订单查询
+      tags: [bff-crc]
+      description: 使用客户标识或订单号检索客服订单。
       parameters: [{name: customerId, in: query, schema: {type: string}}, {name: orderNumber, in: query, schema: {type: string}}]
       responses: {'200': {description: OK}}
   /api/v1/crc/orders/{id}/actions:
     post:
+      operationId: applyCrcOrderAction
       summary: 客服订单操作
+      tags: [bff-crc]
+      description: 从客服工作台向指定订单提交操作。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       requestBody:
         content:
@@ -25,7 +42,10 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/crc/tickets:
     post:
+      operationId: createCrcTicket
       summary: 创建客服工单
+      tags: [bff-crc]
+      description: 在客服工作台登记一张新工单。
       requestBody:
         required: true
         content:
@@ -34,7 +54,10 @@ paths:
       responses: {'201': {description: Created}}
   /api/v1/crc/tickets/{id}:
     get:
+      operationId: getCrcTicket
       summary: 工单详情
+      tags: [bff-crc]
+      description: 按工单标识查询已登记的客服工单。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK}}
 components:

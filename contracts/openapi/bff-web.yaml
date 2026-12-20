@@ -3,10 +3,21 @@ info:
   title: Web BFF API
   version: 0.1.0
   description: Web 渠道 BFF 北向契约（商品浏览、购物车、下单、支付、个人中心聚合）
+  contact:
+    name: Commerce Engine
+    url: https://github.com/JUNSI/commerce_engine/issues
+servers:
+  - url: /
+tags:
+  - name: bff-web
+    description: Web BFF
 paths:
   /api/v1/web/products:
     get:
+      operationId: listWebProducts
       summary: 商品列表（聚合 catalog + campaign 优惠）
+      tags: [bff-web]
+      description: 分页查询指定品类或品牌的商品，并聚合营销优惠。
       parameters:
         - {name: category, in: query, schema: {type: string}}
         - {name: brand, in: query, schema: {type: string}}
@@ -15,15 +26,24 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/web/products/{id}:
     get:
+      operationId: getWebProduct
       summary: 商品详情
+      tags: [bff-web]
+      description: 按商品标识获取网页端的详情信息。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK}}
   /api/v1/web/cart:
     get:
+      operationId: getWebCart
       summary: 获取购物车
+      tags: [bff-web]
+      description: 读取网页端当前购物车。
       responses: {'200': {description: OK}}
     post:
+      operationId: addWebCartLine
       summary: 添加商品到购物车
+      tags: [bff-web]
+      description: 向网页端购物车添加商品行。
       requestBody:
         required: true
         content:
@@ -32,7 +52,10 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/web/cart/{lineId}:
     put:
+      operationId: updateWebCartLine
       summary: 更新购物车行
+      tags: [bff-web]
+      description: 修改 lineId 对应的购物车行。
       parameters: [{name: lineId, in: path, required: true, schema: {type: string}}]
       requestBody:
         content:
@@ -40,12 +63,18 @@ paths:
             schema: {type: object, properties: {qty: {type: integer}}}
       responses: {'200': {description: OK}}
     delete:
+      operationId: removeWebCartLine
       summary: 删除购物车行
+      tags: [bff-web]
+      description: 从购物车移除 lineId 指定的行。
       parameters: [{name: lineId, in: path, required: true, schema: {type: string}}]
       responses: {'204': {description: No Content}}
   /api/v1/web/checkout:
     post:
+      operationId: checkoutWebCart
       summary: 提交结算（创建订单）
+      tags: [bff-web]
+      description: 从网页端提交购物车结算以创建订单。
       requestBody:
         required: true
         content:
@@ -54,7 +83,10 @@ paths:
       responses: {'201': {description: Created}}
   /api/v1/web/orders:
     get:
+      operationId: listWebOrders
       summary: 我的订单列表
+      tags: [bff-web]
+      description: 按订单状态分页查看当前用户的订单。
       parameters:
         - {name: status, in: query, schema: {type: string}}
         - {name: page, in: query, schema: {type: integer, default: 0}}
@@ -62,24 +94,39 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/web/orders/{id}:
     get:
+      operationId: getWebOrder
       summary: 订单详情
+      tags: [bff-web]
+      description: 在网页端查看指定订单的详情。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK}}
   /api/v1/web/orders/{id}/cancel:
     post:
+      operationId: cancelWebOrder
       summary: 取消订单
+      tags: [bff-web]
+      description: 从网页端提交指定订单的取消请求。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK}}
   /api/v1/web/me:
     get:
+      operationId: getWebProfile
       summary: 个人中心
+      tags: [bff-web]
+      description: 读取网页端个人中心信息。
       responses: {'200': {description: OK}}
   /api/v1/web/me/addresses:
     get:
+      operationId: listWebAddresses
       summary: 地址簿
+      tags: [bff-web]
+      description: 在个人中心查看已登记的地址。
       responses: {'200': {description: OK}}
     post:
+      operationId: createWebAddress
       summary: 添加地址
+      tags: [bff-web]
+      description: 向个人中心的地址簿添加地址。
       requestBody:
         required: true
         content:

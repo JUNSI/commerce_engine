@@ -3,10 +3,21 @@ info:
   title: Saga Orchestrator API
   version: 0.1.0
   description: Saga 编排器北向契约（下单编排、状态查询、补偿触发、DryRun）
+  contact:
+    name: Commerce Engine
+    url: https://github.com/JUNSI/commerce_engine/issues
+servers:
+  - url: /
+tags:
+  - name: saga-orchestrator
+    description: Saga Orchestrator
 paths:
   /api/v1/sagas:
     post:
+      operationId: startSaga
       summary: 启动 Saga（下单 6 步编排）
+      tags: [saga-orchestrator]
+      description: 启动下单流程的六步 Saga 编排。
       requestBody:
         required: true
         content:
@@ -21,12 +32,18 @@ paths:
       responses: {'202': {description: Accepted, content: {application/json: {schema: {$ref: '#/components/schemas/SagaInstanceEnvelope'}}}}}
   /api/v1/sagas/{id}:
     get:
+      operationId: getSagaStatus
       summary: 查询 Saga 状态
+      tags: [saga-orchestrator]
+      description: 按 Saga 标识读取编排执行状态。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/SagaInstanceEnvelope'}}}}}
   /api/v1/sagas/{id}/compensate:
     post:
+      operationId: compensateSaga
       summary: 手动触发补偿
+      tags: [saga-orchestrator]
+      description: 为指定 Saga 手动触发补偿流程。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       requestBody:
         content:
@@ -35,17 +52,26 @@ paths:
       responses: {'202': {description: Accepted}}
   /api/v1/sagas/{id}/pause:
     post:
+      operationId: pauseSaga
       summary: 暂停 Saga
+      tags: [saga-orchestrator]
+      description: 对指定的 Saga 实例发起暂停请求。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK}}
   /api/v1/sagas/{id}/resume:
     post:
+      operationId: resumeSaga
       summary: 恢复 Saga
+      tags: [saga-orchestrator]
+      description: 请求继续执行已暂停的 Saga。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK}}
   /api/v1/sagas/dry-run:
     post:
+      operationId: dryRunSaga
       summary: DryRun 预演（不执行实际副作用）
+      tags: [saga-orchestrator]
+      description: 预演编排步骤，不执行有实际副作用的操作。
       requestBody:
         required: true
         content:

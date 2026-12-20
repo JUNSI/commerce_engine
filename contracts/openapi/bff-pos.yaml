@@ -3,10 +3,21 @@ info:
   title: POS BFF API
   version: 0.1.0
   description: POS 零售渠道 BFF 北向契约（门店收银、客户查找、库存查询、离线同步）
+  contact:
+    name: Commerce Engine
+    url: https://github.com/JUNSI/commerce_engine/issues
+servers:
+  - url: /
+tags:
+  - name: bff-pos
+    description: POS BFF
 paths:
   /api/v1/pos/session:
     post:
+      operationId: openPosSession
       summary: 开启收银会话
+      tags: [bff-pos]
+      description: 为门店收银端建立操作会话。
       requestBody:
         required: true
         content:
@@ -15,17 +26,26 @@ paths:
       responses: {'201': {description: Created}}
   /api/v1/pos/customers/search:
     get:
+      operationId: searchPosCustomers
       summary: 门店客户查找
+      tags: [bff-pos]
+      description: 使用搜索词 q 在收银端查找客户。
       parameters: [{name: q, in: query, required: true, schema: {type: string}}]
       responses: {'200': {description: OK}}
   /api/v1/pos/inventory:
     get:
+      operationId: getPosInventory
       summary: 门店库存查询
+      tags: [bff-pos]
+      description: 查询指定精品店中某个 SKU 的库存。
       parameters: [{name: boutiqueCode, in: query, required: true, schema: {type: string}}, {name: skuId, in: query, schema: {type: string}}]
       responses: {'200': {description: OK}}
   /api/v1/pos/orders:
     post:
+      operationId: createPosOrder
       summary: 提交零售订单
+      tags: [bff-pos]
+      description: 从门店收银端提交零售订单。
       requestBody:
         required: true
         content:
@@ -34,7 +54,10 @@ paths:
       responses: {'201': {description: Created}}
   /api/v1/pos/sync:
     post:
+      operationId: syncPosOfflineData
       summary: 离线数据同步
+      tags: [bff-pos]
+      description: 将收银端离线期间产生的数据提交同步。
       requestBody:
         required: true
         content:

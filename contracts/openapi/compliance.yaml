@@ -3,10 +3,21 @@ info:
   title: Compliance Service API
   version: 0.1.0
   description: 合规域北向契约（跨区域销售合规、限购、黑名单、出口管制）
+  contact:
+    name: Commerce Engine
+    url: https://github.com/JUNSI/commerce_engine/issues
+servers:
+  - url: /
+tags:
+  - name: compliance
+    description: Compliance Service
 paths:
   /api/v1/compliance/check:
     post:
+      operationId: checkCompliance
       summary: 订单合规预检（Saga Step 2）
+      tags: [compliance]
+      description: 在 Saga 第二步对订单执行合规预检。
       requestBody:
         required: true
         content:
@@ -30,7 +41,10 @@ paths:
         '422': {description: 存在阻断性违规}
   /api/v1/compliance/rules:
     post:
+      operationId: createComplianceRule
       summary: 创建合规规则
+      tags: [compliance]
+      description: 添加一条订单合规检查规则。
       requestBody:
         required: true
         content:
@@ -46,23 +60,35 @@ paths:
                 active: {type: boolean, default: true}
       responses: {'201': {description: Created}}
     get:
+      operationId: listComplianceRules
       summary: 查询合规规则列表
+      tags: [compliance]
+      description: 按规则类型和启用状态查询合规规则。
       parameters:
         - {name: ruleType, in: query, schema: {type: string}}
         - {name: active, in: query, schema: {type: boolean}}
       responses: {'200': {description: OK}}
   /api/v1/compliance/rules/{id}:
     put:
+      operationId: updateComplianceRule
       summary: 更新规则
+      tags: [compliance]
+      description: 修改指定合规规则的配置。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK}}
     delete:
+      operationId: deleteComplianceRule
       summary: 删除规则
+      tags: [compliance]
+      description: 移除指定的合规检查规则。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'204': {description: No Content}}
   /api/v1/compliance/blacklist:
     post:
+      operationId: addComplianceBlacklistEntry
       summary: 添加黑名单条目
+      tags: [compliance]
+      description: 将一条限制记录加入合规黑名单。
       requestBody:
         required: true
         content:
@@ -77,7 +103,10 @@ paths:
                 expiryAt: {type: string, format: date-time}
       responses: {'201': {description: Created}}
     get:
+      operationId: listComplianceBlacklist
       summary: 查询黑名单
+      tags: [compliance]
+      description: 按条目类型和值检索合规黑名单。
       parameters: [{name: type, in: query, schema: {type: string}}, {name: value, in: query, schema: {type: string}}]
       responses: {'200': {description: OK}}
 components:

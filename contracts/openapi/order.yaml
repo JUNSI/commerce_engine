@@ -3,11 +3,21 @@ info:
   title: Order Service API
   version: 0.1.0
   description: 订单域北向契约（种子版，P1 转写自 D-03 Checkout/Order Management 模块）
+  contact:
+    name: Commerce Engine
+    url: https://github.com/JUNSI/commerce_engine/issues
+servers:
+  - url: /
+tags:
+  - name: order
+    description: Order Service
 paths:
   /api/v1/orders:
     post:
       operationId: createOrder
       summary: 创建订单（含 draft 标记）
+      tags: [order]
+      description: 提交订单信息，可使用草稿标记区分草稿订单。
       parameters:
         - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
         - {name: X-Channel, in: header, required: true, schema: {type: string, enum: [WEB, WECHAT, PHONE, RETAIL, TMALL, CCP, CRC]}}
@@ -43,6 +53,8 @@ paths:
     post:
       operationId: confirmOrder
       summary: ECOM 确认草稿（DRAFT→CONFIRMED）
+      tags: [order]
+      description: 将电商草稿订单从 DRAFT 确认为 CONFIRMED。
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
@@ -65,6 +77,8 @@ paths:
     post:
       operationId: ecomDecision
       summary: ECOM 经理审批决策（admin-bff 调用）
+      tags: [order]
+      description: 由管理端 BFF 提交电商经理的订单审批决定。
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
@@ -97,6 +111,8 @@ paths:
     post:
       operationId: riskDecision
       summary: 风控复核决策（manualAccept/manualReject）
+      tags: [order]
+      description: 对待复核订单提交人工接受或拒绝决定。
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
@@ -129,6 +145,8 @@ paths:
     post:
       operationId: applyOrderActions
       summary: 非金额类直接动作（setComment/cancelVAS+重算/setLineItemCustomField/setCustomField）
+      tags: [order]
+      description: 直接提交备注、增值服务取消或自定义字段变更等订单动作。
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
@@ -160,6 +178,8 @@ paths:
     post:
       operationId: createStagedEdit
       summary: 创建 Staged Edit
+      tags: [order]
+      description: 为订单建立一份待应用的变更。
       parameters:
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
@@ -190,6 +210,8 @@ paths:
     put:
       operationId: applyStagedEdit
       summary: 应用 Staged Edit（重算金额+预留调整）
+      tags: [order]
+      description: 应用已暂存的订单变更，同时重算金额并调整预留。
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
@@ -212,6 +234,8 @@ paths:
     delete:
       operationId: deleteStagedEdit
       summary: 删除 Staged Edit
+      tags: [order]
+      description: 删除尚未应用的订单变更。
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
@@ -230,6 +254,8 @@ paths:
     post:
       operationId: createReturn
       summary: 创建退货单
+      tags: [order]
+      description: 为已有订单提交退货单。
       parameters:
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
@@ -261,6 +287,8 @@ paths:
     post:
       operationId: auditReturn
       summary: 退货审核
+      tags: [order]
+      description: 对指定退货单提交审核结果。
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
@@ -293,6 +321,8 @@ paths:
     post:
       operationId: resetReturn
       summary: 重置退货
+      tags: [order]
+      description: 对指定退货单发起重置操作。
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
@@ -315,6 +345,8 @@ paths:
     get:
       operationId: checkReplacementEligible
       summary: 补发资格
+      tags: [order]
+      description: 查询订单是否符合补发条件。
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
@@ -331,6 +363,8 @@ paths:
     post:
       operationId: createReplacement
       summary: 创建补发单
+      tags: [order]
+      description: 为原订单创建关联的补发单。
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}

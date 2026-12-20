@@ -3,10 +3,21 @@ info:
   title: Configuration Service API
   version: 0.1.0
   description: 配置域北向契约（Feature Flag、全局参数、渠道配置、门店配置）
+  contact:
+    name: Commerce Engine
+    url: https://github.com/JUNSI/commerce_engine/issues
+servers:
+  - url: /
+tags:
+  - name: configuration
+    description: Configuration Service
 paths:
   /api/v1/configs:
     post:
+      operationId: createConfig
       summary: 创建配置项
+      tags: [configuration]
+      description: 登记一个新的配置项。
       requestBody:
         required: true
         content:
@@ -23,7 +34,10 @@ paths:
                 description: {type: string}
       responses: {'201': {description: Created}}
     get:
+      operationId: listConfigs
       summary: 查询配置列表
+      tags: [configuration]
+      description: 按作用域、作用域标识及配置键检索配置。
       parameters:
         - {name: scope, in: query, schema: {type: string}}
         - {name: scopeId, in: query, schema: {type: string}}
@@ -31,11 +45,17 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/configs/{id}:
     get:
+      operationId: getConfig
       summary: 获取配置详情
+      tags: [configuration]
+      description: 通过标识读取单条配置记录。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK}}
     put:
+      operationId: updateConfig
       summary: 更新配置
+      tags: [configuration]
+      description: 修改指定配置项的内容。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       requestBody:
         required: true
@@ -44,12 +64,18 @@ paths:
             schema: {type: object, properties: {value: {type: string}, type: {type: string}}}
       responses: {'200': {description: OK}}
     delete:
+      operationId: deleteConfig
       summary: 删除配置
+      tags: [configuration]
+      description: 移除路径标识所指的配置项。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'204': {description: No Content}}
   /api/v1/configs/resolve:
     get:
+      operationId: resolveConfig
       summary: 解析配置（按优先级 global → channel → store → boutique）
+      tags: [configuration]
+      description: 根据配置键以及渠道、门店和精品店上下文解析实际配置。
       parameters:
         - {name: key, in: query, required: true, schema: {type: string}}
         - {name: channel, in: query, schema: {type: string}}
@@ -58,7 +84,10 @@ paths:
       responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/ConfigItem'}}}}}
   /api/v1/flags:
     post:
+      operationId: createFeatureFlag
       summary: 创建 Feature Flag
+      tags: [configuration]
+      description: 添加一个功能开关。
       requestBody:
         required: true
         content:
@@ -73,12 +102,18 @@ paths:
                 rules: {type: array, items: {type: object, properties: {channel: {type: string}, percentage: {type: integer}, enabled: {type: boolean}}}}
       responses: {'201': {description: Created}}
     get:
+      operationId: listFeatureFlags
       summary: 查询 Feature Flags
+      tags: [configuration]
+      description: 按开关键和启用状态筛选功能开关。
       parameters: [{name: key, in: query, schema: {type: string}}, {name: enabled, in: query, schema: {type: boolean}}]
       responses: {'200': {description: OK}}
   /api/v1/flags/{id}/toggle:
     post:
+      operationId: toggleFeatureFlag
       summary: 切换 Feature Flag
+      tags: [configuration]
+      description: 切换指定功能开关的启用状态。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       requestBody:
         content:

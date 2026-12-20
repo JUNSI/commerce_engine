@@ -3,10 +3,21 @@ info:
   title: Care Service API
   version: 0.1.0
   description: 售后服务域北向契约（退货、换货、维修、工单、客服）
+  contact:
+    name: Commerce Engine
+    url: https://github.com/JUNSI/commerce_engine/issues
+servers:
+  - url: /
+tags:
+  - name: care
+    description: Care Service
 paths:
   /api/v1/care/tickets:
     post:
+      operationId: createCareTicket
       summary: 创建售后工单
+      tags: [care]
+      description: 登记一张售后服务工单。
       requestBody:
         required: true
         content:
@@ -23,7 +34,10 @@ paths:
                 attachments: {type: array, items: {type: string}}
       responses: {'201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/TicketEnvelope'}}}}}
     get:
+      operationId: listCareTickets
       summary: 查询工单列表
+      tags: [care]
+      description: 按订单、客户或工单状态检索售后记录。
       parameters:
         - {name: orderId, in: query, schema: {type: string}}
         - {name: customerId, in: query, schema: {type: string}}
@@ -31,12 +45,18 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/care/tickets/{id}:
     get:
+      operationId: getCareTicket
       summary: 获取工单详情
+      tags: [care]
+      description: 读取指定售后工单的详细信息。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/TicketEnvelope'}}}}}
   /api/v1/care/tickets/{id}/status:
     put:
+      operationId: updateCareTicketStatus
       summary: 更新工单状态
+      tags: [care]
+      description: 将指定工单变更至请求的处理状态。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       requestBody:
         required: true
@@ -46,7 +66,10 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/care/tickets/{id}/resolve:
     post:
+      operationId: resolveCareTicket
       summary: 结案工单
+      tags: [care]
+      description: 对指定售后工单提交结案处理。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       requestBody:
         content:
@@ -55,7 +78,10 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/care/returns:
     post:
+      operationId: createCareReturn
       summary: 创建退货单（关联售后工单）
+      tags: [care]
+      description: 创建与售后工单关联的退货单。
       requestBody:
         required: true
         content:
@@ -64,7 +90,10 @@ paths:
       responses: {'201': {description: Created}}
   /api/v1/care/exchanges:
     post:
+      operationId: createCareExchange
       summary: 创建换货单
+      tags: [care]
+      description: 在售后流程中提交换货申请。
       requestBody:
         required: true
         content:

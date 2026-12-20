@@ -3,10 +3,21 @@ info:
   title: Tmall BFF API
   version: 0.1.0
   description: 天猫渠道 BFF 北向契约（商品同步、订单拉取、库存同步、物流回传）
+  contact:
+    name: Commerce Engine
+    url: https://github.com/JUNSI/commerce_engine/issues
+servers:
+  - url: /
+tags:
+  - name: bff-tmall
+    description: Tmall BFF
 paths:
   /api/v1/tmall/products/sync:
     post:
+      operationId: syncTmallProducts
       summary: 同步商品到天猫
+      tags: [bff-tmall]
+      description: 将商品信息从交易平台同步至天猫。
       requestBody:
         required: true
         content:
@@ -15,7 +26,10 @@ paths:
       responses: {'202': {description: Accepted}}
   /api/v1/tmall/orders/pull:
     post:
+      operationId: pullTmallOrders
       summary: 拉取天猫订单
+      tags: [bff-tmall]
+      description: 从天猫拉取订单供渠道侧处理。
       requestBody:
         content:
           application/json:
@@ -23,7 +37,10 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/tmall/inventory/sync:
     post:
+      operationId: syncTmallInventory
       summary: 同步库存到天猫
+      tags: [bff-tmall]
+      description: 将库存信息更新到天猫渠道。
       requestBody:
         required: true
         content:
@@ -32,7 +49,10 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/tmall/logistics/ship:
     post:
+      operationId: reportTmallShipment
       summary: 物流发货回传
+      tags: [bff-tmall]
+      description: 向天猫回传订单发货及物流信息。
       requestBody:
         required: true
         content:

@@ -3,10 +3,21 @@ info:
   title: Tmall Adapter API
   version: 0.1.0
   description: 天猫适配器北向契约（商品上架、订单拉取、退款处理、物流回传）
+  contact:
+    name: Commerce Engine
+    url: https://github.com/JUNSI/commerce_engine/issues
+servers:
+  - url: /
+tags:
+  - name: tmall
+    description: Tmall Adapter
 paths:
   /api/v1/tmall-adapter/products/publish:
     post:
+      operationId: publishTmallProduct
       summary: 发布商品到天猫
+      tags: [tmall]
+      description: 通过天猫适配器发布商品。
       requestBody:
         required: true
         content:
@@ -15,7 +26,10 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/tmall-adapter/products/{skuId}/update:
     put:
+      operationId: updateTmallProduct
       summary: 更新天猫商品
+      tags: [tmall]
+      description: 按 SKU 标识修改天猫渠道商品信息。
       parameters: [{name: skuId, in: path, required: true, schema: {type: string}}]
       requestBody:
         content:
@@ -24,7 +38,10 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/tmall-adapter/orders/pull:
     post:
+      operationId: pullTmallAdapterOrders
       summary: 拉取天猫订单
+      tags: [tmall]
+      description: 通过适配器拉取天猫渠道订单。
       requestBody:
         content:
           application/json:
@@ -32,7 +49,10 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/tmall-adapter/refunds/{refundId}/process:
     post:
+      operationId: processTmallRefund
       summary: 处理天猫退款
+      tags: [tmall]
+      description: 按退款标识处理天猫渠道退款。
       parameters: [{name: refundId, in: path, required: true, schema: {type: string}}]
       requestBody:
         content:
@@ -41,7 +61,10 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/tmall-adapter/logistics/ship:
     post:
+      operationId: shipTmallOrder
       summary: 物流发货回传
+      tags: [tmall]
+      description: 通过天猫适配器回传物流发货信息。
       requestBody:
         required: true
         content:

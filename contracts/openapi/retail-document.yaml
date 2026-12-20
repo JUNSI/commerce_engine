@@ -3,10 +3,21 @@ info:
   title: Retail Document Service API
   version: 0.1.0
   description: 零售单据域北向契约（销售单、退货单、调拨单、盘点单、收银单）
+  contact:
+    name: Commerce Engine
+    url: https://github.com/JUNSI/commerce_engine/issues
+servers:
+  - url: /
+tags:
+  - name: retail-document
+    description: Retail Document Service
 paths:
   /api/v1/documents:
     post:
+      operationId: createRetailDocument
       summary: 创建零售单据
+      tags: [retail-document]
+      description: 提交零售业务资料以创建单据。
       requestBody:
         required: true
         content:
@@ -25,7 +36,10 @@ paths:
                 comment: {type: string}
       responses: {'201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/DocumentEnvelope'}}}}}
     get:
+      operationId: listRetailDocuments
       summary: 查询单据列表
+      tags: [retail-document]
+      description: 按单据类型、门店及日期区间查找零售单据。
       parameters:
         - {name: type, in: query, schema: {type: string}}
         - {name: storeCode, in: query, schema: {type: string}}
@@ -34,12 +48,18 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/documents/{id}:
     get:
+      operationId: getRetailDocument
       summary: 获取单据详情
+      tags: [retail-document]
+      description: 按单据标识读取零售单据内容。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/DocumentEnvelope'}}}}}
   /api/v1/documents/{id}/void:
     post:
+      operationId: voidRetailDocument
       summary: 作废单据
+      tags: [retail-document]
+      description: 对指定的零售单据执行作废操作。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       requestBody:
         content:
@@ -48,7 +68,10 @@ paths:
       responses: {'200': {description: OK}}
   /api/v1/documents/{id}/print:
     get:
+      operationId: printRetailDocument
       summary: 打印单据PDF
+      tags: [retail-document]
+      description: 获取指定零售单据用于打印的 PDF。
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK, content: {application/pdf: {schema: {type: string, format: binary}}}}}
 components:
