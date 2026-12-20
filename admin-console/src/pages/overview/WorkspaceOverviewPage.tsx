@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { workspaceDescription } from '@/utils/workspace'
 import { useNavigate } from 'react-router-dom'
 import {
   Activity,
@@ -236,7 +237,7 @@ export default function WorkspaceOverviewPage() {
     <div className="space-y-6">
       <PageHeader
         title={isGroup ? t('menu.groupOverview') : t('menu.maisonOverview')}
-        subtitle={`${workspace.name}${workspace.description ? ` · ${workspace.description}` : ''}`}
+        subtitle={`${workspace.name}${workspaceDescription(workspace, t) ? ` · ${workspaceDescription(workspace, t)}` : ''}`}
         meta={metaBadges}
         actions={
           <button
@@ -338,7 +339,7 @@ export default function WorkspaceOverviewPage() {
                         </div>
                         <Badge tone="info">{t('workspace.maison')}</Badge>
                       </div>
-                      {ws.description && <p className="text-xs text-surface-muted">{ws.description}</p>}
+                      {ws.description && <p className="text-xs text-surface-secondary">{workspaceDescription(ws, t)}</p>}
                       <button
                         type="button"
                         onClick={() => void setWorkspace(ws.id)}

@@ -711,18 +711,18 @@ export default function PolicySimulatorPage() {
         {releasesLoading && !activeRelease ? (
           <div className="h-16 rounded-lg bg-surface-subtle animate-pulse" role="status" aria-label={t('common.loading')} />
         ) : activeRelease ? (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-            <div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 rounded-lg border border-surface-border/70 bg-surface-subtle/30 p-4 text-xs">
+            <div className="sm:col-span-2 min-w-0">
               <div className="text-surface-muted">{t('policy.contentHash')}</div>
-              <div className="font-mono break-all mt-0.5 text-surface-ink">{activeRelease.contentHash}</div>
+              <div className="font-mono break-all mt-1 leading-relaxed text-surface-ink">{activeRelease.contentHash}</div>
             </div>
             <div>
               <div className="text-surface-muted">{t('policy.createdBy')}</div>
-              <div className="mt-0.5 text-surface-ink">{activeRelease.createdBy || '—'}</div>
+              <div className="mt-1 font-medium text-surface-ink">{activeRelease.createdBy || '—'}</div>
             </div>
             <div>
               <div className="text-surface-muted">{t('policy.approvedBy')}</div>
-              <div className="mt-0.5 text-surface-ink">{activeRelease.approvedBy || '—'}</div>
+              <div className="mt-1 font-medium text-surface-ink">{activeRelease.approvedBy || '—'}</div>
             </div>
           </div>
         ) : !releasesLoading && !releasesError ? (

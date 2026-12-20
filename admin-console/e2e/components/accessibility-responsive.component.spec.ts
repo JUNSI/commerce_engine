@@ -83,6 +83,19 @@ test('login page renders accessible dark theme without low-contrast text', async
   expect(low, `login dark low contrast: ${JSON.stringify(low.slice(0, 5))}`).toEqual([])
 })
 
+test('key console pages have no low-contrast text in light theme', async ({ page }) => {
+  await installMockPlatform(page)
+  await loginAsMock(page, 'sys_admin', 'maison-cartier')
+  await page.addInitScript(() => localStorage.setItem('theme', 'light'))
+  for (const route of ['/dashboard', '/workspace', '/policy', '/commerce', '/ic/landscape', '/oc/orders']) {
+    await page.goto(route)
+    await page.waitForLoadState('networkidle')
+    await expect(page.locator('html')).not.toHaveClass(/dark/)
+    const low = await collectLowContrast(page)
+    expect(low, `${route} light low contrast: ${JSON.stringify(low.slice(0, 5))}`).toEqual([])
+  }
+})
+
 test('key console pages have no low-contrast text in dark theme', async ({ page }) => {
   await installMockPlatform(page)
   await loginAsMock(page, 'sys_admin', 'maison-cartier')

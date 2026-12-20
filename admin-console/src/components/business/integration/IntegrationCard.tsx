@@ -24,6 +24,7 @@ import {
   sourceBadgeTone,
   sourceKind,
   sourceLabel,
+  connectorDescription,
   type IntegrationConnector,
 } from './integrationUtils'
 
@@ -71,14 +72,14 @@ export default function IntegrationCard({
     <article
       data-testid="integration-card"
       data-connector-id={connector.id}
-      className="relative flex h-full flex-col rounded-xl border border-surface-border bg-surface-card p-4 text-surface-ink shadow-xs transition-shadow hover:shadow-md"
+      className="relative flex h-full flex-col rounded-lg border border-surface-border bg-surface-card p-5 text-surface-ink shadow-xs transition-all hover:border-gold-300 hover:shadow-md"
     >
       <div className="flex min-w-0 items-start gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-surface-subtle text-status-info dark:text-primary-200">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-gold-50 border border-gold-200 text-primary-700">
           <Icon className="h-5 w-5" aria-hidden="true" />
         </div>
         <div className="min-w-0 flex-1">
-          <h3 className="break-words text-sm font-semibold leading-snug text-surface-ink">{connector.name}</h3>
+          <h3 className="break-words font-display text-base font-semibold leading-snug tracking-tight text-surface-ink">{connector.name}</h3>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-surface-muted">
             <span>{typeLabel}</span>
             <span aria-hidden="true">·</span>
@@ -131,7 +132,7 @@ export default function IntegrationCard({
       </div>
 
       {connector.description && (
-        <p className="mt-3 line-clamp-2 text-xs leading-relaxed text-surface-muted">{connector.description}</p>
+        <p className="mt-3 line-clamp-2 text-xs leading-relaxed text-surface-secondary">{connectorDescription(connector, t)}</p>
       )}
 
       {connector.lastOperation && (
@@ -154,7 +155,7 @@ export default function IntegrationCard({
         </div>
       )}
 
-      <div className="mt-auto flex flex-wrap gap-2 border-t border-surface-border pt-3">
+      <div className="mt-auto flex flex-wrap gap-2 border-t border-surface-border/80 pt-3.5">
         <Button
           type="button"
           size="md"

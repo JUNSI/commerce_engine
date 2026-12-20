@@ -138,8 +138,8 @@
     "noPendingWork": "当前队列中没有待处理作业"
   },
   "login": {
-    "title": "DEEP Console",
-    "subtitle": "登录您的账户",
+    "title": "Commerce Engine",
+    "subtitle": "登录管理控制台",
     "username": "用户名",
     "usernamePlaceholder": "请输入用户名",
     "password": "密码",
@@ -165,7 +165,8 @@
     "passwordRequired": "请输入密码",
     "usernameRequired": "请输入用户名",
     "sessionExpired": "登录已失效，请重新登录。",
-    "sessionTimeout": "由于长时间未操作，登录已过期，请重新登录。"
+    "sessionTimeout": "由于长时间未操作，登录已过期，请重新登录。",
+    "brandEyebrow": "历峰集团"
   },
   "oc": {
     "title": "运营中心 (OC)",
@@ -2535,6 +2536,21 @@
       "unavailable": "不可用",
       "notApplicable": "不适用",
       "unknown": "未知/数据缺失"
+    },
+    "descriptions": {
+      "group": "集团工作空间——仅治理技术与资源边界",
+      "cartier": "卡地亚品牌屋商业工作空间",
+      "vca": "梵克雅宝品牌屋商业工作空间",
+      "genericGroup": "集团治理与资源边界工作空间",
+      "genericMaison": "品牌屋商业工作空间"
+    },
+    "features": {
+      "order-create": "订单创建",
+      "payment": "支付处理",
+      "inventory": "库存查询",
+      "return": "退换货",
+      "customer": "客户档案",
+      "campaign": "活动折扣"
     }
   },
   "integration": {
@@ -2752,7 +2768,17 @@
     "runtimeNoOperations": "暂无连接器操作记录",
     "runtimeConnectorSnapshot": "连接器健康与探测元数据",
     "healthDetailSample": "模拟连接器状态尚未通过实时健康探测验证。",
-    "availabilityNoBound": "当前 Maison 工作空间未绑定 OMS 连接器；请先绑定已授权的 OMS 后再查询可售。"
+    "availabilityNoBound": "当前 Maison 工作空间未绑定 OMS 连接器；请先绑定已授权的 OMS 后再查询可售。",
+    "connectorDescriptions": {
+      "omsBaison": "合成 OMS A 连接器（用于非生产环境模拟）",
+      "omsBaozun": "合成 OMS B 连接器（用于非生产环境模拟）",
+      "sapPo": "只读企业主数据参考连接器",
+      "crmWebpower": "本地合成环境中已停用的 CRM 连接器",
+      "logiSf": "顺丰物流连接器（合成）",
+      "channelTmall": "天猫渠道适配器（合成）",
+      "paymentAlipay": "由 Payment Runtime 托管；在集成全景中只读",
+      "paymentWechat": "由 Payment Runtime 托管；在集成全景中只读"
+    }
   },
   "policy": {
     "title": "政策模拟",
@@ -3391,7 +3417,8 @@
   "topbar": {
     "dashboard": "概览",
     "environment": "环境",
-    "accountMenu": "账户菜单"
+    "accountMenu": "账户菜单",
+    "brandTagline": "历峰集团 · 管理控制台"
   },
   "errors": {
     "selfApproval": "职责分离：创建人不能审批自己创建的政策版本，请由其他账号审批。",

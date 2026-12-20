@@ -24,6 +24,7 @@ import {
   sourceKind,
   sourceLabel,
   type IntegrationConnector,
+  connectorDescription,
 } from './integrationUtils'
 
 interface IntegrationDetailDrawerProps {
@@ -171,7 +172,7 @@ export default function IntegrationDetailDrawer({
             </DetailRow>
           </dl>
           {integration.description && (
-            <p className="mt-3 text-xs leading-relaxed text-surface-muted">{integration.description}</p>
+            <p className="mt-3 text-xs leading-relaxed text-surface-secondary">{connectorDescription(integration, t)}</p>
           )}
         </section>
 

@@ -369,3 +369,22 @@ export function readOnlyReasonLabel(
   }
   return reason
 }
+
+const CONNECTOR_DESCRIPTION_KEYS: Record<string, string> = {
+  'oms-baison': 'integration.connectorDescriptions.omsBaison',
+  'oms-baozun': 'integration.connectorDescriptions.omsBaozun',
+  'sap-po': 'integration.connectorDescriptions.sapPo',
+  'crm-webpower': 'integration.connectorDescriptions.crmWebpower',
+  'logi-sf': 'integration.connectorDescriptions.logiSf',
+  'channel-tmall': 'integration.connectorDescriptions.channelTmall',
+  'payment-alipay': 'integration.connectorDescriptions.paymentAlipay',
+  'payment-wechat': 'integration.connectorDescriptions.paymentWechat',
+}
+
+export function connectorDescription(item: Pick<IntegrationConnector, 'id' | 'description' | 'simulated'>, t: TranslateFn): string {
+  const key = CONNECTOR_DESCRIPTION_KEYS[item.id || '']
+  if (key && item.simulated) {
+    return t(key, { defaultValue: item.description || '' })
+  }
+  return item.description || ''
+}

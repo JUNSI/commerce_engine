@@ -74,36 +74,49 @@ export default function OrderTab() {
     navigate(`/oc/orders/${row.id}`, { state: { from: location.pathname + location.search } })
   }
 
-  const columns = [
+  const columns: import('@/components/ui/DataTable').Column<any>[] = [
     {
       title: t('oc.orderNo'),
       key: 'orderNo',
       dataIndex: 'orderNo',
       render: (v: string, row: any) => (
-        <button
-          type="button"
-          onClick={() => openDetail(row)}
-          className="font-mono text-xs font-medium text-status-info hover:underline dark:text-status-info text-left break-all"
-        >
-          {v}
-        </button>
+        <div className="min-w-0">
+          <button
+            type="button"
+            onClick={() => openDetail(row)}
+            className="font-mono text-xs font-medium text-status-info hover:underline text-left whitespace-nowrap"
+          >
+            {v}
+          </button>
+          <div className="mt-1 text-xs text-surface-muted whitespace-nowrap">
+            {formatDateTime(row.createdAt)}
+            {row.storeCode ? ` · ${row.storeCode}` : ''}
+            {row.boutiqueCode ? ` / ${row.boutiqueCode}` : ''}
+          </div>
+        </div>
       ),
     },
     { title: t('oc.status'), key: 'status', dataIndex: 'status', render: (v: string) => <StatusPill category="order" status={v} size="sm" /> },
     { title: t('oc.riskDecision'), key: 'riskDecision', dataIndex: 'riskDecision', render: (v?: string) => <StatusPill category="risk" status={v} size="sm" /> },
     { title: tx('oc.legacyPaymentStatus'), key: 'paymentStatus', dataIndex: 'paymentStatus', render: (v?: string) => <StatusPill category="payment" status={v} size="sm" /> },
-    { title: t('oc.channel'), key: 'channel', dataIndex: 'channel', render: (v?: string) => v || '—' },
-    { title: t('oc.customerId'), key: 'customerId', dataIndex: 'customerId', render: (v?: number) => (v != null ? v : '—') },
-    { title: t('oc.customerExternalId'), key: 'customerExternalId', dataIndex: 'customerExternalId', render: (v?: string) => <span className="text-xs break-all">{v || '—'}</span> },
-    { title: t('oc.storeCode'), key: 'storeCode', dataIndex: 'storeCode', render: (v?: string) => <span className="text-xs font-mono break-all">{v || '—'}</span> },
-    { title: t('oc.boutiqueCode'), key: 'boutiqueCode', dataIndex: 'boutiqueCode', render: (v?: string) => <span className="text-xs font-mono break-all">{v || '—'}</span> },
-    { title: t('oc.amount'), key: 'totalAmount', dataIndex: 'totalAmount', render: (v: number, r: any) => <span className="font-medium whitespace-nowrap">{formatMoney(v, r.currency)}</span> },
-    { title: t('oc.createdAt'), key: 'createdAt', dataIndex: 'createdAt', render: (v?: string) => <span className="text-xs whitespace-nowrap">{formatDateTime(v)}</span> },
+    { title: t('oc.channel'), key: 'channel', dataIndex: 'channel', render: (v?: string) => <span className="whitespace-nowrap">{v || '—'}</span> },
+    {
+      title: t('oc.customerId'),
+      key: 'customer',
+      render: (_: any, r: any) => (
+        <div className="whitespace-nowrap">
+          <div>{r.customerId != null ? r.customerId : '—'}</div>
+          {r.customerExternalId && <div className="text-xs font-mono text-surface-muted">{r.customerExternalId}</div>}
+        </div>
+      ),
+    },
+    { title: t('oc.amount'), key: 'totalAmount', dataIndex: 'totalAmount', render: (v: number, r: any) => <span className="font-medium whitespace-nowrap tabular-nums">{formatMoney(v, r.currency)}</span> },
     {
       title: t('common.actions'),
       key: 'actions',
+      sticky: 'right',
       render: (_: any, r: any) => (
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex items-center gap-1.5 whitespace-nowrap">
           <Button size="sm" variant="ghost" onClick={() => openDetail(r)} aria-label={`${t('oc.details')} ${r.orderNo}`}>
             <Eye className="w-3.5 h-3.5" aria-hidden="true" />
             {t('oc.details')}

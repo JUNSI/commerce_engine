@@ -140,14 +140,14 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
       title: t('sc.registry.services.ownerTeam', { defaultValue: 'Owner team' }),
       key: 'ownerTeam',
       render: (_: any, row: ServiceItem) => (
-        <span className="text-xs text-surface-secondary break-words">{row.ownerTeam || '—'}</span>
+        <span className="text-xs text-surface-secondary whitespace-nowrap">{row.ownerTeam || '—'}</span>
       ),
     },
     {
       title: t('sc.version', { defaultValue: 'Version' }),
       key: 'version',
       render: (_: any, row: ServiceItem) => (
-        <span className="font-mono text-xs text-surface-secondary break-all">{row.version || '—'}</span>
+        <span className="font-mono text-xs text-surface-secondary whitespace-nowrap">{row.version || '—'}</span>
       ),
     },
     {
@@ -173,6 +173,7 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
           <Button
             size="sm"
             variant="secondary"
+            className="shrink-0"
             onClick={() => onOpenService(row.name)}
             aria-label={t('sc.registry.services.viewDetails', {
               name: displayName,

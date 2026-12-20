@@ -138,8 +138,8 @@
     "noPendingWork": "No pending work items in your queue"
   },
   "login": {
-    "title": "DEEP Console",
-    "subtitle": "Sign in to your account",
+    "title": "Commerce Engine",
+    "subtitle": "Sign in to the administration console",
     "username": "Username",
     "usernamePlaceholder": "Enter username",
     "password": "Password",
@@ -165,7 +165,8 @@
     "passwordRequired": "Please enter your password",
     "usernameRequired": "Please enter your username",
     "sessionExpired": "Your session has expired. Please sign in again.",
-    "sessionTimeout": "Your session expired due to inactivity. Please sign in again."
+    "sessionTimeout": "Your session expired due to inactivity. Please sign in again.",
+    "brandEyebrow": "RICHEMONT GROUP"
   },
   "oc": {
     "title": "Operations Center (OC)",
@@ -2535,6 +2536,21 @@
       "unavailable": "Unavailable",
       "notApplicable": "N/A",
       "unknown": "Unknown / missing data"
+    },
+    "descriptions": {
+      "group": "Group governance workspace — technical and resource boundaries only",
+      "cartier": "Cartier Maison commercial workspace",
+      "vca": "Van Cleef & Arpels Maison commercial workspace",
+      "genericGroup": "Group governance and resource boundary workspace",
+      "genericMaison": "Maison commercial workspace"
+    },
+    "features": {
+      "order-create": "Order Creation",
+      "payment": "Payment Processing",
+      "inventory": "Inventory Query",
+      "return": "Return & Refund",
+      "customer": "Customer Profile",
+      "campaign": "Campaign Discount"
     }
   },
   "integration": {
@@ -2752,7 +2768,17 @@
     "runtimeNoOperations": "No connector operations recorded yet",
     "runtimeConnectorSnapshot": "Connector Health & Probe Metadata",
     "healthDetailSample": "Simulated connector status has not been verified by a live health probe.",
-    "availabilityNoBound": "No OMS connector is bound for this Maison workspace; bind an authorized OMS before querying availability."
+    "availabilityNoBound": "No OMS connector is bound for this Maison workspace; bind an authorized OMS before querying availability.",
+    "connectorDescriptions": {
+      "omsBaison": "Synthetic OMS A connector for non-production simulation",
+      "omsBaozun": "Synthetic OMS B connector for non-production simulation",
+      "sapPo": "Read-only enterprise master data reference connector",
+      "crmWebpower": "CRM connector disabled in local synthetic environment",
+      "logiSf": "SF Express logistics connector (synthetic)",
+      "channelTmall": "Tmall channel adapter (synthetic)",
+      "paymentAlipay": "Owned by Payment Runtime; read-only in Integration Landscape",
+      "paymentWechat": "Owned by Payment Runtime; read-only in Integration Landscape"
+    }
   },
   "policy": {
     "title": "Policy Simulator",
@@ -3391,7 +3417,8 @@
   "topbar": {
     "dashboard": "Overview",
     "environment": "Environment",
-    "accountMenu": "Account menu"
+    "accountMenu": "Account menu",
+    "brandTagline": "RICHEMONT GROUP · ADMIN CONSOLE"
   },
   "errors": {
     "selfApproval": "Separation of duties: the creator cannot approve their own policy release.",

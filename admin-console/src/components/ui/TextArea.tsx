@@ -16,7 +16,7 @@ const TextArea = React.forwardRef<HTMLTextAreaElement, TextAreaProps>(
     return (
       <div className="w-full">
         {label && (
-          <label htmlFor={areaId} className="block text-sm font-medium text-surface-secondary mb-1.5">
+          <label htmlFor={areaId} className="block text-xs font-medium tracking-wide text-surface-secondary mb-1.5">
             {label}
             {props.required && <span className="text-status-error ml-0.5" aria-hidden="true">*</span>}
           </label>
@@ -26,7 +26,7 @@ const TextArea = React.forwardRef<HTMLTextAreaElement, TextAreaProps>(
           id={areaId}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
-          className={`w-full px-3 py-2 rounded-lg border text-sm text-surface-ink placeholder:text-surface-muted/70 bg-surface-card focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-colors resize-y ${
+          className={`w-full px-3 py-2 rounded-md border text-sm text-surface-ink placeholder:text-surface-muted/70 bg-surface-card hover:border-surface-border-strong focus:outline-none focus:ring-2 focus:ring-gold-600/70 focus:border-gold-600 transition-colors resize-y ${
             error ? 'border-status-error focus:ring-status-error focus:border-status-error' : 'border-surface-border-strong'
           } ${className}`}
           {...props}

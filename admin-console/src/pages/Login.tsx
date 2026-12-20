@@ -95,15 +95,20 @@ export default function Login() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-surface-page px-4 py-6">
-      <div className="w-full max-w-md">
-        <div className="bg-surface-card rounded-xl shadow-lg border border-surface-border p-6 sm:p-8">
-          <div className="flex flex-col items-center mb-6">
-            <div className="w-14 h-14 rounded-xl bg-primary-700 flex items-center justify-center mb-4">
-              <ShoppingBag className="w-7 h-7 text-white" aria-hidden="true" />
+    <div className="login-shell relative min-h-screen flex items-center justify-center px-4 py-10">
+      <div className="relative w-full max-w-[460px]">
+        <div className="relative overflow-hidden bg-surface-card rounded-xl shadow-lg border border-surface-border p-7 sm:p-9">
+          <span className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-gold-400/80 to-transparent" aria-hidden="true" />
+          <div className="flex flex-col items-center mb-7">
+            <div className="relative w-16 h-16 rounded-xl bg-gradient-to-br from-primary-800 to-primary-900 ring-1 ring-gold-400/50 shadow-sm flex items-center justify-center mb-5">
+              <span className="absolute inset-1.5 rounded-lg border border-gold-300/25" aria-hidden="true" />
+              <ShoppingBag className="relative w-7 h-7 text-sidebar-gold" aria-hidden="true" />
             </div>
-            <h1 className="text-xl font-bold text-surface-ink">{t('login.title')}</h1>
-            <p className="text-sm text-surface-muted mt-1">{t('login.subtitle')}</p>
+            <div className="text-xs font-medium uppercase tracking-[0.24em] text-gold-700 mb-2">
+              {t('login.brandEyebrow', { defaultValue: 'RICHEMONT GROUP' })}
+            </div>
+            <h1 className="font-display text-[30px] font-semibold leading-tight tracking-tight text-surface-ink">{t('login.title')}</h1>
+            <p className="text-sm text-surface-secondary mt-1.5">{t('login.subtitle')}</p>
           </div>
 
           {reason && (
@@ -145,7 +150,7 @@ export default function Login() {
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
                 aria-label={showPassword ? t('login.hidePassword', { defaultValue: 'Hide password' }) : t('login.showPassword', { defaultValue: 'Show password' })}
-                className="absolute right-1.5 top-[30px] inline-flex h-9 w-9 items-center justify-center rounded-lg text-surface-muted hover:bg-surface-subtle"
+                className="absolute right-1.5 top-[29px] inline-flex h-9 w-9 items-center justify-center rounded-md text-surface-muted hover:bg-gold-50 hover:text-primary-800"
               >
                 {showPassword ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
               </button>
@@ -157,14 +162,14 @@ export default function Login() {
               </div>
             )}
             {isDev && (
-              <div className="border border-surface-border rounded-lg p-3 bg-surface-subtle/60">
+              <div className="border border-gold-200/70 rounded-lg p-4 bg-gold-50/50">
                 <label className="block text-xs font-medium text-surface-secondary mb-1.5" htmlFor="dev-role">
                   {t('login.devAccess')}
                 </label>
                 <select
                   id="dev-role"
                   aria-describedby="dev-role-hint"
-                  className="w-full min-h-[40px] rounded-lg border border-surface-border-strong bg-surface-card px-3 py-2 text-sm text-surface-ink focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  className="w-full min-h-[40px] rounded-md border border-surface-border-strong bg-surface-card px-3 py-2 text-sm text-surface-ink focus:outline-none focus:ring-2 focus:ring-gold-600/70 focus:border-gold-600"
                   value={selectedRole}
                   onChange={(e) => {
                     const role = e.target.value
@@ -190,7 +195,7 @@ export default function Login() {
             </Button>
           </form>
         </div>
-        <p className="text-center text-xs text-surface-muted mt-4">Commerce Engine Admin Console</p>
+        <p className="text-center text-xs text-surface-muted mt-5 tracking-wide">Commerce Engine · Richemont Group</p>
       </div>
     </div>
   )

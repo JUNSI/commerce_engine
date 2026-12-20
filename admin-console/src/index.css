@@ -5,60 +5,87 @@
 @layer base {
   :root {
     color-scheme: light;
-    --surface-page: 245 246 248;
-    --surface-card: 255 255 255;
+    /* Warm ivory/stone neutrals paired with Richemont navy and champagne gold */
+    --surface-page: 247 245 240;
+    --surface-card: 255 254 251;
     --surface-elevated: 255 255 255;
-    --surface-subtle: 240 243 246;
-    --surface-border: 226 230 235;
-    --surface-border-strong: 203 211 220;
-    --surface-ink: 24 35 48;
-    --surface-secondary: 86 101 116;
-    --surface-muted: 86 101 116;
+    --surface-subtle: 241 237 229;
+    --surface-border: 228 222 211;
+    --surface-border-strong: 203 193 176;
+    --surface-ink: 20 37 54;
+    --surface-secondary: 83 82 77;
+    --surface-muted: 104 99 90;
     --surface-disabled: 95 111 127;
-    --status-success: 22 118 83;
+    --gold-50: 250 247 241;
+    --gold-100: 244 237 224;
+    --gold-200: 232 218 194;
+    --gold-300: 216 192 153;
+    --gold-400: 200 172 126;
+    --gold-500: 178 152 104;
+    --gold-600: 148 123 81;
+    --gold-700: 116 95 62;
+    --gold-800: 85 70 46;
+    --sidebar-bg: 20 37 54;
+    --sidebar-bg-alt: 15 29 43;
+    --sidebar-ink: 245 241 232;
+    --sidebar-muted: 182 177 165;
+    --sidebar-border: 43 63 83;
+    --sidebar-hover: 31 56 79;
+    --sidebar-active: 28 51 72;
+    --sidebar-gold: 216 192 153;
+    --status-success: 22 112 78;
     --status-warning: 152 96 10;
-    --status-error: 185 56 56;
-    --status-error-solid: 185 56 56;
-    --status-info: 40 95 165;
-    --status-success-bg: 236 253 245;
-    --status-warning-bg: 255 251 235;
-    --status-error-bg: 255 241 242;
-    --status-info-bg: 239 246 255;
-    --status-success-border: 167 243 208;
-    --status-warning-border: 253 230 138;
-    --status-error-border: 254 205 211;
-    --status-info-border: 191 219 254;
-    --focus-ring: 40 95 165;
-    --topbar-h: 60px;
+    --status-error: 158 55 55;
+    --status-error-solid: 158 55 55;
+    --status-info: 38 82 137;
+    --status-success-bg: 237 247 241;
+    --status-warning-bg: 252 247 234;
+    --status-error-bg: 252 240 239;
+    --status-info-bg: 238 243 248;
+    --status-success-border: 190 222 207;
+    --status-warning-border: 233 214 174;
+    --status-error-border: 232 193 191;
+    --status-info-border: 192 208 224;
+    --focus-ring: 142 111 62;
+    --topbar-h: 64px;
     --sidenav-w: 240px;
     --sidenav-rail: 64px;
   }
   .dark {
     color-scheme: dark;
-    --surface-page: 11 21 32;
-    --surface-card: 19 35 52;
-    --surface-elevated: 27 46 66;
-    --surface-subtle: 23 43 61;
-    --surface-border: 42 63 85;
-    --surface-border-strong: 58 83 108;
-    --surface-ink: 230 237 245;
-    --surface-secondary: 184 199 214;
-    --surface-muted: 147 168 188;
+    --surface-page: 10 19 29;
+    --surface-card: 17 32 48;
+    --surface-elevated: 25 43 62;
+    --surface-subtle: 22 40 57;
+    --surface-border: 43 62 82;
+    --surface-border-strong: 66 89 113;
+    --surface-ink: 237 240 243;
+    --surface-secondary: 194 204 216;
+    --surface-muted: 158 172 188;
     --surface-disabled: 148 163 184;
-    --status-success: 74 222 128;
-    --status-warning: 251 191 36;
-    --status-error: 248 113 113;
-    --status-error-solid: 185 28 28;
-    --status-info: 96 165 250;
-    --status-success-bg: 16 55 43;
-    --status-warning-bg: 63 45 19;
-    --status-error-bg: 68 27 32;
-    --status-info-bg: 24 46 76;
-    --status-success-border: 22 101 52;
-    --status-warning-border: 146 64 14;
-    --status-error-border: 153 27 27;
-    --status-info-border: 30 64 175;
-    --focus-ring: 147 197 253;
+    --gold-50: 39 34 25;
+    --gold-100: 55 46 31;
+    --gold-200: 82 68 44;
+    --gold-300: 123 102 65;
+    --gold-400: 171 145 99;
+    --gold-500: 199 171 124;
+    --gold-600: 216 190 146;
+    --gold-700: 230 209 172;
+    --gold-800: 240 225 198;
+    --status-success: 91 210 149;
+    --status-warning: 238 190 92;
+    --status-error: 242 137 133;
+    --status-error-solid: 168 43 43;
+    --status-info: 126 176 232;
+    --status-success-bg: 18 52 42;
+    --status-warning-bg: 55 43 23;
+    --status-error-bg: 62 28 31;
+    --status-info-bg: 23 44 68;
+    --status-success-border: 31 91 66;
+    --status-warning-border: 106 79 35;
+    --status-error-border: 115 46 48;
+    --status-info-border: 44 78 116;
+    --focus-ring: 216 190 146;
   }
   html {
     scroll-behavior: smooth;
@@ -73,12 +100,33 @@
   h1, h2, h3, h4 {
     letter-spacing: -0.01em;
   }
+  .login-shell {
+    background:
+      radial-gradient(920px 560px at 8% 4%, rgb(var(--gold-300) / 0.18), transparent 62%),
+      radial-gradient(760px 520px at 94% 96%, rgb(var(--sidebar-bg) / 0.10), transparent 64%),
+      rgb(var(--surface-page));
+  }
+  .login-shell::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+      linear-gradient(rgb(var(--gold-500) / 0.045) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(var(--gold-500) / 0.045) 1px, transparent 1px);
+    background-size: 64px 64px;
+    mask-image: radial-gradient(circle at center, black 0%, transparent 78%);
+  }
   table {
     font-variant-numeric: tabular-nums;
   }
   :focus-visible {
     outline: 2px solid rgb(var(--focus-ring));
     outline-offset: 2px;
+  }
+  ::selection {
+    background: rgb(var(--gold-200) / 0.75);
+    color: rgb(var(--surface-ink));
   }
 }
 
@@ -121,7 +169,7 @@
   border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgb(var(--surface-muted));
+  background: rgb(var(--gold-600));
 }
 
 /*

@@ -1,6 +1,7 @@
 import { Building2, Check, Store } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import Badge from '@/components/ui/Badge'
+import { workspaceDescription } from '@/utils/workspace'
 export interface Workspace {
   id: string
   name: string
@@ -32,18 +33,18 @@ export default function WorkspaceOverview({ workspaces, currentWorkspaceId, onSe
             disabled={isCurrent}
             aria-current={isCurrent ? 'true' : undefined}
             onClick={() => !isCurrent && onSelectWorkspace(workspace.id)}
-            className={`text-left bg-surface-card border rounded-xl p-5 transition-colors min-h-[44px] ${
+            className={`text-left bg-surface-card border rounded-lg p-5 transition-all min-h-[44px] ${
               isCurrent
-                ? 'border-primary-500 ring-1 ring-primary-500 cursor-default'
-                : 'border-surface-border hover:border-primary-300 hover:shadow-sm'
+                ? 'border-gold-400 ring-1 ring-gold-300/60 shadow-sm cursor-default'
+                : 'border-surface-border hover:border-gold-300 hover:shadow-sm'
             }`}
           >
             <div className="flex items-center gap-3 mb-3">
-              <div className="w-10 h-10 rounded-lg bg-status-info-bg flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-lg bg-gold-50 border border-gold-200 flex items-center justify-center shrink-0">
                 {workspace.type === 'group' ? (
-                  <Building2 className="w-5 h-5 text-status-info" aria-hidden="true" />
+                  <Building2 className="w-5 h-5 text-primary-700" aria-hidden="true" />
                 ) : (
-                  <Store className="w-5 h-5 text-status-info" aria-hidden="true" />
+                  <Store className="w-5 h-5 text-primary-700" aria-hidden="true" />
                 )}
               </div>
               <div className="min-w-0 flex-1">
@@ -57,7 +58,7 @@ export default function WorkspaceOverview({ workspaces, currentWorkspaceId, onSe
               )}
             </div>
             {workspace.description && (
-              <p className="text-xs text-surface-muted mb-2 line-clamp-2">{workspace.description}</p>
+              <p className="text-xs text-surface-secondary mb-2 line-clamp-2">{workspaceDescription(workspace, t)}</p>
             )}
             <div className="text-xs text-surface-muted flex flex-wrap items-center gap-2">
               {workspace.type === 'maison' && workspace.brands && (

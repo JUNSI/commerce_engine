@@ -50,7 +50,7 @@ export default function Pagination({
             aria-label={t('common.pageSize', { defaultValue: 'Page size' })}
             value={pageSize}
             onChange={(e) => onPageSizeChange(Number(e.target.value))}
-            className="rounded-md border border-surface-border bg-surface-card px-2 py-1 text-xs text-surface-ink"
+            className="rounded-md border border-surface-border-strong/70 bg-surface-card px-2 py-1 text-xs text-surface-ink focus:outline-none focus:ring-2 focus:ring-gold-600/70"
           >
             {pageSizeOptions.map((size) => (
               <option key={size} value={size}>{size}{t('common.perPage', { defaultValue: '/page' })}</option>
@@ -63,7 +63,7 @@ export default function Pagination({
           type="button"
           onClick={() => onChange(current - 1)}
           disabled={current <= 1}
-          className="min-h-[34px] px-3 py-1.5 text-xs rounded-lg border border-surface-border text-surface-secondary hover:bg-surface-subtle disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          className="min-h-[34px] px-3 py-1.5 text-xs rounded-md border border-surface-border-strong/70 text-surface-secondary hover:bg-gold-50 hover:text-surface-ink disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
         >
           {t('common.previous')}
         </button>
@@ -74,10 +74,10 @@ export default function Pagination({
               type="button"
               onClick={() => onChange(page)}
               aria-current={page === current ? 'page' : undefined}
-              className={`min-h-[34px] min-w-[34px] px-3 py-1.5 text-xs rounded-lg transition-colors ${
+              className={`min-h-[34px] min-w-[34px] px-3 py-1.5 text-xs rounded-md transition-colors ${
                 page === current
-                  ? 'bg-primary-600 text-white font-medium'
-                  : 'border border-surface-border text-surface-secondary hover:bg-surface-subtle'
+                  ? 'bg-primary-700 text-sidebar-ink border border-primary-700 font-medium'
+                  : 'border border-surface-border-strong/70 text-surface-secondary hover:bg-gold-50 hover:text-surface-ink'
               }`}
             >
               {page}
@@ -90,7 +90,7 @@ export default function Pagination({
           type="button"
           onClick={() => onChange(current + 1)}
           disabled={current >= totalPages}
-          className="min-h-[34px] px-3 py-1.5 text-xs rounded-lg border border-surface-border text-surface-secondary hover:bg-surface-subtle disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          className="min-h-[34px] px-3 py-1.5 text-xs rounded-md border border-surface-border-strong/70 text-surface-secondary hover:bg-gold-50 hover:text-surface-ink disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
         >
           {t('common.next')}
         </button>

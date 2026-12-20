@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { workspaceDescription } from '@/utils/workspace'
 import { RefreshCw, Lock, Unlock, Info, ChevronDown, ChevronRight, ExternalLink } from 'lucide-react'
 import WorkspaceOverview from '@/components/business/workspace/WorkspaceOverview'
 import BrandList from '@/components/business/workspace/BrandList'
@@ -209,7 +210,7 @@ export default function WorkspacePage({ section = 'overview' }: Props) {
         title={title}
         subtitle={isGroup
           ? t('workspace.groupConfigHint')
-          : `${workspace.name} — ${workspace.description || t('workspace.selectWorkspace')}`}
+          : `${workspace.name} — ${workspaceDescription(workspace, t) || t('workspace.selectWorkspace')}`}
         meta={(
           <>
             <Badge tone={isGroup ? 'info' : 'success'}>{isGroup ? t('workspace.group') : t('workspace.maison')}</Badge>

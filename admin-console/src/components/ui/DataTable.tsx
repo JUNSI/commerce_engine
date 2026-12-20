@@ -9,6 +9,7 @@ export interface Column<T> {
   key: string
   dataIndex?: string
   width?: number
+  sticky?: 'right'
   render?: (value: any, record: T, index: number) => React.ReactNode
 }
 
@@ -82,10 +83,10 @@ export default function DataTable<T extends Record<string, any>>({
 
   return (
     <div className="w-full min-w-0">
-      <div className="overflow-x-auto rounded-lg border border-surface-border bg-surface-card">
+      <div className="overflow-x-auto rounded-lg border border-surface-border bg-surface-card shadow-xs">
         <table className="w-full text-sm text-left" aria-busy={loading || undefined} aria-label={caption}>
           {caption && <caption className="sr-only">{caption}</caption>}
-          <thead className="bg-surface-subtle text-surface-secondary font-semibold text-xs">
+          <thead className="bg-surface-subtle/70 text-surface-secondary font-semibold text-xs tracking-wide">
             <tr>
               {expandable && <th scope="col" className="px-2 py-3 border-b border-surface-border w-12"><span className="sr-only">{t('common.expand', { defaultValue: 'Expand' })}</span></th>}
               {columns.map((col) => (
@@ -93,7 +94,11 @@ export default function DataTable<T extends Record<string, any>>({
                   key={col.key}
                   scope="col"
                   style={col.width ? { minWidth: col.width } : undefined}
-                  className="px-4 py-3 border-b border-surface-border whitespace-nowrap"
+                  className={`px-4 py-3.5 border-b border-surface-border whitespace-nowrap ${
+                    col.sticky === 'right'
+                      ? 'sticky right-0 z-20 bg-surface-subtle border-l border-surface-border shadow-[-8px_0_12px_-12px_rgb(20_37_54_/_0.25)]'
+                      : ''
+                  }`}
                 >
                   {col.title}
                 </th>
@@ -132,7 +137,7 @@ export default function DataTable<T extends Record<string, any>>({
                     <tr
                       tabIndex={onRowClick ? 0 : undefined}
                       aria-label={onRowClick ? label : undefined}
-                      className={`bg-surface-card border-b border-surface-border/70 hover:bg-surface-subtle/60 transition-colors ${onRowClick ? 'cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500' : ''} ${rowClassName?.(record) || ''}`}
+                      className={`group bg-surface-card border-b border-surface-border/60 hover:bg-surface-subtle/60 transition-colors ${onRowClick ? 'cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500' : ''} ${rowClassName?.(record) || ''}`}
                       onClick={onRowClick ? () => onRowClick(record) : undefined}
                       onKeyDown={onRowClick ? (event) => {
                         if (event.key === 'Enter' || event.key === ' ') {
@@ -160,7 +165,14 @@ export default function DataTable<T extends Record<string, any>>({
                         </td>
                       )}
                       {columns.map((col) => (
-                        <td key={col.key} className="px-4 py-3 text-surface-secondary">
+                        <td
+                          key={col.key}
+                          className={`px-4 py-3.5 align-middle text-surface-secondary ${
+                            col.sticky === 'right'
+                              ? 'sticky right-0 z-10 bg-surface-card group-hover:bg-surface-subtle border-l border-surface-border shadow-[-8px_0_12px_-12px_rgb(20_37_54_/_0.25)]'
+                              : ''
+                          }`}
+                        >
                           {getCellValue(record, col, idx)}
                         </td>
                       ))}

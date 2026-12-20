@@ -43,7 +43,7 @@ await step('workspace capability matrix and effective config', async () => {
   await page.goto(`${base}/workspace`)
   await page.getByText('生效配置').waitFor({ timeout: 10000 })
   await page.getByText('payment.allowed_methods').first().waitFor({ timeout: 10000 })
-  await page.getByText('Order Creation').first().waitFor({ timeout: 10000 })
+  await page.getByText(/订单创建|Order Creation/).first().waitFor({ timeout: 10000 })
 })
 
 await step('policy simulator real evaluate + draft create + self-approval blocked', async () => {

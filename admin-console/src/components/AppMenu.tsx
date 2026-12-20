@@ -305,12 +305,12 @@ export default function AppMenu({
   return (
     <>
       {mobileOpen && (
-        <div className="fixed inset-0 top-[var(--topbar-h)] bg-black/40 z-40 lg:hidden" onClick={onMobileClose} aria-hidden="true" />
+        <div className="fixed inset-0 top-[var(--topbar-h)] bg-primary-900/55 backdrop-blur-[1px] z-40 lg:hidden" onClick={onMobileClose} aria-hidden="true" />
       )}
       <nav
         ref={navRef}
         aria-label={t('menu.navigation')}
-        className={`fixed left-0 top-[var(--topbar-h)] h-[calc(100vh-var(--topbar-h))] bg-surface-card border-r border-surface-border z-50 flex flex-col transition-transform duration-200 ease-in-out lg:translate-x-0 ${
+        className={`fixed left-0 top-[var(--topbar-h)] h-[calc(100vh-var(--topbar-h))] bg-sidebar border-r border-sidebar-border z-50 flex flex-col shadow-sm transition-transform duration-200 ease-in-out lg:translate-x-0 ${
           mobileOpen ? 'translate-x-0' : '-translate-x-full'
         } ${collapsed ? 'w-16' : 'w-[280px] sm:w-[240px]'}`}
         style={{ top: 'var(--topbar-h)', height: 'calc(100vh - var(--topbar-h))' }}
@@ -319,14 +319,14 @@ export default function AppMenu({
           <button
             type="button"
             onClick={onMobileClose}
-            className="lg:hidden absolute top-2 right-2 inline-flex h-11 w-11 items-center justify-center rounded-lg hover:bg-surface-subtle transition-colors z-10"
+            className="lg:hidden absolute top-2 right-2 inline-flex h-11 w-11 items-center justify-center rounded-md text-sidebar-ink hover:bg-sidebar-hover transition-colors z-10"
             aria-label={t('common.close')}
           >
-            <X className="w-5 h-5 text-surface-muted" />
+            <X className="w-5 h-5 text-sidebar-ink" />
           </button>
         )}
 
-        <div className={`flex-1 py-3 space-y-1 overflow-y-auto overflow-x-visible ${collapsed ? 'px-1.5' : 'px-3'}`}>
+        <div className={`flex-1 py-4 space-y-1 overflow-y-auto overflow-x-visible ${collapsed ? 'px-2' : 'px-3'}`}>
           {menuData.map((item) => {
             const Icon = item.icon
             const active = pathActive(item.to) || hasActiveDescendant(item.children)
@@ -344,10 +344,10 @@ export default function AppMenu({
                     aria-label={t(item.labelKey)}
                     aria-current={active ? 'page' : undefined}
                     onClick={closeMobile}
-                    className={`flex items-center justify-center rounded-lg p-2.5 min-h-[44px] transition-colors ${
+                    className={`relative flex items-center justify-center rounded-md p-2.5 min-h-[44px] transition-colors ${
                       active
-                        ? 'bg-status-info-bg text-status-info'
-                        : 'text-surface-muted hover:bg-surface-subtle hover:text-surface-ink'
+                        ? 'relative bg-sidebar-active text-sidebar-gold ring-1 ring-inset ring-gold-400/20 before:absolute before:left-0 before:top-1/2 before:-translate-y-1/2 before:h-5 before:w-0.5 before:rounded-r before:bg-gold-400'
+                        : 'text-sidebar-muted hover:bg-sidebar-hover hover:text-sidebar-ink'
                     }`}
                   >
                     <Icon className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
@@ -369,21 +369,21 @@ export default function AppMenu({
                     aria-haspopup="menu"
                     aria-expanded={flyoutOpen}
                     onClick={() => setFlyoutKey((prev) => (prev === item.to ? null : item.to))}
-                    className={`w-full flex items-center justify-center rounded-lg p-2.5 min-h-[44px] transition-colors ${
+                    className={`relative w-full flex items-center justify-center rounded-md p-2.5 min-h-[44px] transition-colors ${
                       active
-                        ? 'bg-status-info-bg text-status-info'
-                        : 'text-surface-muted hover:bg-surface-subtle hover:text-surface-ink'
+                        ? 'relative bg-sidebar-active text-sidebar-gold ring-1 ring-inset ring-gold-400/20 before:absolute before:left-0 before:top-1/2 before:-translate-y-1/2 before:h-5 before:w-0.5 before:rounded-r before:bg-gold-400'
+                        : 'text-sidebar-muted hover:bg-sidebar-hover hover:text-sidebar-ink'
                     }`}
                   >
                     <Icon className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
                   </button>
                   {flyoutOpen && (
-                    <div role="menu" aria-label={t(item.labelKey)} className="absolute left-full top-0 ml-2 w-60 rounded-xl border border-surface-border bg-surface-card shadow-lg p-1.5 z-[60]">
-                      <div className="px-3 py-2 text-xs font-semibold text-surface-muted">{t(item.labelKey)}</div>
+                    <div role="menu" aria-label={t(item.labelKey)} className="absolute left-full top-0 ml-2 w-60 rounded-lg border border-sidebar-border bg-sidebar shadow-lg p-1.5 z-[60]">
+                      <div className="px-3 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-sidebar-muted">{t(item.labelKey)}</div>
                       <NavLink
                         to={item.to}
                         onClick={() => { setFlyoutKey(null); closeMobile() }}
-                        className="flex items-center gap-2 rounded-lg px-3 py-2 min-h-[40px] text-sm text-surface-ink hover:bg-surface-subtle"
+                        className="flex items-center gap-2 rounded-md px-3 py-2 min-h-[40px] text-sm text-sidebar-ink hover:bg-sidebar-hover"
                       >
                         <Icon className="w-4 h-4" aria-hidden="true" />
                         {t(item.labelKey)}
@@ -396,7 +396,7 @@ export default function AppMenu({
                             to={child.to}
                             onClick={() => { setFlyoutKey(null); closeMobile() }}
                             className={`flex items-center gap-2 rounded-lg px-3 py-2 min-h-[40px] text-sm ${
-                              pathActive(child.to) ? 'bg-status-info-bg text-status-info font-medium' : 'text-surface-ink hover:bg-surface-subtle'
+                              pathActive(child.to) ? 'bg-sidebar-active text-sidebar-gold font-medium' : 'text-sidebar-ink hover:bg-sidebar-hover'
                             }`}
                           >
                             <ChildIcon className="w-4 h-4" aria-hidden="true" />
@@ -417,10 +417,10 @@ export default function AppMenu({
                   to={item.to}
                   aria-current={active ? 'page' : undefined}
                   onClick={closeMobile}
-                  className={`flex items-center gap-3 rounded-lg px-3 min-h-[44px] py-2 text-sm font-medium transition-colors ${
+                  className={`flex items-center gap-3 rounded-md px-3 min-h-[44px] py-2 text-sm font-medium transition-colors ${
                     active
-                      ? 'bg-status-info-bg text-status-info'
-                      : 'text-surface-muted hover:bg-surface-subtle hover:text-surface-ink'
+                      ? 'relative bg-sidebar-active text-sidebar-gold ring-1 ring-inset ring-gold-400/20 before:absolute before:left-0 before:top-1/2 before:-translate-y-1/2 before:h-5 before:w-0.5 before:rounded-r before:bg-gold-400'
+                      : 'text-sidebar-muted hover:bg-sidebar-hover hover:text-sidebar-ink'
                   }`}
                 >
                   <Icon className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
@@ -436,10 +436,10 @@ export default function AppMenu({
                   aria-expanded={isExpanded}
                   aria-controls={`menu-group-${item.to.replace(/[^a-z0-9]/gi, '-')}`}
                   onClick={() => setExpanded((prev) => ({ ...prev, [item.to]: !prev[item.to] }))}
-                  className={`w-full flex items-center justify-between gap-2 rounded-lg px-3 min-h-[44px] py-2 text-sm font-medium transition-colors ${
+                  className={`w-full flex items-center justify-between gap-2 rounded-md px-3 min-h-[44px] py-2 text-sm font-medium transition-colors ${
                     active
-                      ? 'bg-status-info-bg/70 text-status-info'
-                      : 'text-surface-muted hover:bg-surface-subtle hover:text-surface-ink'
+                      ? 'bg-sidebar-active/70 text-sidebar-gold ring-1 ring-inset ring-gold-400/15'
+                      : 'text-sidebar-muted hover:bg-sidebar-hover hover:text-sidebar-ink'
                   }`}
                 >
                   <span className="flex items-center gap-3 min-w-0">
@@ -451,7 +451,7 @@ export default function AppMenu({
                     : <ChevronRight className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />}
                 </button>
                 {isExpanded && (
-                  <div id={`menu-group-${item.to.replace(/[^a-z0-9]/gi, '-')}`} className="mt-0.5 ml-4 pl-3 border-l border-surface-border space-y-0.5">
+                  <div id={`menu-group-${item.to.replace(/[^a-z0-9]/gi, '-')}`} className="mt-0.5 ml-4 pl-3 border-l border-sidebar-border space-y-0.5">
                     {children.map((child) => {
                       const ChildIcon = child.icon
                       const childActive = pathActive(child.to)
@@ -463,8 +463,8 @@ export default function AppMenu({
                           onClick={closeMobile}
                           className={`flex items-center gap-2 rounded-md px-3 min-h-[40px] py-2 text-sm transition-colors ${
                             childActive
-                              ? 'bg-status-info-bg text-status-info font-medium'
-                              : 'text-surface-muted hover:bg-surface-subtle hover:text-surface-ink'
+                              ? 'bg-sidebar-active text-sidebar-gold font-medium'
+                              : 'text-sidebar-muted hover:bg-sidebar-hover/60 hover:text-sidebar-ink'
                           }`}
                         >
                           <ChildIcon className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
@@ -478,14 +478,14 @@ export default function AppMenu({
             )
           })}
           {menuData.length === 0 && !collapsed && (
-            <p className="px-3 py-4 text-xs text-surface-muted">{t('menu.noAccess', { defaultValue: 'No menu items available for your role' })}</p>
+            <p className="px-3 py-4 text-xs text-sidebar-muted">{t('menu.noAccess', { defaultValue: 'No menu items available for your role' })}</p>
           )}
         </div>
 
         {!collapsed && (
-          <div className="px-4 py-2.5 border-t border-surface-border text-xs text-surface-muted flex items-center justify-between">
-            <span>Commerce Engine</span>
-            <span className="font-mono">{(import.meta as any).env?.VITE_APP_VERSION || 'dev'}</span>
+          <div className="px-4 py-3 border-t border-sidebar-border text-xs text-sidebar-muted flex items-center justify-between gap-2">
+            <span className="font-display tracking-wide text-sidebar-ink/80">Commerce Engine</span>
+            <span className="font-mono text-sidebar-gold/80">{(import.meta as any).env?.VITE_APP_VERSION || 'dev'}</span>
           </div>
         )}
       </nav>
