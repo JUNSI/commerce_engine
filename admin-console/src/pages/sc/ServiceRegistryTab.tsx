@@ -157,11 +157,11 @@ export default function ServiceRegistryTab() {
 
   return (
     <div className="min-w-0 space-y-4">
-      <div className="flex flex-wrap items-center gap-2 min-w-0">
+      <div className="flex min-w-0 flex-wrap items-end justify-between gap-2 border-b border-surface-border">
         <div
           role="tablist"
           aria-label={t('sc.registry.tabs.label', { defaultValue: 'Service registry sections' })}
-          className="flex min-w-0 max-w-full gap-1 overflow-x-auto rounded-md bg-surface-subtle p-1"
+          className="flex min-w-0 max-w-full gap-1 overflow-x-auto"
         >
           {tabs.map((tab, index) => {
             const Icon = tab.icon
@@ -178,10 +178,10 @@ export default function ServiceRegistryTab() {
                 data-registry-tab
                 onClick={() => handleTabSelect(tab.key)}
                 onKeyDown={(event) => handleTabKeyDown(event, index)}
-                className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-2 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 sm:text-sm ${
+                className={`-mb-px inline-flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 ${
                   selected
-                    ? 'bg-surface-card text-surface-ink shadow-sm'
-                    : 'text-surface-secondary hover:bg-surface-card/60 hover:text-surface-ink'
+                    ? 'border-primary-700 font-semibold text-surface-ink'
+                    : 'border-transparent text-surface-secondary hover:text-surface-ink'
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -192,7 +192,7 @@ export default function ServiceRegistryTab() {
         </div>
         <Link
           to="/sc/saga-management"
-          className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-2 text-xs font-medium text-status-info hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 sm:text-sm"
+          className="mb-1 inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-surface-border bg-surface-card px-3 py-1.5 text-xs font-medium text-status-info hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 sm:text-sm"
         >
           <GitBranch className="w-4 h-4 shrink-0" aria-hidden="true" />
           {t('menu.sagaManagement', { defaultValue: 'Saga management' })}

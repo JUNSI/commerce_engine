@@ -105,6 +105,7 @@ export default function AVPage() {
     <div className="space-y-5 sm:space-y-6 min-w-0">
       <PageHeader
         icon={<Gauge className="w-5 h-5" aria-hidden="true" />}
+        eyebrow={t('menu.operations')}
         title={t('menu.avCenter', { defaultValue: 'Observability' })}
         subtitle={t('av.centerSubtitle', {
           defaultValue: 'Operational observability views and clearly separated sample lab pages. Transaction tracing lives under /trace.',
@@ -149,10 +150,10 @@ export default function AVPage() {
                     to={`/av/${tab.key}`}
                     data-av-tab={tab.key}
                     aria-current={active ? 'page' : undefined}
-                    className={`inline-flex shrink-0 items-center whitespace-nowrap min-h-[40px] px-3 py-1.5 rounded-md text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 ${
+                    className={`inline-flex shrink-0 items-center whitespace-nowrap min-h-[40px] border-b-2 px-3 py-1.5 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 ${
                       active
-                        ? 'bg-primary-700 text-white'
-                        : 'text-surface-secondary hover:bg-surface-subtle hover:text-surface-ink'
+                        ? 'border-primary-700 font-semibold text-surface-ink'
+                        : 'border-transparent text-surface-secondary hover:text-surface-ink'
                     }`}
                   >
                     {t(tab.labelKey, { defaultValue: tab.defaultLabel })}

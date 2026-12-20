@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { RefreshCw, Search, X } from 'lucide-react'
-import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
+import FilterBar from '@/components/ui/FilterBar'
+import IconButton from '@/components/ui/IconButton'
 import Input from '@/components/ui/Input'
 import Select from '@/components/ui/Select'
 import Badge from '@/components/ui/Badge'
@@ -239,58 +240,54 @@ export default function DependenciesTab({ onOpenService }: DependenciesTabProps)
   )
 
   return (
-    <Card
-      title={t('sc.dependencyEntries', { defaultValue: 'Dependency Entries' })}
-      extra={
-        <Button
-          size="sm"
-          variant="secondary"
-          loading={activeQuery.isFetching}
-          onClick={handleRefresh}
-        >
-          <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-          {t('common.refresh', { defaultValue: 'Refresh' })}
-        </Button>
-      }
-    >
-      <div className="mb-4 flex flex-col sm:flex-row sm:items-end gap-2">
-        <div className="relative w-full sm:max-w-sm">
-          <Search
-            className="w-4 h-4 text-surface-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-            aria-hidden="true"
-          />
-          <Input
-            type="search"
-            aria-label={t('common.search', { defaultValue: 'Search' })}
-            value={searchInput}
-            onChange={(event) => setSearchInput(event.target.value)}
-            placeholder={t('sc.registry.searchDependencies', {
-              defaultValue: 'Search caller, callee, event, interface...',
-            })}
-            className="pl-9"
-          />
-        </div>
-        <div className="w-full sm:w-48">
-          <Select
-            aria-label={t('sc.registry.filterByType', { defaultValue: 'Dependency type' })}
-            value={typeFilter}
-            onChange={setTypeFilter}
-            options={typeOptions}
-          />
-        </div>
-        {isFiltering && (
-          <Button size="sm" variant="ghost" onClick={resetFilters} className="self-start sm:self-auto">
-            <X className="w-3.5 h-3.5" aria-hidden="true" />
-            {t('sc.registry.clearFilters', { defaultValue: 'Clear filters' })}
-          </Button>
+    <div className="overflow-hidden rounded-md border border-surface-border bg-surface-card">
+      <FilterBar
+        left={(
+          <>
+            <div className="relative w-full sm:max-w-sm">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-surface-muted" aria-hidden="true" />
+              <Input
+                type="search"
+                aria-label={t('common.search', { defaultValue: 'Search' })}
+                value={searchInput}
+                onChange={(event) => setSearchInput(event.target.value)}
+                placeholder={t('sc.registry.searchDependencies', {
+                  defaultValue: 'Search caller, callee, event, interface...',
+                })}
+                className="pl-9"
+              />
+            </div>
+            <div className="w-full sm:w-48">
+              <Select
+                aria-label={t('sc.registry.filterByType', { defaultValue: 'Dependency type' })}
+                value={typeFilter}
+                onChange={setTypeFilter}
+                options={typeOptions}
+              />
+            </div>
+            {isFiltering && (
+              <Button size="sm" variant="ghost" onClick={resetFilters}>
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                {t('sc.registry.clearFilters', { defaultValue: 'Clear filters' })}
+              </Button>
+            )}
+          </>
         )}
-      </div>
+        right={(
+          <IconButton
+            label={t('common.refresh', { defaultValue: 'Refresh' })}
+            variant="secondary"
+            size="md"
+            loading={activeQuery.isFetching}
+            onClick={handleRefresh}
+          >
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+          </IconButton>
+        )}
+      />
 
       {isFiltering && filteredResult?.truncated && (
-        <div
-          role="status"
-          className="mb-3 rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning"
-        >
+        <div role="status" className="border-b border-surface-border bg-status-warning-bg px-5 py-3 text-xs text-status-warning">
           {t('sc.registry.dependencies.truncatedWarning', {
             defaultValue: 'Not all pages could be loaded; filtered results and total may be incomplete.',
           })}
@@ -298,16 +295,19 @@ export default function DependenciesTab({ onOpenService }: DependenciesTabProps)
       )}
 
       {activeQuery.isLoading ? (
-        <PageState state="loading" compact />
+        <div className="p-5"><PageState state="loading" compact /></div>
       ) : activeQuery.isError ? (
-        <EmptyState
-          variant="error"
-          description={apiErrorMessage(activeQuery.error, t, 'sc.loadFailed')}
-          onRetry={handleRefresh}
-          compact
-        />
+        <div className="p-5">
+          <EmptyState
+            variant="error"
+            description={apiErrorMessage(activeQuery.error, t, 'sc.loadFailed')}
+            onRetry={handleRefresh}
+            compact
+          />
+        </div>
       ) : (
         <DataTable
+          embedded
           columns={columns}
           dataSource={pageData.data}
           rowKey={(row: DepItem) =>
@@ -325,6 +325,6 @@ export default function DependenciesTab({ onOpenService }: DependenciesTabProps)
           }}
         />
       )}
-    </Card>
+    </div>
   )
 }

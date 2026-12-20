@@ -3,7 +3,7 @@
 - **Reference review**: `docs/archi/Admin-Console-UX-Design-Review_v1.0.md`
 - **Date**: 2026-12-20
 - **Scope**: Admin Console (React/Vite), Admin BFF, Configuration/Management runtime, Saga Orchestrator, Integration Runtime, Commerce Runtime risk-release path, shared security Role definitions.
-- **Decision records**: `docs/development/DECISIONS.md` D-28 – D-43.
+- **Decision records**: `docs/development/DECISIONS.md` D-28 – D-44.
 
 ## Completed
 
@@ -73,6 +73,12 @@
 - Sales Workspace header aligned (eyebrow + Display Serif H1 + quiet synthetic meta + hairline); Saga Designer H1 Display Serif; AV Lab marker uses gold `Tag`.
 - Verified screenshots `/ic/landscape` and `/commerce`; all gates pass (Playwright 143, H2 smoke, verify, Maven compile/harness).
 
+### Premium UI Refinement Round 5 (D-44)
+- Cross-page audit with H2 data across 15 representative routes (0 horizontal overflow, 6px radii, no console errors).
+- Fixed missing dynamic i18n keys (`menu.businessServices`, `devportal.eventsTitle`, `devportal.grpcTitle`); SideNav/routes dynamic key check clean; parity 3,449 keys.
+- DC/Developer Portal/AV route tabs unified to underline grammar; DC headings/breadcrumbs aligned to Infrastructure/Business Services with Operations & Monitoring eyebrow; Trace/AV/Developer headers get module eyebrows/quiet meta.
+- SC Service Registry tabs unified and Services/Dependencies converted to FilterBar + embedded DataTable single-surface panels; added cross-page localized/tab regression test.
+
 ## Verification Run
 
 | Gate | Result |
@@ -80,8 +86,8 @@
 | Backend compile (`./mvnw clean compile -Dmaven.test.skip=true`) | PASS |
 | Backend tests (`common-security`, `admin-bff-service`, `configuration-service`, `saga-orchestrator-service`, `integration-runtime`, `commerce-runtime`; `-Djacoco.skip=true`) | 176 tests passed (plus 2 new risk-release tests passed) |
 | `make harness-check` | PASS (`validate`, `migrations`, `doctor`, `scan_secrets`); Trivy and gitleaks not installed (skipped) |
-| Frontend `npm run verify` (`check:i18n` 3,446 keys, `check:hygiene`, `tsc`, Vitest 30 tests, `build:prod` incl. bundled local fonts) | PASS |
-| Playwright full suite (component + role/approval/masked-field + Portal Home + Sidebar Layout + Premium UI, 143 tests) | PASS (run against local dev server with mocks/storage state) |
+| Frontend `npm run verify` (`check:i18n` 3,449 keys, `check:hygiene`, `tsc`, Vitest 30 tests, `build:prod` incl. bundled local fonts) | PASS |
+| Playwright full suite (component + role/approval/masked-field + Portal Home + Sidebar Layout + Premium UI, 145 tests) | PASS (run against local dev server with mocks/storage state) |
 | Local H2 stack + `admin-console/scripts/run-ui-smoke.mjs` | PASS (login/workspace/policy/integration/availability/sales/quote/order/payment UNKNOWN query/continuity/trace/403/language/responsive/logout on Sidebar Shell) |
 
 ## Not Verified / External Gates

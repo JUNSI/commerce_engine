@@ -101,7 +101,8 @@
     "adapterManagement": "Adapter Management",
     "noAccess": "No menu items are available for your role",
     "theme": "Theme",
-    "themeSystem": "Follow system"
+    "themeSystem": "Follow system",
+    "businessServices": "Business Services"
   },
   "dashboard": {
     "title": "Dashboard",
@@ -2406,7 +2407,9 @@
     "protoDefinition": "Proto definition",
     "copyProto": "Copy Proto",
     "selectMessageForProto": "Select a message card or RPC request/response type to view and copy the Proto definition.",
-    "shellTitle": "Developer Portal"
+    "shellTitle": "Developer Portal",
+    "eventsTitle": "Event Catalog",
+    "grpcTitle": "gRPC Services"
   },
   "sm": {
     "title": "Saga Orchestration Management",

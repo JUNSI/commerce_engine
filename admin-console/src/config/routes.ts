@@ -46,7 +46,7 @@ export const ROUTE_META: RouteMeta[] = [
   { path: '/sc/saga-management', titleKey: 'menu.sagaManagement', breadcrumbKey: 'menu.sagaManagement', permissions: ['sc:config:view'], workspaceTypes: ['group'] },
   { path: '/sc/saga-designer', titleKey: 'menu.sagaManagement', breadcrumbKey: 'menu.sagaManagement', permissions: ['sc:config:edit'], workspaceTypes: ['group'] },
   { path: '/dc/infra', titleKey: 'menu.infrastructure', breadcrumbKey: 'menu.infrastructure', permissions: ['dc:infra:view'], workspaceTypes: ['group'] },
-  { path: '/dc/services', titleKey: 'menu.overview', breadcrumbKey: 'menu.platformOperations', permissions: ['dc:infra:view'], workspaceTypes: ['group'] },
+  { path: '/dc/services', titleKey: 'menu.businessServices', breadcrumbKey: 'menu.businessServices', permissions: ['dc:infra:view'], workspaceTypes: ['group'] },
   { path: '/dc/overview', titleKey: 'menu.overview', breadcrumbKey: 'menu.platformOperations', permissions: ['dc:dashboard:view'], workspaceTypes: ['group'] },
   { path: '/dc/realtime', titleKey: 'menu.realtime', breadcrumbKey: 'menu.platformOperations', permissions: ['dc:report:view'], workspaceTypes: ['group'] },
   { path: '/devportal/apis', titleKey: 'devportal.title', breadcrumbKey: 'menu.apiCatalog', permissions: ['dp:api:view'], workspaceTypes: ['group', 'maison'] },

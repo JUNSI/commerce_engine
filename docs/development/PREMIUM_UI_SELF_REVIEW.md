@@ -135,3 +135,22 @@
 | 回归门禁 | `npm run verify` PASS（3,446 keys / 30 Vitest / build:prod）；Playwright 143 passed；H2 UI smoke PASS；Maven compile + harness-check PASS（Trivy/gitleaks 缺失跳过） | **PASS** |
 
 **剩余边界**：本次未新增像素级截图基线（保持人工截图审阅 + DOM/计算样式断言）；`SalesWorkspace`/`Saga Designer` 的复杂画布与流程内部仍以功能稳定为先，未做结构性重排；外部环境门禁按 D-34 仍不可验证。
+
+---
+
+## 9. Round 5 自检补充（D-44）
+
+**范围**：全站跨页巡检（H2 实时数据）、缺失 i18n key 修复、DC/DevPortal/AV/SC 路由 Tab 与 Service Registry 面板统一、Trace/AV/Developer 页头 eyebrow。
+
+| 审美/一致性要求 | 实现与验证 | 自检结论 |
+|---|---|---|
+| 跨页巡检无溢出/异常 | 巡检 15 个代表路由：全部 `overflow=0`、6px 圆角、无 console/page error；H2 登录/工作区流程正常 | **符合** |
+| 无裸 i18n key | 补齐 `menu.businessServices`、`devportal.eventsTitle`、`devportal.grpcTitle`；脚本校验 SideNav/routes 动态 key 在 zh/en 均无缺失；i18n parity 3,449 keys | **符合** |
+| DC 页面标题/面包屑/Tab 一致 | PageHeader `Operations & Monitoring` eyebrow + `Infrastructure` / `Business Services` H1；路由 meta 与侧栏子项同名；路由 Tab 改深蓝下划线；zh `dc.title` 去除多余英文 | **符合**（截图审阅 `/dc/infra`、`/dc/services`） |
+| Developer Portal / AV / Trace 页头 | 增加 `Developer` / `Operations & Trace` eyebrow；Developer Portal 路由 Tab 改深蓝下划线；AV 组内激活态改下划线；Trace 工作空间 meta 改安静文本 | **符合** |
+| SC Service Registry | 主 Tab 改共享下划线风格（保留焦点/方向键与 dirty guard）；Services/Dependencies 去重复 Card 标题，改 `FilterBar + embedded DataTable` 单一面板 | **符合**（截图审阅 `/sc/services`） |
+| 回归门禁 | `npm run verify` PASS（3,449 keys / 30 Vitest / build:prod）；Playwright 145 passed（新增迁移导航/i18n 用例）；H2 UI smoke PASS；Maven compile + harness-check PASS（Trivy/gitleaks 缺失跳过） | **PASS** |
+
+**本轮视觉审阅**：`/ic/landscape`、`/commerce`、`/sc/services`、`/dc/infra`、`/devportal/apis`、`/av/waterfall`（页头层级、Tabs 下划线、Panel 单层边框、Tab 文案与侧栏/面包屑一致）。
+
+**剩余边界**：未引入像素级截图基线；复杂画布/长流程内部（SalesWorkspace、Saga Designer）保持功能优先；外部环境门禁按 D-34 仍不可验证。

@@ -308,24 +308,27 @@ export default function DCPage() {
   }
 
   const tabs = [
-    { key: 'infra', label: t('dc.infraTab') },
-    { key: 'services', label: t('dc.servicesTab', { defaultValue: 'Services' }) },
+    { key: 'infra', label: t('menu.infrastructure') },
+    { key: 'services', label: t('menu.businessServices') },
   ]
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title={t('dc.title')}
+        eyebrow={t('menu.platformOperations')}
+        title={activeTab === 'services' ? t('menu.businessServices') : t('menu.infrastructure')}
         subtitle={t('dc.operationsSubtitle', { defaultValue: 'Infrastructure and service health for the Group governance workspace.' })}
       />
-      <nav aria-label={t('dc.tabsLabel', { defaultValue: 'Operations sections' })} className="flex gap-1 p-1 bg-surface-subtle rounded-md w-fit max-w-full overflow-x-auto">
+      <nav aria-label={t('dc.tabsLabel', { defaultValue: 'Operations sections' })} className="flex w-fit max-w-full gap-1 overflow-x-auto border-b border-surface-border">
         {tabs.map((tab) => (
           <Link
             key={tab.key}
             to={`/dc/${tab.key}`}
             aria-current={activeTab === tab.key ? 'page' : undefined}
-            className={`min-h-[40px] px-4 py-2 text-sm font-medium rounded-md whitespace-nowrap transition-colors ${
-              activeTab === tab.key ? 'bg-surface-card text-surface-ink shadow-xs' : 'text-surface-muted hover:text-surface-ink'
+            className={`inline-flex min-h-[44px] items-center whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
+              activeTab === tab.key
+                ? 'border-primary-700 font-semibold text-surface-ink'
+                : 'border-transparent text-surface-secondary hover:text-surface-ink'
             }`}
           >
             {tab.label}

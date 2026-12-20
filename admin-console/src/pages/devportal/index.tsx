@@ -87,17 +87,15 @@ export default function DevPortalPage() {
     <div className="space-y-4 min-w-0">
       <PageHeader
         icon={<Code2 className="w-5 h-5" aria-hidden="true" />}
+        eyebrow={t('menu.devPortal')}
         title={t('devportal.shellTitle', { defaultValue: '开发者门户' })}
         subtitle={t('devportal.subtitle', {
           defaultValue: 'API 文档、事件 Schema 和交互式 Playground',
         })}
       />
 
-      <nav
-        aria-label={t('devportal.tabsLabel', { defaultValue: '开发者门户导航' })}
-        className="bg-surface-card border border-surface-border rounded-md p-1.5 min-w-0"
-      >
-        <div className="flex flex-wrap gap-1.5">
+      <nav aria-label={t('devportal.tabsLabel', { defaultValue: '开发者门户导航' })} className="border-b border-surface-border">
+        <div className="flex flex-wrap gap-1">
           {visibleRoutes.map((route) => {
             const active = route.id === activeRoute.id
             return (
@@ -105,10 +103,10 @@ export default function DevPortalPage() {
                 key={route.id}
                 to={route.path}
                 aria-current={active ? 'page' : undefined}
-                className={`inline-flex items-center justify-center min-h-[40px] px-3 sm:px-4 py-2 rounded-md text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 ${
+                className={`inline-flex min-h-[44px] items-center justify-center border-b-2 px-3 py-2.5 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 sm:px-4 ${
                   active
-                    ? 'bg-primary-700 text-white shadow-xs'
-                    : 'text-surface-secondary hover:bg-surface-subtle hover:text-surface-ink'
+                    ? 'border-primary-700 font-semibold text-surface-ink'
+                    : 'border-transparent text-surface-secondary hover:text-surface-ink'
                 }`}
               >
                 {t(route.labelKey)}

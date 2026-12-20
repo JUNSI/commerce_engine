@@ -101,7 +101,8 @@
     "adapterManagement": "适配器管理",
     "noAccess": "当前角色没有可用菜单项",
     "theme": "主题",
-    "themeSystem": "跟随系统"
+    "themeSystem": "跟随系统",
+    "businessServices": "业务服务"
   },
   "dashboard": {
     "title": "Dashboard",
@@ -1921,7 +1922,7 @@
     }
   },
   "dc": {
-    "title": "运维监控 (Operations)",
+    "title": "运维监控",
     "subtitle": "集团工作空间的基础设施与服务健康监控",
     "component": "组件",
     "type": "类型",
@@ -2406,7 +2407,9 @@
     "protoDefinition": "Proto 定义",
     "copyProto": "复制 Proto",
     "selectMessageForProto": "选择消息卡片或 RPC 请求/响应类型以查看并复制 Proto 定义。",
-    "shellTitle": "开发者门户"
+    "shellTitle": "开发者门户",
+    "eventsTitle": "事件目录",
+    "grpcTitle": "gRPC 服务"
   },
   "sm": {
     "title": "Saga 编排管理",

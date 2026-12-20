@@ -319,16 +319,17 @@ export default function TracePage() {
     <div className="space-y-5 sm:space-y-6 min-w-0">
       <PageHeader
         icon={<Activity className="w-5 h-5" aria-hidden="true" />}
+        eyebrow={t('menu.operations')}
         title={t('trace.title')}
         subtitle={t('trace.subtitle')}
         meta={
           state.currentWorkspace ? (
-            <Badge tone="info" size="sm">
+            <span className="text-xs text-surface-secondary">
               {t('trace.workspaceScope', {
                 workspace: state.currentWorkspace.name,
                 defaultValue: 'Workspace: {{workspace}}',
               })}
-            </Badge>
+            </span>
           ) : undefined
         }
       />
