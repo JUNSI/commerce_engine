@@ -9,19 +9,17 @@ import {
   Link2,
   Lock,
   Server,
-  ShieldAlert,
   Truck,
   Users,
 } from 'lucide-react'
-import Badge from '@/components/ui/Badge'
 import Button from '@/components/ui/Button'
-import StatusBadge from '@/components/ui/StatusBadge'
+import StatusInline from '@/components/ui/StatusInline'
+import Tag from '@/components/ui/Tag'
 import {
   deriveHealth,
   isConnectorReadOnly,
   isPaymentOwned,
   operationActionLabel,
-  sourceBadgeTone,
   sourceKind,
   sourceLabel,
   connectorDescription,
@@ -72,10 +70,10 @@ export default function IntegrationCard({
     <article
       data-testid="integration-card"
       data-connector-id={connector.id}
-      className="relative flex h-full flex-col rounded-md border border-surface-border bg-surface-card p-5 text-surface-ink shadow-xs transition-all hover:border-gold-300 hover:shadow-md"
+      className="relative flex h-full flex-col rounded-md border border-surface-border bg-surface-card p-5 text-surface-ink transition-colors hover:border-gold-400/70"
     >
       <div className="flex min-w-0 items-start gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-gold-50 border border-gold-200 text-status-info">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-surface-border bg-surface-subtle text-gold-700">
           <Icon className="h-5 w-5" aria-hidden="true" />
         </div>
         <div className="min-w-0 flex-1">
@@ -90,44 +88,42 @@ export default function IntegrationCard({
                 <span className="break-all font-mono text-xs">{connector.id}</span>
               </>
             )}
+            {connector.environment && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono text-xs">{connector.environment}</span>
+              </>
+            )}
           </div>
         </div>
       </div>
 
-      <div className="mt-3 flex flex-wrap gap-1.5">
-        <StatusBadge tone={health.tone} label={health.label} icon={health.icon} size="sm" />
-        <Badge tone={sourceBadgeTone(kind)} size="sm">
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <StatusInline tone={health.tone} label={health.label} />
+        <Tag tone={kind === 'simulated' ? 'gold' : 'neutral'}>
           {kind === 'simulated' && <FlaskConical className="h-3 w-3" aria-hidden="true" />}
           {sourceLabel(connector, t)}
-        </Badge>
+        </Tag>
         {paymentOwned && (
-          <Badge tone="info" size="sm">
+          <Tag>
             <CreditCard className="h-3 w-3" aria-hidden="true" />
             {t('integration.paymentOwned')}
-          </Badge>
+          </Tag>
         )}
         {readOnly && (
-          <Badge tone="default" size="sm">
+          <Tag>
             <Lock className="h-3 w-3" aria-hidden="true" />
             {t('integration.readOnly', { defaultValue: 'Read-only' })}
-          </Badge>
+          </Tag>
         )}
         {connector.bound && type === 'oms' && (
-          <Badge tone="info" size="sm">
+          <Tag>
             <Link2 className="h-3 w-3" aria-hidden="true" />
             {t('integration.bound')}
-          </Badge>
+          </Tag>
         )}
         {connector.authorized === false && type === 'oms' && (
-          <Badge tone="danger" size="sm">
-            <ShieldAlert className="h-3 w-3" aria-hidden="true" />
-            {t('integration.unauthorized')}
-          </Badge>
-        )}
-        {connector.environment && (
-          <Badge tone="default" size="sm">
-            {connector.environment}
-          </Badge>
+          <StatusInline tone="danger" label={t('integration.unauthorized')} />
         )}
       </div>
 

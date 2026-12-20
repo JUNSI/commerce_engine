@@ -118,3 +118,20 @@
 **本轮视觉审阅页面**：`/login`、`/oc/customers`、`/sc/configmgmt`（均确认字体层级、6px 几何、单层表格边框与控件一致性）。
 
 **剩余边界（后续可选）**：Integration/AV/SC 部分页面徽章密度仍偏高；部分旧页面（如 SalesWorkspace 长流程、Saga Designer 复杂画布）保留页面专用交互样式，未纳入本轮整体重构；未引入像素级截图基线；外部环境门禁按 D-34 仍不可验证。
+
+---
+
+## 8. Round 4 自检补充（D-43）
+
+**范围**：Integration 徽章减法与 Tabs、SC 治理表格徽章语义、Sales Workspace 页头、Saga Designer 标题、AV Lab 标记。
+
+| 审美/一致性要求 | 实现与验证 | 自检结论 |
+|---|---|---|
+| Integration 卡片减少彩色胶囊 | 健康状态改 `StatusInline` 圆点+文本；来源/支付专属/只读/已绑定改中性 `Tag`（模拟来源金色 Tag）；环境移入次级元信息行；取消 hover 上浮/重阴影，图标容器改中性 36px 细边框 | **符合**（截图审阅 `/ic/landscape`：卡片秩序清晰、无胶囊泛滥） |
+| Integration 顶部上下文条与 Tabs | Scope/环境改安静文本，OMS 健康用 `StatusInline` + `Tag`；Tab 条迁移共享 `Tabs`（深蓝下划线 + ink 600、方向键/Home/End、保留 `ic-tab-*`/`ic-panel-*`） | **符合** |
+| SC 表格徽章语义 | 合规动作/类型/分类/角色/审计动作改中性 `Tag`，布尔启用/灰度和状态改 `StatusInline`，配置描述本地化与合理列宽（Round 3 已建立） | **符合** |
+| Sales Workspace 品牌延续 | 页头增加 `交易` eyebrow + Display Serif H1、细线底部、quiet synthetic 文案，与 Orders/Workspace 同源；Group 受限态同步 | **符合**（截图审阅 `/commerce`） |
+| Saga Designer / AV | Saga Designer 紧凑 H1 改 Display Serif；AV Lab 标记改金色 `Tag` | **符合** |
+| 回归门禁 | `npm run verify` PASS（3,446 keys / 30 Vitest / build:prod）；Playwright 143 passed；H2 UI smoke PASS；Maven compile + harness-check PASS（Trivy/gitleaks 缺失跳过） | **PASS** |
+
+**剩余边界**：本次未新增像素级截图基线（保持人工截图审阅 + DOM/计算样式断言）；`SalesWorkspace`/`Saga Designer` 的复杂画布与流程内部仍以功能稳定为先，未做结构性重排；外部环境门禁按 D-34 仍不可验证。

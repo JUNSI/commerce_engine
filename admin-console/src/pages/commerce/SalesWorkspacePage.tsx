@@ -1095,7 +1095,10 @@ export default function SalesWorkspacePage() {
   if (isGroup) {
     return (
       <div className="space-y-4">
-        <h1 className="text-xl font-semibold text-surface-ink ">{t('commerce.title')}</h1>
+        <div>
+          <div className="mb-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-gold-700">{t('menu.commerce')}</div>
+          <h1 className="font-display text-[26px] font-semibold leading-[1.25] tracking-normal text-surface-ink sm:text-[30px]">{t('commerce.title')}</h1>
+        </div>
         <div className="rounded-md border border-status-warning-border bg-status-warning-bg p-5 text-sm text-status-warning flex gap-2">
           <AlertTriangle className="w-5 h-5 flex-shrink-0" />
           <span>{t('commerce.groupRestricted')}</span>
@@ -1114,12 +1117,13 @@ export default function SalesWorkspacePage() {
 
   return (
     <div className="space-y-6">
-      <div>
+      <div className="border-b border-surface-border pb-5">
+        <div className="mb-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-gold-700">{t('menu.commerce')}</div>
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-xl font-semibold text-surface-ink">{t('commerce.title')}</h1>
-          {reference && <Badge tone="warning" size="sm">{t('workspace.synthetic')}</Badge>}
+          <h1 className="font-display text-[26px] font-semibold leading-[1.25] tracking-normal text-surface-ink sm:text-[30px]">{t('commerce.title')}</h1>
+          {reference && <span className="text-xs text-gold-700">{t('workspace.synthetic')}</span>}
         </div>
-        <p className="text-sm text-surface-muted mt-1">{workspace.name} · {t('commerce.subtitle')}</p>
+        <p className="mt-1.5 text-sm text-surface-secondary">{workspace.name} · {t('commerce.subtitle')}</p>
         {reference && (
           <p className="text-xs text-surface-muted mt-1 font-mono">
             {t('commerce.seedVersion')}: {reference.seedVersion} · {t('commerce.source')}: {reference.source} · {t('commerce.priceAuthority')}: {priceSourceDisplay}

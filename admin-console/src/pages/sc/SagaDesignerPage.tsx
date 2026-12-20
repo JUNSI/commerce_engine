@@ -1488,7 +1488,7 @@ export default function SagaDesignerPage() {
                 <span className="hidden sm:inline">{t('sd.back', { defaultValue: 'Back' })}</span>
               </Button>
               <div className="min-w-0 flex-1">
-                <h1 className="text-sm sm:text-base font-semibold text-surface-ink truncate">{t('sd.title')}</h1>
+                <h1 className="truncate font-display text-[18px] font-semibold leading-tight text-surface-ink sm:text-[22px]">{t('sd.title')}</h1>
                 <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
                   <span className="font-mono text-surface-secondary break-all">{definition.type || '—'}</span>
                   {versionNumber != null && <Badge tone="default" size="sm">v{versionNumber}</Badge>}

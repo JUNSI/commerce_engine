@@ -18,6 +18,9 @@ import {
 import PageHeader from '@/components/PageHeader'
 import Badge from '@/components/ui/Badge'
 import Button from '@/components/ui/Button'
+import StatusInline from '@/components/ui/StatusInline'
+import Tag from '@/components/ui/Tag'
+import Tabs from '@/components/ui/Tabs'
 import Dialog from '@/components/ui/Dialog'
 import StatusBadge from '@/components/ui/StatusBadge'
 import TextArea from '@/components/ui/TextArea'
@@ -275,19 +278,6 @@ export default function IntegrationLandscapePage() {
 
   const availabilityResetKey = `${workspaceId || 'none'}:${generation}:${refreshEpoch}:${boundOms?.id || 'none'}`
 
-  const handleTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
-    let nextIndex: number | null = null
-    if (event.key === 'ArrowRight') nextIndex = (index + 1) % TABS.length
-    else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + TABS.length) % TABS.length
-    else if (event.key === 'Home') nextIndex = 0
-    else if (event.key === 'End') nextIndex = TABS.length - 1
-    if (nextIndex === null) return
-    event.preventDefault()
-    const nextKey = TABS[nextIndex].key
-    setTab(nextKey)
-    window.requestAnimationFrame(() => document.getElementById(`ic-tab-${nextKey}`)?.focus())
-  }
-
   const boundHealth = boundOms ? deriveHealth(boundOms, t) : null
   const boundKind = boundOms ? sourceKind(boundOms) : 'unverified'
   const pendingHealth = pendingSwitch ? deriveHealth(pendingSwitch, t) : null
@@ -320,20 +310,14 @@ export default function IntegrationLandscapePage() {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-surface-border bg-surface-card px-4 py-3 text-xs text-surface-secondary">
         <span className="flex flex-wrap items-center gap-1.5">
           <span className="text-surface-muted">{t('integration.scope', { defaultValue: 'Scope' })}:</span>
-          <Badge tone={isGroup ? 'default' : 'info'} size="sm">
-            {workspaceTypeLabel || '-'} · {workspace?.name || '-'}
-          </Badge>
+          <span className="font-medium text-surface-ink">{workspaceTypeLabel || '-'} · {workspace?.name || '-'}</span>
           {scopeId && <span className="font-mono text-xs text-surface-muted">{scopeId}</span>}
         </span>
         <span className="flex flex-wrap items-center gap-1.5">
           <span className="text-surface-muted">{t('integration.environment')}:</span>
-          <Badge tone="default" size="sm">{state.environment}</Badge>
+          <span className="font-mono text-surface-ink">{state.environment}</span>
         </span>
-        {workspace?.synthetic && (
-          <Badge tone="warning" size="sm">
-            {t('workspace.synthetic')}
-          </Badge>
-        )}
+        {workspace?.synthetic && <Tag tone="gold">{t('workspace.synthetic')}</Tag>}
         {boundOms && boundHealth ? (
           <span className="flex min-w-0 flex-wrap items-center gap-1.5">
             <span className="text-surface-muted">
@@ -342,11 +326,11 @@ export default function IntegrationLandscapePage() {
             <span className="break-words font-medium text-surface-ink">
               {boundOms.name} v{boundOms.version}
             </span>
-            <StatusBadge tone={boundHealth.tone} label={boundHealth.label} icon={boundHealth.icon} size="sm" />
-            <Badge tone={sourceBadgeTone(boundKind)} size="sm">
+            <StatusInline tone={boundHealth.tone} label={boundHealth.label} />
+            <Tag tone={boundKind === 'simulated' ? 'gold' : 'neutral'}>
               {boundKind === 'simulated' && <FlaskConical className="h-3 w-3" aria-hidden="true" />}
               {sourceLabel(boundOms, t)}
-            </Badge>
+            </Tag>
             <span className="tabular-nums text-surface-muted">
               {boundOms.lastCheckedAt
                 ? formatDateTime(boundOms.lastCheckedAt)
@@ -491,37 +475,21 @@ export default function IntegrationLandscapePage() {
 
       {hasLoaded && (!error || integrations.length > 0) && (
         <div>
-          <div
-            role="tablist"
-            aria-label={t('integration.tabsLabel', { defaultValue: 'Integration sections' })}
-            className="flex flex-wrap gap-1.5 rounded-md border border-surface-border bg-surface-card p-1.5"
-          >
-            {TABS.map((tab, index) => {
+          <Tabs
+            items={TABS.map((tab) => {
               const Icon = tab.icon
-              const active = activeTab === tab.key
-              return (
-                <button
-                  key={tab.key}
-                  id={`ic-tab-${tab.key}`}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  aria-controls={`ic-panel-${tab.key}`}
-                  tabIndex={active ? 0 : -1}
-                  onClick={() => setTab(tab.key)}
-                  onKeyDown={(event) => handleTabKeyDown(event, index)}
-                  className={`inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 ${
-                    active
-                      ? 'bg-primary-700 text-white'
-                      : 'text-surface-secondary hover:bg-surface-subtle hover:text-surface-ink'
-                  }`}
-                >
-                  <Icon className="h-4 w-4" aria-hidden="true" />
-                  {t(tab.labelKey, { defaultValue: tab.defaultLabel })}
-                </button>
-              )
+              return {
+                key: tab.key,
+                label: t(tab.labelKey, { defaultValue: tab.defaultLabel }),
+                icon: <Icon className="h-4 w-4" aria-hidden="true" />,
+              }
             })}
-          </div>
+            value={activeTab}
+            onChange={setTab}
+            ariaLabel={t('integration.tabsLabel', { defaultValue: 'Integration sections' })}
+            idPrefix="ic-tab"
+            controlsPrefix="ic-panel"
+          />
 
           <div
             role="tabpanel"

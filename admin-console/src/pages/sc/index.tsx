@@ -34,7 +34,6 @@ import PageHeader from '@/components/PageHeader'
 import PageState from '@/components/PageState'
 import EmptyState from '@/components/EmptyState'
 import Card from '@/components/ui/Card'
-import Badge from '@/components/ui/Badge'
 import StatusInline from '@/components/ui/StatusInline'
 import Tag from '@/components/ui/Tag'
 import DataTable from '@/components/ui/DataTable'
@@ -239,15 +238,15 @@ function ComplianceTab() {
     { title: t('sc.condition'), dataIndex: 'conditionExpr', key: 'conditionExpr', render: (v: string) => <span className="font-mono text-xs break-all">{v || '—'}</span> },
     {
       title: t('sc.action'), dataIndex: 'action', key: 'action',
-      render: (v: string) => <Badge tone={v === 'BLOCK' ? 'danger' : v === 'REVIEW' ? 'warning' : 'info'} size="sm">{v || '—'}</Badge>,
+      render: (v: string) => <Tag>{v || '—'}</Tag>,
     },
     {
       title: t('sc.active'), dataIndex: 'active', key: 'active',
-      render: (v: boolean) => <Badge tone={v ? 'success' : 'default'} size="sm">{v ? t('common.yes') : t('common.no')}</Badge>,
+      render: (v: boolean) => <StatusInline tone={v ? 'success' : 'default'} label={v ? t('common.yes') : t('common.no')} />,
     },
     {
       title: t('sc.grayScale'), dataIndex: 'grayScale', key: 'grayScale',
-      render: (v: boolean) => <Badge tone={v ? 'warning' : 'default'} size="sm">{v ? t('common.yes') : t('common.no')}</Badge>,
+      render: (v: boolean) => <StatusInline tone={v ? 'warning' : 'default'} label={v ? t('common.yes') : t('common.no')} />,
     },
   ]
 
@@ -316,12 +315,12 @@ function ReferentialTab() {
 
   const columns = [
     { title: t('oc.id'), dataIndex: 'id', key: 'id' },
-    { title: t('sc.category'), dataIndex: 'category', key: 'category', render: (v: string) => <Badge tone="default" size="sm">{v || '—'}</Badge> },
+    { title: t('sc.category'), dataIndex: 'category', key: 'category', render: (v: string) => <Tag>{v || '—'}</Tag> },
     { title: t('sc.code'), dataIndex: 'code', key: 'code', render: (v: string) => <span className="font-mono text-xs">{v || '—'}</span> },
     { title: t('sc.value'), dataIndex: 'value', key: 'value' },
     { title: t('sc.locale'), dataIndex: 'locale', key: 'locale' },
     { title: t('sc.sort'), dataIndex: 'sortOrder', key: 'sortOrder' },
-    { title: t('sc.active'), dataIndex: 'active', key: 'active', render: (v: boolean) => <Badge tone={v ? 'success' : 'default'} size="sm">{v ? t('common.yes') : t('common.no')}</Badge> },
+    { title: t('sc.active'), dataIndex: 'active', key: 'active', render: (v: boolean) => <StatusInline tone={v ? 'success' : 'default'} label={v ? t('common.yes') : t('common.no')} /> },
   ]
 
   return (
@@ -440,7 +439,7 @@ function AuditLogTab() {
   const columns = [
     { title: t('sc.timestamp'), dataIndex: 'createdAt', key: 'createdAt', render: (v: string) => formatDateTime(v) },
     { title: t('sc.actor'), dataIndex: 'operator', key: 'operator' },
-    { title: t('sc.action'), dataIndex: 'action', key: 'action', render: (v: string) => <Badge tone="info" size="sm">{v || '—'}</Badge> },
+    { title: t('sc.action'), dataIndex: 'action', key: 'action', render: (v: string) => <Tag>{v || '—'}</Tag> },
     { title: t('sc.target'), dataIndex: 'entityType', key: 'entityType', render: (v: string, row: any) => <span className="font-mono text-xs">{v || '—'}:{row.entityId || '—'}</span> },
     { title: t('sc.result'), dataIndex: 'result', key: 'result', render: (v: string) => <StatusInline tone={v === 'SUCCESS' ? 'success' : 'danger'} label={v || '—'} /> },
     {
@@ -652,7 +651,7 @@ function ApprovalTab() {
 
   const columns = [
     { title: t('sc.approvalNo'), dataIndex: 'approvalNo', key: 'approvalNo', render: (v: string) => <span className="font-mono text-xs">{v || '—'}</span> },
-    { title: t('sc.type'), dataIndex: 'type', key: 'type', render: (v: string) => <Badge tone="info" size="sm">{v || '—'}</Badge> },
+    { title: t('sc.type'), dataIndex: 'type', key: 'type', render: (v: string) => <Tag>{v || '—'}</Tag> },
     { title: t('sc.target'), dataIndex: 'targetNo', key: 'targetNo' },
     { title: t('sc.requester'), dataIndex: 'requester', key: 'requester' },
     { title: t('sc.approver'), dataIndex: 'approver', key: 'approver', render: (v: string) => v || '—' },
@@ -845,7 +844,7 @@ function PermissionTab() {
 
   const columns = [
     { title: t('oc.id'), dataIndex: 'id', key: 'id', render: (v: any) => v ?? '—' },
-    { title: t('sc.roleCode'), dataIndex: 'roleCode', key: 'roleCode', render: (v: string) => <Badge tone="info" size="sm">{v || '—'}</Badge> },
+    { title: t('sc.roleCode'), dataIndex: 'roleCode', key: 'roleCode', render: (v: string) => <Tag>{v || '—'}</Tag> },
     { title: t('sc.roleName'), dataIndex: 'roleName', key: 'roleName', render: (v: string) => v || '—' },
     { title: t('sc.permissions'), dataIndex: 'permissions', key: 'permissions', render: (v: any) => <span className="text-xs text-surface-secondary break-all">{Array.isArray(v) ? v.join(', ') : (v || '—')}</span> },
     { title: t('common.description'), dataIndex: 'description', key: 'description', render: (v: string) => v || '—' },

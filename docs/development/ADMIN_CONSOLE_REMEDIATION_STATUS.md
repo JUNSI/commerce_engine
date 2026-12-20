@@ -3,7 +3,7 @@
 - **Reference review**: `docs/archi/Admin-Console-UX-Design-Review_v1.0.md`
 - **Date**: 2026-12-20
 - **Scope**: Admin Console (React/Vite), Admin BFF, Configuration/Management runtime, Saga Orchestrator, Integration Runtime, Commerce Runtime risk-release path, shared security Role definitions.
-- **Decision records**: `docs/development/DECISIONS.md` D-28 – D-42.
+- **Decision records**: `docs/development/DECISIONS.md` D-28 – D-43.
 
 ## Completed
 
@@ -66,6 +66,12 @@
 - Added shared `Tabs` (navy underline, roving keyboard focus) and `FilterBar` (filters left / count+actions right); migrated OC sub-tabs, Order Detail tabs and Orders/Payment/Risk toolbars.
 - Removed outer Card wrapper around OC non-orders tabs (single surface DataTable panels); SC governance cards now use `p-0` + embedded DataTables, localized config descriptions via shared i18n mapping, Tag/StatusInline semantics and module eyebrows.
 - Refined Dialog/Drawer/Empty primitives (navy overlay, overlay shadow token, 17–18px headers, 40px muted icon containers, shared secondary retry Button); added Login/migrated-surface regression assertions and updated self-review.
+
+### Premium UI Refinement Round 4 (D-43)
+- Integration cards/strip: replaced multi-badge clusters with `StatusInline` health and neutral `Tag` metadata (gold tag only for simulated source), quiet scope/environment text, card hover restraint; migrated Integration tabs to shared `Tabs` primitive.
+- SC governance tables: remaining classification/boolean badges converted to `Tag`/`StatusInline`; integrated config labels/columns from Round 3 retained.
+- Sales Workspace header aligned (eyebrow + Display Serif H1 + quiet synthetic meta + hairline); Saga Designer H1 Display Serif; AV Lab marker uses gold `Tag`.
+- Verified screenshots `/ic/landscape` and `/commerce`; all gates pass (Playwright 143, H2 smoke, verify, Maven compile/harness).
 
 ## Verification Run
 

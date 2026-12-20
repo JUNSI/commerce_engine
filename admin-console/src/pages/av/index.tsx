@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Navigate, Link, useLocation } from 'react-router-dom'
 import { Activity, Gauge, ArrowUpRight } from 'lucide-react'
 import PageHeader from '@/components/PageHeader'
-import Badge from '@/components/ui/Badge'
+import Tag from '@/components/ui/Tag'
 import EmptyState from '@/components/EmptyState'
 import WaterfallView from './components/OtelWaterfallView'
 import ReplayView from './components/ReplayView'
@@ -132,9 +132,7 @@ export default function AVPage() {
                 {t(group.labelKey, { defaultValue: group.defaultLabel })}
               </span>
               {group.key === 'lab' && (
-                <Badge tone="warning" size="sm">
-                  {t('av.lab.badgeShort', { defaultValue: 'Sample' })}
-                </Badge>
+                <Tag tone="gold">{t('av.lab.badgeShort', { defaultValue: 'Sample' })}</Tag>
               )}
             </div>
             <div
