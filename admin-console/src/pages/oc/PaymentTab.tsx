@@ -2,13 +2,12 @@ import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { AlertTriangle, Eye, Info, RefreshCw } from 'lucide-react'
+import { AlertTriangle, Eye, Info } from 'lucide-react'
 import { paymentIntentApi } from '@/services/api'
 import { apiErrorMessage } from '@/utils/errors'
 import { formatDateTime, formatMoney } from '@/utils/format'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
-import IconButton from '@/components/ui/IconButton'
 import FilterBar from '@/components/ui/FilterBar'
 import DataTable from '@/components/ui/DataTable'
 import Modal from '@/components/ui/Modal'
@@ -30,7 +29,7 @@ export default function PaymentTab() {
   const [detailIntent, setDetailIntent] = useState<any>(null)
   const pageSize = 10
 
-  const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['payment-intents-all'],
     queryFn: () => paymentIntentApi.list(),
     retry: false,
@@ -207,15 +206,6 @@ export default function PaymentTab() {
               <span className="text-xs text-surface-muted" role="status">
                 {t('oc.clientPagingNotice', { shown: filtered.length, total: intents.length })}
               </span>
-              <IconButton
-                label={t('common.refresh')}
-                variant="secondary"
-                size="md"
-                loading={isFetching}
-                onClick={() => void refetch()}
-              >
-                <RefreshCw className="h-4 w-4" aria-hidden="true" />
-              </IconButton>
             </>
           )}
         />

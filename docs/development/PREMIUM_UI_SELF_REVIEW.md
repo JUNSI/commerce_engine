@@ -230,3 +230,15 @@
 | 测试/门禁 | 更新 Workspace 治理测试去掉 Synthetic 断言；`npm run verify` PASS（3,478 keys / 30 Vitest / build:prod）；Playwright 147 passed；H2 UI smoke PASS；Maven compile + harness PASS | **PASS** |
 
 **剩余边界**：外部环境门禁按 D-34 仍不可验证；i18n 中保留未使用的旧 key 以兼容未来复用。
+
+---
+
+## 16. Round 12 自检补充（D-51）
+
+| 要求 | 改造与验证 | 自检结论 |
+|---|---|---|
+| 审计并移除不必要的刷新按钮 | 删除平台所有通用 “刷新/Refresh” 手工按钮（销售工作区待确认列表、SC 配置/合规/参考数据/审计、Saga、服务注册三 Tab、AV 四视图、Trace、OC 六列表/订单/支付/风控/售后、订单详情、Workspace、DC、集成、政策模拟）；RuntimePanel 标题图标改为 Activity | **符合**（10 个主要路由 UI 扫描 `刷新/Refresh` 可见按钮均为 0） |
+| 保留必要动作 | 仅保留错误态“重试/Retry”、业务语义查询命令（原订单/报价重新查询、库存同步、可用性重试查询）及开发者门户动态目录加载动作 | **符合** |
+| 布局/测试/门禁 | 清理未使用按钮/图标/状态与解构变量；Playwright 断言刷新按钮已移除；`npm run verify` PASS（3,478 keys / 30 Vitest / build:prod）；Playwright 147 passed；H2 UI smoke PASS；Maven compile + harness PASS | **PASS** |
+
+**剩余边界**：外部环境门禁按 D-34 仍不可验证；i18n 保留旧 key 以兼容。

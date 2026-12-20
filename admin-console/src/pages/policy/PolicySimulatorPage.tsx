@@ -2,7 +2,6 @@ import NativeSelect from '@/components/ui/NativeSelect'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  RefreshCw,
   ShieldCheck,
   AlertTriangle,
   ChevronDown,
@@ -661,17 +660,6 @@ export default function PolicySimulatorPage() {
       <PageHeader
         eyebrow={t('menu.businessPolicies')}
         title={t('policy.title')}
-        actions={
-          <Button
-            variant="secondary"
-            size="md"
-            loading={releasesLoading}
-            onClick={() => void reloadReleases()}
-          >
-            <RefreshCw className="w-4 h-4" aria-hidden="true" />
-            {t('common.refresh')}
-          </Button>
-        }
       />
 
       {releasesError && (

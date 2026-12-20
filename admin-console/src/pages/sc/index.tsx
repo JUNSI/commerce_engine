@@ -9,7 +9,6 @@ import {
   Download,
   History,
   Lock,
-  RefreshCw,
   Search,
   Send,
   XCircle,
@@ -193,7 +192,6 @@ function ConfigManagementTab() {
 
       <Card
         title={t('sc.effectiveConfigTitle', { defaultValue: 'Effective configuration (read-only)' })}
-        extra={<Button variant="secondary" size="sm" loading={effectiveQuery.isFetching} onClick={() => void effectiveQuery.refetch()}><RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> {t('common.refresh')}</Button>}
         bodyClassName="p-0"
       >
         {effectiveQuery.isLoading ? (
@@ -258,11 +256,6 @@ function ComplianceTab() {
       </div>
       <Card
         title={t('sc.complianceRulesTitle')}
-        extra={
-          <Button variant="secondary" size="sm" loading={query.isFetching} onClick={() => void query.refetch()}>
-            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> {t('common.refresh')}
-          </Button>
-        }
         bodyClassName="p-0"
       >
         <div className="border-b border-surface-border px-5 py-4">
@@ -345,9 +338,6 @@ function ReferentialTab() {
                 <option key={cat} value={cat}>{cat}</option>
               ))}
             </NativeSelect>
-            <Button variant="secondary" size="sm" loading={query.isFetching} onClick={() => void query.refetch()}>
-              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> {t('common.refresh')}
-            </Button>
           </div>
         }
       >
@@ -498,7 +488,7 @@ function AuditLogTab() {
           )}
         </div>
       </Card>
-      <Card title={t('sc.auditLogsTitle')} bodyClassName="p-0" extra={<Button variant="secondary" size="sm" loading={query.isFetching} onClick={() => void query.refetch()}><RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> {t('common.refresh')}</Button>}>
+      <Card title={t('sc.auditLogsTitle')} bodyClassName="p-0">
         {query.isLoading ? (
           <PageState state="loading" compact />
         ) : query.isError ? (

@@ -6,7 +6,6 @@ import {
   GitBranch,
   Maximize2,
   Radio,
-  RefreshCw,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react'
@@ -792,21 +791,9 @@ export default function ServiceTopologyTab({ onOpenService }: ServiceTopologyTab
   const truncated = Boolean(servicesQuery.data?.truncated || depsQuery.data?.truncated)
 
   const cardTitle = t('sc.registry.topology.title', { defaultValue: 'Service topology' })
-  const refreshButton = (
-    <Button
-      size="sm"
-      variant="secondary"
-      loading={servicesQuery.isFetching || depsQuery.isFetching}
-      onClick={handleRefresh}
-    >
-      <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-      {t('common.refresh', { defaultValue: 'Refresh' })}
-    </Button>
-  )
-
   if (isLoading) {
     return (
-      <Card title={cardTitle} extra={refreshButton}>
+      <Card title={cardTitle}>
         <PageState state="loading" compact />
       </Card>
     )
@@ -814,7 +801,7 @@ export default function ServiceTopologyTab({ onOpenService }: ServiceTopologyTab
 
   if (isError) {
     return (
-      <Card title={cardTitle} extra={refreshButton}>
+      <Card title={cardTitle}>
         <EmptyState
           variant="error"
           title={t('sc.registry.topology.errorTitle', { defaultValue: 'Failed to load topology' })}
@@ -828,7 +815,7 @@ export default function ServiceTopologyTab({ onOpenService }: ServiceTopologyTab
 
   if (nodes.length === 0) {
     return (
-      <Card title={cardTitle} extra={refreshButton}>
+      <Card title={cardTitle}>
         <EmptyState
           variant="empty"
           title={t('sc.registry.topology.emptyTitle', { defaultValue: 'No topology data' })}
@@ -852,7 +839,7 @@ export default function ServiceTopologyTab({ onOpenService }: ServiceTopologyTab
     : t('sc.registry.topology.actionOpen', { defaultValue: 'open 1-hop view' })
 
   return (
-    <Card title={cardTitle} extra={refreshButton}>
+    <Card title={cardTitle}>
       <div className="space-y-3">
         <p className="text-xs text-surface-muted">
           {t('sc.registry.topology.description', {

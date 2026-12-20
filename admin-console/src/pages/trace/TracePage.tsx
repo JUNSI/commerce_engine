@@ -9,7 +9,6 @@ import {
   EyeOff,
   History,
   Loader2,
-  RefreshCw,
   Search,
   Trash2,
   X,
@@ -346,17 +345,6 @@ export default function TracePage() {
                 {loading && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
                 {loading ? t('common.querying') : t('common.search')}
               </button>
-              {submittedReference && (
-                <button
-                  type="button"
-                  onClick={() => queryFromUser(submittedReference)}
-                  disabled={loading}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 py-2.5 rounded-md border border-surface-border bg-surface-card text-sm font-medium text-surface-ink hover:bg-surface-subtle disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
-                >
-                  <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-                  {t('common.refresh')}
-                </button>
-              )}
             </div>
           </form>
 

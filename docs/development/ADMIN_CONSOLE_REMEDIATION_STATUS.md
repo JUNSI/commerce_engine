@@ -3,7 +3,7 @@
 - **Reference review**: `docs/archi/Admin-Console-UX-Design-Review_v1.0.md`
 - **Date**: 2026-12-20
 - **Scope**: Admin Console (React/Vite), Admin BFF, Configuration/Management runtime, Saga Orchestrator, Integration Runtime, Commerce Runtime risk-release path, shared security Role definitions.
-- **Decision records**: `docs/development/DECISIONS.md` D-28 – D-50.
+- **Decision records**: `docs/development/DECISIONS.md` D-28 – D-51.
 
 ## Completed
 
@@ -101,6 +101,9 @@
 
 ### Remove Workspace Type/Synthetic Metadata Everywhere (D-50)
 - Removed decorative workspace-type/synthetic labels from Policy/Workspace headers, Sales data-source/price-source header labels, Trace scope meta, Portal hero badge, Integration scope bar, and Workspace Overview cards; PageHeader right-aligns actions when meta is removed.
+
+### Remove Redundant Refresh Buttons (D-51)
+- Removed generic manual Refresh buttons from headers/toolbars/cards across Sales, SC, Saga, Service Registry, AV, Trace, OC tabs, Order Detail, Workspace, DC, Integration and Policy; kept only error retries, explicit domain query commands and Dev Portal dynamic catalog loader. Updated Premium UI tests to assert Refresh controls are absent.
 
 ## Verification Run
 

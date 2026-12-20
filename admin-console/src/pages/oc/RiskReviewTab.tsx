@@ -2,14 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { Eye, RefreshCw, ShieldCheck } from 'lucide-react'
+import { Eye, ShieldCheck } from 'lucide-react'
 import api, { orderApi } from '@/services/api'
 import { usePermission } from '@/hooks/usePermission'
 import { apiErrorMessage } from '@/utils/errors'
 import { formatDateTime, formatMoney } from '@/utils/format'
 import DataTable from '@/components/ui/DataTable'
 import Button from '@/components/ui/Button'
-import IconButton from '@/components/ui/IconButton'
 import FilterBar from '@/components/ui/FilterBar'
 import Select from '@/components/ui/Select'
 import EmptyState from '@/components/EmptyState'
@@ -43,7 +42,7 @@ export default function RiskReviewTab() {
     setSearchParams(next, { replace: true })
   }
 
-  const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['risk-review-orders', page, size, statusFilter],
     queryFn: () =>
       api.get('/admin/api/v1/orders/risk-review', {
@@ -198,17 +197,6 @@ export default function RiskReviewTab() {
                 ]}
               />
             </div>
-          )}
-          right={(
-            <IconButton
-              label={t('common.refresh')}
-              variant="secondary"
-              size="md"
-              loading={isFetching}
-              onClick={() => void refetch()}
-            >
-              <RefreshCw className="h-4 w-4" aria-hidden="true" />
-            </IconButton>
           )}
         />
 

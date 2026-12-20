@@ -3,13 +3,12 @@ import { useMemo, useState } from 'react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronDown, ChevronUp, Clock, Database, Layers, RefreshCw, Search, Server, Truck } from 'lucide-react'
+import { ChevronDown, ChevronUp, Clock, Database, Layers, Search, Server, Truck } from 'lucide-react'
 import PageHeader from '@/components/PageHeader'
 import PageState from '@/components/PageState'
 import EmptyState from '@/components/EmptyState'
 import Card from '@/components/ui/Card'
 import StatusBadge from '@/components/ui/StatusBadge'
-import Button from '@/components/ui/Button'
 import { dcApi } from '@/services/api'
 import { apiErrorMessage } from '@/utils/errors'
 import { formatDateTime } from '@/utils/format'
@@ -166,7 +165,7 @@ function useInfrastructureHealth() {
 
 function HealthPanel({ mode }: { mode: 'infra' | 'services' }) {
   const { t } = useTranslation()
-  const { data, isLoading, isError, error, refetch, isFetching, dataUpdatedAt } = useInfrastructureHealth()
+  const { data, isLoading, isError, error, refetch, dataUpdatedAt } = useInfrastructureHealth()
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [categoryFilter, setCategoryFilter] = useState<string>('all')
@@ -260,9 +259,6 @@ function HealthPanel({ mode }: { mode: 'infra' | 'services' }) {
         <div className="flex items-center gap-3 flex-wrap">
           <span className="text-sm text-surface-muted">{t('dc.healthSummary', { up: upCount, total: entries.length })}</span>
           {dataUpdatedAt > 0 && <span className="text-xs text-surface-muted">{t('dc.asOf', { defaultValue: 'As of' })} {formatDateTime(new Date(dataUpdatedAt).toISOString())}</span>}
-          <Button variant="secondary" size="sm" loading={isFetching} onClick={() => void refetch()}>
-            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> {t('common.refresh')}
-          </Button>
         </div>
       </div>
 

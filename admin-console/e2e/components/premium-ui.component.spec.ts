@@ -107,7 +107,7 @@ test.describe('Premium quiet-luxury UI grammar', () => {
     await expect(page.getByRole('tab', { name: 'Order Management' })).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByRole('tab', { name: 'Order Orchestration' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Create order in Sales Workspace' })).toHaveCount(1)
-    await expect(page.getByRole('button', { name: 'Refresh' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Refresh' })).toHaveCount(0)
 
     const table = page.locator('main table')
     await expect(table.getByRole('rowheader').or(table.locator('thead th')).filter({ hasText: 'Payment status' }).first()).toBeVisible()
@@ -137,7 +137,7 @@ test.describe('Premium quiet-luxury UI grammar', () => {
     }
     await page.goto('/oc/orders?tab=payments')
     await expect(page.getByRole('tab', { name: 'Payment Monitoring' })).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByRole('button', { name: 'Refresh' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Refresh' })).toHaveCount(0)
     await page.goto('/policy')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Policy Simulator')
     await expect(page.getByText('Business Policies', { exact: true }).first()).toBeVisible()

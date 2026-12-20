@@ -10,7 +10,6 @@ import {
   FlaskConical,
   Lock,
   Plug,
-  RefreshCw,
   Settings,
   ShieldAlert,
   X,
@@ -198,14 +197,6 @@ export default function IntegrationLandscapePage() {
     setSearchParams(next, { replace: true })
   }
 
-  const handleRefresh = () => {
-    setRefreshEpoch((value) => value + 1)
-    setActionError(null)
-    setActionMessage(null)
-    setLastSwitchResult(null)
-    void loadLandscape()
-  }
-
   const openSwitch = (connector: IntegrationConnector) => {
     if (!isSwitchEligible(connector, { isGroup, canSwitchPermission })) return
     setPendingSwitch(connector)
@@ -280,20 +271,7 @@ export default function IntegrationLandscapePage() {
     <div className="space-y-4">
       <PageHeader
         title={t('integration.title')}
-        icon={<Plug className="h-5 w-5" aria-hidden="true" />}
         breadcrumb={t('menu.integration')}
-        actions={
-          <Button
-            type="button"
-            size="md"
-            variant="secondary"
-            loading={loading}
-            onClick={handleRefresh}
-          >
-            {!loading && <RefreshCw className="h-4 w-4" aria-hidden="true" />}
-            {t('common.refresh')}
-          </Button>
-        }
       />
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-surface-border bg-surface-card px-4 py-3 text-xs text-surface-secondary">

@@ -4,14 +4,12 @@ import { useQuery } from '@tanstack/react-query'
 import {
   Activity,
   ExternalLink,
-  RefreshCw,
   Search,
   Server,
   X,
 } from 'lucide-react'
 import Button from '@/components/ui/Button'
 import FilterBar from '@/components/ui/FilterBar'
-import IconButton from '@/components/ui/IconButton'
 import Input from '@/components/ui/Input'
 import DataTable, { type Column } from '@/components/ui/DataTable'
 import PageState from '@/components/PageState'
@@ -231,17 +229,6 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
               </Button>
             )}
           </div>
-        )}
-        right={(
-          <IconButton
-            label={t('common.refresh', { defaultValue: 'Refresh' })}
-            variant="secondary"
-            size="md"
-            loading={activeQuery.isFetching}
-            onClick={handleRefresh}
-          >
-            <RefreshCw className="h-4 w-4" aria-hidden="true" />
-          </IconButton>
         )}
       />
 

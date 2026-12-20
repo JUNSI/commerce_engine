@@ -719,10 +719,6 @@ export default function OrderDetail() {
         }
         actions={
           <>
-            <Button size="sm" variant="secondary" onClick={() => orderQuery.refetch()} loading={orderQuery.isFetching}>
-              <RefreshCw className="w-4 h-4" aria-hidden="true" />
-              {t('common.refresh')}
-            </Button>
             <Button size="sm" variant="ghost" onClick={handleBack}>
               <ArrowLeft className="w-4 h-4" aria-hidden="true" />
               {t('common.back')}

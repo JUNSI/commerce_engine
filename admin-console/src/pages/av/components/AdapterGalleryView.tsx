@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, CheckCircle, Plug, RefreshCw, Search, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle, Plug, Search, XCircle } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import Card from '@/components/ui/Card'
 import Badge, { type BadgeTone } from '@/components/ui/Badge'
@@ -117,7 +117,7 @@ export default function AdapterGalleryView() {
   const { t } = useTranslation()
   const [search, setSearch] = useState('')
 
-  const { data: adaptersRes, isLoading, isError, error, refetch, isFetching } = useQuery({
+  const { data: adaptersRes, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['avAdapters'],
     queryFn: () => avApi.adapters(),
   })
@@ -158,15 +158,6 @@ export default function AdapterGalleryView() {
             })}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => void refetch()}
-          disabled={isFetching}
-          className="inline-flex shrink-0 items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${isFetching ? 'animate-spin' : ''}`} aria-hidden="true" />
-          {t('common.refresh')}
-        </button>
       </div>
 
       {isLoading && <AdapterSkeleton />}

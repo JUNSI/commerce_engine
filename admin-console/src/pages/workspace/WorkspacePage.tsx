@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { RefreshCw, Info, ChevronDown, ChevronRight, ExternalLink } from 'lucide-react'
+import { Info, ChevronDown, ChevronRight, ExternalLink } from 'lucide-react'
 import WorkspaceOverview from '@/components/business/workspace/WorkspaceOverview'
 import BrandList from '@/components/business/workspace/BrandList'
 import CapabilityMatrix from '@/components/business/capability/CapabilityMatrix'
@@ -69,7 +69,6 @@ export default function WorkspacePage({ section = 'overview' }: Props) {
   const [configLoading, setConfigLoading] = useState(false)
   const [configError, setConfigError] = useState<string | null>(null)
   const [expandedConfig, setExpandedConfig] = useState<Record<string, boolean>>({})
-  const [reloading, setReloading] = useState(false)
   const [capRetry, setCapRetry] = useState(0)
   const capSeq = useRef(0)
   const configSeq = useRef(0)
@@ -158,15 +157,6 @@ export default function WorkspacePage({ section = 'overview' }: Props) {
     return () => { configSeq.current += 1 }
   }, [loadConfig, generation])
 
-  const handleReload = async () => {
-    setReloading(true)
-    try {
-      await reloadWorkspace()
-    } finally {
-      setReloading(false)
-    }
-  }
-
   const scopeLabel = (scope: string) => {
     const key = `workspace.scope_${scope}`
     const translated = t(key)
@@ -216,18 +206,6 @@ export default function WorkspacePage({ section = 'overview' }: Props) {
       <PageHeader
         eyebrow={section === 'overview' ? t('workspace.title') : undefined}
         title={title}
-        actions={(
-          <Button
-            type="button"
-            size="md"
-            variant="secondary"
-            loading={reloading || state.loadingWorkspace}
-            onClick={() => void handleReload()}
-          >
-            <RefreshCw className="h-4 w-4" aria-hidden="true" />
-            {t('common.refresh')}
-          </Button>
-        )}
       />
 
       {isGroup && section === 'overview' && (

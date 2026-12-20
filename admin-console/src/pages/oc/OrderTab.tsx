@@ -2,13 +2,12 @@ import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { Eye, RefreshCw, ShieldAlert } from 'lucide-react'
+import { Eye, ShieldAlert } from 'lucide-react'
 import { orderApi } from '@/services/api'
 import { apiErrorMessage } from '@/utils/errors'
 import { formatDateTime, formatMoney } from '@/utils/format'
 import DataTable from '@/components/ui/DataTable'
 import Button from '@/components/ui/Button'
-import IconButton from '@/components/ui/IconButton'
 import FilterBar from '@/components/ui/FilterBar'
 import Input from '@/components/ui/Input'
 import Select from '@/components/ui/Select'
@@ -54,7 +53,7 @@ export default function OrderTab() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchInput])
 
-  const { data: orderData, isLoading, isError, error, refetch, isFetching } = useQuery({
+  const { data: orderData, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['orders', page, pageSize, statusFilter, search],
     queryFn: () =>
       orderApi.list({
@@ -182,15 +181,6 @@ export default function OrderTab() {
             <p className="text-xs text-surface-muted" role="status">
               {tx('oc.serverResultCount').replace('{{total}}', String(total))}
             </p>
-            <IconButton
-              label={t('common.refresh')}
-              variant="secondary"
-              size="md"
-              loading={isFetching}
-              onClick={() => void refetch()}
-            >
-              <RefreshCw className="h-4 w-4" aria-hidden="true" />
-            </IconButton>
           </>
         )}
       />

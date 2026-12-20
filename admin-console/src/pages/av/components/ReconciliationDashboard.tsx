@@ -76,7 +76,7 @@ export default function ReconciliationDashboard() {
   const [statusFilter, setStatusFilter] = useState('')
   const [expandedId, setExpandedId] = useState<string | null>(null)
 
-  const { data: reconRes, isLoading, isError, error, refetch, isFetching } = useQuery({
+  const { data: reconRes, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['avReconciliation', page, pageSize],
     queryFn: () => avApi.reconciliation({ page: page - 1, size: pageSize }),
   })
@@ -118,15 +118,6 @@ export default function ReconciliationDashboard() {
             })}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => void refetch()}
-          disabled={isFetching}
-          className="inline-flex shrink-0 items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${isFetching ? 'animate-spin' : ''}`} aria-hidden="true" />
-          {t('common.refresh')}
-        </button>
       </div>
 
       {isLoading && (

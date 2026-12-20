@@ -463,9 +463,6 @@ export default function AfterSalesTab() {
               {t('common.add')}
             </Button>
           )}
-          <Button size="sm" variant="ghost" onClick={() => ticketsQuery.refetch()} loading={ticketsQuery.isFetching}>
-            {t('common.refresh')}
-          </Button>
         </div>
       </div>
 

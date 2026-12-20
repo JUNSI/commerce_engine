@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
-import { Plus, Pencil, Trash2, Search, RefreshCw, Eye, History } from 'lucide-react'
+import { Plus, Pencil, Trash2, Search, Eye, History } from 'lucide-react'
 import { usePermission } from '@/hooks/usePermission'
 import { sagaApi } from '@/services/api'
 import type {
@@ -454,15 +454,6 @@ export default function SagaManagementPage() {
 
   const actions = (
     <div className="flex flex-wrap items-center gap-2">
-      <Button
-        size="sm"
-        variant="secondary"
-        onClick={() => void listQuery.refetch()}
-        loading={listQuery.isFetching && !listQuery.isLoading}
-      >
-        <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-        {t('common.refresh')}
-      </Button>
       {canEdit && (
         <Button size="sm" onClick={() => navigate('/sc/saga-designer')}>
           <Plus className="w-3.5 h-3.5" aria-hidden="true" />

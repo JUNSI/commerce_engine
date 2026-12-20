@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
-import { RefreshCw, Search, X } from 'lucide-react'
+import { Search, X } from 'lucide-react'
 import Button from '@/components/ui/Button'
 import FilterBar from '@/components/ui/FilterBar'
-import IconButton from '@/components/ui/IconButton'
 import Input from '@/components/ui/Input'
 import Select from '@/components/ui/Select'
 import Badge from '@/components/ui/Badge'
@@ -272,17 +271,6 @@ export default function DependenciesTab({ onOpenService }: DependenciesTabProps)
               </Button>
             )}
           </>
-        )}
-        right={(
-          <IconButton
-            label={t('common.refresh', { defaultValue: 'Refresh' })}
-            variant="secondary"
-            size="md"
-            loading={activeQuery.isFetching}
-            onClick={handleRefresh}
-          >
-            <RefreshCw className="h-4 w-4" aria-hidden="true" />
-          </IconButton>
         )}
       />
 

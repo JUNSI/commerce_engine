@@ -197,7 +197,6 @@ function ProductTab() {
         <div className="w-full sm:w-72">
           <Input aria-label={t('oc.searchProducts')} placeholder={t('oc.searchProducts')} value={search} onChange={e => setSearch(e.target.value)} />
         </div>
-        <Button size="sm" variant="secondary" onClick={() => refetch()} loading={isLoading}>{t('common.refresh')}</Button>
         {search !== debouncedSearch && (<span className="text-xs text-surface-muted flex items-center gap-1"><Loader2 className="w-3 h-3 animate-spin" />{t('common.searching')}</span>)}
       </div>
 
@@ -448,7 +447,7 @@ function CustomerTab() {
   const [selectedCustomer, setSelectedCustomer] = useState<any>(null)
   const pageSize = 10
 
-  const { data: customerData, isLoading, isError, error, refetch, isFetching } = useQuery({
+  const { data: customerData, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['customers', page, pageSize, statusFilter, search],
     queryFn: () => customerApi.list({ page: page - 1, size: pageSize, status: statusFilter || undefined, search: search || undefined }),
     retry: false,
@@ -504,7 +503,6 @@ function CustomerTab() {
             onChange={e => { setSearch(e.target.value); setPage(1) }}
           />
         </div>
-        <Button size="sm" variant="secondary" onClick={() => refetch()} loading={isFetching}>{t('common.refresh')}</Button>
       </div>
 
       <DataTable
@@ -577,7 +575,7 @@ function CampaignTab() {
 
   useEffect(() => { setPreSale(editing?.preSale || false) }, [editing])
 
-  const { data: campaignData, isLoading, isError, error, refetch, isFetching } = useQuery({
+  const { data: campaignData, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['campaigns', page, pageSize, search],
     queryFn: () => campaignApi.list({ page: page - 1, size: pageSize, search: search || undefined }),
     retry: false,
@@ -813,7 +811,6 @@ function CampaignTab() {
         <div className="w-full sm:w-64">
           <Input aria-label={t('oc.searchCampaigns')} placeholder={t('oc.searchCampaigns')} value={search} onChange={e => { setSearch(e.target.value); setPage(1) }} />
         </div>
-        <Button size="sm" variant="secondary" onClick={() => refetch()} loading={isFetching}>{t('common.refresh')}</Button>
         {canEditCampaign && (
           <Button size="sm" onClick={() => { setFormError(null); setDetailOpen(false); setEditing(null); setModalOpen(true) }}>{t('common.add')}</Button>
         )}
@@ -1099,7 +1096,7 @@ function StoreTab() {
   const txd = useTx()
   const [page, setPage] = useState(1)
   const pageSize = 10
-  const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['stores', page, pageSize],
     queryFn: () => storeApi.list({ page: page - 1, size: pageSize }),
     retry: false,
@@ -1122,10 +1119,6 @@ function StoreTab() {
         <Card className="p-3"><div className="text-xl font-bold text-status-success">{stats.active}</div><div className="text-xs text-surface-muted">{t('oc.active')} · {txd('oc.currentPageOnly')}</div></Card>
         <Card className="p-3"><div className="text-xl font-bold text-surface-muted">{stats.inactive}</div><div className="text-xs text-surface-muted">{t('oc.inactive')} · {txd('oc.currentPageOnly')}</div></Card>
         <Card className="p-3"><div className="text-xl font-bold text-status-info">{stats.pickup}</div><div className="text-xs text-surface-muted">{t('oc.pickupEnabled')} · {txd('oc.currentPageOnly')}</div></Card>
-      </div>
-
-      <div className="flex justify-end">
-        <Button size="sm" variant="secondary" onClick={() => refetch()} loading={isFetching}>{t('common.refresh')}</Button>
       </div>
 
       {isError ? (
@@ -1237,9 +1230,8 @@ function InventoryTab() {
       </div>
 
       <Card className="p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div className="mb-4">
           <h3 className="text-sm font-semibold text-surface-ink">{t('oc.inventorySyncOrchestration')}</h3>
-          <Button size="sm" variant="secondary" onClick={() => refetch()} loading={invLoading}>{t('common.refresh')}</Button>
         </div>
         {isError ? (
           <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error flex flex-wrap items-center justify-between gap-2">
@@ -1399,7 +1391,6 @@ function ReconciliationTab() {
             <Input label={t('oc.status')} aria-label={t('oc.filterByStatus')} placeholder={t('oc.filterByStatus')} value={status} onChange={(e) => { setStatus(e.target.value); setPage(0) }} />
           </div>
           <div className="flex items-center gap-2">
-            <Button size="sm" variant="secondary" onClick={() => refetch()} loading={isLoading}>{t('common.refresh')}</Button>
             <button type="button" onClick={() => downloadCSV('reconciliation.csv', data?.data || [], [
               { key: 'id', label: t('oc.id') }, { key: 'reconciliationNo', label: t('oc.reconciliationNo') }, { key: 'status', label: t('oc.status') },
               { key: 'channel', label: t('oc.channel') }, { key: 'amount', label: t('oc.amount') }, { key: 'difference', label: t('oc.difference') }, { key: 'createdAt', label: t('oc.createdAt') }

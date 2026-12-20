@@ -2005,11 +2005,8 @@ export default function SalesWorkspacePage() {
           )
         })()}
         <div className="overflow-hidden rounded-md border border-surface-border">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-surface-border px-4 py-3">
+          <div className="border-b border-surface-border px-4 py-3">
             <div className="text-[13px] font-semibold text-surface-secondary">{t('commerce.pendingList')} ({pendingRequests.length})</div>
-            <Button size="sm" variant="secondary" loading={pendingLoading} onClick={() => void loadPending()}>
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> {t('common.refresh')}
-            </Button>
           </div>
           {pendingError && (
             <div role="alert" className="flex items-center justify-between gap-2 border-b border-surface-border bg-status-error-bg px-4 py-3 text-xs text-status-error">
