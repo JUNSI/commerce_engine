@@ -37,6 +37,11 @@ public final class SagaMigrationGuard implements FlywayMigrationStrategy {
         }
         for (int i = 0; i < INTRODUCED.size(); i++) {
             for (String table : INTRODUCED.get(i)) {
+                // The deployment V3 registry can predate standalone V6 (CREATE IF NOT EXISTS).
+                if (applied == 6 && table.equals("saga_definitions") && tables.contains(table)) {
+                    requireDeployedRegistry(jdbc);
+                    continue;
+                }
                 if (tables.contains(table) != (i < applied)) {
                     throw new IllegalStateException("Saga table " + table + " inconsistent with migration history");
                 }
@@ -67,6 +72,28 @@ public final class SagaMigrationGuard implements FlywayMigrationStrategy {
             }
         }
         flyway.migrate();
+    }
+
+    private static void requireDeployedRegistry(JdbcTemplate jdbc) {
+        StandaloneUpgradePreflight.requireLegacyTable(jdbc, "saga_definitions",
+                Set.of("id", "saga_type", "saga_name", "description", "yaml_content", "version", "active",
+                        "created_at", "updated_at", "created_by", "updated_by"), Set.of());
+        var columns = jdbc.queryForList("""
+                SELECT CONCAT(column_name, ':', column_type, ':', is_nullable)
+                FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='saga_definitions'
+                """, String.class);
+        var uniqueKeys = jdbc.queryForList("""
+                SELECT GROUP_CONCAT(column_name ORDER BY seq_in_index)
+                FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='saga_definitions'
+                    AND non_unique=0 GROUP BY index_name HAVING COUNT(*)=1 AND COUNT(sub_part)=0
+                """, String.class);
+        if (!Set.copyOf(columns).equals(Set.of("id:bigint:NO", "saga_type:varchar(64):NO",
+                "saga_name:varchar(128):YES", "description:varchar(512):YES", "yaml_content:text:NO",
+                "version:int:YES", "active:tinyint(1):YES", "created_at:datetime(3):YES",
+                "updated_at:datetime(3):YES", "created_by:varchar(64):YES", "updated_by:varchar(64):YES"))
+                || !uniqueKeys.containsAll(Set.of("id", "saga_type"))) {
+            throw new IllegalStateException("Unknown deployed saga_definitions registry");
+        }
     }
 
     private static int appliedVersions(JdbcTemplate jdbc) {

@@ -83,8 +83,12 @@ class ApplicationMigrationMySqlIT {
                         .replace("CURRENT_TIMESTAMP", "CURRENT_TIMESTAMP(3)"));
                 jdbc.update(insert);
             }
+            var registry = Flyway.configure().dataSource(db).locations(location).target("6").load();
+            assertEquals(1, registry.migrate().migrationsExecuted);
+            assertEquals(0, registry.migrate().migrationsExecuted);
             var upgrade = Flyway.configure().dataSource(db).locations(location).load();
-            assertEquals(1, upgrade.migrate().migrationsExecuted);
+            assertEquals(4, upgrade.migrate().migrationsExecuted);
+            assertEquals("10", upgrade.info().current().getVersion().getVersion());
             if (!deployed) {
                 jdbc.update(insert);
             }

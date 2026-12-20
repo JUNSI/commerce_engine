@@ -54,6 +54,23 @@ class SagaMigrationGuardTest {
     }
 
     @Test
+    void preservesCompatibleDeployedRegistryOnly() throws Exception {
+        migrateTo("5");
+        try (var stream = getClass().getResourceAsStream("/db/migration/V6__saga_definitions.sql")) {
+            db.execute(new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+        }
+        db.update("INSERT INTO saga_definitions(saga_type,yaml_content,version) VALUES ('S1','steps: []',7)");
+        db.execute("ALTER TABLE saga_definitions MODIFY yaml_content VARCHAR(32) NOT NULL");
+        assertThatThrownBy(() -> guard.migrate(upgrade)).hasMessageContaining("saga_definitions");
+        assertThat(upgrade.info().current().getVersion().getVersion()).isEqualTo("5");
+        db.execute("ALTER TABLE saga_definitions MODIFY yaml_content TEXT NOT NULL");
+        guard.migrate(upgrade);
+        assertThat(db.queryForObject("""
+                SELECT version FROM saga_definitions WHERE saga_type='S1' AND yaml_content='steps: []'
+                """, Integer.class)).isEqualTo(7);
+    }
+
+    @Test
     void refusesToGuessLegacyExecutionStateBeforePlatformDdl() {
         migrateTo("6");
         db.update("INSERT INTO saga_instances(saga_type,saga_key,status) VALUES ('test','k','RUNNING')");
