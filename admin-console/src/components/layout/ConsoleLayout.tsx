@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import TopBar from './TopBar'
 import SideNav from './SideNav'
+import { PageTitleProvider } from '@/contexts/PageTitleContext'
 
 interface ConsoleLayoutProps {
   children: React.ReactNode
@@ -53,6 +54,7 @@ export default function ConsoleLayout({ children }: ConsoleLayoutProps) {
   }, [])
 
   return (
+    <PageTitleProvider>
     <div className="min-h-screen bg-surface-page text-surface-ink">
       <a
         href="#main-content"
@@ -77,5 +79,6 @@ export default function ConsoleLayout({ children }: ConsoleLayoutProps) {
         </main>
       </div>
     </div>
+    </PageTitleProvider>
   )
 }

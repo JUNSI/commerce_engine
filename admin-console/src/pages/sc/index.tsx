@@ -337,7 +337,7 @@ function ReferentialTab() {
               aria-label={t('sc.category')}
               value={category}
               onChange={(e) => { setCategory(e.target.value); setPage(0) }}
-              className="min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm"
+              className="min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30"
             >
               <option value="">{t('common.all')}</option>
               {['COUNTRY', 'CURRENCY', 'ORDER_STATUS', 'PAYMENT_METHOD', 'SHIPPING_METHOD', 'CUSTOMER_TIER', 'LANGUAGE'].map((cat) => (
@@ -462,7 +462,7 @@ function AuditLogTab() {
               id="audit-entity-type"
               value={filters.entityType}
               onChange={(e) => setFilters({ ...filters, entityType: e.target.value })}
-              className="w-full min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm"
+              className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30"
             >
               <option value="">{t('common.all')}</option>
               {['FEATURE_FLAG', 'CONFIG_ENTRY', 'COMPLIANCE_RULE', 'REFERENTIAL', 'ROLE', 'PERMISSION', 'ROLE_PERMISSION', 'ADAPTER', 'WORK_ITEM', 'APPROVAL', 'ORDER', 'PAYMENT', 'INVENTORY', 'POLICY_RELEASE'].map((type) => (
@@ -472,19 +472,19 @@ function AuditLogTab() {
           </div>
           <div>
             <label className="text-xs text-surface-muted mb-1 block" htmlFor="audit-entity-id">{t('sc.entityId')}</label>
-            <input id="audit-entity-id" value={filters.entityId} onChange={(e) => setFilters({ ...filters, entityId: e.target.value })} placeholder={t('sc.searchIdOrNumber')} className="w-full min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm" />
+            <input id="audit-entity-id" value={filters.entityId} onChange={(e) => setFilters({ ...filters, entityId: e.target.value })} placeholder={t('sc.searchIdOrNumber')} className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30" />
           </div>
           <div>
             <label className="text-xs text-surface-muted mb-1 block" htmlFor="audit-operator">{t('sc.operator')}</label>
-            <input id="audit-operator" value={filters.operator} onChange={(e) => setFilters({ ...filters, operator: e.target.value })} placeholder={t('sc.searchUserId')} className="w-full min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm" />
+            <input id="audit-operator" value={filters.operator} onChange={(e) => setFilters({ ...filters, operator: e.target.value })} placeholder={t('sc.searchUserId')} className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30" />
           </div>
           <div>
             <label className="text-xs text-surface-muted mb-1 block" htmlFor="audit-start">{t('sc.startDate', { defaultValue: 'Start date' })}</label>
-            <input id="audit-start" type="date" value={filters.startDate} onChange={(e) => setFilters({ ...filters, startDate: e.target.value })} className="w-full min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm" />
+            <input id="audit-start" type="date" value={filters.startDate} onChange={(e) => setFilters({ ...filters, startDate: e.target.value })} className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30" />
           </div>
           <div>
             <label className="text-xs text-surface-muted mb-1 block" htmlFor="audit-end">{t('sc.endDate', { defaultValue: 'End date' })}</label>
-            <input id="audit-end" type="date" value={filters.endDate} onChange={(e) => setFilters({ ...filters, endDate: e.target.value })} className="w-full min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm" />
+            <input id="audit-end" type="date" value={filters.endDate} onChange={(e) => setFilters({ ...filters, endDate: e.target.value })} className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30" />
           </div>
         </div>
         <div className="flex flex-wrap gap-2 mt-3">
@@ -696,12 +696,12 @@ function ApprovalTab() {
         bodyClassName="p-0"
         extra={
           <div className="flex flex-wrap items-center gap-2">
-            <select aria-label={t('sc.type')} value={typeFilter} onChange={(e) => { setTypeFilter(e.target.value); setPage(0) }} className="min-h-[36px] rounded-md border border-surface-border bg-surface-card px-2.5 py-1.5 text-xs">
+            <select aria-label={t('sc.type')} value={typeFilter} onChange={(e) => { setTypeFilter(e.target.value); setPage(0) }} className="min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-[13px] text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30">
               <option value="">{t('sc.allTypes')}</option>
               <option value="ORDER_INTERCEPT">{t('sc.orderIntercept')}</option>
               <option value="CONFIG_CHANGE">{t('sc.configChange')}</option>
             </select>
-            <select aria-label={t('sc.status')} value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(0) }} className="min-h-[36px] rounded-md border border-surface-border bg-surface-card px-2.5 py-1.5 text-xs">
+            <select aria-label={t('sc.status')} value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(0) }} className="min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-[13px] text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30">
               <option value="">{t('common.all')}</option>
               {['PENDING', 'OPS_REVIEW', 'FIN_REVIEW', 'APPROVED', 'REJECTED'].map((s) => <option key={s} value={s}>{statusLabel(s)}</option>)}
             </select>

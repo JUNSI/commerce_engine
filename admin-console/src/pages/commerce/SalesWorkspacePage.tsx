@@ -34,6 +34,7 @@ import { hasPermission } from '@/services/permissions'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import StatusBadge from '@/components/ui/StatusBadge'
 import Badge from '@/components/ui/Badge'
+import PageHeader from '@/components/PageHeader'
 
 type Tone = 'success' | 'warning' | 'danger' | 'info' | 'default'
 
@@ -1095,10 +1096,7 @@ export default function SalesWorkspacePage() {
   if (isGroup) {
     return (
       <div className="space-y-4">
-        <div>
-          <div className="mb-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-gold-700">{t('menu.commerce')}</div>
-          <h1 className="font-display text-[26px] font-semibold leading-[1.25] tracking-normal text-surface-ink sm:text-[30px]">{t('commerce.title')}</h1>
-        </div>
+        <PageHeader eyebrow={t('menu.commerce')} title={t('commerce.title')} />
         <div className="rounded-md border border-status-warning-border bg-status-warning-bg p-5 text-sm text-status-warning flex gap-2">
           <AlertTriangle className="w-5 h-5 flex-shrink-0" />
           <span>{t('commerce.groupRestricted')}</span>
@@ -1117,19 +1115,22 @@ export default function SalesWorkspacePage() {
 
   return (
     <div className="space-y-6">
-      <div className="border-b border-surface-border pb-5">
-        <div className="mb-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-gold-700">{t('menu.commerce')}</div>
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="font-display text-[26px] font-semibold leading-[1.25] tracking-normal text-surface-ink sm:text-[30px]">{t('commerce.title')}</h1>
-          {reference && <span className="text-xs text-gold-700">{t('workspace.synthetic')}</span>}
-        </div>
-        <p className="mt-1.5 text-sm text-surface-secondary">{workspace.name} · {t('commerce.subtitle')}</p>
-        {reference && (
-          <p className="text-xs text-surface-muted mt-1 font-mono">
-            {t('commerce.seedVersion')}: {reference.seedVersion} · {t('commerce.source')}: {reference.source} · {t('commerce.priceAuthority')}: {priceSourceDisplay}
-          </p>
-        )}
-      </div>
+      <PageHeader
+        eyebrow={t('menu.commerce')}
+        title={t('commerce.title')}
+        subtitle={`${workspace.name} · ${t('commerce.subtitle')}`}
+        meta={reference ? (
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs text-surface-muted">
+            <span className="font-sans text-gold-700">{t('workspace.synthetic')}</span>
+            <span aria-hidden="true">·</span>
+            <span>{t('commerce.seedVersion')}: {reference.seedVersion}</span>
+            <span aria-hidden="true">·</span>
+            <span>{t('commerce.source')}: {reference.source}</span>
+            <span aria-hidden="true">·</span>
+            <span>{t('commerce.priceAuthority')}: {priceSourceDisplay}</span>
+          </div>
+        ) : undefined}
+      />
 
       {readOnly && (
         <div role="status" className="rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
@@ -1175,7 +1176,7 @@ export default function SalesWorkspacePage() {
                 value={selection.customerId}
                 onChange={(e) => setSelection((prev) => ({ ...prev, customerId: e.target.value }))}
                 disabled={Boolean(master) || readOnly}
-                className="w-full min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink disabled:opacity-60"
+                className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30 text-surface-ink disabled:opacity-60"
               >
                 {reference.identities.map((identity) => (
                   <option key={identity.customerId} value={identity.customerId}>
@@ -1192,7 +1193,7 @@ export default function SalesWorkspacePage() {
                 value={selection.channel}
                 onChange={(e) => handleChannelChange(e.target.value)}
                 disabled={Boolean(master) || readOnly}
-                className="w-full min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink disabled:opacity-60"
+                className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30 text-surface-ink disabled:opacity-60"
               >
                 <option value="web">{t('policy.channels.web')}</option>
                 <option value="crc">{t('policy.channels.crc')}</option>
@@ -1206,7 +1207,7 @@ export default function SalesWorkspacePage() {
                 value={selection.storeId}
                 onChange={(e) => setSelection((prev) => ({ ...prev, storeId: e.target.value }))}
                 disabled={Boolean(master) || readOnly}
-                className="w-full min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink disabled:opacity-60"
+                className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30 text-surface-ink disabled:opacity-60"
               >
                 {storeOptions.filter((s) => s.channel === selection.channel).map((s) => (
                   <option key={s.id} value={s.id}>
@@ -1662,7 +1663,7 @@ export default function SalesWorkspacePage() {
                   value={paymentMethod}
                   disabled={readOnly || !canHandlePayment}
                   onChange={(e) => setPaymentMethod(e.target.value)}
-                  className="min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink disabled:opacity-60"
+                  className="min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30 text-surface-ink disabled:opacity-60"
                 >
                   {paymentMethods.map((method: string) => (
                     <option key={method} value={method}>{t(`policy.methods.${method}`, { defaultValue: method })}</option>
@@ -1869,7 +1870,7 @@ export default function SalesWorkspacePage() {
                 setContinuityDecision(null)
                 setContinuityError(null)
               }}
-              className="min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink disabled:opacity-60"
+              className="min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30 text-surface-ink disabled:opacity-60"
             >
               {['OUT_OF_STOCK', 'TIMEOUT', 'UNAVAILABLE', 'UNKNOWN', 'AUTH_ERROR', 'CONFIG_ERROR', 'NORMAL'].map((type) => (
                 <option key={type} value={type}>{t(`commerce.failures.${type}`)}</option>

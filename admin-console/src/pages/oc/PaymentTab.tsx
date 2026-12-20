@@ -186,7 +186,7 @@ export default function PaymentTab() {
       <div className="overflow-hidden rounded-md border border-surface-border bg-surface-card">
         <FilterBar
           left={(
-            <div className="w-full sm:w-52">
+            <div className="w-full sm:w-48">
               <Select
                 label={t('oc.status')}
                 aria-label={tx('oc.filterByStatus')}

@@ -45,7 +45,7 @@ test.describe('Premium quiet-luxury UI grammar', () => {
     await expect(page.getByText('Workspace', { exact: true }).first()).toBeVisible()
 
     const styles = await page.evaluate(() => {
-      const h1 = document.querySelector('main h1') as HTMLElement
+      const h1 = document.querySelector('header h1') as HTMLElement
       const panel = document.querySelector('#capabilities') as HTMLElement
       const panelTitle = panel?.querySelector('h2') as HTMLElement
       const current = document.querySelector('main button[aria-current="true"]') as HTMLElement
@@ -62,7 +62,7 @@ test.describe('Premium quiet-luxury UI grammar', () => {
       }
     })
     expect(styles.h1Font).toContain('Source Serif 4')
-    expect(styles.h1Size).toBe('30px')
+    expect(styles.h1Size).toBe('20px')
     expect(styles.panelRadius).toBe('6px')
     expect(styles.panelTitleFont).toContain('IBM Plex Sans')
     expect(styles.panelTitleSize).toBe('16px')

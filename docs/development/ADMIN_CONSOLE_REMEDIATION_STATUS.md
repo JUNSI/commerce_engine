@@ -3,7 +3,7 @@
 - **Reference review**: `docs/archi/Admin-Console-UX-Design-Review_v1.0.md`
 - **Date**: 2026-12-20
 - **Scope**: Admin Console (React/Vite), Admin BFF, Configuration/Management runtime, Saga Orchestrator, Integration Runtime, Commerce Runtime risk-release path, shared security Role definitions.
-- **Decision records**: `docs/development/DECISIONS.md` D-28 – D-44.
+- **Decision records**: `docs/development/DECISIONS.md` D-28 – D-45.
 
 ## Completed
 
@@ -78,6 +78,11 @@
 - Fixed missing dynamic i18n keys (`menu.businessServices`, `devportal.eventsTitle`, `devportal.grpcTitle`); SideNav/routes dynamic key check clean; parity 3,449 keys.
 - DC/Developer Portal/AV route tabs unified to underline grammar; DC headings/breadcrumbs aligned to Infrastructure/Business Services with Operations & Monitoring eyebrow; Trace/AV/Developer headers get module eyebrows/quiet meta.
 - SC Service Registry tabs unified and Services/Dependencies converted to FilterBar + embedded DataTable single-surface panels; added cross-page localized/tab regression test.
+
+### Page Title Top Bar & Control Standardization (D-45)
+- Added `PageTitleContext`; `PageHeader` registers title for TopBar H1 (workspace › eyebrow + 20px Display Serif) and renders only compact subtitle/meta/actions; removed large in-page title blocks across PageHeader pages; Sales Workspace uses PageHeader; Saga Designer registers title; Dashboard/Login preserve their own single h1.
+- Unified control dimensions: shared primitives 40px/6px/focus ring; Workspace filter selects 40px; OC/SC/DC/Sales raw input/select classes normalized to the same 40px hairline grammar; Orders/Payment/Risk short filter width standardized to `sm:w-48`.
+- Evaluated Ant Design migration and documented decision to stay on Tailwind + tokens + shared primitives (avoid dual design system/theme and rewrite cost); updated premium-ui assertions and self-review.
 
 ## Verification Run
 

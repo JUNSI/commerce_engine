@@ -181,7 +181,7 @@ export default function RiskReviewTab() {
         <FilterBar
           className="border-b-0 pt-0"
           left={(
-            <div className="w-full sm:w-52">
+            <div className="w-full sm:w-48">
               <Select
                 label={t('oc.status')}
                 aria-label={tx('oc.filterByStatus')}

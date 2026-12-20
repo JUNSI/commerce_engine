@@ -154,3 +154,16 @@
 **本轮视觉审阅**：`/ic/landscape`、`/commerce`、`/sc/services`、`/dc/infra`、`/devportal/apis`、`/av/waterfall`（页头层级、Tabs 下划线、Panel 单层边框、Tab 文案与侧栏/面包屑一致）。
 
 **剩余边界**：未引入像素级截图基线；复杂画布/长流程内部（SalesWorkspace、Saga Designer）保持功能优先；外部环境门禁按 D-34 仍不可验证。
+
+---
+
+## 10. Round 6 自检补充（D-45）
+
+| 要求 | 实现与验证 | 自检结论 |
+|---|---|---|
+| 页面标题统一放顶部 | 新增 `PageTitleContext`：`PageHeader` 注册标题，TopBar 渲染唯一 `h1`（小号 workspace › eyebrow + 20px Display Serif 标题）；内容区大标题块删除，保留 compact subtitle/meta/actions；Dashboard/Login 保留自身唯一 h1；Sales Workspace 改 PageHeader，Saga Designer 注册标题 | **符合**（截图审阅 `/workspace`、`/oc/orders`、`/policy`、`/sc/configmgmt`） |
+| 输入框/下拉框尺寸统一 | Shared `Input/Select/TextArea/DatePicker` 维持 40px/6px/统一焦点；Workspace 筛选与 OC/SC/DC/Sales 原始控件归一为 40px/6px/hairline/focus-ring；Orders/Payment/Risk 短筛选宽度统一 `sm:w-48` | **符合**（关键表单截图与既有表单测试通过） |
+| 无障碍/回归 | 每页仍保持唯一可见 `h1`（TopBar 或 Hero/Login），无横向溢出，亮/暗对比度通过；i18n 3,449 keys；Playwright 145 passed；H2 UI smoke、Maven compile、harness PASS | **PASS** |
+| 技术路线决策 | 明确继续 Tailwind + tokens + shared primitives，不整体迁移 AntD（避免双设计系统/主题冲突/体积与全量重写成本）；后续仅按需引入 headless combobox/popover | **已记录** |
+
+**剩余边界**：未引入像素级截图基线；极端复杂的长流程页面内部保持功能优先；外部环境门禁按 D-34 仍不可验证。

@@ -19,6 +19,7 @@ import { useTheme } from '@/hooks/useTheme'
 import { useRoles } from '@/hooks/useRoles'
 import { matchRouteMeta } from '@/config/routes'
 import GlobalSearch from '@/components/GlobalSearch'
+import { usePageTitle } from '@/contexts/PageTitleContext'
 
 interface TopBarProps {
   onMenuToggle?: () => void
@@ -55,6 +56,7 @@ export default function TopBar({ onMenuToggle }: TopBarProps) {
   const isGroup = workspace?.type === 'group'
   const routeMeta = matchRouteMeta(location.pathname)
   const pageLabel = routeMeta ? t(routeMeta.breadcrumbKey || routeMeta.titleKey) : ''
+  const pageTitle = usePageTitle()
 
   useEffect(() => {
     if (!userMenuOpen) return
@@ -139,18 +141,35 @@ export default function TopBar({ onMenuToggle }: TopBarProps) {
         <Menu className="h-5 w-5" aria-hidden="true" />
       </button>
 
-      <nav
-        aria-label={t('topbar.breadcrumb', { defaultValue: 'Breadcrumb' })}
-        className="flex min-w-0 flex-1 items-center gap-1.5 text-sm"
-      >
-        {workspace?.name && (
-          <>
-            <span className="hidden max-w-[190px] truncate text-surface-muted sm:inline">{workspace.name}</span>
-            <ChevronRight className="hidden h-3.5 w-3.5 shrink-0 text-surface-muted sm:block" aria-hidden="true" />
-          </>
-        )}
-        <span className="truncate font-medium text-surface-ink">{pageLabel}</span>
-      </nav>
+      {pageTitle?.title ? (
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 truncate text-xs leading-tight text-surface-muted">
+              {workspace?.name && <span className="hidden max-w-[150px] truncate sm:inline">{workspace.name}</span>}
+              {workspace?.name && pageTitle.eyebrow && (
+                <ChevronRight className="hidden h-3 w-3 shrink-0 text-surface-muted sm:block" aria-hidden="true" />
+              )}
+              {pageTitle.eyebrow && <span className="truncate">{pageTitle.eyebrow}</span>}
+            </div>
+            <h1 className="truncate font-display text-[17px] font-semibold leading-tight text-surface-ink sm:text-[20px]">
+              {pageTitle.title}
+            </h1>
+          </div>
+        </div>
+      ) : (
+        <nav
+          aria-label={t('topbar.breadcrumb', { defaultValue: 'Breadcrumb' })}
+          className="flex min-w-0 flex-1 items-center gap-1.5 text-sm"
+        >
+          {workspace?.name && (
+            <>
+              <span className="hidden max-w-[190px] truncate text-surface-muted sm:inline">{workspace.name}</span>
+              <ChevronRight className="hidden h-3.5 w-3.5 shrink-0 text-surface-muted sm:block" aria-hidden="true" />
+            </>
+          )}
+          <span className="truncate font-medium text-surface-ink">{pageLabel}</span>
+        </nav>
+      )}
 
       <div className="hidden items-center md:flex">
         <GlobalSearch variant="nav" workspaceScope={isGroup ? 'group' : 'maison'} />

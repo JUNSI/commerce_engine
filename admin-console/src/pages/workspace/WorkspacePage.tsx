@@ -55,7 +55,7 @@ const STATUS_TONE: Record<string, 'success' | 'warning' | 'danger' | 'info' | 'd
   EXTERNAL_READONLY: 'info',
 }
 
-const controlSelectClass = 'min-h-[36px] rounded-md border border-surface-border bg-surface-card px-2.5 py-1.5 text-[13px] text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30'
+const controlSelectClass = 'min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30 text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30'
 
 export default function WorkspacePage({ section = 'overview' }: Props) {
   const { t } = useTranslation()

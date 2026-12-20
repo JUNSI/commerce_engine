@@ -242,14 +242,14 @@ function HealthPanel({ mode }: { mode: 'infra' | 'services' }) {
           </div>
           <div>
             <label htmlFor={`dc-status-${mode}`} className="block text-xs text-surface-muted mb-1">{t('dc.status')}</label>
-            <select id={`dc-status-${mode}`} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm">
+            <select id={`dc-status-${mode}`} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30">
               {statusOptions.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
             </select>
           </div>
           {mode === 'services' && (
             <div>
               <label htmlFor="dc-category" className="block text-xs text-surface-muted mb-1">{t('dc.category', { defaultValue: 'Category' })}</label>
-              <select id="dc-category" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm">
+              <select id="dc-category" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30">
                 <option value="all">{t('common.all')}</option>
                 {categories.map((cat) => <option key={cat} value={cat}>{categoryLabel[cat]}</option>)}
               </select>

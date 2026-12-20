@@ -1129,7 +1129,7 @@ export default function PolicySimulatorPage() {
                 aria-label={t('policy.status')}
                 value={releaseStatusFilter}
                 onChange={(e) => setReleaseStatusFilter(e.target.value)}
-                className="min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm"
+                className="min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30"
               >
                 <option value="">{t('common.all')}</option>
                 {['DRAFT', 'VALIDATED', 'APPROVED', 'PREPARED', 'ACTIVE', 'EXPIRED', 'REVOKED'].map((status) => (
