@@ -637,17 +637,8 @@ public class AdminController {
     @RequirePermission("oc:order:handle")
     @PostMapping("/orders/{id}/pay")
     public Result<OrderDto> payOrder(@PathVariable Long id) {
-        Map<String, Object> remoteResult = orderServiceClient.payOrder(id);
-        if (remoteResult == null || remoteResult.get("data") == null) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, msg("error.orderService.unavailable"));
-        }
-        @SuppressWarnings("unchecked")
-        Map<String, Object> data = (Map<String, Object>) remoteResult.get("data");
-        String fromStatus = (String) data.getOrDefault("status", "UNKNOWN");
-        String userId = UserContext.get() != null ? UserContext.get().getUserId() : "system";
-        recordStatusChange(id, fromStatus, "PAID", userId, null);
-        businessMetrics.orderPaid();
-        return Result.ok(mapToOrderDto(data), TraceContext.getOrCreate());
+        throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Only the payment runtime can verify settlement");
     }
 
     @RequirePermission("oc:order:handle")
@@ -912,16 +903,10 @@ public class AdminController {
 
     @RequirePermission("oc:payment:handle")
     @PostMapping("/payments/{id}/callback")
-    public Result<PaymentDto> callbackPayment(@PathVariable Long id, @RequestBody Map<String, String> request) {
-        Map<String, Object> remoteResult = paymentServiceClient.markPaid(id, request.get("thirdPartyTxId"));
-        if (remoteResult == null || remoteResult.get("data") == null) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, msg("error.payment.updateFailed"));
-        }
-        String result = request.getOrDefault("result", "SUCCESS");
-        @SuppressWarnings("unchecked")
-        Map<String, Object> data = (Map<String, Object>) remoteResult.get("data");
-        audit("PAYMENT", String.valueOf(id), "CALLBACK", result, "PAYING", str(data, "status"));
-        return Result.ok(mapToPaymentDto(data), TraceContext.getOrCreate());
+    public Result<PaymentDto> callbackPayment(@PathVariable Long id,
+            @RequestBody(required = false) Map<String, String> request) {
+        throw new ResponseStatusException(HttpStatus.GONE,
+                "Admin payment-callback is retired. Only the payment runtime can verify settlement");
     }
 
     @RequirePermission("oc:payment:handle")
@@ -1135,15 +1120,10 @@ public class AdminController {
 
     @RequirePermission("oc:payment:handle")
     @PostMapping("/sagas/payment-callback/{orderNo}")
-    public Result<SagaInstanceDto> sagaPaymentCallback(@PathVariable String orderNo, @RequestBody Map<String, String> request) {
-        boolean success = "SUCCESS".equalsIgnoreCase(request.getOrDefault("result", "SUCCESS"));
-        com.deepcommerce.adminbff.domain.entity.SagaInstance saga = sagaService.handlePaymentCallback(orderNo, success);
-        if (success) {
-            businessMetrics.sagaCompleted(saga.getSagaType());
-        } else {
-            businessMetrics.sagaFailed(saga.getSagaType(), "payment_failed");
-        }
-        return Result.ok(toDto(saga), TraceContext.getOrCreate());
+    public Result<SagaInstanceDto> sagaPaymentCallback(@PathVariable String orderNo,
+            @RequestBody(required = false) Map<String, String> request) {
+        throw new ResponseStatusException(HttpStatus.GONE,
+                "Admin payment-callback is retired. Only the payment runtime can verify settlement");
     }
 
     @RequirePermission("oc:order:view")

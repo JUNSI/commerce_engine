@@ -155,16 +155,17 @@ class OrderServiceClientTest {
     @Test
     void paymentReceiptMustMatchOrderAndTransitionBeforeSuccessSideEffects() {
         response = "{\"code\":\"200\",\"data\":{\"id\":32,\"orderNo\":\"OTHER\",\"status\":\"PAID\"}}";
-        fails(503, () -> controller.payOrder(31L));
+        fails(503, () -> client.payOrder(31L));
         response = ORDER;
-        fails(503, () -> controller.payOrder(31L));
+        fails(503, () -> client.payOrder(31L));
         status = 409;
-        fails(409, () -> controller.payOrder(31L));
+        fails(409, () -> client.payOrder(31L));
         org.mockito.Mockito.verifyNoInteractions(audit, metrics);
         status = 200;
         response = ORDER.replace("DRAFT", "PAID");
-        assertThat(controller.payOrder(31L).getData().orderNo()).isEqualTo("ORIGINAL-31");
-        org.mockito.Mockito.verify(metrics).orderPaid();
+        assertThat(((Map<?, ?>) client.payOrder(31L).get("data")).get("orderNo")).isEqualTo("ORIGINAL-31");
+        fails(409, () -> controller.payOrder(31L));
+        org.mockito.Mockito.verifyNoInteractions(audit, metrics);
         assertThat(requests).hasSize(4);
     }
 

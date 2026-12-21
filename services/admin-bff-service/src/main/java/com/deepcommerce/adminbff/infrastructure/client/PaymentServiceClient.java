@@ -89,21 +89,6 @@ public class PaymentServiceClient {
     }
 
     @SuppressWarnings("unchecked")
-    public Map<String, Object> markPaid(Long id, String thirdPartyTxId) {
-        try {
-            return getClient().post()
-                    .uri("/api/v1/payments/{id}/pay", id)
-                    .bodyValue(Map.of("thirdPartyTxId", thirdPartyTxId != null ? thirdPartyTxId : "TX" + System.currentTimeMillis()))
-                    .retrieve()
-                    .bodyToMono(Map.class)
-                    .block();
-        } catch (Exception e) {
-            log.warn("Failed to call payment-service markPaid: {}", e.getMessage());
-            return null;
-        }
-    }
-
-    @SuppressWarnings("unchecked")
     public Map<String, Object> closePayment(Long id) {
         try {
             return getClient().post()

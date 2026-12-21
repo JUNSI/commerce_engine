@@ -613,22 +613,6 @@ export default function OrderDetail() {
                     <Play className="w-3.5 h-3.5 mr-1" /> {t('oc.startCheckoutSaga')}
                   </Button>
                 )}
-                {order.status === 'PENDING_PAYMENT' && (
-                  <Button size="sm" className="w-full" onClick={() => confirmMut.mutate()} disabled={confirmMut.isPending}>
-                    <CheckCircle className="w-3.5 h-3.5 mr-1" /> {t('oc.confirmPayment')}
-                  </Button>
-                )}
-                {order.status === 'WAITING_CALLBACK' && saga && (
-                  <Button size="sm" variant="secondary" className="w-full" onClick={() => {
-                    sagaApi.paymentCallback(order.orderNo, 'SUCCESS').then(() => {
-                      qc.invalidateQueries({ queryKey: ['sagas-by-order'] })
-                      qc.invalidateQueries({ queryKey: ['order', id] })
-                      toast.success(t('common.paymentCallbackSimulated'))
-                    })
-                  }}>
-                    <RefreshCw className="w-3.5 h-3.5 mr-1" /> {t('oc.simulatePaymentSuccess')}
-                  </Button>
-                )}
                 {order.status === 'RISK_REVIEW' && (
                   <div className="space-y-2">
                     <Button size="sm" className="w-full" onClick={() => {
