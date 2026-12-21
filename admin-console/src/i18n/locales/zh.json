@@ -2130,7 +2130,7 @@
     "replayBefore": "变更前",
     "replayAfter": "变更后",
     "replayNoDiff": "暂无可展示的差异数据",
-    "reconciliationSourceNote": "展示 /admin/api/v1/av/reconciliation 返回的当前环境记录；下方统计仅针对当前展示的记录。",
+    "reconciliationSourceNote": "展示 /admin/api/v1/av/reconciliation 返回的当前环境记录。",
     "reconciliationLoadError": "加载对账记录失败",
     "reconciliationCountsTitle": "当前展示记录统计",
     "reconciliationShownLabel": "本页展示记录：{{shown}} / 共 {{total}} 条",

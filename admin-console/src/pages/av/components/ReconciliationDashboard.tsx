@@ -92,14 +92,6 @@ export default function ReconciliationDashboard() {
   const total = Number.isFinite(totalNumber) && totalNumber >= 0 ? totalNumber : rows.length
   const filteredRows = statusFilter ? rows.filter((row) => row.status === statusFilter) : rows
 
-  const countFor = (status: ReconStatus) => rows.filter((row) => row.status === status).length
-  const summaryItems: Array<{ status: ReconStatus; valueClass: string }> = [
-    { status: 'matched', valueClass: 'text-status-success' },
-    { status: 'mismatch', valueClass: 'text-status-warning' },
-    { status: 'missing', valueClass: 'text-status-error' },
-    { status: 'pending', valueClass: 'text-surface-muted' },
-  ]
-
   const changePage = (nextPage: number) => {
     setPage(nextPage)
     setExpandedId(null)
@@ -123,11 +115,6 @@ export default function ReconciliationDashboard() {
       {isLoading && (
         <div role="status" aria-busy="true" className="space-y-4">
           <span className="sr-only">{t('common.loading')}</span>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            {Array.from({ length: 4 }).map((_, index) => (
-              <div key={index} className="h-20 rounded-md border border-surface-border bg-surface-card animate-pulse" />
-            ))}
-          </div>
           <div className="rounded-md border border-surface-border bg-surface-card p-4 space-y-3">
             {Array.from({ length: 5 }).map((_, index) => (
               <div key={index} className="h-9 w-full rounded bg-surface-subtle animate-pulse" />
@@ -149,32 +136,6 @@ export default function ReconciliationDashboard() {
 
       {!isLoading && !isError && (
         <>
-          <div className="space-y-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-surface-muted">
-              {t('av.reconciliationCountsTitle', { defaultValue: 'Counts for shown records' })}
-            </h3>
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              {summaryItems.map((item) => {
-                const cfg = statusConfig[item.status]
-                return (
-                  <Card key={item.status} bodyClassName="p-4">
-                    <div className={`text-2xl font-bold tabular-nums ${item.valueClass}`}>{countFor(item.status)}</div>
-                    <div className="text-sm text-surface-secondary mt-0.5">
-                      {t(cfg.labelKey, { defaultValue: cfg.fallback })}
-                    </div>
-                  </Card>
-                )
-              })}
-            </div>
-            <p className="text-xs text-surface-muted">
-              {t('av.reconciliationShownLabel', {
-                shown: rows.length,
-                total,
-                defaultValue: 'Shown records on this page: {{shown}} of {{total}} total records',
-              })}
-            </p>
-          </div>
-
           <Card
             title={t('av.reconciliationListTitle', { defaultValue: 'Reconciliation Records' })}
             extra={

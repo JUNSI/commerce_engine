@@ -2130,7 +2130,7 @@
     "replayBefore": "Before",
     "replayAfter": "After",
     "replayNoDiff": "No diff data available",
-    "reconciliationSourceNote": "Rows returned by /admin/api/v1/av/reconciliation for the current environment. Counts below apply to shown records only.",
+    "reconciliationSourceNote": "Rows returned by /admin/api/v1/av/reconciliation for the current environment.",
     "reconciliationLoadError": "Failed to load reconciliation records",
     "reconciliationCountsTitle": "Counts for shown records",
     "reconciliationShownLabel": "Shown records on this page: {{shown}} of {{total}} total records",

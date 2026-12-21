@@ -123,14 +123,6 @@ function ProductTab() {
     return <Badge tone="info">—</Badge>
   }
 
-  const stats = {
-    total, synced: products.filter((p: any) => getSyncStatus(p) === 'SYNCED').length,
-    pending: products.filter((p: any) => getSyncStatus(p) === 'PENDING').length,
-    diff: products.filter((p: any) => getSyncStatus(p) === 'DIFF').length,
-    stockout: products.filter((p: any) => getHealth(p).tone === 'danger' && getInvSummaryFromProduct(p).total === 0).length,
-    lowStock: products.filter((p: any) => getHealth(p).tone === 'warning').length,
-  }
-
   const columns = [
     { title: 'SKU', key: 'sku', dataIndex: 'sku', render: (v: string) => <span className="font-medium text-surface-ink text-xs font-mono">{v}</span> },
     { title: t('oc.name'), key: 'name', dataIndex: 'name', render: (v: string) => <span className="text-sm">{v}</span> },
@@ -177,15 +169,6 @@ function ProductTab() {
       <div role="status" className="rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
         {txd('oc.productReadOnlySource')}
       </div>
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        <Card className="p-3"><div className="text-xl font-bold text-surface-ink">{stats.total}</div><div className="text-xs text-surface-muted">{t('oc.totalProducts')}</div></Card>
-        <Card className="p-3"><div className="text-xl font-bold text-status-success">{stats.synced}</div><div className="text-xs text-surface-muted">{t('oc.synced')} · {txd('oc.currentPageOnly')}</div></Card>
-        <Card className="p-3"><div className="text-xl font-bold text-status-warning">{stats.pending}</div><div className="text-xs text-surface-muted">{t('oc.pending')} · {txd('oc.currentPageOnly')}</div></Card>
-        <Card className="p-3"><div className="text-xl font-bold text-status-error">{stats.diff}</div><div className="text-xs text-surface-muted">{t('oc.diffDetected')} · {txd('oc.currentPageOnly')}</div></Card>
-        <Card className="p-3"><div className="text-xl font-bold text-status-error">{stats.stockout}</div><div className="text-xs text-surface-muted">{t('oc.stockoutSkus')} · {txd('oc.currentPageOnly')}</div></Card>
-        <Card className="p-3"><div className="text-xl font-bold text-status-warning">{stats.lowStock}</div><div className="text-xs text-surface-muted">{t('oc.lowStockSkus')} · {txd('oc.currentPageOnly')}</div></Card>
-      </div>
-
       <div className="flex flex-wrap items-end gap-3">
         <div className="w-full sm:w-44">
           <NativeSelect aria-label={t('oc.status')} value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setPage(1) }} className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30">
@@ -651,19 +634,6 @@ function CampaignTab() {
     return stage ? <Badge tone={toneMap[stage] || 'default'} className="text-xs">{t(`oc.${stage}`, { defaultValue: stage })}</Badge> : <span className="text-xs text-surface-muted">—</span>
   }
 
-  const hasAppointmentData = campaigns.some((c: any) => c.appointmentCount != null)
-  const campaignsWithAppointments = campaigns.filter((c: any) => c.appointmentCount != null && c.appointmentCount > 0 && c.checkInCount != null)
-  const stats = {
-    total,
-    running: campaigns.filter((c: any) => c.approvalStage === 'PUBLISHED' && c.status === 'ACTIVE').length,
-    totalAppointments: hasAppointmentData
-      ? campaigns.reduce((sum: number, c: any) => sum + (c.appointmentCount || 0), 0)
-      : null,
-    avgCheckInRate: campaignsWithAppointments.length > 0
-      ? campaignsWithAppointments.reduce((sum: number, c: any) => sum + ((c.checkInCount || 0) / Math.max(1, c.appointmentCount || 1)), 0) / campaignsWithAppointments.length
-      : null,
-  }
-
   const budgetUsage = (c: any) => {
     if (!c.budget || c.budget <= 0) return null
     return Math.min(100, Math.round(((c.actualCost || 0) / c.budget) * 100))
@@ -773,17 +743,6 @@ function CampaignTab() {
 
   return (
     <div className="space-y-6">
-      {/* Stats: only total is server-side; other cards are explicitly current-page estimates */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-        <Card className="p-3"><div className="text-xl font-bold text-surface-ink">{stats.total}</div><div className="text-xs text-surface-muted">{t('oc.totalCampaigns')}</div></Card>
-        <Card className="p-3"><div className="text-xl font-bold text-status-success">{stats.running}</div><div className="text-xs text-surface-muted">{txd('oc.running')} · {txd('oc.currentPageOnly')}</div></Card>
-        <Card className="p-3"><div className="text-xl font-bold text-surface-ink">{fmtNumber(stats.totalAppointments)}</div><div className="text-xs text-surface-muted">{txd('oc.totalAppointments')} · {txd('oc.currentPageOnly')}</div></Card>
-        <Card className="p-3"><div className="text-xl font-bold text-status-warning">{fmtPercent(stats.avgCheckInRate)}</div><div className="text-xs text-surface-muted">{txd('oc.avgCheckInRate')} · {txd('oc.currentPageOnly')}</div></Card>
-        <Card className="p-3"><div className="text-xl font-bold text-status-info">{campaigns.some((c: any) => c.gmv != null) ? fmtMoney(campaigns.reduce((sum: number, c: any) => sum + (c.gmv || 0), 0)) : '—'}</div><div className="text-xs text-surface-muted">{txd('oc.totalCampaignGmv')} · {txd('oc.currentPageOnly')}</div></Card>
-      </div>
-      <p className="text-xs text-surface-muted">
-        {txd('oc.campaignFilterScopeNote')}
-      </p>
       <div role="status" className="rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
         {txd('oc.campaignExternalSource')}
       </div>
@@ -1116,25 +1075,11 @@ function StoreTab() {
   const total = data?.total || allStores.length
   const stores = allStores.slice((page - 1) * pageSize, page * pageSize)
 
-  const stats = {
-    total,
-    active: stores.filter((s: any) => s.active).length,
-    inactive: stores.filter((s: any) => !s.active).length,
-    pickup: stores.filter((s: any) => s.pickup).length,
-  }
-
   return (
     <div className="space-y-4">
       <div role="status" className="rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
         {txd('oc.storeReadOnlySource')}
       </div>
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <Card className="p-3"><div className="text-xl font-bold text-surface-ink">{stats.total}</div><div className="text-xs text-surface-muted">{t('oc.totalStores')}</div></Card>
-        <Card className="p-3"><div className="text-xl font-bold text-status-success">{stats.active}</div><div className="text-xs text-surface-muted">{t('oc.active')} · {txd('oc.currentPageOnly')}</div></Card>
-        <Card className="p-3"><div className="text-xl font-bold text-surface-muted">{stats.inactive}</div><div className="text-xs text-surface-muted">{t('oc.inactive')} · {txd('oc.currentPageOnly')}</div></Card>
-        <Card className="p-3"><div className="text-xl font-bold text-status-info">{stats.pickup}</div><div className="text-xs text-surface-muted">{t('oc.pickupEnabled')} · {txd('oc.currentPageOnly')}</div></Card>
-      </div>
-
       {isError ? (
         <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-3 text-sm text-status-error flex flex-wrap items-center justify-between gap-2">
           <span>{apiErrorMessage(error, t, txd('oc.storesLoadFailed'))}</span>
@@ -1225,22 +1170,8 @@ function InventoryTab() {
   const total = invData?.total || 0
   const reservations = resData?.data || []
 
-  const stats = {
-    totalSkus: total,
-    totalAvailable: inventory.reduce((sum: number, i: any) => sum + (i.availableQty || 0), 0),
-    totalReserved: inventory.reduce((sum: number, i: any) => sum + (i.reservedQty || 0), 0),
-    totalLocked: inventory.reduce((sum: number, i: any) => sum + (i.lockedQty || 0), 0),
-  }
-
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <Card className="p-3"><div className="text-xl font-bold text-surface-ink">{stats.totalSkus}</div><div className="text-xs text-surface-muted">{t('oc.totalSkus')}</div></Card>
-        <Card className="p-3"><div className="text-xl font-bold text-status-success">{stats.totalAvailable}</div><div className="text-xs text-surface-muted">{t('oc.available')} · {txd('oc.currentPageOnly')}</div></Card>
-        <Card className="p-3"><div className="text-xl font-bold text-status-warning">{stats.totalReserved}</div><div className="text-xs text-surface-muted">{t('oc.reserved')} · {txd('oc.currentPageOnly')}</div></Card>
-        <Card className="p-3"><div className="text-xl font-bold text-status-error">{stats.totalLocked}</div><div className="text-xs text-surface-muted">{t('oc.locked')} · {txd('oc.currentPageOnly')}</div></Card>
-      </div>
-
       <Card className="p-5">
         <div className="mb-4">
           <h3 className="text-sm font-semibold text-surface-ink">{t('oc.inventorySyncOrchestration')}</h3>
