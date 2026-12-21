@@ -113,6 +113,7 @@ const MAISON_MENU: MenuItem[] = [
       { to: '/commerce?tab=orders', labelKey: 'menu.tradeOrders', permission: 'oc:order:view' },
       { to: '/commerce?tab=payments', labelKey: 'menu.paymentMgmt', permission: 'oc:payment:view' },
       { to: '/commerce?tab=aftersales', labelKey: 'menu.afterSalesMgmt', permission: 'oc:care:view' },
+      { to: '/commerce?tab=aftersales&sub=returns', labelKey: 'menu.returnRefund', permission: 'oc:care:view' },
       { to: '/commerce?tab=risk-review', labelKey: 'menu.riskReview', permission: 'oc:order:view' },
     ],
   },
@@ -163,7 +164,16 @@ const MAISON_MENU: MenuItem[] = [
 ]
 
 const SA_MENU: MenuItem[] = [
-  { to: '/commerce', labelKey: 'menu.tradeManagement', icon: ShoppingBag, permission: 'oc:order:view' },
+  {
+    to: '/commerce',
+    labelKey: 'menu.tradeManagement',
+    icon: ShoppingBag,
+    permission: 'oc:order:view',
+    children: [
+      { to: '/commerce?tab=sales', labelKey: 'menu.tradeSales', permission: 'oc:order:view' },
+      { to: '/commerce?tab=orders', labelKey: 'menu.tradeOrders', permission: 'oc:order:view' },
+    ],
+  },
 ]
 
 function canAccess(item: { permission?: string; permissions?: string[] }, roles: string[]) {
@@ -178,11 +188,19 @@ function simpleActive(path: string, to: string): boolean {
 function childLinkActive(pathname: string, search: string, to: string): boolean {
   const [path, query] = to.split('?')
   if (path === '/commerce') {
-    const linkTab = query ? new URLSearchParams(query).get('tab') : null
+    const linkParams = new URLSearchParams(query || '')
+    const linkTab = linkParams.get('tab')
     if (linkTab === 'orders' && /^\/oc\/orders\/[^/]+\/?$/.test(pathname)) return true
     if (pathname !== '/commerce') return false
-    const currentTab = new URLSearchParams(search).get('tab') || 'sales'
-    return currentTab === (linkTab || 'sales')
+    const currentParams = new URLSearchParams(search)
+    const currentTab = currentParams.get('tab') || 'sales'
+    if (currentTab !== (linkTab || 'sales')) return false
+    if (linkTab === 'aftersales') {
+      const currentSub = currentParams.get('sub') === 'returns' ? 'returns' : 'tickets'
+      const targetSub = linkParams.get('sub') === 'returns' ? 'returns' : 'tickets'
+      return currentSub === targetSub
+    }
+    return true
   }
   return simpleActive(pathname, path)
 }

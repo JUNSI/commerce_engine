@@ -47,8 +47,12 @@ for (const [role, expected] of Object.entries(EXPECTED_BY_ROLE)) {
         }
       }
       if (role === 'sa') {
-        await expect(nav.getByText('Transaction Management', { exact: true }).first()).toBeVisible()
-        await expect(nav.getByText('Sales Workspace', { exact: true })).toHaveCount(0)
+        const tradeButton = nav.getByRole('button', { name: 'Transaction Management' })
+        await expect(tradeButton).toBeVisible()
+        await tradeButton.click()
+        await expect(nav.getByRole('link', { name: 'Sales Workspace' })).toBeVisible()
+        await expect(nav.getByRole('link', { name: 'Orders & Drafts' })).toBeVisible()
+        await expect(nav.getByRole('link', { name: 'Payment Management' })).toHaveCount(0)
         await expect(nav.getByText('Order Management', { exact: true })).toHaveCount(0)
         await expect(nav.getByText('Business Policies', { exact: true })).toHaveCount(0)
       }

@@ -68,7 +68,7 @@ test.describe('Standard admin sidebar shell and typography', () => {
     expect(fontRequests.length).toBeGreaterThan(0)
     expect(fontRequests.every((url) => url.startsWith('http://localhost:4173/fonts/'))).toBe(true)
 
-    // Accordion navigation: parent expands on demand and exposes grouped children
+    // Transaction Management expands in the left sidebar (no duplicate in-page tab bar)
     const nav = sidebar.locator('nav[aria-label="Navigation"]')
     await expect(nav).toHaveClass(/no-scrollbar/)
     const tradeButton = nav.getByRole('button', { name: 'Transaction Management' })
@@ -106,8 +106,8 @@ test.describe('Standard admin sidebar shell and typography', () => {
     await nav.getByRole('button', { name: 'Transaction Management' }).click()
     const flyout = page.getByRole('menu', { name: 'Transaction Management' })
     await expect(flyout).toBeVisible()
-    await flyout.getByRole('menuitem', { name: 'Sales Workspace' }).click()
-    await expect(page).toHaveURL(/\/commerce\?tab=sales/)
+    await flyout.getByRole('menuitem', { name: 'Orders & Drafts' }).click()
+    await expect(page).toHaveURL(/\/commerce\?tab=orders/)
     await expect(page.getByRole('menu', { name: 'Transaction Management' })).toHaveCount(0)
 
     await page.getByRole('button', { name: 'Expand navigation' }).click()

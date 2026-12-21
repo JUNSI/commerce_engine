@@ -77,7 +77,7 @@ test.describe('Sales Workspace orders and drafts', () => {
     await page.goto('/commerce')
 
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sales Workspace')
-    await expect(page.getByRole('tab', { name: 'Sales Workspace' })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('tab')).toHaveCount(0)
     await expect(page.getByRole('heading', { name: 'Recent Orders & Drafts' })).toBeVisible()
     const draftRow = page.locator('tr', { hasText: 'ORD-DRAFT-71' })
     await expect(draftRow).toBeVisible()
@@ -88,9 +88,10 @@ test.describe('Sales Workspace orders and drafts', () => {
     await expect(page.getByTestId('order-result')).toContainText('ORD-DRAFT-71')
     await expect(page.getByText('Order ORD-DRAFT-71 loaded into the workspace.')).toBeVisible()
 
-    await page.getByRole('tab', { name: 'Orders & Drafts' }).click()
+    await page.getByTestId('side-nav').getByRole('link', { name: 'Orders & Drafts' }).click()
     await expect(page).toHaveURL(/\/commerce\?tab=orders$/)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Orders & Drafts')
+    await expect(page.getByRole('tab')).toHaveCount(0)
     const ordersTabRow = page.locator('tr', { hasText: 'ORD-DRAFT-71' })
     await expect(ordersTabRow).toBeVisible()
     await ordersTabRow.getByRole('button', { name: 'Confirm draft' }).click()
@@ -108,16 +109,16 @@ test.describe('Sales Workspace orders and drafts', () => {
 
     await page.goto('/oc/orders?search=ORD-DRAFT-71&status=DRAFT')
     await expect(page).toHaveURL(/\/commerce\?tab=orders&search=ORD-DRAFT-71&status=DRAFT/)
-    await expect(page.getByRole('tab', { name: 'Orders & Drafts' })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('heading', { name: 'Orders & Drafts', level: 1 })).toBeVisible()
     await expect(page.locator('tbody tr', { hasText: 'ORD-DRAFT-71' })).toBeVisible()
 
     await page.goto('/oc/orders?tab=payments')
     await expect(page).toHaveURL(/\/commerce\?tab=payments$/)
     await expect(page.getByRole('heading', { name: 'Payment Management', level: 1 })).toBeVisible()
-    await expect(page.getByRole('tab', { name: 'Payment Management' })).toHaveAttribute('aria-selected', 'true')
 
     await page.goto('/oc/aftersales?tab=returns')
     await expect(page).toHaveURL(/\/commerce\?tab=aftersales&sub=returns/)
-    await expect(page.getByRole('heading', { name: 'After-Sales Management', level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Returns & Refunds', level: 1 })).toBeVisible()
+    await expect(page.getByRole('tab')).toHaveCount(0)
   })
 })
