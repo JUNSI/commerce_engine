@@ -45,7 +45,7 @@ class ApplicationMigrationMySqlIT {
         jdbc.update("INSERT INTO orders(order_no,status,total_amount,currency,risk_reason) "
                 + "VALUES ('A-1','PAID',123.4567,'EUR',REPEAT('x',400))");
         var upgrade = Flyway.configure().dataSource(db).locations(location).load();
-        assertEquals(3, upgrade.migrate().migrationsExecuted);
+        assertEquals(4, upgrade.migrate().migrationsExecuted);
         assertEquals(0, upgrade.migrate().migrationsExecuted);
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM orders WHERE order_no='A-1' "
                 + "AND status='PAID' AND total_amount=123.4567 AND currency='EUR' AND LENGTH(risk_reason)=400 "
@@ -65,7 +65,7 @@ class ApplicationMigrationMySqlIT {
                 + "VALUES ('order','A','created','legacy',9)");
 
         var upgrade = Flyway.configure().dataSource(db).locations(location).load();
-        assertEquals(1, upgrade.migrate().migrationsExecuted);
+        assertEquals(2, upgrade.migrate().migrationsExecuted);
         var restart = Flyway.configure().dataSource(db).locations(location).load();
         restart.validate();
         assertEquals(0, restart.migrate().migrationsExecuted);
@@ -91,19 +91,157 @@ class ApplicationMigrationMySqlIT {
         assertThrows(org.springframework.dao.DuplicateKeyException.class, () -> jdbc.update(insert, "Tenant"));
     }
 
-
     @Test
     void standaloneAdminCreatesOrderProjectionOnEmptyDatabase() throws SQLException {
         var db = freshDatabase();
         var migrations = Flyway.configure().dataSource(db)
                 .locations("filesystem:../../services/admin-bff-service/src/main/resources/db/migration").load();
-        assertEquals(9, migrations.migrate().migrationsExecuted);
+        assertEquals(10, migrations.migrate().migrationsExecuted);
         var jdbc = new JdbcTemplate(db);
         jdbc.update("INSERT INTO orders(order_no,status,customer_id,total_amount,risk_decision,risk_reason,"
                 + "ecom_decision,ecom_comment,cancel_reason,payment_method) "
                 + "VALUES ('A','PAID',42,10.01,'ok','r','ok','c',NULL,'card')");
         assertEquals(0, migrations.migrate().migrationsExecuted);
         assertEquals("card", jdbc.queryForObject("SELECT payment_method FROM orders WHERE order_no='A'", String.class));
+    }
+
+    @Test
+    void standaloneAdminPreservesUnknownAuditOutcomeAndFullSnapshots() throws SQLException {
+        var db = freshDatabase();
+        var location = "filesystem:../../services/admin-bff-service/src/main/resources/db/migration";
+        var previous = Flyway.configure().dataSource(db).locations(location).target("9").load();
+        assertEquals(9, previous.migrate().migrationsExecuted);
+        var jdbc = new JdbcTemplate(db);
+        jdbc.update("""
+                INSERT INTO admin_audit_logs(entity_type,entity_id,action,before_snapshot,after_snapshot,created_at)
+                VALUES ('ORDER','old','update',REPEAT('b',5000),REPEAT('a',5000),'2026-01-02 03:04:05.123')
+                """);
+        var upgrade = Flyway.configure().dataSource(db).locations(location).load();
+        assertEquals(1, upgrade.migrate().migrationsExecuted);
+        String trace = "t".repeat(64);
+        jdbc.update("""
+                INSERT INTO admin_audit_logs(entity_type,entity_id,action,trace_id,result)
+                VALUES ('ORDER','new','update',?,'FAIL')
+                """, trace);
+        var restart = Flyway.configure().dataSource(db).locations(location).load();
+        restart.validate();
+        assertEquals(0, restart.migrate().migrationsExecuted);
+        assertEquals(1, jdbc.queryForObject("""
+                SELECT COUNT(*) FROM admin_audit_logs
+                WHERE entity_id='old' AND trace_id IS NULL AND result IS NULL
+                  AND before_snapshot=REPEAT('b',5000) AND after_snapshot=REPEAT('a',5000)
+                  AND created_at='2026-01-02 03:04:05.123'
+                """, Integer.class));
+        assertEquals(trace, jdbc.queryForObject(
+                "SELECT trace_id FROM admin_audit_logs WHERE entity_id='new' AND result='FAIL'", String.class));
+    }
+
+    private Flyway domainMigrations(MysqlDataSource db) {
+        return Flyway.configure().dataSource(db).locations("classpath:db/migration",
+                "filesystem:../../services/admin-domain-service/src/main/resources/db/migration").load();
+    }
+
+    @Test
+    void standaloneDomainUpgradesSharedV2WithoutClaimingHistory() throws SQLException {
+        var db = freshDatabase();
+        var legacy = Flyway.configure().dataSource(db).locations("classpath:db/migration").load();
+        assertEquals(1, legacy.migrate().migrationsExecuted);
+        var jdbc = new JdbcTemplate(db);
+        jdbc.update("INSERT INTO outbox_events(aggregate_type,aggregate_id,event_type,payload) "
+                + "VALUES ('legacy','X','changed','original')");
+        var upgrade = domainMigrations(db);
+        StandaloneAdminMigrations.migrateDomain(upgrade);
+        var restart = domainMigrations(db);
+        StandaloneAdminMigrations.migrateDomain(restart);
+        restart.validate();
+        assertEquals(0, restart.migrate().migrationsExecuted);
+        assertEquals(4, restart.info().applied().length);
+        assertEquals(1, jdbc.queryForObject("""
+                SELECT COUNT(*) FROM outbox_events WHERE payload='original' AND tenant_id IS NULL
+                  AND event_id IS NULL AND event_version IS NULL AND aggregate_version IS NULL
+                  AND processed_at IS NULL AND source_service IS NULL
+                """, Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM approvals", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM approval_history", Integer.class));
+    }
+
+    @Test
+    void standaloneAdminRejectsUntrackedTablesBeforeAnyDdl() throws SQLException {
+        var db = freshDatabase();
+        var jdbc = new JdbcTemplate(db);
+        var location = "filesystem:../../services/admin-bff-service/src/main/resources/db/migration";
+        Flyway.configure().dataSource(db).locations(location).target("9").load().migrate();
+        jdbc.execute("CREATE TABLE work_items(id BIGINT PRIMARY KEY)");
+        jdbc.update("INSERT INTO work_items VALUES (42)");
+        var bff = Flyway.configure().dataSource(db).locations(location).load();
+        assertThrows(IllegalStateException.class, () -> StandaloneAdminMigrations.migrateBff(bff));
+        assertThrows(IllegalStateException.class, () -> StandaloneAdminMigrations.migrateDomain(domainMigrations(db)));
+        assertEquals(9, bff.info().applied().length);
+        assertEquals(42L, jdbc.queryForObject("SELECT id FROM work_items", Long.class));
+        assertEquals(0, jdbc.queryForObject("""
+                SELECT COUNT(*) FROM information_schema.tables
+                WHERE table_schema=DATABASE() AND table_name='adapter_config_history'
+                """, Integer.class));
+
+        var shared = freshDatabase();
+        var other = new JdbcTemplate(shared);
+        Flyway.configure().dataSource(shared).locations("classpath:db/migration").load().migrate();
+        other.execute("CREATE TABLE approvals(id BIGINT PRIMARY KEY)");
+        other.update("INSERT INTO approvals VALUES (17)");
+        assertThrows(IllegalStateException.class, () -> StandaloneAdminMigrations.migrateDomain(domainMigrations(shared)));
+        assertEquals(17L, other.queryForObject("SELECT id FROM approvals", Long.class));
+        assertEquals(1, domainMigrations(shared).info().applied().length);
+        assertEquals(0, other.queryForObject("""
+                SELECT COUNT(*) FROM information_schema.tables
+                WHERE table_schema=DATABASE() AND table_name='idempotency_records'
+                """, Integer.class));
+    }
+
+    @Test
+    void standaloneAdminHistoryCanBeReadWithoutWriteOrCrossDatabaseGrants() throws SQLException {
+        var bff = freshDatabase();
+        var domain = freshDatabase();
+        StandaloneAdminMigrations.migrateBff(Flyway.configure().dataSource(bff)
+                .locations("filesystem:../../services/admin-bff-service/src/main/resources/db/migration").load());
+        StandaloneAdminMigrations.migrateDomain(domainMigrations(domain));
+        for (var db : java.util.List.of(bff, domain)) {
+            var other = db == bff ? domain : bff;
+            var jdbc = new JdbcTemplate(db);
+            jdbc.update("""
+                    INSERT INTO reconciliation_records(reconciliation_no,platform_amount,channel_amount,diff_amount)
+                    VALUES ('old',123.4567,123.4500,0.0067)
+                    """);
+            String reader = "audit_" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
+            String password = UUID.randomUUID().toString();
+            String account = "'" + reader + "'@'%'";
+            jdbc.execute("CREATE USER " + account + " IDENTIFIED BY '" + password + "'");
+            try {
+                jdbc.execute("GRANT SELECT ON `" + db.getDatabaseName() + "`.reconciliation_records TO " + account);
+                var restricted = new MysqlDataSource();
+                restricted.setServerName("127.0.0.1");
+                restricted.setPort(db.getPort());
+                restricted.setDatabaseName(db.getDatabaseName());
+                restricted.setUser(reader);
+                restricted.setPassword(password);
+                try (var connection = restricted.getConnection(); var statement = connection.createStatement()) {
+                    try (var rows = statement.executeQuery("SELECT diff_amount FROM reconciliation_records")) {
+                        assertTrue(rows.next());
+                        assertEquals(new java.math.BigDecimal("0.0067"), rows.getBigDecimal(1));
+                        assertFalse(rows.next());
+                    }
+                    for (String sql : java.util.List.of(
+                            "UPDATE reconciliation_records SET diff_amount=0",
+                            "DELETE FROM reconciliation_records",
+                            "INSERT INTO approvals(approval_no) VALUES ('forbidden')",
+                            "SELECT * FROM admin_audit_logs",
+                            "SELECT * FROM `" + other.getDatabaseName() + "`.reconciliation_records")) {
+                        assertEquals(1142, assertThrows(SQLException.class, () -> statement.execute(sql)).getErrorCode());
+                    }
+                }
+            } finally {
+                jdbc.execute("DROP USER " + account);
+            }
+        }
     }
 
     @Test

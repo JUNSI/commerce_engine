@@ -16,9 +16,16 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.flyway.enabled=true",
         "spring.flyway.baseline-on-migrate=false",
         "spring.jpa.hibernate.ddl-auto=validate",
-        "grpc.server.port=0"
+        "grpc.server.address=127.0.0.1"
 })
 class AdminDomainApplicationTests extends AbstractIntegrationTest {
+    // net.devh 2.15 uses the removed Spring SocketUtils when configured with port zero.
+    @org.springframework.test.context.DynamicPropertySource
+    static void grpcPort(org.springframework.test.context.DynamicPropertyRegistry registry) {
+        int port = org.springframework.test.util.TestSocketUtils.findAvailableTcpPort();
+        registry.add("grpc.server.port", () -> port);
+    }
+
     @Test
     void contextLoads(@Autowired Flyway flyway, @Autowired EntityManagerFactory factory,
                       @Autowired AuditLogRepository audit) {
