@@ -110,7 +110,7 @@ export default function IntegrationCard({
             {t('integration.paymentOwned')}
           </Tag>
         )}
-        {readOnly && (
+        {readOnly && !paymentOwned && (
           <Tag>
             <Lock className="h-3 w-3" aria-hidden="true" />
             {t('integration.readOnly', { defaultValue: 'Read-only' })}

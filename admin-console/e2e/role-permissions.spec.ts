@@ -3,7 +3,7 @@ import { installMockPlatform, loginAsMock } from './support/mockApi'
 
 const MAISON_LABELS = [
   'Overview',
-  'Commerce',
+  'Business Operations',
   'Channels & Boutiques',
   'Business Policies',
   'Integration',
@@ -12,13 +12,13 @@ const MAISON_LABELS = [
 ]
 
 const EXPECTED_BY_ROLE: Record<string, string[]> = {
-  ops: ['Overview', 'Commerce'],
-  ops_lead: ['Overview', 'Commerce', 'Channels & Boutiques', 'Business Policies', 'System Governance'],
-  cs: ['Overview', 'Commerce'],
-  cs_ext: ['Overview', 'Commerce'],
-  fin: ['Overview', 'Commerce', 'System Governance'],
-  ecom_mgr: ['Overview', 'Commerce', 'Channels & Boutiques', 'Business Policies'],
-  risk_rev: ['Overview', 'Commerce'],
+  ops: ['Overview', 'Business Operations'],
+  ops_lead: ['Overview', 'Business Operations', 'Channels & Boutiques', 'Business Policies', 'System Governance'],
+  cs: ['Overview', 'Business Operations'],
+  cs_ext: ['Overview', 'Business Operations'],
+  fin: ['Overview', 'Business Operations', 'System Governance'],
+  ecom_mgr: ['Overview', 'Business Operations', 'Channels & Boutiques', 'Business Policies'],
+  risk_rev: ['Overview', 'Business Operations'],
   integrator: ['Overview', 'Integration', 'System Governance'],
   sys_admin: MAISON_LABELS,
   security: ['Overview', 'System Governance'],
@@ -64,7 +64,7 @@ test.describe('Group workspace governance overview', () => {
     for (const label of ['Group Overview', 'Maisons', 'Platform Capabilities', 'Integration Hub', 'Operations & Monitoring', 'System Administration']) {
       await expect(nav.getByText(label, { exact: true }).first()).toBeVisible()
     }
-    await expect(nav.getByText('Commerce', { exact: true })).toHaveCount(0)
+    await expect(nav.getByText('Business Operations', { exact: true })).toHaveCount(0)
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Welcome back')
     await expect(page.getByText('Group technical constraints').first()).toBeVisible()
     const body = await page.locator('body').innerText()

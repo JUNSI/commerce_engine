@@ -57,7 +57,7 @@ const TABS: {
 }[] = [
   { key: 'overview', labelKey: 'integration.tabs.overview', defaultLabel: 'Overview', icon: Plug },
   { key: 'oms', labelKey: 'integration.tabs.oms', defaultLabel: 'OMS & Availability', icon: ArrowRightLeft },
-  { key: 'adapters', labelKey: 'integration.tabs.adapters', defaultLabel: 'Adapters', icon: Settings },
+  { key: 'adapters', labelKey: 'integration.tabs.adapters', defaultLabel: 'Adapter Directory', icon: Settings },
   { key: 'runtime', labelKey: 'integration.tabs.runtime', defaultLabel: 'Runtime & Governance', icon: Activity },
 ]
 
@@ -297,11 +297,11 @@ export default function IntegrationLandscapePage() {
               {boundKind === 'simulated' && <FlaskConical className="h-3 w-3" aria-hidden="true" />}
               {sourceLabel(boundOms, t)}
             </Tag>
-            <span className="tabular-nums text-surface-muted">
-              {boundOms.lastCheckedAt
-                ? formatDateTime(boundOms.lastCheckedAt)
-                : t('integration.neverProbed', { defaultValue: 'Never probed' })}
-            </span>
+            {boundOms.lastCheckedAt && (
+              <span className="tabular-nums text-surface-muted">
+                {formatDateTime(boundOms.lastCheckedAt)}
+              </span>
+            )}
           </span>
         ) : (
           <span className="text-surface-muted">

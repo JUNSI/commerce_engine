@@ -39,7 +39,7 @@ const GROUPS: ViewGroup[] = [
     defaultLabel: 'Transaction troubleshooting',
     tabs: [
       { key: 'waterfall', labelKey: 'menu.avWaterfall', defaultLabel: 'Trace Waterfall' },
-      { key: 'replay', labelKey: 'menu.avReplay', defaultLabel: 'Audit Replay' },
+      { key: 'replay', labelKey: 'menu.avReplay', defaultLabel: 'Transaction Replay' },
       { key: 'reconciliation', labelKey: 'menu.avReconciliation', defaultLabel: 'Reconciliation' },
     ],
   },
@@ -49,7 +49,7 @@ const GROUPS: ViewGroup[] = [
     defaultLabel: 'Runtime posture',
     tabs: [
       { key: 'graph', labelKey: 'menu.avGraph', defaultLabel: 'Topology' },
-      { key: 'adapters', labelKey: 'menu.avAdapters', defaultLabel: 'Adapters' },
+      { key: 'adapters', labelKey: 'menu.avAdapters', defaultLabel: 'Adapter Observability' },
       { key: 'mttr', labelKey: 'menu.avMttr', defaultLabel: 'MTTR' },
     ],
   },

@@ -71,7 +71,7 @@ test.describe('Standard admin sidebar shell and typography', () => {
     // Accordion navigation: parent expands on demand and exposes grouped children
     const nav = sidebar.locator('nav[aria-label="Navigation"]')
     await expect(nav).toHaveClass(/no-scrollbar/)
-    const commerceButton = nav.getByRole('button', { name: 'Commerce' })
+    const commerceButton = nav.getByRole('button', { name: 'Business Operations' })
     await expect(commerceButton).toHaveAttribute('aria-expanded', 'false')
     await commerceButton.click()
     await expect(commerceButton).toHaveAttribute('aria-expanded', 'true')
@@ -102,12 +102,12 @@ test.describe('Standard admin sidebar shell and typography', () => {
     await expect.poll(async () => page.getByTestId('side-nav').evaluate((el) => Math.round(el.getBoundingClientRect().width))).toBeLessThanOrEqual(76)
 
     const nav = page.getByTestId('side-nav').locator('nav[aria-label="Navigation"]')
-    await nav.getByRole('button', { name: 'Commerce' }).click()
-    const flyout = page.getByRole('menu', { name: 'Commerce' })
+    await nav.getByRole('button', { name: 'Business Operations' }).click()
+    const flyout = page.getByRole('menu', { name: 'Business Operations' })
     await expect(flyout).toBeVisible()
     await flyout.getByRole('menuitem', { name: 'Sales Workspace' }).click()
     await expect(page).toHaveURL(/\/commerce/)
-    await expect(page.getByRole('menu', { name: 'Commerce' })).toHaveCount(0)
+    await expect(page.getByRole('menu', { name: 'Business Operations' })).toHaveCount(0)
 
     await page.getByRole('button', { name: 'Expand navigation' }).click()
     await expect(page.locator('#workspace-switcher')).toBeVisible()

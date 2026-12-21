@@ -7,7 +7,7 @@
 同一套 React + TypeScript 应用。默认英文、完整简体中文。沿用 Vite、React Router、TanStack Query、现有 API Client、i18next、Tailwind、公共 UI 和 Lucide。选择性封装已有 Ant Design 和 React Flow。无需新框架、外部字体服务或独立演示后台。
 
 - Group 导航为 Overview、Maisons、Platform Capabilities、Integration Hub、Platform Operations、Administration。
-- Maison 导航为 Overview、Commerce、Channels & Boutiques、Business Policies、Integration、Operations、Governance。
+- Maison 导航为 Overview、Business Operations、Channels & Boutiques、Business Policies、Integration、Operations & Trace、System Governance、Developer Portal。
 - S 仅公开已接通的授权入口。渠道、门店在品牌内选择。Group 不默认读取商业详情。技术工具按权限展开，SA 使用最小 Sales Workspace。
 - 顶部 56–64px，展示 workspace、环境、市场、语言及身份。侧栏 224–240px 可收起。内容边距 24–32px，表格行高 44–52px，详情抽屉 440–560px。长表单保留可见操作栏。
 - 六种模板：Overview、List & Detail、Configuration、Matrix、Simulation & Comparison、Trace & Timeline。列表筛选置顶。简单详情用抽屉，复杂编辑独立页面，重要操作确认。一个配置只有一个主要编辑入口，其他页面展示实际值、来源、版本和跳转。

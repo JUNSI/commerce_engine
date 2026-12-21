@@ -145,7 +145,7 @@ test.describe('Commerce Hub portal home', () => {
     const drawer = page.getByRole('dialog', { name: 'Mobile navigation' })
     await expect(drawer).toBeVisible()
     await expect(drawer.getByRole('button', { name: 'Close' })).toBeFocused()
-    await expect(drawer.getByText('Commerce', { exact: true })).toBeVisible()
+    await expect(drawer.getByText('Business Operations', { exact: true })).toBeVisible()
     await expect(drawer.getByRole('link', { name: 'Sales Workspace' })).toBeVisible()
     await expect(drawer.getByRole('link', { name: 'Overview' })).toBeVisible()
     await page.keyboard.press('Escape')
