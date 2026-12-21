@@ -88,6 +88,9 @@ export default function ChaosDrillView() {
                       ? t('av.lab.startDisabled', { defaultValue: 'Start (disabled)' })
                       : t('av.lab.completedDisabled', { defaultValue: 'Completed' })}
                   </button>
+                  <span className="text-xs text-surface-muted text-left sm:text-right max-w-[200px]">
+                    {t('av.lab.controlsDisabled', { defaultValue: 'Control is not connected in this environment' })}
+                  </span>
                 </div>
               </div>
             )

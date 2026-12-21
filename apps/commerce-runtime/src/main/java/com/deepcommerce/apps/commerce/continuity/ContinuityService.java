@@ -246,9 +246,15 @@ public class ContinuityService {
         }
         entity.setStatus(normalized);
         ContinuityPendingRequest saved = repository.save(entity);
+        Map<String, Object> resolveDetails = new LinkedHashMap<>();
+        resolveDetails.put("requestNo", saved.getRequestNo());
+        resolveDetails.put("status", normalized);
+        if (saved.getOrderNo() != null) resolveDetails.put("orderNo", saved.getOrderNo());
+        if (saved.getQuoteNo() != null) resolveDetails.put("quoteNo", saved.getQuoteNo());
+        resolveDetails.put("allowedActions", List.of());
         traceService.record(tenantId, firstNonBlank(saved.getOrderNo(), saved.getQuoteNo(), saved.getRequestNo()),
             "commerce-runtime", "Continuity", "continuity", "RECOVERED".equals(normalized) ? "success" : "pending",
-            "Pending request status updated to " + normalized, Map.of("requestNo", saved.getRequestNo(), "status", normalized));
+            "Pending request status updated to " + normalized, resolveDetails);
         return toView(saved);
     }
 

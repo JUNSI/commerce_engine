@@ -1,15 +1,16 @@
 import NativeSelect from '@/components/ui/NativeSelect'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useSearchParams } from 'react-router-dom'
-import { AlertTriangle } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { AlertTriangle, ArrowUpRight } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import Card from '@/components/ui/Card'
 import Badge from '@/components/ui/Badge'
 import EmptyState from '@/components/EmptyState'
 import PageState from '@/components/PageState'
 import TraceCopyButton from '@/components/business/trace/CopyButton'
-import { avApi } from '@/services/api'
+import { localizeTraceMessage } from '@/components/business/trace/traceLocalization'
+import { traceApi } from '@/services/api'
 import { apiErrorMessage } from '@/utils/errors'
 
 type SpanStatus = 'ok' | 'error' | 'retry' | 'unknown'
@@ -17,14 +18,16 @@ type SpanStatus = 'ok' | 'error' | 'retry' | 'unknown'
 interface NormalizedSpan {
   id: string
   traceId: string
+  rawTraceId?: string
   parentId?: string
+  referenceId?: string
   service: string
   operation: string
   status: SpanStatus
+  rawStatus?: string
   startOffsetMs: number
   durationMs: number
   timestamp?: string
-  retries?: number
   errorMessage?: string
   rawType?: string
 }
@@ -49,54 +52,42 @@ function toMs(value: number): string {
 
 function normalizeStatus(value: unknown): SpanStatus {
   const status = typeof value === 'string' ? value.toLowerCase() : ''
-  if (status === 'ok' || status === 'success' || status === 'completed') return 'ok'
-  if (status === 'error' || status === 'failed' || status === 'failure') return 'error'
-  if (status === 'retry' || status === 'pending') return 'retry'
+  if (['ok', 'success', 'completed', 'succeeded'].includes(status)) return 'ok'
+  if (['error', 'failed', 'failure', 'rejected', 'declined', 'risk_unavailable', 'timeout'].includes(status)) return 'error'
+  if (['retry', 'pending', 'pending_review', 'processing', 'in_progress'].includes(status)) return 'retry'
   return 'unknown'
 }
 
-function extractErrorMessage(raw: Record<string, any>): string | undefined {
-  const candidates = [raw.errorMessage, raw.errorDetail, raw.error, raw.message]
-  for (const candidate of candidates) {
-    if (candidate === null || candidate === undefined || candidate === '') continue
-    if (typeof candidate === 'string') return candidate
-    try {
-      return JSON.stringify(candidate)
-    } catch {
-      return String(candidate)
-    }
-  }
-  return undefined
+function parseTimestamp(value?: string): number | null {
+  if (!value) return null
+  const parsed = Date.parse(value.includes('T') ? value : value.replace(' ', 'T'))
+  return Number.isFinite(parsed) ? parsed : null
 }
 
-function normalizeSpans(rawSpans: unknown[]): NormalizedSpan[] {
+function normalizeSpans(rawEvents: unknown[]): NormalizedSpan[] {
   const seenIds = new Map<string, number>()
-  return rawSpans.map((entry, index) => {
+  return rawEvents.map((entry, index) => {
     const raw = (entry && typeof entry === 'object' ? entry : {}) as Record<string, any>
-    const baseId = String(raw.spanId || raw.id || `span-${index}`)
+    const baseId = String(raw.id || raw.eventKey || raw.spanId || `event-${index}`)
     const seen = seenIds.get(baseId) || 0
     seenIds.set(baseId, seen + 1)
     const id = seen === 0 ? baseId : `${baseId}-${seen}`
-    const startOffsetMs = Math.max(0, toFiniteNumber(raw.startOffset ?? raw.startMs, 0))
-    const durationMs = Math.max(0, toFiniteNumber(raw.duration ?? raw.durationMs, 0))
     const status = normalizeStatus(raw.status)
-    const retriesValue = raw.retries
-    const retries = typeof retriesValue === 'number' && Number.isFinite(retriesValue) && retriesValue > 0
-      ? retriesValue
-      : undefined
     return {
       id,
-      traceId: String(raw.traceId || raw.traceID || 'unknown-trace'),
+      traceId: String(raw.transactionId || raw.referenceId || raw.traceId || `trace-${index}`),
+      rawTraceId: raw.traceId ? String(raw.traceId) : undefined,
       parentId: raw.parentId ? String(raw.parentId) : undefined,
-      service: String(raw.service || '—'),
-      operation: String(raw.operation || raw.name || '—'),
+      referenceId: raw.referenceId ? String(raw.referenceId) : undefined,
+      service: String(raw.source || raw.service || '—'),
+      operation: String(raw.stage || raw.operation || raw.stageKey || raw.name || '—'),
       status,
-      startOffsetMs,
-      durationMs,
+      rawStatus: raw.status ? String(raw.status) : undefined,
+      startOffsetMs: Math.max(0, toFiniteNumber(raw.startOffset ?? raw.startMs, 0)),
+      durationMs: Math.max(0, toFiniteNumber(raw.duration ?? raw.durationMs, 0)),
       timestamp: raw.timestamp ? String(raw.timestamp) : undefined,
-      retries,
-      errorMessage: status === 'error' ? extractErrorMessage(raw) : undefined,
-      rawType: raw.type ? String(raw.type) : undefined,
+      errorMessage: status === 'error' && raw.message ? String(raw.message) : undefined,
+      rawType: raw.stageKey ? String(raw.stageKey) : raw.type ? String(raw.type) : undefined,
     }
   })
 }
@@ -109,34 +100,42 @@ function groupSpans(spans: NormalizedSpan[]): TraceGroup[] {
     else groups.set(span.traceId, [span])
   })
   return Array.from(groups.entries()).map(([traceId, groupSpansList]) => {
-    const sorted = groupSpansList
+    const timestamped = groupSpansList.map((span, index) => ({
+      span,
+      index,
+      ts: parseTimestamp(span.timestamp),
+    }))
+    const allTimed = timestamped.length > 0 && timestamped.every((item) => item.ts !== null)
+    let sortedSpans: NormalizedSpan[]
+    let totalDurationMs = 0
+    if (allTimed) {
+      sortedSpans = [...timestamped]
+        .sort((a, b) => (a.ts! - b.ts!) || (a.index - b.index))
+        .map((item, idx, list) => {
+          const next = list[idx + 1]
+          const offset = Math.max(0, item.ts! - list[0].ts!)
+          const gap = next ? Math.max(0, next.ts! - item.ts!) : 0
+          return { ...item.span, startOffsetMs: offset, durationMs: gap }
+        })
+      const first = timestamped.reduce((min, item) => Math.min(min, item.ts!), Number.POSITIVE_INFINITY)
+      const last = timestamped.reduce((max, item) => Math.max(max, item.ts!), 0)
+      totalDurationMs = Math.max(0, last - first)
+      return { traceId, spans: sortedSpans, totalDurationMs: Number.isFinite(totalDurationMs) ? totalDurationMs : 0 }
+    }
+    sortedSpans = groupSpansList
       .map((span, index) => ({ span, index }))
       .sort((a, b) => a.span.startOffsetMs - b.span.startOffsetMs || a.index - b.index)
       .map(({ span }) => span)
-    const totalDurationMs = sorted.reduce((max, span) => Math.max(max, span.startOffsetMs + span.durationMs), 0)
-    return { traceId, spans: sorted, totalDurationMs: Number.isFinite(totalDurationMs) ? totalDurationMs : 0 }
+    totalDurationMs = sortedSpans.reduce((max, span) => Math.max(max, span.startOffsetMs + span.durationMs), 0)
+    return { traceId, spans: sortedSpans, totalDurationMs: Number.isFinite(totalDurationMs) ? totalDurationMs : 0 }
   })
 }
 
-function computeDepth(span: NormalizedSpan, byId: Map<string, NormalizedSpan>): number {
-  let depth = 0
-  let current: NormalizedSpan | undefined = span
-  const visited = new Set<string>([span.id])
-  while (current?.parentId && depth < 64) {
-    const parent = byId.get(current.parentId)
-    if (!parent || visited.has(parent.id)) break
-    visited.add(parent.id)
-    depth += 1
-    current = parent
-  }
-  return depth
-}
-
-const statusMeta: Record<SpanStatus, { barClass: string; tone: 'success' | 'danger' | 'warning' | 'default'; badgeClass: string; labelKey: string; fallback: string }> = {
-  ok: { barClass: 'bg-status-success', tone: 'success', badgeClass: 'text-status-success', labelKey: 'trace.success', fallback: 'Success' },
-  error: { barClass: 'bg-status-error', tone: 'danger', badgeClass: 'text-status-error', labelKey: 'av.waterfallStatusError', fallback: 'Error' },
-  retry: { barClass: 'bg-status-warning', tone: 'warning', badgeClass: 'text-status-warning', labelKey: 'av.waterfallStatusRetry', fallback: 'Retry' },
-  unknown: { barClass: 'bg-surface-muted', tone: 'default', badgeClass: 'text-surface-muted', labelKey: 'trace.unknown', fallback: 'Unknown' },
+const statusMeta: Record<SpanStatus, { barClass: string; tone: 'success' | 'danger' | 'warning' | 'default'; labelKey: string; fallback: string }> = {
+  ok: { barClass: 'bg-status-success', tone: 'success', labelKey: 'trace.success', fallback: 'Success' },
+  error: { barClass: 'bg-status-error', tone: 'danger', labelKey: 'av.waterfallStatusError', fallback: 'Error' },
+  retry: { barClass: 'bg-status-warning', tone: 'warning', labelKey: 'av.waterfallStatusRetry', fallback: 'Pending/Retry' },
+  unknown: { barClass: 'bg-surface-muted', tone: 'default', labelKey: 'trace.unknown', fallback: 'Unknown' },
 }
 
 export default function OtelWaterfallView() {
@@ -146,18 +145,15 @@ export default function OtelWaterfallView() {
   const [selectedTraceId, setSelectedTraceId] = useState(urlTraceId)
   const [selectedSpanId, setSelectedSpanId] = useState<string | null>(null)
 
-  const { data: tracesRes, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['avTraces', { page: 0, size: 200 }],
-    queryFn: () => avApi.traces({ page: 0, size: 200 }),
+  const { data: recentRes, isLoading, isError, error, refetch } = useQuery({
+    queryKey: ['av', 'recentTraceEvents', 300],
+    queryFn: () => traceApi.recent({ limit: 300 }),
   })
 
   const rawSpans = useMemo(() => {
-    const raw: any = tracesRes as any
-    if (Array.isArray(raw?.data)) return raw.data
-    if (Array.isArray(raw?.data?.data)) return raw.data.data
-    if (Array.isArray(raw)) return raw
-    return []
-  }, [tracesRes])
+    const events = (recentRes as any)?.events
+    return Array.isArray(events) ? events : []
+  }, [recentRes])
 
   const normalizedSpans = useMemo(() => normalizeSpans(rawSpans), [rawSpans])
   const traceGroups = useMemo(() => groupSpans(normalizedSpans), [normalizedSpans])
@@ -169,7 +165,11 @@ export default function OtelWaterfallView() {
     }
     setSelectedTraceId((prev) => {
       if (prev && traceGroups.some((group) => group.traceId === prev)) return prev
-      if (urlTraceId && traceGroups.some((group) => group.traceId === urlTraceId)) return urlTraceId
+      if (urlTraceId) {
+        const matched = traceGroups.find((group) => group.traceId === urlTraceId
+          || group.spans.some((span) => span.rawTraceId === urlTraceId))
+        if (matched) return matched.traceId
+      }
       return traceGroups[0].traceId
     })
   }, [traceGroups, urlTraceId])
@@ -178,13 +178,16 @@ export default function OtelWaterfallView() {
     setSelectedSpanId(null)
   }, [selectedTraceId])
 
+  const requestedTraceMissing = Boolean(urlTraceId) && traceGroups.length > 0
+    && !traceGroups.some((group) => group.traceId === urlTraceId
+      || group.spans.some((span) => span.rawTraceId === urlTraceId))
   const selectedGroup = traceGroups.find((group) => group.traceId === selectedTraceId) || traceGroups[0] || null
   const spans = selectedGroup?.spans || []
   const totalDuration = selectedGroup?.totalDurationMs || 0
   const scaleTotal = totalDuration > 0 ? totalDuration : 1
-  const byId = useMemo(() => new Map(spans.map((span) => [span.id, span])), [spans])
   const selectedSpan = selectedSpanId ? spans.find((span) => span.id === selectedSpanId) || null : null
   const errorSpans = spans.filter((span) => span.status === 'error')
+  const traceReference = selectedGroup?.traceId || spans.find((span) => span.referenceId)?.referenceId
 
   const selectTrace = (traceId: string) => {
     setSelectedTraceId(traceId)
@@ -209,7 +212,7 @@ export default function OtelWaterfallView() {
           </h2>
           <p className="text-sm text-surface-muted mt-1 break-words">
             {t('av.waterfallSourceNote', {
-              defaultValue: 'Spans returned by the current environment trace API (/admin/api/v1/av/traces).',
+              defaultValue: 'Event timeline derived from real Commerce Runtime transaction trace events (occurredAt). Span duration is the interval to the next event; no synthetic spans are generated.',
             })}
           </p>
         </div>
@@ -245,7 +248,7 @@ export default function OtelWaterfallView() {
             variant="empty"
             title={t('av.waterfallEmptyTitle', { defaultValue: 'No trace spans found' })}
             description={t('av.waterfallEmptyDesc', {
-              defaultValue: 'No spans were returned for the current environment. Run a transaction in this workspace and refresh.',
+              defaultValue: 'No transaction trace events were returned for the current workspace. Run a transaction and refresh.',
             })}
           />
         </Card>
@@ -253,6 +256,14 @@ export default function OtelWaterfallView() {
 
       {!isLoading && !isError && selectedGroup && (
         <>
+          {requestedTraceMissing && (
+            <div role="status" className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
+              {t('av.waterfallTraceNotFound', {
+                traceId: urlTraceId,
+                defaultValue: 'Trace {{traceId}} was not found in the current workspace; showing the latest trace instead.',
+              })}
+            </div>
+          )}
           <Card>
             <div className="flex flex-col gap-3">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
@@ -268,7 +279,7 @@ export default function OtelWaterfallView() {
                   >
                     {traceGroups.map((group) => (
                       <option key={group.traceId} value={group.traceId}>
-                        {group.traceId} · {group.spans.length} spans · {toMs(group.totalDurationMs)}
+                        {group.traceId} · {group.spans.length} events · {toMs(group.totalDurationMs)}
                       </option>
                     ))}
                   </NativeSelect>
@@ -289,6 +300,15 @@ export default function OtelWaterfallView() {
                   <Badge tone="default" size="sm">
                     {t('av.waterfallTotal', { duration: toMs(totalDuration), defaultValue: 'Total {{duration}}' })}
                   </Badge>
+                  {traceReference && (
+                    <Link
+                      to={`/trace?reference=${encodeURIComponent(traceReference)}`}
+                      className="inline-flex items-center gap-1 min-h-[36px] rounded-md border border-surface-border bg-surface-card px-2.5 py-1 text-xs font-medium text-status-info hover:bg-surface-subtle"
+                    >
+                      {t('av.waterfallOpenTrace', { defaultValue: 'Open transaction trace' })}
+                      <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+                  )}
                 </div>
               </div>
 
@@ -302,10 +322,7 @@ export default function OtelWaterfallView() {
               </div>
 
               {errorSpans.length > 0 && (
-                <div
-                  role="alert"
-                  className="rounded-md border border-status-error-border bg-status-error-bg p-3 text-xs text-status-error space-y-1"
-                >
+                <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg p-3 text-xs text-status-error space-y-1">
                   <p className="font-medium flex items-center gap-1.5">
                     <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
                     {t('av.waterfallErrorsInTrace', {
@@ -321,7 +338,7 @@ export default function OtelWaterfallView() {
                       className="block text-left w-full rounded px-1 py-0.5 hover:bg-surface-card/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 break-words"
                     >
                       <span className="font-mono">{span.service}</span> · {span.operation}
-                      {span.errorMessage ? ` — ${span.errorMessage}` : ` — ${t('av.waterfallErrorGeneric', { defaultValue: 'Span reported error status' })}`}
+                      {span.errorMessage ? ` — ${localizeTraceMessage({ message: span.errorMessage }, t)}` : ` — ${t('av.waterfallErrorGeneric', { defaultValue: 'Span reported error status' })}`}
                     </button>
                   ))}
                 </div>
@@ -342,8 +359,7 @@ export default function OtelWaterfallView() {
             </div>
 
             <div className="space-y-1">
-              {spans.map((span) => {
-                const depth = computeDepth(span, byId)
+              {spans.map((span, index) => {
                 const isSelected = selectedSpanId === span.id
                 const meta = statusMeta[span.status]
                 const statusLabel = t(meta.labelKey, { defaultValue: meta.fallback })
@@ -351,9 +367,7 @@ export default function OtelWaterfallView() {
                 const rawWidthPct = (span.durationMs / scaleTotal) * 100
                 const widthPct = Math.max(0.5, Math.min(100 - leftPct, Number.isFinite(rawWidthPct) ? rawWidthPct : 0))
                 const rowClass = `w-full text-left rounded-md px-2 py-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 border ${
-                  isSelected
-                    ? 'bg-status-info-bg border-status-info-border'
-                    : 'border-transparent hover:bg-surface-subtle'
+                  isSelected ? 'bg-status-info-bg border-status-info-border' : 'border-transparent hover:bg-surface-subtle'
                 }`
                 const bar = (
                   <div className="relative h-5 rounded bg-surface-subtle overflow-hidden min-w-0">
@@ -376,15 +390,11 @@ export default function OtelWaterfallView() {
                   >
                     <span className="md:hidden flex flex-col gap-1">
                       <span className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-medium text-surface-ink break-all" style={{ paddingLeft: `${Math.min(depth, 8) * 12}px` }}>
+                        <span className="text-sm font-medium text-surface-ink break-all">
+                          <span className="mr-1.5 font-mono text-xs text-surface-muted">{index + 1}</span>
                           {span.operation}
                         </span>
                         <Badge tone={meta.tone} size="sm">{statusLabel}</Badge>
-                        {span.retries !== undefined && (
-                          <Badge tone="warning" size="sm">
-                            {t('av.waterfallRetries', { count: span.retries, defaultValue: '{{count}} retries' })}
-                          </Badge>
-                        )}
                       </span>
                       <span className="text-xs text-surface-secondary break-all">
                         {span.service} · <span className="font-mono">{toMs(span.durationMs)}</span>
@@ -392,13 +402,9 @@ export default function OtelWaterfallView() {
                       {bar}
                     </span>
                     <span className="hidden md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_5.5rem_minmax(0,2fr)_5rem] gap-2 items-center text-xs">
-                      <span className="min-w-0 flex flex-wrap items-center gap-1.5" style={{ paddingLeft: `${Math.min(depth, 8) * 12}px` }}>
+                      <span className="min-w-0 flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono text-xs text-surface-muted">{index + 1}</span>
                         <span className="text-sm font-medium text-surface-ink break-all">{span.operation}</span>
-                        {span.retries !== undefined && (
-                          <Badge tone="warning" size="sm">
-                            {t('av.waterfallRetries', { count: span.retries, defaultValue: '{{count}} retries' })}
-                          </Badge>
-                        )}
                       </span>
                       <span className="text-surface-secondary truncate" title={span.service}>{span.service}</span>
                       <span><Badge tone={meta.tone} size="sm">{statusLabel}</Badge></span>
@@ -424,10 +430,11 @@ export default function OtelWaterfallView() {
                 </div>
                 <div>
                   <dt className="text-xs text-surface-muted">{t('av.waterfallStatus', { defaultValue: 'Status' })}</dt>
-                  <dd className="mt-0.5">
+                  <dd className="mt-0.5 flex flex-wrap items-center gap-2">
                     <Badge tone={statusMeta[selectedSpan.status].tone}>
                       {t(statusMeta[selectedSpan.status].labelKey, { defaultValue: statusMeta[selectedSpan.status].fallback })}
                     </Badge>
+                    {selectedSpan.rawStatus && <span className="font-mono text-xs text-surface-muted">{selectedSpan.rawStatus}</span>}
                   </dd>
                 </div>
                 <div>
@@ -446,16 +453,25 @@ export default function OtelWaterfallView() {
                   </dd>
                 </div>
                 <div className="min-w-0">
-                  <dt className="text-xs text-surface-muted">{t('av.waterfallParentId', { defaultValue: 'Parent span ID' })}</dt>
-                  <dd className="mt-0.5 font-mono text-surface-ink break-all">{selectedSpan.parentId || '—'}</dd>
-                </div>
-                <div className="min-w-0">
                   <dt className="text-xs text-surface-muted">{t('av.traceId', { defaultValue: 'Trace ID' })}</dt>
                   <dd className="mt-0.5 flex items-start gap-1 min-w-0">
                     <span className="font-mono text-surface-ink break-all">{selectedSpan.traceId}</span>
                     <TraceCopyButton value={selectedSpan.traceId} label={`Trace ID ${selectedSpan.traceId}`} className="-my-1.5 shrink-0" />
                   </dd>
                 </div>
+                {selectedSpan.referenceId && (
+                  <div className="min-w-0">
+                    <dt className="text-xs text-surface-muted">{t('av.waterfallReference', { defaultValue: 'Reference' })}</dt>
+                    <dd className="mt-0.5 min-w-0">
+                      <Link
+                        to={`/trace?reference=${encodeURIComponent(selectedSpan.referenceId)}`}
+                        className="font-mono text-xs break-all text-status-info hover:underline"
+                      >
+                        {selectedSpan.referenceId}
+                      </Link>
+                    </dd>
+                  </div>
+                )}
                 <div className="min-w-0">
                   <dt className="text-xs text-surface-muted">{t('av.waterfallTimestamp', { defaultValue: 'Timestamp' })}</dt>
                   <dd className="mt-0.5 text-surface-ink break-words">{selectedSpan.timestamp || '—'}</dd>
@@ -463,28 +479,24 @@ export default function OtelWaterfallView() {
                 {selectedSpan.rawType && (
                   <div>
                     <dt className="text-xs text-surface-muted">{t('av.waterfallType', { defaultValue: 'Type' })}</dt>
-                    <dd className="mt-0.5 text-surface-ink">{selectedSpan.rawType}</dd>
+                    <dd className="mt-0.5 font-mono text-xs text-surface-ink break-all">{selectedSpan.rawType}</dd>
+                  </div>
+                )}
+                {selectedSpan.rawTraceId && selectedSpan.rawTraceId !== selectedSpan.traceId && (
+                  <div className="min-w-0">
+                    <dt className="text-xs text-surface-muted">{t('av.waterfallEventTraceId', { defaultValue: 'Event trace ID' })}</dt>
+                    <dd className="mt-0.5 font-mono text-xs text-surface-ink break-all">{selectedSpan.rawTraceId}</dd>
                   </div>
                 )}
               </dl>
 
-              {selectedSpan.retries !== undefined && (
-                <div className="mt-4 rounded-md border border-status-warning-border bg-status-warning-bg p-3 text-xs text-status-warning">
-                  {t('av.waterfallRetryNote', {
-                    count: selectedSpan.retries,
-                    defaultValue: 'Span retried {{count}} time(s).',
-                  })}
-                </div>
-              )}
               {selectedSpan.status === 'error' && (
-                <div
-                  role="alert"
-                  className="mt-4 flex items-start gap-2 rounded-md border border-status-error-border bg-status-error-bg p-3 text-xs text-status-error"
-                >
+                <div role="alert" className="mt-4 flex items-start gap-2 rounded-md border border-status-error-border bg-status-error-bg p-3 text-xs text-status-error">
                   <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                   <span className="break-words">
                     {selectedSpan.errorMessage
-                      || t('av.waterfallErrorGeneric', { defaultValue: 'Span reported error status' })}
+                      ? localizeTraceMessage({ message: selectedSpan.errorMessage }, t)
+                      : t('av.waterfallErrorGeneric', { defaultValue: 'Span reported error status' })}
                   </span>
                 </div>
               )}

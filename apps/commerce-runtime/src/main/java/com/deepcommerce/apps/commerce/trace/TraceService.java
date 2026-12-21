@@ -4,21 +4,45 @@ import com.deepcommerce.platform.trace.TraceContext;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
 public class TraceService {
 
+    private static final Map<String, String> REFERENCE_KEYS = Map.ofEntries(
+        Map.entry("orderno", "orderNo"),
+        Map.entry("quoteno", "quoteNo"),
+        Map.entry("paymentno", "paymentNo"),
+        Map.entry("intentno", "intentNo"),
+        Map.entry("cartid", "cartNo"),
+        Map.entry("cartno", "cartNo"),
+        Map.entry("checkoutcartid", "checkoutCartNo"),
+        Map.entry("checkoutcartno", "checkoutCartNo"),
+        Map.entry("requestno", "requestNo"),
+        Map.entry("refundno", "refundNo"),
+        Map.entry("rmano", "rmaNo"),
+        Map.entry("returnno", "returnNo"),
+        Map.entry("commandid", "commandId"),
+        Map.entry("attemptno", "attemptNo"),
+        Map.entry("providerreference", "providerReference"),
+        Map.entry("statementref", "statementRef")
+    );
+
     private final TraceEventRepository repository;
+    private final TraceEventReferenceRepository referenceRepository;
     private final ObjectMapper objectMapper;
 
     @Transactional
@@ -39,13 +63,60 @@ public class TraceService {
         event.setStageKey(stageKey);
         event.setStatus(status);
         event.setMessage(message);
+        Map<String, Object> safeDetails = details == null ? Map.of() : sanitizeDetails(details);
         try {
-            event.setDetailsJson(details == null ? "{}" : objectMapper.writeValueAsString(sanitizeDetails(details)));
+            event.setDetailsJson(details == null ? "{}" : objectMapper.writeValueAsString(safeDetails));
         } catch (Exception e) {
             event.setDetailsJson("{}");
         }
         event.setOccurredAt(LocalDateTime.now());
-        return repository.save(event);
+        TraceEvent saved = repository.save(event);
+        saveReferenceLinks(tenantId, saved, referenceId, safeDetails);
+        return saved;
+    }
+
+    private void saveReferenceLinks(String tenantId, TraceEvent event, String explicitReference,
+                                    Map<String, Object> details) {
+        if (event == null || event.getId() == null) return;
+        Map<String, String> refs = extractReferences(explicitReference, details);
+        if (refs.isEmpty()) return;
+        List<TraceEventReference> links = new ArrayList<>();
+        Set<String> seenValues = new LinkedHashSet<>();
+        for (Map.Entry<String, String> entry : refs.entrySet()) {
+            String value = entry.getValue();
+            if (!seenValues.add(value)) continue;
+            TraceEventReference link = new TraceEventReference();
+            link.setTenantId(tenantId);
+            link.setEventId(event.getId());
+            link.setReferenceType(entry.getKey());
+            link.setReferenceId(value);
+            links.add(link);
+        }
+        referenceRepository.saveAll(links);
+    }
+
+    private Map<String, String> extractReferences(String explicitReference, Map<String, Object> details) {
+        Map<String, String> refs = new LinkedHashMap<>();
+        putReference(refs, "reference", explicitReference);
+        if (details != null) {
+            for (Map.Entry<String, Object> entry : details.entrySet()) {
+                String normalized = entry.getKey() == null ? ""
+                    : entry.getKey().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+                String type = REFERENCE_KEYS.get(normalized);
+                if (type == null || entry.getValue() == null) continue;
+                String value = String.valueOf(entry.getValue());
+                putReference(refs, type, value);
+            }
+        }
+        return refs;
+    }
+
+    private void putReference(Map<String, String> refs, String type, String raw) {
+        if (raw == null) return;
+        String value = raw.trim();
+        if (value.isEmpty() || "unknown".equalsIgnoreCase(value) || value.contains("[REDACTED")) return;
+        if (value.length() > 128) value = value.substring(0, 128);
+        refs.putIfAbsent(type, value);
     }
 
     @Transactional(readOnly = true)
@@ -57,18 +128,33 @@ public class TraceService {
         }
         List<TraceEvent> events = new ArrayList<>();
         if (reference != null && !reference.isBlank()) {
+            String ref = reference.trim();
             Map<Long, TraceEvent> merged = new LinkedHashMap<>();
-            for (TraceEvent event : repository.findByTenantIdAndReferenceIdOrderByOccurredAtAsc(tenantId, reference)) {
+            // 1. Canonical reference links (exact, indexed).
+            List<TraceEventReference> links = referenceRepository.findByTenantIdAndReferenceId(tenantId, ref);
+            if (links != null && !links.isEmpty()) {
+                List<Long> ids = links.stream().map(TraceEventReference::getEventId)
+                    .filter(java.util.Objects::nonNull).distinct().toList();
+                if (!ids.isEmpty()) {
+                    for (TraceEvent event : repository.findAllById(ids)) {
+                        if (tenantId.equals(event.getTenantId())) merged.put(event.getId(), event);
+                    }
+                }
+            }
+            // 2. Legacy direct reference / trace id columns.
+            for (TraceEvent event : repository.findByTenantIdAndReferenceIdOrderByOccurredAtAsc(tenantId, ref)) {
                 merged.put(event.getId(), event);
             }
-            for (TraceEvent event : repository.findByTenantIdAndTraceIdOrderByOccurredAtAsc(tenantId, reference)) {
+            for (TraceEvent event : repository.findByTenantIdAndTraceIdOrderByOccurredAtAsc(tenantId, ref)) {
                 merged.put(event.getId(), event);
             }
-            // Original references may appear inside details of events recorded under another
-            // reference (e.g. payment events recorded under orderNo must be reachable by
-            // paymentNo / intentNo / quoteNo / commandId).
-            for (TraceEvent event : repository.findByTenantIdAndDetailsJsonContainingOrderByOccurredAtAsc(tenantId, reference)) {
-                merged.put(event.getId(), event);
+            // 3. Legacy rows created before reference links existed: exact JSON string token only.
+            String quotedRef = jsonQuoted(ref);
+            for (TraceEvent event : repository.findByTenantIdAndDetailsJsonContainingOrderByOccurredAtAsc(tenantId, ref)) {
+                String detailsJson = event.getDetailsJson();
+                if (detailsJson != null && quotedRef != null && detailsJson.contains(quotedRef)) {
+                    merged.put(event.getId(), event);
+                }
             }
             events.addAll(merged.values());
             events.sort((a, b) -> {
@@ -79,6 +165,7 @@ public class TraceService {
                 return cmp != 0 ? cmp : Long.compare(a.getId(), b.getId());
             });
         }
+
         List<Map<String, Object>> eventViews = new ArrayList<>();
         Map<String, Object> outcome = new LinkedHashMap<>();
         String orderNo = null;
@@ -86,17 +173,19 @@ public class TraceService {
         String paymentNo = null;
         String intentNo = null;
         Object totalAmount = null;
-        String outcomeType = "success";
-        String outcomeMessage = "Transaction completed successfully";
-        String latestStatus = "success";
-        String latestStage = "Order";
-        List<String> allowedActions = List.of();
+        String latestStatus = null;
+        String latestStage = null;
+        String latestTraceId = TraceContext.getTraceId().orElse(null);
+        List<String> latestAllowedActions = List.of();
         Map<String, Object> allDetails = new LinkedHashMap<>();
-        String traceId = TraceContext.getTraceId().orElse(null);
+        String outcomeMessage = "No trace events found for reference";
 
         for (TraceEvent event : events) {
             Map<String, Object> view = new LinkedHashMap<>();
             view.put("id", event.getEventKey());
+            view.put("traceId", event.getTraceId());
+            view.put("referenceId", event.getReferenceId());
+            view.put("source", event.getSource());
             view.put("stage", event.getStage());
             view.put("stageKey", event.getStageKey());
             view.put("status", event.getStatus());
@@ -110,36 +199,48 @@ public class TraceService {
                 allDetails.putAll(details);
             }
             eventViews.add(view);
-            latestStatus = event.getStatus();
+            latestStatus = event.getStatus() == null ? null : event.getStatus().trim().toLowerCase(Locale.ROOT);
             latestStage = event.getStageKey();
-            traceId = event.getTraceId() != null ? event.getTraceId() : traceId;
+            latestTraceId = event.getTraceId() != null ? event.getTraceId() : latestTraceId;
             if (details.get("orderNo") != null) orderNo = String.valueOf(details.get("orderNo"));
             if (details.get("quoteNo") != null) quoteNo = String.valueOf(details.get("quoteNo"));
             if (details.get("paymentNo") != null) paymentNo = String.valueOf(details.get("paymentNo"));
             if (details.get("intentNo") != null) intentNo = String.valueOf(details.get("intentNo"));
             if (details.get("totalAmount") != null) totalAmount = details.get("totalAmount");
             if (details.get("allowedActions") instanceof List<?> list) {
-                allowedActions = list.stream().map(String::valueOf).toList();
+                latestAllowedActions = list.stream().map(String::valueOf).toList();
+            } else {
+                latestAllowedActions = List.of();
             }
-            outcomeMessage = event.getMessage() != null ? event.getMessage() : outcomeMessage;
+            outcomeMessage = event.getMessage() != null && !event.getMessage().isBlank()
+                ? event.getMessage() : outcomeMessage;
         }
 
+        String outcomeType;
+        List<String> allowedActions = List.of();
         if (events.isEmpty()) {
             outcomeType = "pending";
-            outcomeMessage = "No trace events found for reference";
-        } else if ("failure".equals(latestStatus)) {
-            outcomeType = "failure";
-        } else if ("timeout".equals(latestStatus)) {
-            outcomeType = "timeout";
-        } else if ("unknown".equals(latestStatus)) {
-            outcomeType = "paymentUnknown";
-        } else if ("pending".equals(latestStatus)) {
-            outcomeType = "payment".equals(latestStage) ? "paymentUnknown" : "pendingConfirmation";
-            if (allowedActions.isEmpty()) {
-                allowedActions = List.of("SAVE_BASKET", "QUERY_ORIGINAL_REFERENCE", "CREATE_PENDING_CONFIRMATION");
+        } else {
+            switch (latestStatus == null ? "" : latestStatus) {
+                case "failure", "failed", "rejected", "declined", "risk_unavailable" -> outcomeType = "failure";
+                case "timeout" -> outcomeType = "timeout";
+                case "unknown" -> outcomeType = "paymentUnknown";
+                case "pending", "pending_review", "processing" -> {
+                    outcomeType = "payment".equalsIgnoreCase(latestStage) ? "paymentUnknown" : "pendingConfirmation";
+                    if ("order".equalsIgnoreCase(latestStage) || "pending_review".equals(latestStatus)) {
+                        outcomeType = "pending";
+                    }
+                }
+                case "success", "completed", "ok" -> outcomeType = "success";
+                default -> outcomeType = "unknown";
             }
-        } else if ("success".equals(latestStatus)) {
-            outcomeType = "success";
+            if ("pendingConfirmation".equals(outcomeType) || "paymentUnknown".equals(outcomeType)
+                    || "pending".equals(outcomeType)) {
+                allowedActions = latestAllowedActions;
+                if (allowedActions.isEmpty() && "continuity".equalsIgnoreCase(latestStage)) {
+                    allowedActions = List.of("SAVE_BASKET", "QUERY_ORIGINAL_REFERENCE", "CREATE_PENDING_CONFIRMATION");
+                }
+            }
         }
         outcome.put("type", outcomeType);
         outcome.put("message", outcomeMessage);
@@ -148,7 +249,8 @@ public class TraceService {
         outcome.put("quoteNo", quoteNo);
         outcome.put("paymentNo", paymentNo);
         outcome.put("intentNo", intentNo);
-        outcome.put("traceId", traceId);
+        outcome.put("traceId", latestTraceId);
+        outcome.put("found", !events.isEmpty());
         if (allDetails.get("policyReleaseId") != null) outcome.put("policyReleaseId", allDetails.get("policyReleaseId"));
         if (allDetails.get("policyVersion") != null) outcome.put("policyVersion", allDetails.get("policyVersion"));
         if (totalAmount != null) {
@@ -164,11 +266,60 @@ public class TraceService {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("reference", reference);
         result.put("tenantId", tenantId);
-        result.put("traceId", traceId);
+        result.put("traceId", latestTraceId);
+        result.put("found", !events.isEmpty());
         result.put("events", eventViews);
         result.put("outcome", outcome);
         result.put("details", allDetails);
         return result;
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> recentEvents(String tenantId, int limit) {
+        if ("group".equalsIgnoreCase(tenantId)) {
+            throw new com.deepcommerce.platform.error.DcException(
+                com.deepcommerce.platform.error.DcErrorCode.FORBIDDEN,
+                "Group workspace cannot read commercial transaction traces");
+        }
+        int safeLimit = Math.min(Math.max(limit, 1), 500);
+        List<TraceEvent> events = repository.findByTenantIdOrderByOccurredAtDesc(tenantId, PageRequest.of(0, safeLimit)).getContent();
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (TraceEvent event : events) {
+            Map<String, Object> details = parseDetails(event.getDetailsJson());
+            String transactionId = firstText(details.get("quoteNo"), details.get("orderNo"),
+                details.get("intentNo"), details.get("paymentNo"), details.get("requestNo"),
+                event.getReferenceId(), event.getTraceId(), event.getEventKey());
+            Map<String, Object> view = new LinkedHashMap<>();
+            view.put("id", event.getEventKey());
+            view.put("traceId", event.getTraceId());
+            view.put("transactionId", transactionId);
+            view.put("referenceId", event.getReferenceId());
+            view.put("source", event.getSource());
+            view.put("stage", event.getStage());
+            view.put("stageKey", event.getStageKey());
+            view.put("status", event.getStatus());
+            view.put("message", event.getMessage());
+            view.put("timestamp", event.getOccurredAt() == null ? "" : event.getOccurredAt().toString());
+            result.add(view);
+        }
+        return result;
+    }
+
+    private static String firstText(Object... values) {
+        for (Object value : values) {
+            if (value == null) continue;
+            String text = String.valueOf(value).trim();
+            if (!text.isEmpty() && !"unknown".equalsIgnoreCase(text)) return text;
+        }
+        return "unknown";
+    }
+
+    private String jsonQuoted(String value) {
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (Exception e) {
+            return "\"" + value + "\"";
+        }
     }
 
     @SuppressWarnings("unchecked")

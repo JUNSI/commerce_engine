@@ -6,6 +6,8 @@ import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.ownership.TransactionScope;
 import com.deepcommerce.platform.ownership.TransactionScopeContext;
+import com.deepcommerce.platform.security.identity.VerifiedIdentity;
+import com.deepcommerce.platform.security.identity.VerifiedIdentityContext;
 import com.deepcommerce.platform.trace.TraceContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
@@ -14,6 +16,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -45,9 +48,34 @@ public class TraceController {
     }
 
     @RequirePermission("oc:order:view|av:view")
+    @GetMapping("/recent")
+    public ResponseEntity<?> recent(@RequestParam(name = "limit", defaultValue = "200") int limit) {
+        try {
+            TransactionScope scope = TransactionScopeContext.require();
+            List<Map<String, Object>> events = traceService.recentEvents(scope.getTenantId(), limit);
+            return ResponseEntity.ok(Result.ok(Map.of("events", events), TraceContext.getOrCreate()));
+        } catch (DcException e) {
+            return ResponseEntity.status(e.getErrorCode() == DcErrorCode.FORBIDDEN
+                    ? HttpStatus.FORBIDDEN : HttpStatus.BAD_REQUEST)
+                .body(Result.error(e.getErrorCode().name(), e.getMessage(), TraceContext.getOrCreate()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(Result.error("TENANT_SCOPE_REQUIRED", e.getMessage(), TraceContext.getOrCreate()));
+        }
+    }
+
+    @RequirePermission("oc:order:handle|oc:payment:handle|oc:payment:refund|av:view")
     @PostMapping("/events")
     public ResponseEntity<?> record(@RequestBody Map<String, Object> body) {
         try {
+            VerifiedIdentity identity = VerifiedIdentityContext.get().orElse(null);
+            boolean canWriteTrace = identity != null && (identity.hasPermission("oc:order:handle")
+                || identity.hasPermission("oc:payment:handle") || identity.hasPermission("oc:payment:refund"));
+            if (!canWriteTrace) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Result.error("FORBIDDEN", "Trace event recording requires an operational write permission",
+                        TraceContext.getOrCreate()));
+            }
             TransactionScope scope = TransactionScopeContext.require();
             String reference = text(body.get("reference"));
             if (reference == null) {

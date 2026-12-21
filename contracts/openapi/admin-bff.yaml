@@ -98,8 +98,66 @@ paths:
         - {name: entityType, in: query, schema: {type: string}}
         - {name: entityId, in: query, schema: {type: string}}
         - {name: operator, in: query, schema: {type: string}}
+        - {name: action, in: query, schema: {type: string}}
+        - {name: result, in: query, schema: {type: string}}
         - {name: startDate, in: query, schema: {type: string, format: date-time}}
         - {name: endDate, in: query, schema: {type: string, format: date-time}}
+      responses: {'200': {description: OK}}
+  /admin/api/v1/av/traces:
+    get:
+      summary: Recent real transaction trace events (Commerce Runtime authority, tenant scoped)
+      parameters:
+        - {name: page, in: query, schema: {type: integer, default: 0}}
+        - {name: size, in: query, schema: {type: integer, default: 200}}
+      responses: {'200': {description: OK}}
+  /admin/api/v1/av/metrics:
+    get:
+      summary: Observability metrics (null when source data is unavailable, never fabricated)
+      responses: {'200': {description: OK}}
+  /admin/api/v1/av/logs:
+    get:
+      summary: Legacy adapter call log entries (compatibility endpoint)
+      parameters:
+        - {name: page, in: query, schema: {type: integer, default: 0}}
+        - {name: size, in: query, schema: {type: integer, default: 50}}
+      responses: {'200': {description: OK}}
+  /admin/api/v1/av/topology:
+    get:
+      summary: Service topology from service registry metadata, health probes and dependency edges
+      responses: {'200': {description: OK}}
+  /admin/api/v1/av/adapters:
+    get:
+      summary: Adapter service health probes with real latency, reason and checkedAt (no fabricated version)
+      responses: {'200': {description: OK}}
+  /admin/api/v1/av/reconciliation:
+    get:
+      summary: Tenant-scoped reconciliation records from Payment Runtime authority
+      parameters:
+        - {name: page, in: query, schema: {type: integer, default: 0}}
+        - {name: size, in: query, schema: {type: integer, default: 20}}
+        - {name: status, in: query, schema: {type: string}}
+        - {name: search, in: query, schema: {type: string}}
+      responses: {'200': {description: OK}}
+  /admin/api/v1/av/reconciliation/summary:
+    get:
+      summary: Reconciliation summary counts from Payment Runtime authority
+      responses: {'200': {description: OK}}
+  /admin/api/v1/approvals:
+    get:
+      summary: Approval chains for review/replay
+      parameters:
+        - {name: page, in: query, schema: {type: integer, default: 0}}
+        - {name: size, in: query, schema: {type: integer, default: 10}}
+        - {name: status, in: query, schema: {type: string}}
+        - {name: search, in: query, schema: {type: string}}
+      responses: {'200': {description: OK}}
+  /admin/api/v1/approvals/{id}/history:
+    get:
+      summary: Approval chain status-transition history
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+        - {name: page, in: query, schema: {type: integer, default: 0}}
+        - {name: size, in: query, schema: {type: integer, default: 10}}
       responses: {'200': {description: OK}}
 components:
   schemas:

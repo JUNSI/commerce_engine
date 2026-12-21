@@ -47,14 +47,14 @@ const APPROVAL_HANDLE = ['sc:approval:handle']
 export const ROLE_PERMISSIONS: Record<RoleKey, string[]> = {
   ops: [
     'oc:order:view', 'oc:order:handle', 'oc:order:edit', 'oc:order:export', 'oc:order:bulk',
-    'oc:payment:view', 'oc:payment:handle', 'oc:inventory:view', 'oc:care:view', 'oc:customer:view', 'oc:customer:mask',
+    'oc:payment:view', 'oc:payment:handle', 'oc:inventory:view', 'oc:care:view', 'oc:customer:view', 'oc:customer:mask', 'av:view',
   ],
   ops_lead: [
     'oc:order:view', 'oc:order:handle', 'oc:order:edit', 'oc:order:intercept',
     'oc:order:export', 'oc:order:bulk', 'oc:payment:view', 'oc:payment:handle', 'oc:payment:refund',
     'oc:risk:handle', 'oc:inventory:view', 'oc:inventory:adjust', 'oc:care:view', 'oc:care:handle',
     'oc:customer:view', 'oc:customer:mask', 'oc:customer:edit',
-    'dc:dashboard:view', 'dc:infra:view', 'dc:report:view', 'dc:report:export',
+    'dc:dashboard:view', 'dc:infra:view', 'dc:report:view', 'dc:report:export', 'av:view', 'ic:rec:view',
     ...POLICY_READ, ...POLICY_AUTHOR, ...POLICY_APPROVER, ...POLICY_RELEASER,
     ...APPROVAL_VIEW, ...APPROVAL_HANDLE,
   ],
@@ -62,7 +62,7 @@ export const ROLE_PERMISSIONS: Record<RoleKey, string[]> = {
   cs_ext: ['oc:order:view', 'oc:care:view', 'oc:customer:view'],
   fin: [
     'oc:order:view', 'oc:payment:view', 'oc:customer:view',
-    'dc:report:view', 'dc:infra:view', 'dc:report:export', 'ic:rec:handle', 'oc:order:intercept',
+    'dc:report:view', 'dc:infra:view', 'dc:report:export', 'ic:rec:handle', 'ic:rec:view', 'oc:order:intercept', 'av:view',
     ...POLICY_READ, ...POLICY_APPROVER, ...APPROVAL_VIEW, ...APPROVAL_HANDLE,
   ],
   ecom_mgr: [
@@ -75,17 +75,17 @@ export const ROLE_PERMISSIONS: Record<RoleKey, string[]> = {
   integrator: [
     'oc:inventory:view', 'ic:adapter:view', 'ic:adapter:config', 'ic:adapter:switch',
     'ic:mapping:view', 'ic:mapping:edit', 'ic:dlq:view', 'ic:dlq:retry',
-    'ic:cert:manage', 'ic:webhook:manage', 'ic:rec:handle', 'sc:config:view', 'sc:config:edit',
+    'ic:cert:manage', 'ic:webhook:manage', 'ic:rec:handle', 'ic:rec:view', 'sc:config:view', 'sc:config:edit', 'av:view',
     'dp:api:view', 'dp:api:playground', 'dc:infra:view',
   ],
   sys_admin: ['*'],
   security: [
     'sc:user:view', 'sc:role:view', 'sc:audit:view', 'sc:audit:export',
-    'sc:review:activate', 'ic:cert:manage', ...APPROVAL_VIEW,
+    'sc:review:activate', 'ic:cert:manage', ...APPROVAL_VIEW, 'av:view',
   ],
   auditor: [
     'oc:order:view', 'oc:payment:view', 'oc:inventory:view', 'oc:care:view', 'oc:customer:view',
-    'ic:adapter:view', 'ic:mapping:view', 'ic:dlq:view', 'av:view',
+    'ic:adapter:view', 'ic:mapping:view', 'ic:dlq:view', 'av:view', 'ic:rec:view',
     'sc:user:view', 'sc:role:view', 'sc:config:view', 'sc:audit:view', 'sc:audit:export',
     ...APPROVAL_VIEW, ...POLICY_READ,
     'dc:dashboard:view', 'dc:infra:view', 'dc:report:view', 'dc:report:export',
@@ -104,7 +104,7 @@ export const ROLE_PERMISSIONS: Record<RoleKey, string[]> = {
   ],
   viewer: [
     'oc:order:view', 'oc:payment:view', 'oc:care:view', 'oc:customer:view',
-    'ic:adapter:view', 'ic:mapping:view', 'av:view', 'dp:api:view',
+    'ic:adapter:view', 'ic:mapping:view', 'av:view', 'ic:rec:view', 'dp:api:view',
     'sc:config:view', 'sc:audit:view', ...APPROVAL_VIEW, ...POLICY_READ,
     'dc:dashboard:view', 'dc:infra:view', 'dc:report:view',
   ],

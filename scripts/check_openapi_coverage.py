@@ -45,6 +45,7 @@ REQUIRED = {
     "/api/v1/continuity/pending-requests/{requestNo}/resolve": {"post"},
     "/api/v1/traces": {"get"},
     "/api/v1/traces/events": {"post"},
+    "/api/v1/traces/recent": {"get"},
     "/api/v1/payment-intents": {"get", "post"},
     "/api/v1/payment-intents/{intentNo}": {"get"},
     "/api/v1/payment-intents/{intentNo}/attempts": {"post"},

@@ -12,16 +12,16 @@ const MAISON_LABELS = [
 ]
 
 const EXPECTED_BY_ROLE: Record<string, string[]> = {
-  ops: ['Overview', 'Transaction Management', 'Business Operations'],
-  ops_lead: ['Overview', 'Transaction Management', 'Business Operations', 'Business Policies', 'System Governance'],
+  ops: ['Overview', 'Transaction Management', 'Business Operations', 'Operations & Trace'],
+  ops_lead: ['Overview', 'Transaction Management', 'Business Operations', 'Business Policies', 'Operations & Trace', 'System Governance'],
   cs: ['Overview', 'Transaction Management', 'Business Operations'],
   cs_ext: ['Overview', 'Transaction Management', 'Business Operations'],
-  fin: ['Overview', 'Transaction Management', 'Business Operations', 'System Governance'],
+  fin: ['Overview', 'Transaction Management', 'Business Operations', 'Operations & Trace', 'System Governance'],
   ecom_mgr: ['Overview', 'Transaction Management', 'Business Operations', 'Business Policies'],
   risk_rev: ['Overview', 'Transaction Management', 'Business Operations'],
-  integrator: ['Overview', 'Integration', 'System Governance'],
+  integrator: ['Overview', 'Integration', 'Operations & Trace', 'System Governance'],
   sys_admin: MAISON_LABELS,
-  security: ['Overview', 'System Governance'],
+  security: ['Overview', 'Operations & Trace', 'System Governance'],
   auditor: MAISON_LABELS,
   sa: ['Transaction Management'],
 }

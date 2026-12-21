@@ -72,6 +72,9 @@ export default function TheaterView() {
                   <Play className="w-3.5 h-3.5" aria-hidden="true" />
                   {t('av.lab.playDisabled', { defaultValue: 'Play (disabled)' })}
                 </button>
+                <span className="text-xs text-surface-muted max-w-[160px]">
+                  {t('av.lab.theaterPlayDisabled', { defaultValue: 'Playback is not connected in this environment' })}
+                </span>
               </div>
             </div>
           ))}

@@ -1,6 +1,7 @@
 import NativeSelect from '@/components/ui/NativeSelect'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
 import { ArrowRight, ChevronDown, Clock, Loader2, Search, User } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import Card from '@/components/ui/Card'
@@ -8,7 +9,12 @@ import Badge, { type BadgeTone } from '@/components/ui/Badge'
 import PageState from '@/components/PageState'
 import EmptyState from '@/components/EmptyState'
 import Pagination from '@/components/ui/Pagination'
-import { approvalApi, auditApi } from '@/services/api'
+import { approvalApi, auditApi, traceApi } from '@/services/api'
+import { usePermission } from '@/hooks/usePermission'
+import TraceCopyButton from '@/components/business/trace/CopyButton'
+import TraceTimeline, { type TraceEvent } from '@/components/business/trace/TraceTimeline'
+import { localizeTraceMessage, normalizeTraceStatus } from '@/components/business/trace/traceLocalization'
+import { formatDateTime } from '@/utils/format'
 import { apiErrorMessage } from '@/utils/errors'
 
 function normalizeStatus(value: unknown): string {
@@ -127,72 +133,125 @@ function toPageTotal(response: any, rows: unknown[]): number {
   return Number.isFinite(total) && total >= 0 ? total : rows.length
 }
 
+const APPROVAL_STATUS_LABEL_KEYS: Record<string, string> = {
+  PENDING: 'av.replayStatusPending',
+  OPS_REVIEW: 'av.replayStatusOpsReview',
+  FIN_REVIEW: 'av.replayStatusFinReview',
+  APPROVED: 'av.replayStatusApproved',
+  REJECTED: 'av.replayStatusRejected',
+  ESCALATED: 'av.replayStatusEscalated',
+  SUBMITTED: 'av.replayStatusSubmitted',
+}
+
+const RESULT_LABEL_KEYS: Record<string, string> = {
+  SUCCESS: 'av.replayResultSuccess',
+  FAIL: 'av.replayResultFail',
+  FAILURE: 'av.replayResultFail',
+  ERROR: 'av.replayResultFail',
+}
+
+function statusLabel(t: any, value: unknown): string {
+  const raw = typeof value === 'string' ? value.toUpperCase() : ''
+  if (!raw) return '—'
+  const key = APPROVAL_STATUS_LABEL_KEYS[raw]
+  return key ? t(key, { defaultValue: raw }) : raw
+}
+
+function resultLabel(t: any, value: unknown): string {
+  const raw = typeof value === 'string' ? value.toUpperCase() : ''
+  if (!raw) return '—'
+  const key = RESULT_LABEL_KEYS[raw]
+  return key ? t(key, { defaultValue: raw }) : raw
+}
+
+const EMPTY_AUDIT_FILTERS = { operator: '', entityType: '', action: '', result: '', startDate: '', endDate: '' }
+
 export default function ReplayView() {
   const { t } = useTranslation()
+  const canViewApprovals = usePermission('sc:approval:view')
+  const canViewAudit = usePermission('sc:audit:view')
 
   // Approval chain state
   const [approvalPage, setApprovalPage] = useState(1)
   const [approvalPageSize, setApprovalPageSize] = useState(10)
   const [approvalStatus, setApprovalStatus] = useState('')
+  const [approvalSearchInput, setApprovalSearchInput] = useState('')
+  const [approvalSearch, setApprovalSearch] = useState('')
   const [expandedApprovalId, setExpandedApprovalId] = useState<number | string | null>(null)
   const [historyPage, setHistoryPage] = useState(1)
   const [historyPageSize, setHistoryPageSize] = useState(5)
 
-  const {
-    data: approvalsRes,
-    isLoading: approvalsLoading,
-    isError: approvalsError,
-    error: approvalsErrorObj,
-    refetch: refetchApprovals,
-  } = useQuery({
-    queryKey: ['replayApprovals', approvalPage, approvalPageSize, approvalStatus],
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const next = approvalSearchInput.trim()
+      setApprovalSearch((prev) => {
+        if (prev !== next) setApprovalPage(1)
+        return next
+      })
+    }, 350)
+    return () => window.clearTimeout(timer)
+  }, [approvalSearchInput])
+
+  const approvalQuery = useQuery({
+    queryKey: ['replayApprovals', approvalPage, approvalPageSize, approvalStatus, approvalSearch],
     queryFn: () => approvalApi.list({
       page: approvalPage - 1,
       size: approvalPageSize,
       status: approvalStatus || undefined,
+      search: approvalSearch || undefined,
     }),
+    enabled: canViewApprovals,
   })
+  const approvalsRes = approvalQuery.data
+  const approvalsLoading = canViewApprovals && approvalQuery.isLoading
+  const approvalsError = canViewApprovals && approvalQuery.isError
+  const approvalsErrorObj = approvalQuery.error
+  const refetchApprovals = approvalQuery.refetch
   const approvals: any[] = Array.isArray(approvalsRes?.data) ? approvalsRes.data : []
   const approvalsTotal = toPageTotal(approvalsRes, approvals)
 
-  const {
-    data: historyRes,
-    isLoading: historyLoading,
-    isError: historyError,
-    error: historyErrorObj,
-    refetch: refetchHistory,
-  } = useQuery({
+  const historyQuery = useQuery({
     queryKey: ['replayApprovalHistory', expandedApprovalId, historyPage, historyPageSize],
     queryFn: () => approvalApi.history(Number(expandedApprovalId), {
       page: historyPage - 1,
       size: historyPageSize,
     }),
-    enabled: expandedApprovalId !== null && Number.isFinite(Number(expandedApprovalId)),
+    enabled: canViewApprovals && expandedApprovalId !== null && Number.isFinite(Number(expandedApprovalId)),
   })
+  const historyRes = historyQuery.data
+  const historyLoading = historyQuery.isLoading
+  const historyError = historyQuery.isError
+  const historyErrorObj = historyQuery.error
+  const refetchHistory = historyQuery.refetch
   const historyRows: any[] = Array.isArray(historyRes?.data) ? historyRes.data : []
   const historyTotal = toPageTotal(historyRes, historyRows)
 
   // Audit log state
   const [auditPage, setAuditPage] = useState(1)
   const [auditPageSize, setAuditPageSize] = useState(10)
-  const [operatorInput, setOperatorInput] = useState('')
-  const [operatorFilter, setOperatorFilter] = useState('')
+  const [auditInputs, setAuditInputs] = useState({ ...EMPTY_AUDIT_FILTERS })
+  const [auditFilters, setAuditFilters] = useState({ ...EMPTY_AUDIT_FILTERS })
   const [expandedAuditId, setExpandedAuditId] = useState<number | string | null>(null)
 
-  const {
-    data: auditRes,
-    isLoading: auditLoading,
-    isError: auditError,
-    error: auditErrorObj,
-    refetch: refetchAudit,
-  } = useQuery({
-    queryKey: ['replayAudit', auditPage, auditPageSize, operatorFilter],
+  const auditQuery = useQuery({
+    queryKey: ['replayAudit', auditPage, auditPageSize, auditFilters],
     queryFn: () => auditApi.list({
       page: auditPage - 1,
       size: auditPageSize,
-      operator: operatorFilter || undefined,
+      operator: auditFilters.operator || undefined,
+      entityType: auditFilters.entityType || undefined,
+      action: auditFilters.action || undefined,
+      result: auditFilters.result || undefined,
+      startDate: auditFilters.startDate || undefined,
+      endDate: auditFilters.endDate || undefined,
     }),
+    enabled: canViewAudit,
   })
+  const auditRes = auditQuery.data
+  const auditLoading = canViewAudit && auditQuery.isLoading
+  const auditError = canViewAudit && auditQuery.isError
+  const auditErrorObj = auditQuery.error
+  const refetchAudit = auditQuery.refetch
   const auditLogs: any[] = Array.isArray(auditRes?.data) ? auditRes.data : []
   const auditTotal = toPageTotal(auditRes, auditLogs)
 
@@ -201,21 +260,31 @@ export default function ReplayView() {
     setHistoryPage(1)
   }
 
-  const applyOperatorFilter = (event: React.FormEvent) => {
+  const applyAuditFilters = (event: React.FormEvent) => {
     event.preventDefault()
     setAuditPage(1)
-    setOperatorFilter(operatorInput.trim())
+    setExpandedAuditId(null)
+    setAuditFilters({
+      operator: auditInputs.operator.trim(),
+      entityType: auditInputs.entityType.trim(),
+      action: auditInputs.action.trim(),
+      result: auditInputs.result.trim(),
+      startDate: auditInputs.startDate.trim(),
+      endDate: auditInputs.endDate.trim(),
+    })
   }
+
+  const hasAuditFilters = Object.values(auditFilters).some((value) => Boolean(value))
 
   return (
     <div className="space-y-5 sm:space-y-6 min-w-0">
       <div className="min-w-0">
         <h2 className="text-lg font-semibold text-surface-ink">
-          {t('av.replayTitle', { defaultValue: 'Transaction Replay' })}
+          {t('av.replayTitle', { defaultValue: 'Approval & Audit Review' })}
         </h2>
         <p className="text-sm text-surface-muted mt-1 break-words">
           {t('av.replaySourceNote', {
-            defaultValue: 'Approval and audit records from the current environment (not production data).',
+            defaultValue: 'Approval chains, admin audit snapshots and real transaction trace events for the current environment.',
           })}
         </p>
       </div>
@@ -233,8 +302,20 @@ export default function ReplayView() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <div className="relative min-w-0 w-full sm:w-48">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-surface-muted" aria-hidden="true" />
+              <input
+                id="replay-approval-search"
+                type="search"
+                value={approvalSearchInput}
+                onChange={(e) => setApprovalSearchInput(e.target.value)}
+                placeholder={t('av.replayApprovalSearch', { defaultValue: 'Search approval/target/requester' })}
+                aria-label={t('av.replayApprovalSearch', { defaultValue: 'Search approval/target/requester' })}
+                className="w-full min-h-[40px] rounded-md border border-surface-border-strong bg-surface-card pl-8 pr-3 py-2 text-sm text-surface-ink placeholder:text-surface-muted focus:outline-none focus:ring-2 focus:ring-status-info/30"
+              />
+            </div>
             <label htmlFor="replay-status-filter" className="text-xs text-surface-muted">
-              {t('common.filter')}
+              {t('av.reconciliationStatus', { defaultValue: 'Status' })}
             </label>
             <NativeSelect
               id="replay-status-filter"
@@ -247,13 +328,23 @@ export default function ReplayView() {
               className="min-h-[40px] rounded-md border border-surface-border-strong bg-surface-card px-3 py-2 text-sm text-surface-ink focus:outline-none focus:ring-2 focus:ring-status-info/30"
             >
               <option value="">{t('common.all', { defaultValue: 'All' })}</option>
-              {['PENDING', 'OPS_REVIEW', 'APPROVED', 'REJECTED', 'ESCALATED'].map((status) => (
-                <option key={status} value={status}>{status}</option>
+              {['PENDING', 'OPS_REVIEW', 'FIN_REVIEW', 'APPROVED', 'REJECTED', 'ESCALATED'].map((status) => (
+                <option key={status} value={status}>{statusLabel(t, status)}</option>
               ))}
             </NativeSelect>
           </div>
         </div>
 
+        {!canViewApprovals && (
+          <Card>
+            <EmptyState
+              variant="empty"
+              title={t('av.replayNoApprovalPermission', { defaultValue: 'Approval view permission required' })}
+              description={t('av.replayNoApprovalPermissionHint', { defaultValue: 'Your role does not include sc:approval:view; contact an administrator to review approval chains.' })}
+            />
+          </Card>
+        )}
+        {canViewApprovals && (<>
         {approvalsLoading && <LoadingSkeleton label={t('av.replayLoadingApprovals', { defaultValue: 'Loading approvals…' })} />}
 
         {!approvalsLoading && approvalsError && (
@@ -273,10 +364,10 @@ export default function ReplayView() {
             <EmptyState
               variant="empty"
               title={t('av.replayApprovalsEmpty', { defaultValue: 'No approval chains found' })}
-              description={approvalStatus
+              description={approvalStatus || approvalSearch
                 ? t('av.replayApprovalsEmptyFiltered', {
-                    status: approvalStatus,
-                    defaultValue: 'No approval chains match status {{status}}.',
+                    status: statusLabel(t, approvalStatus) || approvalSearch,
+                    defaultValue: 'No approval chains match the current filter.',
                   })
                 : t('av.replayApprovalsEmptyHint', {
                     defaultValue: 'Approval records in the current environment will appear here.',
@@ -299,7 +390,7 @@ export default function ReplayView() {
                         <h4 className="text-sm font-semibold text-surface-ink break-all">
                           {chain.type || '—'}: {chain.targetNo || '—'}
                         </h4>
-                        <Badge tone={approvalTone(chain.status)}>{chain.status || t('trace.unknown')}</Badge>
+                        <Badge tone={approvalTone(chain.status)}>{statusLabel(t, chain.status)}</Badge>
                       </div>
                       <p className="text-xs text-surface-muted mt-1 break-all">
                         <span className="font-mono">{chain.approvalNo || '—'}</span>
@@ -333,7 +424,7 @@ export default function ReplayView() {
                       <div className="flex flex-wrap items-center gap-2 text-xs text-surface-muted">
                         <User className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>{t('av.replayInitialSubmission', { defaultValue: 'Initial submission' })}</span>
-                        <Badge tone={approvalTone('SUBMITTED')}>SUBMIT</Badge>
+                        <Badge tone={approvalTone('SUBMITTED')}>{statusLabel(t, 'SUBMITTED')}</Badge>
                         <span>{chain.requester || '—'}</span>
                         <span className="break-words">· {chain.comment || t('av.replayNoComment', { defaultValue: 'No comment' })}</span>
                       </div>
@@ -373,9 +464,9 @@ export default function ReplayView() {
                                   aria-hidden="true"
                                 />
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <Badge tone={approvalTone(entry.fromStatus)} size="sm">{entry.fromStatus || '—'}</Badge>
+                                  <Badge tone={approvalTone(entry.fromStatus)} size="sm">{statusLabel(t, entry.fromStatus)}</Badge>
                                   <ArrowRight className="w-3.5 h-3.5 text-surface-muted" aria-hidden="true" />
-                                  <Badge tone={approvalTone(entry.toStatus)} size="sm">{entry.toStatus || '—'}</Badge>
+                                  <Badge tone={approvalTone(entry.toStatus)} size="sm">{statusLabel(t, entry.toStatus)}</Badge>
                                   <span className="text-xs text-surface-muted break-words">
                                     {entry.operator || '—'}
                                     {entry.operatorRole ? ` (${entry.operatorRole})` : ''}
@@ -413,6 +504,7 @@ export default function ReplayView() {
             />
           </div>
         )}
+        </>)}
       </section>
 
       <section className="space-y-3 border-t border-surface-border pt-5 sm:pt-6 min-w-0" aria-labelledby="replay-audit-heading">
@@ -423,34 +515,102 @@ export default function ReplayView() {
             </h3>
             <p className="text-xs text-surface-muted mt-0.5">
               {t('av.replayAuditHint', {
-                defaultValue: 'Before/after snapshots returned by the audit API. Sensitive fields are redacted by the server.',
+                defaultValue: 'Admin-bff mutation audit snapshots. Sensitive fields are redacted by the server.',
               })}
             </p>
           </div>
-          <form onSubmit={applyOperatorFilter} className="flex items-center gap-2 min-w-0">
-            <label htmlFor="replay-operator-filter" className="sr-only">
-              {t('av.replayFilterOperator', { defaultValue: 'Filter by operator' })}
-            </label>
-            <div className="relative min-w-0 flex-1 sm:flex-none">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-surface-muted" aria-hidden="true" />
+          <form onSubmit={applyAuditFilters} className="grid w-full grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 items-end">
+            <label className="block min-w-0">
+              <span className="block text-xs text-surface-muted mb-1">{t('av.replayFilterOperator', { defaultValue: 'Operator' })}</span>
               <input
                 id="replay-operator-filter"
                 type="text"
-                value={operatorInput}
-                onChange={(e) => setOperatorInput(e.target.value)}
-                placeholder={t('av.replayFilterOperator', { defaultValue: 'Filter by operator' })}
-                className="w-full sm:w-48 min-h-[40px] rounded-md border border-surface-border-strong bg-surface-card pl-8 pr-3 py-2 text-sm text-surface-ink placeholder:text-surface-muted focus:outline-none focus:ring-2 focus:ring-status-info/30"
+                value={auditInputs.operator}
+                onChange={(e) => setAuditInputs((prev) => ({ ...prev, operator: e.target.value }))}
+                placeholder={t('av.replayFilterOperator', { defaultValue: 'Operator' })}
+                className="w-full min-h-[40px] rounded-md border border-surface-border-strong bg-surface-card px-3 py-2 text-sm text-surface-ink placeholder:text-surface-muted focus:outline-none focus:ring-2 focus:ring-status-info/30"
               />
+            </label>
+            <label className="block min-w-0">
+              <span className="block text-xs text-surface-muted mb-1">{t('av.replayFilterEntity', { defaultValue: 'Entity type' })}</span>
+              <input
+                type="text"
+                value={auditInputs.entityType}
+                onChange={(e) => setAuditInputs((prev) => ({ ...prev, entityType: e.target.value }))}
+                placeholder="ORDER / APPROVAL / POLICY"
+                className="w-full min-h-[40px] rounded-md border border-surface-border-strong bg-surface-card px-3 py-2 text-sm text-surface-ink placeholder:text-surface-muted focus:outline-none focus:ring-2 focus:ring-status-info/30"
+              />
+            </label>
+            <label className="block min-w-0">
+              <span className="block text-xs text-surface-muted mb-1">{t('av.replayFilterAction', { defaultValue: 'Action' })}</span>
+              <input
+                type="text"
+                value={auditInputs.action}
+                onChange={(e) => setAuditInputs((prev) => ({ ...prev, action: e.target.value }))}
+                placeholder="reviewApproval / CONFIRM"
+                className="w-full min-h-[40px] rounded-md border border-surface-border-strong bg-surface-card px-3 py-2 text-sm text-surface-ink placeholder:text-surface-muted focus:outline-none focus:ring-2 focus:ring-status-info/30"
+              />
+            </label>
+            <label className="block min-w-0">
+              <span className="block text-xs text-surface-muted mb-1">{t('av.replayFilterResult', { defaultValue: 'Result' })}</span>
+              <NativeSelect
+                value={auditInputs.result}
+                onChange={(e) => setAuditInputs((prev) => ({ ...prev, result: e.target.value }))}
+                className="w-full min-h-[40px] rounded-md border border-surface-border-strong bg-surface-card px-3 py-2 text-sm text-surface-ink"
+              >
+                <option value="">{t('common.all', { defaultValue: 'All' })}</option>
+                <option value="SUCCESS">{resultLabel(t, 'SUCCESS')}</option>
+                <option value="FAIL">{resultLabel(t, 'FAIL')}</option>
+              </NativeSelect>
+            </label>
+            <label className="block min-w-0">
+              <span className="block text-xs text-surface-muted mb-1">{t('av.replayFilterStartDate', { defaultValue: 'Start date' })}</span>
+              <input
+                type="date"
+                value={auditInputs.startDate}
+                onChange={(e) => setAuditInputs((prev) => ({ ...prev, startDate: e.target.value }))}
+                className="w-full min-h-[40px] rounded-md border border-surface-border-strong bg-surface-card px-3 py-2 text-sm text-surface-ink focus:outline-none focus:ring-2 focus:ring-status-info/30"
+              />
+            </label>
+            <label className="block min-w-0">
+              <span className="block text-xs text-surface-muted mb-1">{t('av.replayFilterEndDate', { defaultValue: 'End date' })}</span>
+              <input
+                type="date"
+                value={auditInputs.endDate}
+                onChange={(e) => setAuditInputs((prev) => ({ ...prev, endDate: e.target.value }))}
+                className="w-full min-h-[40px] rounded-md border border-surface-border-strong bg-surface-card px-3 py-2 text-sm text-surface-ink focus:outline-none focus:ring-2 focus:ring-status-info/30"
+              />
+            </label>
+            <div className="flex items-end gap-2">
+              <button
+                type="submit"
+                className="inline-flex flex-1 items-center justify-center min-h-[40px] px-3 py-2 rounded-md bg-primary-700 text-white text-xs font-medium hover:bg-primary-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
+              >
+                {t('common.search')}
+              </button>
+              {hasAuditFilters && (
+                <button
+                  type="button"
+                  onClick={() => { setAuditInputs({ ...EMPTY_AUDIT_FILTERS }); setAuditFilters({ ...EMPTY_AUDIT_FILTERS }); setAuditPage(1); setExpandedAuditId(null) }}
+                  className="inline-flex items-center justify-center min-h-[40px] px-3 py-2 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle"
+                >
+                  {t('common.clear')}
+                </button>
+              )}
             </div>
-            <button
-              type="submit"
-              className="inline-flex shrink-0 items-center min-h-[40px] px-3 py-2 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
-            >
-              {t('common.search')}
-            </button>
           </form>
         </div>
 
+        {!canViewAudit && (
+          <Card>
+            <EmptyState
+              variant="empty"
+              title={t('av.replayNoAuditPermission', { defaultValue: 'Audit view permission required' })}
+              description={t('av.replayNoAuditPermissionHint', { defaultValue: 'Your role does not include sc:audit:view; contact an administrator to review audit logs.' })}
+            />
+          </Card>
+        )}
+        {canViewAudit && (<>
         {auditLoading && <LoadingSkeleton label={t('av.replayLoadingAudit', { defaultValue: 'Loading audit logs…' })} />}
 
         {!auditLoading && auditError && (
@@ -470,10 +630,10 @@ export default function ReplayView() {
             <EmptyState
               variant="empty"
               title={t('av.replayAuditEmpty', { defaultValue: 'No audit logs found' })}
-              description={operatorFilter
+              description={hasAuditFilters
                 ? t('av.replayAuditEmptyFiltered', {
-                    operator: operatorFilter,
-                    defaultValue: 'No audit logs match operator "{{operator}}".',
+                    operator: auditFilters.operator || t('av.replayAnyFilter', { defaultValue: 'the current filters' }),
+                    defaultValue: 'No audit logs match the current filters.',
                   })
                 : t('av.replayAuditEmptyHint', {
                     defaultValue: 'Audit records from the current environment will appear here.',
@@ -509,11 +669,27 @@ export default function ReplayView() {
                           <span className="break-all">
                             {t('av.replayTarget', { defaultValue: 'Target' })}: {log.entityType || '—'}:{log.entityId ?? '—'}
                           </span>
+                          {log.requestPath && (
+                            <span className="font-mono break-all">{log.requestPath}</span>
+                          )}
+                          {log.ipAddress && <span className="font-mono">{log.ipAddress}</span>}
+                          {log.traceId && (
+                            <span className="inline-flex items-center gap-1 min-w-0">
+                              <span>{t('av.replayTraceId', { defaultValue: 'Trace' })}:</span>
+                              <Link
+                                to={`/trace?reference=${encodeURIComponent(log.traceId)}`}
+                                className="font-mono text-status-info hover:underline break-all"
+                              >
+                                {log.traceId}
+                              </Link>
+                              <TraceCopyButton value={log.traceId} label={`Trace ID ${log.traceId}`} className="-my-2 shrink-0" />
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
-                      <Badge tone={resultTone(log.result)}>{log.result || t('trace.unknown')}</Badge>
+                      <Badge tone={resultTone(log.result)}>{resultLabel(t, log.result)}</Badge>
                       {hasDiff && (
                         <button
                           type="button"
@@ -556,7 +732,120 @@ export default function ReplayView() {
             />
           </div>
         )}
+        </>)}
       </section>
+
+      <TransactionEventReplayPanel />
     </div>
+  )
+}
+
+function TransactionEventReplayPanel() {
+  const { t } = useTranslation()
+  const [referenceInput, setReferenceInput] = useState('')
+  const [reference, setReference] = useState('')
+  const traceQuery = useQuery({
+    queryKey: ['replayTraceEvents', reference],
+    queryFn: () => traceApi.query(reference),
+    enabled: Boolean(reference),
+  })
+  const events: TraceEvent[] = ((traceQuery.data as any)?.events || []).map((ev: any, index: number) => {
+    const rawDetails = ev?.details && typeof ev.details === 'object' ? ev.details : undefined
+    const details = rawDetails
+      ? Object.fromEntries(Object.entries(rawDetails).map(([key, value]) => [key, value === null || value === undefined ? '' : String(value)]))
+      : undefined
+    return {
+      id: typeof ev?.id === 'string' && ev.id ? ev.id : `event-${index}`,
+      stage: typeof ev?.stage === 'string' && ev.stage ? ev.stage : '—',
+      stageKey: typeof ev?.stageKey === 'string' && ev.stageKey ? ev.stageKey : 'custom',
+      status: normalizeTraceStatus(ev?.status),
+      timestamp: formatDateTime(ev?.timestamp),
+      message: localizeTraceMessage(ev, t),
+      source: typeof ev?.source === 'string' ? ev.source : undefined,
+      referenceId: typeof ev?.referenceId === 'string' ? ev.referenceId : undefined,
+      details,
+    }
+  })
+  const outcome = (traceQuery.data as any)?.outcome
+  const applyReference = (event: React.FormEvent) => {
+    event.preventDefault()
+    setReference(referenceInput.trim())
+  }
+  return (
+    <section className="space-y-3 border-t border-surface-border pt-5 sm:pt-6 min-w-0" aria-labelledby="replay-events-heading">
+      <div className="min-w-0">
+        <h3 id="replay-events-heading" className="text-base font-semibold text-surface-ink">
+          {t('av.replayEventsTitle', { defaultValue: 'Transaction Event Replay' })}
+        </h3>
+        <p className="text-xs text-surface-muted mt-0.5">
+          {t('av.replayEventsHint', {
+            defaultValue: 'Query a real transaction reference (order, quote, payment, intent or pending request) and replay its recorded trace events in order.',
+          })}
+        </p>
+      </div>
+      <form onSubmit={applyReference} className="flex flex-col sm:flex-row gap-2">
+        <div className="relative flex-1 min-w-0">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-surface-muted pointer-events-none" aria-hidden="true" />
+          <input
+            type="text"
+            value={referenceInput}
+            onChange={(e) => setReferenceInput(e.target.value)}
+            placeholder={t('trace.searchPlaceholder', { defaultValue: 'Enter order, quote, payment or intent reference' })}
+            aria-label={t('av.replayEventsReference', { defaultValue: 'Transaction reference' })}
+            className="w-full min-h-[40px] rounded-md border border-surface-border-strong bg-surface-card pl-9 pr-3 py-2 text-sm text-surface-ink placeholder:text-surface-muted focus:outline-none focus:ring-2 focus:ring-status-info/30"
+          />
+        </div>
+        <button
+          type="submit"
+          disabled={!referenceInput.trim()}
+          className="inline-flex items-center justify-center min-h-[40px] px-4 py-2 rounded-md bg-primary-700 text-white text-sm font-medium hover:bg-primary-800 disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100"
+        >
+          {t('av.replayEventsRun', { defaultValue: 'Replay events' })}
+        </button>
+      </form>
+      {traceQuery.isLoading && <LoadingSkeleton label={t('av.replayEventsLoading', { defaultValue: 'Loading transaction events…' })} />}
+      {!traceQuery.isLoading && traceQuery.isError && (
+        <Card>
+          <PageState
+            state="error"
+            title={t('av.replayEventsError', { defaultValue: 'Failed to load transaction events' })}
+            description={apiErrorMessage(traceQuery.error, t, 'av.replayEventsError')}
+            onRetry={() => void traceQuery.refetch()}
+            compact
+          />
+        </Card>
+      )}
+      {!traceQuery.isLoading && !traceQuery.isError && reference && events.length === 0 && (
+        <Card>
+          <EmptyState
+            variant="empty"
+            compact
+            title={t('av.replayEventsEmpty', { defaultValue: 'No trace events found for this reference' })}
+            description={t('av.replayEventsEmptyHint', { defaultValue: 'Check the reference and workspace scope, or open the full trace page.' })}
+          />
+        </Card>
+      )}
+      {!traceQuery.isLoading && !traceQuery.isError && events.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <Badge tone={outcome?.type === 'success' ? 'success' : outcome?.type === 'failure' ? 'danger' : 'warning'}>
+              {outcome?.type || t('trace.unknown')}
+            </Badge>
+            {outcome?.orderNo && <span className="font-mono text-surface-secondary break-all">order: {outcome.orderNo}</span>}
+            {outcome?.quoteNo && <span className="font-mono text-surface-secondary break-all">quote: {outcome.quoteNo}</span>}
+            {outcome?.paymentNo && <span className="font-mono text-surface-secondary break-all">payment: {outcome.paymentNo}</span>}
+            {outcome?.intentNo && <span className="font-mono text-surface-secondary break-all">intent: {outcome.intentNo}</span>}
+            <Link
+              to={`/trace?reference=${encodeURIComponent(reference)}`}
+              className="ml-auto inline-flex items-center gap-1 min-h-[36px] rounded-md border border-surface-border bg-surface-card px-2.5 py-1 font-medium text-status-info hover:bg-surface-subtle"
+            >
+              {t('av.replayEventsOpenTrace', { defaultValue: 'Open full trace' })}
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          </div>
+          <TraceTimeline events={events} currentEventId={events[events.length - 1]?.id} />
+        </div>
+      )}
+    </section>
   )
 }

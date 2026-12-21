@@ -75,7 +75,7 @@ class ControllerAnnotationCoverageTest {
         assertTrue(Role.INTEGRATOR.hasPermission("ic:adapter:view"));
         assertTrue(Role.INTEGRATOR.hasPermission("ic:adapter:config"));
         assertTrue(Role.INTEGRATOR.hasPermission("ic:adapter:switch"));
-        assertFalse(Role.INTEGRATOR.hasPermission("av:view"));
+        assertTrue(Role.INTEGRATOR.hasPermission("av:view"));
         assertTrue(Role.AUDITOR.hasPermission("av:view"));
         assertTrue(Role.AUDITOR.hasPermission("sc:approval:view"));
         assertTrue(Role.AUDITOR.hasPermission("sc:audit:export"));

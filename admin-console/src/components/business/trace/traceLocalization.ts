@@ -26,8 +26,9 @@ export function normalizeTraceStatus(value: unknown): TraceStatus {
   if (status === 'success' || status === 'failure' || status === 'pending' || status === 'timeout' || status === 'unknown') {
     return status
   }
-  if (status === 'ok' || status === 'completed') return 'success'
-  if (status === 'error' || status === 'failed') return 'failure'
+  if (status === 'ok' || status === 'completed' || status === 'succeeded') return 'success'
+  if (status === 'error' || status === 'failed' || status === 'rejected' || status === 'declined' || status === 'risk_unavailable') return 'failure'
+  if (status === 'pending_review' || status === 'processing' || status === 'in_progress') return 'pending'
   return 'unknown'
 }
 
@@ -56,6 +57,13 @@ const CODE_MAP: Record<string, string> = {
   TRACE_CONTINUITY_RECOVERED: 'trace.messages.continuityRecovered',
   TRACE_TRANSACTION_COMPLETED: 'trace.messages.transactionCompleted',
   TRACE_REFERENCE_NOT_FOUND: 'trace.messages.noTraceEventsFound',
+  TRACE_PAYMENT_SETTLEMENT: 'trace.messages.paymentSettlement',
+  TRACE_REFUND_SUCCEEDED: 'trace.messages.refundSucceeded',
+  TRACE_REFUND_FAILED: 'trace.messages.refundFailed',
+  TRACE_REFUND_PENDING: 'trace.messages.refundPending',
+  TRACE_ORDER_PENDING_REVIEW: 'trace.messages.orderPendingReview',
+  TRACE_ORDER_REJECTED: 'trace.messages.orderRejected',
+  TRACE_ORDER_RISK_UNAVAILABLE: 'trace.messages.orderRiskUnavailable',
 }
 
 // Raw backend messages are stored as-is and translated at render time so a
@@ -75,6 +83,17 @@ const MESSAGE_RULES: Array<[RegExp, string]> = [
   [/Transaction completed successfully/i, 'trace.messages.transactionCompleted'],
   [/No trace events found for reference/i, 'trace.messages.noTraceEventsFound'],
   [/^OMS timeout$/i, 'trace.messages.omsTimeout'],
+  [/Order pending risk review/i, 'trace.messages.orderPendingReview'],
+  [/Order rejected by risk/i, 'trace.messages.orderRejected'],
+  [/Order risk unavailable/i, 'trace.messages.orderRiskUnavailable'],
+  [/Pending request status updated to RECOVERED/i, 'trace.messages.continuityRecovered'],
+  [/Pending request status updated to CANCELLED/i, 'trace.messages.continuityCancelled'],
+  [/Dependency timed out/i, 'trace.messages.continuityTimedOut'],
+  [/RMA .* approved/i, 'trace.messages.rmaApproved'],
+  [/RMA .* rejected/i, 'trace.messages.rmaRejected'],
+  [/RMA .* closed/i, 'trace.messages.rmaClosed'],
+  [/Refund query resolved status/i, 'trace.messages.refundQueryResolved'],
+  [/Pending request status updated to PENDING_CONFIRMATION/i, 'trace.messages.continuityPending'],
 ]
 
 function extractParams(raw: TraceMessageLike): Record<string, unknown> | undefined {

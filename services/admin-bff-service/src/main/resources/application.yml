@@ -67,6 +67,8 @@ service:
     url: http://localhost:8102
   integration:
     url: ${SERVICE_INTEGRATION_URL:http://integration-runtime:8080}
+  management:
+    url: ${SERVICE_MANAGEMENT_URL:http://management-runtime:8080}
 
 admin:
   bff:

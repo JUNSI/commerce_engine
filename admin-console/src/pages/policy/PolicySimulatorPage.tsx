@@ -1,6 +1,7 @@
 import NativeSelect from '@/components/ui/NativeSelect'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router-dom'
 import {
   ShieldCheck,
   AlertTriangle,
@@ -252,6 +253,8 @@ interface ConfirmState {
 }
 
 export default function PolicySimulatorPage() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const deepReleaseId = (searchParams.get('releaseId') || '').trim()
   const { t } = useTranslation()
   const { state, setWorkspace } = useConsole()
   const roles = useRoles()
@@ -396,6 +399,17 @@ export default function PolicySimulatorPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspace?.id, isGroup, generation])
+
+  useEffect(() => {
+    if (!deepReleaseId || releases.length === 0) return
+    const target = releases.find((r: any) => r.releaseNo === deepReleaseId || (r.id != null && String(r.id) === deepReleaseId))
+    if (!target) return
+    setActiveTab('releases')
+    setDetailRelease(target)
+    const next = new URLSearchParams(searchParams)
+    next.delete('releaseId')
+    setSearchParams(next, { replace: true })
+  }, [deepReleaseId, releases, searchParams, setSearchParams])
 
   const activeFormChanged = useMemo(() => {
     if (!activeRelease?.contentJson) return true

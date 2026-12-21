@@ -1,6 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router-dom'
-import { AlertTriangle, ArrowUpRight, CheckCircle, GitBranch, RotateCcw } from 'lucide-react'
+import { AlertTriangle, CheckCircle, GitBranch, RotateCcw } from 'lucide-react'
 import Card from '@/components/ui/Card'
 import Badge, { type BadgeTone } from '@/components/ui/Badge'
 import { LabNotice, SampleDataBadge } from './SampleData'
@@ -45,13 +44,9 @@ export default function SagaCompensationView() {
             {t('av.sagaTitle', { defaultValue: 'Saga Compensation' })}
           </h2>
         </div>
-        <Link
-          to="/sc/saga-management"
-          className="inline-flex shrink-0 items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-status-info hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
-        >
-          {t('av.lab.openSagaOrchestration', { defaultValue: 'Open Saga Orchestration' })}
-          <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
-        </Link>
+        <span className="text-xs text-surface-muted">
+          {t('av.lab.sagaOrchestrationScope', { defaultValue: 'Real saga orchestration is available in Group workspace governance; this Maison view is sample-only.' })}
+        </span>
       </div>
 
       <Card

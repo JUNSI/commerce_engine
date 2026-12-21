@@ -150,14 +150,24 @@ public class ReconciliationService {
 
     @Transactional(readOnly = true)
     public Map<String, Object> listRecords(int page, int size, String status) {
+        return listRecords(page, size, status, null);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> listRecords(int page, int size, String status, String search) {
         TransactionScope scope = TransactionScopeContext.require();
         requireNonGroupTenant(scope);
         int safePage = Math.max(page, 0);
         int safeSize = Math.min(Math.max(size, 1), 200);
         Pageable pageable = PageRequest.of(safePage, safeSize);
-        Page<ReconciliationRecord> result;
         String normalizedStatus = status == null || status.isBlank() ? null : status.trim().toUpperCase(Locale.ROOT);
-        if (normalizedStatus != null) {
+        String normalizedSearch = search == null || search.isBlank() ? null
+            : "%" + search.trim().toLowerCase(Locale.ROOT) + "%";
+        Page<ReconciliationRecord> result;
+        if (normalizedSearch != null) {
+            result = recordRepository.searchByTenant(
+                scope.getTenantId(), normalizedStatus, normalizedSearch, pageable);
+        } else if (normalizedStatus != null) {
             result = recordRepository.findByTenantIdAndStatusOrderByCreatedAtDesc(
                 scope.getTenantId(), normalizedStatus, pageable);
         } else {
@@ -170,6 +180,7 @@ public class ReconciliationService {
         response.put("size", result.getSize());
         response.put("hasNext", result.hasNext());
         response.put("source", "PAYMENT_RUNTIME");
+        response.put("enabled", reconciliationEnabled);
         return response;
     }
 
@@ -193,6 +204,7 @@ public class ReconciliationService {
         result.put("total", (long) records.size());
         result.put("counts", counts);
         result.put("source", "PAYMENT_RUNTIME");
+        result.put("enabled", reconciliationEnabled);
         return result;
     }
 

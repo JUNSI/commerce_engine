@@ -1,15 +1,15 @@
 import NativeSelect from '@/components/ui/NativeSelect'
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import {
   AlertTriangle,
-  ArrowLeftRight,
   CheckCircle,
   ChevronDown,
   ExternalLink,
   HelpCircle,
   RefreshCw,
+  Search,
   XCircle,
 } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
@@ -20,17 +20,29 @@ import EmptyState from '@/components/EmptyState'
 import Pagination from '@/components/ui/Pagination'
 import { avApi } from '@/services/api'
 import { apiErrorMessage } from '@/utils/errors'
+import { formatDateTime, formatMoney } from '@/utils/format'
 
-type ReconStatus = 'matched' | 'mismatch' | 'missing' | 'pending' | 'unknown'
+type ReconStatus = 'matched' | 'mismatch' | 'unmatched' | 'pending' | 'closed' | 'confirmed' | 'adjusted' | 'unknown'
 
 interface ReconciliationRow {
   id: string
-  source: string
-  target: string
+  reconciliationNo: string
+  channel: string
+  adapterVendor: string
+  orderNo: string
+  paymentNo: string
+  refundNo: string
+  statementRef: string
+  matchType: string
+  currency: string
+  platformAmount?: number
+  channelAmount?: number
+  diffAmount?: number
   status: ReconStatus
   rawStatus: string
-  diffCount: number
-  lastRun: string
+  remark: string
+  createdAt: string
+  updatedAt: string
 }
 
 const statusConfig: Record<ReconStatus, {
@@ -41,30 +53,56 @@ const statusConfig: Record<ReconStatus, {
 }> = {
   matched: { icon: CheckCircle, tone: 'success', labelKey: 'av.reconStatusMatched', fallback: 'Matched' },
   mismatch: { icon: AlertTriangle, tone: 'warning', labelKey: 'av.reconStatusMismatch', fallback: 'Mismatch' },
-  missing: { icon: XCircle, tone: 'danger', labelKey: 'av.reconStatusMissing', fallback: 'Missing' },
+  unmatched: { icon: XCircle, tone: 'danger', labelKey: 'av.reconStatusUnmatched', fallback: 'Unmatched' },
   pending: { icon: RefreshCw, tone: 'default', labelKey: 'av.reconStatusPending', fallback: 'Pending' },
+  closed: { icon: CheckCircle, tone: 'default', labelKey: 'av.reconStatusClosed', fallback: 'Closed' },
+  confirmed: { icon: CheckCircle, tone: 'info', labelKey: 'av.reconStatusConfirmed', fallback: 'Confirmed' },
+  adjusted: { icon: CheckCircle, tone: 'info', labelKey: 'av.reconStatusAdjusted', fallback: 'Adjusted' },
   unknown: { icon: HelpCircle, tone: 'default', labelKey: 'trace.unknown', fallback: 'Unknown' },
 }
 
 function normalizeStatus(value: unknown): ReconStatus {
   const status = typeof value === 'string' ? value.toLowerCase() : ''
-  if (status === 'matched' || status === 'mismatch' || status === 'missing' || status === 'pending') return status
+  if (status === 'matched') return 'matched'
+  if (status === 'mismatch' || status === 'discrepancy') return 'mismatch'
+  if (status === 'missing' || status === 'unmatched') return 'unmatched'
+  if (status === 'pending') return 'pending'
+  if (status === 'closed') return 'closed'
+  if (status === 'confirmed') return 'confirmed'
+  if (status === 'adjusted') return 'adjusted'
   return 'unknown'
+}
+
+function toOptionalNumber(value: unknown): number | undefined {
+  if (value === null || value === undefined || value === '') return undefined
+  const n = Number(value)
+  return Number.isFinite(n) ? n : undefined
 }
 
 function normalizeRows(rawRows: unknown[]): ReconciliationRow[] {
   return rawRows.map((entry, index) => {
     const raw = (entry && typeof entry === 'object' ? entry : {}) as Record<string, any>
     const rawStatus = raw.status === null || raw.status === undefined ? '' : String(raw.status)
-    const diffNumber = Number(raw.diffCount)
+    const reconciliationNo = raw.reconciliationNo ? String(raw.reconciliationNo) : raw.id ? String(raw.id) : `row-${index}`
     return {
-      id: String(raw.id ?? raw.reconciliationNo ?? `row-${index}`),
-      source: raw.source ? String(raw.source) : '—',
-      target: raw.target ? String(raw.target) : '—',
+      id: String(raw.id ?? reconciliationNo),
+      reconciliationNo,
+      channel: raw.channel ? String(raw.channel) : '—',
+      adapterVendor: raw.adapterVendor ? String(raw.adapterVendor) : raw.source ? String(raw.source) : '—',
+      orderNo: raw.orderNo ? String(raw.orderNo) : '',
+      paymentNo: raw.paymentNo ? String(raw.paymentNo) : '',
+      refundNo: raw.refundNo ? String(raw.refundNo) : '',
+      statementRef: raw.statementRef ? String(raw.statementRef) : '',
+      matchType: raw.matchType ? String(raw.matchType) : '',
+      currency: raw.currency ? String(raw.currency) : 'CNY',
+      platformAmount: toOptionalNumber(raw.platformAmount),
+      channelAmount: toOptionalNumber(raw.channelAmount),
+      diffAmount: toOptionalNumber(raw.diffAmount),
       status: normalizeStatus(raw.status),
       rawStatus,
-      diffCount: Number.isFinite(diffNumber) ? diffNumber : 0,
-      lastRun: raw.lastRun ? String(raw.lastRun) : '—',
+      remark: raw.remark ? String(raw.remark) : '',
+      createdAt: raw.createdAt ? String(raw.createdAt) : raw.lastRun ? String(raw.lastRun) : '',
+      updatedAt: raw.updatedAt ? String(raw.updatedAt) : '',
     }
   })
 }
@@ -74,28 +112,65 @@ export default function ReconciliationDashboard() {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
   const [statusFilter, setStatusFilter] = useState('')
+  const [searchInput, setSearchInput] = useState('')
+  const [search, setSearch] = useState('')
   const [expandedId, setExpandedId] = useState<string | null>(null)
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setSearch((prev) => {
+        const next = searchInput.trim()
+        if (prev !== next) setPage(1)
+        return next
+      })
+    }, 350)
+    return () => window.clearTimeout(timer)
+  }, [searchInput])
+
   const { data: reconRes, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['avReconciliation', page, pageSize],
-    queryFn: () => avApi.reconciliation({ page: page - 1, size: pageSize }),
+    queryKey: ['avReconciliation', page, pageSize, statusFilter, search],
+    queryFn: () => avApi.reconciliation({
+      page: page - 1,
+      size: pageSize,
+      status: statusFilter || undefined,
+      search: search || undefined,
+    }),
+  })
+  const summaryQuery = useQuery({
+    queryKey: ['avReconciliationSummary'],
+    queryFn: () => avApi.reconciliationSummary(),
   })
 
   const rawResponse: any = reconRes
-  const rawRows = Array.isArray(rawResponse?.data)
-    ? rawResponse.data
-    : Array.isArray(rawResponse?.data?.data)
-      ? rawResponse.data.data
-      : []
-  const rows = normalizeRows(rawRows)
-  const totalNumber = Number(rawResponse?.total)
+  const rawRows = Array.isArray(rawResponse?.content)
+    ? rawResponse.content
+    : Array.isArray(rawResponse?.data)
+      ? rawResponse.data
+      : Array.isArray(rawResponse?.data?.content)
+        ? rawResponse.data.content
+        : Array.isArray(rawResponse?.data?.data)
+          ? rawResponse.data.data
+          : []
+  const rows = useMemo(() => normalizeRows(rawRows), [rawRows])
+  const totalNumber = Number(rawResponse?.total ?? rawResponse?.data?.total)
   const total = Number.isFinite(totalNumber) && totalNumber >= 0 ? totalNumber : rows.length
-  const filteredRows = statusFilter ? rows.filter((row) => row.status === statusFilter) : rows
+  const source = rawResponse?.source || rawResponse?.data?.source || 'PAYMENT_RUNTIME'
+  const runtimeEnabled = rawResponse?.enabled ?? rawResponse?.data?.enabled
+  const summary = summaryQuery.data as any
+  const summaryCounts = summary?.counts || {}
+  const summaryTotal = Number(summary?.total)
 
   const changePage = (nextPage: number) => {
     setPage(nextPage)
     setExpandedId(null)
   }
+
+  const statCards = [
+    { key: 'total', label: t('av.reconciliationSummaryTotal', { defaultValue: 'Total records' }), value: Number.isFinite(summaryTotal) ? summaryTotal : '—', cls: 'text-surface-ink' },
+    { key: 'MATCHED', label: t('av.reconStatusMatched', { defaultValue: 'Matched' }), value: summaryCounts.MATCHED ?? '—', cls: 'text-status-success' },
+    { key: 'DISCREPANCY', label: t('av.reconStatusMismatch', { defaultValue: 'Mismatch' }), value: summaryCounts.DISCREPANCY ?? '—', cls: 'text-status-warning' },
+    { key: 'UNMATCHED', label: t('av.reconStatusUnmatched', { defaultValue: 'Unmatched' }), value: summaryCounts.UNMATCHED ?? '—', cls: 'text-status-error' },
+  ]
 
   return (
     <div className="space-y-4 sm:space-y-6 min-w-0">
@@ -106,11 +181,20 @@ export default function ReconciliationDashboard() {
           </h2>
           <p className="text-sm text-surface-muted mt-1 break-words">
             {t('av.reconciliationSourceNote', {
-              defaultValue: 'Rows returned by /admin/api/v1/av/reconciliation for the current environment. Counts below apply to shown records only.',
+              defaultValue: 'Tenant-scoped reconciliation records from Payment Runtime (authoritative statement matching). Status filters and pagination are applied server-side.',
             })}
           </p>
         </div>
+        <Badge tone="info" size="sm">{source}</Badge>
       </div>
+
+      {runtimeEnabled === false && (
+        <div role="note" className="rounded-md border border-status-warning-border bg-status-warning-bg p-3 text-xs text-status-warning">
+          {t('av.reconciliationDisabledNote', {
+            defaultValue: 'Statement import is disabled in this environment (ce.reconciliation.enabled=false); existing records are still shown read-only.',
+          })}
+        </div>
+      )}
 
       {isLoading && (
         <div role="status" aria-busy="true" className="space-y-4">
@@ -136,28 +220,49 @@ export default function ReconciliationDashboard() {
 
       {!isLoading && !isError && (
         <>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {statCards.map((card) => (
+              <Card key={card.key} bodyClassName="p-4">
+                <div className={`text-2xl font-bold tabular-nums ${card.cls}`}>{card.value}</div>
+                <div className="text-xs text-surface-muted mt-0.5">{card.label}</div>
+              </Card>
+            ))}
+          </div>
+
           <Card
             title={t('av.reconciliationListTitle', { defaultValue: 'Reconciliation Records' })}
             extra={
               <div className="flex flex-wrap items-center gap-2">
-                <label htmlFor="recon-status-filter" className="text-xs text-surface-muted">
-                  {t('av.reconciliationPageFilter', { defaultValue: 'Filter current page' })}
+                <div className="relative w-full sm:w-56">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-surface-muted" aria-hidden="true" />
+                  <input
+                    type="search"
+                    value={searchInput}
+                    onChange={(e) => setSearchInput(e.target.value)}
+                    placeholder={t('av.reconciliationSearch', { defaultValue: 'Search recon/order/payment/refund no.' })}
+                    aria-label={t('av.reconciliationSearch', { defaultValue: 'Search recon/order/payment/refund no.' })}
+                    className="w-full min-h-[40px] rounded-md border border-surface-border-strong bg-surface-card pl-9 pr-3 py-2 text-sm text-surface-ink placeholder:text-surface-muted focus:outline-none focus:ring-2 focus:ring-status-info/30"
+                  />
+                </div>
+                <label htmlFor="recon-status-filter" className="sr-only">
+                  {t('av.reconciliationStatus', { defaultValue: 'Status' })}
                 </label>
                 <NativeSelect
                   id="recon-status-filter"
+                  aria-label={t('av.reconciliationStatus', { defaultValue: 'Status' })}
                   value={statusFilter}
                   onChange={(e) => {
                     setStatusFilter(e.target.value)
+                    setPage(1)
                     setExpandedId(null)
                   }}
                   className="min-h-[40px] rounded-md border border-surface-border-strong bg-surface-card px-3 py-2 text-sm text-surface-ink focus:outline-none focus:ring-2 focus:ring-status-info/30"
                 >
                   <option value="">{t('common.all', { defaultValue: 'All' })}</option>
-                  {(['matched', 'mismatch', 'missing', 'pending', 'unknown'] as ReconStatus[]).map((status) => (
-                    <option key={status} value={status}>
-                      {t(statusConfig[status].labelKey, { defaultValue: statusConfig[status].fallback })}
-                    </option>
-                  ))}
+                  <option value="MATCHED">{t('av.reconStatusMatched', { defaultValue: 'Matched' })}</option>
+                  <option value="DISCREPANCY">{t('av.reconStatusMismatch', { defaultValue: 'Mismatch' })}</option>
+                  <option value="UNMATCHED">{t('av.reconStatusUnmatched', { defaultValue: 'Unmatched' })}</option>
+                  <option value="CLOSED">{t('av.reconStatusClosed', { defaultValue: 'Closed' })}</option>
                 </NativeSelect>
               </div>
             }
@@ -166,46 +271,35 @@ export default function ReconciliationDashboard() {
               <EmptyState
                 variant="empty"
                 title={t('av.reconciliationEmpty', { defaultValue: 'No reconciliation records found' })}
-                description={t('av.reconciliationEmptyHint', {
-                  defaultValue: 'Reconciliation records from the current environment will appear here.',
-                })}
+                description={search || statusFilter
+                  ? t('av.reconciliationFilterEmptyHint', { defaultValue: 'No records match the current search or status filter.' })
+                  : t('av.reconciliationEmptyHint', {
+                      defaultValue: 'Reconciliation records from Payment Runtime will appear here after statement import.',
+                    })}
               />
             )}
 
-            {rows.length > 0 && filteredRows.length === 0 && (
-              <EmptyState
-                variant="empty"
-                compact
-                title={t('av.reconciliationFilterEmpty', { defaultValue: 'No records on this page match the filter' })}
-                description={t('av.reconciliationFilterEmptyHint', {
-                  defaultValue: 'Clear the filter or move to another page. The filter only applies to the current page.',
-                })}
-              />
-            )}
-
-            {filteredRows.length > 0 && (
+            {rows.length > 0 && (
               <div className="overflow-x-auto max-w-full">
-                <table className="w-full min-w-[720px] text-sm">
+                <table className="w-full min-w-[880px] text-sm">
                   <caption className="sr-only">
                     {t('av.reconciliationListTitle', { defaultValue: 'Reconciliation Records' })}
                   </caption>
                   <thead className="bg-surface-subtle text-surface-secondary">
                     <tr>
-                      <th scope="col" className="px-3 py-2 text-left font-medium">{t('common.id', { defaultValue: 'ID' })}</th>
-                      <th scope="col" className="px-3 py-2 text-left font-medium">{t('av.reconciliationSource', { defaultValue: 'Source' })}</th>
-                      <th scope="col" className="px-3 py-2 text-center font-medium">
-                        <ArrowLeftRight className="w-4 h-4 inline" aria-hidden="true" />
-                        <span className="sr-only">{t('av.reconciliationCompare', { defaultValue: 'Compare' })}</span>
-                      </th>
-                      <th scope="col" className="px-3 py-2 text-left font-medium">{t('av.reconciliationTarget', { defaultValue: 'Target' })}</th>
+                      <th scope="col" className="px-3 py-2 text-left font-medium">{t('av.reconciliationNo', { defaultValue: 'Reconciliation No' })}</th>
+                      <th scope="col" className="px-3 py-2 text-left font-medium">{t('av.reconciliationChannel', { defaultValue: 'Channel / Vendor' })}</th>
+                      <th scope="col" className="px-3 py-2 text-left font-medium">{t('av.reconciliationOrderPayment', { defaultValue: 'Order / Payment' })}</th>
+                      <th scope="col" className="px-3 py-2 text-right font-medium">{t('av.reconciliationPlatformAmount', { defaultValue: 'Platform amount' })}</th>
+                      <th scope="col" className="px-3 py-2 text-right font-medium">{t('av.reconciliationChannelAmount', { defaultValue: 'Channel amount' })}</th>
+                      <th scope="col" className="px-3 py-2 text-right font-medium">{t('av.reconciliationDiffAmount', { defaultValue: 'Diff' })}</th>
                       <th scope="col" className="px-3 py-2 text-left font-medium">{t('av.reconciliationStatus', { defaultValue: 'Status' })}</th>
-                      <th scope="col" className="px-3 py-2 text-right font-medium">{t('av.reconciliationDiffs', { defaultValue: 'Diffs' })}</th>
-                      <th scope="col" className="px-3 py-2 text-left font-medium">{t('av.reconciliationLastRun', { defaultValue: 'Last Run' })}</th>
+                      <th scope="col" className="px-3 py-2 text-left font-medium">{t('av.reconciliationLastRun', { defaultValue: 'Created' })}</th>
                       <th scope="col" className="px-3 py-2 text-right font-medium">{t('common.details')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-surface-border">
-                    {filteredRows.map((row) => {
+                    {rows.map((row) => {
                       const cfg = statusConfig[row.status]
                       const Icon = cfg.icon
                       const isExpanded = expandedId === row.id
@@ -218,7 +312,7 @@ export default function ReconciliationDashboard() {
                           Icon={Icon}
                           isExpanded={isExpanded}
                           panelId={panelId}
-                          colSpan={8}
+                          colSpan={9}
                           onToggle={() => setExpandedId(isExpanded ? null : row.id)}
                         />
                       )
@@ -255,15 +349,26 @@ interface FragmentRowProps {
 
 function FragmentRow({ row, cfg, Icon, isExpanded, panelId, colSpan, onToggle }: FragmentRowProps) {
   const { t } = useTranslation()
+  const currency = row.currency || 'CNY'
+  const diff = row.diffAmount
   return (
     <>
       <tr className="hover:bg-surface-subtle transition-colors">
-        <td className="px-3 py-2.5 font-mono text-xs text-surface-ink break-all">{row.id}</td>
-        <td className="px-3 py-2.5 text-surface-secondary break-all">{row.source}</td>
-        <td className="px-3 py-2.5 text-center text-surface-muted">
-          <ArrowLeftRight className="w-4 h-4 inline" aria-hidden="true" />
+        <td className="px-3 py-2.5 font-mono text-xs text-surface-ink break-all">{row.reconciliationNo}</td>
+        <td className="px-3 py-2.5 text-surface-secondary break-all">{row.channel} · {row.adapterVendor}</td>
+        <td className="px-3 py-2.5 text-xs">
+          <div className="font-mono text-surface-ink break-all">{row.orderNo || '—'}</div>
+          <div className="font-mono text-surface-muted break-all">{row.paymentNo || row.refundNo || ''}</div>
         </td>
-        <td className="px-3 py-2.5 text-surface-secondary break-all">{row.target}</td>
+        <td className="px-3 py-2.5 text-right font-mono tabular-nums text-surface-ink whitespace-nowrap">
+          {row.platformAmount !== undefined ? formatMoney(row.platformAmount, currency) : '—'}
+        </td>
+        <td className="px-3 py-2.5 text-right font-mono tabular-nums text-surface-ink whitespace-nowrap">
+          {row.channelAmount !== undefined ? formatMoney(row.channelAmount, currency) : '—'}
+        </td>
+        <td className={`px-3 py-2.5 text-right font-mono tabular-nums whitespace-nowrap ${diff && diff !== 0 ? 'text-status-warning font-medium' : 'text-surface-muted'}`}>
+          {diff !== undefined ? formatMoney(diff, currency) : '—'}
+        </td>
         <td className="px-3 py-2.5">
           <Badge tone={cfg.tone}>
             <Icon className="w-3.5 h-3.5" aria-hidden="true" />
@@ -272,8 +377,7 @@ function FragmentRow({ row, cfg, Icon, isExpanded, panelId, colSpan, onToggle }:
               : t(cfg.labelKey, { defaultValue: cfg.fallback })}
           </Badge>
         </td>
-        <td className="px-3 py-2.5 text-right font-mono tabular-nums text-surface-ink">{row.diffCount}</td>
-        <td className="px-3 py-2.5 text-surface-muted break-words">{row.lastRun}</td>
+        <td className="px-3 py-2.5 text-surface-muted whitespace-nowrap text-xs">{row.createdAt ? formatDateTime(row.createdAt) : '—'}</td>
         <td className="px-3 py-2.5 text-right">
           <button
             type="button"
@@ -290,36 +394,69 @@ function FragmentRow({ row, cfg, Icon, isExpanded, panelId, colSpan, onToggle }:
       {isExpanded && (
         <tr id={panelId} className="bg-surface-subtle">
           <td colSpan={colSpan} className="px-4 py-3">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
               <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs min-w-0 flex-1">
                 <div className="min-w-0">
-                  <dt className="text-surface-muted">{t('av.reconciliationDiffCount', { defaultValue: 'Diff count' })}</dt>
-                  <dd className="mt-0.5 font-mono font-medium text-surface-ink">{row.diffCount}</dd>
+                  <dt className="text-surface-muted">{t('common.id', { defaultValue: 'ID' })}</dt>
+                  <dd className="mt-0.5 font-mono text-surface-ink break-all">{row.reconciliationNo}</dd>
                 </div>
                 <div className="min-w-0">
                   <dt className="text-surface-muted">{t('av.reconciliationSource', { defaultValue: 'Source' })}</dt>
-                  <dd className="mt-0.5 text-surface-ink break-all">{row.source}</dd>
+                  <dd className="mt-0.5 text-surface-ink break-all">{row.adapterVendor}</dd>
                 </div>
                 <div className="min-w-0">
                   <dt className="text-surface-muted">{t('av.reconciliationTarget', { defaultValue: 'Target' })}</dt>
-                  <dd className="mt-0.5 text-surface-ink break-all">{row.target}</dd>
+                  <dd className="mt-0.5 text-surface-ink break-all">{row.channel}</dd>
                 </div>
+                {row.matchType && (
+                  <div className="min-w-0">
+                    <dt className="text-surface-muted">{t('av.reconciliationMatchType', { defaultValue: 'Match type' })}</dt>
+                    <dd className="mt-0.5 font-mono text-surface-ink break-all">{row.matchType}</dd>
+                  </div>
+                )}
+                {row.statementRef && (
+                  <div className="min-w-0">
+                    <dt className="text-surface-muted">{t('av.reconciliationStatementRef', { defaultValue: 'Statement ref' })}</dt>
+                    <dd className="mt-0.5 font-mono text-surface-ink break-all">{row.statementRef}</dd>
+                  </div>
+                )}
                 <div className="min-w-0">
-                  <dt className="text-surface-muted">{t('common.id', { defaultValue: 'ID' })}</dt>
-                  <dd className="mt-0.5 font-mono text-surface-ink break-all">{row.id}</dd>
+                  <dt className="text-surface-muted">{t('av.reconciliationDiffAmount', { defaultValue: 'Diff' })}</dt>
+                  <dd className="mt-0.5 font-mono font-medium text-surface-ink">{diff !== undefined ? formatMoney(diff, currency) : '—'}</dd>
                 </div>
-                <div className="min-w-0">
-                  <dt className="text-surface-muted">{t('av.reconciliationLastRun', { defaultValue: 'Last Run' })}</dt>
-                  <dd className="mt-0.5 text-surface-ink break-words">{row.lastRun}</dd>
-                </div>
+                {row.remark && (
+                  <div className="min-w-0 sm:col-span-2 lg:col-span-3">
+                    <dt className="text-surface-muted">{t('av.reconciliationRemark', { defaultValue: 'Remark' })}</dt>
+                    <dd className="mt-0.5 text-surface-ink break-words">{row.remark}</dd>
+                  </div>
+                )}
+                {row.updatedAt && (
+                  <div className="min-w-0">
+                    <dt className="text-surface-muted">{t('av.reconciliationUpdatedAt', { defaultValue: 'Updated' })}</dt>
+                    <dd className="mt-0.5 text-surface-ink break-words">{formatDateTime(row.updatedAt)}</dd>
+                  </div>
+                )}
               </dl>
-              <Link
-                to={`/oc/payments?search=${encodeURIComponent(row.id)}`}
-                className="inline-flex shrink-0 items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-status-info hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
-              >
-                {t('av.reconciliationOpenRecord', { defaultValue: 'Open in transaction operations' })}
-                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-              </Link>
+              <div className="flex flex-wrap gap-2 shrink-0">
+                {row.orderNo && (
+                  <Link
+                    to={`/oc/orders?search=${encodeURIComponent(row.orderNo)}`}
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-status-info hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
+                  >
+                    {t('av.reconciliationOpenOrder', { defaultValue: 'Open order' })}
+                    <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                  </Link>
+                )}
+                {row.paymentNo && (
+                  <Link
+                    to={`/oc/payments?search=${encodeURIComponent(row.paymentNo)}`}
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-status-info hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
+                  >
+                    {t('av.reconciliationOpenPayment', { defaultValue: 'Open payment' })}
+                    <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                  </Link>
+                )}
+              </div>
             </div>
           </td>
         </tr>

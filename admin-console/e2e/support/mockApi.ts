@@ -380,6 +380,18 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
       expiresAt: '2026-12-19T12:05:00Z',
     })
   })
+  await page.route(/\/api\/v1\/traces\/recent(?:\?.*)?$/, async (route) => {
+    await fulfill(route, {
+      events: traceEvents.map((ev: any, index: number) => ({
+        ...ev,
+        id: ev.id || `evt-mock-${index}`,
+        traceId: ev.traceId || 'trace-mock-001',
+        referenceId: ev.referenceId || 'ORD-20261219001',
+        source: ev.source || 'commerce-runtime',
+        timestamp: ev.timestamp || `2026-12-19T10:23:${20 + index}Z`,
+      })),
+    })
+  })
   await page.route(/\/api\/v1\/traces\?/, async (route) => {
     const ref = new URL(route.request().url()).searchParams.get('reference') || 'ORD-123'
     await fulfill(route, {

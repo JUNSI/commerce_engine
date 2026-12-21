@@ -1910,9 +1910,16 @@ public class AdminController {
     public Result<PageResult<ApprovalDto>> listApprovals(
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "10") int size,
-            @RequestParam(name = "status", required = false) String status) {
+            @RequestParam(name = "status", required = false) String status,
+            @RequestParam(name = "search", required = false) String search) {
         List<com.deepcommerce.proto.approval.Approval> approvals = approvalAdminClient.listApprovals(0, 1000, status);
-        List<ApprovalDto> dtos = approvals.stream().map(this::toDto).toList();
+        String query = search == null ? "" : search.trim().toLowerCase(java.util.Locale.ROOT);
+        List<ApprovalDto> dtos = approvals.stream().map(this::toDto)
+            .filter(d -> query.isEmpty() || java.util.stream.Stream.of(d.approvalNo(), d.type(), d.targetType(),
+                    d.targetNo(), d.requester(), d.approver(), d.comment())
+                .filter(java.util.Objects::nonNull)
+                .anyMatch(v -> v.toLowerCase(java.util.Locale.ROOT).contains(query)))
+            .toList();
         int from = page * size;
         int to = Math.min(from + size, dtos.size());
         List<ApprovalDto> pageData = from < dtos.size() ? dtos.subList(from, to) : List.of();

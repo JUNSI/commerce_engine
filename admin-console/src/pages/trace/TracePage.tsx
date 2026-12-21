@@ -19,6 +19,7 @@ import Badge from '@/components/ui/Badge'
 import IconButton from '@/components/ui/IconButton'
 import TraceTimeline, { type TraceEvent } from '@/components/business/trace/TraceTimeline'
 import OutcomePanel, { type OutcomeData } from '@/components/business/trace/OutcomePanel'
+import TraceCopyButton from '@/components/business/trace/CopyButton'
 import {
   localizeTraceError,
   localizeTraceMessage,
@@ -260,6 +261,8 @@ export default function TracePage() {
       status: normalizeTraceStatus(rawEvent.status),
       timestamp: formatDateTime(rawEvent.timestamp),
       message: localizeTraceMessage(rawEvent, t),
+      source: typeof rawEvent.source === 'string' ? rawEvent.source : undefined,
+      referenceId: typeof rawEvent.referenceId === 'string' ? rawEvent.referenceId : undefined,
       details: normalizeDetails(rawEvent.details),
     }
   })
@@ -505,7 +508,14 @@ export default function TracePage() {
               <TraceTimeline events={visibleEvents} currentEventId={currentEventId} />
               {rawDetailEntries.length > 0 && showDetails && (
                 <div className="mt-3 rounded-md border border-surface-border bg-surface-card p-4 text-xs">
-                  <h3 className="text-surface-muted mb-2">{t('trace.technicalDetails')}</h3>
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <h3 className="text-surface-muted">{t('trace.technicalDetails')}</h3>
+                    <TraceCopyButton
+                      value={JSON.stringify(result?.details || {}, null, 2)}
+                      label={t('trace.technicalDetails')}
+                      className="-my-1.5"
+                    />
+                  </div>
                   <dl className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {rawDetailEntries.map(([key, value]) => (
                       <div key={key} className="flex flex-col sm:flex-row gap-1 sm:gap-2 min-w-0">

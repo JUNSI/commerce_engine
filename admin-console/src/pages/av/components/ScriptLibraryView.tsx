@@ -133,6 +133,9 @@ export default function ScriptLibraryView() {
                     <Play className="w-3.5 h-3.5" aria-hidden="true" />
                     {t('av.lab.runDisabled', { defaultValue: 'Run (disabled)' })}
                   </button>
+                  <span className="text-xs text-surface-muted sm:max-w-[180px]">
+                    {t('av.lab.scriptsRunDisabled', { defaultValue: 'Remote script execution is not available' })}
+                  </span>
                 </div>
               </div>
               <span className="sr-only" role="status" aria-live="polite">

@@ -3,7 +3,7 @@ import SearchableSelect from '@/components/ui/SearchableSelect'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ShoppingBag,
   ReceiptText,
@@ -188,6 +188,11 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
   const navigate = useNavigate()
   const workspace = state.currentWorkspace
   const isGroup = workspace?.type === 'group'
+  const [searchParams] = useSearchParams()
+  const deepLinkQuoteNo = (searchParams.get('quoteNo') || '').trim()
+  const deepLinkOrderNo = (searchParams.get('orderNo') || '').trim()
+  const deepLinkIntentNo = (searchParams.get('intentNo') || '').trim()
+  const deepLinkKey = `${deepLinkQuoteNo}|${deepLinkOrderNo}|${deepLinkIntentNo}`
   const workspaceKey = workspace?.id || ''
   const generation = state.generation
 
@@ -528,7 +533,14 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
         const headers = workspace ? scopeHeaders(workspace, store, customerId, persistedSessionId, restoredIdentity) : {}
         let savedState: any = {}
         try { savedState = JSON.parse(localStorage.getItem(stateKey) || '{}') } catch { savedState = {} }
-        const lastOrder = localStorage.getItem(`ce:sales:last-order:${workspaceKey}`) || ''
+        const hasDeepLink = Boolean(deepLinkQuoteNo || deepLinkOrderNo || deepLinkIntentNo)
+        if (hasDeepLink) {
+          savedState = {}
+          if (deepLinkQuoteNo) savedState.quoteNo = deepLinkQuoteNo
+          if (deepLinkOrderNo) savedState.orderNo = deepLinkOrderNo
+          if (deepLinkIntentNo) savedState.intentNo = deepLinkIntentNo
+        }
+        const lastOrder = hasDeepLink ? '' : (localStorage.getItem(`ce:sales:last-order:${workspaceKey}`) || '')
         const restoredOrderNo = savedState.orderNo || lastOrder || ''
         const restoredParts: string[] = []
         const restoreFailures: string[] = []
@@ -630,6 +642,25 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
               setIntent(restoredIntent)
               setIntentKey(savedState.intentKey || null)
               restoredParts.push(t('commerce.paymentSection'))
+              if (!savedState.orderNo && restoredIntent.orderNo) {
+                try {
+                  const relatedOrder = await commerceOrderApi.get(restoredIntent.orderNo, { headers })
+                  if (!cancelled) {
+                    setOrder(relatedOrder)
+                    setSavedOrderNo(restoredIntent.orderNo)
+                    restoredParts.push(t('commerce.orderReadback'))
+                  }
+                } catch { /* optional deep-link hydration */ }
+              }
+              if (!savedState.quoteNo && restoredIntent.quoteNo) {
+                try {
+                  const relatedQuote = await quoteApi.get(restoredIntent.quoteNo, { headers })
+                  if (!cancelled) {
+                    setQuote(relatedQuote)
+                    restoredParts.push(t('commerce.quoteSection'))
+                  }
+                } catch { /* optional deep-link hydration */ }
+              }
             }
           } catch {
             if (!cancelled) restoreFailures.push(t('commerce.paymentSection'))
@@ -658,7 +689,7 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
     void run()
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workspaceKey, isGroup, generation, referenceReloadToken])
+  }, [workspaceKey, isGroup, generation, referenceReloadToken, deepLinkKey])
 
   useEffect(() => {
     if (!workspaceKey || (!selection.customerId && !selection.storeId)) return

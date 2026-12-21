@@ -454,7 +454,7 @@ export const workApi = {
 }
 
 export const approvalApi = {
-  list: (params?: { page?: number; size?: number; status?: string }): Promise<PageResult<any>> =>
+  list: (params?: { page?: number; size?: number; status?: string; search?: string }): Promise<PageResult<any>> =>
     api.get('/admin/api/v1/approvals', { params: cleanParams(params) }),
   submit: (id: number, comment?: string): Promise<any> =>
     api.post(`/admin/api/v1/approvals/${id}/submit`, { comment }),
@@ -486,8 +486,10 @@ export const avApi = {
     api.get('/admin/api/v1/av/logs', { params: cleanParams(params) }),
   topology: (): Promise<any> => api.get('/admin/api/v1/av/topology'),
   adapters: (): Promise<any> => api.get('/admin/api/v1/av/adapters'),
-  reconciliation: (params?: { page?: number; size?: number }): Promise<PageResult<any>> =>
+  reconciliation: (params?: { page?: number; size?: number; status?: string; search?: string }): Promise<any> =>
     api.get('/admin/api/v1/av/reconciliation', { params: cleanParams(params) }),
+  reconciliationSummary: (): Promise<any> =>
+    api.get('/admin/api/v1/av/reconciliation/summary'),
 }
 
 export const searchApi = {
@@ -563,7 +565,7 @@ export const riskReviewApi = {
 }
 
 export const auditApi = {
-  list: (params?: { entityType?: string; entityId?: string; operator?: string; startDate?: string; endDate?: string; page?: number; size?: number }): Promise<PageResult<any>> =>
+  list: (params?: { entityType?: string; entityId?: string; operator?: string; action?: string; result?: string; startDate?: string; endDate?: string; page?: number; size?: number }): Promise<PageResult<any>> =>
     api.get('/admin/api/v1/audit-logs', { params: cleanParams(params) }),
 }
 
@@ -796,6 +798,8 @@ export const continuityApi = {
 export const traceApi = {
   query: (reference: string): Promise<any> =>
     api.get('/api/v1/traces', { params: { reference } }),
+  recent: (params?: { limit?: number }): Promise<{ events: any[] }> =>
+    api.get('/api/v1/traces/recent', { params: cleanParams(params) }),
   record: (body: any): Promise<any> => api.post('/api/v1/traces/events', body),
 }
 

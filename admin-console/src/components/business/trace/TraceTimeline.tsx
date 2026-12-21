@@ -11,6 +11,8 @@ export interface TraceEvent {
   status: TraceStatus
   timestamp: string
   message?: string
+  source?: string
+  referenceId?: string
   details?: Record<string, string>
 }
 
@@ -112,7 +114,14 @@ export default function TraceTimeline({ events, currentEventId }: TraceTimelineP
                       {t(`trace.${event.status}`)}
                     </span>
                   </div>
-                  <span className="text-xs text-surface-muted font-mono break-words">{event.timestamp}</span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {event.source && (
+                      <span className="text-xs text-surface-muted font-mono break-all" title={t('trace.source', { defaultValue: 'Source' })}>
+                        {event.source}
+                      </span>
+                    )}
+                    <span className="text-xs text-surface-muted font-mono break-words">{event.timestamp}</span>
+                  </div>
                 </div>
                 {event.message && (
                   <p className="text-sm text-surface-secondary mt-1 break-words">{event.message}</p>

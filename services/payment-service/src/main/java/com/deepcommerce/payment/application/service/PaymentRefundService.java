@@ -225,6 +225,7 @@ public class PaymentRefundService {
         details.put("paymentNo", saved.getPaymentNo());
         details.put("orderNo", saved.getOrderNo());
         details.put("rmaNo", saved.getRmaNo());
+        if (intent != null && intent.getQuoteNo() != null) details.put("quoteNo", intent.getQuoteNo());
         details.put("amount", saved.getAmount());
         details.put("currency", saved.getCurrency());
         details.put("status", saved.getStatus());
@@ -270,14 +271,19 @@ public class PaymentRefundService {
             default -> applyUnknown(refund, refund.getStatus(),
                 "Original PSP refund reference is still UNKNOWN; keep querying, do not create a duplicate refund");
         }
+        Map<String, Object> refundQueryDetails = new LinkedHashMap<>();
+        refundQueryDetails.put("refundNo", refund.getRefundNo());
+        if (refund.getIntentNo() != null) refundQueryDetails.put("intentNo", refund.getIntentNo());
+        if (refund.getOrderNo() != null) refundQueryDetails.put("orderNo", refund.getOrderNo());
+        if (refund.getRmaNo() != null) refundQueryDetails.put("rmaNo", refund.getRmaNo());
+        if (refund.getPaymentNo() != null) refundQueryDetails.put("paymentNo", refund.getPaymentNo());
+        if (intent != null && intent.getQuoteNo() != null) refundQueryDetails.put("quoteNo", intent.getQuoteNo());
+        refundQueryDetails.put("status", refund.getStatus());
         emitTraceAfterCommit(scope, firstNonBlank(refund.getOrderNo(), refund.getRmaNo(), refund.getPaymentNo()),
             "Payment", "payment-refund-query", STATUS_SUCCEEDED.equals(refund.getStatus()) ? "success"
                 : STATUS_FAILED.equals(refund.getStatus()) ? "failure" : "unknown",
             "Refund query resolved status " + refund.getStatus(),
-            Map.of("refundNo", refund.getRefundNo(), "intentNo", refund.getIntentNo(),
-                "orderNo", refund.getOrderNo() == null ? "" : refund.getOrderNo(),
-                "rmaNo", refund.getRmaNo() == null ? "" : refund.getRmaNo(),
-                "status", refund.getStatus()), authorization);
+            refundQueryDetails, authorization);
         return toView(refund);
     }
 

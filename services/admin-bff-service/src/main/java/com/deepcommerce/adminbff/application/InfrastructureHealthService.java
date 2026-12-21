@@ -62,6 +62,18 @@ public class InfrastructureHealthService {
     @Value("${ce.admin.health.self-url:http://localhost:${server.port:8104}}")
     private String selfServiceUrl = "http://localhost:8104";
 
+    @Value("${service.order.url:http://commerce-runtime:8080}")
+    private String commerceRuntimeUrl = "http://commerce-runtime:8080";
+
+    @Value("${service.payment.url:http://payment-runtime:8080}")
+    private String paymentRuntimeUrl = "http://payment-runtime:8080";
+
+    @Value("${service.integration.url:http://integration-runtime:8080}")
+    private String integrationRuntimeUrl = "http://integration-runtime:8080";
+
+    @Value("${service.management.url:http://management-runtime:8080}")
+    private String managementRuntimeUrl = "http://management-runtime:8080";
+
     private final ExecutorService probeExecutor;
     private final Object cacheLock = new Object();
     private volatile CachedProbe cached;
@@ -136,6 +148,15 @@ public class InfrastructureHealthService {
         this.probeExecutor = Executors.newFixedThreadPool(32, threadFactory);
     }
 
+    private List<ServiceEndpoint> allEndpoints() {
+        List<ServiceEndpoint> all = new ArrayList<>(SERVICES);
+        all.add(new ServiceEndpoint("commerce-runtime", commerceRuntimeUrl));
+        all.add(new ServiceEndpoint("payment-runtime", paymentRuntimeUrl));
+        all.add(new ServiceEndpoint("integration-runtime", integrationRuntimeUrl));
+        all.add(new ServiceEndpoint("management-runtime", managementRuntimeUrl));
+        return all;
+    }
+
     @PreDestroy
     void shutdown() {
         probeExecutor.shutdownNow();
@@ -158,7 +179,7 @@ public class InfrastructureHealthService {
             futures.put("database", probeExecutor.submit(this::probeDatabase));
             futures.put("rabbitmq", probeExecutor.submit(this::probeRabbitMQ));
             futures.put("redis", probeExecutor.submit(this::probeRedis));
-            for (ServiceEndpoint svc : SERVICES) {
+            for (ServiceEndpoint svc : allEndpoints()) {
                 String url = "admin-bff-service".equals(svc.name) ? selfServiceUrl : svc.url;
                 futures.put(svc.name, probeExecutor.submit(() -> probeService(url, svc.name)));
             }
@@ -195,18 +216,15 @@ public class InfrastructureHealthService {
         if (serviceName == null || serviceName.isBlank()) {
             return unknownServiceStatus("unknown");
         }
-        String normalized = serviceName.trim();
-        if (!normalized.endsWith("-service")) {
-            normalized = normalized + "-service";
-        }
+        String raw = serviceName.trim();
+        String normalized = raw.endsWith("-service") ? raw : raw + "-service";
         CachedProbe snapshot = cached;
-        if (snapshot != null && snapshot.expiresAtMillis > System.currentTimeMillis()
-                && snapshot.data.get(normalized) instanceof Map<?, ?> cachedStatus) {
-            return deepCopyMap(cachedStatus);
+        if (snapshot != null && snapshot.expiresAtMillis > System.currentTimeMillis()) {
+            if (snapshot.data.get(raw) instanceof Map<?, ?> cachedRaw) return deepCopyMap(cachedRaw);
+            if (snapshot.data.get(normalized) instanceof Map<?, ?> cachedStatus) return deepCopyMap(cachedStatus);
         }
-        final String lookupName = normalized;
-        for (ServiceEndpoint svc : SERVICES) {
-            if (svc.name.equals(lookupName)) {
+        for (ServiceEndpoint svc : allEndpoints()) {
+            if (svc.name.equals(raw) || svc.name.equals(normalized)) {
                 String url = "admin-bff-service".equals(svc.name) ? selfServiceUrl : svc.url;
                 return probeService(url, svc.name);
             }
@@ -215,7 +233,7 @@ public class InfrastructureHealthService {
     }
 
     public List<String> listServiceNames() {
-        return SERVICES.stream().map(s -> s.name).toList();
+        return allEndpoints().stream().map(s -> s.name).toList();
     }
 
     public Map<String, Object> probeDatabase() {

@@ -16,6 +16,7 @@ import SagaCompensationView from './components/SagaCompensationView'
 import AdapterGalleryView from './components/AdapterGalleryView'
 import ScriptLibraryView from './components/ScriptLibraryView'
 import TheaterView from './components/TheaterView'
+import { AV_LAB_ENABLED, AV_MTTR_ENABLED } from '@/config/featureFlags'
 
 type ViewGroupKey = 'troubleshooting' | 'posture' | 'lab'
 
@@ -32,7 +33,7 @@ interface ViewGroup {
   tabs: ViewTab[]
 }
 
-const GROUPS: ViewGroup[] = [
+const BASE_GROUPS: ViewGroup[] = [
   {
     key: 'troubleshooting',
     labelKey: 'av.groups.troubleshooting',
@@ -66,6 +67,17 @@ const GROUPS: ViewGroup[] = [
     ],
   },
 ]
+
+const GROUPS: ViewGroup[] = BASE_GROUPS
+  .map((group) => ({
+    ...group,
+    tabs: group.tabs.filter((tab) => {
+      if (tab.key === 'mttr' && !AV_MTTR_ENABLED) return false
+      if (group.key === 'lab' && !AV_LAB_ENABLED) return false
+      return true
+    }),
+  }))
+  .filter((group) => group.tabs.length > 0)
 
 const VIEW_KEYS = new Set(GROUPS.flatMap((group) => group.tabs.map((tab) => tab.key)))
 

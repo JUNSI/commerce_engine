@@ -20,13 +20,14 @@ public enum Role {
     OPS("ops", "OC Operator", union(
             List.of("oc:order:view", "oc:order:handle", "oc:order:edit", "oc:order:export", "oc:order:bulk",
                     "oc:payment:view", "oc:payment:handle", "oc:inventory:view", "oc:care:view",
-                    "oc:customer:view", "oc:customer:mask"))),
+                    "oc:customer:view", "oc:customer:mask", "av:view"))),
     OPS_LEAD("ops_lead", "OC Team Lead", union(
             List.of("oc:order:view", "oc:order:handle", "oc:order:edit", "oc:order:intercept",
                     "oc:order:export", "oc:order:bulk", "oc:payment:view", "oc:payment:handle", "oc:payment:refund",
                     "oc:risk:handle", "oc:inventory:view", "oc:inventory:adjust", "oc:care:view", "oc:care:handle",
                     "oc:customer:view", "oc:customer:mask", "oc:customer:edit",
                     "dc:dashboard:view", "dc:infra:view", "dc:report:view", "dc:report:export",
+                    "av:view", "ic:rec:view",
                     "sc:approval:view", "sc:approval:handle"),
             policyRead(), policyAuthor(), policyApprover(), policyReleaser())),
     CS("cs", "Customer Service", union(
@@ -35,7 +36,8 @@ public enum Role {
             List.of("oc:order:view", "oc:care:view", "oc:customer:view"))),
     FIN("fin", "Finance", union(
             List.of("oc:order:view", "oc:payment:view", "oc:customer:view",
-                    "dc:report:view", "dc:infra:view", "dc:report:export", "ic:rec:handle", "oc:order:intercept",
+                    "dc:report:view", "dc:infra:view", "dc:report:export", "ic:rec:handle", "ic:rec:view",
+                    "oc:order:intercept", "av:view",
                     "sc:approval:view", "sc:approval:handle"),
             policyRead(), policyApprover())),
     ECOMM_MGR("ecom_mgr", "E-commerce Manager", union(
@@ -48,15 +50,16 @@ public enum Role {
     INTEGRATOR("integrator", "Integrator", union(
             List.of("oc:inventory:view", "ic:adapter:view", "ic:adapter:config", "ic:adapter:switch",
                     "ic:mapping:view", "ic:mapping:edit", "ic:dlq:view", "ic:dlq:retry",
-                    "ic:cert:manage", "ic:webhook:manage", "ic:rec:handle", "sc:config:view", "sc:config:edit",
+                    "ic:cert:manage", "ic:webhook:manage", "ic:rec:handle", "ic:rec:view",
+                    "sc:config:view", "sc:config:edit", "av:view",
                     "dp:api:view", "dp:api:playground", "dc:infra:view"))),
     SYS_ADMIN("sys_admin", "System Admin", Set.of("*")),
     SECURITY("security", "Security Officer", union(
             List.of("sc:user:view", "sc:role:view", "sc:audit:view", "sc:audit:export",
-                    "sc:review:activate", "ic:cert:manage", "sc:approval:view"))),
+                    "sc:review:activate", "ic:cert:manage", "sc:approval:view", "av:view"))),
     AUDITOR("auditor", "Auditor", union(
             List.of("oc:order:view", "oc:payment:view", "oc:inventory:view", "oc:care:view", "oc:customer:view",
-                    "ic:adapter:view", "ic:mapping:view", "ic:dlq:view", "av:view",
+                    "ic:adapter:view", "ic:mapping:view", "ic:dlq:view", "av:view", "ic:rec:view",
                     "sc:user:view", "sc:role:view", "sc:config:view", "sc:audit:view", "sc:audit:export",
                     "sc:approval:view",
                     "dc:dashboard:view", "dc:infra:view", "dc:report:view", "dc:report:export"),
@@ -72,7 +75,7 @@ public enum Role {
                     "oc:payment:view", "oc:payment:handle", "oc:inventory:view"))),
     VIEWER("viewer", "Viewer", union(
             List.of("oc:order:view", "oc:payment:view", "oc:care:view", "oc:customer:view",
-                    "ic:adapter:view", "ic:mapping:view", "av:view", "dp:api:view",
+                    "ic:adapter:view", "ic:mapping:view", "av:view", "ic:rec:view", "dp:api:view",
                     "sc:config:view", "sc:audit:view", "sc:approval:view",
                     "dc:dashboard:view", "dc:infra:view", "dc:report:view"),
             policyRead()));

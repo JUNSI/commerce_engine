@@ -619,6 +619,18 @@ paths:
         '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
         '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
         '404': {$ref: '_common.yaml#/components/responses/NotFound'}
+  /api/v1/traces/recent:
+    get:
+      operationId: listRecentTransactionTraceEvents
+      tags: [Trace]
+      summary: List recent tenant-scoped transaction trace events for event timeline/waterfall views
+      parameters:
+        - {name: limit, in: query, schema: {type: integer, default: 200, maximum: 500}}
+        - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
   /api/v1/reconciliation/statements:
     post:
       operationId: importReconciliationStatement
@@ -646,6 +658,7 @@ paths:
         - {name: page, in: query, schema: {type: integer, default: 0}}
         - {name: size, in: query, schema: {type: integer, default: 10}}
         - {name: status, in: query, schema: {type: string}}
+        - {name: search, in: query, schema: {type: string}}
         - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
       responses:
         '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}

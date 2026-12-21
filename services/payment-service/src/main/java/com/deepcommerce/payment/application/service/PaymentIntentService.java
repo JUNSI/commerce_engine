@@ -481,13 +481,19 @@ public class PaymentIntentService {
             default -> applyUnknown(intent, attempt, "TIMEOUT",
                 "PSP request timed out; outcome is UNKNOWN — query the original reference");
         }
+        Map<String, Object> attemptTraceDetails = new LinkedHashMap<>();
+        attemptTraceDetails.put("intentNo", intentNo);
+        attemptTraceDetails.put("attemptNo", attemptNo);
+        attemptTraceDetails.put("provider", provider);
+        attemptTraceDetails.put("providerReference", providerReference);
+        attemptTraceDetails.put("simulated", true);
+        attemptTraceDetails.put("paymentNo", intent.getPaymentNo());
+        if (intent.getOrderNo() != null) attemptTraceDetails.put("orderNo", intent.getOrderNo());
+        if (intent.getQuoteNo() != null) attemptTraceDetails.put("quoteNo", intent.getQuoteNo());
         emitTraceAfterCommit(scope, firstNonBlank(intent.getOrderNo(), intent.getQuoteNo(), intentNo), "Payment",
             "payment-attempt", "SUCCESS".equals(attempt.getStatus()) ? "success"
                 : "FAILED".equals(attempt.getStatus()) ? "failure" : "unknown",
-            attempt.getResponseMessage(),
-            Map.of("intentNo", intentNo, "attemptNo", attemptNo, "provider", provider,
-                "providerReference", providerReference, "simulated", true,
-                "paymentNo", intent.getPaymentNo()), authorization);
+            attempt.getResponseMessage(), attemptTraceDetails, authorization);
         return toView(intent);
     }
 
@@ -526,13 +532,18 @@ public class PaymentIntentService {
             default -> applyUnknown(intent, attempt, attempt.getStatus(),
                 "Original PSP reference is still UNKNOWN; keep querying, do not repeat the charge");
         }
+        Map<String, Object> queryTraceDetails = new LinkedHashMap<>();
+        queryTraceDetails.put("intentNo", intentNo);
+        queryTraceDetails.put("attemptNo", attempt.getAttemptNo());
+        queryTraceDetails.put("providerReference", attempt.getProviderReference());
+        queryTraceDetails.put("resolvedStatus", attempt.getStatus());
+        queryTraceDetails.put("paymentNo", intent.getPaymentNo());
+        if (intent.getOrderNo() != null) queryTraceDetails.put("orderNo", intent.getOrderNo());
+        if (intent.getQuoteNo() != null) queryTraceDetails.put("quoteNo", intent.getQuoteNo());
         emitTraceAfterCommit(scope, firstNonBlank(intent.getOrderNo(), intent.getQuoteNo(), intentNo), "Payment",
             "payment-query", "SUCCESS".equals(attempt.getStatus()) ? "success"
                 : "FAILED".equals(attempt.getStatus()) ? "failure" : "unknown",
-            attempt.getResponseMessage(),
-            Map.of("intentNo", intentNo, "attemptNo", attempt.getAttemptNo(),
-                "providerReference", attempt.getProviderReference(),
-                "resolvedStatus", attempt.getStatus(), "paymentNo", intent.getPaymentNo()), authorization);
+            attempt.getResponseMessage(), queryTraceDetails, authorization);
         return toView(intent);
     }
 

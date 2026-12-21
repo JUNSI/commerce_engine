@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, Eye, Info } from 'lucide-react'
 import { paymentIntentApi } from '@/services/api'
 import { apiErrorMessage } from '@/utils/errors'
@@ -25,12 +25,32 @@ export default function PaymentTab() {
   const statusLabel = useStatusLabel()
   const navigate = useNavigate()
   const location = useLocation()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [statusFilter, setStatusFilter] = useState('')
-  const [searchInput, setSearchInput] = useState('')
-  const [search, setSearch] = useState('')
+  const initialSearch = searchParams.get('search') || ''
+  const [searchInput, setSearchInput] = useState(initialSearch)
+  const [search, setSearch] = useState(initialSearch)
   const [page, setPage] = useState(1)
   const [detailIntent, setDetailIntent] = useState<any>(null)
   const pageSize = 10
+
+  useEffect(() => {
+    const next = (searchParams.get('search') || '').trim()
+    setSearchInput(next)
+    setSearch(next)
+    setPage(1)
+  }, [searchParams])
+
+  const applySearch = (raw: string) => {
+    const next = raw.trim()
+    setSearchInput(next)
+    setSearch(next)
+    setPage(1)
+    const params = new URLSearchParams(searchParams)
+    if (next) params.set('search', next)
+    else params.delete('search')
+    setSearchParams(params, { replace: true })
+  }
 
   const { data: pageData, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['payment-intents-page', page, pageSize, statusFilter, search],
@@ -225,18 +245,18 @@ export default function PaymentTab() {
                   onChange={(e) => setSearchInput(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
-                      setSearch(searchInput.trim())
-                      setPage(1)
+                      e.preventDefault()
+                      applySearch(searchInput)
                     }
                   }}
                   className="min-w-0"
                 />
               </div>
-              <Button size="sm" variant="secondary" onClick={() => { setSearch(searchInput.trim()); setPage(1) }}>
+              <Button size="sm" variant="secondary" onClick={() => applySearch(searchInput)}>
                 {t('common.search')}
               </Button>
               {searchInput && (
-                <Button size="sm" variant="ghost" onClick={() => { setSearchInput(''); setSearch(''); setPage(1) }}>
+                <Button size="sm" variant="ghost" onClick={() => applySearch('')}>
                   {t('common.clear')}
                 </Button>
               )}

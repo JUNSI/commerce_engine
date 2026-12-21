@@ -4,30 +4,34 @@ import com.deepcommerce.adminbff.application.InfrastructureHealthService;
 import com.deepcommerce.adminbff.application.ServiceRegistryService;
 import com.deepcommerce.adminbff.domain.adapter.CallLog;
 import com.deepcommerce.adminbff.domain.adapter.CallLogRepository;
-import com.deepcommerce.adminbff.domain.recon.ReconciliationRecord;
-import com.deepcommerce.adminbff.domain.recon.ReconciliationRecordRepository;
+import com.deepcommerce.adminbff.infrastructure.client.ApprovalAdminClient;
+import com.deepcommerce.adminbff.infrastructure.client.MasterDataProjectionClient;
+import com.deepcommerce.adminbff.infrastructure.client.ReconciliationRuntimeClient;
 import com.deepcommerce.adminbff.infrastructure.client.SagaInstanceAdminClient;
+import com.deepcommerce.adminbff.infrastructure.client.TraceRuntimeClient;
 import com.deepcommerce.common.web.dto.PageResult;
 import com.deepcommerce.platform.result.Result;
-import com.deepcommerce.platform.trace.TraceContext;
 import com.deepcommerce.platform.security.permission.RequirePermission;
+import com.deepcommerce.platform.trace.TraceContext;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
-import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
 
 /**
  * Observability Center (AV) API controller.
- * Provides traces, metrics, logs, topology, adapter status, and reconciliation data.
+ * Provides tenant-scoped real transaction traces, health topology, adapter probes, and
+ * Payment Runtime reconciliation records. Legacy synthetic span derivation has been removed.
  */
 @Slf4j
 @RestController
@@ -39,78 +43,28 @@ public class AvController {
     private final MeterRegistry meterRegistry;
     private final InfrastructureHealthService infrastructureHealthService;
     private final ServiceRegistryService serviceRegistryService;
-    private final SagaInstanceAdminClient sagaInstanceAdminClient;
     private final CallLogRepository callLogRepository;
-    private final ReconciliationRecordRepository reconciliationRecordRepository;
+    private final TraceRuntimeClient traceRuntimeClient;
+    private final ReconciliationRuntimeClient reconciliationRuntimeClient;
+    private final SagaInstanceAdminClient sagaInstanceAdminClient;
+    private final ApprovalAdminClient approvalAdminClient;
+    private final MasterDataProjectionClient masterDataProjectionClient;
 
     private static final DateTimeFormatter DTF = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
-    // ========== Traces ==========
+    // ========== Traces (real transaction trace events via Commerce Runtime) ==========
 
     @GetMapping("/traces")
     public Result<PageResult<Map<String, Object>>> traces(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        List<Map<String, Object>> traces = new ArrayList<>();
-        try {
-            var sagas = sagaInstanceAdminClient.listSagaInstances(page, size, null);
-            for (var saga : sagas) {
-                String traceId = saga.getOrderNo() != null && !saga.getOrderNo().isEmpty()
-                        ? saga.getOrderNo()
-                        : "saga-" + saga.getId();
-                // Root span
-                Map<String, Object> root = new LinkedHashMap<>();
-                root.put("traceId", traceId);
-                root.put("spanId", "root-" + saga.getId());
-                root.put("parentId", null);
-                root.put("service", "saga-orchestrator");
-                root.put("operation", saga.getSagaType());
-                root.put("status", mapSagaStatus(saga.getStatus()));
-                root.put("startOffset", 0);
-                root.put("duration", 100);
-                root.put("timestamp", saga.getCreatedAt());
-                traces.add(root);
-
-                // Child span from current step
-                if (saga.getCurrentStep() != null && !saga.getCurrentStep().isEmpty()) {
-                    Map<String, Object> span = new LinkedHashMap<>();
-                    span.put("traceId", traceId);
-                    span.put("spanId", "step-" + saga.getId() + "-" + saga.getCurrentStepIndex());
-                    span.put("parentId", "root-" + saga.getId());
-                    span.put("service", "saga-orchestrator");
-                    span.put("operation", saga.getCurrentStep());
-                    span.put("status", mapSagaStatus(saga.getStatus()));
-                    span.put("startOffset", saga.getCurrentStepIndex() * 50);
-                    span.put("duration", 50);
-                    span.put("timestamp", saga.getUpdatedAt());
-                    traces.add(span);
-                }
-            }
-        } catch (Exception e) {
-            log.warn("Failed to fetch saga traces: {}", e.getMessage());
+            @RequestParam(defaultValue = "200") int size) {
+        int safeSize = Math.min(Math.max(size, 1), 500);
+        List<Map<String, Object>> events = traceRuntimeClient.recent(Math.min(500, Math.max(safeSize * (page + 1), 200)));
+        if (events == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                "Commerce Runtime transaction trace API is unavailable");
         }
-
-        // Fallback: enrich with call logs if no sagas
-        if (traces.isEmpty()) {
-            List<CallLog> logs = callLogRepository.findTop50ByOrderByCreatedAtDesc();
-            int idx = 0;
-            for (CallLog cl : logs) {
-                Map<String, Object> span = new LinkedHashMap<>();
-                span.put("traceId", cl.getRequestId() != null ? cl.getRequestId() : "call-" + cl.getId());
-                span.put("spanId", "call-" + cl.getId());
-                span.put("parentId", null);
-                span.put("service", cl.getAdapterVendor());
-                span.put("operation", cl.getMethod());
-                span.put("status", "SUCCESS".equalsIgnoreCase(cl.getStatus()) ? "ok" : "error");
-                span.put("startOffset", idx * 20);
-                span.put("duration", cl.getDurationMs() != null ? cl.getDurationMs() : 30);
-                span.put("timestamp", cl.getCreatedAt() != null ? cl.getCreatedAt().format(DTF) : null);
-                traces.add(span);
-                idx++;
-            }
-        }
-
-        return Result.ok(paginate(traces, page, size), TraceContext.getOrCreate());
+        return Result.ok(paginate(events, Math.max(page, 0), safeSize), TraceContext.getOrCreate());
     }
 
     // ========== Metrics ==========
@@ -118,37 +72,65 @@ public class AvController {
     @GetMapping("/metrics")
     public Result<Map<String, Object>> metrics() {
         Map<String, Object> metrics = new LinkedHashMap<>();
-
-        // Micrometer counters
         metrics.put("totalOrders24h", (long) counterValue("commerce.orders.created"));
         metrics.put("totalPayments24h", (long) counterValue("commerce.payments.success"));
         metrics.put("paymentSuccessRate", calcPaymentSuccessRate());
         metrics.put("activeSagaInstances", countActiveSagas());
-        metrics.put("openCareTickets", 0L); // Placeholder until care-service metrics exposed
-        metrics.put("discrepancyRecords", reconciliationRecordRepository.countByStatus("DISCREPANCY"));
-        metrics.put("pendingApprovals", 0L); // Placeholder
 
-        // Infrastructure summary
+        Long openCareTickets = null;
+        try {
+            List<Map<String, Object>> tickets = masterDataProjectionClient.items("care-tickets");
+            if (tickets != null) {
+                openCareTickets = tickets.stream()
+                    .filter(t -> "Open".equalsIgnoreCase(String.valueOf(t.get("status"))))
+                    .count();
+            }
+        } catch (Exception e) {
+            log.debug("Care ticket metrics unavailable: {}", e.getMessage());
+        }
+        metrics.put("openCareTickets", openCareTickets);
+
+        Long pendingApprovals = null;
+        try {
+            pendingApprovals = approvalAdminClient.listApprovals(0, 1000, null).stream()
+                .filter(a -> {
+                    String s = a.getStatus() == null ? "" : a.getStatus().toUpperCase(Locale.ROOT);
+                    return "PENDING".equals(s) || "OPS_REVIEW".equals(s) || "FIN_REVIEW".equals(s);
+                }).count();
+        } catch (Exception e) {
+            log.debug("Approval metrics unavailable: {}", e.getMessage());
+        }
+        metrics.put("pendingApprovals", pendingApprovals);
+
+        Long discrepancyRecords = null;
+        try {
+            Map<String, Object> summary = reconciliationRuntimeClient.summary();
+            if (summary != null && summary.get("counts") instanceof Map<?, ?> counts) {
+                Object discrepancy = counts.get("DISCREPANCY");
+                discrepancyRecords = discrepancy instanceof Number n ? n.longValue() : 0L;
+            }
+        } catch (Exception e) {
+            log.debug("Reconciliation metrics unavailable: {}", e.getMessage());
+        }
+        metrics.put("discrepancyRecords", discrepancyRecords);
+
         Map<String, Object> infra = infrastructureHealthService.probeAll();
-        long downServices = infra.values().stream()
-                .filter(v -> v instanceof Map)
-                .map(v -> (Map<?, ?>) v)
-                .filter(m -> "DOWN".equals(m.get("status")))
-                .count();
+        long downServices = infra.entrySet().stream()
+            .filter(e -> !Set.of("database", "rabbitmq", "redis").contains(e.getKey()))
+            .filter(e -> e.getValue() instanceof Map<?, ?> m && "DOWN".equals(m.get("status")))
+            .count();
         metrics.put("downServices", downServices);
-        metrics.put("totalServices", infra.size() - 3); // exclude db, rabbitmq, redis
-
+        metrics.put("totalServices", Math.max(0, infra.size() - 3));
         return Result.ok(metrics, TraceContext.getOrCreate());
     }
 
-    // ========== Logs ==========
+    // ========== Logs (legacy call logs; retained for compatibility) ==========
 
     @GetMapping("/logs")
     public Result<PageResult<Map<String, Object>>> logs(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size) {
         List<Map<String, Object>> logEntries = new ArrayList<>();
-
         List<CallLog> callLogs = callLogRepository.findTop50ByOrderByCreatedAtDesc();
         for (CallLog cl : callLogs) {
             Map<String, Object> entry = new LinkedHashMap<>();
@@ -158,8 +140,7 @@ public class AvController {
             entry.put("message", String.format("[%s] %s -> %s", cl.getMethod(), cl.getAdapterType(), cl.getStatus()));
             logEntries.add(entry);
         }
-
-        return Result.ok(paginate(logEntries, page, size), TraceContext.getOrCreate());
+        return Result.ok(paginate(logEntries, Math.max(page, 0), Math.max(1, size)), TraceContext.getOrCreate());
     }
 
     // ========== Topology ==========
@@ -167,66 +148,109 @@ public class AvController {
     @GetMapping("/topology")
     public Result<Map<String, Object>> topology() {
         Map<String, Object> result = new LinkedHashMap<>();
-
-        // Nodes from infrastructure health + service registry
         List<Map<String, Object>> nodes = new ArrayList<>();
         List<Map<String, Object>> edges = new ArrayList<>();
+        List<String> warnings = new ArrayList<>();
 
         Map<String, Object> health = infrastructureHealthService.probeAll();
         List<String> serviceNames = infrastructureHealthService.listServiceNames();
 
-        // Core runtimes
-        Map<String, String> runtimeServices = Map.of(
-                "commerce-runtime", "runtime",
-                "payment-runtime", "runtime",
-                "integration-runtime", "runtime",
-                "management-runtime", "runtime"
-        );
-
-        Set<String> added = new HashSet<>();
-        int idx = 0;
-        for (String svc : serviceNames) {
-            if (svc.equals("admin-bff-service")) continue;
-            String type = runtimeServices.getOrDefault(svc,
-                    svc.contains("adapter") ? "adapter" :
-                            svc.contains("-db") || svc.contains("mysql") || svc.contains("mq") || svc.contains("redis") ? "db" : "service");
-
-            Map<String, Object> node = new LinkedHashMap<>();
-            node.put("id", svc);
-            node.put("label", svc.replace("-service", ""));
-            node.put("type", type);
-
-            @SuppressWarnings("unchecked")
-            Map<String, Object> svcHealth = health.get(svc) instanceof Map ? (Map<String, Object>) health.get(svc) : null;
-            String status = svcHealth != null ? String.valueOf(svcHealth.getOrDefault("status", "UNKNOWN")) : "UNKNOWN";
-            node.put("status", "UP".equals(status) ? "healthy" : "DOWN".equals(status) ? "down" : "degraded");
-            node.put("responseTimeMs", svcHealth != null ? svcHealth.getOrDefault("responseTimeMs", 0) : 0);
-            nodes.add(node);
-            added.add(svc);
-            idx++;
+        Map<String, Map<String, Object>> metaByNormalizedName = new HashMap<>();
+        try {
+            for (Map<String, Object> meta : serviceRegistryService.listServicesMeta()) {
+                Object name = meta.get("name");
+                if (name != null) metaByNormalizedName.put(normalizeServiceName(String.valueOf(name)), meta);
+            }
+        } catch (Exception e) {
+            warnings.add("Service registry metadata is unavailable: " + e.getMessage());
+            log.warn("Failed to load service registry metadata: {}", e.getMessage());
         }
 
-        // Edges from dependencies.yaml
+        Set<String> runtimeServices = Set.of(
+            "commerce-runtime", "payment-runtime", "integration-runtime", "management-runtime"
+        );
+        Set<String> added = new LinkedHashSet<>();
+        Map<String, String> aliasToNodeId = new HashMap<>();
+
+        for (String svc : serviceNames) {
+            Map<String, Object> meta = metaByNormalizedName.getOrDefault(normalizeServiceName(svc), Map.of());
+            String category = meta.get("category") == null ? "" : String.valueOf(meta.get("category"));
+            String type = nodeType(svc, category, runtimeServices);
+            Map<String, Object> node = new LinkedHashMap<>();
+            node.put("id", svc);
+            node.put("label", meta.get("displayName") != null && !String.valueOf(meta.get("displayName")).isBlank()
+                ? String.valueOf(meta.get("displayName")) : svc.replace("-service", ""));
+            node.put("type", type);
+            node.put("rawType", category.isBlank() ? svc : category);
+            node.put("category", category);
+            Object healthEntry = health.get(svc);
+            Map<?, ?> svcHealth = healthEntry instanceof Map<?, ?> m ? m : null;
+            Object statusRaw = svcHealth != null ? svcHealth.get("status") : null;
+            String rawStatus = statusRaw != null ? String.valueOf(statusRaw) : "UNKNOWN";
+            node.put("status", mapHealthStatus(rawStatus));
+            node.put("rawStatus", rawStatus);
+            node.put("responseTimeMs", svcHealth != null && svcHealth.get("responseTimeMs") != null ? svcHealth.get("responseTimeMs") : 0);
+            if (svcHealth != null) {
+                node.put("probeSource", svcHealth.get("source"));
+                node.put("reason", svcHealth.get("reason"));
+                node.put("detail", svcHealth.get("detail"));
+                node.put("checkedAt", svcHealth.get("checkedAt"));
+            }
+            if (meta.get("ownerTeam") != null) node.put("ownerTeam", meta.get("ownerTeam"));
+            if (meta.get("version") != null) node.put("version", meta.get("version"));
+            if (meta.get("docsUrl") != null) node.put("docsUrl", meta.get("docsUrl"));
+            if (meta.get("description") != null) node.put("description", meta.get("description"));
+            nodes.add(node);
+            added.add(svc);
+            aliasToNodeId.put(svc, svc);
+            aliasToNodeId.put(normalizeServiceName(svc), svc);
+        }
+
+        boolean eventBusAdded = false;
+        Set<String> dedupeEdges = new HashSet<>();
         try {
             List<Map<String, Object>> deps = serviceRegistryService.listDependencies();
             for (Map<String, Object> dep : deps) {
-                String caller = String.valueOf(dep.getOrDefault("caller", ""));
-                String callee = String.valueOf(dep.getOrDefault("callee", ""));
                 String type = String.valueOf(dep.getOrDefault("type", "sync-query"));
-                if (!caller.isEmpty() && !callee.isEmpty() && added.contains(caller + "-service") && added.contains(callee + "-service")) {
-                    Map<String, Object> edge = new LinkedHashMap<>();
-                    edge.put("from", caller + "-service");
-                    edge.put("to", callee + "-service");
-                    edge.put("label", type);
-                    edges.add(edge);
+                Object subscriber = dep.get("subscriber");
+                if (subscriber != null) {
+                    String from = resolveNodeId(String.valueOf(subscriber), aliasToNodeId);
+                    if (from == null) continue;
+                    if (!eventBusAdded) {
+                        Map<String, Object> bus = new LinkedHashMap<>();
+                        bus.put("id", "domain-events");
+                        bus.put("label", "Domain Events");
+                        bus.put("type", "other");
+                        bus.put("rawType", "event-bus");
+                        bus.put("category", "eventing");
+                        bus.put("status", "unknown");
+                        bus.put("rawStatus", "LOGICAL");
+                        nodes.add(bus);
+                        added.add("domain-events");
+                        eventBusAdded = true;
+                    }
+                    String label = dep.get("event") != null ? String.valueOf(dep.get("event")) : "event-subscription";
+                    addEdge(edges, dedupeEdges, from, "domain-events", label);
+                    continue;
+                }
+                Object caller = dep.get("caller");
+                Object callee = dep.get("callee");
+                if (caller == null || callee == null) continue;
+                String from = resolveNodeId(String.valueOf(caller), aliasToNodeId);
+                String to = resolveNodeId(String.valueOf(callee), aliasToNodeId);
+                if (from != null && to != null) {
+                    addEdge(edges, dedupeEdges, from, to, type);
                 }
             }
         } catch (Exception e) {
+            warnings.add("Service registry dependencies are unavailable: " + e.getMessage());
             log.warn("Failed to build topology edges: {}", e.getMessage());
         }
 
         result.put("nodes", nodes);
         result.put("edges", edges);
+        result.put("warnings", warnings);
+        result.put("generatedAt", java.time.Instant.now().toString());
         return Result.ok(result, TraceContext.getOrCreate());
     }
 
@@ -243,41 +267,52 @@ public class AvController {
 
         int idx = 1;
         for (String name : adapterNames) {
-            @SuppressWarnings("unchecked")
-            Map<String, Object> svcHealth = health.get(name) instanceof Map ? (Map<String, Object>) health.get(name) : null;
-            String status = svcHealth != null ? String.valueOf(svcHealth.getOrDefault("status", "UNKNOWN")) : "UNKNOWN";
-
+            Map<?, ?> svcHealth = health.get(name) instanceof Map<?, ?> m ? m : null;
+            Object statusRaw = svcHealth != null ? svcHealth.get("status") : null;
+            String rawStatus = statusRaw != null ? String.valueOf(statusRaw) : "UNKNOWN";
             Map<String, Object> adapter = new LinkedHashMap<>();
             adapter.put("id", "AD-" + String.format("%03d", idx++));
             adapter.put("name", name.replace("-service", ""));
             adapter.put("type", inferAdapterType(name));
-            adapter.put("status", "UP".equals(status) ? "connected" : "DOWN".equals(status) ? "disconnected" : "degraded");
-            adapter.put("version", "1.0.0"); // Version not available from health probe
-            adapter.put("lastPing", svcHealth != null ? svcHealth.getOrDefault("responseTimeMs", 0) + "ms" : "-");
+            adapter.put("status", mapAdapterStatus(rawStatus));
+            adapter.put("rawStatus", rawStatus);
+            if (svcHealth != null) {
+                adapter.put("probeLatencyMs", svcHealth.get("responseTimeMs"));
+                adapter.put("lastPingAt", svcHealth.get("checkedAt"));
+                adapter.put("healthSource", svcHealth.get("source"));
+                adapter.put("healthReason", svcHealth.get("reason"));
+                adapter.put("healthDetail", svcHealth.get("detail"));
+            }
             adapters.add(adapter);
         }
 
         return Result.ok(adapters, TraceContext.getOrCreate());
     }
 
-    // ========== Reconciliation ==========
+    // ========== Reconciliation (Payment Runtime authority, tenant scoped) ==========
 
     @GetMapping("/reconciliation")
-    public Result<PageResult<Map<String, Object>>> reconciliation(
+    public Result<Map<String, Object>> reconciliation(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        List<ReconciliationRecord> records = reconciliationRecordRepository.findByOrderByCreatedAtDesc();
-        List<Map<String, Object>> rows = records.stream().map(r -> {
-            Map<String, Object> row = new LinkedHashMap<>();
-            row.put("id", r.getReconciliationNo());
-            row.put("source", r.getAdapterVendor() != null ? r.getAdapterVendor() : "platform");
-            row.put("target", r.getChannel() != null ? r.getChannel() : "-");
-            row.put("status", mapReconStatus(r.getStatus()));
-            row.put("diffCount", r.getDiffAmount() != null && r.getDiffAmount().compareTo(java.math.BigDecimal.ZERO) != 0 ? 1 : 0);
-            row.put("lastRun", r.getCreatedAt() != null ? r.getCreatedAt().format(DTF) : "-");
-            return row;
-        }).toList();
-        return Result.ok(paginate(rows, page, size), TraceContext.getOrCreate());
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String search) {
+        Map<String, Object> data = reconciliationRuntimeClient.listRecords(page, size, status, search);
+        if (data == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                "Payment Runtime reconciliation API is unavailable");
+        }
+        return Result.ok(data, TraceContext.getOrCreate());
+    }
+
+    @GetMapping("/reconciliation/summary")
+    public Result<Map<String, Object>> reconciliationSummary() {
+        Map<String, Object> data = reconciliationRuntimeClient.summary();
+        if (data == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                "Payment Runtime reconciliation API is unavailable");
+        }
+        return Result.ok(data, TraceContext.getOrCreate());
     }
 
     // ========== Helpers ==========
@@ -291,36 +326,70 @@ public class AvController {
         }
     }
 
-    private int calcPaymentSuccessRate() {
+    private Double calcPaymentSuccessRate() {
         double success = counterValue("commerce.payments.success");
         double failed = counterValue("commerce.payments.failed");
         double total = success + failed;
-        return total > 0 ? (int) Math.round((success / total) * 100) : 100;
+        return total > 0 ? (double) Math.round((success / total) * 1000) / 10.0 : null;
     }
 
     private long countActiveSagas() {
         try {
             return sagaInstanceAdminClient.listSagaInstances(0, 1000, "RUNNING").size();
         } catch (Exception e) {
+            log.debug("Saga metrics unavailable: {}", e.getMessage());
             return 0;
         }
     }
 
-    private String mapSagaStatus(String status) {
-        return switch (status != null ? status.toUpperCase() : "") {
-            case "COMPLETED" -> "ok";
-            case "FAILED", "COMPENSATING" -> "error";
-            default -> "retry";
+    private static String nodeType(String svc, String category, Set<String> runtimeServices) {
+        if (runtimeServices.contains(svc)) return "runtime";
+        if ("adapter".equalsIgnoreCase(category) || svc.contains("adapter")) return "adapter";
+        if (svc.contains("-db") || svc.contains("mysql") || svc.contains("mq") || svc.contains("redis")) return "db";
+        if ("consumer".equalsIgnoreCase(category)) return "other";
+        return "service";
+    }
+
+    private static String mapHealthStatus(String rawStatus) {
+        return switch (rawStatus == null ? "" : rawStatus.toUpperCase(Locale.ROOT)) {
+            case "UP" -> "healthy";
+            case "DOWN" -> "down";
+            case "DISABLED" -> "degraded";
+            default -> "unknown";
         };
     }
 
-    private String mapReconStatus(String status) {
-        return switch (status != null ? status.toUpperCase() : "") {
-            case "MATCHED" -> "matched";
-            case "PENDING" -> "pending";
-            case "DISCREPANCY" -> "mismatch";
-            default -> "missing";
+    private static String mapAdapterStatus(String rawStatus) {
+        return switch (rawStatus == null ? "" : rawStatus.toUpperCase(Locale.ROOT)) {
+            case "UP" -> "connected";
+            case "DOWN" -> "disconnected";
+            case "DISABLED" -> "degraded";
+            default -> "unknown";
         };
+    }
+
+    private static String normalizeServiceName(String name) {
+        String normalized = name == null ? "" : name.trim().toLowerCase(Locale.ROOT);
+        if (normalized.endsWith("-service")) normalized = normalized.substring(0, normalized.length() - "-service".length());
+        return normalized;
+    }
+
+    private static String resolveNodeId(String raw, Map<String, String> aliasToNodeId) {
+        if (raw == null || raw.isBlank()) return null;
+        String exact = aliasToNodeId.get(raw);
+        if (exact != null) return exact;
+        return aliasToNodeId.get(normalizeServiceName(raw));
+    }
+
+    private static void addEdge(List<Map<String, Object>> edges, Set<String> seen,
+                                String from, String to, String label) {
+        String key = from + "|" + to + "|" + label;
+        if (!seen.add(key)) return;
+        Map<String, Object> edge = new LinkedHashMap<>();
+        edge.put("from", from);
+        edge.put("to", to);
+        edge.put("label", label);
+        edges.add(edge);
     }
 
     private String inferAdapterType(String name) {

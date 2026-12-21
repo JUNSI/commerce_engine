@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import { hasPermission, hasAnyPermission } from '@/services/permissions'
 import { useRoles } from '@/hooks/useRoles'
+import { AV_MTTR_ENABLED } from '@/config/featureFlags'
 import { useConsole } from '@/contexts/ConsoleContext'
 
 interface MenuChild {
@@ -143,7 +144,7 @@ const MAISON_MENU: MenuItem[] = [
       { to: '/av/adapters', labelKey: 'menu.avAdapters', permission: 'av:view' },
       { to: '/av/reconciliation', labelKey: 'menu.avReconciliation', permission: 'av:view' },
       { to: '/av/replay', labelKey: 'menu.avReplay', permission: 'av:view' },
-      { to: '/av/mttr', labelKey: 'menu.avMttr', permission: 'av:view' },
+      ...(AV_MTTR_ENABLED ? [{ to: '/av/mttr', labelKey: 'menu.avMttr', permission: 'av:view' }] : []),
     ],
   },
   {

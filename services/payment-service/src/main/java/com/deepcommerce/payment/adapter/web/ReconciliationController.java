@@ -30,16 +30,17 @@ public class ReconciliationController {
         return Result.ok(reconciliationService.importStatement(request, idempotencyKey), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:rec:handle|ic:rec:view")
+    @RequirePermission("ic:rec:handle|ic:rec:view|av:view")
     @GetMapping("/records")
     public Result<Map<String, Object>> listRecords(
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "10") int size,
-            @RequestParam(name = "status", required = false) String status) {
-        return Result.ok(reconciliationService.listRecords(page, size, status), TraceContext.getOrCreate());
+            @RequestParam(name = "status", required = false) String status,
+            @RequestParam(name = "search", required = false) String search) {
+        return Result.ok(reconciliationService.listRecords(page, size, status, search), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("ic:rec:handle|ic:rec:view")
+    @RequirePermission("ic:rec:handle|ic:rec:view|av:view")
     @GetMapping("/summary")
     public Result<Map<String, Object>> summary() {
         return Result.ok(reconciliationService.summary(), TraceContext.getOrCreate());
