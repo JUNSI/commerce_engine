@@ -188,6 +188,10 @@ export default function OtelWaterfallView() {
   const selectedSpan = selectedSpanId ? spans.find((span) => span.id === selectedSpanId) || null : null
   const errorSpans = spans.filter((span) => span.status === 'error')
   const traceReference = selectedGroup?.traceId || spans.find((span) => span.referenceId)?.referenceId
+  const stageLabel = (span: NormalizedSpan) => {
+    const key = span.rawType ? `trace.stages.${span.rawType}` : ''
+    return key ? t(key, { defaultValue: span.operation }) : span.operation
+  }
 
   const selectTrace = (traceId: string) => {
     setSelectedTraceId(traceId)
@@ -279,18 +283,18 @@ export default function OtelWaterfallView() {
                   >
                     {traceGroups.map((group) => (
                       <option key={group.traceId} value={group.traceId}>
-                        {group.traceId} · {group.spans.length} events · {toMs(group.totalDurationMs)}
+                        {group.traceId} · {t('av.waterfallSpanCount', { count: group.spans.length, defaultValue: '{{count}} events' })} · {toMs(group.totalDurationMs)}
                       </option>
                     ))}
                   </NativeSelect>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-xs text-surface-muted">
                   <span className="inline-flex items-center gap-1 min-w-0">
-                    <span>{t('av.traceId', { defaultValue: 'Trace ID' })}:</span>
+                    <span>{t('av.waterfallGroupLabel', { defaultValue: 'Transaction reference' })}:</span>
                     <code className="font-mono text-surface-ink break-all">{selectedGroup.traceId}</code>
                     <TraceCopyButton
                       value={selectedGroup.traceId}
-                      label={`${t('av.traceId', { defaultValue: 'Trace ID' })} ${selectedGroup.traceId}`}
+                      label={`${t('av.waterfallGroupLabel', { defaultValue: 'Transaction reference' })} ${selectedGroup.traceId}`}
                       className="-my-2"
                     />
                   </span>
@@ -337,7 +341,7 @@ export default function OtelWaterfallView() {
                       onClick={() => scrollToSpan(span.id)}
                       className="block text-left w-full rounded px-1 py-0.5 hover:bg-surface-card/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 break-words"
                     >
-                      <span className="font-mono">{span.service}</span> · {span.operation}
+                      <span className="font-mono">{span.service}</span> · {stageLabel(span)}
                       {span.errorMessage ? ` — ${localizeTraceMessage({ message: span.errorMessage }, t)}` : ` — ${t('av.waterfallErrorGeneric', { defaultValue: 'Span reported error status' })}`}
                     </button>
                   ))}
@@ -385,14 +389,14 @@ export default function OtelWaterfallView() {
                     type="button"
                     aria-pressed={isSelected}
                     onClick={() => setSelectedSpanId(isSelected ? null : span.id)}
-                    aria-label={`${span.operation}, ${span.service}, ${statusLabel}, ${toMs(span.durationMs)}`}
+                    aria-label={`${stageLabel(span)}, ${span.service}, ${statusLabel}, ${toMs(span.durationMs)}`}
                     className={rowClass}
                   >
                     <span className="md:hidden flex flex-col gap-1">
                       <span className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-medium text-surface-ink break-all">
                           <span className="mr-1.5 font-mono text-xs text-surface-muted">{index + 1}</span>
-                          {span.operation}
+                          {stageLabel(span)}
                         </span>
                         <Badge tone={meta.tone} size="sm">{statusLabel}</Badge>
                       </span>
@@ -404,7 +408,7 @@ export default function OtelWaterfallView() {
                     <span className="hidden md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_5.5rem_minmax(0,2fr)_5rem] gap-2 items-center text-xs">
                       <span className="min-w-0 flex flex-wrap items-center gap-1.5">
                         <span className="font-mono text-xs text-surface-muted">{index + 1}</span>
-                        <span className="text-sm font-medium text-surface-ink break-all">{span.operation}</span>
+                        <span className="text-sm font-medium text-surface-ink break-all">{stageLabel(span)}</span>
                       </span>
                       <span className="text-surface-secondary truncate" title={span.service}>{span.service}</span>
                       <span><Badge tone={meta.tone} size="sm">{statusLabel}</Badge></span>
@@ -422,7 +426,7 @@ export default function OtelWaterfallView() {
               <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
                 <div className="min-w-0">
                   <dt className="text-xs text-surface-muted">{t('av.waterfallOperation', { defaultValue: 'Operation' })}</dt>
-                  <dd className="mt-0.5 font-medium text-surface-ink break-all">{selectedSpan.operation}</dd>
+                  <dd className="mt-0.5 font-medium text-surface-ink break-all">{stageLabel(selectedSpan)}</dd>
                 </div>
                 <div className="min-w-0">
                   <dt className="text-xs text-surface-muted">{t('av.waterfallService', { defaultValue: 'Service' })}</dt>
@@ -453,10 +457,10 @@ export default function OtelWaterfallView() {
                   </dd>
                 </div>
                 <div className="min-w-0">
-                  <dt className="text-xs text-surface-muted">{t('av.traceId', { defaultValue: 'Trace ID' })}</dt>
+                  <dt className="text-xs text-surface-muted">{t('av.waterfallGroupLabel', { defaultValue: 'Transaction reference' })}</dt>
                   <dd className="mt-0.5 flex items-start gap-1 min-w-0">
                     <span className="font-mono text-surface-ink break-all">{selectedSpan.traceId}</span>
-                    <TraceCopyButton value={selectedSpan.traceId} label={`Trace ID ${selectedSpan.traceId}`} className="-my-1.5 shrink-0" />
+                    <TraceCopyButton value={selectedSpan.traceId} label={`Reference ${selectedSpan.traceId}`} className="-my-1.5 shrink-0" />
                   </dd>
                 </div>
                 {selectedSpan.referenceId && (

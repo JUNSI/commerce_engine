@@ -9,6 +9,7 @@ import EmptyState from '@/components/EmptyState'
 import PageState from '@/components/PageState'
 import { avApi } from '@/services/api'
 import { apiErrorMessage } from '@/utils/errors'
+import { formatDateTime } from '@/utils/format'
 
 type NodeType = 'runtime' | 'service' | 'adapter' | 'db' | 'other'
 type NodeStatus = 'healthy' | 'degraded' | 'down' | 'unknown'
@@ -85,12 +86,17 @@ function normalizeTopology(rawTopology: unknown): {
       : []
   const nodes: TopologyNode[] = rawNodes.map((entry: any, index: number) => {
     const item = entry && typeof entry === 'object' ? entry : {}
-    const rawType = item.rawType ? String(item.rawType) : item.type ? String(item.type) : 'unknown'
+    const nodeType = normalizeLayer(item.type)
+    const rawTypeCandidate = item.rawType ? String(item.rawType) : item.type ? String(item.type) : 'unknown'
+    const rawType = rawTypeCandidate === String(item.id ?? '')
+      || (rawTypeCandidate.endsWith('-service') && ['service', 'adapter', 'runtime'].includes(nodeType))
+      ? nodeType
+      : rawTypeCandidate
     const responseNumber = Number(item.responseTimeMs)
     return {
       id: String(item.id ?? `node-${index}`),
       label: String(item.label || item.id || `node-${index}`),
-      type: normalizeLayer(item.type),
+      type: nodeType,
       rawType,
       category: item.category ? String(item.category) : undefined,
       status: normalizeStatus(item.status),
@@ -237,7 +243,7 @@ export default function GraphView() {
               {t('av.graphNodeCount', { count: nodes.length, defaultValue: '{{count}} nodes' })}
               {' · '}
               {t('av.graphEdgeCount', { count: edges.length, defaultValue: '{{count}} connections' })}
-              {generatedAt ? ` · ${t('av.graphGeneratedAt', { time: generatedAt, defaultValue: 'probed {{time}}' })}` : ''}
+              {generatedAt ? ` · ${t('av.graphGeneratedAt', { time: formatDateTime(generatedAt), defaultValue: 'probed {{time}}' })}` : ''}
             </span>
           </div>
 

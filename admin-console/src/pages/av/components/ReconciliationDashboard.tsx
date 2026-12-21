@@ -294,7 +294,7 @@ export default function ReconciliationDashboard() {
                       <th scope="col" className="px-3 py-2 text-right font-medium">{t('av.reconciliationChannelAmount', { defaultValue: 'Channel amount' })}</th>
                       <th scope="col" className="px-3 py-2 text-right font-medium">{t('av.reconciliationDiffAmount', { defaultValue: 'Diff' })}</th>
                       <th scope="col" className="px-3 py-2 text-left font-medium">{t('av.reconciliationStatus', { defaultValue: 'Status' })}</th>
-                      <th scope="col" className="px-3 py-2 text-left font-medium">{t('av.reconciliationLastRun', { defaultValue: 'Created' })}</th>
+                      <th scope="col" className="px-3 py-2 text-left font-medium">{t('av.reconciliationCreatedAt', { defaultValue: 'Created' })}</th>
                       <th scope="col" className="px-3 py-2 text-right font-medium">{t('common.details')}</th>
                     </tr>
                   </thead>

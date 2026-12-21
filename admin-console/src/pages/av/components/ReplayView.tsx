@@ -740,10 +740,21 @@ export default function ReplayView() {
   )
 }
 
+const OUTCOME_LABEL_KEYS: Record<string, string> = {
+  success: 'trace.success',
+  failure: 'trace.failure',
+  timeout: 'trace.timeout',
+  pending: 'trace.pending',
+  pendingConfirmation: 'trace.pendingConfirmation',
+  paymentUnknown: 'trace.paymentUnknown',
+  unknown: 'trace.unknown',
+}
+
 function TransactionEventReplayPanel() {
   const { t } = useTranslation()
   const [referenceInput, setReferenceInput] = useState('')
   const [reference, setReference] = useState('')
+  const [showDetails, setShowDetails] = useState(false)
   const traceQuery = useQuery({
     queryKey: ['replayTraceEvents', reference],
     queryFn: () => traceApi.query(reference),
@@ -763,10 +774,13 @@ function TransactionEventReplayPanel() {
       message: localizeTraceMessage(ev, t),
       source: typeof ev?.source === 'string' ? ev.source : undefined,
       referenceId: typeof ev?.referenceId === 'string' ? ev.referenceId : undefined,
-      details,
+      details: showDetails ? details : undefined,
     }
   })
   const outcome = (traceQuery.data as any)?.outcome
+  const outcomeLabel = outcome?.type
+    ? t(OUTCOME_LABEL_KEYS[outcome.type] || 'trace.unknown', { defaultValue: String(outcome.type) })
+    : t('trace.unknown')
   const applyReference = (event: React.FormEvent) => {
     event.preventDefault()
     setReference(referenceInput.trim())
@@ -829,15 +843,23 @@ function TransactionEventReplayPanel() {
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <Badge tone={outcome?.type === 'success' ? 'success' : outcome?.type === 'failure' ? 'danger' : 'warning'}>
-              {outcome?.type || t('trace.unknown')}
+              {outcomeLabel}
             </Badge>
             {outcome?.orderNo && <span className="font-mono text-surface-secondary break-all">order: {outcome.orderNo}</span>}
             {outcome?.quoteNo && <span className="font-mono text-surface-secondary break-all">quote: {outcome.quoteNo}</span>}
             {outcome?.paymentNo && <span className="font-mono text-surface-secondary break-all">payment: {outcome.paymentNo}</span>}
             {outcome?.intentNo && <span className="font-mono text-surface-secondary break-all">intent: {outcome.intentNo}</span>}
+            <button
+              type="button"
+              onClick={() => setShowDetails((v) => !v)}
+              aria-expanded={showDetails}
+              className="ml-auto inline-flex items-center gap-1 min-h-[36px] rounded-md border border-surface-border bg-surface-card px-2.5 py-1 font-medium text-surface-ink hover:bg-surface-subtle"
+            >
+              {showDetails ? t('trace.hideTechnicalDetails') : t('trace.showTechnicalDetails')}
+            </button>
             <Link
               to={`/trace?reference=${encodeURIComponent(reference)}`}
-              className="ml-auto inline-flex items-center gap-1 min-h-[36px] rounded-md border border-surface-border bg-surface-card px-2.5 py-1 font-medium text-status-info hover:bg-surface-subtle"
+              className="inline-flex items-center gap-1 min-h-[36px] rounded-md border border-surface-border bg-surface-card px-2.5 py-1 font-medium text-status-info hover:bg-surface-subtle"
             >
               {t('av.replayEventsOpenTrace', { defaultValue: 'Open full trace' })}
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

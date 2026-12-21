@@ -62,7 +62,7 @@ test.describe('AV observability views', () => {
     await expect(page.getByRole('heading', { name: 'Trace Waterfall' })).toBeVisible()
     await expect(page.getByText('3 events', { exact: true })).toBeVisible()
     await expect(page.getByRole('link', { name: /Open transaction trace/ })).toBeVisible()
-    await page.getByRole('button', { name: /Payment, payment-runtime/ }).first().click()
+    await page.getByRole('button', { name: /Payment Attempt, payment-runtime/ }).first().click()
     await expect(page.getByRole('link', { name: 'ORD-1001' })).toBeVisible()
 
     await page.goto('/av/reconciliation')

@@ -80,6 +80,7 @@ const GROUPS: ViewGroup[] = BASE_GROUPS
   .filter((group) => group.tabs.length > 0)
 
 const VIEW_KEYS = new Set(GROUPS.flatMap((group) => group.tabs.map((tab) => tab.key)))
+const LAB_VIEW_KEYS = new Set(['degradation', 'chaos', 'saga', 'scripts', 'theater'])
 
 function handleTabKeyDown(event: KeyboardEvent<HTMLDivElement>) {
   if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return
@@ -111,6 +112,7 @@ export default function AVPage() {
   }
 
   const knownView = VIEW_KEYS.has(activeTab)
+  const disabledByFlag = !knownView && ((activeTab === 'mttr' && !AV_MTTR_ENABLED) || (LAB_VIEW_KEYS.has(activeTab) && !AV_LAB_ENABLED))
   const activeGroup = GROUPS.find((group) => group.tabs.some((tab) => tab.key === activeTab))
 
   return (
@@ -178,11 +180,18 @@ export default function AVPage() {
         <div className="rounded-md border border-surface-border bg-surface-card">
           <EmptyState
             variant="empty"
-            title={t('av.unknownViewTitle', { defaultValue: 'Observability view not found' })}
-            description={t('av.unknownViewDesc', {
-              view: activeTab,
-              defaultValue: 'No observability view exists for "{{view}}". Choose a view above or open Transaction Trace.',
-            })}
+            title={disabledByFlag
+              ? t('av.viewDisabledTitle', { defaultValue: 'Observability view is disabled' })
+              : t('av.unknownViewTitle', { defaultValue: 'Observability view not found' })}
+            description={disabledByFlag
+              ? t('av.viewDisabledDesc', {
+                  view: activeTab,
+                  defaultValue: 'View "{{view}}" is currently disabled by feature flag. Choose an enabled view above or open Transaction Trace.',
+                })
+              : t('av.unknownViewDesc', {
+                  view: activeTab,
+                  defaultValue: 'No observability view exists for "{{view}}". Choose a view above or open Transaction Trace.',
+                })}
           />
           <div className="flex flex-wrap items-center justify-center gap-3 pb-6">
             <Link
