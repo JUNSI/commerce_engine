@@ -60,6 +60,7 @@ REQUIRED = {
     "/api/v1/integrations/oms/history": {"get"},
     "/api/v1/integrations/master-data/sales-context": {"get"},
     "/api/v1/reference/sales-context": {"get"},
+    "/api/v1/reference/options/{domain}": {"get"},
     "/api/v1/payment-intents/page": {"get"},
     "/api/v1/payment-intents/summary": {"get"},
     "/api/v1/refunds": {"get", "post"},

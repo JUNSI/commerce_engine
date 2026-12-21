@@ -724,6 +724,11 @@ export const policyReleaseApi = {
 
 export const referenceApi = {
   salesContext: (): Promise<any> => api.get('/api/v1/reference/sales-context'),
+  options: (
+    domain: 'customers' | 'products' | 'stores',
+    params?: { q?: string; channel?: string; page?: number; size?: number },
+  ): Promise<{ items: any[]; total: number; page: number; size: number; hasNext: boolean; source?: string }> =>
+    api.get(`/api/v1/reference/options/${domain}`, { params: cleanParams(params) }),
 }
 
 export const cartApi = {

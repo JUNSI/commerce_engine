@@ -1,5 +1,7 @@
 import NativeSelect from '@/components/ui/NativeSelect'
+import SearchableSelect from '@/components/ui/SearchableSelect'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useInfiniteQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import {
   ShoppingBag,
@@ -89,6 +91,15 @@ function orderCardClass(status: string): string {
   return 'border-status-success-border bg-status-success-bg'
 }
 
+function useDebouncedValue<T>(value: T, delay = 300): T {
+  const [debounced, setDebounced] = useState(value)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebounced(value), delay)
+    return () => window.clearTimeout(timer)
+  }, [value, delay])
+  return debounced
+}
+
 function CopyButton({ value }: { value: string }) {
   const { t } = useTranslation()
   const [copied, setCopied] = useState(false)
@@ -132,12 +143,20 @@ interface LineSelection {
 interface ReferenceState {
   seedVersion: string
   source: string
+  bounded?: boolean
   maison: any
   identities: any[]
   stores: any[]
   products: any[]
   sellingEntities: any[]
   merchants: any[]
+  sync?: {
+    status?: string
+    stale?: boolean
+    itemCount?: number
+    sources?: string[]
+    lastSyncedAt?: string
+  }
 }
 
 function scopeHeaders(workspace: any, store: any, customerId: string, sessionId: string, identity?: any): Record<string, string> {
@@ -223,6 +242,16 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
   const [pendingLoading, setPendingLoading] = useState(false)
   const [pendingError, setPendingError] = useState<string | null>(null)
 
+  const [selectedIdentityExtra, setSelectedIdentityExtra] = useState<any | null>(null)
+  const [selectedStoreExtra, setSelectedStoreExtra] = useState<any | null>(null)
+  const [selectedProductExtra, setSelectedProductExtra] = useState<any | null>(null)
+  const [customerQuery, setCustomerQuery] = useState('')
+  const [storeQuery, setStoreQuery] = useState('')
+  const [productQuery, setProductQuery] = useState('')
+  const debouncedCustomerQuery = useDebouncedValue(customerQuery, 300)
+  const debouncedStoreQuery = useDebouncedValue(storeQuery, 300)
+  const debouncedProductQuery = useDebouncedValue(productQuery, 300)
+
   const hydratedRef = useRef(false)
   const roles = useRoles()
   const canHandleOrder = hasPermission(roles, 'oc:order:handle')
@@ -231,20 +260,24 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
   const simulatorEnabled = Boolean((import.meta as any).env?.DEV) || (import.meta as any).env?.VITE_USE_MOCKS === 'true' || (import.meta as any).env?.VITE_PAYMENT_SIMULATOR === 'true'
 
   const selectedIdentity = useMemo(
-    () => reference?.identities.find((i: any) => i.customerId === selection.customerId) || null,
-    [reference, selection.customerId],
+    () => reference?.identities.find((i: any) => i.customerId === selection.customerId)
+      || (selectedIdentityExtra && selectedIdentityExtra.customerId === selection.customerId ? selectedIdentityExtra : null),
+    [reference, selection.customerId, selectedIdentityExtra],
   )
   const selectedStore = useMemo(
-    () => reference?.stores.find((s: any) => s.id === selection.storeId) || null,
-    [reference, selection.storeId],
+    () => reference?.stores.find((s: any) => s.id === selection.storeId)
+      || (selectedStoreExtra && selectedStoreExtra.id === selection.storeId ? selectedStoreExtra : null),
+    [reference, selection.storeId, selectedStoreExtra],
   )
   const currentHeaders = useMemo(
     () => (workspace ? scopeHeaders(workspace, selectedStore, selection.customerId, selection.sessionId, selectedIdentity) : {}),
     [workspace, selectedStore, selectedIdentity, selection.customerId, selection.sessionId],
   )
   const selectedProduct = useMemo(
-    () => (reference?.products || priceBook).find((item) => item.sku === sku) || null,
-    [reference, priceBook, sku],
+    () => (reference?.products || []).find((item) => item.sku === sku)
+      || priceBook.find((item) => item.sku === sku)
+      || (selectedProductExtra && selectedProductExtra.sku === sku ? selectedProductExtra : null),
+    [reference, priceBook, sku, selectedProductExtra],
   )
   const transactionCurrency = selectedStore?.currency
     || reference?.sellingEntities?.[0]?.currency
@@ -264,6 +297,48 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
       setPaymentMethod(paymentMethods[0])
     }
   }, [paymentMethods, paymentMethod])
+
+  const nextPageParam = (lastPage: { page?: number; hasNext?: boolean }) => {
+    if (!lastPage?.hasNext) return undefined
+    return (typeof lastPage.page === 'number' ? lastPage.page : 0) + 1
+  }
+  const customerOptionsQuery = useInfiniteQuery({
+    queryKey: ['ref-options-customers', workspaceKey, debouncedCustomerQuery],
+    queryFn: ({ pageParam }) => referenceApi.options('customers', {
+      q: debouncedCustomerQuery.trim() || undefined,
+      page: pageParam,
+      size: 20,
+    }),
+    initialPageParam: 0,
+    getNextPageParam: nextPageParam,
+    enabled: Boolean(reference && !isGroup),
+    retry: false,
+  })
+  const storeOptionsQuery = useInfiniteQuery({
+    queryKey: ['ref-options-stores', workspaceKey, selection.channel, debouncedStoreQuery],
+    queryFn: ({ pageParam }) => referenceApi.options('stores', {
+      q: debouncedStoreQuery.trim() || undefined,
+      channel: selection.channel || undefined,
+      page: pageParam,
+      size: 20,
+    }),
+    initialPageParam: 0,
+    getNextPageParam: nextPageParam,
+    enabled: Boolean(reference && !isGroup && selection.channel),
+    retry: false,
+  })
+  const productOptionsQuery = useInfiniteQuery({
+    queryKey: ['ref-options-products', workspaceKey, debouncedProductQuery],
+    queryFn: ({ pageParam }) => referenceApi.options('products', {
+      q: debouncedProductQuery.trim() || undefined,
+      page: pageParam,
+      size: 20,
+    }),
+    initialPageParam: 0,
+    getNextPageParam: nextPageParam,
+    enabled: Boolean(reference && !isGroup),
+    retry: false,
+  })
 
   const loadPending = useCallback(async () => {
     if (!workspaceKey) return
@@ -338,6 +413,12 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
     setContinuityError(null)
     setPendingError(null)
     setOrderLookupError(null)
+    setSelectedIdentityExtra(null)
+    setSelectedStoreExtra(null)
+    setSelectedProductExtra(null)
+    setCustomerQuery('')
+    setStoreQuery('')
+    setProductQuery('')
     setQuoteStale(false)
     setQuote(null)
     setOrder(null)
@@ -379,12 +460,14 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
         const nextRef: ReferenceState = {
           seedVersion: refPayload?.seedVersion || '',
           source: refPayload?.source || '',
+          bounded: Boolean(refPayload?.bounded),
           maison,
           identities,
           stores,
           products,
           sellingEntities: maison?.sellingEntities || [],
           merchants: maison?.merchants || [],
+          sync: refPayload?.sync || undefined,
         }
         setReference(nextRef)
         if (!sku && products.length > 0) setSku(products[0].sku)
@@ -392,14 +475,36 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
 
         let savedSel: Partial<SalesSelection> = {}
         try { savedSel = JSON.parse(localStorage.getItem(selectionKey) || '{}') } catch { savedSel = {} }
-        let customerId = savedSel.customerId || identities[0]?.customerId || '__guest__'
-        if (customerId !== '__guest__' && identities.length > 0 && !identities.some((i: any) => i.customerId === customerId)) {
-          customerId = identities[0].customerId
+        let restoredIdentity = identities.find((i: any) => i.customerId === savedSel.customerId) || null
+        if (!restoredIdentity && savedSel.customerId && savedSel.customerId !== '__guest__') {
+          try {
+            const resolved: any = await referenceApi.options('customers', { q: savedSel.customerId, size: 5 })
+            restoredIdentity = (resolved?.items || []).find((i: any) => i.customerId === savedSel.customerId) || null
+          } catch { /* fall back to initial option */ }
         }
-        if (customerId !== '__guest__' && identities.length === 0) customerId = '__guest__'
+        if (cancelled) return
+        let restoredStore = stores.find((s: any) => s.id === savedSel.storeId) || null
+        if (!restoredStore && savedSel.storeId) {
+          try {
+            const resolved: any = await referenceApi.options('stores', {
+              q: savedSel.storeId,
+              channel: savedSel.channel || undefined,
+              size: 5,
+            })
+            restoredStore = (resolved?.items || []).find((s: any) => s.id === savedSel.storeId) || null
+          } catch { /* fall back to first store of channel */ }
+        }
+        if (cancelled) return
+        const savedCustomerValid = savedSel.customerId === '__guest__' || Boolean(restoredIdentity)
+        let customerId = savedSel.customerId && savedCustomerValid
+          ? savedSel.customerId
+          : (identities[0]?.customerId || '__guest__')
+        if (customerId !== '__guest__' && !restoredIdentity) {
+          restoredIdentity = identities.find((i: any) => i.customerId === customerId) || null
+        }
         const persistedSessionId = savedSel.sessionId || newKey()
         let channel = savedSel.channel || 'web'
-        const store = stores.find((s: any) => s.id === savedSel.storeId) || stores.find((s: any) => s.channel === channel) || stores[0] || null
+        const store = restoredStore || stores.find((s: any) => s.channel === channel) || stores[0] || null
         if (store) channel = store.channel || channel
         const nextSel: SalesSelection = {
           customerId,
@@ -408,9 +513,10 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
           sessionId: persistedSessionId,
         }
         setSelection(nextSel)
+        setSelectedIdentityExtra(restoredIdentity)
+        setSelectedStoreExtra(restoredStore || store)
         localStorage.setItem(selectionKey, JSON.stringify(nextSel))
 
-        const restoredIdentity = identities.find((i: any) => i.customerId === customerId) || null
         const headers = workspace ? scopeHeaders(workspace, store, customerId, persistedSessionId, restoredIdentity) : {}
         let savedState: any = {}
         try { savedState = JSON.parse(localStorage.getItem(stateKey) || '{}') } catch { savedState = {} }
@@ -594,8 +700,21 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
   }, [t, currentHeaders, workspaceKey])
 
   const handleChannelChange = (channel: string) => {
-    const store = reference?.stores.find((s: any) => s.channel === channel) || selectedStore
-    setSelection((prev) => ({ ...prev, channel, storeId: store?.id || prev.storeId }))
+    const localStore = (reference?.stores || []).find((s: any) => s.channel === channel) || null
+    if (localStore) {
+      setSelectedStoreExtra(localStore)
+      setSelection((prev) => ({ ...prev, channel, storeId: localStore.id || prev.storeId }))
+      return
+    }
+    setSelectedStoreExtra(null)
+    setSelection((prev) => ({ ...prev, channel }))
+    setStoreQuery('')
+    void referenceApi.options('stores', { channel, size: 20 }).then((res) => {
+      const first = (res?.items || [])[0]
+      if (!first?.id) return
+      setSelectedStoreExtra(first)
+      setSelection((prev) => (prev.channel === channel ? { ...prev, storeId: first.id } : prev))
+    }).catch(() => undefined)
   }
 
   const markBasketChanged = useCallback(() => {
@@ -1113,8 +1232,74 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
     )
   }
 
-  const storeOptions = reference?.stores || []
-  const productOptions = reference?.products?.length ? reference.products : priceBook
+  const customerPages = customerOptionsQuery.data?.pages || []
+  const customerBase = customerOptionsQuery.data
+    ? customerPages.flatMap((page) => page.items || [])
+    : (debouncedCustomerQuery.trim() ? [] : (reference?.identities || []))
+  const customerMap = new Map<string, any>()
+  if (!debouncedCustomerQuery.trim() && selectedIdentity) customerMap.set(selectedIdentity.customerId, selectedIdentity)
+  for (const item of customerBase) {
+    if (item?.customerId) customerMap.set(item.customerId, item)
+  }
+  const customerOptionItems = Array.from(customerMap.values())
+  const customerSelectOptions: Array<{ value: string; label: string; hint?: string }> = customerOptionItems.map((identity: any) => ({
+    value: identity.customerId,
+    label: identity.displayName || identity.customerId,
+    hint: `${identity.type || 'customer'} · ${identity.customerId}`,
+  }))
+  if (!debouncedCustomerQuery.trim() && !customerOptionItems.some((identity: any) => identity.customerId === '__guest__')) {
+    customerSelectOptions.push({ value: '__guest__', label: t('commerce.guestCustomer') })
+  }
+  const selectedCustomerLabel = selection.customerId === '__guest__'
+    ? t('commerce.guestCustomer')
+    : selectedIdentity
+      ? `${selectedIdentity.displayName || selectedIdentity.customerId} · ${selectedIdentity.type || 'customer'} · ${selectedIdentity.customerId}`
+      : selection.customerId
+  const customerTotal = customerPages[0]?.total
+  const customerHasNext = Boolean(customerPages[customerPages.length - 1]?.hasNext)
+
+  const storePages = storeOptionsQuery.data?.pages || []
+  const storeBase = (storeOptionsQuery.data
+    ? storePages.flatMap((page) => page.items || [])
+    : (debouncedStoreQuery.trim() ? [] : (reference?.stores || []).filter((s: any) => s.channel === selection.channel)))
+    .filter((s: any) => !selection.channel || s.channel === selection.channel)
+  const storeMap = new Map<string, any>()
+  if (!debouncedStoreQuery.trim() && selectedStore) storeMap.set(selectedStore.id, selectedStore)
+  for (const item of storeBase) {
+    if (item?.id) storeMap.set(item.id, item)
+  }
+  const storeOptionItems = Array.from(storeMap.values())
+  const storeSelectOptions = storeOptionItems.map((store: any) => ({
+    value: store.id,
+    label: store.name || store.id,
+    hint: `${store.code || ''} · ${store.id}`.trim(),
+  }))
+  const selectedStoreLabel = selectedStore
+    ? `${selectedStore.name || selectedStore.id} · ${selectedStore.code || ''} · ${selectedStore.id}`.replace(/ ·  · /g, ' · ')
+    : selection.storeId
+  const storeTotal = storePages[0]?.total
+  const storeHasNext = Boolean(storePages[storePages.length - 1]?.hasNext)
+
+  const productPages = productOptionsQuery.data?.pages || []
+  const productBase = productOptionsQuery.data
+    ? productPages.flatMap((page) => page.items || [])
+    : (debouncedProductQuery.trim() ? [] : (reference?.products?.length ? reference.products : priceBook.slice(0, 20)))
+  const productMap = new Map<string, any>()
+  if (!debouncedProductQuery.trim() && selectedProduct) productMap.set(selectedProduct.sku, selectedProduct)
+  for (const item of productBase) {
+    if (item?.sku) productMap.set(item.sku, item)
+  }
+  const productOptionItems = Array.from(productMap.values())
+  const productSelectOptions = productOptionItems.map((item: any) => ({
+    value: item.sku,
+    label: `${item.sku} · ${item.productName || item.name || ''}`,
+    hint: formatMoney(item.unitPrice, item.currency),
+  }))
+  const selectedProductLabel = selectedProduct
+    ? `${selectedProduct.sku} · ${selectedProduct.productName || selectedProduct.name || ''} · ${formatMoney(selectedProduct.unitPrice, selectedProduct.currency)}`
+    : sku
+  const productTotal = productPages[0]?.total
+  const productHasNext = Boolean(productPages[productPages.length - 1]?.hasNext)
   const lineLinksForDisplay = links || []
   const canQuote = Boolean(master && checkout && canHandleOrder && !quoteStale)
   const canCreateIntent = Boolean(canHandlePayment && (quote || order) && !['REJECTED', 'PENDING_REVIEW', 'RISK_UNAVAILABLE'].includes(String(order?.status || '')))
@@ -1226,6 +1411,19 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
           <span className="ml-auto">{master ? <Tag>{t('commerce.stepCompleted')}</Tag> : <Tag tone="gold">{t('commerce.stepCurrent')}</Tag>}</span>
         </div>
         <p className="text-xs text-surface-muted">{t('commerce.basketHint')}</p>
+        {reference && (
+          <div data-testid="sales-reference-provenance" className="flex flex-wrap items-center gap-2 text-xs text-surface-muted">
+            <span>{t('commerce.referenceSource')}:</span>
+            <Badge tone={String(reference.source || '').includes('SYNTHETIC') ? 'warning' : 'info'} size="sm">
+              {reference.source || '—'}
+            </Badge>
+            <span>{t('commerce.referenceSyncStatus')}: <span className="font-medium text-surface-secondary">{reference.sync?.status || '—'}</span></span>
+            {reference.sync?.lastSyncedAt && (
+              <span>{t('commerce.referenceLastSynced')}: {formatDateTime(reference.sync.lastSyncedAt)}</span>
+            )}
+            <Badge tone="default" size="sm">{t('commerce.referenceReadOnly')}</Badge>
+          </div>
+        )}
         {referenceError && (
           <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error flex flex-wrap items-center justify-between gap-2">
             <span>{referenceError}</span>
@@ -1239,20 +1437,31 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 items-end">
             <div>
               <label htmlFor="sales-customer" className="mb-1 block text-[13px] font-medium text-surface-secondary">{t('commerce.customer')}</label>
-              <NativeSelect
+              <SearchableSelect
                 id="sales-customer"
+                ariaLabel={t('commerce.customer')}
                 value={selection.customerId}
-                onChange={(e) => setSelection((prev) => ({ ...prev, customerId: e.target.value }))}
+                selectedLabel={selectedCustomerLabel}
+                options={customerSelectOptions}
+                loading={customerOptionsQuery.isFetching && !customerOptionsQuery.data}
+                loadingMore={customerOptionsQuery.isFetchingNextPage}
+                hasNext={customerHasNext}
+                error={customerOptionsQuery.isError ? apiErrorMessage(customerOptionsQuery.error, t, 'commerce.referenceOptionsError') : null}
+                total={customerTotal}
+                onQueryChange={setCustomerQuery}
+                onLoadMore={() => void customerOptionsQuery.fetchNextPage()}
+                onRetry={() => void customerOptionsQuery.refetch()}
+                onChange={(value) => {
+                  const identity = customerMap.get(value) || (value === '__guest__' ? null : null)
+                  setSelection((prev) => ({ ...prev, customerId: value }))
+                  setSelectedIdentityExtra(value === '__guest__' ? null : identity)
+                  setCustomerQuery('')
+                }}
                 disabled={Boolean(master) || readOnly}
-                className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30 disabled:bg-surface-subtle disabled:text-surface-muted"
-              >
-                {reference.identities.map((identity) => (
-                  <option key={identity.customerId} value={identity.customerId}>
-                    {identity.displayName} · {identity.type} · {identity.customerId}
-                  </option>
-                ))}
-                <option value="__guest__">{t('commerce.guestCustomer')}</option>
-              </NativeSelect>
+                placeholder={t('commerce.selectOption')}
+                searchPlaceholder={t('commerce.customerSearchPlaceholder')}
+                emptyText={t('commerce.referenceOptionsEmpty')}
+              />
             </div>
             <div>
               <label htmlFor="sales-channel" className="mb-1 block text-[13px] font-medium text-surface-secondary">{t('commerce.channel')}</label>
@@ -1270,38 +1479,58 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
             </div>
             <div>
               <label htmlFor="sales-store" className="mb-1 block text-[13px] font-medium text-surface-secondary">{t('commerce.store')}</label>
-              <NativeSelect
+              <SearchableSelect
                 id="sales-store"
+                ariaLabel={t('commerce.store')}
                 value={selection.storeId}
-                onChange={(e) => setSelection((prev) => ({ ...prev, storeId: e.target.value }))}
+                selectedLabel={selectedStoreLabel}
+                options={storeSelectOptions}
+                loading={storeOptionsQuery.isFetching && !storeOptionsQuery.data}
+                loadingMore={storeOptionsQuery.isFetchingNextPage}
+                hasNext={storeHasNext}
+                error={storeOptionsQuery.isError ? apiErrorMessage(storeOptionsQuery.error, t, 'commerce.referenceOptionsError') : null}
+                total={storeTotal}
+                onQueryChange={setStoreQuery}
+                onLoadMore={() => void storeOptionsQuery.fetchNextPage()}
+                onRetry={() => void storeOptionsQuery.refetch()}
+                onChange={(value) => {
+                  const nextStore = storeMap.get(value) || null
+                  setSelection((prev) => ({ ...prev, storeId: value }))
+                  setSelectedStoreExtra(nextStore)
+                  setStoreQuery('')
+                }}
                 disabled={Boolean(master) || readOnly}
-                className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30 disabled:bg-surface-subtle disabled:text-surface-muted"
-              >
-                {storeOptions.filter((s) => s.channel === selection.channel).map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} · {s.code} · {s.id}
-                  </option>
-                ))}
-                {storeOptions.filter((s) => s.channel === selection.channel).length === 0 && (
-                  <option value="">{t('common.noData')}</option>
-                )}
-              </NativeSelect>
+                placeholder={t('commerce.selectOption')}
+                searchPlaceholder={t('commerce.storeSearchPlaceholder')}
+                emptyText={t('commerce.referenceOptionsEmpty')}
+              />
             </div>
             <div>
               <label htmlFor="sales-sku" className="mb-1 block text-[13px] font-medium text-surface-secondary">{t('commerce.product')}</label>
-              <NativeSelect
+              <SearchableSelect
                 id="sales-sku"
+                ariaLabel={t('commerce.product')}
                 value={sku}
-                onChange={(e) => setSku(e.target.value)}
-                className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30"
-              >
-                {productOptions.length === 0 && <option value="">{t('common.noData')}</option>}
-                {productOptions.map((item: any) => (
-                  <option key={item.sku} value={item.sku}>
-                    {item.sku} · {item.productName || item.name} · {formatMoney(item.unitPrice, item.currency)}
-                  </option>
-                ))}
-              </NativeSelect>
+                selectedLabel={selectedProductLabel}
+                options={productSelectOptions}
+                loading={productOptionsQuery.isFetching && !productOptionsQuery.data}
+                loadingMore={productOptionsQuery.isFetchingNextPage}
+                hasNext={productHasNext}
+                error={productOptionsQuery.isError ? apiErrorMessage(productOptionsQuery.error, t, 'commerce.referenceOptionsError') : null}
+                total={productTotal}
+                onQueryChange={setProductQuery}
+                onLoadMore={() => void productOptionsQuery.fetchNextPage()}
+                onRetry={() => void productOptionsQuery.refetch()}
+                onChange={(value) => {
+                  const nextProduct = productMap.get(value) || null
+                  setSku(value)
+                  setSelectedProductExtra(nextProduct)
+                  setProductQuery('')
+                }}
+                placeholder={t('commerce.selectOption')}
+                searchPlaceholder={t('commerce.productSearchPlaceholder')}
+                emptyText={t('commerce.referenceOptionsEmpty')}
+              />
             </div>
             <div>
               <label htmlFor="sales-qty" className="mb-1 block text-[13px] font-medium text-surface-secondary">{t('commerce.quantity')}</label>

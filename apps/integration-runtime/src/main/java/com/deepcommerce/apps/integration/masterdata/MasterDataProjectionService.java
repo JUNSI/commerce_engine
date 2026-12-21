@@ -7,6 +7,8 @@ import com.deepcommerce.platform.ownership.TransactionScopeContext;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,6 +31,8 @@ public class MasterDataProjectionService {
 
     private static final Set<String> ALLOWED_DOMAINS = Set.of(
         "maison", "customer", "store", "product", "selling_entity", "merchant", "campaign", "care_ticket");
+    private static final int SALES_CONTEXT_PAGE_SIZE = 20;
+    private static final int MAX_SEARCH_PAGE_SIZE = 100;
 
     private static String normalizeDomain(String raw) {
         String value = raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
@@ -47,33 +51,43 @@ public class MasterDataProjectionService {
     private final MasterDataProjectionRepository repository;
     private final ObjectMapper objectMapper;
 
+    /**
+     * Builds a bounded sales reference context (at most 20 rows per domain) so opening the
+     * Sales Workspace never loads an entire external master-data projection. Full option
+     * selection must use the paged domain search endpoint.
+     */
     @Transactional(readOnly = true)
     public Map<String, Object> salesContext() {
         Scope scope = requireMaisonScope();
-        List<MasterDataProjection> rows =
-            repository.findByTenantIdAndMaisonIdOrderByDomainAscSourceIdAsc(scope.tenantId(), scope.maisonId());
+        List<MasterDataProjection> maisonRows = boundedDomain(scope, "maison");
+        List<MasterDataProjection> customerRows = boundedDomain(scope, "customer");
+        List<MasterDataProjection> storeRows = boundedDomain(scope, "store");
+        List<MasterDataProjection> productRows = boundedDomain(scope, "product");
+        List<MasterDataProjection> sellingEntityRows = boundedDomain(scope, "selling_entity");
+        List<MasterDataProjection> merchantRows = boundedDomain(scope, "merchant");
+        List<MasterDataProjection> syncRows = new ArrayList<>();
+        syncRows.addAll(maisonRows);
+        syncRows.addAll(customerRows);
+        syncRows.addAll(storeRows);
+        syncRows.addAll(productRows);
+        syncRows.addAll(sellingEntityRows);
+        syncRows.addAll(merchantRows);
+
         List<Map<String, Object>> identities = new ArrayList<>();
         List<Map<String, Object>> stores = new ArrayList<>();
         List<Map<String, Object>> products = new ArrayList<>();
         List<Map<String, Object>> sellingEntities = new ArrayList<>();
         List<Map<String, Object>> merchants = new ArrayList<>();
         Map<String, Object> maisonBase = new LinkedHashMap<>();
-        boolean syntheticOnly = false;
-        for (MasterDataProjection row : rows) {
-            Map<String, Object> payload = parsePayload(row);
-            if (row.getSourceSystem() != null && row.getSourceSystem().toUpperCase(Locale.ROOT).contains("SYNTHETIC")) {
-                syntheticOnly = true;
-            }
-            switch (row.getDomain()) {
-                case "maison" -> maisonBase.putAll(payload);
-                case "customer" -> identities.add(payload);
-                case "store" -> stores.add(payload);
-                case "product" -> products.add(payload);
-                case "selling_entity" -> sellingEntities.add(payload);
-                case "merchant" -> merchants.add(payload);
-                default -> { /* sales-context ignores non-sales domains */ }
-            }
+        for (MasterDataProjection row : maisonRows) {
+            maisonBase.putAll(parsePayload(row));
         }
+        for (MasterDataProjection row : customerRows) identities.add(parsePayload(row));
+        for (MasterDataProjection row : storeRows) stores.add(parsePayload(row));
+        for (MasterDataProjection row : productRows) products.add(parsePayload(row));
+        for (MasterDataProjection row : sellingEntityRows) sellingEntities.add(parsePayload(row));
+        for (MasterDataProjection row : merchantRows) merchants.add(parsePayload(row));
+
         Map<String, Object> maison = new LinkedHashMap<>(maisonBase);
         if (!maison.containsKey("tenantId")) maison.put("tenantId", scope.tenantId());
         if (!maison.containsKey("maisonId")) maison.put("maisonId", scope.maisonId());
@@ -85,23 +99,71 @@ public class MasterDataProjectionService {
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("seedVersion", "projection-v1");
-        result.put("source", syntheticOnly ? "SYNTHETIC_SEED" : "INTEGRATION_PROJECTION");
-        result.put("syntheticOnly", syntheticOnly);
-        result.put("maisons", rows.isEmpty() ? List.of() : List.of(maison));
+        result.put("source", syntheticOnly(syncRows) ? "SYNTHETIC_SEED" : "INTEGRATION_PROJECTION");
+        result.put("syntheticOnly", syntheticOnly(syncRows));
+        result.put("bounded", true);
+        result.put("pageSize", SALES_CONTEXT_PAGE_SIZE);
+        result.put("maisons", syncRows.isEmpty() ? List.of() : List.of(maison));
         result.put("products", products);
-        result.put("sync", syncSummary(rows));
+        result.put("sync", syncSummary(syncRows));
         return result;
+    }
+
+    private List<MasterDataProjection> boundedDomain(Scope scope, String domain) {
+        return repository.findTop20ByTenantIdAndMaisonIdAndDomainOrderBySourceIdAsc(
+            scope.tenantId(), scope.maisonId(), domain);
+    }
+
+    private boolean syntheticOnly(List<MasterDataProjection> rows) {
+        for (MasterDataProjection row : rows) {
+            if (row.getSourceSystem() != null && row.getSourceSystem().toUpperCase(Locale.ROOT).contains("SYNTHETIC")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Transactional(readOnly = true)
     public Map<String, Object> domain(String domain) {
+        return domain(domain, null, null, 0, 0);
+    }
+
+    /**
+     * Domain projection read. When {@code size > 0} the query is executed as a bounded,
+     * server-filtered page (q matches sourceId/payload JSON, channel matches store/channel
+     * payload metadata). When {@code size <= 0} the legacy full-list contract is preserved
+     * for internal admin projection consumers.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Object> domain(String domain, String q, String channel, int page, int size) {
         Scope scope = requireMaisonScope();
         String normalized = normalizeDomain(domain);
         if (!ALLOWED_DOMAINS.contains(normalized)) {
             throw new DcException(DcErrorCode.INVALID_REQUEST, "Unsupported master-data domain: " + domain);
         }
-        List<MasterDataProjection> rows =
-            repository.findByTenantIdAndMaisonIdAndDomainOrderBySourceIdAsc(scope.tenantId(), scope.maisonId(), normalized);
+        boolean paged = size > 0;
+        List<MasterDataProjection> rows;
+        long total;
+        int safePage = Math.max(page, 0);
+        int safeSize = paged ? Math.min(size, MAX_SEARCH_PAGE_SIZE) : 0;
+        boolean hasNext = false;
+        if (paged) {
+            String trimmedQ = q == null || q.isBlank() ? null : q.trim().toLowerCase(Locale.ROOT);
+            String qPattern = trimmedQ == null ? null : "%" + trimmedQ + "%";
+            String trimmedChannel = channel == null || channel.isBlank() ? null : channel.trim().toLowerCase(Locale.ROOT);
+            String channelPattern = trimmedChannel == null ? null : "%\"channel\":\"" + trimmedChannel + "\"%";
+            String channelPatternSpaced = trimmedChannel == null ? null : "%\"channel\": \"" + trimmedChannel + "\"%";
+            Page<MasterDataProjection> result = repository.searchDomain(
+                scope.tenantId(), scope.maisonId(), normalized, qPattern, channelPattern, channelPatternSpaced,
+                PageRequest.of(safePage, safeSize));
+            rows = result.getContent();
+            total = result.getTotalElements();
+            hasNext = result.hasNext();
+        } else {
+            rows = repository.findByTenantIdAndMaisonIdAndDomainOrderBySourceIdAsc(
+                scope.tenantId(), scope.maisonId(), normalized);
+            total = rows.size();
+        }
         List<Map<String, Object>> items = new ArrayList<>();
         for (MasterDataProjection row : rows) {
             Map<String, Object> item = new LinkedHashMap<>();
@@ -118,6 +180,13 @@ public class MasterDataProjectionService {
         result.put("tenantId", scope.tenantId());
         result.put("maisonId", scope.maisonId());
         result.put("items", items);
+        result.put("source", syntheticOnly(rows) ? "SYNTHETIC_SEED" : "INTEGRATION_PROJECTION");
+        if (paged) {
+            result.put("total", total);
+            result.put("page", safePage);
+            result.put("size", safeSize);
+            result.put("hasNext", hasNext);
+        }
         result.put("sync", syncSummary(rows));
         return result;
     }

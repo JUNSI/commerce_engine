@@ -9,6 +9,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -16,6 +19,10 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -42,24 +49,40 @@ class MasterDataProjectionServiceTest {
         return row;
     }
 
+    private void stubBounded(List<MasterDataProjection> maisons, List<MasterDataProjection> customers,
+                             List<MasterDataProjection> stores, List<MasterDataProjection> products,
+                             List<MasterDataProjection> sellingEntities, List<MasterDataProjection> merchants) {
+        when(repository.findTop20ByTenantIdAndMaisonIdAndDomainOrderBySourceIdAsc("maison-a", "maison-a", "maison"))
+            .thenReturn(maisons);
+        when(repository.findTop20ByTenantIdAndMaisonIdAndDomainOrderBySourceIdAsc("maison-a", "maison-a", "customer"))
+            .thenReturn(customers);
+        when(repository.findTop20ByTenantIdAndMaisonIdAndDomainOrderBySourceIdAsc("maison-a", "maison-a", "store"))
+            .thenReturn(stores);
+        when(repository.findTop20ByTenantIdAndMaisonIdAndDomainOrderBySourceIdAsc("maison-a", "maison-a", "product"))
+            .thenReturn(products);
+        when(repository.findTop20ByTenantIdAndMaisonIdAndDomainOrderBySourceIdAsc("maison-a", "maison-a", "selling_entity"))
+            .thenReturn(sellingEntities);
+        when(repository.findTop20ByTenantIdAndMaisonIdAndDomainOrderBySourceIdAsc("maison-a", "maison-a", "merchant"))
+            .thenReturn(merchants);
+    }
+
     @Test
-    void aggregatesScopedSalesContextFromExternalProjection() {
+    void aggregatesBoundedScopedSalesContextFromExternalProjection() {
         TransactionScopeContext.set(TransactionScope.builder().tenantId("maison-a").maisonId("maison-a").build());
-        when(repository.findByTenantIdAndMaisonIdOrderByDomainAscSourceIdAsc("maison-a", "maison-a"))
-            .thenReturn(List.of(
-                row("maison", "maison-a", "{\"maisonId\":\"maison-a\",\"brandId\":\"cartier\"}"),
-                row("customer", "C1", "{\"customerId\":\"C1\",\"displayName\":\"Client A\"}"),
-                row("store", "S1", "{\"id\":\"S1\",\"code\":\"SH001\",\"channel\":\"retail\"}"),
-                row("product", "RING-001", "{\"sku\":\"RING-001\",\"unitPrice\":1000}"),
-                row("seller", "ignored", "{}"),
-                row("selling_entity", "SE1", "{\"id\":\"SE1\",\"currency\":\"CNY\"}"),
-                row("merchant", "M1", "{\"id\":\"M1\",\"paymentMethod\":\"ALIPAY\"}")
-            ));
+        stubBounded(
+            List.of(row("maison", "maison-a", "{\"maisonId\":\"maison-a\",\"brandId\":\"cartier\"}")),
+            List.of(row("customer", "C1", "{\"customerId\":\"C1\",\"displayName\":\"Client A\"}")),
+            List.of(row("store", "S1", "{\"id\":\"S1\",\"code\":\"SH001\",\"channel\":\"retail\"}")),
+            List.of(row("product", "RING-001", "{\"sku\":\"RING-001\",\"unitPrice\":1000}")),
+            List.of(row("selling_entity", "SE1", "{\"id\":\"SE1\",\"currency\":\"CNY\"}")),
+            List.of(row("merchant", "M1", "{\"id\":\"M1\",\"paymentMethod\":\"ALIPAY\"}"))
+        );
 
         MasterDataProjectionService service = new MasterDataProjectionService(repository, new ObjectMapper());
         Map<String, Object> result = service.salesContext();
 
         assertThat(result.get("source")).isEqualTo("INTEGRATION_PROJECTION");
+        assertThat(result.get("bounded")).isEqualTo(true);
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> maisons = (List<Map<String, Object>>) result.get("maisons");
         assertThat(maisons).hasSize(1);
@@ -69,14 +92,16 @@ class MasterDataProjectionServiceTest {
         @SuppressWarnings("unchecked")
         Map<String, Object> sync = (Map<String, Object>) result.get("sync");
         assertThat(sync).containsEntry("status", "SYNCED");
-        assertThat(sync).containsEntry("itemCount", 7);
+        assertThat(sync).containsEntry("itemCount", 6);
+        // Sales context must never load the entire external projection.
+        verify(repository, org.mockito.Mockito.never())
+            .findByTenantIdAndMaisonIdOrderByDomainAscSourceIdAsc("maison-a", "maison-a");
     }
 
     @Test
     void returnsExplicitNotSyncedWhenProjectionEmptyAndRejectsGroupScope() {
         TransactionScopeContext.set(TransactionScope.builder().tenantId("maison-a").maisonId("maison-a").build());
-        when(repository.findByTenantIdAndMaisonIdOrderByDomainAscSourceIdAsc("maison-a", "maison-a"))
-            .thenReturn(List.of());
+        stubBounded(List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
         MasterDataProjectionService service = new MasterDataProjectionService(repository, new ObjectMapper());
         Map<String, Object> empty = service.salesContext();
         assertThat((List<?>) empty.get("maisons")).isEmpty();
@@ -103,5 +128,38 @@ class MasterDataProjectionServiceTest {
         assertThat(care.get("domain")).isEqualTo("care_ticket");
         assertThat((List<?>) campaign.get("items")).hasSize(1);
         assertThat((List<?>) care.get("items")).hasSize(1);
+    }
+
+    @Test
+    void pagedDomainSearchUsesServerFilteringAndChannelPattern() {
+        TransactionScopeContext.set(TransactionScope.builder().tenantId("maison-a").maisonId("maison-a").build());
+        MasterDataProjection row = row("store", "STORE-WEB-001",
+            "{\"id\":\"STORE-WEB-001\",\"code\":\"WEB-CARTIER\",\"channel\":\"web\"}");
+        when(repository.searchDomain(eq("maison-a"), eq("maison-a"), eq("store"),
+            eq("%cartier%"), eq("%\"channel\":\"web\"%"), eq("%\"channel\": \"web\"%"), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(row), PageRequest.of(0, 20), 41));
+        MasterDataProjectionService service = new MasterDataProjectionService(repository, new ObjectMapper());
+
+        Map<String, Object> result = service.domain("stores", "Cartier", "WEB", 0, 20);
+        assertThat(result.get("domain")).isEqualTo("store");
+        assertThat(result.get("total")).isEqualTo(41L);
+        assertThat(result.get("page")).isEqualTo(0);
+        assertThat(result.get("size")).isEqualTo(20);
+        assertThat(result.get("hasNext")).isEqualTo(true);
+        assertThat((List<?>) result.get("items")).hasSize(1);
+        verify(repository).searchDomain(eq("maison-a"), eq("maison-a"), eq("store"),
+            eq("%cartier%"), eq("%\"channel\":\"web\"%"), eq("%\"channel\": \"web\"%"), any(Pageable.class));
+    }
+
+    @Test
+    void pagedDomainSearchWithoutFiltersKeepsNullPatterns() {
+        TransactionScopeContext.set(TransactionScope.builder().tenantId("maison-a").maisonId("maison-a").build());
+        when(repository.searchDomain(eq("maison-a"), eq("maison-a"), eq("customer"),
+            isNull(), isNull(), isNull(), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(row("customer", "C1", "{\"customerId\":\"C1\"}"))));
+        MasterDataProjectionService service = new MasterDataProjectionService(repository, new ObjectMapper());
+        Map<String, Object> result = service.domain("customers", null, null, 0, 200);
+        assertThat(result.get("size")).isEqualTo(100);
+        assertThat(result.get("total")).isEqualTo(1L);
     }
 }

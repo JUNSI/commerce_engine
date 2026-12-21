@@ -824,3 +824,22 @@ paths:
         '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
         '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
         '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+
+  /api/v1/reference/options/{domain}:
+    get:
+      operationId: searchSalesReferenceOptions
+      tags: [Reference]
+      summary: Server-filtered, paged reference options for customers/products/stores pickers
+      parameters:
+        - {name: domain, in: path, required: true, schema: {type: string, enum: [customers, products, stores]}}
+        - {name: q, in: query, schema: {type: string}}
+        - {name: channel, in: query, schema: {type: string}}
+        - {name: page, in: query, schema: {type: integer, default: 0}}
+        - {name: size, in: query, schema: {type: integer, default: 20, maximum: 50}}
+        - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}

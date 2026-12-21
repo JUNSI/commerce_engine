@@ -32,9 +32,13 @@ public class MasterDataProjectionController {
 
     @RequirePermission("oc:order:view|oc:customer:view|ic:adapter:view")
     @GetMapping("/api/v1/integrations/master-data/{domain}")
-    public ResponseEntity<?> domain(@PathVariable String domain) {
+    public ResponseEntity<?> domain(@PathVariable String domain,
+                                    @RequestParam(name = "q", required = false) String q,
+                                    @RequestParam(name = "channel", required = false) String channel,
+                                    @RequestParam(name = "page", defaultValue = "0") int page,
+                                    @RequestParam(name = "size", defaultValue = "0") int size) {
         try {
-            return ResponseEntity.ok(Result.ok(projectionService.domain(domain), TraceContext.getOrCreate()));
+            return ResponseEntity.ok(Result.ok(projectionService.domain(domain, q, channel, page, size), TraceContext.getOrCreate()));
         } catch (DcException e) {
             return errorResponse(e);
         } catch (IllegalStateException e) {

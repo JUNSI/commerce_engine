@@ -24,6 +24,16 @@ const step = async (name, fn) => {
   }
 }
 
+const selectReferenceOption = async (id, query, optionText) => {
+  await page.locator(`#${id}`).click()
+  const search = page.locator(`#${id}-search`)
+  await search.waitFor({ timeout: 10000 })
+  await search.fill(query)
+  const option = page.getByRole('option').filter({ hasText: optionText }).first()
+  await option.waitFor({ timeout: 10000 })
+  await option.click()
+}
+
 await step('login and workspace switch to maison', async () => {
   await page.goto(`${base}/login`)
   await page.locator('input').nth(0).fill('admin')
@@ -97,19 +107,19 @@ let orderNo = ''
 await step('sales basket partial checkout -> quote -> order -> payment unknown -> query -> continuity pending', async () => {
   await page.goto(`${base}/commerce`)
   await page.getByText('客户、门店与购物篮').waitFor({ timeout: 10000 })
-  await page.locator('#sales-customer').selectOption('SYN-CUST-VIC-1001')
+  await selectReferenceOption('sales-customer', 'SYN-CUST-VIC-1001', 'SYN-CUST-VIC-1001')
   await page.locator('#sales-channel').selectOption('web')
-  await page.locator('#sales-store').selectOption('STORE-WEB-001')
+  await selectReferenceOption('sales-store', 'STORE-WEB-001', 'STORE-WEB-001')
   await page.locator('#sales-create-basket').click()
   const basketId = await page.getByTestId('basket-id').innerText({ timeout: 10000 })
   if (!/^CRT/.test(basketId.trim())) throw new Error('basket id missing: ' + basketId)
-  await page.locator('#sales-sku').selectOption('BAG-001')
+  await selectReferenceOption('sales-sku', 'BAG-001', 'BAG-001')
   await page.locator('#sales-qty').fill('2')
   await page.locator('#sales-line-services').fill('GIFT_WRAP')
   await page.locator('#sales-add-line').click()
   await page.getByTestId('basket-line-').first().waitFor({ timeout: 10000 }).catch(() => {})
   await page.locator('tr', { hasText: 'BAG-001' }).first().waitFor({ timeout: 10000 })
-  await page.locator('#sales-sku').selectOption('NECK-001')
+  await selectReferenceOption('sales-sku', 'NECK-001', 'NECK-001')
   await page.locator('#sales-qty').fill('1')
   await page.locator('#sales-line-services').fill('')
   await page.locator('#sales-add-line').click()
@@ -145,7 +155,8 @@ await step('sales basket partial checkout -> quote -> order -> payment unknown -
   if (!restoredOrderText.includes(orderNoBeforeReload)) throw new Error('order not restored after reload: ' + restoredOrderText)
   const restoredBasketId = await page.getByTestId('basket-id').innerText()
   if (restoredBasketId.trim() !== basketId.trim()) throw new Error('basket input not retained after reload')
-  if (await page.locator('#sales-customer').inputValue() !== 'SYN-CUST-VIC-1001') throw new Error('customer selection not retained')
+  const restoredCustomerText = await page.locator('#sales-customer').innerText()
+  if (!restoredCustomerText.includes('SYN-CUST-VIC-1001')) throw new Error('customer selection not retained: ' + restoredCustomerText)
   await page.getByRole('button', { name: '创建支付意图' }).click()
   await page.getByText(/PINT-/).first().waitFor({ timeout: 10000 })
   const intentBox = page.getByTestId('intent-result')

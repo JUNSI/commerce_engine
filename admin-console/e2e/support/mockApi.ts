@@ -309,6 +309,40 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
       sync: { status: 'SYNCED', stale: false, itemCount: 5, sources: ['SAP', 'CRM'] },
     })
   })
+  await page.route(/\/api\/v1\/reference\/options\/(customers|products|stores)(?:\?.*)?$/, async (route) => {
+    const url = new URL(route.request().url())
+    const match = url.pathname.match(/\/reference\/options\/(customers|products|stores)$/)
+    const domain = match?.[1] || 'customers'
+    const q = (url.searchParams.get('q') || '').toLowerCase()
+    const channel = url.searchParams.get('channel')
+    const customers = [
+      { customerId: 'SYN-CUST-REG-1001', displayName: 'Client A', type: 'registered', tier: 'gold' },
+      { customerId: 'SYN-CUST-VIC-1001', displayName: 'Client VIC', type: 'vic', tier: 'vic' },
+    ]
+    const stores = [
+      { id: 'STORE-SH-001', code: 'SH001', name: 'Cartier Shanghai', channel: 'retail', sellingEntityId: 'SE-CARTIER-CN', marketId: 'cn', currency: 'CNY' },
+      { id: 'STORE-WEB-001', code: 'WEB-CARTIER', name: 'Cartier Online', channel: 'web', sellingEntityId: 'SE-CARTIER-CN', marketId: 'cn', currency: 'CNY' },
+    ]
+    const products = [
+      { sku: 'RING-001', productName: 'Ring', unitPrice: '128000.00', currency: 'CNY' },
+      { sku: 'BAG-001', productName: 'Leather Bag', unitPrice: '25000.00', currency: 'CNY' },
+    ]
+    const source = domain === 'customers' ? customers : domain === 'stores' ? stores : products
+    const filtered = source.filter((item: any) => {
+      if (domain === 'stores' && channel && item.channel !== channel) return false
+      if (!q) return true
+      return JSON.stringify(item).toLowerCase().includes(q)
+    })
+    await fulfill(route, {
+      domain,
+      items: filtered,
+      total: filtered.length,
+      page: 0,
+      size: 20,
+      hasNext: false,
+      source: 'INTEGRATION_PROJECTION',
+    })
+  })
   await page.route(/\/api\/v1\/payment-intents(?:\?.*)?$/, async (route) => {
     if (route.request().method() === 'GET') {
       await fulfill(route, [])
