@@ -97,6 +97,7 @@ class PolicyReleaseServiceTest {
         service = new PolicyReleaseService(releaseRepository, auditRepository);
         service.setSigningSecret("test-secret");
         service.setReleaseTtlHours(24);
+        service.setRequiredApprovals(1);
     }
 
     @Test
@@ -341,6 +342,47 @@ class PolicyReleaseServiceTest {
         service.validate(release.getReleaseNo(), "validator");
         service.approve(release.getReleaseNo(), "approver", "approved");
         return service.prepare(release.getReleaseNo(), "operator");
+    }
+
+    @Test
+    void multiLevelApprovalRequiresDistinctReviewersAndRejectsAndDiscardsReleases() {
+        service.setRequiredApprovals(2);
+        PolicyRelease release = service.createDraft(
+                "tenant-m", "maison-1", null, null, "{\"discount\":{\"tiers\":{\"gold\":0.15}}}", "alice");
+        service.validate(release.getReleaseNo(), "validator");
+
+        PolicyRelease first = service.approve(release.getReleaseNo(), "bob", "first approval");
+        assertThat(first.getStatus()).isEqualTo("VALIDATED");
+        assertThat(first.getApprovalCount()).isEqualTo(1);
+        assertThat(first.getRequiredApprovals()).isEqualTo(2);
+        assertThatThrownBy(() -> service.approve(release.getReleaseNo(), "bob", "duplicate"))
+                .isInstanceOf(DcException.class)
+                .hasMessageContaining("already approved");
+        assertThatThrownBy(() -> service.prepare(release.getReleaseNo(), "ops"))
+                .isInstanceOf(DcException.class)
+                .hasMessageContaining("APPROVED");
+
+        PolicyRelease second = service.approve(release.getReleaseNo(), "carol", "second approval");
+        assertThat(second.getStatus()).isEqualTo("APPROVED");
+        assertThat(second.getApprovalCount()).isEqualTo(2);
+        assertThat(second.getApprovedBy()).contains("bob").contains("carol");
+        assertThat(second.getApprovals()).hasSize(2);
+
+        PolicyRelease toReject = service.createDraft(
+                "tenant-m", "maison-1", null, null, "{\"discount\":{\"tiers\":{\"gold\":0.18}}}", "alice");
+        service.validate(toReject.getReleaseNo(), "validator");
+        PolicyRelease rejected = service.reject(toReject.getReleaseNo(), "bob", "exceeds commercial plan");
+        assertThat(rejected.getStatus()).isEqualTo("REJECTED");
+        assertThat(rejected.getRejectedBy()).isEqualTo("bob");
+        assertThat(rejected.getRejectionReason()).contains("commercial plan");
+        assertThatThrownBy(() -> service.approve(toReject.getReleaseNo(), "carol", "nope"))
+                .isInstanceOf(DcException.class)
+                .hasMessageContaining("VALIDATED");
+
+        PolicyRelease discarded = service.discard(toReject.getReleaseNo(), "ops");
+        assertThat(discarded.getStatus()).isEqualTo("DISCARDED");
+        assertThat(audits).anyMatch(a -> "REJECT".equals(a.getAction()) && toReject.getReleaseNo().equals(a.getReleaseNo()));
+        assertThat(audits).anyMatch(a -> "DISCARD".equals(a.getAction()) && toReject.getReleaseNo().equals(a.getReleaseNo()));
     }
 
     @Test

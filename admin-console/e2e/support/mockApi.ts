@@ -105,6 +105,41 @@ const RELEASES = [
     createdBy: 'admin',
     createdAt: '2026-12-19T11:00:00',
   },
+  {
+    releaseNo: 'REL-REVIEW-001',
+    status: 'VALIDATED',
+    tenantId: 'maison-a',
+    maisonId: 'maison-a',
+    marketId: 'CN',
+    sellingEntityId: 'SE-CARTIER-CN',
+    contentJson: JSON.stringify({
+      ...ACTIVE_POLICY_CONTENT,
+      discount: { ...ACTIVE_POLICY_CONTENT.discount, tiers: { gold: 0.15, platinum: 0.2 } },
+    }, null, 2),
+    contentHash: 'c'.repeat(64),
+    createdBy: 'alice',
+    validatedBy: 'validator',
+    baselineReleaseNo: 'REL-ACTIVE-001',
+    createdAt: '2026-12-19T12:00:00',
+    requiredApprovals: 2,
+    approvalCount: 0,
+    approvals: [],
+  },
+  {
+    releaseNo: 'REL-REJECTED-001',
+    status: 'REJECTED',
+    tenantId: 'maison-a',
+    maisonId: 'maison-a',
+    contentJson: JSON.stringify(ACTIVE_POLICY_CONTENT, null, 2),
+    contentHash: 'd'.repeat(64),
+    createdBy: 'alice',
+    rejectedBy: 'reviewer',
+    rejectionReason: 'Exceeds approved discount plan',
+    createdAt: '2026-12-18T09:00:00',
+    requiredApprovals: 2,
+    approvalCount: 0,
+    approvals: [],
+  },
 ]
 
 const INTEGRATIONS = [
@@ -131,6 +166,14 @@ async function fulfill(route: Route, data: any, status = 200) {
 export async function installMockPlatform(page: Page, options: MockPlatformOptions = {}) {
   const traceEvents = options.traceEvents || DEFAULT_TRACE_EVENTS
   const policyEligible = options.policyEligible ?? true
+  let policyReleases = RELEASES.map((release: any) => ({
+    ...release,
+    requiredApprovals: release.requiredApprovals ?? 2,
+    approvalCount: release.approvalCount ?? (release.status === 'ACTIVE' ? 2 : 0),
+    approvals: release.approvals ?? (release.status === 'ACTIVE'
+      ? [{ actor: 'reviewer-1', comment: 'Approved', createdAt: '2026-12-19T09:30:00' }, { actor: 'reviewer-2', comment: 'Approved', createdAt: '2026-12-19T09:45:00' }]
+      : []),
+  }))
 
   await page.route(/\/api\/v1\/workspaces$/, async (route) => {
     if (route.request().method() === 'GET') {
@@ -171,69 +214,138 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
     ])
   })
   await page.route(/\/api\/v1\/policy-releases\?/, async (route) => {
-    await fulfill(route, RELEASES)
+    await fulfill(route, policyReleases)
   })
   await page.route(/\/api\/v1\/policy-releases$/, async (route) => {
     if (route.request().method() === 'POST') {
       const body = route.request().postDataJSON?.() || {}
-      await fulfill(route, {
+      const created = {
         releaseNo: 'REL-NEW-001',
         status: 'DRAFT',
         tenantId: 'maison-a',
         maisonId: 'maison-a',
         contentJson: body.contentJson || JSON.stringify(ACTIVE_POLICY_CONTENT),
+        contentHash: 'e'.repeat(64),
         createdBy: 'admin',
-      })
+        createdAt: '2026-12-21T10:00:00',
+        requiredApprovals: 2,
+        approvalCount: 0,
+        approvals: [],
+      }
+      policyReleases = [created, ...policyReleases.filter((r: any) => r.releaseNo !== created.releaseNo)]
+      await fulfill(route, created)
       return
     }
-    await fulfill(route, RELEASES)
+    await fulfill(route, policyReleases)
   })
-  await page.route(/\/api\/v1\/policy-releases\/[^/]+\/(validate|approve|prepare|activate|revoke|verify)/, async (route) => {
+  await page.route(/\/api\/v1\/policy-releases\/[^/]+\/(validate|approve|reject|discard|prepare|activate|revoke|verify)/, async (route) => {
     const url = route.request().url()
     const releaseNo = url.match(/policy-releases\/([^/]+)\//)?.[1] || 'REL-DRAFT-001'
+    const existing = policyReleases.find((r: any) => r.releaseNo === releaseNo)
+    const body = route.request().postDataJSON?.() || {}
     if (url.includes('/verify')) {
       await fulfill(route, { releaseNo, valid: true, signatureValid: true, hashValid: true, expired: false })
-    } else if (url.includes('/approve') && (releaseNo === 'REL-DRAFT-001' || releaseNo === 'REL-NEW-001')) {
+      return
+    }
+    if (url.includes('/approve') && (releaseNo === 'REL-DRAFT-001' || releaseNo === 'REL-NEW-001')) {
       await route.fulfill({
         status: 403,
         contentType: 'application/json',
         body: JSON.stringify({ code: 'DC-AUTH-002', message: 'Separation of duties violation: policy creator cannot approve their own release' }),
       })
-    } else {
-      await fulfill(route, { releaseNo, status: 'VALIDATED' })
+      return
     }
+    if (!existing) {
+      await route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'NOT_FOUND', message: 'Release not found' }) })
+      return
+    }
+    let updated: any = { ...existing }
+    if (url.includes('/validate')) {
+      updated = { ...updated, status: 'VALIDATED', validatedBy: 'sys_admin', approvalCount: 0, requiredApprovals: updated.requiredApprovals || 2, approvals: [] }
+    } else if (url.includes('/approve')) {
+      const actor = 'sys_admin'
+      const approvals = [...(updated.approvals || [])]
+      if (!approvals.some((item: any) => item.actor === actor)) {
+        approvals.push({ actor, comment: body.comment || '', createdAt: '2026-12-21T10:05:00' })
+      }
+      const required = updated.requiredApprovals || 2
+      updated = {
+        ...updated,
+        approvals,
+        approvalCount: approvals.length,
+        requiredApprovals: required,
+        approvedBy: approvals.map((item: any) => item.actor).join(', '),
+        status: approvals.length >= required ? 'APPROVED' : 'VALIDATED',
+      }
+    } else if (url.includes('/reject')) {
+      updated = {
+        ...updated,
+        status: 'REJECTED',
+        rejectedBy: 'sys_admin',
+        rejectionReason: body.reason || body.comment || '',
+      }
+    } else if (url.includes('/discard')) {
+      updated = { ...updated, status: 'DISCARDED' }
+    } else if (url.includes('/prepare')) {
+      updated = { ...updated, status: 'PREPARED' }
+    } else if (url.includes('/activate')) {
+      updated = { ...updated, status: 'ACTIVE', activatedAt: '2026-12-21T10:10:00', expiresAt: '2027-01-20T10:10:00', manifestSignature: 'mock-signature' }
+      policyReleases = policyReleases.map((r: any) => r.releaseNo !== releaseNo && r.status === 'ACTIVE' ? { ...r, status: 'EXPIRED' } : r)
+    } else if (url.includes('/revoke')) {
+      updated = { ...updated, status: 'REVOKED' }
+    }
+    policyReleases = policyReleases.map((r: any) => r.releaseNo === releaseNo ? updated : r)
+    await fulfill(route, updated)
   })
   await page.route(/\/api\/v1\/policy-decisions\/evaluate$/, async (route) => {
     const body = route.request().postDataJSON?.() || {}
     const price = Number(body.price || 0) * Number(body.quantity || 1)
     const channel = body.channel || 'web'
+    let inline: any = null
+    try { inline = body.previewContentJson ? JSON.parse(body.previewContentJson) : null } catch { inline = null }
+    const inlineRate = inline ? Number(inline?.discount?.tiers?.gold ?? 0.12) : null
     const eligible = policyEligible && body.customerTier === 'gold' && channel !== 'retail'
+    const rate = inline ? inlineRate : eligible ? 0.1 : 0
     await fulfill(route, {
-      eligible,
-      policyId: eligible ? 'DISC-GOLD-REL-ACTIVE-001' : 'BASE-REL-ACTIVE-001',
-      policyName: eligible ? 'Gold Member Discount' : 'Base Pricing Policy',
-      policyReleaseId: body.previewReleaseNo || 'REL-ACTIVE-001',
+      eligible: inline ? rate > 0 && channel !== 'retail' : eligible,
+      policyId: inline ? `DISC-INLINE-${body.customerTier || 'standard'}` : eligible ? 'DISC-GOLD-REL-ACTIVE-001' : 'BASE-REL-ACTIVE-001',
+      policyName: inline ? 'Gold Member Discount' : eligible ? 'Gold Member Discount' : 'Base Pricing Policy',
+      policyReleaseId: inline ? 'UNSAVED_DRAFT' : (body.previewReleaseNo || 'REL-ACTIVE-001'),
       policyVersion: 'hash',
-      source: 'RELEASE',
-      simulation: !!body.previewReleaseNo,
+      source: inline ? 'INLINE_PREVIEW' : 'RELEASE',
+      simulation: Boolean(body.previewReleaseNo || inline),
       evaluatedAt: '2026-12-19T12:00:00Z',
       reason: eligible ? 'Gold member qualifies for 10% discount on web channel' : 'Standard pricing applies — no promotional discount matched',
       restriction: eligible ? 'Not applicable to limited edition items' : 'Minimum order amount ¥500 for free shipping',
       channelConflict: false,
       matchedChannels: ['web', 'crc'],
-      discountRate: eligible ? 0.1 : 0,
+      discountRate: rate,
       basePrice: price,
-      finalPrice: eligible ? price * 0.9 : price,
+      finalPrice: price * (1 - rate),
       currency: 'CNY',
     })
   })
   await page.route(/\/api\/v1\/policy-decisions\/compare$/, async (route) => {
     const body = route.request().postDataJSON?.() || {}
     const price = Number(body.price || 0) * Number(body.quantity || 1)
+    let inline: any = null
+    try { inline = body.previewContentJson ? JSON.parse(body.previewContentJson) : null } catch { inline = null }
+    const inlineRate = inline ? Number(inline?.discount?.tiers?.gold ?? 0.12) : null
+    const draftRate = inline ? inlineRate : 0.15
+    const draftPolicyReleaseId = inline ? 'UNSAVED_DRAFT' : (body.previewReleaseNo || 'REL-DRAFT-001')
     await fulfill(route, {
       baseline: { eligible: true, policyName: 'Gold Member Discount', policyReleaseId: 'REL-ACTIVE-001', finalPrice: price * 0.9, discountRate: 0.1, currency: 'CNY', eligibleResult: true },
-      draft: { eligible: true, policyName: 'Gold Member Discount', policyReleaseId: body.previewReleaseNo || 'REL-DRAFT-001', finalPrice: price * 0.85, discountRate: 0.15, currency: 'CNY' },
-      differences: [{ field: 'finalPrice', changed: true }],
+      draft: {
+        eligible: true,
+        policyName: 'Gold Member Discount',
+        policyReleaseId: draftPolicyReleaseId,
+        source: inline ? 'INLINE_PREVIEW' : 'RELEASE',
+        simulation: true,
+        finalPrice: price * (1 - draftRate),
+        discountRate: draftRate,
+        currency: 'CNY',
+      },
+      differences: [{ field: 'finalPrice', changed: true }, { field: 'discountRate', baseline: 0.1, draft: draftRate, changed: true }],
       sideEffects: 'NONE',
       simulation: true,
     })

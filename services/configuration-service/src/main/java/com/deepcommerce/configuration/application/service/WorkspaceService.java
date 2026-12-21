@@ -446,7 +446,8 @@ public class WorkspaceService {
             PolicyRelease draft = policyReleaseService.createDraft(tenantId, maisonId, null, null,
                 DEFAULT_POLICY_JSON, "seed-creator");
             policyReleaseService.validate(draft.getReleaseNo(), "seed-validator");
-            policyReleaseService.approve(draft.getReleaseNo(), "seed-approver", "synthetic seed");
+            policyReleaseService.approve(draft.getReleaseNo(), "seed-approver-1", "synthetic seed approval 1");
+            policyReleaseService.approve(draft.getReleaseNo(), "seed-approver-2", "synthetic seed approval 2");
             policyReleaseService.prepare(draft.getReleaseNo(), "seed-approver");
             policyReleaseService.activate(draft.getReleaseNo(), "seed-approver");
         } catch (Exception e) {

@@ -708,6 +708,10 @@ export const policyReleaseApi = {
     api.post(`/api/v1/policy-releases/${encodeURIComponent(releaseNo)}/validate`, {}),
   approve: (releaseNo: string, comment?: string): Promise<any> =>
     api.post(`/api/v1/policy-releases/${encodeURIComponent(releaseNo)}/approve`, { comment }),
+  reject: (releaseNo: string, reason: string): Promise<any> =>
+    api.post(`/api/v1/policy-releases/${encodeURIComponent(releaseNo)}/reject`, { reason }),
+  discard: (releaseNo: string): Promise<any> =>
+    api.post(`/api/v1/policy-releases/${encodeURIComponent(releaseNo)}/discard`, {}),
   prepare: (releaseNo: string): Promise<any> =>
     api.post(`/api/v1/policy-releases/${encodeURIComponent(releaseNo)}/prepare`, {}),
   activate: (releaseNo: string, expiresAt?: string): Promise<any> =>

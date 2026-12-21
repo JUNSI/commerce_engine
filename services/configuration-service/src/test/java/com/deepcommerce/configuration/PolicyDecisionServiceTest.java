@@ -134,6 +134,32 @@ class PolicyDecisionServiceTest {
     }
 
     @Test
+    void evaluatesAndComparesUnsavedInlinePreviewWithoutPersistingRelease() {
+        when(policyReleaseService.findActive("maison-a", "maison-a", null, null))
+            .thenReturn(Optional.of(release("REL-1", ACTIVE_CONTENT)));
+        PolicyDecisionService.DecisionRequest inline = request();
+        inline.setPreviewContentJson(DRAFT_CONTENT);
+
+        Map<String, Object> preview = service.evaluate(inline, "maison-a");
+        assertEquals("UNSAVED_DRAFT", preview.get("policyReleaseId"));
+        assertEquals("INLINE_PREVIEW", preview.get("source"));
+        assertEquals(true, preview.get("simulation"));
+        assertEquals(0.15, preview.get("discountRate"));
+        assertEquals(new BigDecimal("850.00"), preview.get("finalPrice"));
+
+        Map<String, Object> comparison = service.compare(inline, "maison-a");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> baseline = (Map<String, Object>) comparison.get("baseline");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> draft = (Map<String, Object>) comparison.get("draft");
+        assertEquals("REL-1", baseline.get("policyReleaseId"));
+        assertEquals("UNSAVED_DRAFT", draft.get("policyReleaseId"));
+        assertEquals(new BigDecimal("900.00"), baseline.get("finalPrice"));
+        assertEquals(new BigDecimal("850.00"), draft.get("finalPrice"));
+        assertEquals("NONE", comparison.get("sideEffects"));
+    }
+
+    @Test
     void rejectsGroupWorkspaceCommercialPolicyEvaluation() {
         PolicyDecisionService.DecisionRequest group = request();
         group.setTenantId("group");

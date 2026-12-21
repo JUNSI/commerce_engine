@@ -87,6 +87,26 @@ public class PolicyReleaseController {
         return Result.ok(release, TraceContext.getOrCreate());
     }
 
+    @PostMapping("/{releaseNo}/reject")
+    public Result<PolicyRelease> rejectRelease(@PathVariable String releaseNo,
+                                               @RequestBody(required = false) Map<String, Object> request,
+                                               @RequestHeader(value = "Authorization", required = false) String authorization) {
+        JwtVerifier.VerifiedToken token = requirePermission(authorization, "policy:release:approve");
+        requireReleaseScope(token, releaseNo);
+        PolicyRelease release = policyReleaseService.reject(
+                releaseNo, token.subject(), firstText(request, "reason", "comment"));
+        return Result.ok(release, TraceContext.getOrCreate());
+    }
+
+    @PostMapping("/{releaseNo}/discard")
+    public Result<PolicyRelease> discardRelease(@PathVariable String releaseNo,
+                                                @RequestBody(required = false) Map<String, Object> request,
+                                                @RequestHeader(value = "Authorization", required = false) String authorization) {
+        JwtVerifier.VerifiedToken token = requirePermission(authorization, "policy:release:revoke");
+        requireReleaseScope(token, releaseNo);
+        return Result.ok(policyReleaseService.discard(releaseNo, token.subject()), TraceContext.getOrCreate());
+    }
+
     @PostMapping("/{releaseNo}/prepare")
     public Result<PolicyRelease> prepareRelease(@PathVariable String releaseNo,
                                                 @RequestBody(required = false) Map<String, Object> request,

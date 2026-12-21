@@ -52,6 +52,8 @@ public class PolicyReleaseService {
     private static final String STATUS_ACTIVE = "ACTIVE";
     private static final String STATUS_EXPIRED = "EXPIRED";
     private static final String STATUS_REVOKED = "REVOKED";
+    private static final String STATUS_REJECTED = "REJECTED";
+    private static final String STATUS_DISCARDED = "DISCARDED";
 
     private static final Set<String> SENSITIVE_FIELD_TOKENS = Set.of(
             "secret", "password", "privatekey", "apikey", "accesskey",
@@ -78,6 +80,9 @@ public class PolicyReleaseService {
     @Value("${ce.release.required-components:}")
     private String requiredComponents = "";
 
+    @Value("${ce.policy.release.required-approvals:2}")
+    private int requiredApprovals = 2;
+
     @Autowired(required = false)
     private ConfigItemRepository configItemRepository;
 
@@ -101,6 +106,10 @@ public class PolicyReleaseService {
 
     public void setSigningPublicKey(String signingPublicKey) {
         this.signingPublicKey = signingPublicKey;
+    }
+
+    public void setRequiredApprovals(int requiredApprovals) {
+        this.requiredApprovals = Math.max(1, requiredApprovals);
     }
 
     @Transactional
@@ -135,12 +144,15 @@ public class PolicyReleaseService {
         release.setCreatedAt(LocalDateTime.now());
         PolicyRelease saved = persist(release);
         audit(saved.getReleaseNo(), "CREATE_DRAFT", actor, "Draft created", saved.getContentHash());
-        return saved;
+        return enrich(saved);
     }
 
     @Transactional
     public PolicyRelease approve(String releaseNo, String actor, String comment) {
         requireActor(actor);
+        if (PolicyCrypto.isBlank(comment)) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "Approval comment is required");
+        }
         PolicyRelease release = lockRelease(releaseNo);
         if (Objects.equals(actor, release.getCreatedBy())) {
             throw new DcException(DcErrorCode.FORBIDDEN,
@@ -169,12 +181,77 @@ public class PolicyReleaseService {
                     "Policy baseline changed after validation; revalidation required before approval");
         }
         validateGroupHardConstraints(release.getContentJson());
-        release.setStatus(STATUS_APPROVED);
-        release.setApprovedBy(actor);
-        release.setApprovedAt(LocalDateTime.now());
+
+        List<String> approvers = approvedActors(release.getReleaseNo());
+        if (approvers.contains(actor)) {
+            throw new DcException(DcErrorCode.CONFLICT,
+                    "Policy release already approved by this reviewer: " + actor);
+        }
+        approvers.add(actor);
+        int required = effectiveRequiredApprovals();
+        boolean finalApproval = approvers.size() >= required;
+        release.setApprovedBy(String.join(", ", approvers));
+        if (finalApproval) {
+            release.setStatus(STATUS_APPROVED);
+            release.setApprovedAt(LocalDateTime.now());
+        }
         PolicyRelease saved = persist(release);
         audit(saved.getReleaseNo(), "APPROVE", actor, comment, saved.getContentHash());
-        return saved;
+        return enrich(saved);
+    }
+
+    @Transactional
+    public PolicyRelease reject(String releaseNo, String actor, String reason) {
+        requireActor(actor);
+        if (PolicyCrypto.isBlank(reason)) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "Rejection reason is required");
+        }
+        PolicyRelease release = lockRelease(releaseNo);
+        if (Objects.equals(actor, release.getCreatedBy())) {
+            throw new DcException(DcErrorCode.FORBIDDEN,
+                    "Separation of duties violation: policy creator cannot reject their own release");
+        }
+        if (!STATUS_VALIDATED.equals(release.getStatus())) {
+            throw new DcException(DcErrorCode.INVALID_STATE_TRANSITION,
+                    "Policy release must be VALIDATED before rejection; current status " + release.getStatus());
+        }
+        List<String> approvers = approvedActors(release.getReleaseNo());
+        if (approvers.contains(actor)) {
+            throw new DcException(DcErrorCode.CONFLICT,
+                    "Reviewer already approved this policy release: " + actor);
+        }
+        String computed;
+        try {
+            computed = PolicyCrypto.contentHash(release.getContentJson());
+        } catch (RuntimeException e) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "Policy content is not valid JSON");
+        }
+        if (!Objects.equals(computed, release.getContentHash())) {
+            throw new DcException(DcErrorCode.CONFLICT,
+                    "Policy content changed after validation; revalidation required before rejection");
+        }
+        release.setStatus(STATUS_REJECTED);
+        release.setRejectedBy(actor);
+        release.setRejectedAt(LocalDateTime.now());
+        release.setRejectionReason(reason);
+        PolicyRelease saved = persist(release);
+        audit(saved.getReleaseNo(), "REJECT", actor, reason, saved.getContentHash());
+        return enrich(saved);
+    }
+
+    @Transactional
+    public PolicyRelease discard(String releaseNo, String actor) {
+        requireActor(actor);
+        PolicyRelease release = lockRelease(releaseNo);
+        String status = release.getStatus();
+        if (!Set.of(STATUS_DRAFT, STATUS_VALIDATED, STATUS_APPROVED, STATUS_PREPARED, STATUS_REJECTED).contains(status)) {
+            throw new DcException(DcErrorCode.INVALID_STATE_TRANSITION,
+                    "Policy release cannot be discarded from status " + status);
+        }
+        release.setStatus(STATUS_DISCARDED);
+        PolicyRelease saved = persist(release);
+        audit(saved.getReleaseNo(), "DISCARD", actor, "Draft discarded", saved.getContentHash());
+        return enrich(saved);
     }
 
     @Transactional
@@ -198,7 +275,7 @@ public class PolicyReleaseService {
         release.setBaselineContentHash(baseline.map(PolicyRelease::getContentHash).orElse("NONE"));
         PolicyRelease saved = persist(release);
         audit(saved.getReleaseNo(), "VALIDATE", actor, "Policy content validated", computedHash);
-        return saved;
+        return enrich(saved);
     }
 
     @Transactional
@@ -236,7 +313,7 @@ public class PolicyReleaseService {
         release.setStatus(STATUS_PREPARED);
         PolicyRelease saved = persist(release);
         audit(saved.getReleaseNo(), "PREPARE", actor, "Policy release prepared for activation", computedHash);
-        return saved;
+        return enrich(saved);
     }
 
     @Transactional
@@ -257,7 +334,7 @@ public class PolicyReleaseService {
             if (release.getExpiresAt() != null && !now.isBefore(release.getExpiresAt())) {
                 throw new DcException(DcErrorCode.INVALID_STATE_TRANSITION, "Policy release has expired");
             }
-            return release;
+            return enrich(release);
         }
         if (!STATUS_PREPARED.equals(release.getStatus())) {
             throw new DcException(DcErrorCode.INVALID_STATE_TRANSITION,
@@ -312,7 +389,7 @@ public class PolicyReleaseService {
         release.setManifestSignature(signature);
         PolicyRelease saved = persist(release);
         audit(saved.getReleaseNo(), "ACTIVATE", actor, "Signed manifest activated", saved.getContentHash());
-        return saved;
+        return enrich(saved);
     }
 
     @Transactional
@@ -320,13 +397,13 @@ public class PolicyReleaseService {
         requireActor(actor);
         PolicyRelease release = findRelease(releaseNo);
         if (STATUS_REVOKED.equals(release.getStatus()) && release.getRevokedAt() != null) {
-            return release;
+            return enrich(release);
         }
         release.setStatus(STATUS_REVOKED);
         release.setRevokedAt(LocalDateTime.now());
         PolicyRelease saved = persist(release);
         audit(saved.getReleaseNo(), "REVOKE", actor, "Policy release revoked", saved.getContentHash());
-        return saved;
+        return enrich(saved);
     }
 
     @Transactional
@@ -402,14 +479,14 @@ public class PolicyReleaseService {
         PolicyRelease saved = persist(draft);
         audit(saved.getReleaseNo(), "ROLLBACK", actor,
                 "Rollback draft derived from " + target.getReleaseNo(), saved.getContentHash());
-        return saved;
+        return enrich(saved);
     }
 
     public List<PolicyRelease> list(String tenantId, String maisonId) {
         requireScope(tenantId, maisonId);
         List<PolicyRelease> releases =
                 releaseRepository.findByTenantIdAndMaisonIdOrderByCreatedAtDesc(tenantId, maisonId);
-        return releases == null ? List.of() : releases;
+        return releases == null ? List.of() : releases.stream().map(this::enrich).toList();
     }
 
     public List<PolicyRelease> listReleases(String tenantId, String maisonId) {
@@ -470,7 +547,7 @@ public class PolicyReleaseService {
     }
 
     public PolicyRelease getRelease(String releaseNo) {
-        return findRelease(releaseNo);
+        return enrich(findRelease(releaseNo));
     }
 
     public PolicyRelease getRelease(String releaseNo, String tenantId, String maisonId) {
@@ -481,7 +558,7 @@ public class PolicyReleaseService {
         if (!PolicyCrypto.isBlank(maisonId) && !Objects.equals(release.getMaisonId(), maisonId)) {
             throw new DcException(DcErrorCode.FORBIDDEN, "Policy release belongs to a different maison");
         }
-        return release;
+        return enrich(release);
     }
 
     public List<PolicyReleaseAudit> getAuditTrail(String releaseNo) {
@@ -752,6 +829,48 @@ public class PolicyReleaseService {
 
     private long effectiveTtlHours() {
         return releaseTtlHours > 0 ? releaseTtlHours : 720L;
+    }
+
+    private int effectiveRequiredApprovals() {
+        return Math.max(1, requiredApprovals);
+    }
+
+    private List<String> approvedActors(String releaseNo) {
+        List<String> actors = new ArrayList<>();
+        List<PolicyReleaseAudit> audits = auditRepository.findByReleaseNoOrderByCreatedAtAsc(releaseNo);
+        if (audits != null) {
+            for (PolicyReleaseAudit audit : audits) {
+                if (audit != null && "APPROVE".equalsIgnoreCase(audit.getAction())
+                        && audit.getActor() != null && !actors.contains(audit.getActor())) {
+                    actors.add(audit.getActor());
+                }
+            }
+        }
+        return actors;
+    }
+
+    private PolicyRelease enrich(PolicyRelease release) {
+        if (release == null) {
+            return null;
+        }
+        List<Map<String, Object>> approvals = new ArrayList<>();
+        List<PolicyReleaseAudit> audits = auditRepository.findByReleaseNoOrderByCreatedAtAsc(release.getReleaseNo());
+        if (audits != null) {
+            for (PolicyReleaseAudit audit : audits) {
+                if (audit == null || !"APPROVE".equalsIgnoreCase(audit.getAction())) {
+                    continue;
+                }
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("actor", audit.getActor());
+                item.put("comment", audit.getComment());
+                item.put("createdAt", audit.getCreatedAt());
+                approvals.add(item);
+            }
+        }
+        release.setApprovals(approvals);
+        release.setApprovalCount(approvals.size());
+        release.setRequiredApprovals(effectiveRequiredApprovals());
+        return release;
     }
 
     private PolicySnapshotVerifier policySnapshotVerifier() {

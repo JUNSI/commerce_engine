@@ -47,6 +47,7 @@ public class PolicyDecisionService {
         private String saleType;
         private String draftReleaseNo;
         private String previewReleaseNo;
+        private String previewContentJson;
     }
 
     private final PolicyReleaseService policyReleaseService;
@@ -79,23 +80,19 @@ public class PolicyDecisionService {
         BigDecimal basePrice = price.multiply(BigDecimal.valueOf(quantity)).setScale(2, RoundingMode.HALF_UP);
 
         String overrideReleaseNo = firstNonBlank(request.getDraftReleaseNo(), request.getPreviewReleaseNo());
+        String inlinePreviewContent = firstNonBlank(request.getPreviewContentJson());
         PolicyRelease release = null;
-        boolean simulation = overrideReleaseNo != null;
+        boolean simulation = overrideReleaseNo != null || inlinePreviewContent != null;
+        JsonNode content;
+        String source;
+        String releaseId;
+        String policyVersion;
         if (overrideReleaseNo != null) {
             release = policyReleaseRepository.findByReleaseNo(overrideReleaseNo)
                 .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND, "Policy release not found: " + overrideReleaseNo));
             if (!tenantId.equals(release.getTenantId())) {
                 throw new DcException(DcErrorCode.FORBIDDEN, "Policy release belongs to another tenant");
             }
-        } else {
-            release = policyReleaseService.findActive(tenantId, maisonId, request.getMarketId(), request.getSellingEntityId())
-                .orElse(null);
-        }
-
-        JsonNode content;
-        String source;
-        String releaseId;
-        if (release != null) {
             try {
                 content = objectMapper.readTree(release.getContentJson());
             } catch (Exception e) {
@@ -103,10 +100,39 @@ public class PolicyDecisionService {
             }
             source = "RELEASE";
             releaseId = release.getReleaseNo();
+            policyVersion = release.getContentHash();
+        } else if (inlinePreviewContent != null) {
+            try {
+                content = objectMapper.readTree(inlinePreviewContent);
+            } catch (Exception e) {
+                throw new DcException(DcErrorCode.INVALID_REQUEST, "Preview policy content is not valid JSON");
+            }
+            if (content == null || !content.isObject() || content.isEmpty()) {
+                throw new DcException(DcErrorCode.INVALID_REQUEST, "Preview policy content must be a non-empty JSON object");
+            }
+            source = "INLINE_PREVIEW";
+            releaseId = "UNSAVED_DRAFT";
+            try {
+                policyVersion = PolicyCrypto.contentHash(inlinePreviewContent);
+            } catch (RuntimeException e) {
+                throw new DcException(DcErrorCode.INVALID_REQUEST, "Preview policy content is not valid JSON");
+            }
         } else {
-            throw new DcException(DcErrorCode.NOT_FOUND,
-                "No trusted active policy release for scope " + tenantId + "/" + maisonId
-                    + "; refusing to fall back to built-in defaults");
+            release = policyReleaseService.findActive(tenantId, maisonId, request.getMarketId(), request.getSellingEntityId())
+                .orElse(null);
+            if (release == null) {
+                throw new DcException(DcErrorCode.NOT_FOUND,
+                    "No trusted active policy release for scope " + tenantId + "/" + maisonId
+                        + "; refusing to fall back to built-in defaults");
+            }
+            try {
+                content = objectMapper.readTree(release.getContentJson());
+            } catch (Exception e) {
+                throw new DcException(DcErrorCode.INVALID_REQUEST, "Active policy content is not valid JSON");
+            }
+            source = "RELEASE";
+            releaseId = release.getReleaseNo();
+            policyVersion = release.getContentHash();
         }
 
         JsonNode payment = content.path("payment");
@@ -125,7 +151,7 @@ public class PolicyDecisionService {
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("policyReleaseId", releaseId);
-        result.put("policyVersion", release != null ? release.getContentHash() : "builtin");
+        result.put("policyVersion", policyVersion);
         result.put("source", source);
         result.put("simulation", simulation);
         result.put("evaluatedAt", Instant.now().toString());
@@ -221,13 +247,20 @@ public class PolicyDecisionService {
         org.springframework.beans.BeanUtils.copyProperties(request, baselineRequest);
         baselineRequest.setDraftReleaseNo(null);
         baselineRequest.setPreviewReleaseNo(null);
+        baselineRequest.setPreviewContentJson(null);
         Map<String, Object> baseline = evaluate(baselineRequest, headerTenant);
 
         DecisionRequest draftRequest = new DecisionRequest();
         org.springframework.beans.BeanUtils.copyProperties(request, draftRequest);
         String draftNo = firstNonBlank(request.getDraftReleaseNo(), request.getPreviewReleaseNo());
-        draftRequest.setDraftReleaseNo(draftNo);
-        draftRequest.setPreviewReleaseNo(null);
+        if (draftNo != null) {
+            draftRequest.setDraftReleaseNo(draftNo);
+            draftRequest.setPreviewReleaseNo(null);
+            draftRequest.setPreviewContentJson(null);
+        } else {
+            draftRequest.setDraftReleaseNo(null);
+            draftRequest.setPreviewReleaseNo(null);
+        }
         Map<String, Object> draft = evaluate(draftRequest, headerTenant);
         List<Map<String, Object>> differences = new ArrayList<>();
         for (String key : List.of("eligible", "policyName", "policyId", "discountRate", "finalPrice")) {

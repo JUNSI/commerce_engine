@@ -89,8 +89,26 @@ public class PolicyRelease {
     @Column(name = "readiness_json", columnDefinition = "TEXT")
     private String readinessJson;
 
+    @Column(name = "rejected_by", length = 128)
+    private String rejectedBy;
+
+    @Column(name = "rejected_at")
+    private LocalDateTime rejectedAt;
+
+    @Column(name = "rejection_reason", length = 1024)
+    private String rejectionReason;
+
     @Version
     private Long version = 0L;
+
+    @Transient
+    private Integer approvalCount;
+
+    @Transient
+    private Integer requiredApprovals;
+
+    @Transient
+    private java.util.List<java.util.Map<String, Object>> approvals;
 
     @PrePersist
     void applyDefaults() {

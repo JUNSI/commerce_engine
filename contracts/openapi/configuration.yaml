@@ -183,6 +183,7 @@ paths:
                 currency: {type: string, example: CNY}
                 paymentMethod: {type: string, example: ALIPAY}
                 previewReleaseNo: {type: string, example: REL-123}
+                previewContentJson: {type: string, description: Side-effect-free preview of unsaved editor JSON content}
       responses:
         '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
         '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
@@ -217,6 +218,7 @@ paths:
                 quantity: {type: integer, example: 1}
                 currency: {type: string, example: CNY}
                 previewReleaseNo: {type: string, example: REL-123}
+                previewContentJson: {type: string, description: Side-effect-free preview of unsaved editor JSON content}
       responses:
         '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
         '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
@@ -376,6 +378,47 @@ paths:
               required: [comment]
               properties:
                 comment: {type: string, example: "Independent review approved"}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+  /api/v1/policy-releases/{releaseNo}/reject:
+    post:
+      operationId: rejectPolicyRelease
+      tags: [Policy]
+      summary: Independently reject a validated release with a reason
+      parameters:
+        - $ref: '_common.yaml#/components/parameters/XChannel'
+        - $ref: '_common.yaml#/components/parameters/IdempotencyKey'
+        - {name: releaseNo, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: {type: string, example: "Discount change exceeds approved commercial plan"}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+  /api/v1/policy-releases/{releaseNo}/discard:
+    post:
+      operationId: discardPolicyRelease
+      tags: [Policy]
+      summary: Discard a draft or reviewed release without rewriting history
+      parameters:
+        - $ref: '_common.yaml#/components/parameters/XChannel'
+        - $ref: '_common.yaml#/components/parameters/IdempotencyKey'
+        - {name: releaseNo, in: path, required: true, schema: {type: string}}
       responses:
         '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
         '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
