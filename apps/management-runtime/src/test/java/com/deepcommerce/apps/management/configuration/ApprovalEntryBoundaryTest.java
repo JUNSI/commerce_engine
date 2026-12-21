@@ -2,6 +2,7 @@ package com.deepcommerce.apps.management.configuration;
 
 import com.deepcommerce.adminbff.infrastructure.security.UserContext;
 import com.deepcommerce.adminbff.infrastructure.security.VerifiedAdminIdentityClient;
+import com.deepcommerce.configuration.application.service.ReviewBaseline;
 import com.deepcommerce.configuration.application.service.ApprovalAuthority.Operation;
 import com.deepcommerce.configuration.application.service.ApprovalService;
 import com.deepcommerce.configuration.domain.ownership.ConfigEntryOwnershipRepository;
@@ -51,7 +52,7 @@ class ApprovalEntryBoundaryTest {
 
     private ManagementApprovalAuthority authority() {
         return new ManagementApprovalAuthority(identities, beans.getBeanProvider(ConfigurationDraftAssignments.class),
-                owners, beans.getBeanProvider(ConfigurationReviewSource.class));
+                owners, beans.getBeanProvider(ConfigurationReviewSource.class), beans.getBeanProvider(ReviewBaseline.class));
     }
 
     @Test void primaryAssignmentCannotHideConflictingSourceOnDraftOrApproval() {
@@ -72,10 +73,28 @@ class ApprovalEntryBoundaryTest {
         var other = mock(ConfigurationReviewSource.class);
         beans.registerSingleton("reviews", first);
         primary(ConfigurationReviewSource.class, other);
+        beans.registerSingleton("baseline", mock(ReviewBaseline.class));
         for (var action : Operation.values()) {
             unavailable(() -> authority().authorizeAndLock("Bearer fixture", 1, action));
         }
         verifyNoInteractions(owners, first, other);
+    }
+
+    @Test void absentOrAmbiguousReleaseOwnerNeverFallsBackToValidationEvidence() {
+        grant();
+        var reviews = mock(ConfigurationReviewSource.class);
+        beans.registerSingleton("reviews", reviews);
+        for (var action : Operation.values()) {
+            unavailable(() -> authority().authorizeAndLock("Bearer fixture", 1, action));
+        }
+        var first = mock(ReviewBaseline.class);
+        var second = mock(ReviewBaseline.class);
+        beans.registerSingleton("baseline", first);
+        primary(ReviewBaseline.class, second);
+        for (var action : Operation.values()) {
+            unavailable(() -> authority().authorizeAndLock("Bearer fixture", 1, action));
+        }
+        verifyNoInteractions(owners, reviews, first, second);
     }
 
     @Test void typedFieldsNeverCoerceNumbersOrBooleansIntoSubjectsOrDraftContent() throws Exception {

@@ -4,6 +4,7 @@ import com.deepcommerce.adminbff.infrastructure.security.UserContext;
 import com.deepcommerce.adminbff.infrastructure.security.VerifiedAdminIdentityClient;
 import com.deepcommerce.apps.management.ManagementRuntimeApplication;
 import com.deepcommerce.apps.management.configuration.ConfigurationReviewSource.*;
+import com.deepcommerce.configuration.application.service.ReviewBaseline;
 import com.deepcommerce.configuration.application.service.ApprovalAuthority.*;
 import com.deepcommerce.configuration.domain.repository.ApprovalInstanceRepository;
 import com.deepcommerce.configuration.domain.repository.ConfigEntryRepository;
@@ -79,6 +80,7 @@ class ApprovalRuntimeWiringTest {
     @Autowired ConfigEntryRepository entries;
 
     @MockBean ConfigurationReviewSource reviews;
+    @MockBean ReviewBaseline baselines;
     @Autowired ApprovalInstanceRepository approvals;
     @Autowired ObjectMapper mapper;
 
@@ -100,18 +102,25 @@ class ApprovalRuntimeWiringTest {
                 .andExpect(status().isForbidden());
         mvc.perform(command(path, "writer", "{\"initiator\":\"someone-else\",\"expectedVersion\":0}"))
                 .andExpect(status().isBadRequest());
-        verifyNoInteractions(reviews);
+        verifyNoInteractions(reviews, baselines);
         mvc.perform(command(path, "writer", submit)).andExpect(status().isServiceUnavailable())
                 .andExpect(header().string("Cache-Control", "no-store"));
         assertThat(approvals.count()).isEqualTo(initialCount);
+        verifyNoInteractions(reviews);
         var live = new java.util.concurrent.atomic.AtomicReference<>("r2");
+        when(baselines.lockReviewBaseline("T1", "M1")).thenAnswer(invocation -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
+            return live.get();
+        });
+        mvc.perform(command(path, "writer", submit)).andExpect(status().isServiceUnavailable());
+        assertThat(approvals.count()).isEqualTo(initialCount);
         when(reviews.lockCurrent(any())).thenAnswer(invocation -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
             Target target = invocation.getArgument(0);
             assertThat(target.scope().tenant().value()).isEqualTo("T1");
             assertThat(target.key()).isEqualTo("payment");
             assertThat(target.contentSha256()).isEqualTo(ManagementApprovalAuthority.digest(entries.findById(id).orElseThrow()));
-            return Optional.of(review(target, live.get(), "r1"));
+            return Optional.of(review(target, "r1"));
         });
         mvc.perform(command(path, "writer", submit)).andExpect(status().isConflict());
         assertThat(approvals.count()).isEqualTo(initialCount);
@@ -144,8 +153,9 @@ class ApprovalRuntimeWiringTest {
         var mvc = MockMvcBuilders.webAppContextSetup(context).build();
         when(identities.authenticate("Bearer writer")).thenReturn(user("operator", "T1", "integrator"));
         when(identities.authenticate("Bearer reviewer")).thenReturn(user("reviewer", "T1", "auditor"));
+        when(baselines.lockReviewBaseline("T1", "M1")).thenReturn("r1");
         when(reviews.lockCurrent(any())).thenAnswer(invocation ->
-                Optional.of(review(invocation.getArgument(0), "r1", "r1")));
+                Optional.of(review(invocation.getArgument(0), "r1")));
         var created = mvc.perform(command(API, "writer", "{\"key\":\"refund\",\"value\":\"v1\"}"))
                 .andExpect(status().isCreated()).andReturn().getResponse();
         long id = mapper.readTree(created.getContentAsString()).at("/data/id").longValue();
@@ -170,8 +180,9 @@ class ApprovalRuntimeWiringTest {
         var mvc = MockMvcBuilders.webAppContextSetup(context).build();
         when(identities.authenticate("Bearer writer")).thenReturn(user("operator", "T1", "integrator"));
         when(identities.authenticate("Bearer reviewer")).thenReturn(user("reviewer", "T1", "auditor"));
+        when(baselines.lockReviewBaseline("T1", "M1")).thenReturn("r1");
         when(reviews.lockCurrent(any())).thenAnswer(invocation ->
-                Optional.of(review(invocation.getArgument(0), "r1", "r1")));
+                Optional.of(review(invocation.getArgument(0), "r1")));
         var created = mvc.perform(command(API, "writer", """
                         {"key":"concurrent","value":"draft"}
                         """)).andExpect(status().isCreated()).andReturn().getResponse();
@@ -228,8 +239,8 @@ class ApprovalRuntimeWiringTest {
                         .sellingEntityId("shared-seller").build()).build();
     }
 
-    private static Review review(Target target, String live, String validated) {
-        return new Review(target, live, validated, true, "b".repeat(64), "payment",
+    private static Review review(Target target, String validated) {
+        return new Review(target, validated, true, "b".repeat(64), "payment",
                 List.of(new Stage("auditor", null, 24)), Set.of(
                 new Grant("operator", Operation.SUBMIT, "integrator", Set.of()),
                 new Grant("operator", Operation.APPROVE, "integrator", Set.of()),

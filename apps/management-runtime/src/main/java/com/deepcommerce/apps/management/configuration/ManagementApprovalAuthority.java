@@ -2,6 +2,7 @@ package com.deepcommerce.apps.management.configuration;
 
 import com.deepcommerce.adminbff.infrastructure.security.VerifiedAdminIdentityClient;
 import com.deepcommerce.apps.management.configuration.ConfigurationReviewSource.Target;
+import com.deepcommerce.configuration.application.service.ReviewBaseline;
 import com.deepcommerce.configuration.application.service.ApprovalAuthority;
 import com.deepcommerce.configuration.domain.entity.ConfigEntry;
 import com.deepcommerce.configuration.domain.ownership.ConfigEntryOwnershipRepository;
@@ -25,14 +26,16 @@ class ManagementApprovalAuthority implements ApprovalAuthority {
     private final ObjectProvider<ConfigurationDraftAssignments> assignments;
     private final ConfigEntryOwnershipRepository ownership;
     private final ObjectProvider<ConfigurationReviewSource> reviews;
+    private final ObjectProvider<ReviewBaseline> baselines;
 
     ManagementApprovalAuthority(VerifiedAdminIdentityClient identities,
             ObjectProvider<ConfigurationDraftAssignments> assignments, ConfigEntryOwnershipRepository ownership,
-            ObjectProvider<ConfigurationReviewSource> reviews) {
+            ObjectProvider<ConfigurationReviewSource> reviews, ObjectProvider<ReviewBaseline> baselines) {
         this.identities = identities;
         this.assignments = assignments;
         this.ownership = ownership;
         this.reviews = reviews;
+        this.baselines = baselines;
     }
 
     @Override
@@ -54,12 +57,15 @@ class ManagementApprovalAuthority implements ApprovalAuthority {
             return Optional.empty();
         }
         var source = ConfigurationDraftAssignments.requireSingle(reviews);
+        var baseline = ConfigurationDraftAssignments.requireSingle(baselines);
         var draft = ownership.lockDraft(scope.tenant().value(), scope.maison().value(), draftId)
                 .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND));
         var target = new Target(scope, draftId, draft.getConfigKey(), draft.getVersion(), digest(draft));
+        // Keep the release lock order: scoped draft, workspace head, then validation evidence.
+        String live = baseline.lockReviewBaseline(scope.tenant().value(), scope.maison().value());
+        if (live == null || live.isBlank()) throw unavailable();
         var review = source.lockCurrent(target).orElseThrow(ManagementApprovalAuthority::unavailable);
-        if (!target.equals(review.target()) || !review.valid() || review.liveBaseline() == null
-                || review.liveBaseline().isBlank() || !review.liveBaseline().equals(review.validatedBaseline())) {
+        if (!target.equals(review.target()) || !review.valid() || !live.equals(review.validatedBaseline())) {
             throw new DcException(DcErrorCode.CONFLICT);
         }
         var matching = review.grants().stream()
@@ -69,7 +75,7 @@ class ManagementApprovalAuthority implements ApprovalAuthority {
         if (matching.size() != 1) return Optional.empty();
         var grant = matching.get(0);
         var revision = new Revision(draftId, scope.tenant().value(), scope.maison().value(), draft.getVersion(),
-                target.contentSha256(), review.liveBaseline(), review.validationSha256(), true,
+                target.contentSha256(), live, review.validationSha256(), true,
                 review.chain(), review.stages());
         return Optional.of(new Access(subject, Set.of(grant.role()),
                 action == Operation.DELEGATE ? grant.delegates() : Set.of(), revision));

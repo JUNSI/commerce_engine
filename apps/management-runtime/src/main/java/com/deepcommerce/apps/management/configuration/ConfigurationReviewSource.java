@@ -10,8 +10,8 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * The release owner locks the active baseline in the current transaction and supplies the
- * validation result for this exact revision. Absence must never imply an initial release.
+ * Supplies locked validation evidence and grants for this exact revision. Management reads
+ * the live release head independently, before acquiring this evidence.
  */
 public interface ConfigurationReviewSource {
     record Target(ConfigurationDraftScope scope, long id, String key, long version, String contentSha256) {}
@@ -20,7 +20,7 @@ public interface ConfigurationReviewSource {
         public Grant { delegates = Set.copyOf(delegates); }
     }
 
-    record Review(Target target, String liveBaseline, String validatedBaseline, boolean valid,
+    record Review(Target target, String validatedBaseline, boolean valid,
                   String validationSha256, String chain, List<Stage> stages, Set<Grant> grants) {
         public Review {
             stages = List.copyOf(stages);
