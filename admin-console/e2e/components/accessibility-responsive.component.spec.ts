@@ -12,6 +12,7 @@ const MAISON_ROUTES = [
   '/oc/orders',
   '/oc/payments',
   '/oc/customers',
+  '/oc/stores',
   '/trace?reference=ORD-20261219001',
   '/av/waterfall',
   '/devportal/apis',

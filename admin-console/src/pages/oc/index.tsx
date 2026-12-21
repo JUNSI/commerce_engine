@@ -1064,54 +1064,148 @@ function CampaignTab() {
 function StoreTab() {
   const { t } = useTranslation()
   const txd = useTx()
+  const [statusFilter, setStatusFilter] = useState('')
+  const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [selectedStore, setSelectedStore] = useState<any>(null)
   const pageSize = 10
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['stores', page, pageSize],
-    queryFn: () => storeApi.list({ page: page - 1, size: pageSize }),
+    queryKey: ['stores'],
+    queryFn: () => storeApi.list({ page: 0, size: 1000 }),
     retry: false,
   })
   const allStores = data?.data || []
-  const total = data?.total || allStores.length
-  const stores = allStores.slice((page - 1) * pageSize, page * pageSize)
+  const keyword = search.trim().toLowerCase()
+  const filteredStores = allStores.filter((s: any) => {
+    const activeStatus = s.active ? 'ACTIVE' : 'INACTIVE'
+    if (statusFilter && activeStatus !== statusFilter) return false
+    if (!keyword) return true
+    return [s.boutiqueCode, s.semCode, s.crmCode, s.name, s.city, s.country, s.address]
+      .filter(Boolean)
+      .some((value) => String(value).toLowerCase().includes(keyword))
+  })
+  const total = filteredStores.length
+  const stores = filteredStores.slice((page - 1) * pageSize, page * pageSize)
+
+  const statusBadge = (active: boolean) => (
+    <Badge tone={active ? 'success' : 'default'} size="sm">{active ? t('oc.active') : t('oc.inactive')}</Badge>
+  )
+  const syncBadge = (active: boolean) => (
+    <Badge tone={active ? 'info' : 'default'} size="sm">{active ? t('oc.sapSynced') : t('oc.sapPending')}</Badge>
+  )
+  const yesNo = (value: boolean) => value ? t('common.yes') : t('common.no')
+
+  const columns = [
+    { title: t('oc.boutiqueCode'), key: 'boutiqueCode', dataIndex: 'boutiqueCode', render: (v: string) => <span className="font-medium text-surface-ink text-xs font-mono">{v || '—'}</span> },
+    { title: t('oc.name'), key: 'name', dataIndex: 'name', render: (v?: string) => <span className="text-sm">{v || '—'}</span> },
+    { title: t('oc.status'), key: 'status', dataIndex: 'active', render: (v: boolean) => statusBadge(Boolean(v)) },
+    {
+      title: t('oc.storeLocation'),
+      key: 'location',
+      render: (_: any, r: any) => (
+        <span className="text-xs text-surface-secondary whitespace-nowrap">
+          {[r.city, r.country].filter(Boolean).join(', ') || '—'}
+        </span>
+      ),
+    },
+    { title: t('oc.leadTime'), key: 'leadTime', dataIndex: 'leadTime', render: (v?: number) => <span className="text-xs tabular-nums">{v != null ? `${v}d` : '—'}</span> },
+    { title: t('oc.pickup'), key: 'pickup', dataIndex: 'pickup', render: (v?: boolean) => <span className="text-xs">{v != null ? yesNo(Boolean(v)) : '—'}</span> },
+    { title: t('oc.bsaod'), key: 'bsaod', dataIndex: 'bsaod', render: (v?: boolean) => <span className="text-xs">{v != null ? yesNo(Boolean(v)) : '—'}</span> },
+    { title: t('oc.syncStatus'), key: 'sync', dataIndex: 'active', render: (v: boolean) => syncBadge(Boolean(v)) },
+  ]
+
+  const openDetail = (store: any) => { setSelectedStore(store); setDrawerOpen(true) }
 
   return (
     <div className="space-y-4">
       <div role="status" className="rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
         {txd('oc.storeReadOnlySource')}
       </div>
-      {isError ? (
-        <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-3 text-sm text-status-error flex flex-wrap items-center justify-between gap-2">
-          <span>{apiErrorMessage(error, t, txd('oc.storesLoadFailed'))}</span>
-          <Button size="sm" variant="secondary" onClick={() => refetch()}>{t('common.retry')}</Button>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-surface-muted">
+        <span role="status">{txd('oc.storeTotalServer').replace('{{total}}', String(total))}</span>
+      </div>
+
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="w-full sm:w-44">
+          <NativeSelect
+            aria-label={t('oc.status')}
+            value={statusFilter}
+            onChange={e => { setStatusFilter(e.target.value); setPage(1) }}
+            className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30"
+          >
+            <option value="">{t('oc.allStatus')}</option>
+            <option value="ACTIVE">{t('oc.active')}</option>
+            <option value="INACTIVE">{t('oc.inactive')}</option>
+          </NativeSelect>
         </div>
-      ) : isLoading ? (
-        <div className="flex items-center justify-center py-8 text-surface-muted"><Loader2 className="w-6 h-6 animate-spin mr-2" aria-hidden="true" />{t('common.loading')}</div>
-      ) : (
-        <div className="space-y-3">
-          {stores.map((s: any) => (
-            <div key={s.id} className="flex flex-wrap items-center gap-4 p-3 border border-surface-border rounded-md hover:bg-surface-subtle/60">
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-medium text-sm text-surface-ink">{s.boutiqueCode}</span>
-                  <Badge tone={s.active ? 'success' : 'danger'} size="sm">{s.active ? t('oc.active') : t('oc.inactive')}</Badge>
-                  <span className="text-xs text-surface-muted">{s.name}</span>
-                </div>
-                <div className="text-xs text-surface-secondary mt-1">
-                  {s.city}, {s.country} · {t('oc.leadTime')}: {s.leadTime}d · {t('oc.pickup')}: {s.pickup ? t('common.yes') : t('common.no')} · {t('oc.bsaod')}: {s.bsaod ? t('common.yes') : t('common.no')}
-                </div>
+        <div className="w-full sm:w-72">
+          <Input
+            aria-label={t('oc.searchStores')}
+            placeholder={t('oc.searchStores')}
+            value={search}
+            onChange={e => { setSearch(e.target.value); setPage(1) }}
+          />
+        </div>
+      </div>
+
+      <DataTable
+        columns={columns}
+        dataSource={stores}
+        rowKey="id"
+        loading={isLoading}
+        error={isError ? apiErrorMessage(error, t, txd('oc.storesLoadFailed')) : null}
+        onRetry={() => refetch()}
+        empty={<EmptyState variant="empty" compact title={txd('oc.noStores')} description={txd('oc.noStoresDesc')} />}
+        pagination={{
+          current: page,
+          pageSize,
+          total,
+          onChange: setPage,
+        }}
+        onRowClick={openDetail}
+        rowLabel={(store: any) => store?.name || store?.boutiqueCode || ''}
+      />
+
+      <Drawer open={drawerOpen} onClose={() => setDrawerOpen(false)} title={selectedStore?.name || t('oc.storeDetail')} width={560}>
+        {selectedStore ? (
+          <div className="space-y-5">
+            <div className="flex items-center gap-3">
+              <div className="w-14 h-14 rounded-full bg-status-info-bg flex items-center justify-center text-status-info">
+                <Store className="w-7 h-7" aria-hidden="true" />
               </div>
-              <div className="text-xs">
-                <Badge tone={s.active ? 'info' : 'default'} size="sm">{s.active ? t('oc.sapSynced') : t('oc.sapPending')}</Badge>
+              <div>
+                <h4 className="text-base font-semibold text-surface-ink">{selectedStore.name}</h4>
+                <div className="flex items-center gap-2 mt-1 flex-wrap">
+                  <span className="text-xs font-mono text-surface-secondary bg-surface-subtle px-2 py-0.5 rounded">{selectedStore.boutiqueCode}</span>
+                  {statusBadge(Boolean(selectedStore.active))}
+                  {syncBadge(Boolean(selectedStore.active))}
+                </div>
               </div>
             </div>
-          ))}
-          {stores.length === 0 && (
-            <EmptyState variant="empty" compact title={txd('oc.noStores')} description={txd('oc.noStoresDesc')} />
-          )}
-        </div>
-      )}
-      <Pagination current={page} pageSize={pageSize} total={total} onChange={setPage} />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <DetailItem icon={<Hash className="w-3.5 h-3.5" />} label={t('oc.boutiqueCode')} value={selectedStore.boutiqueCode} mono />
+              <DetailItem icon={<Store className="w-3.5 h-3.5" />} label={t('oc.name')} value={selectedStore.name} />
+              <DetailItem icon={<Hash className="w-3.5 h-3.5" />} label={t('oc.semCode')} value={selectedStore.semCode} mono />
+              <DetailItem icon={<Hash className="w-3.5 h-3.5" />} label={t('oc.crmCode')} value={selectedStore.crmCode} mono />
+              <DetailItem
+                icon={<Store className="w-3.5 h-3.5" />}
+                label={t('oc.address')}
+                value={[selectedStore.address, selectedStore.city, selectedStore.country].filter(Boolean).join(', ')}
+              />
+              <DetailItem icon={<Clock className="w-3.5 h-3.5" />} label={t('oc.leadTime')} value={selectedStore.leadTime != null ? `${selectedStore.leadTime}d` : undefined} />
+              <DetailItem icon={<Package className="w-3.5 h-3.5" />} label={t('oc.pickup')} value={yesNo(Boolean(selectedStore.pickup))} />
+              <DetailItem icon={<Package className="w-3.5 h-3.5" />} label={t('oc.bsaod')} value={yesNo(Boolean(selectedStore.bsaod))} />
+              <DetailItem icon={<Layers className="w-3.5 h-3.5" />} label={t('oc.storeServices')} value={selectedStore.services} />
+              <DetailItem icon={<Layers className="w-3.5 h-3.5" />} label={t('oc.storeAssortments')} value={selectedStore.assortments} />
+              <DetailItem icon={<Hash className="w-3.5 h-3.5" />} label={t('oc.syncStatus')} value={selectedStore.active ? t('oc.sapSynced') : t('oc.sapPending')} />
+              <DetailItem icon={<Hash className="w-3.5 h-3.5" />} label="ID" value={selectedStore.id} mono />
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-center justify-center py-12 text-surface-muted"><Loader2 className="w-5 h-5 animate-spin mr-2" aria-hidden="true" />{t('common.loading')}</div>
+        )}
+      </Drawer>
     </div>
   )
 }
