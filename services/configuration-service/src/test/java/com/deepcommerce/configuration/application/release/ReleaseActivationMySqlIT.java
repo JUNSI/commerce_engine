@@ -12,6 +12,9 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import static com.deepcommerce.configuration.application.service.ApprovalAuthority.INITIAL_BASELINE;
 
 import java.util.*;
 import java.util.concurrent.*;
@@ -145,6 +148,60 @@ class ReleaseActivationMySqlIT {
 
     private void rejected(DcErrorCode code, Runnable call) {
         assertEquals(code, assertThrows(DcException.class, call::run).getErrorCode());
+    }
+
+    @Test void reviewRequiresExistingWritableTransactionAndProvisionedWorkspace() {
+        assertThrows(IllegalStateException.class, () -> service.lockReviewBaseline(SCOPE));
+        var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
+        tx.setReadOnly(true);
+        tx.executeWithoutResult(status ->
+                assertThrows(IllegalStateException.class, () -> service.lockReviewBaseline(SCOPE)));
+        tx.setReadOnly(false);
+        tx.executeWithoutResult(status -> {
+            rejected(DcErrorCode.FORBIDDEN, () -> service.lockReviewBaseline(null));
+            rejected(DcErrorCode.FORBIDDEN, () -> service.lockReviewBaseline(new Workspace("T2", "Maison")));
+            assertEquals(INITIAL_BASELINE, service.lockReviewBaseline(SCOPE));
+        });
+    }
+
+    @Test void reviewHoldsTheHeadUntilCommitAndReadsOnlyTheActivatedWorkspaceVersion() {
+        String id = prepare(1, null, FIRST, null);
+        ready(id);
+        var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
+        var pool = Executors.newSingleThreadExecutor();
+        try {
+            tx.executeWithoutResult(status -> {
+                assertEquals(INITIAL_BASELINE, service.lockReviewBaseline(SCOPE));
+                // A different connection must observe a real row lock, without relying on timing.
+                var blocked = pool.submit(() -> tx.execute(other -> {
+                    var failure = assertThrows(DataAccessException.class, () -> db.queryForList("""
+                            SELECT active_id FROM config_release_heads
+                            WHERE tenant_id='T1' AND maison_id='Maison' FOR UPDATE NOWAIT
+                            """));
+                    return ((java.sql.SQLException) failure.getMostSpecificCause()).getErrorCode();
+                }));
+                assertEquals(3572, assertDoesNotThrow(() -> blocked.get(10, TimeUnit.SECONDS)));
+            });
+            assertEquals(id, service.activate("publisher", 1, id));
+            tx.executeWithoutResult(status -> {
+                assertEquals(id, restart().lockReviewBaseline(SCOPE));
+                assertEquals(INITIAL_BASELINE, service.lockReviewBaseline(OTHER));
+            });
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test void reviewRejectsUnreceiptedAndClearedHeads() {
+        String id = prepare(1, null, FIRST, null);
+        var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
+        db.update("UPDATE config_release_heads SET active_id=? WHERE maison_id='Maison'", id);
+        tx.executeWithoutResult(status -> rejected(DcErrorCode.CONFLICT, () -> service.lockReviewBaseline(SCOPE)));
+        db.update("UPDATE config_release_heads SET active_id=NULL WHERE maison_id='Maison'");
+        ready(id);
+        service.activate("publisher", 1, id);
+        db.update("UPDATE config_release_heads SET active_id=NULL WHERE maison_id='Maison'");
+        tx.executeWithoutResult(status -> rejected(DcErrorCode.CONFLICT, () -> service.lockReviewBaseline(SCOPE)));
     }
 
     @Test void missingFailedStaleOrForeignReadinessKeepsPreviousVersionIntact() {

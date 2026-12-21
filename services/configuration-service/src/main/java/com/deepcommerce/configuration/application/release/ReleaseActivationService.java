@@ -1,5 +1,6 @@
 package com.deepcommerce.configuration.application.release;
 
+import com.deepcommerce.configuration.application.service.ApprovalAuthority;
 import com.deepcommerce.configuration.application.service.ApprovalAuthority.Publication;
 import com.deepcommerce.platform.ownership.ScopeIdentifier;
 import com.deepcommerce.platform.release.ReleaseManifest;
@@ -34,6 +35,18 @@ public final class ReleaseActivationService {
         this.db = Objects.requireNonNull(db);
         this.transactions = new TransactionTemplate(manager);
         this.authority = Objects.requireNonNull(authority);
+    }
+
+    /**
+     * Internal review source only. Derive the workspace from the authorized, locked draft.
+     * The caller must retain this same transaction through validation and the approval write.
+     * Never start a short-lived transaction here or infer an initial release from a missing row.
+     */
+    public String lockReviewBaseline(Workspace scope) {
+        ReleaseTransaction.requireWritable(transactions.getTransactionManager(), db);
+        if (scope == null) throw denied();
+        String head = lockHead(scope);
+        return head == null ? ApprovalAuthority.INITIAL_BASELINE : head;
     }
 
     public String prepare(String credential, long draftId, String approval) {
