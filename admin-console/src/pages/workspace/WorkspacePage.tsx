@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Info, ChevronDown, ChevronRight, ExternalLink } from 'lucide-react'
+import { Info, ChevronDown, ChevronRight, ExternalLink, Building2, Store } from 'lucide-react'
 import WorkspaceOverview from '@/components/business/workspace/WorkspaceOverview'
 import BrandList from '@/components/business/workspace/BrandList'
 import CapabilityMatrix from '@/components/business/capability/CapabilityMatrix'
@@ -15,6 +15,7 @@ import NativeSelect from '@/components/ui/NativeSelect'
 import { useConsole } from '@/contexts/ConsoleContext'
 import { configApi, isStaleError, workspaceApi } from '@/services/api'
 import { apiErrorMessage } from '@/utils/errors'
+import { workspaceDescription } from '@/utils/workspace'
 
 const CHANNELS = ['web', 'crc', 'retail']
 
@@ -196,7 +197,8 @@ export default function WorkspacePage({ section = 'overview' }: Props) {
     ? t('menu.platformCapabilities')
     : section === 'maisons' ? t('menu.maisons') : t('menu.channelsBoutiques')
 
-  const showWorkspaces = section !== 'capabilities'
+  const showCurrentWorkspace = section === 'overview'
+  const showSwitchableWorkspaces = section === 'maisons'
   const showCapabilities = section !== 'maisons' && (!isGroup || section === 'capabilities')
   const showBrands = section === 'overview' && !isGroup && brands.length > 0
   const showConfig = section === 'overview' && !isGroup
@@ -214,12 +216,53 @@ export default function WorkspacePage({ section = 'overview' }: Props) {
         </div>
       )}
 
-      {showWorkspaces && (
+      {showCurrentWorkspace && (
+        <section aria-labelledby="current-workspace-heading">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 id="current-workspace-heading" className="flex items-center gap-2 text-[16px] font-semibold leading-snug text-surface-ink">
+              <span className="h-4 w-0.5 shrink-0 rounded-full bg-gold-500" aria-hidden="true" />
+              <span>{t('workspace.currentWorkspace')}</span>
+            </h2>
+          </div>
+          <article aria-current="true" className="rounded-md border border-gold-600 bg-gold-50/50 p-5">
+            <div className="flex items-start gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-surface-border bg-surface-subtle text-gold-700">
+                {isGroup
+                  ? <Building2 className="h-4 w-4" aria-hidden="true" />
+                  : <Store className="h-4 w-4" aria-hidden="true" />}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="break-words text-[15px] font-semibold text-surface-ink">{workspace.name}</h3>
+                  <Tag tone="gold">
+                    {isGroup
+                      ? t('workspace.typeGroup', { defaultValue: 'Group workspace' })
+                      : t('workspace.typeMaison', { defaultValue: 'Maison workspace' })}
+                  </Tag>
+                </div>
+                {workspace.description && (
+                  <p className="mt-2 text-xs leading-relaxed text-surface-secondary">
+                    {workspaceDescription(workspace, t)}
+                  </p>
+                )}
+                {!isGroup && brands.length > 0 && (
+                  <div className="mt-3 text-xs text-surface-muted">{brands.length} {t('workspace.brand')}</div>
+                )}
+              </div>
+            </div>
+            <p className="mt-3 border-t border-surface-border/60 pt-3 text-xs text-surface-muted">
+              {t('workspace.switchViaSwitcherHint')}
+            </p>
+          </article>
+        </section>
+      )}
+
+      {showSwitchableWorkspaces && (
         <section>
           <div className="mb-3 flex items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-[16px] font-semibold leading-snug text-surface-ink">
               <span className="h-4 w-0.5 shrink-0 rounded-full bg-gold-500" aria-hidden="true" />
-              <span>{t('workspace.availableSpaces')}</span>
+              <span>{t('workspace.switchableSpaces')}</span>
             </h2>
           </div>
           {displayWorkspaces.length === 0 ? (

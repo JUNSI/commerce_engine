@@ -27,16 +27,14 @@ export default function WorkspaceOverview({ workspaces, currentWorkspaceId, onSe
       {workspaces.map((workspace) => {
         const isCurrent = workspace.id === currentWorkspaceId
         return (
-          <button
+          <article
             key={workspace.id}
-            type="button"
-            disabled={isCurrent}
+            data-workspace-id={workspace.id}
             aria-current={isCurrent ? 'true' : undefined}
-            onClick={() => !isCurrent && onSelectWorkspace(workspace.id)}
-            className={`relative min-h-[44px] rounded-md border p-5 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-page disabled:cursor-default disabled:opacity-100 ${
+            className={`relative min-h-[44px] rounded-md border p-5 text-left ${
               isCurrent
                 ? 'border-gold-600 bg-gold-50/50'
-                : 'border-surface-border bg-surface-card hover:border-surface-border-strong hover:bg-surface-subtle/40'
+                : 'border-surface-border bg-surface-card'
             }`}
           >
             <div className="flex items-start gap-3">
@@ -60,12 +58,24 @@ export default function WorkspaceOverview({ workspaces, currentWorkspaceId, onSe
                 {workspaceDescription(workspace, t)}
               </p>
             )}
-            {workspace.type === 'maison' && workspace.brands && (
-              <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-surface-muted">
-                <span>{workspace.brands.length} {t('workspace.brand')}</span>
+            {(workspace.type === 'maison' && workspace.brands || !isCurrent) && (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                {workspace.type === 'maison' && workspace.brands ? (
+                  <span className="text-xs text-surface-muted">{workspace.brands.length} {t('workspace.brand')}</span>
+                ) : <span />}
+                {!isCurrent && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectWorkspace(workspace.id)}
+                    aria-label={t('workspace.switchToNamed', { name: workspace.name, defaultValue: `Switch to ${workspace.name}` })}
+                    className="inline-flex min-h-[36px] items-center justify-center rounded-md border border-surface-border bg-surface-card px-3 py-1.5 text-xs font-medium text-surface-ink transition-colors hover:border-surface-border-strong hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
+                  >
+                    {t('workspace.switchWorkspace', { defaultValue: 'Switch' })}
+                  </button>
+                )}
               </div>
             )}
-          </button>
+          </article>
         )
       })}
     </div>

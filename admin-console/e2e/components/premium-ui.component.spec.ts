@@ -48,7 +48,7 @@ test.describe('Premium quiet-luxury UI grammar', () => {
       const h1 = document.querySelector('header h1') as HTMLElement
       const panel = document.querySelector('#capabilities') as HTMLElement
       const panelTitle = panel?.querySelector('h2') as HTMLElement
-      const current = document.querySelector('main button[aria-current="true"]') as HTMLElement
+      const current = document.querySelector('main article[aria-current="true"]') as HTMLElement
       return {
         h1Font: getComputedStyle(h1).fontFamily,
         h1Size: getComputedStyle(h1).fontSize,

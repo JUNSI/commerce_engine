@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { workspaceApi, resetApiGeneration, getApiGeneration, isStaleError } from '@/services/api'
 import { clearAuth, getToken, getUserRoles, parseToken, setAuth } from '@/services/auth'
 import { apiErrorMessage } from '@/utils/errors'
+import { confirmDialog } from '@/utils/confirm'
 import i18n from '@/i18n'
 
 export type Environment = 'dev' | 'sit' | 'pre' | 'prod'
@@ -160,6 +161,34 @@ function clearAllDrafts() {
   }
 }
 
+function hasInProgressWork(workspaceId: string | null): boolean {
+  if (!workspaceId) return false
+  try {
+    const raw = localStorage.getItem(`ce:sales:state:${workspaceId}`)
+    if (raw) {
+      const state = JSON.parse(raw)
+      if (state && typeof state === 'object') {
+        const activeFields = ['masterId', 'checkoutId', 'quoteNo', 'orderNo', 'intentNo', 'intentKey']
+        const hasActiveField = activeFields.some((key) => {
+          const value = (state as Record<string, unknown>)[key]
+          return value !== null && value !== undefined && String(value).trim() !== ''
+        })
+        if (hasActiveField) return true
+        const hasOtherValue = Object.entries(state as Record<string, unknown>).some(([key, value]) => {
+          if (activeFields.includes(key)) return false
+          return value !== null && value !== undefined && value !== '' && !(Array.isArray(value) && value.length === 0)
+        })
+        if (hasOtherValue) return true
+      }
+    }
+    const splitKey = localStorage.getItem(`ce:sales:split-key:${workspaceId}`)
+    if (splitKey && splitKey.trim() !== '') return true
+  } catch {
+    return false
+  }
+  return false
+}
+
 export function ConsoleProvider({ children }: { children: React.ReactNode }) {
   const [state, dispatch] = useReducer(consoleReducer, initialState)
   const queryClient = useQueryClient()
@@ -279,6 +308,18 @@ export function ConsoleProvider({ children }: { children: React.ReactNode }) {
   const setWorkspace = useCallback(async (id: string) => {
     if (!id) return
     if (id === stateRef.current.workspaceId && stateRef.current.currentWorkspace) return
+    if (hasInProgressWork(stateRef.current.workspaceId)) {
+      confirmDialog({
+        title: i18n.t('workspace.switchConfirmTitle'),
+        content: i18n.t('workspace.switchConfirmContent'),
+        okText: i18n.t('workspace.switchConfirmOk'),
+        cancelText: i18n.t('common.cancel'),
+        onOk: async () => {
+          await activateWorkspace(id, 'switch')
+        },
+      })
+      return
+    }
     await activateWorkspace(id, 'switch')
   }, [activateWorkspace])
 
