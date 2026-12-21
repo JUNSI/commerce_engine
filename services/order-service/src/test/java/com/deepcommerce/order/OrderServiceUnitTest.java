@@ -300,6 +300,16 @@ class OrderServiceUnitTest {
     }
 
     @Test
+    void invalidReturnDecisionsNeverAdvanceTheOrder() {
+        for (String decision : new String[] {null, "", " ", "unknown"}) {
+            assertThatThrownBy(() -> orderService.auditReturn(1L, decision))
+                    .isInstanceOfSatisfying(DcException.class, error -> assertThat(error.getErrorCode())
+                            .isEqualTo(com.deepcommerce.platform.error.DcErrorCode.INVALID_REQUEST));
+        }
+        verifyNoInteractions(orderRepository, stateMachine, eventPublisher);
+    }
+
+    @Test
     void shouldResetReturnToCompleted() {
         setupStateMachineMock();
         Order order = createOrderWithStatus(1L, OrderStatusEnum.RETURNED);

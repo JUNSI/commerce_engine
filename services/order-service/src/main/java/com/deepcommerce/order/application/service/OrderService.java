@@ -238,6 +238,9 @@ public class OrderService {
     }
 
     public Order auditReturn(Long returnOrderId, String decision) {
+        if (!"approved".equalsIgnoreCase(decision) && !"rejected".equalsIgnoreCase(decision)) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "Invalid return decision");
+        }
         Order order = getOrder(returnOrderId);
         if (!"RETURNING".equals(order.getStatus())) {
             throw new DcException(DcErrorCode.INVALID_STATE_TRANSITION, "Order is not in RETURNING status");
