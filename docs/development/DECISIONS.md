@@ -472,3 +472,11 @@
 - **Decision**: Removed the `PageHeader` "Create order in Sales Workspace" (`oc.goCreateOrder`) primary action from the unified Transaction Management page on all non-sales sections. Sales Workspace is already reachable from the left sidebar `Transaction Management` navigation, so the repeated header CTA was redundant; the header now only shows the section title and eyebrow.
 - **Rationale**: Reinforces left-navigation-only section switching and reduces visual noise on Orders & Drafts, Payment Management, After-Sales Management, Returns & Refunds and Risk Review.
 - **Rollback**: Restore the previous conditional PageHeader action in `TradeManagementPage.tsx`; no backend/API changes.
+
+## D-80: Merge Channels & Boutiques into Maison Overview
+- **Status**: Confirmed
+- **Date**: 2026-12-21
+- **Title**: Embed channel authorization, capability matrix and effective configuration into the Maison Overview page
+- **Decision**: Removed the separate `Channels & Boutiques` (`渠道与精品店`) sidebar entry for Maison workspaces and embedded its content into the Maison Overview (`/dashboard`) as a full-width `Channels & Boutiques` section with anchor `#workspace`. `WorkspacePage` now supports `embedded` mode (hides its own PageHeader and duplicate current-workspace card, retains capability matrix, brand list and effective configuration panels). Legacy `/workspace` redirects to `/dashboard#workspace`; `/capabilities` for Maison redirects to `/dashboard#capabilities` while Group `/capabilities` remains the governance-only platform capabilities page. The section is gated by `dc:dashboard:view` to preserve the original page permission. Sidebar no longer shows Channels & Boutiques; overview embedding handles the `#workspace` / `#capabilities` anchors and scrolls to the relevant section.
+- **Rationale**: Channels & Boutiques is a read-only workspace governance view closely related to Overview; merging removes a low-frequency menu item while keeping capability and effective-config information available on the landing page.
+- **Rollback**: Restore the `/workspace` menu item and `WorkspacePage` route rendering, remove the embedded section from `PortalHomePage`, and revert redirect targets. No backend/API changes.

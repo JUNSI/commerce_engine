@@ -3755,7 +3755,8 @@
       "auditLoadFailed": "Failed to load recent audit records",
       "ordersLoadFailed": "Failed to load recent orders"
     },
-    "searchGroupUnavailable": "Global commercial search is not available in Group workspace. Use the navigation to open governance modules."
+    "searchGroupUnavailable": "Global commercial search is not available in Group workspace. Use the navigation to open governance modules.",
+    "channelsDesc": "Brand authorization, channel capability boundaries and effective configuration resolved for the current Maison workspace."
   },
   "sidebar": {
     "collapse": "Collapse navigation",

@@ -37,39 +37,36 @@ async function installOrders(page: Page) {
 }
 
 test.describe('Premium quiet-luxury UI grammar', () => {
-  test('workspace page follows unified panel, typography and progressive disclosure rules', async ({ page }) => {
+  test('channels and effective config are embedded in overview following panel and typography rules', async ({ page }) => {
     await installMockPlatform(page)
     await loginAsMock(page, 'sys_admin', 'maison-cartier')
     await page.goto('/workspace')
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Channels & Boutiques')
-    await expect(page.getByText('Workspace', { exact: true }).first()).toBeVisible()
+    await expect(page).toHaveURL(/\/dashboard#workspace$/)
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Welcome back')
+    await expect(page.getByRole('heading', { name: 'Channels & Boutiques', level: 2 })).toBeVisible()
+    await expect(page.locator('#capabilities')).toBeVisible()
 
     const styles = await page.evaluate(() => {
-      const h1 = document.querySelector('header h1') as HTMLElement
+      const h1 = document.querySelector('main h1') as HTMLElement
       const panel = document.querySelector('#capabilities') as HTMLElement
       const panelTitle = panel?.querySelector('h2') as HTMLElement
-      const current = document.querySelector('main article[aria-current="true"]') as HTMLElement
       return {
         h1Font: getComputedStyle(h1).fontFamily,
-        h1Size: getComputedStyle(h1).fontSize,
+        h1Size: parseFloat(getComputedStyle(h1).fontSize),
         panelRadius: getComputedStyle(panel).borderTopLeftRadius,
         panelTitleFont: getComputedStyle(panelTitle).fontFamily,
         panelTitleSize: getComputedStyle(panelTitle).fontSize,
         panelTitleWeight: getComputedStyle(panelTitle).fontWeight,
         panelTitleColor: getComputedStyle(panelTitle).color,
-        selectedRadius: getComputedStyle(current).borderTopLeftRadius,
-        selectedBorder: getComputedStyle(current).borderTopColor,
       }
     })
     expect(styles.h1Font).toContain('Source Serif 4')
-    expect(styles.h1Size).toBe('20px')
+    expect(styles.h1Size).toBeGreaterThanOrEqual(24)
     expect(styles.panelRadius).toBe('6px')
     expect(styles.panelTitleFont).toContain('IBM Plex Sans')
     expect(styles.panelTitleSize).toBe('16px')
     expect(styles.panelTitleWeight).toBe('600')
     expect(styles.panelTitleColor).toBe('rgb(27, 40, 54)')
-    expect(styles.selectedRadius).toBe('6px')
-    expect(styles.selectedBorder).toBe('rgb(139, 120, 83)')
     expect(await page.locator('main .rounded-xl').count()).toBe(0)
 
     // Capability matrix uses info-button expansion instead of per-row link paragraphs and duplicated legend

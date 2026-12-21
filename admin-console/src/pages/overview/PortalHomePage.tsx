@@ -42,6 +42,7 @@ import { formatDateTime, formatMoney } from '@/utils/format'
 import { workspaceDescription } from '@/utils/workspace'
 import { loadRecent, recentBucketKey } from '@/pages/trace/recentReferences'
 import PortalPanel from '@/components/portal/PortalPanel'
+import WorkspacePage from '@/pages/workspace/WorkspacePage'
 import GlobalSearch from '@/components/GlobalSearch'
 import PageState from '@/components/PageState'
 import EmptyState from '@/components/EmptyState'
@@ -748,6 +749,19 @@ export default function PortalHomePage() {
           )}
         </div>
       </div>
+
+      {!isGroup && can('dc:dashboard:view') && (
+        <section id="workspace" className="space-y-4">
+          <div className="min-w-0">
+            <h2 className="flex items-center gap-2 font-sans text-[16px] font-semibold leading-snug text-surface-ink">
+              <span className="h-4 w-0.5 shrink-0 rounded-full bg-gold-500" aria-hidden="true" />
+              <span>{t('menu.channelsBoutiques')}</span>
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-surface-muted">{t('portal.channelsDesc')}</p>
+          </div>
+          <WorkspacePage section="overview" embedded />
+        </section>
+      )}
     </div>
   )
 }

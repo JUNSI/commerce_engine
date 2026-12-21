@@ -21,6 +21,7 @@ const CHANNELS = ['web', 'crc', 'retail']
 
 interface Props {
   section?: 'overview' | 'maisons' | 'capabilities'
+  embedded?: boolean
 }
 
 function isGroupTechnicalConfig(item: any): boolean {
@@ -58,7 +59,7 @@ const STATUS_TONE: Record<string, 'success' | 'warning' | 'danger' | 'info' | 'd
 
 const controlSelectClass = 'min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30 text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30'
 
-export default function WorkspacePage({ section = 'overview' }: Props) {
+export default function WorkspacePage({ section = 'overview', embedded = false }: Props) {
   const { t } = useTranslation()
   const { state, setWorkspace, reloadWorkspace } = useConsole()
   const [selectedBrandId, setSelectedBrandId] = useState<string | null>(null)
@@ -159,9 +160,11 @@ export default function WorkspacePage({ section = 'overview' }: Props) {
   }, [loadConfig, generation])
 
   useEffect(() => {
-    if (window.location.hash !== '#capabilities') return
+    const hash = window.location.hash
+    if (hash !== '#capabilities' && hash !== '#workspace') return
+    const targetId = hash === '#workspace' ? 'workspace' : 'capabilities'
     const timer = window.setTimeout(() => {
-      document.getElementById('capabilities')?.scrollIntoView({ block: 'start' })
+      document.getElementById(targetId)?.scrollIntoView({ block: 'start' })
     }, 50)
     return () => window.clearTimeout(timer)
   }, [workspaceId, section])
@@ -205,18 +208,20 @@ export default function WorkspacePage({ section = 'overview' }: Props) {
     ? t('menu.platformCapabilities')
     : section === 'maisons' ? t('menu.maisons') : t('menu.channelsBoutiques')
 
-  const showCurrentWorkspace = section === 'overview'
+  const showCurrentWorkspace = section === 'overview' && !embedded
   const showSwitchableWorkspaces = section === 'maisons'
   const showCapabilities = section !== 'maisons' && (!isGroup || section === 'capabilities')
   const showBrands = section === 'overview' && !isGroup && brands.length > 0
   const showConfig = section === 'overview' && !isGroup
 
   return (
-    <div className="space-y-8">
-      <PageHeader
-        eyebrow={section === 'overview' ? t('workspace.title') : undefined}
-        title={title}
-      />
+    <div className={embedded ? 'space-y-6' : 'space-y-8'}>
+      {!embedded && (
+        <PageHeader
+          eyebrow={section === 'overview' ? t('workspace.title') : undefined}
+          title={title}
+        />
+      )}
 
       {isGroup && section === 'overview' && (
         <div className="rounded-md border border-status-info-border bg-status-info-bg px-4 py-3 text-[13px] text-status-info">

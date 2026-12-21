@@ -16,12 +16,13 @@ test.describe('Workspace & Capability Matrix', () => {
     await expect(page.locator('#brand-filter')).toHaveCount(0)
   })
 
-  test('maison workspace redirects Platform Capabilities to Channels & Boutiques capabilities anchor', async ({ page }) => {
+  test('maison workspace redirects Platform Capabilities to overview workspace capabilities anchor', async ({ page }) => {
     await installMockPlatform(page)
     await loginAsMock(page, 'sys_admin', 'maison-cartier')
     await page.goto('/capabilities')
-    await expect(page).toHaveURL(/\/workspace#capabilities$/)
-    await expect(page.getByRole('heading', { name: 'Channels & Boutiques', level: 1 })).toBeVisible()
+    await expect(page).toHaveURL(/\/dashboard#capabilities$/)
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Welcome back')
+    await expect(page.locator('#capabilities')).toBeVisible()
     await expect(page.getByText('Order Creation').first()).toBeVisible()
   })
 
@@ -29,9 +30,10 @@ test.describe('Workspace & Capability Matrix', () => {
     await installMockPlatform(page)
     await loginAsMock(page, 'sys_admin', 'maison-cartier')
     await page.goto('/workspace')
-    await expect(page.getByRole('heading', { name: 'Channels & Boutiques', level: 1 })).toBeVisible()
+    await expect(page).toHaveURL(/\/dashboard#workspace$/)
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Welcome back')
     await expect(page.locator('main').getByText('Cartier Maison').first()).toBeVisible()
-    await expect(page.getByText('Current workspace').first()).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Channels & Boutiques', level: 2 })).toBeVisible()
     await expect(page.locator('main').getByText('Richemont Group')).toHaveCount(0)
     await expect(page.locator('main').getByRole('button', { name: /Switch to/ })).toHaveCount(0)
     await expect(page.getByText('Order Creation').first()).toBeVisible()
@@ -52,7 +54,7 @@ test.describe('Workspace & Capability Matrix', () => {
     await installMockPlatform(page)
     await loginAsMock(page, 'sys_admin', 'maison-cartier')
     await page.goto('/workspace')
-    await expect(page.getByRole('heading', { name: 'Channels & Boutiques', level: 1 })).toBeVisible()
+    await expect(page).toHaveURL(/\/dashboard#workspace$/)
     await expect(page.locator('#brand-filter')).toBeVisible()
     await page.evaluate(() => localStorage.setItem('ce:sales:state:maison-cartier', JSON.stringify({ masterId: 42 })))
 
@@ -64,9 +66,8 @@ test.describe('Workspace & Capability Matrix', () => {
     await expect(switchDialog.getByText('Switch workspace?')).toBeVisible()
     await switchDialog.getByRole('button', { name: 'Switch workspace' }).click()
     await expect(page.locator('#workspace-switcher')).toHaveValue('group-richemont')
-    await expect(page).toHaveURL(/\/capabilities$/)
-    await expect(page.getByRole('heading', { name: 'Platform Capabilities', level: 1 })).toBeVisible()
     await expect(page.locator('#brand-filter')).toHaveCount(0)
+    await expect(page.getByText('Group technical constraints').first()).toBeVisible()
     expect(await page.evaluate(() => localStorage.getItem('current_workspace_id'))).toBe('group-richemont')
     expect(await page.evaluate(() => localStorage.getItem('ce:sales:state:maison-cartier'))).toContain('42')
 

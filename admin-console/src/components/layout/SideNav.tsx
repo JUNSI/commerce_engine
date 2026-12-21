@@ -16,7 +16,6 @@ import {
   Settings,
   ShieldCheck,
   ShoppingBag,
-  Store,
   X,
 } from 'lucide-react'
 import { hasPermission, hasAnyPermission } from '@/services/permissions'
@@ -129,7 +128,6 @@ const MAISON_MENU: MenuItem[] = [
       { to: '/oc/stores', labelKey: 'menu.storeMgmt', permission: 'oc:order:view' },
     ],
   },
-  { to: '/workspace', labelKey: 'menu.channelsBoutiques', icon: Store, permission: 'dc:dashboard:view' },
   { to: '/policy', labelKey: 'menu.businessPolicies', icon: FlaskConical, permission: 'dc:dashboard:view' },
   { to: '/ic/landscape', labelKey: 'menu.integration', icon: Plug, permission: 'ic:adapter:view' },
   {
