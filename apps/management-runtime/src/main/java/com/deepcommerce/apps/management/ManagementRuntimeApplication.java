@@ -2,19 +2,24 @@ package com.deepcommerce.apps.management;
 
 import com.deepcommerce.common.persistence.config.CommonPersistenceAutoConfiguration;
 import com.deepcommerce.common.web.config.CommonWebAutoConfiguration;
+import com.deepcommerce.common.web.config.CorsConfig;
+import com.deepcommerce.common.web.config.RuntimeBeanConflictDetector;
+import com.deepcommerce.common.web.config.SecurityHeadersFilter;
+import com.deepcommerce.common.web.exception.GlobalExceptionHandler;
+import com.deepcommerce.common.web.config.WebCommonConfig;
 import com.deepcommerce.common.web.audit.SiemAuditForwarder;
 import com.deepcommerce.common.web.ownership.OwnershipEnforcementFilter;
 import com.deepcommerce.common.web.quota.TenantQuotaFilter;
 import com.deepcommerce.platform.config.CommonEventAutoConfiguration;
 import com.deepcommerce.platform.messaging.config.RabbitDlxTopology;
 import com.deepcommerce.platform.messaging.config.RetryDlxTopology;
-import org.flywaydb.core.Flyway;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
+import com.deepcommerce.common.persistence.flyway.ApplicationMigrationComposer;
 import org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration;
 import org.springframework.boot.autoconfigure.flyway.FlywayMigrationInitializer;
 import org.springframework.boot.sql.init.dependency.DatabaseInitializationDependencyConfigurer;
@@ -50,18 +55,32 @@ import java.util.Map;
     basePackages = {"com.deepcommerce.apps.management", "com.deepcommerce.configuration"},
     excludeFilters = @ComponentScan.Filter(
         type = FilterType.ASSIGNABLE_TYPE,
-        classes = com.deepcommerce.configuration.UconfigurationApplication.class))
+        classes = {
+            com.deepcommerce.configuration.UconfigurationApplication.class,
+            com.deepcommerce.configuration.application.service.ApprovalService.class,
+            com.deepcommerce.configuration.application.service.CanaryEvaluator.class,
+            com.deepcommerce.configuration.application.service.ConfigurationService.class
+        }))
 @EntityScan(basePackages = {
-    "com.deepcommerce.configuration.domain.entity",
-    "com.deepcommerce.adminbff.domain.entity"
+    "com.deepcommerce.configuration.domain.entity"
 })
 @EnableJpaRepositories(basePackages = {
     "com.deepcommerce.configuration.domain.repository"
-})
+}, excludeFilters = @ComponentScan.Filter(
+    type = FilterType.ASSIGNABLE_TYPE,
+    classes = {
+        com.deepcommerce.configuration.domain.repository.ApprovalChainRepository.class,
+        com.deepcommerce.configuration.domain.repository.ApprovalInstanceRepository.class,
+        com.deepcommerce.configuration.domain.repository.ApprovalStepRepository.class,
+        com.deepcommerce.configuration.domain.repository.ComplianceRuleRepository.class,
+        com.deepcommerce.configuration.domain.repository.ConfigEntryRepository.class,
+        com.deepcommerce.configuration.domain.repository.ConfigHistoryRepository.class,
+        com.deepcommerce.configuration.domain.repository.FeatureFlagRepository.class
+    }))
 @EnableJpaAuditing
 @Import({DatabaseInitializationDependencyConfigurer.class, RabbitDlxTopology.class, RetryDlxTopology.class,
         com.deepcommerce.platform.config.RabbitEventConfig.class, SiemAuditForwarder.class, OwnershipEnforcementFilter.class,
-        TenantQuotaFilter.class})
+        TenantQuotaFilter.class, SecurityHeadersFilter.class, RuntimeBeanConflictDetector.class, GlobalExceptionHandler.class, CorsConfig.class, WebCommonConfig.class})
 public class ManagementRuntimeApplication {
     private static final String CONFIG_NAME = "management-runtime";
     private static final String OWNER = "management";
@@ -101,17 +120,7 @@ public class ManagementRuntimeApplication {
 
     @Bean
     FlywayMigrationInitializer managementMigration(DataSource dataSource) {
-        // Management owns its application schema. The shared platform location
-        // also contains V2__outbox.sql, so loading both locations would collide
-        // with management's V2__policy_releases.sql. Management V2 includes the
-        // idempotent outbox tables needed by the runtime.
-        var migration = Flyway.configure()
-                .dataSource(dataSource)
-                .locations("classpath:db/ce-application/management")
-                .baselineOnMigrate(true)
-                .validateOnMigrate(true)
-                .outOfOrder(false)
-                .load();
+        var migration = new ApplicationMigrationComposer().prepare(OWNER, dataSource);
         return new FlywayMigrationInitializer(migration);
     }
 

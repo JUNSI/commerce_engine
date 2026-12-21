@@ -8,7 +8,9 @@ import com.deepcommerce.platform.trace.TraceContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
@@ -17,14 +19,15 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * API Proxy Controller — 为 Developer Portal Playground 提供统一代理入口。
- * 前端通过 BFF 间接调用下游服务，解决 CORS 和认证头注入问题。
+ * Read-only API Playground proxy. Mutating requests are rejected so a single permission
+ * can never bypass downstream domain authorization or write governance. Downstream error
+ * status codes are propagated instead of being wrapped as HTTP 200.
  */
 @Slf4j
 @RestController
 @RequestMapping("/admin/api/v1/proxy")
-@RequiredArgsConstructor
 @RequirePermission("dp:api:playground")
+@RequiredArgsConstructor
 public class ApiProxyController {
 
     private final WebClient.Builder webClientBuilder;
@@ -51,67 +54,59 @@ public class ApiProxyController {
     @Value("${service.saga-orchestrator.url:http://saga-orchestrator-service:8102}")
     private String sagaOrchestratorUrl;
 
-    private static final Set<String> ALLOWED_METHODS = Set.of("GET", "POST", "PUT", "DELETE", "PATCH");
-    private static final Set<String> BLOCKED_PATH_SEGMENTS = Set.of("actuator", "env", "beans", "metrics", "loggers", "heapdump", "threaddump");
+    private static final Set<String> ALLOWED_METHODS = Set.of("GET");
+    private static final Set<String> BLOCKED_PATH_SEGMENTS = Set.of(
+            "actuator", "env", "beans", "metrics", "loggers", "heapdump", "threaddump");
 
     public record ProxyResponse(int status, String body) {}
 
     @RequirePermission("dp:api:playground")
     @PostMapping
-    @SuppressWarnings("unchecked")
-    public Result<ProxyResponse> proxy(@RequestBody ProxyRequest request) {
-        // Validate method
+    public ResponseEntity<Result<ProxyResponse>> proxy(@RequestBody ProxyRequest request) {
+        if (request == null) {
+            return ResponseEntity.badRequest()
+                    .body(Result.error("INVALID_REQUEST", "Proxy request body is required", TraceContext.getOrCreate()));
+        }
         String method = request.method() != null ? request.method().toUpperCase() : "GET";
         if (!ALLOWED_METHODS.contains(method)) {
-            auditProxyWrite(method, request, 400);
-            return Result.ok(new ProxyResponse(400, "{\"error\":\"Method not allowed: " + method + "\"}"), TraceContext.getOrCreate());
+            auditProxyWrite(method, request, 405);
+            return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED).body(Result.error(
+                    "METHOD_NOT_ALLOWED", "API proxy is read-only; only GET is allowed", TraceContext.getOrCreate()));
         }
-
-        // Validate service
         String baseUrl = resolveBaseUrl(request.service());
         if (baseUrl.isEmpty()) {
             auditProxyWrite(method, request, 400);
-            return Result.ok(new ProxyResponse(400, "{\"error\":\"Unknown service: " + request.service() + "\"}"), TraceContext.getOrCreate());
+            return ResponseEntity.badRequest()
+                    .body(Result.error("INVALID_REQUEST", "Unknown service: " + request.service(), TraceContext.getOrCreate()));
         }
-
-        // Validate path (block internal actuator endpoints)
-        String path = request.path() != null ? request.path() : "/";
-        if (path.isEmpty()) path = "/";
+        String path = request.path() != null ? request.path().trim() : "/";
+        if (path.isEmpty()) {
+            path = "/";
+        }
+        String lowerPath = path.toLowerCase();
+        if (!path.startsWith("/") || path.contains("..") || lowerPath.contains("%2e%2e")
+                || lowerPath.contains("://") || lowerPath.contains("%3a%2f")) {
+            auditProxyWrite(method, request, 400);
+            return ResponseEntity.badRequest()
+                    .body(Result.error("INVALID_REQUEST", "Invalid proxy path", TraceContext.getOrCreate()));
+        }
         for (String blocked : BLOCKED_PATH_SEGMENTS) {
-            if (path.toLowerCase().contains("/" + blocked + "/") || path.toLowerCase().endsWith("/" + blocked)) {
+            if (lowerPath.contains("/" + blocked + "/") || lowerPath.endsWith("/" + blocked)) {
                 auditProxyWrite(method, request, 403);
-                return Result.ok(new ProxyResponse(403, "{\"error\":\"Access to internal endpoints is forbidden\"}"), TraceContext.getOrCreate());
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(Result.error("FORBIDDEN", "Access to internal endpoints is forbidden", TraceContext.getOrCreate()));
             }
         }
 
-        // Build full URL
-        String fullUrl = baseUrl + (path.startsWith("/") ? path : "/" + path);
-
-        // Build WebClient request
-        WebClient.RequestHeadersSpec<?> spec = switch (method) {
-            case "GET" -> webClientBuilder.build().get().uri(fullUrl);
-            case "DELETE" -> webClientBuilder.build().delete().uri(fullUrl);
-            case "POST" -> webClientBuilder.build().post().uri(fullUrl);
-            case "PUT" -> webClientBuilder.build().put().uri(fullUrl);
-            case "PATCH" -> webClientBuilder.build().patch().uri(fullUrl);
-            default -> webClientBuilder.build().get().uri(fullUrl);
-        };
-
-        // Forward safe headers
+        String fullUrl = baseUrl.replaceAll("/+$", "") + path;
+        WebClient.RequestHeadersSpec<?> spec = webClientBuilder.build().get().uri(fullUrl);
         if (request.headers() != null) {
             Set<String> safeHeaders = Set.of("content-type", "accept", "x-channel", "idempotency-key", "x-request-id");
-            WebClient.RequestHeadersSpec<?> mutableSpec = spec;
             for (Map.Entry<String, Object> entry : request.headers().entrySet()) {
                 if (safeHeaders.contains(entry.getKey().toLowerCase())) {
-                    mutableSpec = mutableSpec.header(entry.getKey(), entry.getValue().toString());
+                    spec = spec.header(entry.getKey(), entry.getValue().toString());
                 }
             }
-            spec = mutableSpec;
-        }
-
-        // Add body for mutating methods
-        if ((method.equals("POST") || method.equals("PUT") || method.equals("PATCH")) && request.body() != null && spec instanceof WebClient.RequestBodySpec bodySpec) {
-            bodySpec.bodyValue(request.body());
         }
 
         try {
@@ -121,28 +116,31 @@ public class ApiProxyController {
                                     .map(body -> new ProxyException(clientResponse.statusCode().value(), body)))
                     .bodyToMono(String.class)
                     .block();
-
             auditProxyWrite(method, request, 200);
-            return Result.ok(new ProxyResponse(200, responseBody), TraceContext.getOrCreate());
+            return ResponseEntity.ok(Result.ok(new ProxyResponse(200, responseBody), TraceContext.getOrCreate()));
         } catch (ProxyException e) {
-            log.warn("Proxy error {} -> {} {}: status={}", request.service(), method, path, e.status);
             auditProxyWrite(method, request, e.status);
-            return Result.ok(new ProxyResponse(e.status, e.body), TraceContext.getOrCreate());
+            return ResponseEntity.status(resolveStatus(e.status))
+                    .body(Result.error(String.valueOf(e.status), e.body, TraceContext.getOrCreate()));
         } catch (WebClientResponseException e) {
-            log.warn("Proxy WebClient error {} -> {} {}: status={}", request.service(), method, path, e.getStatusCode());
-            auditProxyWrite(method, request, e.getStatusCode().value());
-            return Result.ok(new ProxyResponse(e.getStatusCode().value(), e.getResponseBodyAsString()), TraceContext.getOrCreate());
+            int status = e.getStatusCode().value();
+            auditProxyWrite(method, request, status);
+            return ResponseEntity.status(resolveStatus(status))
+                    .body(Result.error(String.valueOf(status), e.getResponseBodyAsString(), TraceContext.getOrCreate()));
         } catch (Exception e) {
             log.warn("Proxy unexpected error {} -> {} {}: {}", request.service(), method, path, e.getMessage());
             auditProxyWrite(method, request, 502);
-            return Result.ok(new ProxyResponse(502, "{\"error\":\"Proxy failed\",\"detail\":\"" + e.getMessage().replace("\"", "\\\"") + "\"}"), TraceContext.getOrCreate());
+            return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
+                    .body(Result.error("502", "Proxy failed: " + e.getMessage(), TraceContext.getOrCreate()));
         }
     }
 
+    private static HttpStatus resolveStatus(int status) {
+        HttpStatus resolved = HttpStatus.resolve(status);
+        return resolved != null ? resolved : HttpStatus.BAD_GATEWAY;
+    }
+
     private void auditProxyWrite(String method, ProxyRequest request, int status) {
-        if ("GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method) || "OPTIONS".equalsIgnoreCase(method)) {
-            return;
-        }
         try {
             UserContext ctx = UserContext.get();
             String operator = ctx != null && ctx.getUsername() != null ? ctx.getUsername()
@@ -152,11 +150,14 @@ public class ApiProxyController {
             auditService.recordAction("API_PROXY", request.service() + " " + path, "PROXY_" + method,
                     operator, result, null, null);
         } catch (Exception e) {
-            log.warn("Failed to audit API proxy write: {}", e.getMessage());
+            log.warn("Failed to audit API proxy request: {}", e.getMessage());
         }
     }
 
     private String resolveBaseUrl(String serviceId) {
+        if (serviceId == null) {
+            return "";
+        }
         return switch (serviceId) {
             case "order" -> orderServiceUrl;
             case "payment" -> paymentServiceUrl;

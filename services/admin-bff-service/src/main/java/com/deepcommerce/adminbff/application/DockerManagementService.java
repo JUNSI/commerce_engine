@@ -25,10 +25,17 @@ public class DockerManagementService {
     @Value("${docker.host:unix:///var/run/docker.sock}")
     private String dockerHost;
 
+    @Value("${ce.admin.ops-control.enabled:false}")
+    private boolean opsControlEnabled;
+
     private DockerClient dockerClient;
 
     @PostConstruct
     public void init() {
+        if (!opsControlEnabled) {
+            log.info("Container ops control is disabled (set ce.admin.ops-control.enabled=true to enable in local/dev only)");
+            return;
+        }
         try {
             DefaultDockerClientConfig config = DefaultDockerClientConfig.createDefaultConfigBuilder()
                     .withDockerHost(dockerHost)
@@ -48,7 +55,16 @@ public class DockerManagementService {
         }
     }
 
+    private void requireOpsControlEnabled() {
+        if (!opsControlEnabled) {
+            throw new com.deepcommerce.platform.error.DcException(
+                com.deepcommerce.platform.error.DcErrorCode.FORBIDDEN,
+                "Container ops control is disabled in this environment");
+        }
+    }
+
     public boolean restartContainer(String serviceName) {
+        requireOpsControlEnabled();
         if (dockerClient == null) {
             throw new IllegalStateException("Docker client not available");
         }
@@ -76,6 +92,7 @@ public class DockerManagementService {
     }
 
     public boolean stopContainer(String serviceName) {
+        requireOpsControlEnabled();
         if (dockerClient == null) {
             throw new IllegalStateException("Docker client not available");
         }
@@ -101,6 +118,7 @@ public class DockerManagementService {
     }
 
     public boolean startContainer(String serviceName) {
+        requireOpsControlEnabled();
         if (dockerClient == null) {
             throw new IllegalStateException("Docker client not available");
         }
@@ -126,7 +144,7 @@ public class DockerManagementService {
     }
 
     public boolean isDockerAvailable() {
-        if (dockerClient == null) return false;
+        if (!opsControlEnabled || dockerClient == null) return false;
         try {
             dockerClient.pingCmd().exec();
             return true;

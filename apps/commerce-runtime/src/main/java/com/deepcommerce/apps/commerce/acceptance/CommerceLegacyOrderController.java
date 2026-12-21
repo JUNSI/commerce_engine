@@ -114,26 +114,56 @@ public class CommerceLegacyOrderController {
         try {
             TransactionScope scope = authorize(authorization);
             Pageable pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 200), Sort.by("id").descending());
-            Page<Order> raw = (status != null && !status.isBlank())
-                ? orderRepository.findByStatus(status, pageable)
-                : orderRepository.findAll(pageable);
-            List<Order> visible = new ArrayList<>();
-            for (Order order : raw.getContent()) {
-                if (orderOwnershipRepository.findByOrderNo(order.getOrderNo())
-                    .map(o -> scope.getTenantId().equals(o.getTenantId())
-                        && scopeMatches(scope.getMaisonId(), o.getMaisonId())
-                        && scopeMatches(scope.getMarketId(), o.getMarketId())
-                        && scopeMatches(scope.getSellingEntityId(), o.getSellingEntityId()))
-                    .orElse(false)) {
-                    visible.add(order);
-                }
+            List<String> visibleOrderNos = orderOwnershipRepository.findVisibleOrderNos(
+                scope.getTenantId(), blankToNull(scope.getMaisonId()),
+                blankToNull(scope.getMarketId()), blankToNull(scope.getSellingEntityId()));
+            if (visibleOrderNos.isEmpty()) {
+                return ResponseEntity.ok(Result.ok(new PageImpl<>(List.of(), pageable, 0), TraceContext.getOrCreate()));
             }
-            return ResponseEntity.ok(Result.ok(new PageImpl<>(visible, pageable, visible.size()), TraceContext.getOrCreate()));
+            Page<Order> visiblePage = (status != null && !status.isBlank())
+                ? orderRepository.findByOrderNoInAndStatus(visibleOrderNos, status, pageable)
+                : orderRepository.findByOrderNoIn(visibleOrderNos, pageable);
+            return ResponseEntity.ok(Result.ok(visiblePage, TraceContext.getOrCreate()));
         } catch (DcException e) {
             return error(e);
         } catch (IllegalStateException e) {
             return scopeError(e);
         }
+    }
+
+
+    @GetMapping("/summary")
+    public ResponseEntity<?> summary(@RequestHeader("Authorization") String authorization) {
+        try {
+            TransactionScope scope = authorize(authorization);
+            String maisonId = blankToNull(scope.getMaisonId());
+            String marketId = blankToNull(scope.getMarketId());
+            String sellingEntityId = blankToNull(scope.getSellingEntityId());
+            Map<String, Object> summary = new LinkedHashMap<>();
+            summary.put("totalOrders", orderRepository.countVisible(
+                scope.getTenantId(), maisonId, marketId, sellingEntityId, null, null));
+            summary.put("pendingPaymentOrders", orderRepository.countVisible(
+                scope.getTenantId(), maisonId, marketId, sellingEntityId, "PENDING_PAYMENT", null));
+            long highRisk = 0;
+            for (String riskStatus : List.of("RISK_REVIEW", "PENDING_REVIEW", "RISK_UNAVAILABLE")) {
+                highRisk += orderRepository.countVisible(
+                    scope.getTenantId(), maisonId, marketId, sellingEntityId, riskStatus, null);
+            }
+            for (String rejectedDecision : List.of("REVIEW_REJECTED", "REJECT", "MANUALREJECT")) {
+                highRisk += orderRepository.countVisible(
+                    scope.getTenantId(), maisonId, marketId, sellingEntityId, null, rejectedDecision);
+            }
+            summary.put("highRiskOrders", highRisk);
+            return ResponseEntity.ok(Result.ok(summary, TraceContext.getOrCreate()));
+        } catch (DcException e) {
+            return error(e);
+        } catch (IllegalStateException e) {
+            return scopeError(e);
+        }
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     @GetMapping("/by-id/{id}")

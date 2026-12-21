@@ -109,4 +109,32 @@ class RuntimePolicyServiceTest {
             .isInstanceOf(DcException.class)
             .hasMessageContaining("signature is invalid");
     }
+
+    @Test
+    void pinnedVerificationAcceptsExpiredHistoricalSnapshotButActiveRequiresUnexpired() {
+        String contentJson = "{\"payment\":{\"allowedMethods\":[\"ALIPAY\"]}}";
+        String[] signed = signedManifest("REL-PIN-OLD", contentJson, LocalDateTime.now().minusHours(2));
+
+        RuntimePolicyService.Snapshot pinned = service.verifyPinned(scope, "REL-PIN-OLD",
+            signed[0], signed[1], signed[2]);
+        assertThat(pinned.releaseNo()).isEqualTo("REL-PIN-OLD");
+        assertThat(pinned.contentHash()).isEqualTo(signed[0]);
+
+        RuntimePolicySnapshot cached = new RuntimePolicySnapshot();
+        cached.setReleaseNo("REL-PIN-OLD");
+        cached.setTenantId("maison-a");
+        cached.setMaisonId("maison-a");
+        cached.setMarketId("cn");
+        cached.setSellingEntityId("SE-1");
+        cached.setContentHash(signed[0]);
+        cached.setContentJson(contentJson);
+        cached.setManifestJson(signed[1]);
+        cached.setManifestSignature(signed[2]);
+        cached.setExpiresAt(LocalDateTime.now().minusHours(2));
+        cached.setVerifiedAt(LocalDateTime.now().minusMinutes(10));
+        cached.setStatus("ACTIVE");
+        when(repository.findFirstByScopeKeyOrderByVerifiedAtDesc(any())).thenReturn(Optional.of(cached));
+        assertThatThrownBy(() -> service.requireActiveSnapshot(scope, "Bearer token"))
+            .isInstanceOf(DcException.class);
+    }
 }

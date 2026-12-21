@@ -4,6 +4,10 @@ import com.deepcommerce.adapterframework.AdapterFrameworkApplication;
 import com.deepcommerce.common.persistence.config.CommonPersistenceAutoConfiguration;
 import com.deepcommerce.common.persistence.flyway.ApplicationMigrationComposer;
 import com.deepcommerce.common.web.config.CommonWebAutoConfiguration;
+import com.deepcommerce.common.web.config.CorsConfig;
+import com.deepcommerce.common.web.config.RuntimeBeanConflictDetector;
+import com.deepcommerce.common.web.config.SecurityHeadersFilter;
+import com.deepcommerce.common.web.exception.GlobalExceptionHandler;
 import com.deepcommerce.common.web.audit.SiemAuditForwarder;
 import com.deepcommerce.common.web.ownership.OwnershipEnforcementFilter;
 import com.deepcommerce.common.web.quota.TenantQuotaFilter;
@@ -89,7 +93,7 @@ import java.util.Map;
 @EnableScheduling
 @Import({DatabaseInitializationDependencyConfigurer.class, RabbitDlxTopology.class, RetryDlxTopology.class,
         com.deepcommerce.platform.config.RabbitEventConfig.class, SiemAuditForwarder.class, OwnershipEnforcementFilter.class,
-        TenantQuotaFilter.class})
+        TenantQuotaFilter.class, SecurityHeadersFilter.class, RuntimeBeanConflictDetector.class, GlobalExceptionHandler.class, CorsConfig.class})
 public class IntegrationRuntimeApplication {
     private static final String CONFIG_NAME = "integration-runtime";
     private static final String OWNER = "integration";

@@ -5,6 +5,9 @@ import com.deepcommerce.payment.domain.repository.PaymentPolicySnapshotRepositor
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.ownership.TransactionScope;
+import com.deepcommerce.platform.policy.PolicyCrypto;
+import com.deepcommerce.platform.policy.PolicyManifestVerifier;
+import com.deepcommerce.platform.trace.TraceContext;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -61,6 +64,9 @@ public class PaymentPolicyService {
     @Value("${ce.policy.signing-secret:${CE_POLICY_SIGNING_SECRET:}}")
     private String signingSecret;
 
+    @Value("${ce.policy.signing-public-key:${CE_POLICY_SIGNING_PUBLIC_KEY:}}")
+    private String signingPublicKey = "";
+
     @Value("${ce.policy.offline-cache-enabled:true}")
     private boolean offlineCacheEnabled;
 
@@ -101,7 +107,9 @@ public class PaymentPolicyService {
             if (sellingEntityId != null && !sellingEntityId.isBlank()) url.append("&sellingEntityId=").append(enc(sellingEntityId));
             HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(url.toString()))
                 .timeout(Duration.ofSeconds(3)).header("Accept", "application/json")
-                .header("X-CE-Tenant-Id", scope.getTenantId());
+                .header("X-CE-Tenant-Id", scope.getTenantId())
+                .header(TraceContext.TRACEPARENT_HEADER, TraceContext.traceparent())
+                .header(TraceContext.TRACE_ID_HEADER, TraceContext.traceIdHeader());
             if (authorization != null && !authorization.isBlank()) builder.header("Authorization", authorization);
             HttpResponse<String> response = httpClient.send(builder.GET().build(), HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() == 404) {
@@ -147,7 +155,9 @@ public class PaymentPolicyService {
                 + "?tenantId=" + enc(scope.getTenantId()) + "&maisonId=" + enc(firstNonBlank(scope.getMaisonId(), scope.getTenantId()));
             HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(url))
                 .timeout(Duration.ofSeconds(3)).header("Accept", "application/json")
-                .header("X-CE-Tenant-Id", scope.getTenantId());
+                .header("X-CE-Tenant-Id", scope.getTenantId())
+                .header(TraceContext.TRACEPARENT_HEADER, TraceContext.traceparent())
+                .header(TraceContext.TRACE_ID_HEADER, TraceContext.traceIdHeader());
             if (authorization != null && !authorization.isBlank()) builder.header("Authorization", authorization);
             HttpResponse<String> response = httpClient.send(builder.GET().build(), HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
@@ -256,61 +266,24 @@ public class PaymentPolicyService {
         JsonNode manifest = parseCanonical(snapshot.manifestJson());
         verifyManifest(manifest, snapshot.releaseNo(), snapshot.contentHash(),
             snapshot.manifestSignature(), scope, pinned, LocalDateTime.now());
-        LocalDateTime expiresAt = requiredDateTime(manifest, "expiresAt");
-        if (!LocalDateTime.now().isBefore(expiresAt)) {
-            throw new DcException(DcErrorCode.FORBIDDEN, "Payment policy snapshot expired: " + snapshot.releaseNo());
-        }
     }
 
     private void verifyManifest(JsonNode manifest, String releaseNo, String contentHash,
                                 String signature, TransactionScope scope, boolean pinned, LocalDateTime now) {
-        if (signingSecret == null || signingSecret.isBlank()) {
+        boolean hasKey = (signingSecret != null && !signingSecret.isBlank())
+            || (signingPublicKey != null && !signingPublicKey.isBlank());
+        if (!hasKey) {
             throw new DcException(DcErrorCode.DOWNSTREAM_ERROR, "Policy signing secret is not configured");
         }
-        String canonical = canonical(manifest);
-        String expected = hmac(canonical, signingSecret);
-        if (!constantEquals(expected, signature == null ? "" : signature.trim().toLowerCase(Locale.ROOT))) {
-            throw new DcException(DcErrorCode.FORBIDDEN, "Payment policy snapshot signature is invalid");
-        }
-        if (!releaseNo.equals(text(manifest, "releaseNo"))) {
-            throw new DcException(DcErrorCode.FORBIDDEN, "Payment policy release mismatch");
-        }
-        if (!contentHash.equals(text(manifest, "contentHash"))) {
-            throw new DcException(DcErrorCode.FORBIDDEN, "Payment policy contentHash mismatch");
-        }
-        JsonNode contentNode = manifest.get("content");
-        if (contentNode == null || contentNode.isNull()) {
-            throw new DcException(DcErrorCode.FORBIDDEN, "Payment policy content is missing");
-        }
-        String computed = sha256(canonical(contentNode));
-        if (!contentHash.equals(computed)) {
-            throw new DcException(DcErrorCode.FORBIDDEN, "Payment policy content hash mismatch");
-        }
-        JsonNode scopeNode = manifest.path("scope");
-        if (!scope.getTenantId().equals(text(scopeNode, "tenantId"))) {
-            throw new DcException(DcErrorCode.FORBIDDEN, "Payment policy tenant does not match caller");
-        }
-        String maison = firstNonBlank(scope.getMaisonId(), scope.getTenantId());
-        if (!maison.equals(text(scopeNode, "maisonId"))) {
-            throw new DcException(DcErrorCode.FORBIDDEN, "Payment policy maison does not match caller");
-        }
-        String expiresText = text(manifest, "expiresAt");
-        if (expiresText == null) {
-            throw new DcException(DcErrorCode.FORBIDDEN, "Payment policy manifest has no expiry");
-        }
-        LocalDateTime expiresAt;
+        String expectedMaison = firstNonBlank(scope.getMaisonId(), scope.getTenantId());
         try {
-            expiresAt = LocalDateTime.parse(expiresText);
-        } catch (Exception e) {
-            try {
-                expiresAt = java.time.OffsetDateTime.parse(expiresText).toLocalDateTime();
-            } catch (Exception ex) {
-                throw new DcException(DcErrorCode.FORBIDDEN, "Payment policy manifest expiry is invalid");
-            }
-        }
-        if (!now.isBefore(expiresAt)) {
-            throw new DcException(DcErrorCode.FORBIDDEN,
-                "Payment policy snapshot expired: " + releaseNo);
+            PolicyManifestVerifier.verify(canonical(manifest), releaseNo, contentHash, signature,
+                scope.getTenantId(), expectedMaison, scope.getMarketId(), scope.getSellingEntityId(),
+                !pinned, now, signingSecret, signingPublicKey);
+        } catch (PolicyManifestVerifier.PolicyManifestException e) {
+            throw new DcException(DcErrorCode.FORBIDDEN, e.getMessage());
+        } catch (RuntimeException e) {
+            throw new DcException(DcErrorCode.FORBIDDEN, "Payment policy snapshot verification failed: " + e.getMessage());
         }
     }
 
@@ -347,26 +320,18 @@ public class PaymentPolicyService {
 
     private JsonNode parseCanonical(String json) {
         try {
-            return CANON.readTree(canonical(json));
+            return PolicyCrypto.parseJson(canonical(json));
         } catch (Exception e) {
             throw new DcException(DcErrorCode.FORBIDDEN, "Policy JSON is invalid");
         }
     }
 
     private static String canonical(String json) {
-        try {
-            return CANON.writeValueAsString(canonicalNode(CANON.readTree(json)));
-        } catch (Exception e) {
-            throw new IllegalArgumentException("Unable to canonicalize policy JSON", e);
-        }
+        return PolicyCrypto.canonicalJson(json);
     }
 
     private static String canonical(JsonNode node) {
-        try {
-            return CANON.writeValueAsString(canonicalNode(node));
-        } catch (Exception e) {
-            throw new IllegalArgumentException("Unable to canonicalize policy JSON", e);
-        }
+        return PolicyCrypto.canonicalJson(node);
     }
 
     private static Object canonicalNode(JsonNode node) {

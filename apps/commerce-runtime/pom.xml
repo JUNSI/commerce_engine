@@ -50,22 +50,6 @@
             <groupId>com.deepcommerce</groupId>
             <artifactId>cart-service</artifactId>
         </dependency>
-        <dependency>
-            <groupId>com.deepcommerce</groupId>
-            <artifactId>catalog-service</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.deepcommerce</groupId>
-            <artifactId>customer-service</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.deepcommerce</groupId>
-            <artifactId>inventory-service</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.deepcommerce</groupId>
-            <artifactId>campaign-service</artifactId>
-        </dependency>
 
         <!-- Test -->
         <dependency>

@@ -250,6 +250,12 @@ class TrustedQuoteOrderFlowTest {
         assertThat(quoteRepository.findByTenantIdAndQuoteNo("maison-a", quoteNo).orElseThrow().getStatus())
             .isEqualTo("CONSUMED");
         assertThat(outboxEventRepository.count()).isGreaterThanOrEqualTo(1);
+        assertThat(orderOwnershipRepository.findVisibleOrderNos(
+            "maison-a", "maison-a", "cn", "entity-a")).contains(order.getOrderNo());
+        assertThat(orderRepository.countVisible(
+            "maison-a", "maison-a", "cn", "entity-a", "DRAFT", null)).isEqualTo(1);
+        assertThat(orderRepository.countVisible(
+            "maison-b", "maison-b", null, null, null, null)).isZero();
 
         // Same key + same request replays the original order; different content is rejected.
         Order replay = acceptanceService.accept(caller, orderInput(quoteNo, new BigDecimal("128000.00")), "order-key-1");

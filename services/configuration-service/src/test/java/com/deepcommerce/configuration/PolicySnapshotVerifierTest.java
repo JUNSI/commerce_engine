@@ -5,7 +5,10 @@ import com.deepcommerce.configuration.application.service.PolicySnapshotVerifier
 import com.deepcommerce.configuration.application.service.PolicyVerificationException;
 import org.junit.jupiter.api.Test;
 
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
 import java.time.LocalDateTime;
+import java.util.Base64;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -75,5 +78,34 @@ class PolicySnapshotVerifierTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("signing secret");
         assertThat(noSecret.verifySignature(manifestJson, signature)).isFalse();
+    }
+
+    @Test
+    void verifiesEd25519SignedManifestWithoutSharedHmacSecret() throws Exception {
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("Ed25519");
+        KeyPair pair = generator.generateKeyPair();
+        String privateKey = Base64.getEncoder().encodeToString(pair.getPrivate().getEncoded());
+        String publicKey = Base64.getEncoder().encodeToString(pair.getPublic().getEncoded());
+
+        LocalDateTime activatedAt = LocalDateTime.now();
+        LocalDateTime expiresAt = activatedAt.plusHours(24);
+        String contentJson = "{\"a\":1}";
+        String contentHash = PolicyCrypto.contentHash(contentJson);
+        Map<String, Object> manifest = new TreeMap<>();
+        manifest.put("releaseNo", "REL-ED");
+        manifest.put("contentHash", contentHash);
+        manifest.put("content", PolicyCrypto.parseJson(contentJson));
+        manifest.put("activatedAt", activatedAt.toString());
+        manifest.put("expiresAt", expiresAt.toString());
+        manifest.put("scope", Map.of("tenantId", "t1", "maisonId", "m1"));
+        String manifestJson = PolicyCrypto.canonicalJsonObject(manifest);
+        String signature = PolicyCrypto.sign(manifestJson, "", privateKey);
+
+        PolicySnapshotVerifier verifier = new PolicySnapshotVerifier("");
+        verifier.setSigningPublicKey(publicKey);
+        PolicySnapshotVerifier.VerifiedPolicySnapshot snapshot = verifier.verify(manifestJson, signature);
+        assertThat(snapshot.releaseNo()).isEqualTo("REL-ED");
+        assertThat(verifier.verifySignature(manifestJson, signature)).isTrue();
+        assertThatThrownBy(() -> verifier.verify(manifestJson, "AAAA")).isInstanceOf(PolicyVerificationException.class);
     }
 }

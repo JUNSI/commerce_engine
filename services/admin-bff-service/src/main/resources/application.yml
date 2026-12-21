@@ -2,8 +2,6 @@ server:
   port: 8104
 
 spring:
-  main:
-    allow-bean-definition-overriding: true
   autoconfigure:
     exclude:
       - org.springframework.boot.actuate.autoconfigure.tracing.OpenTelemetryAutoConfiguration

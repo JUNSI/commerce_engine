@@ -1,0 +1,458 @@
+openapi: 3.0.3
+info:
+  title: Commerce Runtime S0 API (Quotes, Continuity, Trace, Payment Intents, Cart Lines)
+  version: 1.0.0
+  description: Active S0 runtime endpoints used by the Admin Console transaction and continuity flows.
+paths:
+  /api/v1/quotes:
+    post:
+      operationId: createTrustedQuote
+      tags: [Quote]
+      summary: Create an immutable trusted quote from master basket and partial checkout
+      parameters:
+        - $ref: '_common.yaml#/components/parameters/XChannel'
+        - $ref: '_common.yaml#/components/parameters/IdempotencyKey'
+        - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
+        - {name: X-CE-Maison-Id, in: header, required: false, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [channel, currency, cartId]
+              properties:
+                channel: {type: string, enum: [web, crc, retail], example: web}
+                customerTier: {type: string, example: gold}
+                currency: {type: string, example: CNY}
+                customerId: {type: string, nullable: true, example: SYN-CUST-VIC-1001}
+                storeCode: {type: string, example: STORE-WEB-001}
+                boutiqueCode: {type: string, example: STORE-WEB-001}
+                cartId: {type: string, example: CRT-123}
+                checkoutCartId: {type: string, example: CHK-123}
+                checkoutLineIds: {type: array, items: {type: string}, example: [line-1]}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+  /api/v1/quotes/price-book:
+    get:
+      operationId: listPriceBook
+      tags: [Quote]
+      summary: List active versioned test price book rows for the tenant
+      parameters:
+        - $ref: '_common.yaml#/components/parameters/XChannel'
+        - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+  /api/v1/quotes/{quoteNo}:
+    get:
+      operationId: getTrustedQuote
+      tags: [Quote]
+      summary: Read a quote by original quote number within tenant scope
+      parameters:
+        - $ref: '_common.yaml#/components/parameters/XChannel'
+        - {name: quoteNo, in: path, required: true, schema: {type: string}}
+        - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '404': {$ref: '_common.yaml#/components/responses/NotFound'}
+  /api/v1/continuity/evaluate:
+    post:
+      operationId: evaluateContinuity
+      tags: [Continuity]
+      summary: Evaluate policy-driven continuity decision for a typed failure fact and original reference
+      parameters:
+        - $ref: '_common.yaml#/components/parameters/XChannel'
+        - $ref: '_common.yaml#/components/parameters/IdempotencyKey'
+        - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [failureType]
+              properties:
+                failureType: {type: string, example: UNKNOWN}
+                quoteNo: {type: string, example: QTE-123}
+                orderNo: {type: string, example: ORD-123}
+                message: {type: string, example: "PSP outcome unknown"}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+  /api/v1/continuity/pending-requests:
+    get:
+      operationId: listPendingConfirmationRequests
+      tags: [Continuity]
+      summary: List pending confirmation requests in the current tenant
+      parameters:
+        - $ref: '_common.yaml#/components/parameters/XChannel'
+        - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+    post:
+      operationId: createPendingConfirmationRequest
+      tags: [Continuity]
+      summary: Persist a pending confirmation request without inventory promise
+      parameters:
+        - $ref: '_common.yaml#/components/parameters/XChannel'
+        - $ref: '_common.yaml#/components/parameters/IdempotencyKey'
+        - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [failureType]
+              properties:
+                failureType: {type: string, example: TIMEOUT}
+                quoteNo: {type: string, example: QTE-123}
+                orderNo: {type: string, example: ORD-123}
+                message: {type: string, example: "Awaiting confirmation"}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+  /api/v1/continuity/pending-requests/{requestNo}:
+    get:
+      operationId: getPendingConfirmationRequest
+      tags: [Continuity]
+      summary: Read pending request by request number
+      parameters:
+        - $ref: '_common.yaml#/components/parameters/XChannel'
+        - {name: requestNo, in: path, required: true, schema: {type: string}}
+        - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '404': {$ref: '_common.yaml#/components/responses/NotFound'}
+  /api/v1/continuity/pending-requests/{requestNo}/resolve:
+    post:
+      operationId: resolvePendingConfirmationRequest
+      tags: [Continuity]
+      summary: Resolve a pending confirmation request as RECOVERED or CANCELLED
+      parameters:
+        - $ref: '_common.yaml#/components/parameters/XChannel'
+        - $ref: '_common.yaml#/components/parameters/IdempotencyKey'
+        - {name: requestNo, in: path, required: true, schema: {type: string}}
+        - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: {type: string, enum: [RECOVERED, CANCELLED], example: RECOVERED}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+  /api/v1/traces:
+    get:
+      operationId: queryTransactionTrace
+      tags: [Trace]
+      summary: Query trace events and outcome by original business reference
+      parameters:
+        - $ref: '_common.yaml#/components/parameters/XChannel'
+        - {name: reference, in: query, required: true, schema: {type: string}}
+        - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+  /api/v1/traces/events:
+    post:
+      operationId: recordTraceEvent
+      tags: [Trace]
+      summary: Record a redacted trace event for an original reference
+      parameters:
+        - $ref: '_common.yaml#/components/parameters/XChannel'
+        - $ref: '_common.yaml#/components/parameters/IdempotencyKey'
+        - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reference, stage, stageKey, status]
+              properties:
+                reference: {type: string, example: ORD-123}
+                source: {type: string, example: payment-runtime}
+                stage: {type: string, example: Payment}
+                stageKey: {type: string, example: payment-intent}
+                status: {type: string, example: success}
+                message: {type: string, example: "Payment intent created"}
+                details: {type: object, additionalProperties: true}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+  /api/v1/payment-intents:
+    get:
+      operationId: listPaymentIntents
+      tags: [Payment]
+      summary: List payment intents by quote or order reference
+      parameters:
+        - $ref: '_common.yaml#/components/parameters/XChannel'
+        - {name: quoteNo, in: query, schema: {type: string}}
+        - {name: orderNo, in: query, schema: {type: string}}
+        - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+    post:
+      operationId: createPaymentIntent
+      tags: [Payment]
+      summary: Create a payment intent bound to quote/order, policy snapshot and merchant
+      parameters:
+        - $ref: '_common.yaml#/components/parameters/XChannel'
+        - $ref: '_common.yaml#/components/parameters/IdempotencyKey'
+        - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
+        - {name: X-CE-Maison-Id, in: header, required: false, schema: {type: string}}
+        - {name: X-CE-Market-Id, in: header, required: false, schema: {type: string}}
+        - {name: X-CE-Selling-Entity-Id, in: header, required: false, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                quoteNo: {type: string, example: QTE-123}
+                orderNo: {type: string, example: ORD-123}
+                amount: {type: number, example: 128000}
+                currency: {type: string, example: CNY}
+                channel: {type: string, example: web}
+                paymentMethod: {type: string, example: ALIPAY}
+                merchantId: {type: string, example: MERCH-CN-ALIPAY}
+                policyReleaseId: {type: string, example: REL-123}
+                policyVersion: {type: string, example: abc123}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+  /api/v1/payment-intents/{intentNo}:
+    get:
+      operationId: getPaymentIntent
+      tags: [Payment]
+      summary: Query a payment intent by original intent number
+      parameters:
+        - $ref: '_common.yaml#/components/parameters/XChannel'
+        - {name: intentNo, in: path, required: true, schema: {type: string}}
+        - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '404': {$ref: '_common.yaml#/components/responses/NotFound'}
+  /api/v1/payment-intents/{intentNo}/attempts:
+    post:
+      operationId: createPaymentAttempt
+      tags: [Payment]
+      summary: Create a controlled PSP attempt for an intent
+      parameters:
+        - $ref: '_common.yaml#/components/parameters/XChannel'
+        - $ref: '_common.yaml#/components/parameters/IdempotencyKey'
+        - {name: intentNo, in: path, required: true, schema: {type: string}}
+        - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                provider: {type: string, example: ALIPAY}
+                simulateResult: {type: string, enum: [success, declined, unknown, timeout], example: unknown}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+  /api/v1/payment-intents/{intentNo}/query:
+    post:
+      operationId: queryPaymentIntentOriginalReference
+      tags: [Payment]
+      summary: Query original PSP reference; never blindly retry an UNKNOWN payment
+      parameters:
+        - $ref: '_common.yaml#/components/parameters/XChannel'
+        - $ref: '_common.yaml#/components/parameters/IdempotencyKey'
+        - {name: intentNo, in: path, required: true, schema: {type: string}}
+        - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                queryResult: {type: string, enum: [success, declined, unknown], example: success}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+  /api/v1/payment-intents/{intentNo}/attempts/{attemptNo}/query:
+    post:
+      operationId: queryPaymentAttemptOriginalReference
+      tags: [Payment]
+      summary: Query original PSP reference for a specific attempt
+      parameters:
+        - $ref: '_common.yaml#/components/parameters/XChannel'
+        - $ref: '_common.yaml#/components/parameters/IdempotencyKey'
+        - {name: intentNo, in: path, required: true, schema: {type: string}}
+        - {name: attemptNo, in: path, required: true, schema: {type: string}}
+        - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+  /api/v1/carts/by-no/{cartNo}:
+    get:
+      operationId: getCartByNo
+      tags: [Cart]
+      summary: Read a cart by business cart number within tenant scope
+      parameters:
+        - $ref: '_common.yaml#/components/parameters/XChannel'
+        - {name: cartNo, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '404': {$ref: '_common.yaml#/components/responses/NotFound'}
+  /api/v1/carts/{id}/items:
+    get:
+      operationId: listCartItems
+      tags: [Cart]
+      summary: List lines of a cart
+      parameters:
+        - $ref: '_common.yaml#/components/parameters/XChannel'
+        - {name: id, in: path, required: true, schema: {type: integer}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '404': {$ref: '_common.yaml#/components/responses/NotFound'}
+  /api/v1/carts/{id}/line-links:
+    get:
+      operationId: listCartLineLinks
+      tags: [Cart]
+      summary: List bidirectional master and checkout line references
+      parameters:
+        - $ref: '_common.yaml#/components/parameters/XChannel'
+        - {name: id, in: path, required: true, schema: {type: integer}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '404': {$ref: '_common.yaml#/components/responses/NotFound'}
+  /api/v1/carts/{cartNo}/items:
+    post:
+      operationId: addCartItem
+      tags: [Cart]
+      summary: Add a line item to the master cart
+      parameters:
+        - $ref: '_common.yaml#/components/parameters/XChannel'
+        - $ref: '_common.yaml#/components/parameters/IdempotencyKey'
+        - {name: cartNo, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sku, quantity]
+              properties:
+                sku: {type: string, example: RING-001}
+                quantity: {type: integer, example: 1}
+                price: {type: number, example: 128000}
+                vas: {type: array, items: {type: string}, example: [GIFT_WRAP]}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+  /api/v1/carts/{cartNo}/items/{lineId}:
+    put:
+      operationId: updateCartItemQuantity
+      tags: [Cart]
+      summary: Update line quantity by cart number and line id
+      parameters:
+        - $ref: '_common.yaml#/components/parameters/XChannel'
+        - $ref: '_common.yaml#/components/parameters/IdempotencyKey'
+        - {name: cartNo, in: path, required: true, schema: {type: string}}
+        - {name: lineId, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [qty]
+              properties:
+                qty: {type: integer, example: 2}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+    delete:
+      operationId: removeCartItem
+      tags: [Cart]
+      summary: Remove a line item from the master cart
+      parameters:
+        - $ref: '_common.yaml#/components/parameters/XChannel'
+        - $ref: '_common.yaml#/components/parameters/IdempotencyKey'
+        - {name: cartNo, in: path, required: true, schema: {type: string}}
+        - {name: lineId, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: '_common.yaml#/components/responses/Conflict'}
+        '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}

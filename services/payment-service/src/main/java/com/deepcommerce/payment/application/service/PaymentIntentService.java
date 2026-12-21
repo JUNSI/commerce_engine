@@ -21,7 +21,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -111,7 +115,31 @@ public class PaymentIntentService {
     @Autowired(required = false)
     private PaymentPolicyService paymentPolicyService;
 
-    @Transactional
+    @Autowired(required = false)
+    private PlatformTransactionManager transactionManager;
+
+    private <T> T inTransaction(java.util.function.Supplier<T> action) {
+        if (transactionManager == null) {
+            return action.get();
+        }
+        return new TransactionTemplate(transactionManager).execute(status -> action.get());
+    }
+
+    private void emitTraceAfterCommit(TransactionScope scope, String reference, String stage, String stageKey,
+                                      String status, String message, Map<String, Object> details,
+                                      String authorization) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    emitTrace(scope, reference, stage, stageKey, status, message, details, authorization);
+                }
+            });
+        } else {
+            emitTrace(scope, reference, stage, stageKey, status, message, details, authorization);
+        }
+    }
+
     public Map<String, Object> createIntent(IntentRequest request, String authorization) {
         TransactionScope scope = TransactionScopeContext.require();
         if ("group".equalsIgnoreCase(scope.getTenantId())) {
@@ -296,59 +324,80 @@ public class PaymentIntentService {
             }
         }
 
+        final BigDecimal finalAmount = amount;
+        final String finalCurrency = currency;
+        final String finalPolicyReleaseId = policyReleaseId;
+        final String finalPolicyVersion = policyVersion;
+        final LocalDateTime finalPolicyExpiresAt = policyExpiresAt;
+        final LocalDateTime finalPolicyVerifiedAt = policyVerifiedAt;
+        final String finalPolicySource = policySource;
+        final String finalCartNo = cartNo;
+        final String finalCheckoutCartNo = checkoutCartNo;
+        final String sellingEntityId = trimToNull(request.getSellingEntityId());
         String intentNo = "PINT-" + UUID.randomUUID().toString().replace("-", "").substring(0, 20).toUpperCase();
         String paymentNo = "PAY-" + UUID.randomUUID().toString().replace("-", "").substring(0, 20).toUpperCase();
 
-        Payment payment = new Payment();
-        payment.setPaymentNo(paymentNo);
-        payment.setOrderNo(orderNo);
-        payment.setAmount(amount);
-        payment.setCurrency(currency);
-        payment.setPaymentMethod(paymentMethod);
-        payment.setChannel(channel);
-        payment.setStatus(PaymentStatus.CREATED.name());
-        payment.setExpiredAt(LocalDateTime.now().plusHours(24));
-        payment.setIdempotencyKey("intent:" + intentNo);
-        payment.setMetadata("{\"intentNo\":\"" + intentNo + "\",\"quoteNo\":\"" + (quoteNo == null ? "" : quoteNo)
-            + "\",\"merchantId\":\"" + resolvedMerchant + "\"}");
-        Payment savedPayment = paymentRepository.save(payment);
+        Map<String, Object> view = inTransaction(() -> {
+            Payment payment = new Payment();
+            payment.setTenantId(scope.getTenantId());
+            payment.setPaymentNo(paymentNo);
+            payment.setOrderNo(orderNo);
+            payment.setAmount(finalAmount);
+            payment.setCurrency(finalCurrency);
+            payment.setPaymentMethod(paymentMethod);
+            payment.setChannel(channel);
+            payment.setStatus(PaymentStatus.CREATED.name());
+            payment.setExpiredAt(LocalDateTime.now().plusHours(24));
+            payment.setIdempotencyKey("intent:" + intentNo);
+            payment.setMetadata("{\"intentNo\":\"" + intentNo + "\",\"quoteNo\":\"" + (quoteNo == null ? "" : quoteNo)
+                + "\",\"merchantId\":\"" + resolvedMerchant + "\"}");
+            Payment savedPayment = paymentRepository.save(payment);
 
-        PaymentIntent intent = new PaymentIntent();
-        intent.setIntentNo(intentNo);
-        intent.setTenantId(scope.getTenantId());
-        intent.setMaisonId(scope.getMaisonId() == null ? scope.getTenantId() : scope.getMaisonId());
-        intent.setQuoteNo(quoteNo);
-        intent.setOrderNo(orderNo);
-        intent.setAmount(amount);
-        intent.setCurrency(currency);
-        intent.setMerchantId(resolvedMerchant);
-        intent.setSellingEntityId(trimToNull(request.getSellingEntityId()));
-        intent.setChannel(channel);
-        intent.setPaymentMethod(paymentMethod);
-        intent.setStatus(STATUS_CREATED);
-        intent.setPaymentNo(savedPayment.getPaymentNo());
-        intent.setPaymentId(savedPayment.getId());
-        intent.setPolicyReleaseId(policyReleaseId);
-        intent.setPolicyVersion(policyVersion);
-        intent.setPolicyExpiresAt(policyExpiresAt);
-        intent.setPolicyVerifiedAt(policyVerifiedAt);
-        intent.setPolicySource(policySource);
-        intent.setCartNo(cartNo);
-        intent.setCheckoutCartNo(checkoutCartNo);
-        intent.setIdempotencyKey(idempotencyKey);
-        intent.setRequestHash(requestHash);
-        intent.setAllowedActions("START_ATTEMPT");
-        PaymentIntent saved = intentRepository.save(intent);
-        eventPublisher.publishPaymentCreated(savedPayment.getPaymentNo(), orderNo, amount, currency);
+            PaymentIntent intent = new PaymentIntent();
+            intent.setIntentNo(intentNo);
+            intent.setTenantId(scope.getTenantId());
+            intent.setMaisonId(scope.getMaisonId() == null ? scope.getTenantId() : scope.getMaisonId());
+            intent.setQuoteNo(quoteNo);
+            intent.setOrderNo(orderNo);
+            intent.setAmount(finalAmount);
+            intent.setCurrency(finalCurrency);
+            intent.setMerchantId(resolvedMerchant);
+            intent.setSellingEntityId(sellingEntityId);
+            intent.setChannel(channel);
+            intent.setPaymentMethod(paymentMethod);
+            intent.setStatus(STATUS_CREATED);
+            intent.setPaymentNo(savedPayment.getPaymentNo());
+            intent.setPaymentId(savedPayment.getId());
+            intent.setPolicyReleaseId(finalPolicyReleaseId);
+            intent.setPolicyVersion(finalPolicyVersion);
+            intent.setPolicyExpiresAt(finalPolicyExpiresAt);
+            intent.setPolicyVerifiedAt(finalPolicyVerifiedAt);
+            intent.setPolicySource(finalPolicySource);
+            intent.setCartNo(finalCartNo);
+            intent.setCheckoutCartNo(finalCheckoutCartNo);
+            intent.setIdempotencyKey(idempotencyKey);
+            intent.setRequestHash(requestHash);
+            intent.setAllowedActions("START_ATTEMPT");
+            PaymentIntent saved = intentRepository.save(intent);
+            eventPublisher.publishPaymentCreated(savedPayment.getPaymentNo(), orderNo, finalAmount, finalCurrency);
+            return toView(saved);
+        });
+
+        Map<String, Object> traceDetails = new LinkedHashMap<>();
+        traceDetails.put("intentNo", intentNo);
+        traceDetails.put("paymentNo", paymentNo);
+        traceDetails.put("amount", finalAmount);
+        traceDetails.put("currency", finalCurrency);
+        traceDetails.put("merchantId", resolvedMerchant);
+        traceDetails.put("quoteNo", quoteNo == null ? "" : quoteNo);
+        traceDetails.put("orderNo", orderNo == null ? "" : orderNo);
+        traceDetails.put("policyReleaseId", finalPolicyReleaseId == null ? "" : finalPolicyReleaseId);
+        traceDetails.put("policyVersion", finalPolicyVersion == null ? "" : finalPolicyVersion);
+        traceDetails.put("policySource", finalPolicySource == null ? "" : finalPolicySource);
         emitTrace(scope, firstNonBlank(orderNo, quoteNo, intentNo), "Payment", "payment-intent", "success",
             "Payment intent created and bound to " + (quoteNo != null ? "quote " + quoteNo : "order " + orderNo),
-            Map.of("intentNo", intentNo, "paymentNo", savedPayment.getPaymentNo(), "amount", amount,
-                "currency", currency, "merchantId", resolvedMerchant, "quoteNo", quoteNo == null ? "" : quoteNo,
-                "orderNo", orderNo == null ? "" : orderNo,
-                "policyReleaseId", policyReleaseId == null ? "" : policyReleaseId,
-                "policyVersion", policyVersion == null ? "" : policyVersion,
-                "policySource", policySource == null ? "" : policySource));
-        return toView(saved);
+            traceDetails, authorization);
+        return view;
     }
 
     @Transactional
@@ -423,13 +472,13 @@ public class PaymentIntentService {
             default -> applyUnknown(intent, attempt, "TIMEOUT",
                 "PSP request timed out; outcome is UNKNOWN — query the original reference");
         }
-        emitTrace(scope, firstNonBlank(intent.getOrderNo(), intent.getQuoteNo(), intentNo), "Payment",
+        emitTraceAfterCommit(scope, firstNonBlank(intent.getOrderNo(), intent.getQuoteNo(), intentNo), "Payment",
             "payment-attempt", "SUCCESS".equals(attempt.getStatus()) ? "success"
                 : "FAILED".equals(attempt.getStatus()) ? "failure" : "unknown",
             attempt.getResponseMessage(),
             Map.of("intentNo", intentNo, "attemptNo", attemptNo, "provider", provider,
                 "providerReference", providerReference, "simulated", true,
-                "paymentNo", intent.getPaymentNo()));
+                "paymentNo", intent.getPaymentNo()), authorization);
         return toView(intent);
     }
 
@@ -468,13 +517,13 @@ public class PaymentIntentService {
             default -> applyUnknown(intent, attempt, attempt.getStatus(),
                 "Original PSP reference is still UNKNOWN; keep querying, do not repeat the charge");
         }
-        emitTrace(scope, firstNonBlank(intent.getOrderNo(), intent.getQuoteNo(), intentNo), "Payment",
+        emitTraceAfterCommit(scope, firstNonBlank(intent.getOrderNo(), intent.getQuoteNo(), intentNo), "Payment",
             "payment-query", "SUCCESS".equals(attempt.getStatus()) ? "success"
                 : "FAILED".equals(attempt.getStatus()) ? "failure" : "unknown",
             attempt.getResponseMessage(),
             Map.of("intentNo", intentNo, "attemptNo", attempt.getAttemptNo(),
                 "providerReference", attempt.getProviderReference(),
-                "resolvedStatus", attempt.getStatus(), "paymentNo", intent.getPaymentNo()));
+                "resolvedStatus", attempt.getStatus(), "paymentNo", intent.getPaymentNo()), authorization);
         return toView(intent);
     }
 
@@ -560,12 +609,16 @@ public class PaymentIntentService {
     }
 
     private Payment requireLinkedPayment(PaymentIntent intent) {
-        if (intent.getPaymentId() != null) {
-            return paymentRepository.findById(intent.getPaymentId())
+        Payment payment = intent.getPaymentId() != null
+            ? paymentRepository.findById(intent.getPaymentId())
+                .orElseThrow(() -> new DcException(DcErrorCode.PAYMENT_NOT_FOUND, "Linked payment not found"))
+            : paymentRepository.findByPaymentNo(intent.getPaymentNo())
                 .orElseThrow(() -> new DcException(DcErrorCode.PAYMENT_NOT_FOUND, "Linked payment not found"));
+        if (payment.getTenantId() != null && intent.getTenantId() != null
+            && !payment.getTenantId().equals(intent.getTenantId())) {
+            throw new DcException(DcErrorCode.PAYMENT_NOT_FOUND, "Linked payment not found");
         }
-        return paymentRepository.findByPaymentNo(intent.getPaymentNo())
-            .orElseThrow(() -> new DcException(DcErrorCode.PAYMENT_NOT_FOUND, "Linked payment not found"));
+        return payment;
     }
 
     private void requireNonGroupTenant(TransactionScope scope) {
@@ -599,6 +652,8 @@ public class PaymentIntentService {
                 .timeout(Duration.ofSeconds(3))
                 .header("Authorization", authorization)
                 .header("X-CE-Tenant-Id", scope.getTenantId())
+                .header(TraceContext.TRACEPARENT_HEADER, TraceContext.traceparent())
+                .header(TraceContext.TRACE_ID_HEADER, TraceContext.traceIdHeader())
                 .GET();
             if (scope.getMaisonId() != null) builder.header("X-CE-Maison-Id", scope.getMaisonId());
             if (scope.getMarketId() != null) builder.header("X-CE-Market-Id", scope.getMarketId());
@@ -666,6 +721,8 @@ public class PaymentIntentService {
                 .timeout(Duration.ofSeconds(3))
                 .header("Authorization", authorization)
                 .header("X-CE-Tenant-Id", scope.getTenantId())
+                .header(TraceContext.TRACEPARENT_HEADER, TraceContext.traceparent())
+                .header(TraceContext.TRACE_ID_HEADER, TraceContext.traceIdHeader())
                 .GET();
             if (scope.getMaisonId() != null) builder.header("X-CE-Maison-Id", scope.getMaisonId());
             if (scope.getMarketId() != null) builder.header("X-CE-Market-Id", scope.getMarketId());
@@ -699,7 +756,7 @@ public class PaymentIntentService {
     }
 
     private void emitTrace(TransactionScope scope, String reference, String stage, String stageKey,
-                           String status, String message, Map<String, Object> details) {
+                           String status, String message, Map<String, Object> details, String authorization) {
         if (commerceUrl == null || commerceUrl.isBlank()) {
             return;
         }
@@ -717,8 +774,11 @@ public class PaymentIntentService {
                 .timeout(Duration.ofSeconds(2))
                 .header("Content-Type", "application/json")
                 .header("X-CE-Tenant-Id", scope.getTenantId())
+                .header(TraceContext.TRACEPARENT_HEADER, TraceContext.traceparent())
+                .header(TraceContext.TRACE_ID_HEADER, TraceContext.traceIdHeader())
                 .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)));
             if (scope.getMaisonId() != null) builder.header("X-CE-Maison-Id", scope.getMaisonId());
+            if (authorization != null && !authorization.isBlank()) builder.header("Authorization", authorization);
             httpClient.send(builder.build(), HttpResponse.BodyHandlers.discarding());
         } catch (Exception e) {
             log.debug("Trace emission to commerce runtime skipped: {}", e.getMessage());

@@ -3,6 +3,9 @@ package com.deepcommerce.apps.commerce.quote;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.ownership.TransactionScope;
+import com.deepcommerce.platform.policy.PolicyCrypto;
+import com.deepcommerce.platform.policy.PolicyManifestVerifier;
+import com.deepcommerce.platform.trace.TraceContext;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
@@ -49,6 +52,9 @@ public class RuntimePolicyService {
     @Value("${ce.policy.signing-secret:${CE_POLICY_SIGNING_SECRET:}}")
     private String signingSecret;
 
+    @Value("${ce.policy.signing-public-key:${CE_POLICY_SIGNING_PUBLIC_KEY:}}")
+    private String signingPublicKey = "";
+
     @Value("${ce.policy.require:true}")
     private boolean requirePolicy;
 
@@ -86,7 +92,9 @@ public class RuntimePolicyService {
             HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(url.toString()))
                 .timeout(Duration.ofSeconds(3))
                 .header("Accept", "application/json")
-                .header("X-CE-Tenant-Id", scope.getTenantId());
+                .header("X-CE-Tenant-Id", scope.getTenantId())
+                .header(TraceContext.TRACEPARENT_HEADER, TraceContext.traceparent())
+                .header(TraceContext.TRACE_ID_HEADER, TraceContext.traceIdHeader());
             if (authorization != null && !authorization.isBlank()) {
                 builder.header("Authorization", authorization);
             }
@@ -155,7 +163,7 @@ public class RuntimePolicyService {
                 RuntimePolicySnapshot entity = cached.get();
                 try {
                     Snapshot snapshot = toSnapshot(entity, "CACHE_OFFLINE");
-                    verifySnapshotRecord(snapshot, scope, false, LocalDateTime.now());
+                    verifySnapshotRecord(snapshot, scope, true, LocalDateTime.now());
                     return snapshot;
                 } catch (RuntimeException e) {
                     log.warn("Cached policy snapshot rejected: {}", e.getMessage());
@@ -203,57 +211,22 @@ public class RuntimePolicyService {
     private void verifySignatureAndContent(JsonNode manifest, String releaseNo, String contentHash,
                                            String signature, TransactionScope scope, boolean requireActive,
                                            LocalDateTime now) {
-        String canonical = RuntimePolicyCrypto.canonicalJson(manifest);
-        String secret = signingSecret;
-        if (secret == null || secret.isBlank()) {
+        boolean hasKey = (signingSecret != null && !signingSecret.isBlank())
+            || (signingPublicKey != null && !signingPublicKey.isBlank());
+        if (!hasKey) {
             throw new DcException(DcErrorCode.DOWNSTREAM_ERROR,
                 "Policy signing secret is not configured; cannot verify trusted snapshot");
         }
-        String expected = RuntimePolicyCrypto.hmacSha256Hex(canonical, secret);
-        if (!RuntimePolicyCrypto.constantTimeEquals(expected, signature == null ? "" : signature.trim().toLowerCase())) {
-            throw new DcException(DcErrorCode.FORBIDDEN, "Policy snapshot signature is invalid");
-        }
-        String manifestRelease = text(manifest, "releaseNo");
-        if (!releaseNo.equals(manifestRelease)) {
-            throw new DcException(DcErrorCode.FORBIDDEN, "Policy snapshot releaseNo mismatch");
-        }
-        String manifestHash = text(manifest, "contentHash");
-        if (!contentHash.equals(manifestHash)) {
-            throw new DcException(DcErrorCode.FORBIDDEN, "Policy snapshot contentHash mismatch");
-        }
-        JsonNode contentNode = manifest.get("content");
-        if (contentNode == null || contentNode.isNull()) {
-            throw new DcException(DcErrorCode.FORBIDDEN, "Policy manifest content is missing");
-        }
-        String computed = RuntimePolicyCrypto.sha256Hex(RuntimePolicyCrypto.canonicalJson(contentNode));
-        if (!contentHash.equals(computed)) {
-            throw new DcException(DcErrorCode.FORBIDDEN, "Policy manifest content hash mismatch");
-        }
-        JsonNode scopeNode = manifest.path("scope");
-        String tenant = text(scopeNode, "tenantId");
-        String maison = text(scopeNode, "maisonId");
-        if (!scope.getTenantId().equals(tenant)) {
-            throw new DcException(DcErrorCode.FORBIDDEN, "Policy snapshot tenant does not match caller scope");
-        }
+        String canonical = PolicyCrypto.canonicalJson(manifest);
         String expectedMaison = firstNonBlank(scope.getMaisonId(), scope.getTenantId());
-        if (!expectedMaison.equals(maison)) {
-            throw new DcException(DcErrorCode.FORBIDDEN, "Policy snapshot maison does not match caller scope");
-        }
-        String manifestMarket = text(scopeNode, "marketId");
-        if (scope.getMarketId() != null && !scope.getMarketId().isBlank()
-            && manifestMarket != null && !manifestMarket.isBlank()
-            && !scope.getMarketId().equals(manifestMarket)) {
-            throw new DcException(DcErrorCode.FORBIDDEN, "Policy snapshot market does not match caller scope");
-        }
-        String manifestSelling = text(scopeNode, "sellingEntityId");
-        if (scope.getSellingEntityId() != null && !scope.getSellingEntityId().isBlank()
-            && manifestSelling != null && !manifestSelling.isBlank()
-            && !scope.getSellingEntityId().equals(manifestSelling)) {
-            throw new DcException(DcErrorCode.FORBIDDEN, "Policy snapshot selling entity does not match caller scope");
-        }
-        LocalDateTime expiresAt = requiredDateTime(manifest, "expiresAt");
-        if (expiresAt != null && !now.isBefore(expiresAt)) {
-            throw new DcException(DcErrorCode.FORBIDDEN, "Policy snapshot has expired: " + releaseNo);
+        try {
+            PolicyManifestVerifier.verify(canonical, releaseNo, contentHash, signature,
+                scope.getTenantId(), expectedMaison, scope.getMarketId(), scope.getSellingEntityId(),
+                requireActive, now, signingSecret, signingPublicKey);
+        } catch (PolicyManifestVerifier.PolicyManifestException e) {
+            throw new DcException(DcErrorCode.FORBIDDEN, e.getMessage());
+        } catch (RuntimeException e) {
+            throw new DcException(DcErrorCode.FORBIDDEN, "Policy snapshot verification failed: " + e.getMessage());
         }
     }
 

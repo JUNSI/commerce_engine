@@ -6,6 +6,8 @@ services:
   address-service:
     image: deepcommerce/address-service:0.1.0-SNAPSHOT
     container_name: ce-address-service
+    profiles:
+      - legacy
     ports:
       - "8095:8095"
     environment:
@@ -26,7 +28,6 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       - SPRING_FLYWAY_ENABLED=false
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
@@ -50,6 +51,9 @@ services:
     ports:
       - "8104:8104"
     environment:
+      - ADMIN_BFF_LEGACY_SEED_ENABLED=false
+      - CE_ADMIN_DEV_PASSWORD=${CE_ADMIN_DEV_PASSWORD:-local-dev}
+      - CE_ADMIN_OPS_CONTROL_ENABLED=false
       - SPRING_PROFILES_ACTIVE=dev
       - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
       - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
@@ -68,7 +72,6 @@ services:
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
       - SPRING_FLYWAY_ENABLED=false
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       - ORDER_SERVICE_HOST=order-service
       - PAYMENT_SERVICE_HOST=payment-service
       - INVENTORY_SERVICE_HOST=inventory-service
@@ -99,7 +102,6 @@ services:
       - deploy_deploy_commerce-engine
     volumes:
       - ../contracts/dependencies.yaml:/contracts/dependencies.yaml:ro
-      - /var/run/docker.sock:/var/run/docker.sock:ro
     depends_on:
       - mysql
       - rabbitmq
@@ -111,6 +113,8 @@ services:
   auth-forwarder-service:
     image: deepcommerce/auth-forwarder-service:0.1.0-SNAPSHOT
     container_name: ce-auth-forwarder-service
+    profiles:
+      - legacy
     ports:
       - "8103:8103"
     environment:
@@ -131,7 +135,6 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       - SPRING_FLYWAY_ENABLED=false
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
@@ -152,6 +155,8 @@ services:
   campaign-service:
     image: deepcommerce/campaign-service:0.1.0-SNAPSHOT
     container_name: ce-campaign-service
+    profiles:
+      - legacy
     ports:
       - "8087:8087"
       - "19087:19087"
@@ -173,7 +178,6 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       - SPRING_FLYWAY_ENABLED=false
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
@@ -194,6 +198,8 @@ services:
   care-service:
     image: deepcommerce/care-service:0.1.0-SNAPSHOT
     container_name: ce-care-service
+    profiles:
+      - legacy
     ports:
       - "8091:8091"
       - "19091:19091"
@@ -216,7 +222,6 @@ services:
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
       - SPRING_FLYWAY_ENABLED=false
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
       - SPRING_CLOUD_CONSUL_HOST=consul
@@ -236,6 +241,8 @@ services:
   cart-service:
     image: deepcommerce/cart-service:0.1.0-SNAPSHOT
     container_name: ce-cart-service
+    profiles:
+      - legacy
     ports:
       - "8084:8084"
       - "19084:19084"
@@ -258,7 +265,6 @@ services:
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
       - SPRING_FLYWAY_ENABLED=false
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
       - SPRING_CLOUD_CONSUL_HOST=consul
@@ -278,6 +284,8 @@ services:
   catalog-service:
     image: deepcommerce/catalog-service:0.1.0-SNAPSHOT
     container_name: ce-catalog-service
+    profiles:
+      - legacy
     ports:
       - "8085:8085"
       - "19088:19088"
@@ -299,7 +307,6 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       - SPRING_FLYWAY_ENABLED=false
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
@@ -320,6 +327,8 @@ services:
   compliance-service:
     image: deepcommerce/compliance-service:0.1.0-SNAPSHOT
     container_name: ce-compliance-service
+    profiles:
+      - legacy
     ports:
       - "8089:8089"
       - "19089:19089"
@@ -342,7 +351,6 @@ services:
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
       - SPRING_FLYWAY_ENABLED=false
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
       - SPRING_CLOUD_CONSUL_HOST=consul
@@ -362,6 +370,8 @@ services:
   configuration-service:
     image: deepcommerce/configuration-service:0.1.0-SNAPSHOT
     container_name: ce-configuration-service
+    profiles:
+      - legacy
     ports:
       - "8099:8099"
       - "19086:19086"
@@ -383,7 +393,6 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       - SPRING_FLYWAY_ENABLED=false
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
@@ -404,6 +413,8 @@ services:
   customer-service:
     image: deepcommerce/customer-service:0.1.0-SNAPSHOT
     container_name: ce-customer-service
+    profiles:
+      - legacy
     ports:
       - "8086:8086"
       - "19093:19084"
@@ -425,7 +436,6 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       - SPRING_FLYWAY_ENABLED=false
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
@@ -447,6 +457,8 @@ services:
   delivery-service:
     image: deepcommerce/delivery-service:0.1.0-SNAPSHOT
     container_name: ce-delivery-service
+    profiles:
+      - legacy
     ports:
       - "8094:8094"
     environment:
@@ -467,7 +479,6 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       - SPRING_FLYWAY_ENABLED=false
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
@@ -488,6 +499,8 @@ services:
   detection-service:
     image: deepcommerce/detection-service:0.1.0-SNAPSHOT
     container_name: ce-detection-service
+    profiles:
+      - legacy
     ports:
       - "8090:8090"
       - "29090:19090"
@@ -510,7 +523,6 @@ services:
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
       - SPRING_FLYWAY_ENABLED=false
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
       - SPRING_CLOUD_CONSUL_HOST=consul
@@ -530,6 +542,8 @@ services:
   fapiao-service:
     image: deepcommerce/fapiao-service:0.1.0-SNAPSHOT
     container_name: ce-fapiao-service
+    profiles:
+      - legacy
     ports:
       - "8092:8092"
     environment:
@@ -550,7 +564,6 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       - SPRING_FLYWAY_ENABLED=false
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
@@ -571,6 +584,8 @@ services:
   import-export-service:
     image: deepcommerce/import-export-service:0.1.0-SNAPSHOT
     container_name: ce-import-export-service
+    profiles:
+      - legacy
     ports:
       - "8100:8100"
     environment:
@@ -591,7 +606,6 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       - SPRING_FLYWAY_ENABLED=false
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
@@ -612,6 +626,8 @@ services:
   inventory-service:
     image: deepcommerce/inventory-service:0.1.0-SNAPSHOT
     container_name: ce-inventory-service
+    profiles:
+      - legacy
     ports:
       - "8083:8083"
       - "19083:19083"
@@ -634,7 +650,6 @@ services:
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
       - SPRING_FLYWAY_ENABLED=false
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
       - SPRING_CLOUD_CONSUL_HOST=consul
@@ -654,6 +669,8 @@ services:
   notification-service:
     image: deepcommerce/notification-service:0.1.0-SNAPSHOT
     container_name: ce-notification-service
+    profiles:
+      - legacy
     ports:
       - "8093:8093"
     environment:
@@ -674,7 +691,6 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       - SPRING_FLYWAY_ENABLED=false
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
@@ -695,6 +711,8 @@ services:
   order-service:
     image: deepcommerce/order-service:0.1.0-SNAPSHOT
     container_name: ce-order-service
+    profiles:
+      - legacy
     ports:
       - "18081:8081"
       - "19081:19081"
@@ -717,7 +735,6 @@ services:
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
       - SPRING_FLYWAY_ENABLED=false
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
       - SPRING_CLOUD_CONSUL_HOST=consul
@@ -737,6 +754,8 @@ services:
   payment-service:
     image: deepcommerce/payment-service:0.1.0-SNAPSHOT
     container_name: ce-payment-service
+    profiles:
+      - legacy
     ports:
       - "8082:8082"
       - "19082:19082"
@@ -759,7 +778,6 @@ services:
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
       - SPRING_FLYWAY_ENABLED=false
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
       - SPRING_CLOUD_CONSUL_HOST=consul
@@ -779,6 +797,8 @@ services:
   referential-service:
     image: deepcommerce/referential-service:0.1.0-SNAPSHOT
     container_name: ce-referential-service
+    profiles:
+      - legacy
     ports:
       - "8097:8097"
       - "19092:19092"
@@ -800,7 +820,6 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       - SPRING_FLYWAY_ENABLED=false
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
@@ -821,6 +840,8 @@ services:
   retail-document-service:
     image: deepcommerce/retail-document-service:0.1.0-SNAPSHOT
     container_name: ce-retail-document-service
+    profiles:
+      - legacy
     ports:
       - "8098:8098"
     environment:
@@ -841,7 +862,6 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       - SPRING_FLYWAY_ENABLED=false
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
@@ -862,6 +882,8 @@ services:
   saga-orchestrator-service:
     image: deepcommerce/saga-orchestrator-service:0.1.0-SNAPSHOT
     container_name: ce-saga-orchestrator-service
+    profiles:
+      - legacy
     ports:
       - "8102:8102"
     environment:
@@ -889,7 +911,6 @@ services:
       - COMPLIANCE_SERVICE_HOST=compliance-service
       - DETECTION_SERVICE_HOST=detection-service
       - CARE_SERVICE_HOST=care-service
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
       - SPRING_CLOUD_CONSUL_HOST=consul
@@ -910,6 +931,8 @@ services:
   scheduler-service:
     image: deepcommerce/scheduler-service:0.1.0-SNAPSHOT
     container_name: ce-scheduler-service
+    profiles:
+      - legacy
     ports:
       - "8101:8101"
     environment:
@@ -930,7 +953,6 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       - SPRING_FLYWAY_ENABLED=false
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
@@ -951,14 +973,15 @@ services:
   cdc-relay-service:
     image: deepcommerce/cdc-relay-service:0.1.0-SNAPSHOT
     container_name: ce-cdc-relay-service
+    profiles:
+      - legacy
     ports:
-      - "8112:8110"
+      - "8114:8110"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
       - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
       - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
       - SERVER_PORT=8110
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       - MYSQL_HOST=mysql
       - RABBITMQ_HOST=rabbitmq
       - SPRING_RABBITMQ_HOST=rabbitmq
@@ -986,6 +1009,8 @@ services:
   store-service:
     image: deepcommerce/store-service:0.1.0-SNAPSHOT
     container_name: ce-store-service
+    profiles:
+      - legacy
     ports:
       - "18088:8088"
       - "19085:19085"
@@ -1007,7 +1032,6 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       - SPRING_FLYWAY_ENABLED=false
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
@@ -1028,6 +1052,8 @@ services:
   subscription-service:
     image: deepcommerce/subscription-service:0.1.0-SNAPSHOT
     container_name: ce-subscription-service
+    profiles:
+      - legacy
     ports:
       - "8096:8096"
     environment:
@@ -1048,7 +1074,6 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       - SPRING_FLYWAY_ENABLED=false
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
@@ -1069,6 +1094,8 @@ services:
   adapter-framework:
     image: deepcommerce/adapter-framework:0.1.0-SNAPSHOT
     container_name: ce-adapter-framework
+    profiles:
+      - legacy
     ports:
       - "18200:8200"
     environment:
@@ -1106,6 +1133,8 @@ services:
   addr-tencent-adapter:
     image: deepcommerce/addr-tencent-adapter:0.1.0-SNAPSHOT
     container_name: ce-addr-tencent-adapter
+    profiles:
+      - legacy
     ports:
       - "8218:8218"
     environment:
@@ -1128,7 +1157,6 @@ services:
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
       - SPRING_FLYWAY_ENABLED=false
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
       - SPRING_CLOUD_CONSUL_HOST=consul
@@ -1148,6 +1176,8 @@ services:
   crm-webpower-adapter:
     image: deepcommerce/crm-webpower-adapter:0.1.0-SNAPSHOT
     container_name: ce-crm-webpower-adapter
+    profiles:
+      - legacy
     ports:
       - "8220:8220"
     environment:
@@ -1168,7 +1198,6 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
       - SPRING_CLOUD_CONSUL_HOST=consul
@@ -1188,6 +1217,8 @@ services:
   fapiao-xforce-adapter:
     image: deepcommerce/fapiao-xforce-adapter:0.1.0-SNAPSHOT
     container_name: ce-fapiao-xforce-adapter
+    profiles:
+      - legacy
     ports:
       - "8213:8213"
     environment:
@@ -1209,7 +1240,6 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
       - SPRING_CLOUD_CONSUL_HOST=consul
@@ -1229,6 +1259,8 @@ services:
   logi-sf-adapter:
     image: deepcommerce/logi-sf-adapter:0.1.0-SNAPSHOT
     container_name: ce-logi-sf-adapter
+    profiles:
+      - legacy
     ports:
       - "8211:8211"
     environment:
@@ -1265,6 +1297,8 @@ services:
   logi-xforce-adapter:
     image: deepcommerce/logi-xforce-adapter:0.1.0-SNAPSHOT
     container_name: ce-logi-xforce-adapter
+    profiles:
+      - legacy
     ports:
       - "8212:8212"
     environment:
@@ -1301,6 +1335,8 @@ services:
   map-matchbox-adapter:
     image: deepcommerce/map-matchbox-adapter:0.1.0-SNAPSHOT
     container_name: ce-map-matchbox-adapter
+    profiles:
+      - legacy
     ports:
       - "8219:8219"
     environment:
@@ -1322,7 +1358,6 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
       - SPRING_CLOUD_CONSUL_HOST=consul
@@ -1342,6 +1377,8 @@ services:
   oms-baison-adapter:
     image: deepcommerce/oms-baison-adapter:0.1.0-SNAPSHOT
     container_name: ce-oms-baison-adapter
+    profiles:
+      - legacy
     ports:
       - "8201:8201"
     environment:
@@ -1363,7 +1400,6 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
       - SPRING_CLOUD_CONSUL_HOST=consul
@@ -1383,6 +1419,8 @@ services:
   oms-baozun-adapter:
     image: deepcommerce/oms-baozun-adapter:0.1.0-SNAPSHOT
     container_name: ce-oms-baozun-adapter
+    profiles:
+      - legacy
     ports:
       - "8202:8202"
     environment:
@@ -1419,6 +1457,8 @@ services:
   oms-custom-adapter:
     image: deepcommerce/oms-custom-adapter:0.1.0-SNAPSHOT
     container_name: ce-oms-custom-adapter
+    profiles:
+      - legacy
     ports:
       - "8204:8204"
     environment:
@@ -1455,6 +1495,8 @@ services:
   oms-sap-adapter:
     image: deepcommerce/oms-sap-adapter:0.1.0-SNAPSHOT
     container_name: ce-oms-sap-adapter
+    profiles:
+      - legacy
     ports:
       - "8203:8203"
     environment:
@@ -1475,7 +1517,6 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
       - SPRING_CLOUD_CONSUL_HOST=consul
@@ -1495,6 +1536,8 @@ services:
   oms-wangdiantong-adapter:
     image: deepcommerce/oms-wangdiantong-adapter:0.1.0-SNAPSHOT
     container_name: ce-oms-wangdiantong-adapter
+    profiles:
+      - legacy
     ports:
       - "8205:8205"
     environment:
@@ -1531,6 +1574,8 @@ services:
   pay-alipay-adapter:
     image: deepcommerce/pay-alipay-adapter:0.1.0-SNAPSHOT
     container_name: ce-pay-alipay-adapter
+    profiles:
+      - legacy
     ports:
       - "8206:8206"
     environment:
@@ -1553,7 +1598,6 @@ services:
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
       - SPRING_FLYWAY_ENABLED=false
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
       - SPRING_CLOUD_CONSUL_HOST=consul
@@ -1573,6 +1617,8 @@ services:
   pay-cod-adapter:
     image: deepcommerce/pay-cod-adapter:0.1.0-SNAPSHOT
     container_name: ce-pay-cod-adapter
+    profiles:
+      - legacy
     ports:
       - "8210:8210"
     environment:
@@ -1594,7 +1640,6 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
       - SPRING_CLOUD_CONSUL_HOST=consul
@@ -1614,6 +1659,8 @@ services:
   pay-unionpay-adapter:
     image: deepcommerce/pay-unionpay-adapter:0.1.0-SNAPSHOT
     container_name: ce-pay-unionpay-adapter
+    profiles:
+      - legacy
     ports:
       - "8208:8208"
     environment:
@@ -1650,6 +1697,8 @@ services:
   pay-unionpay-ums-adapter:
     image: deepcommerce/pay-unionpay-ums-adapter:0.1.0-SNAPSHOT
     container_name: ce-pay-unionpay-ums-adapter
+    profiles:
+      - legacy
     ports:
       - "8209:8209"
     environment:
@@ -1686,6 +1735,8 @@ services:
   pay-wechat-adapter:
     image: deepcommerce/pay-wechat-adapter:0.1.0-SNAPSHOT
     container_name: ce-pay-wechat-adapter
+    profiles:
+      - legacy
     ports:
       - "8207:8207"
     environment:
@@ -1707,7 +1758,6 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
       - SPRING_CLOUD_CONSUL_HOST=consul
@@ -1727,6 +1777,8 @@ services:
   rwf-adapter:
     image: deepcommerce/rwf-adapter:0.1.0-SNAPSHOT
     container_name: ce-rwf-adapter
+    profiles:
+      - legacy
     ports:
       - "8216:8216"
     environment:
@@ -1748,7 +1800,6 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
       - SPRING_CLOUD_CONSUL_HOST=consul
@@ -1768,6 +1819,8 @@ services:
   sap-po-adapter:
     image: deepcommerce/sap-po-adapter:0.1.0-SNAPSHOT
     container_name: ce-sap-po-adapter
+    profiles:
+      - legacy
     ports:
       - "8214:8214"
     environment:
@@ -1789,7 +1842,6 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
       - SPRING_CLOUD_CONSUL_HOST=consul
@@ -1809,6 +1861,8 @@ services:
   swse-adapter:
     image: deepcommerce/swse-adapter:0.1.0-SNAPSHOT
     container_name: ce-swse-adapter
+    profiles:
+      - legacy
     ports:
       - "8217:8217"
     environment:
@@ -1830,7 +1884,6 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
       - SPRING_CLOUD_CONSUL_HOST=consul
@@ -1850,6 +1903,8 @@ services:
   tmall-adapter:
     image: deepcommerce/tmall-adapter:0.1.0-SNAPSHOT
     container_name: ce-tmall-adapter
+    profiles:
+      - legacy
     ports:
       - "8215:8215"
     environment:
@@ -1886,6 +1941,8 @@ services:
   bff-crc:
     image: deepcommerce/bff-crc:0.1.0-SNAPSHOT
     container_name: ce-bff-crc
+    profiles:
+      - legacy
     ports:
       - "8305:8305"
     environment:
@@ -1906,7 +1963,6 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
       - SPRING_CLOUD_CONSUL_HOST=consul
@@ -1926,6 +1982,8 @@ services:
   bff-pos:
     image: deepcommerce/bff-pos:0.1.0-SNAPSHOT
     container_name: ce-bff-pos
+    profiles:
+      - legacy
     ports:
       - "8304:8304"
     environment:
@@ -1946,7 +2004,6 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
       - SPRING_CLOUD_CONSUL_HOST=consul
@@ -1966,6 +2023,8 @@ services:
   bff-tmall:
     image: deepcommerce/bff-tmall:0.1.0-SNAPSHOT
     container_name: ce-bff-tmall
+    profiles:
+      - legacy
     ports:
       - "8303:8303"
     environment:
@@ -1986,7 +2045,6 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
       - SPRING_CLOUD_CONSUL_HOST=consul
@@ -2006,6 +2064,8 @@ services:
   bff-web:
     image: deepcommerce/bff-web:0.1.0-SNAPSHOT
     container_name: ce-bff-web
+    profiles:
+      - legacy
     ports:
       - "8301:8301"
     environment:
@@ -2026,7 +2086,6 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
       - SPRING_CLOUD_CONSUL_HOST=consul
@@ -2046,6 +2105,8 @@ services:
   bff-wechat:
     image: deepcommerce/bff-wechat:0.1.0-SNAPSHOT
     container_name: ce-bff-wechat
+    profiles:
+      - legacy
     ports:
       - "8302:8302"
     environment:
@@ -2066,7 +2127,6 @@ services:
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
       - SPRING_CLOUD_CONSUL_HOST=consul
@@ -2086,6 +2146,8 @@ services:
   admin-domain-service:
     image: deepcommerce/admin-domain-service:0.1.0-SNAPSHOT
     container_name: ce-admin-domain-service
+    profiles:
+      - legacy
     ports:
       - "8105:8080"
       - "19095:19095"
@@ -2108,7 +2170,6 @@ services:
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
       - SPRING_FLYWAY_ENABLED=false
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/admin_bff_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
       - SPRING_DATASOURCE_USERNAME=commerce
       - SPRING_DATASOURCE_PASSWORD=commerce_pass
@@ -2174,7 +2235,6 @@ services:
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=none
       - SPRING_FLYWAY_ENABLED=true
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
       - SPRING_CLOUD_CONSUL_HOST=consul
@@ -2243,7 +2303,6 @@ services:
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=none
       - SPRING_FLYWAY_ENABLED=true
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
       - SPRING_CLOUD_CONSUL_HOST=consul
@@ -2315,7 +2374,6 @@ services:
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=none
       - SPRING_FLYWAY_ENABLED=true
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
       - SPRING_CLOUD_CONSUL_HOST=consul
@@ -2390,7 +2448,6 @@ services:
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=none
       - SPRING_FLYWAY_ENABLED=true
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
       - SPRING_CLOUD_CONSUL_HOST=consul
@@ -2468,7 +2525,6 @@ services:
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=validate
       - SPRING_FLYWAY_ENABLED=true
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
       - SPRING_CLOUD_CONSUL_HOST=consul
@@ -2534,7 +2590,6 @@ services:
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=validate
       - SPRING_FLYWAY_ENABLED=true
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
       - SPRING_CLOUD_CONSUL_HOST=consul
@@ -2603,7 +2658,6 @@ services:
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=none
       - SPRING_FLYWAY_ENABLED=true
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
       - SPRING_CLOUD_CONSUL_HOST=consul
@@ -2675,7 +2729,6 @@ services:
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=none
       - SPRING_FLYWAY_ENABLED=true
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
       - SPRING_CLOUD_CONSUL_HOST=consul

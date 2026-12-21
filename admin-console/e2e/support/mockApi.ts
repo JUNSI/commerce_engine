@@ -290,6 +290,13 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
       details: { orderNo: 'ORD-20261219001', quoteNo: 'QTE-MOCK-001', paymentNo: 'PAY-MOCK-001', sku: 'RING-001' },
     })
   })
+  await page.route(/\/api\/v1\/payment-intents(?:\?.*)?$/, async (route) => {
+    if (route.request().method() === 'GET') {
+      await fulfill(route, [])
+    } else {
+      await fulfill(route, {})
+    }
+  })
   await page.route(/\/api\/v1\/continuity\/pending-requests$/, async (route) => {
     await fulfill(route, [])
   })

@@ -44,7 +44,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "ce.admin.auth.issuer=ce-local-dev",
         "ce.admin.auth.audience=admin-bff",
         "ce.admin.auth.require-mfa=true",
-        "ce.admin.auth.trusted-headers=false"
+        "ce.admin.auth.trusted-headers=false",
+        "ce.admin.auth.dev-password=super-secret-password"
 })
 class AdminWorkspaceBoundaryContractTest {
 

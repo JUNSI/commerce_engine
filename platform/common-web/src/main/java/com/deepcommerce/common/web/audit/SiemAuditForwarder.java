@@ -20,9 +20,11 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Tenant-scoped audit event forwarder.
@@ -42,11 +44,22 @@ public class SiemAuditForwarder {
     private final HttpClient httpClient = HttpClient.newBuilder()
         .connectTimeout(Duration.ofSeconds(3))
         .build();
-    private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "siem-audit-forwarder");
-        t.setDaemon(true);
-        return t;
-    });
+    private static final int QUEUE_CAPACITY = 2048;
+    private final AtomicLong droppedEvents = new AtomicLong();
+    private final ExecutorService executor = new ThreadPoolExecutor(
+        1, 2, 60L, TimeUnit.SECONDS,
+        new ArrayBlockingQueue<>(QUEUE_CAPACITY),
+        r -> {
+            Thread t = new Thread(r, "siem-audit-forwarder");
+            t.setDaemon(true);
+            return t;
+        },
+        (r, pool) -> {
+            long dropped = droppedEvents.incrementAndGet();
+            if (dropped == 1 || dropped % 100 == 0) {
+                log.warn("SIEM audit delivery queue is full; dropped {} event(s) so far", dropped);
+            }
+        });
 
     @Value("${ce.audit.siem-url:}")
     private String siemUrl;

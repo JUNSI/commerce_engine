@@ -67,11 +67,8 @@ public class TraceService {
             // Original references may appear inside details of events recorded under another
             // reference (e.g. payment events recorded under orderNo must be reachable by
             // paymentNo / intentNo / quoteNo / commandId).
-            for (TraceEvent event : repository.findByTenantIdOrderByOccurredAtAsc(tenantId)) {
-                String details = event.getDetailsJson();
-                if (details != null && details.contains(reference)) {
-                    merged.put(event.getId(), event);
-                }
+            for (TraceEvent event : repository.findByTenantIdAndDetailsJsonContainingOrderByOccurredAtAsc(tenantId, reference)) {
+                merged.put(event.getId(), event);
             }
             events.addAll(merged.values());
             events.sort((a, b) -> {

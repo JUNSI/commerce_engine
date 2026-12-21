@@ -10,4 +10,5 @@ public interface TraceEventRepository extends JpaRepository<TraceEvent, Long> {
     List<TraceEvent> findByTenantIdAndReferenceIdOrderByOccurredAtAsc(String tenantId, String referenceId);
     List<TraceEvent> findByTenantIdAndTraceIdOrderByOccurredAtAsc(String tenantId, String traceId);
     List<TraceEvent> findByTenantIdOrderByOccurredAtAsc(String tenantId);
+    List<TraceEvent> findByTenantIdAndDetailsJsonContainingOrderByOccurredAtAsc(String tenantId, String reference);
 }

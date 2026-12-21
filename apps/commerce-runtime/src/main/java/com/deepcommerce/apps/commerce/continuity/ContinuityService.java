@@ -9,7 +9,10 @@ import com.deepcommerce.platform.ownership.TransactionScopeContext;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -38,6 +41,16 @@ public class ContinuityService {
     private final TraceService traceService;
     private final ObjectMapper objectMapper;
     private final RuntimePolicyService runtimePolicyService;
+
+    @Autowired(required = false)
+    private PlatformTransactionManager transactionManager;
+
+    private <T> T inTransaction(java.util.function.Supplier<T> action) {
+        if (transactionManager == null) {
+            return action.get();
+        }
+        return new TransactionTemplate(transactionManager).execute(status -> action.get());
+    }
 
     public Map<String, Object> evaluate(String failureType, Map<String, Object> context) {
         TransactionScope scope = TransactionScopeContext.require();
@@ -147,7 +160,6 @@ public class ContinuityService {
         return result;
     }
 
-    @Transactional
     public Map<String, Object> createPending(Map<String, Object> request) {
         TransactionScope scope = TransactionScopeContext.require();
         if ("group".equalsIgnoreCase(scope.getTenantId())) {
@@ -189,22 +201,24 @@ public class ContinuityService {
         @SuppressWarnings("unchecked")
         List<String> actions = (List<String>) evaluation.get("allowedActions");
         entity.setAllowedActions(String.join(",", actions));
-        ContinuityPendingRequest saved = repository.save(entity);
+        return inTransaction(() -> {
+            ContinuityPendingRequest saved = repository.save(entity);
 
-        Map<String, Object> details = new LinkedHashMap<>();
-        details.put("requestNo", saved.getRequestNo());
-        details.put("failureType", failureType);
-        details.put("allowedActions", actions);
-        details.put("quoteNo", saved.getQuoteNo());
-        details.put("orderNo", saved.getOrderNo());
-        details.put("policyReleaseId", evaluation.get("policyReleaseId"));
-        details.put("policyVersion", evaluation.get("policyVersion"));
-        details.put("policySource", evaluation.get("policySource"));
-        details.put("decisionInputHash", evaluation.get("decisionInputHash"));
-        String reference = firstNonBlank(saved.getOrderNo(), saved.getQuoteNo(), saved.getRequestNo());
-        traceService.record(scope.getTenantId(), reference, "commerce-runtime", "Continuity", "continuity",
-            "pending", firstNonBlank(text(request, "message"), String.valueOf(evaluation.get("message"))), details);
-        return toView(saved);
+            Map<String, Object> details = new LinkedHashMap<>();
+            details.put("requestNo", saved.getRequestNo());
+            details.put("failureType", failureType);
+            details.put("allowedActions", actions);
+            details.put("quoteNo", saved.getQuoteNo());
+            details.put("orderNo", saved.getOrderNo());
+            details.put("policyReleaseId", evaluation.get("policyReleaseId"));
+            details.put("policyVersion", evaluation.get("policyVersion"));
+            details.put("policySource", evaluation.get("policySource"));
+            details.put("decisionInputHash", evaluation.get("decisionInputHash"));
+            String reference = firstNonBlank(saved.getOrderNo(), saved.getQuoteNo(), saved.getRequestNo());
+            traceService.record(scope.getTenantId(), reference, "commerce-runtime", "Continuity", "continuity",
+                "pending", firstNonBlank(text(request, "message"), String.valueOf(evaluation.get("message"))), details);
+            return toView(saved);
+        });
     }
 
     @Transactional(readOnly = true)

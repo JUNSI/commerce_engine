@@ -53,6 +53,9 @@ public class AdminDevTokenIssuer {
         }
         if (values.isEmpty()) values.add("admin-bff");
         values.add("commerce-api");
+        values.add("payment-api");
+        values.add("integration-api");
+        values.add("management-api");
         return List.copyOf(values);
     }
 

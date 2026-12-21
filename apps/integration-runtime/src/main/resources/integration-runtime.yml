@@ -70,6 +70,7 @@ ce:
     mode: ${CE_OWNERSHIP_MODE:observe}
   quota:
     enabled: ${CE_TENANT_QUOTA_ENABLED:false}
+    store: ${CE_QUOTA_STORE:jdbc}
     requests-per-minute: ${CE_TENANT_QUOTA_RPM:600}
   audit:
     siem-url: ${CE_AUDIT_SIEM_URL:}

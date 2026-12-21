@@ -4,6 +4,7 @@ import com.deepcommerce.adminbff.domain.adapter.PendingEvent;
 import com.deepcommerce.adminbff.domain.adapter.PendingEventRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +25,7 @@ public class PendingEventRetryScheduler {
     private final PendingEventRepository pendingEventRepository;
     private final Random random = new Random();
 
+    @SchedulerLock(name = "adminBffPendingEventRetry", lockAtMostFor = "PT5M", lockAtLeastFor = "PT30S")
     @Scheduled(fixedDelay = 30000)
     @Transactional
     public void retryPendingEvents() {

@@ -36,6 +36,7 @@ jobs:
               - 'bff/**'
             openapi:
               - 'contracts/openapi/**'
+              - 'scripts/check_openapi_coverage.py'
               - '.spectral.yaml'
             proto:
               - 'contracts/proto/**'
@@ -101,6 +102,8 @@ jobs:
           node-version: '20'
       - name: Install Spectral
         run: npm install -g @stoplight/spectral-cli
+      - name: Check active runtime endpoint coverage
+        run: python3 scripts/check_openapi_coverage.py
       - name: Lint OpenAPI contracts
         run: |
           spectral lint contracts/openapi/*.yaml --fail-severity=warn --ruleset .spectral.yaml
@@ -261,6 +264,11 @@ jobs:
           - { module: adapters/addr-tencent-adapter, image: addr-tencent-adapter }
           - { module: adapters/map-matchbox-adapter, image: map-matchbox-adapter }
           - { module: adapters/crm-webpower-adapter, image: crm-webpower-adapter }
+          # Runtimes (target architecture)
+          - { module: apps/commerce-runtime, image: commerce-runtime }
+          - { module: apps/payment-runtime, image: payment-runtime }
+          - { module: apps/integration-runtime, image: integration-runtime }
+          - { module: apps/management-runtime, image: management-runtime }
           # BFF
           - { module: bff/bff-web, image: bff-web }
           - { module: bff/bff-wechat, image: bff-wechat }

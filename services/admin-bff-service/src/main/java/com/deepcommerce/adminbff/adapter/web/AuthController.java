@@ -6,12 +6,15 @@ import com.deepcommerce.platform.trace.TraceContext;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.List;
 import java.util.Map;
 
@@ -30,6 +33,9 @@ public class AuthController {
 
     private final AdminDevTokenIssuer tokenIssuer;
 
+    @Value("${ce.admin.auth.dev-password:${CE_ADMIN_DEV_PASSWORD:}}")
+    private String devPassword;
+
     @PostMapping("/auth/login")
     public Result<Map<String, Object>> login(@RequestBody LoginRequest req) {
         String username = req.getUsername() != null ? req.getUsername().trim() : "";
@@ -46,6 +52,21 @@ public class AuthController {
             return Result.ok(Map.of(
                     "success", false,
                     "message", "Dev login is disabled: CE_AUTH_HMAC_SECRET is not configured"
+            ), TraceContext.getOrCreate());
+        }
+        if (devPassword == null || devPassword.isBlank()) {
+            return Result.ok(Map.of(
+                    "success", false,
+                    "message", "Dev login is disabled: CE_ADMIN_DEV_PASSWORD is not configured"
+            ), TraceContext.getOrCreate());
+        }
+        if (!MessageDigest.isEqual(
+                devPassword.getBytes(StandardCharsets.UTF_8),
+                password.getBytes(StandardCharsets.UTF_8))) {
+            log.warn("Dev login rejected for user: {}", username);
+            return Result.ok(Map.of(
+                    "success", false,
+                    "message", "Invalid username or password"
             ), TraceContext.getOrCreate());
         }
 

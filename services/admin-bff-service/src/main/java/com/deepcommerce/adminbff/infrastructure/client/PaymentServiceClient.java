@@ -7,6 +7,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 @Slf4j
@@ -129,6 +131,33 @@ public class PaymentServiceClient {
         } catch (Exception e) {
             log.warn("Failed to call payment-service refundPayment: {}", e.getMessage());
             return null;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    public List<Map<String, Object>> listPaymentsByOrderNo(String orderNo) {
+        if (orderNo == null || orderNo.isBlank()) {
+            return List.of();
+        }
+        try {
+            Map<String, Object> response = getClient().get()
+                    .uri("/api/v1/payments/order/{orderNo}", orderNo)
+                    .retrieve()
+                    .bodyToMono(Map.class)
+                    .block();
+            if (response == null || !(response.get("data") instanceof List<?> list)) {
+                return List.of();
+            }
+            List<Map<String, Object>> result = new ArrayList<>();
+            for (Object item : list) {
+                if (item instanceof Map<?, ?> map) {
+                    result.add((Map<String, Object>) map);
+                }
+            }
+            return result;
+        } catch (Exception e) {
+            log.warn("Failed to call payment runtime listPaymentsByOrderNo: {}", e.getMessage());
+            return List.of();
         }
     }
 }

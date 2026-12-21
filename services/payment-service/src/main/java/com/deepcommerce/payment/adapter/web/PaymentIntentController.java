@@ -4,6 +4,7 @@ import com.deepcommerce.payment.application.service.PaymentIntentService;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.result.Result;
+import com.deepcommerce.platform.security.permission.RequirePermission;
 import com.deepcommerce.platform.trace.TraceContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
@@ -18,6 +19,7 @@ public class PaymentIntentController {
 
     private final PaymentIntentService intentService;
 
+    @RequirePermission("oc:payment:handle")
     @PostMapping
     public Result<Map<String, Object>> create(
             @RequestBody PaymentIntentService.IntentRequest request,
@@ -30,6 +32,7 @@ public class PaymentIntentController {
         return Result.ok(intentService.createIntent(request, authorization), TraceContext.getOrCreate());
     }
 
+    @RequirePermission("oc:payment:view")
     @GetMapping
     public Result<List<Map<String, Object>>> list(
             @RequestParam(name = "quoteNo", required = false) String quoteNo,
@@ -37,11 +40,13 @@ public class PaymentIntentController {
         return Result.ok(intentService.listIntents(quoteNo, orderNo), TraceContext.getOrCreate());
     }
 
+    @RequirePermission("oc:payment:view")
     @GetMapping("/{intentNo}")
     public Result<Map<String, Object>> get(@PathVariable String intentNo) {
         return Result.ok(intentService.getIntent(intentNo), TraceContext.getOrCreate());
     }
 
+    @RequirePermission("oc:payment:handle")
     @PostMapping("/{intentNo}/attempts")
     public Result<Map<String, Object>> attempt(
             @PathVariable String intentNo,
@@ -56,6 +61,7 @@ public class PaymentIntentController {
         return Result.ok(intentService.createAttempt(intentNo, request, authorization), TraceContext.getOrCreate());
     }
 
+    @RequirePermission("oc:payment:handle")
     @PostMapping("/{intentNo}/attempts/{attemptNo}/query")
     public Result<Map<String, Object>> queryAttempt(
             @PathVariable String intentNo,
@@ -68,6 +74,7 @@ public class PaymentIntentController {
             TraceContext.getOrCreate());
     }
 
+    @RequirePermission("oc:payment:handle")
     @PostMapping("/{intentNo}/query")
     public Result<Map<String, Object>> queryIntent(
             @PathVariable String intentNo,

@@ -19,7 +19,10 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -80,6 +83,10 @@ public class QuoteService {
     private final TraceService traceService;
     private final RuntimePolicyService runtimePolicyService;
     private final ObjectMapper objectMapper;
+
+    @Autowired(required = false)
+    private PlatformTransactionManager transactionManager;
+
     private final HttpClient httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
 
     @Value("${ce.quote.expiry-minutes:15}")
@@ -88,12 +95,10 @@ public class QuoteService {
     @Value("${ce.quote.enforce:false}")
     private boolean quoteEnforce;
 
-    @Transactional
     public Map<String, Object> createQuote(CommerceIdentityVerifier.Caller caller, QuoteRequest request) {
         return createQuote(caller, request, null);
     }
 
-    @Transactional
     public Map<String, Object> createQuote(CommerceIdentityVerifier.Caller caller, QuoteRequest request,
                                            String authorization) {
         TransactionScope scope = TransactionScopeContext.require();
@@ -108,6 +113,25 @@ public class QuoteService {
         if (request == null) {
             throw new DcException(DcErrorCode.INVALID_REQUEST, "Quote request is required");
         }
+        PreparedQuote prepared = inTransaction(() -> prepareQuote(scope, request));
+        // Remote policy lookup happens outside the database transaction.
+        RuntimePolicyService.Snapshot policy = runtimePolicyService.requireActiveSnapshot(scope, authorization);
+        return inTransaction(() -> persistQuote(scope, request, prepared, policy));
+    }
+
+    private <T> T inTransaction(java.util.function.Supplier<T> action) {
+        if (transactionManager == null) {
+            return action.get();
+        }
+        return new TransactionTemplate(transactionManager).execute(status -> action.get());
+    }
+
+    private record PreparedQuote(CartBinding binding, List<QuoteLine> lines, BigDecimal total,
+                                 String resolvedCurrency, String priceSourceVersion, String channel,
+                                 String currency) {
+    }
+
+    private PreparedQuote prepareQuote(TransactionScope scope, QuoteRequest request) {
         CartBinding binding = resolveCartBinding(scope, request);
         List<QuoteItemRequest> requestedItems = resolveRequestedItems(request, binding);
         if (requestedItems.isEmpty()) {
@@ -198,10 +222,20 @@ public class QuoteService {
             throw new DcException(DcErrorCode.INVALID_REQUEST, "Currency does not match trusted price source");
         }
 
-        RuntimePolicyService.Snapshot policy = runtimePolicyService.requireActiveSnapshot(scope, authorization);
-        LocalDateTime expiresAt = LocalDateTime.now().plusMinutes(Math.max(expiryMinutes, 1));
+        return new PreparedQuote(binding, lines, total, resolvedCurrency, priceSourceVersion, channel, currency);
+    }
+
+    private Map<String, Object> persistQuote(TransactionScope scope, QuoteRequest request,
+                                             PreparedQuote prepared, RuntimePolicyService.Snapshot policy) {
+                LocalDateTime expiresAt = LocalDateTime.now().plusMinutes(Math.max(expiryMinutes, 1));
         String quoteNo = "QTE-" + UUID.randomUUID().toString().replace("-", "").substring(0, 20).toUpperCase();
 
+        List<QuoteLine> lines = prepared.lines();
+        BigDecimal total = prepared.total();
+        String resolvedCurrency = prepared.resolvedCurrency();
+        String priceSourceVersion = prepared.priceSourceVersion();
+        String channel = prepared.channel();
+        CartBinding binding = prepared.binding();
         Quote quote = new Quote();
         quote.setQuoteNo(quoteNo);
         quote.setTenantId(scope.getTenantId());
@@ -304,6 +338,7 @@ public class QuoteService {
             "success", "Trusted quote generated", details);
         return toView(saved, lines);
     }
+
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> listPriceBook() {

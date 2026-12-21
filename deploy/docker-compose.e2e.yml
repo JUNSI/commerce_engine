@@ -50,7 +50,6 @@ services:
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
       - SPRING_FLYWAY_ENABLED=false
-      - SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true
       - SERVICE_REGISTRY_PATH=/contracts/dependencies.yaml
       - ORDER_SERVICE_HOST=order-service
       - PAYMENT_SERVICE_HOST=payment-service

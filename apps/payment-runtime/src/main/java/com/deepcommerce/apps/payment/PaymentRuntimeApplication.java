@@ -3,6 +3,11 @@ package com.deepcommerce.apps.payment;
 import com.deepcommerce.common.persistence.config.CommonPersistenceAutoConfiguration;
 import com.deepcommerce.common.persistence.flyway.ApplicationMigrationComposer;
 import com.deepcommerce.common.web.config.CommonWebAutoConfiguration;
+import com.deepcommerce.common.web.config.CorsConfig;
+import com.deepcommerce.common.web.config.RuntimeBeanConflictDetector;
+import com.deepcommerce.common.web.config.SecurityHeadersFilter;
+import com.deepcommerce.common.web.exception.GlobalExceptionHandler;
+import com.deepcommerce.common.web.config.WebCommonConfig;
 import com.deepcommerce.common.web.audit.SiemAuditForwarder;
 import com.deepcommerce.common.web.ownership.OwnershipEnforcementFilter;
 import com.deepcommerce.common.web.quota.TenantQuotaFilter;
@@ -14,8 +19,6 @@ import com.deepcommerce.platform.outbox.OutboxLeaseService;
 import com.deepcommerce.platform.outbox.OutboxRelayPoller;
 import com.deepcommerce.platform.outbox.OutboxWriter;
 import com.deepcommerce.platform.outbox.ScopeAwareOutboxCreationFactsProvider;
-import org.flywaydb.core.Flyway;
-import org.flywaydb.core.api.configuration.FluentConfiguration;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import org.springframework.beans.factory.annotation.Value;
@@ -35,11 +38,6 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 import javax.sql.DataSource;
-import java.io.IOException;
-import java.net.URL;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Enumeration;
 import java.util.List;
 import java.util.Map;
 
@@ -86,7 +84,7 @@ import java.util.Map;
 @EnableScheduling
 @Import({DatabaseInitializationDependencyConfigurer.class, RabbitDlxTopology.class, RetryDlxTopology.class,
         com.deepcommerce.platform.config.RabbitEventConfig.class,
-        SiemAuditForwarder.class, OwnershipEnforcementFilter.class, TenantQuotaFilter.class, OutboxWriter.class, OutboxLeaseService.class,
+        SiemAuditForwarder.class, OwnershipEnforcementFilter.class, TenantQuotaFilter.class, SecurityHeadersFilter.class, RuntimeBeanConflictDetector.class, GlobalExceptionHandler.class, CorsConfig.class, WebCommonConfig.class, OutboxWriter.class, OutboxLeaseService.class,
         OutboxRelayPoller.class})
 public class PaymentRuntimeApplication {
     private static final String CONFIG_NAME = "payment-runtime";
@@ -133,11 +131,7 @@ public class PaymentRuntimeApplication {
 
     @Bean
     FlywayMigrationInitializer paymentMigration(DataSource dataSource) {
-        Flyway composed = new ApplicationMigrationComposer().prepare(OWNER, dataSource);
-        ClassLoader loader = new RuntimeMigrationClassLoader(composed.getConfiguration().getClassLoader());
-        Flyway migration = new FluentConfiguration(loader)
-            .configuration(composed.getConfiguration())
-            .load();
+        var migration = new ApplicationMigrationComposer().prepare(OWNER, dataSource);
         return new FlywayMigrationInitializer(migration);
     }
 
@@ -148,42 +142,5 @@ public class PaymentRuntimeApplication {
         admin.setAutoStartup(false);
         admin.setIgnoreDeclarationExceptions(false);
         return admin;
-    }
-
-    /**
-     * Excludes legacy payment-service {@code db/migration} scripts from the runtime Flyway scan.
-     * Payment Runtime owns migrations under {@code db/ce-application/payment} composed with the
-     * platform {@code db/migration}; the legacy service scripts reuse platform version numbers.
-     */
-    private static final class RuntimeMigrationClassLoader extends ClassLoader {
-        private RuntimeMigrationClassLoader(ClassLoader parent) {
-            super(parent);
-        }
-
-        @Override
-        public Enumeration<URL> getResources(String name) throws IOException {
-            Enumeration<URL> resources = super.getResources(name);
-            if (name == null || !name.startsWith("db/migration")) {
-                return resources;
-            }
-            List<URL> filtered = new ArrayList<>();
-            while (resources.hasMoreElements()) {
-                URL url = resources.nextElement();
-                if (!url.toExternalForm().contains("payment-service")) {
-                    filtered.add(url);
-                }
-            }
-            return Collections.enumeration(filtered);
-        }
-
-        @Override
-        public URL getResource(String name) {
-            URL url = super.getResource(name);
-            if (url != null && name != null && name.startsWith("db/migration")
-                    && url.toExternalForm().contains("payment-service")) {
-                return null;
-            }
-            return url;
-        }
     }
 }

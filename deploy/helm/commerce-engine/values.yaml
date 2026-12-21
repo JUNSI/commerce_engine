@@ -41,7 +41,7 @@ redis:
 
 services:
   order-service:
-    enabled: true
+    enabled: false
     image: order-service
     tag: latest
     port: 8081
@@ -61,7 +61,7 @@ services:
       REDIS_HOST: ce-redis-master
 
   payment-service:
-    enabled: true
+    enabled: false
     image: payment-service
     tag: latest
     port: 8082
@@ -81,7 +81,7 @@ services:
       REDIS_HOST: ce-redis-master
 
   inventory-service:
-    enabled: true
+    enabled: false
     image: inventory-service
     tag: latest
     port: 8083
@@ -101,7 +101,7 @@ services:
       REDIS_HOST: ce-redis-master
 
   cart-service:
-    enabled: true
+    enabled: false
     image: cart-service
     tag: latest
     port: 8084
@@ -121,7 +121,7 @@ services:
       REDIS_HOST: ce-redis-master
 
   customer-service:
-    enabled: true
+    enabled: false
     image: customer-service
     tag: latest
     port: 8085
@@ -141,7 +141,7 @@ services:
       REDIS_HOST: ce-redis-master
 
   saga-orchestrator-service:
-    enabled: true
+    enabled: false
     image: saga-orchestrator-service
     tag: latest
     port: 8086
@@ -159,7 +159,7 @@ services:
       RABBIT_HOST: ce-rabbitmq
 
   compliance-service:
-    enabled: true
+    enabled: false
     image: compliance-service
     tag: latest
     port: 8087
@@ -178,7 +178,7 @@ services:
       RABBIT_HOST: ce-rabbitmq
 
   detection-service:
-    enabled: true
+    enabled: false
     image: detection-service
     tag: latest
     port: 8088
@@ -197,7 +197,7 @@ services:
       RABBIT_HOST: ce-rabbitmq
 
   notification-service:
-    enabled: true
+    enabled: false
     image: notification-service
     tag: latest
     port: 8089
@@ -215,7 +215,7 @@ services:
       RABBIT_HOST: ce-rabbitmq
 
   configuration-service:
-    enabled: true
+    enabled: false
     image: configuration-service
     tag: latest
     port: 8090
@@ -233,7 +233,7 @@ services:
       RABBIT_HOST: ce-rabbitmq
 
   scheduler-service:
-    enabled: true
+    enabled: false
     image: scheduler-service
     tag: latest
     port: 8091
@@ -251,7 +251,7 @@ services:
       RABBIT_HOST: ce-rabbitmq
 
   store-service:
-    enabled: true
+    enabled: false
     image: store-service
     tag: latest
     port: 8092
@@ -269,7 +269,7 @@ services:
       RABBIT_HOST: ce-rabbitmq
 
   referential-service:
-    enabled: true
+    enabled: false
     image: referential-service
     tag: latest
     port: 8093
@@ -287,7 +287,7 @@ services:
       RABBIT_HOST: ce-rabbitmq
 
   catalog-service:
-    enabled: true
+    enabled: false
     image: catalog-service
     tag: latest
     port: 8094
@@ -305,7 +305,7 @@ services:
       RABBIT_HOST: ce-rabbitmq
 
   campaign-service:
-    enabled: true
+    enabled: false
     image: campaign-service
     tag: latest
     port: 8095
@@ -323,7 +323,7 @@ services:
       RABBIT_HOST: ce-rabbitmq
 
   bff-web:
-    enabled: true
+    enabled: false
     image: bff-web
     tag: latest
     port: 8100
@@ -354,11 +354,14 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
+      ADMIN_BFF_LEGACY_SEED_ENABLED: "false"
+      CE_ADMIN_DEV_PASSWORD: local-dev
+      CE_ADMIN_OPS_CONTROL_ENABLED: "false"
       RABBIT_HOST: ce-rabbitmq
       REDIS_HOST: ce-redis-master
 
   adapter-framework:
-    enabled: true
+    enabled: false
     image: adapter-framework
     tag: latest
     port: 8200
@@ -474,6 +477,7 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
+      CE_AUTH_HMAC_SECRET: local-dev-hmac-secret-change-me-32bytes
       SPRING_PROFILES_ACTIVE: payment-api
       CE_PAYMENT_ROLE: payment-api
       SPRING_MAIN_WEB_APPLICATION_TYPE: servlet
@@ -511,6 +515,7 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
+      CE_AUTH_HMAC_SECRET: local-dev-hmac-secret-change-me-32bytes
       SPRING_PROFILES_ACTIVE: payment-worker
       CE_PAYMENT_ROLE: payment-worker
       SPRING_MAIN_WEB_APPLICATION_TYPE: none
@@ -548,6 +553,7 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
+      CE_AUTH_HMAC_SECRET: local-dev-hmac-secret-change-me-32bytes
       SPRING_PROFILES_ACTIVE: integration-api
       CE_INTEGRATION_ROLE: integration-api
       SPRING_MAIN_WEB_APPLICATION_TYPE: servlet
@@ -583,6 +589,7 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
+      CE_AUTH_HMAC_SECRET: local-dev-hmac-secret-change-me-32bytes
       SPRING_PROFILES_ACTIVE: integration-worker
       CE_INTEGRATION_ROLE: integration-worker
       SPRING_MAIN_WEB_APPLICATION_TYPE: none

@@ -1,6 +1,7 @@
 package com.deepcommerce.adminbff.infrastructure.config;
 
 import org.springframework.context.annotation.Bean;
+import com.deepcommerce.platform.trace.TraceContext;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
@@ -34,11 +35,21 @@ public class WebClientConfig {
                 return next.exchange(request);
             }
             ClientRequest.Builder forwarded = ClientRequest.from(request);
+            boolean hasTraceparent = false;
+            boolean hasTraceId = false;
             for (String header : FORWARD_HEADERS) {
                 String value = incoming.getHeader(header);
                 if (value != null && !value.isBlank()) {
                     forwarded.header(header, value);
+                    if ("traceparent".equalsIgnoreCase(header)) hasTraceparent = true;
+                    if ("X-Request-Id".equalsIgnoreCase(header)) hasTraceId = true;
                 }
+            }
+            if (!hasTraceparent) {
+                forwarded.header(TraceContext.TRACEPARENT_HEADER, TraceContext.traceparent());
+            }
+            if (!hasTraceId) {
+                forwarded.header(TraceContext.TRACE_ID_HEADER, TraceContext.traceIdHeader());
             }
             return next.exchange(forwarded.build());
         });

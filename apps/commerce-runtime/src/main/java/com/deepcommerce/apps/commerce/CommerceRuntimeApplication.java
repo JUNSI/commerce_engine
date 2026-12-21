@@ -3,6 +3,11 @@ package com.deepcommerce.apps.commerce;
 import com.deepcommerce.common.persistence.config.CommonPersistenceAutoConfiguration;
 import com.deepcommerce.common.persistence.flyway.ApplicationMigrationComposer;
 import com.deepcommerce.common.web.config.CommonWebAutoConfiguration;
+import com.deepcommerce.common.web.config.CorsConfig;
+import com.deepcommerce.common.web.config.RuntimeBeanConflictDetector;
+import com.deepcommerce.common.web.config.SecurityHeadersFilter;
+import com.deepcommerce.common.web.exception.GlobalExceptionHandler;
+import com.deepcommerce.common.web.config.WebCommonConfig;
 import com.deepcommerce.common.web.audit.SiemAuditForwarder;
 import com.deepcommerce.common.web.ownership.OwnershipEnforcementFilter;
 import com.deepcommerce.common.web.quota.TenantQuotaFilter;
@@ -64,14 +69,8 @@ import java.util.Map;
     })
 @EntityScan(basePackages = {
     "com.deepcommerce.apps.commerce",
-    "com.deepcommerce.campaign.domain.entity",
-    "com.deepcommerce.campaign.domain.ownership",
     "com.deepcommerce.cart.domain.entity",
     "com.deepcommerce.cart.domain.ownership",
-    "com.deepcommerce.catalog.domain.entity",
-    "com.deepcommerce.customer.domain.entity",
-    "com.deepcommerce.inventory.domain.entity",
-    "com.deepcommerce.inventory.domain.ownership",
     "com.deepcommerce.order.domain.entity",
     "com.deepcommerce.order.domain.ownership",
     "com.deepcommerce.platform.consumer",
@@ -81,14 +80,8 @@ import java.util.Map;
 })
 @EnableJpaRepositories(basePackages = {
     "com.deepcommerce.apps.commerce",
-    "com.deepcommerce.campaign.domain.repository",
-    "com.deepcommerce.campaign.domain.ownership",
     "com.deepcommerce.cart.domain.repository",
     "com.deepcommerce.cart.domain.ownership",
-    "com.deepcommerce.catalog.domain.repository",
-    "com.deepcommerce.customer.domain.repository",
-    "com.deepcommerce.inventory.domain.repository",
-    "com.deepcommerce.inventory.domain.ownership",
     "com.deepcommerce.order.domain.repository",
     "com.deepcommerce.order.domain.ownership",
     "com.deepcommerce.platform.consumer",
@@ -100,7 +93,7 @@ import java.util.Map;
 @EnableScheduling
 @Import({DatabaseInitializationDependencyConfigurer.class, RabbitDlxTopology.class, RetryDlxTopology.class,
         com.deepcommerce.platform.config.RabbitEventConfig.class,
-        SiemAuditForwarder.class, OwnershipEnforcementFilter.class, TenantQuotaFilter.class, OutboxWriter.class, OutboxLeaseService.class,
+        SiemAuditForwarder.class, OwnershipEnforcementFilter.class, TenantQuotaFilter.class, SecurityHeadersFilter.class, RuntimeBeanConflictDetector.class, GlobalExceptionHandler.class, CorsConfig.class, WebCommonConfig.class, OutboxWriter.class, OutboxLeaseService.class,
         OutboxRelayPoller.class,
         com.deepcommerce.common.web.idempotency.IdempotentAspect.class})
 public class CommerceRuntimeApplication {

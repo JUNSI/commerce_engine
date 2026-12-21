@@ -1,8 +1,10 @@
 package com.deepcommerce.platform.outbox;
 
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
@@ -13,22 +15,34 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> 
 
     List<OutboxEvent> findTop100ByProcessedAtIsNullOrderByCreatedAtAsc();
 
-    @Modifying
-    @Query("UPDATE OutboxEvent e SET e.processedAt = ?2 WHERE e.id = ?1")
-    int markProcessed(Long id, Instant processedAt);
+    @Query("SELECT e FROM OutboxEvent e WHERE e.processedAt IS NULL "
+        + "AND (e.leaseToken IS NULL OR e.leaseUntil IS NULL OR e.leaseUntil < :now) "
+        + "ORDER BY e.createdAt ASC")
+    List<OutboxEvent> findClaimable(@Param("now") Instant now, Pageable pageable);
+
+    @Modifying(clearAutomatically = true)
+    @Query("UPDATE OutboxEvent e SET e.processedAt = :processedAt WHERE e.id = :id")
+    int markProcessed(@Param("id") Long id, @Param("processedAt") Instant processedAt);
 
     @Modifying
-    @Query("DELETE FROM OutboxEvent e WHERE e.processedAt IS NOT NULL AND e.processedAt < ?1")
-    int deleteProcessedBefore(Instant cutoff);
+    @Query("DELETE FROM OutboxEvent e WHERE e.processedAt IS NOT NULL AND e.processedAt < :cutoff")
+    int deleteProcessedBefore(@Param("cutoff") Instant cutoff);
 
-    @Query(value = "SELECT * FROM outbox_events WHERE processed_at IS NULL AND (lease_until IS NULL OR lease_until < NOW()) ORDER BY created_at ASC LIMIT 100 FOR UPDATE SKIP LOCKED", nativeQuery = true)
-    List<OutboxEvent> lockNextClaimable();
+    @Modifying(clearAutomatically = true)
+    @Query("UPDATE OutboxEvent e SET e.leaseToken = :token, e.leaseUntil = :until "
+        + "WHERE e.id = :id AND e.processedAt IS NULL "
+        + "AND (e.leaseToken IS NULL OR e.leaseUntil IS NULL OR e.leaseUntil < :now)")
+    int claim(@Param("id") Long id, @Param("token") String token,
+              @Param("now") Instant now, @Param("until") Instant until);
 
-    @Modifying
-    @Query(value = "UPDATE outbox_events SET lease_token = ?2, lease_until = FROM_UNIXTIME(?3 / 1000000) WHERE id = ?1 AND (lease_token IS NULL OR lease_until < NOW())", nativeQuery = true)
-    int claim(Long id, String token, long leaseUntilMicros);
+    @Modifying(clearAutomatically = true)
+    @Query("UPDATE OutboxEvent e SET e.processedAt = :processedAt, e.leaseToken = NULL, e.leaseUntil = NULL "
+        + "WHERE e.id = :id AND e.leaseToken = :token AND e.processedAt IS NULL")
+    int completeClaim(@Param("id") Long id, @Param("token") String token,
+                      @Param("processedAt") Instant processedAt);
 
-    @Modifying
-    @Query(value = "UPDATE outbox_events SET lease_token = NULL, lease_until = NULL WHERE id = ?1 AND lease_token = ?2", nativeQuery = true)
-    int completeClaim(Long id, String token);
+    @Modifying(clearAutomatically = true)
+    @Query("UPDATE OutboxEvent e SET e.leaseToken = NULL, e.leaseUntil = NULL "
+        + "WHERE e.id = :id AND e.leaseToken = :token")
+    int releaseClaim(@Param("id") Long id, @Param("token") String token);
 }

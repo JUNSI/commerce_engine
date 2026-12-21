@@ -6,8 +6,6 @@ grpc:
     port: 19090
 
 spring:
-  main:
-    allow-bean-definition-overriding: true
   autoconfigure:
     exclude:
       - com.deepcommerce.platform.config.CommonEventAutoConfiguration

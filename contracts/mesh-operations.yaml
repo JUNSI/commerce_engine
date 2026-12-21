@@ -435,3 +435,17 @@ swse-adapter:
     allow:
     - POST /swse/invoke
     interface: POST /swse/invoke
+
+commerce-runtime:
+  payment-runtime:
+    allow:
+    - GET /api/v1/quotes/{*}
+    - GET /api/v1/orders/{*}
+    - POST /api/v1/traces/events
+    interface: GET /api/v1/quotes/{quoteNo}, GET /api/v1/orders/{orderNo}, POST /api/v1/traces/events
+management-runtime:
+  commerce-runtime:
+    allow:
+    - GET /api/v1/policy-releases/active
+    - GET /api/v1/policy-releases/{*}
+    interface: GET /api/v1/policy-releases/active, GET /api/v1/policy-releases/{releaseNo}

@@ -82,6 +82,10 @@ class PaymentPolicyServiceTest {
     }
 
     private PaymentPolicySnapshot cached(String contentJson) throws Exception {
+        return cached(contentJson, LocalDateTime.now().plusHours(2));
+    }
+
+    private PaymentPolicySnapshot cached(String contentJson, LocalDateTime expiresAt) throws Exception {
         String canonicalContent = canonical(CANON.readTree(contentJson));
         String contentHash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
             .digest(canonicalContent.getBytes(StandardCharsets.UTF_8)));
@@ -90,7 +94,7 @@ class PaymentPolicyServiceTest {
         manifest.put("contentHash", contentHash);
         manifest.put("content", CANON.readTree(contentJson));
         manifest.put("activatedAt", LocalDateTime.now().minusMinutes(2).toString());
-        manifest.put("expiresAt", LocalDateTime.now().plusHours(2).toString());
+        manifest.put("expiresAt", expiresAt.toString());
         manifest.put("scope", Map.of("tenantId", "maison-a", "maisonId", "maison-a"));
         String manifestJson = canonical(manifest);
         PaymentPolicySnapshot entity = new PaymentPolicySnapshot();
@@ -105,7 +109,7 @@ class PaymentPolicyServiceTest {
         entity.setContentJson(contentJson);
         entity.setManifestJson(manifestJson);
         entity.setManifestSignature(hmac(manifestJson));
-        entity.setExpiresAt(LocalDateTime.now().plusHours(2));
+        entity.setExpiresAt(expiresAt);
         entity.setVerifiedAt(LocalDateTime.now().minusMinutes(1));
         entity.setSource("MANAGEMENT");
         return entity;
@@ -172,5 +176,19 @@ class PaymentPolicyServiceTest {
         assertThatThrownBy(() -> service.verifyForPayment(scope, "REL-PAY-1", snapshot.getContentHash(),
             "web", "ALIPAY", new BigDecimal("100.00"), "CNY", "Bearer token"))
             .isInstanceOf(DcException.class).hasMessageContaining("signature is invalid");
+    }
+
+    @Test
+    void pinnedHistoricalPolicyRemainsVerifiableAfterReleaseTtlExpires() throws Exception {
+        PaymentPolicySnapshot expired = cached("""
+            {"payment":{"allowedMethods":["ALIPAY"],"maxAmount":1000,"currency":"CNY",
+             "channels":{"web":true}}}
+            """, LocalDateTime.now().minusHours(2));
+        when(repository.findByReleaseNo("REL-PAY-1")).thenReturn(Optional.of(expired));
+
+        PaymentPolicyService.Snapshot pinned = service.verifyForPayment(scope, "REL-PAY-1",
+            expired.getContentHash(), "web", "ALIPAY", new BigDecimal("100.00"), "CNY", "Bearer token");
+        assertThat(pinned.source()).isEqualTo("CACHE_PINNED");
+        assertThat(pinned.releaseNo()).isEqualTo("REL-PAY-1");
     }
 }

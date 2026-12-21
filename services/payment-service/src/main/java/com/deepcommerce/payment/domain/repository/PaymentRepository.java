@@ -12,7 +12,11 @@ import java.util.List;
 @Repository
 public interface PaymentRepository extends JpaRepository<Payment, Long> {
     List<Payment> findByOrderNo(String orderNo);
+    List<Payment> findByTenantIdAndOrderNo(String tenantId, String orderNo);
     Page<Payment> findByStatus(String status, Pageable pageable);
+    Page<Payment> findByTenantId(String tenantId, Pageable pageable);
+    Page<Payment> findByTenantIdAndStatus(String tenantId, String status, Pageable pageable);
+    List<Payment> findByTenantIdAndParentId(String tenantId, Long parentId);
     List<Payment> findByParentId(Long parentId);
     java.util.Optional<Payment> findByPaymentNo(String paymentNo);
     List<Payment> findByStatusAndExpiredAtBefore(String status, LocalDateTime before);

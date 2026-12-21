@@ -151,6 +151,11 @@ dependencies:
   - {caller: admin-bff, callee: auth-forwarder, interface: "POST /admin/api/v1/auth/forward", timeout: 300ms, type: sync-query}
 
   # ============================================
+  # Runtime 间同步调用（Version S 目标架构）
+  # ============================================
+  - {caller: payment-runtime, callee: commerce-runtime, interface: "GET /api/v1/quotes/{quoteNo}, GET /api/v1/orders/{orderNo}, POST /api/v1/traces/events", timeout: 3s, type: sync-query, notes: "支付意图校验报价/订单并写入追踪"}
+  - {caller: commerce-runtime, callee: management-runtime, interface: "GET /api/v1/policy-releases/active, GET /api/v1/policy-releases/{releaseNo}", timeout: 3s, type: sync-query, notes: "Commerce 读取已签名生效/固定政策快照"}
+  # ============================================
   # 域服务间同步调用（非 Saga，需严格审批）
   # ============================================
   - {caller: order, callee: customer, interface: "GET /customers/{id}/profile", timeout: 200ms, type: sync-query, notes: "订单详情页客户信息"}

@@ -11,8 +11,6 @@ import com.deepcommerce.adminbff.application.SagaService;
 import com.deepcommerce.adminbff.application.ServiceRegistryService;
 import com.deepcommerce.adminbff.domain.adapter.CallLog;
 import com.deepcommerce.adminbff.domain.adapter.CallLogRepository;
-import com.deepcommerce.adminbff.domain.entity.Payment;
-import com.deepcommerce.adminbff.domain.entity.PaymentRepository;
 import com.deepcommerce.adminbff.domain.entity.Reservation;
 import com.deepcommerce.adminbff.domain.entity.ReservationRepository;
 import com.deepcommerce.adminbff.domain.recon.ReconciliationRecord;
@@ -99,7 +97,6 @@ public class AdminController {
     private final CallLogRepository callLogRepository;
     private final ReservationRepository reservationRepository;
     private final ReconciliationRecordRepository reconciliationRecordRepository;
-    private final PaymentRepository paymentRepository;
     private final DockerManagementService dockerManagementService;
     private final ConsulManagementService consulManagementService;
     private final AllowedActionsBuilder allowedActionsBuilder;
@@ -479,21 +476,16 @@ public class AdminController {
 
         // Orders KPI must come from the commerce runtime (same source as /orders and DC trends),
         // never from the legacy admin order table which always returned 0.
-        Map<String, Object> remoteOrders = orderServiceClient.listOrders(0, 1000, null);
-        if (remoteOrders == null || remoteOrders.get("data") == null) {
+        Map<String, Object> remoteSummary = orderServiceClient.orderSummary();
+        if (remoteSummary == null || remoteSummary.get("data") == null) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, msg("error.orderService.unavailable"));
         }
         @SuppressWarnings("unchecked")
-        Map<String, Object> orderPage = (Map<String, Object>) remoteOrders.get("data");
-        @SuppressWarnings("unchecked")
-        List<Map<String, Object>> orderContent = orderPage.get("content") instanceof List<?> list
-                ? (List<Map<String, Object>>) list : List.of();
-        long totalOrders = orderPage.get("totalElements") instanceof Number n ? n.longValue() : orderContent.size();
+        Map<String, Object> orderSummary = (Map<String, Object>) remoteSummary.get("data");
 
         Map<String, Object> kpi = new HashMap<>();
-        kpi.put("totalOrders", totalOrders);
-        kpi.put("pendingPaymentOrders", orderContent.stream()
-                .filter(o -> "PENDING_PAYMENT".equals(str(o, "status"))).count());
+        kpi.put("totalOrders", orderSummary.getOrDefault("totalOrders", 0));
+        kpi.put("pendingPaymentOrders", orderSummary.getOrDefault("pendingPaymentOrders", 0));
         List<CareTicket> allCareTickets = careTicketAdminClient.listCareTickets(0, 1000, null, null).getTicketsList();
         kpi.put("totalCareTickets", allCareTickets.size());
         kpi.put("openCareTickets", allCareTickets.stream().filter(t -> "Open".equals(t.getStatus())).count());
@@ -510,17 +502,7 @@ public class AdminController {
             kpi.put("finReviewApprovals", allApprovals.stream().filter(a -> "FIN_REVIEW".equals(a.getStatus())).count());
         }
         if (isFraud) {
-            long riskReviewCount = orderContent.stream()
-                    .filter(o -> Set.of("RISK_REVIEW", "PENDING_REVIEW", "RISK_UNAVAILABLE").contains(str(o, "status")))
-                    .count();
-            long rejectedCount = orderContent.stream()
-                    .filter(o -> {
-                        String decision = str(o, "riskDecision");
-                        return "REVIEW_REJECTED".equals(decision) || "REJECT".equalsIgnoreCase(decision)
-                                || "MANUALREJECT".equalsIgnoreCase(decision);
-                    })
-                    .count();
-            kpi.put("highRiskOrders", (int) (riskReviewCount + rejectedCount));
+            kpi.put("highRiskOrders", orderSummary.getOrDefault("highRiskOrders", 0));
         }
 
         return Result.ok(kpi, TraceContext.getOrCreate());
@@ -545,11 +527,16 @@ public class AdminController {
         List<Map<String, Object>> content = (List<Map<String, Object>>) data.getOrDefault("content", List.of());
         int totalElements = ((Number) data.getOrDefault("totalElements", 0)).intValue();
         List<OrderDto> dtos = content.stream().map(this::mapToOrderDto).toList();
-        // Batch enrich payment status
-        Map<String, List<Payment>> paymentMap = paymentRepository.findAll().stream()
-                .collect(Collectors.groupingBy(Payment::getOrderNo));
+        // Enrich payment status from the payment runtime (never from a local payment table).
+        Map<String, List<Map<String, Object>>> paymentMap = new java.util.HashMap<>();
+        for (OrderDto d : dtos) {
+            if (d.orderNo() != null) {
+                paymentMap.computeIfAbsent(d.orderNo(),
+                    orderNo -> paymentServiceClient.listPaymentsByOrderNo(orderNo));
+            }
+        }
         dtos = dtos.stream().map(d -> {
-            List<Payment> payments = paymentMap.getOrDefault(d.orderNo(), List.of());
+            List<Map<String, Object>> payments = paymentMap.getOrDefault(d.orderNo(), List.of());
             String paymentStatus = derivePaymentStatus(payments);
             return new OrderDto(d.id(), d.orderNo(), d.status(), d.customerId(),
                     d.totalAmount(), d.currency(), d.channel(), d.createdAt(),
@@ -606,12 +593,8 @@ public class AdminController {
                 .map(h -> new OrderStatusHistoryDto(h.getId(), h.getFromStatus(), h.getToStatus(), h.getChangedBy(), h.getReason(), h.getCreatedAt()))
                 .toList();
         String orderNo = str(data, "orderNo");
-        List<Payment> relatedPayments = paymentRepository.findByOrderNo(orderNo);
-        List<PaymentDto> paymentDtos = relatedPayments.stream()
-                .map(p -> new PaymentDto(p.getId(), p.getPaymentNo(), p.getOrderNo(),
-                        p.getAmount() != null ? p.getAmount() : BigDecimal.ZERO,
-                        p.getCurrency(), p.getStatus(), p.getPaymentMethod(), null,
-                        p.getPaidAt() != null ? p.getPaidAt().toString() : null))
+        List<PaymentDto> paymentDtos = paymentServiceClient.listPaymentsByOrderNo(orderNo).stream()
+                .map(this::mapToPaymentDto)
                 .toList();
         List<RiskReviewDto> riskReviewDtos = new ArrayList<>();
         String riskDecision = str(data, "riskDecision");
@@ -2975,11 +2958,17 @@ public class AdminController {
                 payments, riskReviews);
     }
 
-    private String derivePaymentStatus(List<Payment> payments) {
+    private String derivePaymentStatus(List<Map<String, Object>> payments) {
         if (payments == null || payments.isEmpty()) return "UNPAID";
-        boolean allPaid = payments.stream().allMatch(p -> "PAID".equals(p.getStatus()));
-        boolean anyFailed = payments.stream().anyMatch(p -> "FAILED".equals(p.getStatus()));
-        boolean anyPending = payments.stream().anyMatch(p -> "PENDING".equals(p.getStatus()));
+        boolean allPaid = payments.stream().allMatch(p -> {
+            String status = str(p, "status");
+            return "PAID".equals(status) || "SUCCESS".equals(status);
+        });
+        boolean anyFailed = payments.stream().anyMatch(p -> "FAILED".equals(str(p, "status")));
+        boolean anyPending = payments.stream().anyMatch(p -> {
+            String status = str(p, "status");
+            return "PENDING".equals(status) || "CREATED".equals(status) || "PAYING".equals(status);
+        });
         if (allPaid) return "PAID";
         if (anyFailed) return "FAILED";
         if (anyPending) return "PENDING";

@@ -12,6 +12,7 @@ import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.trace.TraceContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
+import org.springframework.context.annotation.Profile;
 import org.springframework.web.bind.annotation.*;
 
 /**
@@ -21,6 +22,7 @@ import org.springframework.web.bind.annotation.*;
  * policy-release API. Reads remain for compatibility only and require authentication.
  */
 @RestController
+@Profile("legacy-config")
 @RequestMapping("/api/v1/configuration")
 @RequiredArgsConstructor
 public class ConfigurationController {

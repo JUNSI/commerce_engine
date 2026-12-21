@@ -65,10 +65,8 @@ class AdminControllerP0FixesTest {
     @Test
     void dashboardKpiUsesCommerceRuntimeOrdersInsteadOfLegacyZeroSource() {
         UserContext.set(UserContext.builder().userId("admin").roles(Set.of("sys_admin")).build());
-        when(orderServiceClient.listOrders(0, 1000, null)).thenReturn(runtimeOrderPage(List.of(
-                Map.of("id", 1, "orderNo", "ORD-1", "status", "PENDING_PAYMENT", "totalAmount", 10, "currency", "CNY"),
-                Map.of("id", 2, "orderNo", "ORD-2", "status", "PAID", "totalAmount", 20, "currency", "CNY")
-        ), 3));
+        when(orderServiceClient.orderSummary()).thenReturn(Map.of("data", Map.of(
+                "totalOrders", 3, "pendingPaymentOrders", 1, "highRiskOrders", 0)));
         when(careTicketAdminClient.listCareTickets(0, 1000, null, null))
                 .thenReturn(ListCareTicketsResponse.newBuilder().build());
         when(approvalAdminClient.listApprovals(0, 1000, null)).thenReturn(List.of());
@@ -78,7 +76,7 @@ class AdminControllerP0FixesTest {
         Map<String, Object> kpi = result.getData();
         assertEquals(3L, ((Number) kpi.get("totalOrders")).longValue());
         assertEquals(1L, ((Number) kpi.get("pendingPaymentOrders")).longValue());
-        verify(orderServiceClient).listOrders(0, 1000, null);
+        verify(orderServiceClient).orderSummary();
         verify(orderAdminClient, never()).listOrdersAdmin(anyInt(), anyInt(), anyString(), anyString(), anyString());
     }
 

@@ -6,6 +6,8 @@ import com.deepcommerce.payment.domain.entity.PaymentStatus;
 import com.deepcommerce.payment.domain.repository.PaymentRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
+import org.springframework.context.annotation.Profile;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,6 +20,7 @@ import java.util.List;
  */
 @Slf4j
 @Component
+@Profile("payment-worker")
 @RequiredArgsConstructor
 public class PaymentTimeoutScanner {
 
@@ -25,6 +28,7 @@ public class PaymentTimeoutScanner {
     private final PaymentService paymentService;
 
     @Scheduled(fixedDelay = 60_000)
+    @SchedulerLock(name = "paymentTimeoutScanner", lockAtMostFor = "PT5M", lockAtLeastFor = "PT30S")
     @Transactional
     public void scanAndCloseExpiredPayments() {
         LocalDateTime now = LocalDateTime.now();

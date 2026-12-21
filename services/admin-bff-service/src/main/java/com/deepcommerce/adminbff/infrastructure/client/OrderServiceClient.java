@@ -351,4 +351,18 @@ public class OrderServiceClient {
             return null;
         }
     }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> orderSummary() {
+        try {
+            return getClient().get()
+                    .uri("/api/v1/orders/summary")
+                    .retrieve()
+                    .bodyToMono(Map.class)
+                    .block();
+        } catch (Exception e) {
+            log.warn("Failed to call commerce runtime order summary: {}", e.getMessage());
+            return null;
+        }
+    }
 }

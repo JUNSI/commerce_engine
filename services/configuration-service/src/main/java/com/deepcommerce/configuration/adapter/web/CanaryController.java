@@ -4,11 +4,13 @@ import com.deepcommerce.common.web.dto.Result;
 import com.deepcommerce.configuration.application.service.CanaryEvaluator;
 import com.deepcommerce.platform.trace.TraceContext;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.annotation.Profile;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
 
 @RestController
+@Profile("legacy-config")
 @RequestMapping("/api/v1/canary")
 @RequiredArgsConstructor
 public class CanaryController {

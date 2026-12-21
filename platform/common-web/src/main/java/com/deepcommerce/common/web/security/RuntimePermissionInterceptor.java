@@ -1,0 +1,63 @@
+package com.deepcommerce.common.web.security;
+
+import com.deepcommerce.common.web.dto.Result;
+import com.deepcommerce.platform.security.identity.VerifiedIdentity;
+import com.deepcommerce.platform.security.identity.VerifiedIdentityContext;
+import com.deepcommerce.platform.security.permission.RequirePermission;
+import com.deepcommerce.platform.trace.TraceContext;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.HandlerInterceptor;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+
+/**
+ * Enforces {@link RequirePermission} on runtime endpoints using the verified token
+ * identity bound by {@link com.deepcommerce.common.web.ownership.OwnershipEnforcementFilter}.
+ * Never trusts roles/headers supplied directly by callers.
+ */
+public class RuntimePermissionInterceptor implements HandlerInterceptor {
+
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    @Override
+    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
+            throws IOException {
+        if (!(handler instanceof HandlerMethod handlerMethod)) {
+            return true;
+        }
+        RequirePermission permission = AnnotatedElementUtils.findMergedAnnotation(
+            handlerMethod.getMethod(), RequirePermission.class);
+        if (permission == null) {
+            permission = AnnotatedElementUtils.findMergedAnnotation(
+                handlerMethod.getBeanType(), RequirePermission.class);
+        }
+        if (permission == null) {
+            return true;
+        }
+        VerifiedIdentity identity = VerifiedIdentityContext.get().orElse(null);
+        if (identity == null) {
+            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "UNAUTHORIZED",
+                "Authentication required");
+            return false;
+        }
+        if (!identity.hasPermission(permission.value())) {
+            writeError(response, HttpServletResponse.SC_FORBIDDEN, "FORBIDDEN",
+                "Permission denied: " + permission.value());
+            return false;
+        }
+        return true;
+    }
+
+    private static void writeError(HttpServletResponse response, int status, String code, String message)
+            throws IOException {
+        response.setStatus(status);
+        response.setContentType("application/json");
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        response.getWriter().write(MAPPER.writeValueAsString(Result.error(code, message, TraceContext.getOrCreate())));
+    }
+}

@@ -3,6 +3,10 @@ package com.deepcommerce.apps.integration.connector;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.ownership.TransactionScope;
+import com.deepcommerce.platform.trace.TraceContext;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -36,6 +40,10 @@ public class OmsSellableProjectionService {
 
     private final InventorySellableProjectionRepository projectionRepository;
     private final ObjectMapper objectMapper;
+
+    @Autowired(required = false)
+    private PlatformTransactionManager transactionManager;
+
     private final HttpClient httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
 
     @Value("${ce.integration.simulator.allowed:false}")
@@ -51,7 +59,6 @@ public class OmsSellableProjectionService {
                                String version, String message, String mappedFrom,
                                boolean explicitReject, boolean cacheableSuccess) {}
 
-    @Transactional
     public Map<String, Object> query(TransactionScope scope, Connector connector, ConnectorInstance instance,
                                      Map<String, Object> request) {
         if (scope == null || scope.getTenantId() == null || scope.getTenantId().isBlank()) {
@@ -132,42 +139,45 @@ public class OmsSellableProjectionService {
         String source = (simulated ? "OMS_SIMULATOR:" : "OMS_HTTP:") + connector.getId();
         boolean cacheable = mapped.cacheableSuccess() && mapped.available()
             && "AVAILABLE".equals(mapped.status());
-        InventorySellableProjection entity = projectionRepository
-            .findByTenantIdAndMaisonIdAndMarketIdAndSellingEntityIdAndNodeCodeAndChannelAndSku(
-                scope.getTenantId(), maisonId, marketId, sellingEntityId, nodeCode, channel, sku)
-            .orElse(null);
-        Long projectionId = null;
-        if (cacheable) {
-            if (entity == null) {
-                entity = new InventorySellableProjection();
+        Long projectionId = inTransaction(() -> {
+            InventorySellableProjection entity = projectionRepository
+                .findByTenantIdAndMaisonIdAndMarketIdAndSellingEntityIdAndNodeCodeAndChannelAndSku(
+                    scope.getTenantId(), maisonId, marketId, sellingEntityId, nodeCode, channel, sku)
+                .orElse(null);
+            if (cacheable) {
+                if (entity == null) {
+                    entity = new InventorySellableProjection();
+                }
+                entity.setTenantId(scope.getTenantId());
+                entity.setMaisonId(maisonId);
+                entity.setMarketId(marketId);
+                entity.setSellingEntityId(sellingEntityId);
+                entity.setConnectorId(connector.getId());
+                entity.setNodeCode(nodeCode);
+                entity.setChannel(channel);
+                entity.setSku(sku);
+                entity.setStatus(mapped.status());
+                entity.setAvailable(mapped.available());
+                entity.setQuantity(mapped.quantity());
+                entity.setSource(source);
+                entity.setVersion(mapped.version() == null ? "unknown" : mapped.version());
+                entity.setObservedAt(observedAt);
+                entity.setExpiresAt(expiresAt);
+                entity.setSimulated(simulated);
+                entity.setMessage(mapped.message());
+                InventorySellableProjection saved = projectionRepository.save(entity);
+                if (saved != null) {
+                    entity = saved;
+                }
+                return entity.getId();
             }
-            entity.setTenantId(scope.getTenantId());
-            entity.setMaisonId(maisonId);
-            entity.setMarketId(marketId);
-            entity.setSellingEntityId(sellingEntityId);
-            entity.setConnectorId(connector.getId());
-            entity.setNodeCode(nodeCode);
-            entity.setChannel(channel);
-            entity.setSku(sku);
-            entity.setStatus(mapped.status());
-            entity.setAvailable(mapped.available());
-            entity.setQuantity(mapped.quantity());
-            entity.setSource(source);
-            entity.setVersion(mapped.version() == null ? "unknown" : mapped.version());
-            entity.setObservedAt(observedAt);
-            entity.setExpiresAt(expiresAt);
-            entity.setSimulated(simulated);
-            entity.setMessage(mapped.message());
-            InventorySellableProjection saved = projectionRepository.save(entity);
-            if (saved != null) {
-                entity = saved;
+            if (entity != null) {
+                // Do not keep a stale AVAILABLE projection when the latest OMS result is a
+                // reject/timeout/auth/config error/unknown outcome.
+                projectionRepository.delete(entity);
             }
-            projectionId = entity.getId();
-        } else if (entity != null) {
-            // Do not keep a stale AVAILABLE projection when the latest OMS result is a
-            // reject/timeout/auth/config error/unknown outcome.
-            projectionRepository.delete(entity);
-        }
+            return null;
+        });
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("tenantId", scope.getTenantId());
@@ -197,6 +207,13 @@ public class OmsSellableProjectionService {
         result.put("mappedFrom", mapped.mappedFrom());
         result.put("projectionId", projectionId);
         return result;
+    }
+
+    private <T> T inTransaction(java.util.function.Supplier<T> action) {
+        if (transactionManager == null) {
+            return action.get();
+        }
+        return new TransactionTemplate(transactionManager).execute(status -> action.get());
     }
 
     @Transactional(readOnly = true)
@@ -268,6 +285,8 @@ public class OmsSellableProjectionService {
             HttpRequest request = HttpRequest.newBuilder(URI.create(base + path))
                 .timeout(Duration.ofMillis(Math.max(timeoutMs, 100)))
                 .header("Accept", "application/json")
+                .header(TraceContext.TRACEPARENT_HEADER, TraceContext.traceparent())
+                .header(TraceContext.TRACE_ID_HEADER, TraceContext.traceIdHeader())
                 .GET().build();
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() == 401 || response.statusCode() == 403) {

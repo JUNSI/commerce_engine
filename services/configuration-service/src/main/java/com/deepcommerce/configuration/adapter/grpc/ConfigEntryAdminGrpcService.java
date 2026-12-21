@@ -6,12 +6,14 @@ import io.grpc.stub.StreamObserver;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.devh.boot.grpc.server.service.GrpcService;
+import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Example;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 
 @Slf4j
 @GrpcService
+@Profile("legacy-config")
 @RequiredArgsConstructor
 public class ConfigEntryAdminGrpcService extends ConfigEntryAdminServiceGrpc.ConfigEntryAdminServiceImplBase {
 

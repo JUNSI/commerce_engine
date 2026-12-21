@@ -15,6 +15,8 @@ import com.deepcommerce.payment.domain.repository.PaymentRepository;
 import com.deepcommerce.payment.domain.repository.RefundRepository;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
+import com.deepcommerce.platform.ownership.TransactionScope;
+import com.deepcommerce.platform.ownership.TransactionScopeContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -40,12 +42,35 @@ public class PaymentService {
     private final PaymentCallbackReceiptService callbackReceiptService;
     private final PaymentCallbackBindingPolicy callbackBindingPolicy;
 
+    private java.util.Optional<String> scopeTenant() {
+        return TransactionScopeContext.get()
+                .map(TransactionScope::getTenantId)
+                .filter(tenant -> tenant != null && !tenant.isBlank());
+    }
+
+    private void requireVisible(Payment payment) {
+        scopeTenant().ifPresent(tenant -> {
+            if (payment == null || !tenant.equals(payment.getTenantId())) {
+                throw new DcException(DcErrorCode.PAYMENT_NOT_FOUND, "Payment not found");
+            }
+        });
+    }
+
     public Payment findById(Long id) {
-        return paymentRepository.findById(id)
+        Payment payment = paymentRepository.findById(id)
                 .orElseThrow(() -> new DcException(DcErrorCode.PAYMENT_NOT_FOUND));
+        requireVisible(payment);
+        return payment;
     }
 
     public Page<Payment> listPayments(Pageable pageable, String status) {
+        java.util.Optional<String> tenant = scopeTenant();
+        if (tenant.isPresent()) {
+            if (status != null && !status.isEmpty()) {
+                return paymentRepository.findByTenantIdAndStatus(tenant.get(), status, pageable);
+            }
+            return paymentRepository.findByTenantId(tenant.get(), pageable);
+        }
         if (status != null && !status.isEmpty()) {
             return paymentRepository.findByStatus(status, pageable);
         }
@@ -55,6 +80,7 @@ public class PaymentService {
     @Transactional
     public Payment createPayment(String orderNo, BigDecimal amount, String currency, String paymentMethod) {
         Payment payment = new Payment();
+        payment.setTenantId(scopeTenant().orElse(null));
         payment.setPaymentNo(UUID.randomUUID().toString().replace("-", "").substring(0, 20).toUpperCase());
         payment.setOrderNo(orderNo);
         payment.setAmount(amount);
@@ -285,6 +311,7 @@ public class PaymentService {
         paymentRepository.save(payment);
 
         Refund refund = new Refund();
+        refund.setTenantId(payment.getTenantId() != null ? payment.getTenantId() : scopeTenant().orElse(null));
         refund.setPaymentId(paymentId);
         refund.setRefundNo(UUID.randomUUID().toString().replace("-", "").substring(0, 20).toUpperCase());
         refund.setAmount(amount);
@@ -388,6 +415,7 @@ public class PaymentService {
     @Transactional
     public Payment preauthorize(String orderNo, BigDecimal amount, String currency, String method) {
         Payment payment = new Payment();
+        payment.setTenantId(scopeTenant().orElse(null));
         payment.setPaymentNo(UUID.randomUUID().toString().replace("-", "").substring(0, 20).toUpperCase());
         payment.setOrderNo(orderNo);
         payment.setAmount(amount);
@@ -426,10 +454,18 @@ public class PaymentService {
     }
 
     public List<Payment> findByOrderNo(String orderNo) {
+        java.util.Optional<String> tenant = scopeTenant();
+        if (tenant.isPresent()) {
+            return paymentRepository.findByTenantIdAndOrderNo(tenant.get(), orderNo);
+        }
         return paymentRepository.findByOrderNo(orderNo);
     }
 
     public List<Payment> findSplitPayments(Long parentId) {
+        java.util.Optional<String> tenant = scopeTenant();
+        if (tenant.isPresent()) {
+            return paymentRepository.findByTenantIdAndParentId(tenant.get(), parentId);
+        }
         return paymentRepository.findByParentId(parentId);
     }
 }

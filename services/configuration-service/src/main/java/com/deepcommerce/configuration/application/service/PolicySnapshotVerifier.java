@@ -24,9 +24,16 @@ public class PolicySnapshotVerifier {
 
     private String signingSecret;
 
+    private String signingPublicKey;
+
     @Autowired
     public PolicySnapshotVerifier(@Value("${ce.policy.signing-secret:}") String signingSecret) {
         this.signingSecret = signingSecret;
+    }
+
+    @Value("${ce.policy.signing-public-key:${CE_POLICY_SIGNING_PUBLIC_KEY:}}")
+    public void setSigningPublicKey(String signingPublicKey) {
+        this.signingPublicKey = signingPublicKey;
     }
 
     /**
@@ -213,13 +220,10 @@ public class PolicySnapshotVerifier {
         try {
             String canonicalManifest = PolicyCrypto.canonicalJson(manifestJson);
             String secret = resolveSigningSecret();
-            if (PolicyCrypto.isBlank(secret)) {
+            if (PolicyCrypto.isBlank(secret) && PolicyCrypto.isBlank(signingPublicKey)) {
                 return false;
             }
-            String expected = PolicyCrypto.hmacSha256Hex(canonicalManifest, secret);
-            return PolicyCrypto.constantTimeEquals(
-                    expected.toLowerCase(Locale.ROOT),
-                    signature.trim().toLowerCase(Locale.ROOT));
+            return PolicyCrypto.verify(canonicalManifest, signature, secret, signingPublicKey);
         } catch (RuntimeException e) {
             return false;
         }
@@ -235,9 +239,7 @@ public class PolicySnapshotVerifier {
     }
 
     private void verifySignatureOrThrow(String canonicalManifest, String signature, String secret) {
-        String expected = PolicyCrypto.hmacSha256Hex(canonicalManifest, secret);
-        String actual = signature == null ? "" : signature.trim().toLowerCase(Locale.ROOT);
-        if (!PolicyCrypto.constantTimeEquals(expected, actual)) {
+        if (!PolicyCrypto.verify(canonicalManifest, signature, secret, signingPublicKey)) {
             throw new PolicyVerificationException("Invalid policy manifest signature");
         }
     }
@@ -316,7 +318,7 @@ public class PolicySnapshotVerifier {
 
     private String requireSigningSecret() {
         String secret = resolveSigningSecret();
-        if (PolicyCrypto.isBlank(secret)) {
+        if (PolicyCrypto.isBlank(secret) && PolicyCrypto.isBlank(signingPublicKey)) {
             throw new IllegalStateException(
                     "Policy signing secret is not configured: set ce.policy.signing-secret (or CE_POLICY_SIGNING_SECRET)");
         }

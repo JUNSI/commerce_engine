@@ -37,6 +37,12 @@ public class WorkspaceTokenService {
     @Value("${ce.auth.issuer:${CE_AUTH_ISSUER:ce-local-dev}}")
     private String issuer;
 
+    @Value("${ce.auth.jwks-url:${KEYCLOAK_JWKS_URL:}}")
+    private String jwksUrl;
+
+    @Value("${ce.auth.audience:${CE_AUTH_AUDIENCE:}}")
+    private String audience;
+
     @Value("${ce.auth.session-ttl-seconds:3600}")
     private long sessionTtlSeconds;
 
@@ -46,7 +52,9 @@ public class WorkspaceTokenService {
     void init() {
         verifier = JwtVerifier.builder()
             .hmacSecret(hmacSecret)
+            .jwksUrl(jwksUrl)
             .issuer(issuer)
+            .audience(audience)
             .requireMfa(false)
             .requireTenant(false)
             .clockSkew(java.time.Duration.ofSeconds(30))
@@ -54,7 +62,9 @@ public class WorkspaceTokenService {
     }
 
     public JwtVerifier.VerifiedToken verify(String authorization) {
-        if (authorization == null || authorization.isBlank() || hmacSecret == null || hmacSecret.isBlank()) {
+        boolean hasVerificationKey = (hmacSecret != null && !hmacSecret.isBlank())
+            || (jwksUrl != null && !jwksUrl.isBlank());
+        if (authorization == null || authorization.isBlank() || !hasVerificationKey) {
             throw new DcException(DcErrorCode.UNAUTHORIZED, "Authentication required");
         }
         try {
@@ -75,7 +85,7 @@ public class WorkspaceTokenService {
             JWTClaimsSet.Builder builder = new JWTClaimsSet.Builder()
                 .subject(original.subject())
                 .issuer(issuer)
-                .audience(List.of("admin-bff", "commerce-api"))
+                .audience(List.of("admin-bff", "commerce-api", "payment-api", "integration-api", "management-api"))
                 .claim("preferred_username", original.username() != null ? original.username() : original.subject())
                 .claim("roles", roles)
                 .claim("realm_access", Map.of("roles", roles))

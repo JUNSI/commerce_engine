@@ -13,6 +13,8 @@ import com.deepcommerce.payment.domain.entity.Refund;
 import com.deepcommerce.payment.domain.repository.PaymentRepository;
 import com.deepcommerce.payment.domain.repository.RefundRepository;
 import com.deepcommerce.platform.error.DcErrorCode;
+import com.deepcommerce.platform.ownership.TransactionScope;
+import com.deepcommerce.platform.ownership.TransactionScopeContext;
 import com.deepcommerce.platform.error.DcException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -453,5 +455,20 @@ class PaymentServiceTest {
         payment.setPaymentMethod("ALIPAY");
         payment.setExpiredAt(LocalDateTime.now().plusHours(24));
         return payment;
+    }
+
+    @Test
+    void scopedReadsRejectPaymentsFromAnotherTenant() {
+        Payment otherTenant = createPayment(1L, "SUCCESS");
+        otherTenant.setTenantId("maison-b");
+        when(paymentRepository.findById(1L)).thenReturn(Optional.of(otherTenant));
+        TransactionScopeContext.set(TransactionScope.builder().tenantId("maison-a").maisonId("maison-a").build());
+        try {
+            assertThatThrownBy(() -> paymentService.findById(1L))
+                .isInstanceOf(DcException.class)
+                .hasMessageContaining("Payment not found");
+        } finally {
+            TransactionScopeContext.clear();
+        }
     }
 }

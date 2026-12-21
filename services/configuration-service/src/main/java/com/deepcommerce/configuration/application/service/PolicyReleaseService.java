@@ -63,8 +63,14 @@ public class PolicyReleaseService {
     @Value("${ce.policy.signing-secret:}")
     private String signingSecret = "";
 
-    @Value("${ce.policy.release-ttl-hours:${ce.policy.ttl-hours:24}}")
-    private long releaseTtlHours = 24L;
+    @Value("${ce.policy.signing-private-key:${CE_POLICY_SIGNING_PRIVATE_KEY:}}")
+    private String signingPrivateKey = "";
+
+    @Value("${ce.policy.signing-public-key:${CE_POLICY_SIGNING_PUBLIC_KEY:}}")
+    private String signingPublicKey = "";
+
+    @Value("${ce.policy.release-ttl-hours:${ce.policy.ttl-hours:720}}")
+    private long releaseTtlHours = 720L;
 
     @Value("${ce.release.component-versions:{\"commerce\":\"0.1.0-SNAPSHOT\",\"payment\":\"0.1.0-SNAPSHOT\",\"integration\":\"0.1.0-SNAPSHOT\",\"management\":\"0.1.0-SNAPSHOT\"}}")
     private String componentVersionsJson = "{}";
@@ -87,6 +93,14 @@ public class PolicyReleaseService {
 
     public void setReleaseTtlHours(long releaseTtlHours) {
         this.releaseTtlHours = releaseTtlHours;
+    }
+
+    public void setSigningPrivateKey(String signingPrivateKey) {
+        this.signingPrivateKey = signingPrivateKey;
+    }
+
+    public void setSigningPublicKey(String signingPublicKey) {
+        this.signingPublicKey = signingPublicKey;
     }
 
     @Transactional
@@ -252,7 +266,7 @@ public class PolicyReleaseService {
         validateReadiness(release);
         validateGroupHardConstraints(release.getContentJson());
 
-        String secret = requireSigningSecret();
+        requireSigningMaterial();
         String computedHash;
         try {
             computedHash = PolicyCrypto.contentHash(release.getContentJson());
@@ -288,7 +302,7 @@ public class PolicyReleaseService {
         }
 
         String manifestJson = buildManifestJson(release, now, expiresAt);
-        String signature = PolicyCrypto.hmacSha256Hex(manifestJson, secret);
+        String signature = PolicyCrypto.sign(manifestJson, resolveSigningSecret(), signingPrivateKey);
 
         release.setStatus(STATUS_ACTIVE);
         release.setActivatedAt(now);
@@ -478,13 +492,13 @@ public class PolicyReleaseService {
 
     public PolicySnapshotVerifier.VerifiedPolicySnapshot verifyRelease(String releaseNo) {
         PolicyRelease release = findRelease(releaseNo);
-        return new PolicySnapshotVerifier(resolveSigningSecret()).verify(release);
+        return policySnapshotVerifier().verify(release);
     }
 
     public PolicySnapshotVerifier.VerifiedPolicySnapshot verifyRelease(String releaseNo,
                                                                        String tenantId, String maisonId) {
         PolicyRelease release = getRelease(releaseNo, tenantId, maisonId);
-        return new PolicySnapshotVerifier(resolveSigningSecret()).verify(release);
+        return policySnapshotVerifier().verify(release);
     }
 
     public String computeContentHash(String contentJson) {
@@ -737,16 +751,20 @@ public class PolicyReleaseService {
     }
 
     private long effectiveTtlHours() {
-        return releaseTtlHours > 0 ? releaseTtlHours : 24L;
+        return releaseTtlHours > 0 ? releaseTtlHours : 720L;
     }
 
-    private String requireSigningSecret() {
-        String secret = resolveSigningSecret();
-        if (PolicyCrypto.isBlank(secret)) {
+    private PolicySnapshotVerifier policySnapshotVerifier() {
+        PolicySnapshotVerifier verifier = new PolicySnapshotVerifier(resolveSigningSecret());
+        verifier.setSigningPublicKey(signingPublicKey);
+        return verifier;
+    }
+
+    private void requireSigningMaterial() {
+        if (PolicyCrypto.isBlank(signingPrivateKey) && PolicyCrypto.isBlank(resolveSigningSecret())) {
             throw new IllegalStateException(
                     "Policy signing secret is not configured: set ce.policy.signing-secret (or CE_POLICY_SIGNING_SECRET)");
         }
-        return secret;
     }
 
     private String resolveSigningSecret() {

@@ -58,6 +58,31 @@ public final class CloudEventUtils {
             String eventVersion,
             Long aggregateVersion,
             String eventId) {
+        return build(sourceService, eventType, aggregateType, aggregateId, data, eventVersion,
+            aggregateVersion, eventId,
+            TraceContext.getTenantId().orElse("default"),
+            TraceContext.getTraceId().orElse(null),
+            TraceContext.getCorrelationId().orElse(null),
+            TraceContext.getChannel().orElse(null),
+            TraceContext.getStoreCode().orElse(null),
+            TraceContext.getBizKey().orElse(null));
+    }
+
+    public static CloudEvent build(
+            String sourceService,
+            String eventType,
+            String aggregateType,
+            String aggregateId,
+            byte[] data,
+            String eventVersion,
+            Long aggregateVersion,
+            String eventId,
+            String tenantId,
+            String traceId,
+            String correlationId,
+            String channel,
+            String storeCode,
+            String bizKey) {
 
         if (data != null && data.length > MAX_INLINE_PAYLOAD_BYTES) {
             throw new IllegalArgumentException(
@@ -72,14 +97,14 @@ public final class CloudEventUtils {
                 .withTime(OffsetDateTime.now())
                 .withData("application/json", data)
                 .withExtension(EXT_SOURCE_SERVICE, sourceService)
-                .withExtension(EXT_TENANT_ID, TraceContext.getTenantId().orElse("default"))
+                .withExtension(EXT_TENANT_ID, tenantId != null && !tenantId.isBlank() ? tenantId : "default")
                 .withExtension(EXT_EVENT_VERSION, eventVersion != null ? eventVersion : "1.0");
 
-        TraceContext.getTraceId().ifPresent(tid -> builder.withExtension(EXT_TRACE_ID, tid));
-        TraceContext.getCorrelationId().ifPresent(cid -> builder.withExtension(EXT_CORRELATION_ID, cid));
-        TraceContext.getChannel().ifPresent(ch -> builder.withExtension(EXT_CHANNEL, ch));
-        TraceContext.getStoreCode().ifPresent(sc -> builder.withExtension(EXT_STORE_CODE, sc));
-        TraceContext.getBizKey().ifPresent(bk -> builder.withExtension(EXT_BIZ_KEY, bk));
+        if (traceId != null && !traceId.isBlank()) builder.withExtension(EXT_TRACE_ID, traceId);
+        if (correlationId != null && !correlationId.isBlank()) builder.withExtension(EXT_CORRELATION_ID, correlationId);
+        if (channel != null && !channel.isBlank()) builder.withExtension(EXT_CHANNEL, channel);
+        if (storeCode != null && !storeCode.isBlank()) builder.withExtension(EXT_STORE_CODE, storeCode);
+        if (bizKey != null && !bizKey.isBlank()) builder.withExtension(EXT_BIZ_KEY, bizKey);
         if (aggregateVersion != null) {
             builder.withExtension(EXT_AGGREGATE_VERSION, aggregateVersion.toString());
         }

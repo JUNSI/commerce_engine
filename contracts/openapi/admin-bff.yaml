@@ -4,7 +4,7 @@ info:
   version: 0.1.0
   description: Admin 管理后台 BFF 聚合层北向契约（OC/IC/SC/DC 管理操作 + 审计）
 paths:
-  /api/v1/admin/orders:
+  /admin/api/v1/orders:
     get:
       summary: OC 订单列表查询
       parameters:
@@ -16,12 +16,12 @@ paths:
         - {name: page, in: query, schema: {type: integer, default: 0}}
         - {name: size, in: query, schema: {type: integer, default: 20}}
       responses: {'200': {description: OK}}
-  /api/v1/admin/orders/{id}:
+  /admin/api/v1/orders/{id}:
     get:
       summary: OC 订单详情
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK}}
-  /api/v1/admin/orders/{id}/actions:
+  /admin/api/v1/orders/{id}/actions:
     post:
       summary: OC 订单操作（拦截/释放/取消/改约/审批）
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
@@ -31,12 +31,12 @@ paths:
           application/json:
             schema: {type: object, required: [action], properties: {action: {type: string, enum: [hold, release, cancel, reschedule, approve, reject]}, reason: {type: string}, payload: {type: object}}}
       responses: {'200': {description: OK}}
-  /api/v1/admin/orders/{id}/timeline:
+  /admin/api/v1/orders/{id}/timeline:
     get:
       summary: 订单生命周期时间线
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK}}
-  /api/v1/admin/inventory:
+  /admin/api/v1/inventory:
     get:
       summary: IC 库存列表查询
       parameters:
@@ -44,7 +44,7 @@ paths:
         - {name: boutiqueCode, in: query, schema: {type: string}}
         - {name: stockType, in: query, schema: {type: string, enum: [BoutiqueStock, DCSafetyStock, CustomerStock]}}
       responses: {'200': {description: OK}}
-  /api/v1/admin/inventory/adjust:
+  /admin/api/v1/inventory/adjust:
     post:
       summary: IC 库存调整
       requestBody:
@@ -53,7 +53,7 @@ paths:
           application/json:
             schema: {type: object, required: [skuId, boutiqueCode, qtyDelta, reason], properties: {skuId: {type: string}, boutiqueCode: {type: string}, stockType: {type: string}, qtyDelta: {type: integer}, reason: {type: string}}}
       responses: {'200': {description: OK}}
-  /api/v1/admin/skus:
+  /admin/api/v1/skus:
     get:
       summary: SC 商品列表查询
       parameters:
@@ -63,12 +63,12 @@ paths:
         - {name: page, in: query, schema: {type: integer, default: 0}}
         - {name: size, in: query, schema: {type: integer, default: 20}}
       responses: {'200': {description: OK}}
-  /api/v1/admin/skus/{id}:
+  /admin/api/v1/skus/{id}:
     get:
       summary: SC 商品详情
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK}}
-  /api/v1/admin/skus/{id}/toggle:
+  /admin/api/v1/skus/{id}/toggle:
     post:
       summary: SC 商品上下架
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
@@ -77,7 +77,7 @@ paths:
           application/json:
             schema: {type: object, required: [active], properties: {active: {type: boolean}}}
       responses: {'200': {description: OK}}
-  /api/v1/admin/customers:
+  /admin/api/v1/customers:
     get:
       summary: DC 客户列表查询
       parameters:
@@ -86,12 +86,12 @@ paths:
         - {name: page, in: query, schema: {type: integer, default: 0}}
         - {name: size, in: query, schema: {type: integer, default: 20}}
       responses: {'200': {description: OK}}
-  /api/v1/admin/customers/{id}:
+  /admin/api/v1/customers/{id}:
     get:
       summary: DC 客户详情（PII 脱敏）
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: OK}}
-  /api/v1/admin/audit-logs:
+  /admin/api/v1/audit-logs:
     get:
       summary: 审计日志查询
       parameters:

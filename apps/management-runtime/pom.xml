@@ -46,14 +46,6 @@
             <groupId>com.deepcommerce</groupId>
             <artifactId>configuration-service</artifactId>
         </dependency>
-        <dependency>
-            <groupId>com.deepcommerce</groupId>
-            <artifactId>admin-bff-service</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.deepcommerce</groupId>
-            <artifactId>admin-domain-service</artifactId>
-        </dependency>
 
         <!-- Test -->
         <dependency>
