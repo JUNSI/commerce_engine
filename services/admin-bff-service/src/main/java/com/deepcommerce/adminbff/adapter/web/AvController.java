@@ -74,12 +74,7 @@ public class AvController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size) {
         var store = callMetrics.orElseThrow(() -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE));
-        var rows = store.logs(null, page, size);
-        var entries = rows.getData().stream().map(row -> Map.<String, Object>of(
-                "timestamp", row.get("createdAt"), "service", row.get("adapterVendor"),
-                "level", "SUCCESS".equals(row.get("status")) ? "INFO" : "ERROR",
-                "message", "[POST] " + row.get("adapterType") + " -> " + row.get("status"))).toList();
-        return Result.ok(new PageResult<>(entries, rows.getTotal(), page, size, rows.getHasNext()), TraceContext.getOrCreate());
+        return Result.ok(store.activity(page, size), TraceContext.getOrCreate());
     }
 
     // ========== Topology ==========

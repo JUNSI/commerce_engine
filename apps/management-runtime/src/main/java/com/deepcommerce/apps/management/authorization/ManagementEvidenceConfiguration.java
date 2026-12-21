@@ -17,15 +17,15 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpHeaders;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.AsyncHandlerInterceptor;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-import java.util.Collections;
 import java.util.Arrays;
-import org.springframework.web.bind.annotation.RequestParam;
+import java.util.Collections;
 
 import static org.springframework.http.HttpStatus.*;
 
@@ -61,7 +61,8 @@ class ManagementEvidenceConfiguration implements WebMvcConfigurer {
     private static boolean protectedHandler(Object handler) {
         return handler instanceof HandlerMethod method
                 && (OrderTraceController.class.isAssignableFrom(method.getBeanType())
-                || ReconciliationController.class.isAssignableFrom(method.getBeanType()));
+                || ReconciliationController.class.isAssignableFrom(method.getBeanType())
+                || ManagementCallMetricsController.class.isAssignableFrom(method.getBeanType()));
     }
 
     private final class EvidenceAccess implements AsyncHandlerInterceptor {

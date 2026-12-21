@@ -39,6 +39,7 @@ class ManagementEvidenceConfigurationTest {
     private static final String API = "ce.management.evidence-api.enabled=true";
     private static final String TRACE = "ce.management.order-trace.enabled=true";
     private static final String RECON = "ce.management.reconciliation.enabled=true";
+    private static final String CALLS = "ce.management.call-metrics.enabled=true";
     private static final String ROLE = "spring.profiles.active=management-api";
     private static final String WORKSPACE = "X-Workspace-Id";
     private static final String PATH = "/admin/api/v1/reconciliation-records";
@@ -59,7 +60,8 @@ class ManagementEvidenceConfigurationTest {
     }
 
     private final WebApplicationContextRunner runner = new WebApplicationContextRunner().withUserConfiguration(
-            Fixture.class, ManagementOperatorAssignmentsConfiguration.class, ManagementEvidenceConfiguration.class);
+            Fixture.class, ManagementOperatorAssignmentsConfiguration.class, ManagementEvidenceConfiguration.class,
+            ManagementCallMetricsController.class);
 
     private WebApplicationContextRunner enabled() {
         var result = runner.withPropertyValues(ROLE, API, TRACE, RECON, GRANTS + ".enabled=true");
@@ -75,12 +77,13 @@ class ManagementEvidenceConfigurationTest {
     @AfterEach void clear() { UserContext.clear(); }
 
     @Test void requiresApiRoleWorkspaceAuthorityAndExplicitOptInPerRoute() {
-        for (var options : new String[][]{{ROLE, API, TRACE, RECON}, {ROLE, GRANTS + ".enabled=true", TRACE, RECON},
-                {"spring.profiles.active=management-worker", GRANTS + ".enabled=true", API, TRACE, RECON},
-                {"spring.profiles.active=management-api,management-worker", GRANTS + ".enabled=true", API, TRACE, RECON},
+        for (var options : new String[][]{{ROLE, API, TRACE, RECON, CALLS}, {ROLE, GRANTS + ".enabled=true", TRACE, RECON, CALLS},
+                {"spring.profiles.active=management-worker", GRANTS + ".enabled=true", API, TRACE, RECON, CALLS},
+                {"spring.profiles.active=management-api,management-worker", GRANTS + ".enabled=true", API, TRACE, RECON, CALLS},
                 {ROLE, API, GRANTS + ".enabled=true"}}) {
             runner.withPropertyValues(options).run(ctx -> assertThat(ctx).hasNotFailed()
-                    .doesNotHaveBean(OrderTraceController.class).doesNotHaveBean(ReconciliationController.class));
+                    .doesNotHaveBean(OrderTraceController.class).doesNotHaveBean(ReconciliationController.class)
+                    .doesNotHaveBean(ManagementCallMetricsController.class));
         }
         runner.withPropertyValues(ROLE, GRANTS + ".enabled=true", API, TRACE).run(ctx ->
                 assertThat(ctx).hasSingleBean(OrderTraceController.class).doesNotHaveBean(ReconciliationController.class));
@@ -161,6 +164,62 @@ class ManagementEvidenceConfigurationTest {
             assertThat(UserContext.get()).isNull();
             mvc.perform(get(PATH).header("Authorization","Bearer A").header(WORKSPACE,"wA"))
                     .andExpect(status().isServiceUnavailable());
+            assertThat(UserContext.get()).isNull();
+        });
+    }
+
+    @Test void diagnosticReceiptsStayScopedBeforePagingAggregationAndFormatting() {
+        enabled().withPropertyValues(CALLS).run(ctx -> {
+            assertThat(ctx).hasSingleBean(ManagementCallMetricsController.class).doesNotHaveBean(AvController.class)
+                    .doesNotHaveBean(com.deepcommerce.adminbff.adapter.web.AdapterProxyController.class);
+            var db = ctx.getBean(NamedParameterJdbcTemplate.class).getJdbcTemplate();
+            new ResourceDatabasePopulator(new FileSystemResource(
+                    "../../services/admin-bff-service/src/test/resources/management_call_metrics.sql")).execute(db.getDataSource());
+            String insert = """
+                    INSERT INTO management_call_metrics (attempt_id,tenant_id,maison_id,market_id,seller_id,
+                        channel,vendor,family,outcome,duration_ms,observed_ms,hour_utc)
+                    VALUES (?, 'T', ?, 'FR', 'Seller', ?, ?, 'CRM', ?, ?, 3600000, 1)
+                    """;
+            db.update(insert, "private-ok", "A", "WEB", "Vendor", "SUCCESS", 11);
+            db.update(insert, "private-error", "A", "WEB", "Vendor", "FAILED", 25);
+            db.update(insert, "private-other", "B", "WEB", "Vendor", "SUCCESS", 950);
+            db.update(insert, "private-channel", "A", "web", "Vendor", "FAILED", 990);
+            var verifier = ctx.getBean(VerifiedAdminIdentityClient.class);
+            when(verifier.authenticate("Bearer A")).thenReturn(operator("A","sys_admin"));
+            when(verifier.authenticate("Bearer B")).thenReturn(operator("B","sys_admin"));
+            when(verifier.authenticate("Bearer fin")).thenReturn(operator("A","fin"));
+            var mvc = MockMvcBuilders.webAppContextSetup(ctx).build();
+            String api = "/admin/api/v1/";
+            var page = mvc.perform(get(api + "call-logs/Vendor?page=1&size=1")
+                            .header("Authorization","Bearer A").header(WORKSPACE,"wA"))
+                    .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+                    .andExpect(jsonPath("$.data.total").value(2)).andExpect(jsonPath("$.data.hasNext").value(false))
+                    .andExpect(jsonPath("$.data.data[0].durationMs").value(11)).andReturn();
+            assertThat(page.getResponse().getContentAsString()).doesNotContain("private-", "Alice", "Seller");
+            mvc.perform(get(api + "call-logs/vendor").header("Authorization","Bearer A").header(WORKSPACE,"wA"))
+                    .andExpect(jsonPath("$.data.total").value(0));
+            mvc.perform(get(api + "av/logs").header("Authorization","Bearer A").header(WORKSPACE,"wA"))
+                    .andExpect(jsonPath("$.data.data[0].message").value("[POST] CRM -> FAILED"))
+                    .andExpect(jsonPath("$.data.data[0].level").value("ERROR"));
+            mvc.perform(get(api + "adapters/aggregate/metrics").header("Authorization","Bearer A").header(WORKSPACE,"wA"))
+                    .andExpect(jsonPath("$.data.totalCalls").value(2)).andExpect(jsonPath("$.data.successCalls").value(1))
+                    .andExpect(jsonPath("$.data.failCalls").value(1));
+            mvc.perform(get(api + "adapters/Vendor/metrics").header("Authorization","Bearer A").header(WORKSPACE,"wA"))
+                    .andExpect(jsonPath("$.data.data[0].p99LatencyMs").value(25));
+            mvc.perform(get(api + "call-logs").header("Authorization","Bearer B").header(WORKSPACE,"wB"))
+                    .andExpect(jsonPath("$.data.total").value(1)).andExpect(jsonPath("$.data.data[0].durationMs").value(950));
+            mvc.perform(get(api + "call-logs").header("Authorization","Bearer B").header(WORKSPACE,"wA"))
+                    .andExpect(status().isForbidden());
+            mvc.perform(get(api + "av/logs").header("Authorization","Bearer fin").header(WORKSPACE,"wA"))
+                    .andExpect(status().isForbidden());
+            mvc.perform(get(api + "call-logs?tenant=T").header("Authorization","Bearer A").header(WORKSPACE,"wA"))
+                    .andExpect(status().isBadRequest());
+            db.update("UPDATE management_call_metrics SET family='private-detail'");
+            mvc.perform(get(api + "av/logs").header("Authorization","Bearer A").header(WORKSPACE,"wA"))
+                    .andExpect(status().isServiceUnavailable()).andExpect(content().string(""));
+            db.execute("DROP TABLE management_call_metrics");
+            mvc.perform(get(api + "adapters/aggregate/metrics").header("Authorization","Bearer A").header(WORKSPACE,"wA"))
+                    .andExpect(status().isServiceUnavailable()).andExpect(content().string(""));
             assertThat(UserContext.get()).isNull();
         });
     }

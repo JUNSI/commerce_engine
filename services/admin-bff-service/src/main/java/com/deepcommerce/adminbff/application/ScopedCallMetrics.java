@@ -15,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
+import java.util.Set;
 
 import static org.springframework.http.HttpStatus.*;
 
@@ -77,7 +78,7 @@ public class ScopedCallMetrics {
         if (page < 0 || size < 1 || size > 100) throw new ResponseStatusException(BAD_REQUEST);
     }
 
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = 5)
     public PageResult<Map<String, Object>> logs(String vendor, int page, int size) {
         var params = filters(vendor, "ic:mon:view");
         page(page, size);
@@ -87,14 +88,32 @@ public class ScopedCallMetrics {
         params.addValue("size", size).addValue("offset", offset);
         var rows = db.query("SELECT id, vendor, family, outcome, duration_ms, observed_ms " + where
                         + " ORDER BY observed_ms DESC, id DESC LIMIT :size OFFSET :offset", params,
-                (rs, n) -> Map.<String, Object>of("id", rs.getLong("id"),
+                (rs, n) -> {
+                    String family = rs.getString("family");
+                    String outcome = rs.getString("outcome");
+                    if (!Set.of("ADAPTER", "CRM").contains(family) || !Set.of("SUCCESS", "FAILED").contains(outcome)) {
+                        throw new ResponseStatusException(SERVICE_UNAVAILABLE);
+                    }
+                    return Map.<String, Object>of("id", rs.getLong("id"),
                         "adapterVendor", new String(rs.getBytes("vendor"), StandardCharsets.UTF_8),
-                        "adapterType", rs.getString("family"), "method", "POST",
-                        "status", rs.getString("outcome"), "durationMs", rs.getLong("duration_ms"),
-                        "createdAt", Instant.ofEpochMilli(rs.getLong("observed_ms")).toString()));
+                        "adapterType", family, "method", "POST",
+                        "status", outcome, "durationMs", rs.getLong("duration_ms"),
+                        "createdAt", Instant.ofEpochMilli(rs.getLong("observed_ms")).toString());
+                });
         return new PageResult<>(rows, total, page, size, offset + rows.size() < total);
     }
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = 5)
+    public PageResult<Map<String, Object>> activity(int page, int size) {
+        var rows = logs(null, page, size);
+        var entries = rows.getData().stream().map(row -> Map.<String, Object>of(
+                "timestamp", row.get("createdAt"), "service", row.get("adapterVendor"),
+                "level", "SUCCESS".equals(row.get("status")) ? "INFO" : "ERROR",
+                "message", "[POST] " + row.get("adapterType") + " -> " + row.get("status"))).toList();
+        return new PageResult<>(entries, rows.getTotal(), page, size, rows.getHasNext());
+    }
+
+    @Transactional(readOnly = true, timeout = 5)
     public Map<String, Object> aggregate() {
         return db.queryForObject("""
                 SELECT COUNT(*) AS calls, COUNT(DISTINCT vendor) AS vendors,
@@ -107,6 +126,7 @@ public class ScopedCallMetrics {
                 "avgLatencyMs", rs.getBigDecimal("latency"), "successRate", rs.getBigDecimal("rate")));
     }
 
+    @Transactional(readOnly = true, timeout = 5)
     public PageResult<Map<String, Object>> windows(String vendor, int page, int size) {
         var params = filters(vendor, "ic:adp:view");
         if (vendor == null) throw new ResponseStatusException(BAD_REQUEST);
