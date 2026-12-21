@@ -465,3 +465,10 @@
 - **Decision**: Finalized the Transaction Management information architecture to use the left sidebar as the single navigation surface. The in-page top tab bar was removed from `TradeManagementPage`; Maison sidebar `Transaction Management` expands to `Sales Workspace`, `Orders & Drafts`, `Payment Management`, `After-Sales Management`, `Returns & Refunds` and `Risk Review` (SA role sees `Sales Workspace` and `Orders & Drafts`). The page renders the active section from the `/commerce?tab=...` query parameter (and `sub=returns` for returns), keeps `PageHeader` title matching the active sidebar section, preserves legacy route redirects and `/oc/orders/:id` deep links, and removes the secondary tickets/returns tab bar in favor of the `Returns & Refunds` sidebar child. Playwright coverage asserts there is no duplicated `role=tab` bar on transaction pages and verifies sidebar expand/flyout/mobile navigation.
 - **Rationale**: The top tab bar rendered the same five destinations as the left navigation, creating redundant navigation and visual noise. Using the left navigation only keeps one source of truth for section switching while preserving the unified transaction page and direct URLs.
 - **Rollback**: Frontend navigation-only change; restore tabs in `TradeManagementPage` and revert sidebar children if needed. No backend/API changes.
+
+## D-79: Remove Redundant Header CTA on Transaction Pages
+- **Status**: Confirmed
+- **Date**: 2026-12-21
+- **Decision**: Removed the `PageHeader` "Create order in Sales Workspace" (`oc.goCreateOrder`) primary action from the unified Transaction Management page on all non-sales sections. Sales Workspace is already reachable from the left sidebar `Transaction Management` navigation, so the repeated header CTA was redundant; the header now only shows the section title and eyebrow.
+- **Rationale**: Reinforces left-navigation-only section switching and reduces visual noise on Orders & Drafts, Payment Management, After-Sales Management, Returns & Refunds and Risk Review.
+- **Rollback**: Restore the previous conditional PageHeader action in `TradeManagementPage.tsx`; no backend/API changes.

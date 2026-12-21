@@ -1,8 +1,6 @@
-import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
+import { Navigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Plus } from 'lucide-react'
 import PageHeader from '@/components/PageHeader'
-import Button from '@/components/ui/Button'
 import PermissionGuard from '@/components/PermissionGuard'
 import { useRoles } from '@/hooks/useRoles'
 import SalesWorkspacePage from './SalesWorkspacePage'
@@ -24,7 +22,6 @@ function AfterSalesPanel() {
 
 export default function TradeManagementPage() {
   const { t } = useTranslation()
-  const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const roles = useRoles()
   const isSa = roles.includes('sa')
@@ -52,12 +49,6 @@ export default function TradeManagementPage() {
       <PageHeader
         eyebrow={t('menu.tradeManagement')}
         title={pageTitle}
-        actions={activeTab !== 'sales' ? (
-          <Button size="md" variant="primary" onClick={() => navigate('/commerce?tab=sales')}>
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            {t('oc.goCreateOrder')}
-          </Button>
-        ) : undefined}
       />
       <div>
         <PermissionGuard permission={currentMeta.permission}>
