@@ -368,18 +368,18 @@ public class DataSeeder implements CommandLineRunner {
 
         if (orderDataEmpty) {
         // Orders (8 orders covering all statuses)
-        seedOrder("ORD20241120001", "DRAFT", 1001L, new BigDecimal("2999.00"), "CNY", null,
+        seedOrder("ORD20241120001", "DRAFT", 1001L, "CNY", null,
                 List.of(new ItemSeed("SKU001", "Luxury Watch A", 1, new BigDecimal("2999.00"))),
                 List.of(new HistorySeed(null, "DRAFT", "system", "Order created")));
 
-        seedOrder("ORD20241120002", "CONFIRMED", 1002L, new BigDecimal("5999.00"), "CNY", null,
+        seedOrder("ORD20241120002", "CONFIRMED", 1002L, "CNY", null,
                 List.of(new ItemSeed("SKU002", "Leather Bag B", 1, new BigDecimal("5999.00"))),
                 List.of(
                         new HistorySeed(null, "DRAFT", "system", "Order created"),
                         new HistorySeed("DRAFT", "CONFIRMED", "ops001", null)
                 ));
 
-        seedOrder("ORD20241120003", "PENDING_PAYMENT", 1003L, new BigDecimal("12999.00"), "CNY", null,
+        seedOrder("ORD20241120003", "PENDING_PAYMENT", 1003L, "CNY", null,
                 List.of(new ItemSeed("SKU003", "Silk Scarf C", 2, new BigDecimal("6499.50"))),
                 List.of(
                         new HistorySeed(null, "DRAFT", "system", "Order created"),
@@ -387,7 +387,7 @@ public class DataSeeder implements CommandLineRunner {
                         new HistorySeed("CONFIRMED", "PENDING_PAYMENT", "system", "Awaiting payment")
                 ));
 
-        seedOrder("ORD20241120004", "PAID", 1004L, new BigDecimal("8999.00"), "CNY", null,
+        seedOrder("ORD20241120004", "PAID", 1004L, "CNY", null,
                 List.of(new ItemSeed("SKU004", "Gold Ring D", 1, new BigDecimal("8999.00"))),
                 List.of(
                         new HistorySeed(null, "DRAFT", "system", "Order created"),
@@ -396,7 +396,7 @@ public class DataSeeder implements CommandLineRunner {
                         new HistorySeed("PENDING_PAYMENT", "PAID", "system", "Payment received")
                 ));
 
-        seedOrder("ORD20241120005", "CANCELLED", 1005L, new BigDecimal("4999.00"), "CNY", "Customer requested",
+        seedOrder("ORD20241120005", "CANCELLED", 1005L, "CNY", "Customer requested",
                 List.of(new ItemSeed("SKU005", "Diamond Necklace E", 1, new BigDecimal("4999.00"))),
                 List.of(
                         new HistorySeed(null, "DRAFT", "system", "Order created"),
@@ -404,7 +404,7 @@ public class DataSeeder implements CommandLineRunner {
                         new HistorySeed("CONFIRMED", "CANCELLED", "cs001", "Customer requested")
                 ));
 
-        seedOrder("ORD20241120006", "RISK_REVIEW", 1001L, new BigDecimal("159999.00"), "CNY", null,
+        seedOrder("ORD20241120006", "RISK_REVIEW", 1001L, "CNY", null,
                 List.of(new ItemSeed("SKU001", "Luxury Watch A", 5, new BigDecimal("29999.00"))),
                 List.of(
                         new HistorySeed(null, "DRAFT", "system", "Order created"),
@@ -412,7 +412,7 @@ public class DataSeeder implements CommandLineRunner {
                         new HistorySeed("CONFIRMED", "RISK_REVIEW", "system", "High value order flagged")
                 ));
 
-        seedOrder("ORD20241120007", "SHIPPED", 1002L, new BigDecimal("3999.00"), "CNY", null,
+        seedOrder("ORD20241120007", "SHIPPED", 1002L, "CNY", null,
                 List.of(new ItemSeed("SKU003", "Silk Scarf C", 1, new BigDecimal("3999.00"))),
                 List.of(
                         new HistorySeed(null, "DRAFT", "system", "Order created"),
@@ -422,7 +422,7 @@ public class DataSeeder implements CommandLineRunner {
                         new HistorySeed("PAID", "SHIPPED", "logi001", "Shipped via SF")
                 ));
 
-        seedOrder("ORD20241120008", "DELIVERED", 1003L, new BigDecimal("19999.00"), "CNY", null,
+        seedOrder("ORD20241120008", "DELIVERED", 1003L, "CNY", null,
                 List.of(
                         new ItemSeed("SKU001", "Luxury Watch A", 1, new BigDecimal("2999.00")),
                         new ItemSeed("SKU002", "Leather Bag B", 1, new BigDecimal("15999.00"))
@@ -825,7 +825,7 @@ public class DataSeeder implements CommandLineRunner {
             seedAdapter("tmall", "天猫 BQ Hub", "CHANNEL", "1.0.0", "order-sync,inventory-sync,refund-sync", "REST", "https://bq.tmall.api", 0, "DISABLED", "天猫渠道集成（P4）", "https://bq.tmall.api/router", 5000, "3,exponential,1000", "OAUTH2", "oauth-****7777", false, "failureRateThreshold:50,waitDuration:30s", 100, 300, "渠道集成组", "https://wiki/deepcommerce/adapters/tmall");
             seedAdapter("fapiao-xforce", "XForce 发票", "CAPABILITY", "1.2.0", "apply,callback,download", "REST", "https://fapiao.xforce.api", 100, "UP", "电子发票适配器", "https://fapiao.xforce.api/invoice", 4000, "3,exponential,1000", "API_KEY", "ak-****8888", true, "failureRateThreshold:50,waitDuration:30s", 200, 250, "财务集成组", "https://wiki/deepcommerce/adapters/fapiao-xforce");
             seedAdapter("addr-tencent", "腾讯地址", "CAPABILITY", "1.0.0", "address-check", "REST", "https://lbs.qq.com", 100, "UP", "地址校验服务", "https://lbs.qq.com/ws/geocoder/v1", 3000, "3,exponential,500", "API_KEY", "ak-****9999", false, "", 500, 100, "基础服务组", "https://wiki/deepcommerce/adapters/addr-tencent");
-            seedAdapter("crm-webpower", "WebPower CRM", "CRM", "2.0.0", "crm-sync", "REST", "https://api.webpower.com", 100, "UP", "CRM 同步服务", "https://api.webpower.com/v2", 5000, "3,exponential,1000", "API_KEY", "ak-****0000", true, "failureRateThreshold:50,waitDuration:30s", 100, 300, "营销集成组", "https://wiki/deepcommerce/adapters/crm-webpower");
+            seedAdapter("crm-webpower", "WebPower CRM", "CRM", "2.0.0", "crm-sync", "REST", CrmMockWiringRunner.MOCK_ENDPOINT, 100, "UP", "CRM 同步服务", CrmMockWiringRunner.MOCK_ENDPOINT, 5000, "3,exponential,1000", "API_KEY", "ak-****0000", true, "failureRateThreshold:50,waitDuration:30s", 100, 300, "营销集成组", "https://wiki/deepcommerce/adapters/crm-webpower");
         }
 
         // ========== IC: Field Mappings ==========
@@ -986,7 +986,11 @@ public class DataSeeder implements CommandLineRunner {
                 crmSyncRecordRepository.count(), crmSegmentRepository.count());
     }
 
-    private record ItemSeed(String sku, String name, int quantity, BigDecimal unitPrice) {}
+    private record ItemSeed(String sku, String name, int quantity, BigDecimal unitPrice) {
+        BigDecimal lineTotal() {
+            return unitPrice.multiply(BigDecimal.valueOf(quantity));
+        }
+    }
     private record HistorySeed(String fromStatus, String toStatus, String changedBy, String reason) {}
 
     private SagaInstance seedSaga(String sagaType, String sagaName, String orderNo, String status, String currentStep, Integer currentStepIndex,
@@ -1021,13 +1025,13 @@ public class DataSeeder implements CommandLineRunner {
         sagaStepLogRepository.save(step);
     }
 
-    private void seedOrder(String orderNo, String status, Long customerId, BigDecimal total, String currency,
+    private void seedOrder(String orderNo, String status, Long customerId, String currency,
                            String cancelReason, List<ItemSeed> items, List<HistorySeed> histories) {
         OrderEntity order = new OrderEntity();
         order.setOrderNo(orderNo);
         order.setStatus(status);
         order.setCustomerId(customerId);
-        order.setTotalAmount(total);
+        order.setTotalAmount(items.stream().map(ItemSeed::lineTotal).reduce(BigDecimal.ZERO, BigDecimal::add));
         order.setCurrency(currency);
         order.setCancelReason(cancelReason);
         OrderEntity saved = orderRepository.save(order);
@@ -1039,7 +1043,7 @@ public class DataSeeder implements CommandLineRunner {
             oi.setName(item.name());
             oi.setQuantity(item.quantity());
             oi.setUnitPrice(item.unitPrice());
-            oi.setLineTotal(item.unitPrice().multiply(BigDecimal.valueOf(item.quantity())));
+            oi.setLineTotal(item.lineTotal());
             oi.setCurrency(currency);
             orderItemRepository.save(oi);
         }

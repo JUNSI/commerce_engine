@@ -24,14 +24,13 @@ public class CrmMockWiringRunner implements CommandLineRunner {
     private final AdapterRepository adapterRepository;
 
     private static final String CRM_VENDOR = "crm-webpower";
-    private static final String MOCK_ENDPOINT = "http://mock-crm:8082";
+    static final String MOCK_ENDPOINT = "http://mock-crm:8082";
 
     @Override
     @Transactional
     public void run(String... args) {
         adapterRepository.findByVendor(CRM_VENDOR).ifPresent(adapter -> {
-            String current = adapter.getEndpointUrl();
-            if (current == null || !current.contains("mock-crm")) {
+            if (!MOCK_ENDPOINT.equals(adapter.getEndpointUrl()) || !MOCK_ENDPOINT.equals(adapter.getBaseUrl())) {
                 adapter.setEndpointUrl(MOCK_ENDPOINT);
                 adapter.setBaseUrl(MOCK_ENDPOINT);
                 adapterRepository.save(adapter);
