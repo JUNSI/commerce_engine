@@ -40,7 +40,8 @@ export default function ReturnRefundTab() {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const location = useLocation()
-  const canHandle = usePermission('oc:care:handle')
+  const legacyReturnWritesEnabled = (import.meta as any).env.VITE_LEGACY_RETURN_WRITES === 'true'
+  const canHandle = usePermission('oc:care:handle') && legacyReturnWritesEnabled
   const [page, setPage] = useState(1)
   const [statusFilter, setStatusFilter] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
@@ -298,7 +299,7 @@ export default function ReturnRefundTab() {
       <div role="status" className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning flex items-start gap-2">
         <Info className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
         <span>
-          {tx('oc.returnMPhaseBanner')}
+          {legacyReturnWritesEnabled ? tx('oc.returnMPhaseBanner') : tx('oc.returnWritesRetiredBanner')}
         </span>
       </div>
 

@@ -72,10 +72,15 @@ services:
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
       - SPRING_FLYWAY_ENABLED=false
-      - ORDER_SERVICE_HOST=order-service
-      - PAYMENT_SERVICE_HOST=payment-service
-      - INVENTORY_SERVICE_HOST=inventory-service
+      - ORDER_SERVICE_HOST=commerce-runtime
+      - PAYMENT_SERVICE_HOST=payment-runtime
+      - INVENTORY_SERVICE_HOST=integration-runtime
       - SAGA_ORCHESTRATOR_HOST=saga-orchestrator-service
+      - SERVICE_ORDER_URL=${SERVICE_ORDER_URL:-http://commerce-runtime:8080}
+      - SERVICE_PAYMENT_URL=${SERVICE_PAYMENT_URL:-http://payment-runtime:8080}
+      - SERVICE_INVENTORY_URL=${SERVICE_INVENTORY_URL:-http://integration-runtime:8080}
+      - SERVICE_CART_URL=${SERVICE_CART_URL:-http://commerce-runtime:8080}
+      - SERVICE_INTEGRATION_URL=${SERVICE_INTEGRATION_URL:-http://integration-runtime:8080}
       - SERVICE_REGISTRY_PATH=/contracts/dependencies.yaml
       # Auth / ownership enforcement defaults (local dev secrets; override via deploy/.env)
       - CE_OWNERSHIP_MODE=${CE_OWNERSHIP_MODE:-enforce}
@@ -2209,6 +2214,7 @@ services:
       - "8110:8080"
     environment:
       - CE_INBOX_ENABLED=true
+      - CE_INTEGRATION_URL=${CE_INTEGRATION_URL:-http://integration-runtime:8080}
       - CE_POLICY_SIGNING_PUBLIC_KEY=${CE_POLICY_SIGNING_PUBLIC_KEY:-MCowBQYDK2VwAyEAQDQmBXINsPj8Z9i6QB8vF3j3FBtdZNNE2kJz/nppI/M=}
       - SPRING_PROFILES_ACTIVE=commerce-api
       - SPRING_MAIN_WEB_APPLICATION_TYPE=servlet
@@ -2279,6 +2285,7 @@ services:
     image: deepcommerce/commerce-runtime:0.1.0-SNAPSHOT
     container_name: ce-commerce-runtime-worker
     environment:
+      - CE_INTEGRATION_URL=${CE_INTEGRATION_URL:-http://integration-runtime:8080}
       - CE_POLICY_SIGNING_PUBLIC_KEY=${CE_POLICY_SIGNING_PUBLIC_KEY:-MCowBQYDK2VwAyEAQDQmBXINsPj8Z9i6QB8vF3j3FBtdZNNE2kJz/nppI/M=}
       - SPRING_PROFILES_ACTIVE=commerce-worker
       - SPRING_MAIN_WEB_APPLICATION_TYPE=none

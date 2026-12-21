@@ -29,6 +29,7 @@ import Pagination from '@/components/ui/Pagination'
 import PageHeader from '@/components/PageHeader'
 import PageState from '@/components/PageState'
 import PermissionGuard from '@/components/PermissionGuard'
+import EmptyState from '@/components/EmptyState'
 import Tabs from '@/components/ui/Tabs'
 
 function ProductTab() {
@@ -179,6 +180,9 @@ function ProductTab() {
 
   return (
     <div className="space-y-6">
+      <div role="status" className="rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
+        {txd('oc.productReadOnlySource')}
+      </div>
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         <Card className="p-3"><div className="text-xl font-bold text-surface-ink">{stats.total}</div><div className="text-xs text-surface-muted">{t('oc.totalProducts')}</div></Card>
         <Card className="p-3"><div className="text-xl font-bold text-status-success">{stats.synced}</div><div className="text-xs text-surface-muted">{t('oc.synced')} · {txd('oc.currentPageOnly')}</div></Card>
@@ -203,7 +207,7 @@ function ProductTab() {
       <DataTable columns={columns} dataSource={products} rowKey="id" loading={isLoading}
         error={isError ? apiErrorMessage(error, t, txd('oc.productsLoadFailed')) : null}
         onRetry={() => refetch()}
-        empty={<div className="py-8 text-center text-sm text-surface-muted">{txd('oc.noProducts')}</div>}
+        empty={<EmptyState variant="empty" compact title={txd('oc.noProducts')} description={txd('oc.noProductsDesc')} />}
         pagination={{ current: page, pageSize, total, onChange: setPage }} onRowClick={openDetail} />
 
       <Drawer open={modalOpen} onClose={() => setModalOpen(false)} title={selectedProduct?.name || t('oc.productDetail')} width={720}>
@@ -483,6 +487,9 @@ function CustomerTab() {
 
   return (
     <div className="space-y-4">
+      <div role="status" className="rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
+        {txd('oc.customerReadOnlySource')}
+      </div>
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-surface-muted">
         <span role="status">{txd('oc.customerTotalServer').replace('{{total}}', String(total))}</span>
       </div>
@@ -512,7 +519,7 @@ function CustomerTab() {
         loading={isLoading}
         error={isError ? apiErrorMessage(error, t, txd('oc.customersLoadFailed')) : null}
         onRetry={() => refetch()}
-        empty={<div className="py-8 text-center text-sm text-surface-muted">{txd('oc.noCustomers')}</div>}
+        empty={<EmptyState variant="empty" compact title={txd('oc.noCustomers')} description={txd('oc.noCustomersDesc')} />}
         pagination={{
           current: page,
           pageSize,
@@ -559,7 +566,8 @@ function CustomerTab() {
 function CampaignTab() {
   const { t } = useTranslation()
   const txd = useTx()
-  const canEditCampaign = usePermission('oc:order:edit')
+  const campaignWritesEnabled = (import.meta as any).env.VITE_CAMPAIGN_WRITES_ENABLED === 'true'
+  const canEditCampaign = usePermission('oc:order:edit') && campaignWritesEnabled
   const qc = useQueryClient()
   const [typeFilter, setTypeFilter] = useState('')
   const [accessFilter, setAccessFilter] = useState('')
@@ -576,8 +584,15 @@ function CampaignTab() {
   useEffect(() => { setPreSale(editing?.preSale || false) }, [editing])
 
   const { data: campaignData, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['campaigns', page, pageSize, search],
-    queryFn: () => campaignApi.list({ page: page - 1, size: pageSize, search: search || undefined }),
+    queryKey: ['campaigns', page, pageSize, search, typeFilter, accessFilter, approvalFilter],
+    queryFn: () => campaignApi.list({
+      page: page - 1,
+      size: pageSize,
+      search: search || undefined,
+      campaignType: typeFilter || undefined,
+      accessType: accessFilter || undefined,
+      approvalStage: approvalFilter || undefined,
+    }),
     retry: false,
   })
 
@@ -609,13 +624,8 @@ function CampaignTab() {
     },
   })
 
-  const allCampaigns = campaignData?.data || []
+  const campaigns = campaignData?.data || []
   const total = campaignData?.total || 0
-  const campaigns = allCampaigns.filter((c: any) =>
-    (!typeFilter || c.campaignType === typeFilter) &&
-    (!accessFilter || c.accessType === accessFilter) &&
-    (!approvalFilter || c.approvalStage === approvalFilter)
-  )
 
   const [detailCampaign, setDetailCampaign] = useState<any>(null)
   const [detailOpen, setDetailOpen] = useState(false)
@@ -640,11 +650,11 @@ function CampaignTab() {
   }
   const accessTypeBadge = (at: string) => {
     const toneMap: Record<string, any> = { PUBLIC: 'default', MEMBER: 'info', VIP: 'warning', VIC: 'danger', INVITED: 'success', EARLY_ACCESS: 'info' }
-    return <Badge tone={toneMap[at] || 'default'} className="text-xs">{t(`oc.${at}`) || at}</Badge>
+    return at ? <Badge tone={toneMap[at] || 'default'} className="text-xs">{t(`oc.${at}`, { defaultValue: at })}</Badge> : <span className="text-xs text-surface-muted">—</span>
   }
   const approvalStageBadge = (stage: string) => {
     const toneMap: Record<string, any> = { DRAFT: 'default', BRAND_REVIEW: 'info', LEGAL_REVIEW: 'warning', REGION_APPROVAL: 'info', APPROVED: 'success', PUBLISHED: 'success' }
-    return <Badge tone={toneMap[stage] || 'default'} className="text-xs">{t(`oc.${stage}`) || stage}</Badge>
+    return stage ? <Badge tone={toneMap[stage] || 'default'} className="text-xs">{t(`oc.${stage}`, { defaultValue: stage })}</Badge> : <span className="text-xs text-surface-muted">—</span>
   }
 
   const stats = {
@@ -667,7 +677,7 @@ function CampaignTab() {
     { title: t('oc.campaignType'), key: 'campaignType', render: (_: any, r: any) => (
       <div className="flex items-center gap-1.5">
         {campaignTypeIcon(r.campaignType)}
-        <span className="text-xs font-medium text-surface-secondary">{t(`oc.${r.campaignType}`) || r.campaignType}</span>
+        <span className="text-xs font-medium text-surface-secondary">{r.campaignType ? t(`oc.${r.campaignType}`, { defaultValue: r.campaignType }) : '—'}</span>
       </div>
     )},
     { title: t('oc.accessType'), key: 'accessType', render: (_: any, r: any) => accessTypeBadge(r.accessType) },
@@ -771,11 +781,14 @@ function CampaignTab() {
         <Card className="p-3"><div className="text-xl font-bold text-status-success">{stats.running}</div><div className="text-xs text-surface-muted">{txd('oc.running')} · {txd('oc.currentPageOnly')}</div></Card>
         <Card className="p-3"><div className="text-xl font-bold text-surface-ink">{fmtNumber(stats.totalAppointments)}</div><div className="text-xs text-surface-muted">{txd('oc.totalAppointments')} · {txd('oc.currentPageOnly')}</div></Card>
         <Card className="p-3"><div className="text-xl font-bold text-status-warning">{fmtPercent(stats.avgCheckInRate)}</div><div className="text-xs text-surface-muted">{txd('oc.avgCheckInRate')} · {txd('oc.currentPageOnly')}</div></Card>
-        <Card className="p-3"><div className="text-xl font-bold text-status-info">{fmtMoney(campaigns.reduce((sum: number, c: any) => sum + (c.gmv || 0), 0))}</div><div className="text-xs text-surface-muted">{txd('oc.totalCampaignGmv')} · {txd('oc.currentPageOnly')}</div></Card>
+        <Card className="p-3"><div className="text-xl font-bold text-status-info">{campaigns.some((c: any) => c.gmv != null) ? fmtMoney(campaigns.reduce((sum: number, c: any) => sum + (c.gmv || 0), 0)) : '—'}</div><div className="text-xs text-surface-muted">{txd('oc.totalCampaignGmv')} · {txd('oc.currentPageOnly')}</div></Card>
       </div>
       <p className="text-xs text-surface-muted">
         {txd('oc.campaignFilterScopeNote')}
       </p>
+      <div role="status" className="rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
+        {txd('oc.campaignExternalSource')}
+      </div>
       {!canEditCampaign && (
         <div role="status" className="rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
           {txd('oc.campaignReadOnlyHint')}
@@ -819,7 +832,7 @@ function CampaignTab() {
       <DataTable columns={columns} dataSource={campaigns} rowKey="id" loading={isLoading}
         error={isError ? apiErrorMessage(error, t, txd('oc.campaignsLoadFailed')) : null}
         onRetry={() => refetch()}
-        empty={<div className="py-8 text-center text-sm text-surface-muted">{txd('oc.noCampaigns')}</div>}
+        empty={<EmptyState variant="empty" compact title={txd('oc.noCampaigns')} description={txd('oc.noCampaignsDesc')} />}
         pagination={{ current: page, pageSize, total, onChange: setPage }} onRowClick={openDetail} />
 
       {/* Edit / Add Modal */}
@@ -1030,7 +1043,7 @@ function CampaignTab() {
             {/* Info Grid */}
             <div className="grid grid-cols-2 gap-3">
               <DetailItem icon={<Hash className="w-3.5 h-3.5" />} label={t('oc.code')} value={detailCampaign.code} mono />
-              <DetailItem icon={campaignTypeIcon(detailCampaign.campaignType)} label={t('oc.campaignType')} value={t(`oc.${detailCampaign.campaignType}`) || detailCampaign.campaignType} />
+              <DetailItem icon={campaignTypeIcon(detailCampaign.campaignType)} label={t('oc.campaignType')} value={detailCampaign.campaignType ? t(`oc.${detailCampaign.campaignType}`, { defaultValue: detailCampaign.campaignType }) : '—'} />
               <DetailItem icon={<Tag className="w-3.5 h-3.5" />} label={txd('oc.discountStrength')} value={detailCampaign.type === 'PERCENTAGE' ? `${detailCampaign.value}% OFF` : formatMoney(detailCampaign.value)} />
               <DetailItem icon={<Calendar className="w-3.5 h-3.5" />} label={t('oc.startAt')} value={formatDateTime(detailCampaign.startAt)} />
               <DetailItem icon={<Calendar className="w-3.5 h-3.5" />} label={t('oc.endAt')} value={formatDateTime(detailCampaign.endAt)} />
@@ -1041,7 +1054,7 @@ function CampaignTab() {
             <div className="p-3 rounded-md bg-surface-subtle border border-surface-border">
               <p className="text-sm font-medium text-surface-secondary mb-2 flex items-center gap-1.5"><Target className="w-3.5 h-3.5" />{t('oc.audienceTargeting')}</p>
               <div className="flex flex-wrap gap-2">
-                <Badge tone={detailCampaign.accessType === 'PUBLIC' ? 'default' : detailCampaign.accessType === 'VIP' ? 'warning' : detailCampaign.accessType === 'VIC' ? 'danger' : 'info'} className="text-xs">{t(`oc.${detailCampaign.accessType}`) || detailCampaign.accessType}</Badge>
+                {detailCampaign.accessType ? <Badge tone={detailCampaign.accessType === 'PUBLIC' ? 'default' : detailCampaign.accessType === 'VIP' ? 'warning' : detailCampaign.accessType === 'VIC' ? 'danger' : 'info'} className="text-xs">{t(`oc.${detailCampaign.accessType}`, { defaultValue: detailCampaign.accessType })}</Badge> : <span className="text-xs text-surface-muted">—</span>}
                 {(detailCampaign.targetAudience || txd('oc.defaultAudience')).split(',').map((tag: string) => (
                   <span key={tag.trim()} className="text-xs px-2 py-1 rounded-full bg-surface-card border border-surface-border text-surface-secondary">{tag.trim()}</span>
                 ))}
@@ -1114,6 +1127,9 @@ function StoreTab() {
 
   return (
     <div className="space-y-4">
+      <div role="status" className="rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
+        {txd('oc.storeReadOnlySource')}
+      </div>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <Card className="p-3"><div className="text-xl font-bold text-surface-ink">{stats.total}</div><div className="text-xs text-surface-muted">{t('oc.totalStores')}</div></Card>
         <Card className="p-3"><div className="text-xl font-bold text-status-success">{stats.active}</div><div className="text-xs text-surface-muted">{t('oc.active')} · {txd('oc.currentPageOnly')}</div></Card>
@@ -1148,9 +1164,7 @@ function StoreTab() {
             </div>
           ))}
           {stores.length === 0 && (
-            <div className="flex flex-col items-center justify-center py-12 text-surface-muted">
-              <span className="text-sm">{txd('oc.noStores')}</span>
-            </div>
+            <EmptyState variant="empty" compact title={txd('oc.noStores')} description={txd('oc.noStoresDesc')} />
           )}
         </div>
       )}
@@ -1291,7 +1305,8 @@ function ReconciliationTab() {
   const { t } = useTranslation()
   const txd = useTx()
   const qc = useQueryClient()
-  const canHandle = usePermission('oc:payment:handle')
+  const legacyFinanceWritesEnabled = (import.meta as any).env.VITE_LEGACY_FINANCE_WRITES === 'true'
+  const canHandle = usePermission('oc:payment:handle') && legacyFinanceWritesEnabled
   const [page, setPage] = useState(0)
   const [size] = useState(10)
   const [status, setStatus] = useState('')
@@ -1381,7 +1396,11 @@ function ReconciliationTab() {
   return (
     <>
       <div className="space-y-3">
-        {!canHandle && (
+        {!legacyFinanceWritesEnabled ? (
+          <div role="status" className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
+            {txd('oc.financeWritesRetiredBanner')}
+          </div>
+        ) : !canHandle && (
           <div role="status" className="rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
             {txd('oc.financeReadOnlyHint')}
           </div>
@@ -1431,7 +1450,8 @@ function DiscrepancyTab() {
   const { t } = useTranslation()
   const txd = useTx()
   const qc = useQueryClient()
-  const canHandle = usePermission('oc:payment:handle')
+  const legacyFinanceWritesEnabled = (import.meta as any).env.VITE_LEGACY_FINANCE_WRITES === 'true'
+  const canHandle = usePermission('oc:payment:handle') && legacyFinanceWritesEnabled
   const [page, setPage] = useState(0)
   const [size] = useState(10)
   const { data, isLoading, isError, error, refetch } = useQuery({
@@ -1481,7 +1501,11 @@ function DiscrepancyTab() {
 
   return (
     <>
-      {!canHandle && (
+      {!legacyFinanceWritesEnabled ? (
+        <div role="status" className="mb-3 rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
+          {txd('oc.financeWritesRetiredBanner')}
+        </div>
+      ) : !canHandle && (
         <div role="status" className="mb-3 rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
           {txd('oc.financeReadOnlyHint')}
         </div>
@@ -1570,62 +1594,12 @@ function AfterSalesDomainTab() {
   )
 }
 
-function TradingDomainTab() {
-  const { t } = useTranslation()
-  const [searchParams, setSearchParams] = useSearchParams()
-  const tabParam = searchParams.get('tab')
-  const subTab: 'orders' | 'payments' | 'risk-review' =
-    tabParam === 'payments' || tabParam === 'risk-review' ? tabParam : 'orders'
-  const setSubTab = (key: 'orders' | 'payments' | 'risk-review') => {
-    const next = new URLSearchParams(searchParams)
-    if (key === 'orders') next.delete('tab')
-    else next.set('tab', key)
-    setSearchParams(next, { replace: true })
-  }
-  const tabs = [
-    { key: 'orders' as const, label: t('oc.tabOrders') },
-    { key: 'payments' as const, label: t('oc.tabPayments') },
-    { key: 'risk-review' as const, label: t('oc.tabRiskReview') },
-  ]
-  return (
-    <div className="space-y-4">
-      <Tabs items={tabs} value={subTab} onChange={setSubTab} ariaLabel={t('oc.tradingDomainTitle')} />
-      {subTab === 'orders' && <OrderTab />}
-      {subTab === 'payments' && <PermissionGuard permission="oc:payment:view"><PaymentTab /></PermissionGuard>}
-      {subTab === 'risk-review' && <RiskReviewTab />}
-    </div>
-  )
-}
-
-function FinanceDomainTab() {
-  const { t } = useTranslation()
-  const [searchParams, setSearchParams] = useSearchParams()
-  const tabParam = searchParams.get('tab')
-  const subTab: 'reconciliation' | 'discrepancy' = tabParam === 'discrepancy' ? 'discrepancy' : 'reconciliation'
-  const setSubTab = (key: 'reconciliation' | 'discrepancy') => {
-    const next = new URLSearchParams(searchParams)
-    if (key === 'reconciliation') next.delete('tab')
-    else next.set('tab', key)
-    setSearchParams(next, { replace: true })
-  }
-  const tabs = [
-    { key: 'reconciliation' as const, label: t('oc.tabReconciliation') },
-    { key: 'discrepancy' as const, label: t('oc.tabDiscrepancy') },
-  ]
-  return (
-    <div className="space-y-4">
-      <Tabs items={tabs} value={subTab} onChange={setSubTab} ariaLabel={t('oc.financeDomainTitle')} />
-      {subTab === 'reconciliation' && <ReconciliationTab />}
-      {subTab === 'discrepancy' && <DiscrepancyTab />}
-    </div>
-  )
-}
-
 export default function OCPage() {
   const { t } = useTranslation()
   const tx = useTx()
   const location = useLocation()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const segments = location.pathname.split('/').filter(Boolean)
   const activeTab = segments[1] || 'orders'
 
@@ -1637,6 +1611,18 @@ export default function OCPage() {
   }
   if (activeTab === 'orders' && segments.length >= 3) {
     return <OrderDetail />
+  }
+  if (activeTab === 'orders' && searchParams.get('tab') === 'payments') {
+    return <Navigate to="/oc/payments" replace />
+  }
+  if (activeTab === 'orders' && searchParams.get('tab') === 'risk-review') {
+    const orderNo = searchParams.get('orderNo')
+    const status = searchParams.get('status')
+    const next = new URLSearchParams()
+    if (orderNo) next.set('orderNo', orderNo)
+    if (status) next.set('status', status)
+    const query = next.toString()
+    return <Navigate to={`/oc/risk-review${query ? `?${query}` : ''}`} replace />
   }
 
   const headerConfig: Record<string, { title: string; permission: string }> = {
@@ -1726,7 +1712,7 @@ export default function OCPage() {
       />
       {activeTab === 'orders' ? (
         <PermissionGuard permission={config.permission}>
-          <TradingDomainTab />
+          <OrderTab />
         </PermissionGuard>
       ) : (
         <PermissionGuard permission={config.permission}>
@@ -1738,7 +1724,7 @@ export default function OCPage() {
           {activeTab === 'returns' && <ReturnRefundTab />}
           {activeTab === 'stores' && <StoreTab />}
           {activeTab === 'reservations' && <ReservationTab />}
-          {activeTab === 'payments' && <FinanceDomainTab />}
+          {activeTab === 'payments' && <PaymentTab />}
           {activeTab === 'inventory' && <InventoryTab />}
           {activeTab === 'reconciliation' && <ReconciliationTab />}
           {activeTab === 'discrepancy' && <DiscrepancyTab />}

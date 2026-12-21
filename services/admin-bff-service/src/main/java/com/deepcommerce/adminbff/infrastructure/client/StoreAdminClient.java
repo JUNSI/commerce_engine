@@ -28,6 +28,20 @@ public class StoreAdminClient {
         }
     }
 
+    public List<Store> listStoresStrict(int page, int size, String country, boolean active) {
+        try {
+            ListStoresRequest.Builder builder = ListStoresRequest.newBuilder()
+                    .setPage(page)
+                    .setSize(size)
+                    .setActive(active);
+            if (country != null) builder.setCountry(country);
+            return storeStub.listStores(builder.build()).getStoresList();
+        } catch (Exception e) {
+            log.warn("Failed to list stores: {}", e.getMessage());
+            return null;
+        }
+    }
+
     public Store getStore(Long id) {
         try {
             GetStoreRequest req = GetStoreRequest.newBuilder().setId(id).build();

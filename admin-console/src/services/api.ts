@@ -244,7 +244,7 @@ export const productApi = {
 }
 
 export const campaignApi = {
-  list: (params?: { page?: number; size?: number; status?: string; search?: string }): Promise<PageResult<any>> =>
+  list: (params?: { page?: number; size?: number; status?: string; search?: string; campaignType?: string; accessType?: string; approvalStage?: string }): Promise<PageResult<any>> =>
     api.get('/admin/api/v1/campaigns', { params: cleanParams(params) }),
   create: (body: any): Promise<any> => api.post('/admin/api/v1/campaigns', body),
   update: (id: number, body: any): Promise<any> => api.put(`/admin/api/v1/campaigns/${id}`, body),
@@ -717,7 +717,7 @@ export const policyReleaseApi = {
 }
 
 export const referenceApi = {
-  synthetic: (): Promise<any> => api.get('/api/v1/synthetic/reference-data'),
+  salesContext: (): Promise<any> => api.get('/api/v1/reference/sales-context'),
 }
 
 export const cartApi = {

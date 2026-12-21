@@ -79,6 +79,7 @@ import java.util.Map;
     "com.deepcommerce.adapterframework.reconciliation.domain.entity",
     "com.deepcommerce.adapterframework.callback",
     "com.deepcommerce.apps.integration.connector",
+    "com.deepcommerce.apps.integration.masterdata",
     "com.deepcommerce.platform.outbox"
 })
 @EnableJpaRepositories(basePackages = {
@@ -87,6 +88,7 @@ import java.util.Map;
     "com.deepcommerce.adapterframework.reconciliation.domain.repository",
     "com.deepcommerce.adapterframework.callback",
     "com.deepcommerce.apps.integration.connector",
+    "com.deepcommerce.apps.integration.masterdata",
     "com.deepcommerce.platform.outbox"
 })
 @EnableJpaAuditing

@@ -47,6 +47,11 @@ class AdminControllerP0FixesTest {
     @MockBean private ConfigEntryAdminClient configEntryAdminClient;
     @MockBean private ReferentialAdminClient referentialAdminClient;
     @MockBean private ComplianceRuleAdminClient complianceRuleAdminClient;
+    @MockBean private CatalogServiceClient catalogServiceClient;
+    @MockBean private CustomerServiceClient customerServiceClient;
+    @MockBean private CampaignServiceClient campaignServiceClient;
+    @MockBean private StoreAdminClient storeAdminClient;
+    @MockBean private MasterDataProjectionClient masterDataProjectionClient;
 
     @Autowired private AdminController controller;
     @Autowired private AuditService auditService;
@@ -305,5 +310,56 @@ class AdminControllerP0FixesTest {
         assertTrue(csv.contains("alice-p0-filter"));
         assertThat(auditLogRepository.findAll().stream()
                 .anyMatch(a -> "AUDIT_LOG".equals(a.getEntityType()) && "EXPORT".equals(a.getAction()))).isTrue();
+    }
+
+    @Test
+    void campaignListDoesNotSynthesizePerformanceMetricsOrLuxuryMetadata() {
+        UserContext.set(UserContext.builder().userId("admin").roles(Set.of("sys_admin")).build());
+        when(campaignServiceClient.listCampaigns(0, 1000)).thenReturn(Map.of("data", Map.of(
+            "content", List.of(Map.of("id", 99, "code", "CMP-99", "name", "Spring Preview", "status", "ACTIVE")))));
+        var result = controller.listCampaigns(0, 10, null, null, null, null, null);
+        var dto = result.getData().getData().get(0);
+        assertNull(dto.gmv());
+        assertNull(dto.roi());
+        assertNull(dto.campaignType());
+        assertNull(dto.accessType());
+        assertNull(dto.campaignManager());
+        verifyNoInteractions(catalogServiceClient, customerServiceClient, storeAdminClient);
+    }
+
+    @Test
+    void externalMasterAndCampaignWritesAreRetiredWith410() {
+        ResponseStatusException product = assertThrows(ResponseStatusException.class,
+            () -> controller.createProduct(new AdminController.ProductDto(null, "SKU", "Item", "cat", 10, "ACTIVE",
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null)));
+        assertEquals(410, product.getStatusCode().value());
+        ResponseStatusException customer = assertThrows(ResponseStatusException.class,
+            () -> controller.createCustomer(new AdminController.CustomerDto(null, "C1", "Client", "1", "a@b.c", "GOLD", "ACTIVE", "S1")));
+        assertEquals(410, customer.getStatusCode().value());
+        ResponseStatusException store = assertThrows(ResponseStatusException.class,
+            () -> controller.createStore(new AdminController.StoreDto(null, "B1", "S1", "C1", "Store", "CN", "SH", "Addr",
+                true, false, "", "", 0, 0, 1, true)));
+        assertEquals(410, store.getStatusCode().value());
+        ResponseStatusException campaign = assertThrows(ResponseStatusException.class,
+            () -> controller.createCampaign(new AdminController.CampaignDto(null, "CMP", "Campaign", "PERCENTAGE", 10, "DRAFT", null, null, false, null, null, null, null, null, null, null, "DRAFT", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null)));
+        assertEquals(410, campaign.getStatusCode().value());
+        verifyNoInteractions(catalogServiceClient, customerServiceClient, campaignServiceClient, storeAdminClient);
+    }
+
+    @Test
+    void unavailableExternalMasterSourcesReturn503InsteadOfFakeEmptyLists() {
+        UserContext.set(UserContext.builder().userId("admin").roles(Set.of("sys_admin")).build());
+        when(masterDataProjectionClient.items("products")).thenReturn(null);
+        when(masterDataProjectionClient.items("customers")).thenReturn(null);
+        when(masterDataProjectionClient.items("stores")).thenReturn(null);
+        when(campaignServiceClient.listCampaigns(0, 1000)).thenReturn(null);
+        assertEquals(503, assertThrows(ResponseStatusException.class,
+            () -> controller.listProducts(0, 10, null, null)).getStatusCode().value());
+        assertEquals(503, assertThrows(ResponseStatusException.class,
+            () -> controller.listCustomers(0, 10, null, null)).getStatusCode().value());
+        assertEquals(503, assertThrows(ResponseStatusException.class,
+            () -> controller.listCampaigns(0, 10, null, null, null, null, null)).getStatusCode().value());
+        assertEquals(503, assertThrows(ResponseStatusException.class,
+            () -> controller.listStores(0, 10, null)).getStatusCode().value());
     }
 }

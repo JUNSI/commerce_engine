@@ -28,6 +28,20 @@ public class CareTicketAdminClient {
         }
     }
 
+    public ListCareTicketsResponse listCareTicketsStrict(int page, int size, String status, String search) {
+        try {
+            ListCareTicketsRequest.Builder builder = ListCareTicketsRequest.newBuilder()
+                    .setPage(page)
+                    .setSize(size);
+            if (status != null) builder.setStatus(status);
+            if (search != null) builder.setSearch(search);
+            return careTicketStub.listCareTickets(builder.build());
+        } catch (Exception e) {
+            log.warn("Failed to list care tickets: {}", e.getMessage());
+            return null;
+        }
+    }
+
     public CareTicket getCareTicket(Long id) {
         try {
             GetCareTicketRequest req = GetCareTicketRequest.newBuilder().setId(id).build();

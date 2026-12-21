@@ -738,14 +738,18 @@ export default function AfterSalesTab() {
                 <p className="text-xs text-surface-muted mb-2">
                   {tx('oc.linkedDocHonestHint')}
                 </p>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <Button size="sm" variant="secondary" onClick={() => { setLinkedDocError(null); setLinkedDoc({ type: 'RETURN' }) }}>
-                    {t('oc.createReturn')}
-                  </Button>
-                  <Button size="sm" variant="secondary" onClick={() => { setLinkedDocError(null); setLinkedDoc({ type: 'EXCHANGE' }) }}>
-                    {t('oc.createExchange')}
-                  </Button>
-                </div>
+                {(import.meta as any).env.VITE_LEGACY_RETURN_WRITES === 'true' ? (
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <Button size="sm" variant="secondary" onClick={() => { setLinkedDocError(null); setLinkedDoc({ type: 'RETURN' }) }}>
+                      {t('oc.createReturn')}
+                    </Button>
+                    <Button size="sm" variant="secondary" onClick={() => { setLinkedDocError(null); setLinkedDoc({ type: 'EXCHANGE' }) }}>
+                      {t('oc.createExchange')}
+                    </Button>
+                  </div>
+                ) : (
+                  <p className="text-xs text-status-warning">{tx('oc.linkedDocRetiredHint')}</p>
+                )}
               </div>
             )}
           </div>

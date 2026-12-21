@@ -353,7 +353,7 @@ export default function SalesWorkspacePage() {
     const run = async () => {
       try {
         const [refSettled, priceSettled] = await Promise.allSettled([
-          referenceApi.synthetic(),
+          referenceApi.salesContext(),
           quoteApi.priceBook(),
         ])
         if (cancelled) return

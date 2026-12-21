@@ -58,6 +58,8 @@ REQUIRED = {
     "/api/v1/integrations/landscape": {"get"},
     "/api/v1/integrations/oms/switch": {"post"},
     "/api/v1/integrations/oms/history": {"get"},
+    "/api/v1/integrations/master-data/sales-context": {"get"},
+    "/api/v1/reference/sales-context": {"get"},
 }
 
 RETIRED_PATHS = {"/api/v1/configs", "/api/v1/configs/{id}", "/api/v1/configs/resolve", "/api/v1/flags"}

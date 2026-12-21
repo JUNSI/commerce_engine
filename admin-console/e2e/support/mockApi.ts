@@ -290,6 +290,25 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
       details: { orderNo: 'ORD-20261219001', quoteNo: 'QTE-MOCK-001', paymentNo: 'PAY-MOCK-001', sku: 'RING-001' },
     })
   })
+  await page.route(/\/api\/v1\/reference\/sales-context$/, async (route) => {
+    await fulfill(route, {
+      seedVersion: 'projection-v1',
+      source: 'INTEGRATION_PROJECTION',
+      products: [{ sku: 'RING-001', productName: 'Ring', unitPrice: '128000.00', currency: 'CNY' }],
+      maisons: [{
+        tenantId: 'maison-a',
+        maisonId: 'maison-a',
+        brandId: 'cartier',
+        brandName: 'Cartier Maison',
+        identities: [{ customerId: 'SYN-CUST-REG-1001', displayName: 'Client A', type: 'registered', tier: 'gold', currency: 'CNY' }],
+        stores: [{ id: 'STORE-SH-001', code: 'SH001', name: 'Cartier Shanghai', channel: 'retail', sellingEntityId: 'SE-CARTIER-CN', marketId: 'cn', currency: 'CNY' }],
+        products: [{ sku: 'RING-001', productName: 'Ring', unitPrice: '128000.00', currency: 'CNY' }],
+        sellingEntities: [{ id: 'SE-CARTIER-CN', currency: 'CNY' }],
+        merchants: [{ id: 'MERCH-1', paymentMethod: 'ALIPAY' }],
+      }],
+      sync: { status: 'SYNCED', stale: false, itemCount: 5, sources: ['SAP', 'CRM'] },
+    })
+  })
   await page.route(/\/api\/v1\/payment-intents(?:\?.*)?$/, async (route) => {
     if (route.request().method() === 'GET') {
       await fulfill(route, [])

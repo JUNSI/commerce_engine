@@ -14,6 +14,7 @@ const proxy = {
   '/api/v1/synthetic': 'http://localhost:8113',
   '/api/v1/price-book': 'http://localhost:8110',
   '/api/v1/orders': 'http://localhost:8110',
+  '/api/v1/reference': 'http://localhost:8110',
   '/api/v1/continuity': 'http://localhost:8110',
   '/api/v1/traces': 'http://localhost:8110',
   '/api/v1/integrations': 'http://localhost:8112',

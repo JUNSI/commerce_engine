@@ -48,7 +48,7 @@ await step('workspace capability matrix and effective config', async () => {
 
 await step('policy simulator real evaluate + draft create + self-approval blocked', async () => {
   await page.goto(`${base}/policy`)
-  await page.getByText('政策版本生命周期').waitFor({ timeout: 10000 })
+  await page.getByText('政策版本生命周期').first().waitFor({ timeout: 10000 })
   await page.locator('#policy-tier').selectOption('gold')
   await page.locator('#policy-sku').fill('RING-001')
   await page.locator('#policy-price').fill('30000')
@@ -60,7 +60,7 @@ await step('policy simulator real evaluate + draft create + self-approval blocke
   const current = await textarea.inputValue()
   await textarea.fill(current.replace('"maxAmount": 100000', '"maxAmount": 200000'))
   await page.getByRole('button', { name: '创建草稿' }).click()
-  await page.getByText(/已创建草稿/).waitFor({ timeout: 10000 })
+  await page.getByText(/已创建草稿/).first().waitFor({ timeout: 10000 })
   const draftRow = page.locator('tbody tr').filter({ hasText: /草稿|DRAFT/ }).first()
   // Drafts must be validated before independent approval is available.
   await draftRow.getByRole('button', { name: '校验' }).click()

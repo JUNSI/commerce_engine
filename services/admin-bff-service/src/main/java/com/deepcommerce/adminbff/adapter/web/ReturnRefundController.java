@@ -137,6 +137,7 @@ public class ReturnRefundController {
     @RequirePermission("oc:care:handle")
     @PostMapping("/{id}/close")
     public Result<ReturnRequest> close(@PathVariable Long id) {
+        requireLegacyLocalDomainWriteEnabled("close");
         ReturnRequest r = repository.findById(id).orElseThrow();
         r.setStatus("CLOSED");
         return Result.ok(repository.save(r), TraceContext.getOrCreate());

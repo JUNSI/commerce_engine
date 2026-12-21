@@ -60,6 +60,8 @@ ce:
     enabled: ${CE_SYNTHETIC_ENABLED:false}
   management:
     url: ${CE_MANAGEMENT_URL:}
+  integration:
+    url: ${CE_INTEGRATION_URL:http://integration-runtime:8080}
   ownership:
     mode: ${CE_OWNERSHIP_MODE:enforce}
   quota:

@@ -87,6 +87,61 @@ public class AdminController {
     @org.springframework.beans.factory.annotation.Value("${ce.admin.legacy-local-domain-writes.enabled:false}")
     private boolean legacyLocalDomainWritesEnabled;
 
+    @org.springframework.beans.factory.annotation.Value("${ce.admin.campaign-writes.enabled:false}")
+    private boolean campaignWritesEnabled;
+
+    private void requireCampaignWritesEnabled(String action) {
+        if (!campaignWritesEnabled) {
+            throw new ResponseStatusException(HttpStatus.GONE,
+                "Campaign master data is managed by the external CRM/marketing system; CE campaign write is disabled (" + action + ") until Integration Runtime media projection is enabled");
+        }
+    }
+
+    private void requireExternalMasterReadOnly(String domain, String action) {
+        throw new ResponseStatusException(HttpStatus.GONE,
+            domain + " is external master data (read-only projection in CE); " + action + " must be performed in the owning system");
+    }
+
+    private Map<String, Object> campaignRequest(CampaignDto dto) {
+        Map<String, Object> request = new HashMap<>();
+        request.put("code", dto.code());
+        request.put("name", dto.name());
+        request.put("type", dto.type());
+        request.put("campaignType", dto.campaignType());
+        request.put("accessType", dto.accessType());
+        request.put("discountValue", dto.value());
+        request.put("status", dto.status());
+        request.put("approvalStage", dto.approvalStage());
+        request.put("startAt", dto.startAt());
+        request.put("endAt", dto.endAt());
+        request.put("preSale", dto.preSale());
+        request.put("depositType", dto.depositType());
+        request.put("depositValue", dto.depositValue());
+        request.put("depositDueDays", dto.depositDueDays());
+        request.put("finalPaymentDueDays", dto.finalPaymentDueDays());
+        request.put("eligibilityRules", dto.eligibilityRules());
+        request.put("applicableBoutiques", dto.applicableBoutiques());
+        request.put("reviewStatus", dto.reviewStatus());
+        request.put("campaignManager", dto.campaignManager());
+        request.put("brandDirector", dto.brandDirector());
+        request.put("description", dto.description());
+        request.put("channels", dto.channels());
+        request.put("targetAudience", dto.targetAudience());
+        request.put("coverImage", dto.coverImage());
+        request.put("shareTitle", dto.shareTitle());
+        request.put("shareImage", dto.shareImage());
+        request.put("shareDesc", dto.shareDesc());
+        request.put("tags", dto.tags());
+        request.put("sortOrder", dto.sortOrder());
+        request.put("featured", dto.featured());
+        request.put("displayStatus", dto.displayStatus());
+        request.put("enrollmentType", dto.enrollmentType());
+        request.put("enrollmentStartAt", dto.enrollmentStartAt());
+        request.put("enrollmentEndAt", dto.enrollmentEndAt());
+        request.put("cmsPageUrl", dto.cmsPageUrl());
+        return request;
+    }
+
     private void requireLegacyLocalDomainWriteEnabled(String action) {
         if (!legacyLocalDomainWritesEnabled) {
             throw new ResponseStatusException(HttpStatus.GONE,
@@ -115,6 +170,7 @@ public class AdminController {
     private final ProductAdminClient productAdminClient;
     private final CustomerAdminClient customerAdminClient;
     private final StoreAdminClient storeAdminClient;
+    private final MasterDataProjectionClient masterDataProjectionClient;
     private final ConfigEntryAdminClient configEntryAdminClient;
     private final FeatureFlagAdminClient featureFlagAdminClient;
     private final ReferentialAdminClient referentialAdminClient;
@@ -526,8 +582,8 @@ public class AdminController {
             @RequestParam(name = "status", required = false) String status,
             @RequestParam(name = "search", required = false) String search) {
 
-        // Priority: call order-service for full luxury-scenario fields
-        Map<String, Object> remoteResult = orderServiceClient.listOrders(page, size, status);
+        // Priority: call Commerce Runtime (configured via service.order.url); search is applied server-side.
+        Map<String, Object> remoteResult = orderServiceClient.listOrders(page, size, status, search);
         if (remoteResult == null || remoteResult.get("data") == null) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, msg("error.orderService.unavailable"));
         }
@@ -557,15 +613,6 @@ public class AdminController {
                     d.riskDecision(), d.boutiqueCode(), d.storeCode(),
                     d.customerExternalId(), d.sourceSystem(), d.itemCount(), paymentStatus);
         }).toList();
-        if (search != null && !search.isEmpty()) {
-            String s = search.toLowerCase();
-            dtos = dtos.stream()
-                    .filter(o -> (o.orderNo() != null && o.orderNo().toLowerCase().contains(s))
-                            || (o.status() != null && o.status().toLowerCase().contains(s))
-                            || (o.boutiqueCode() != null && o.boutiqueCode().toLowerCase().contains(s))
-                            || (o.customerExternalId() != null && o.customerExternalId().toLowerCase().contains(s)))
-                    .toList();
-        }
         dtos = dataPermissionService.filterByChannel(dtos, OrderDto::channel);
         return Result.ok(new PageResult<>(dtos, totalElements, page, size, (long)(page + 1) * size < totalElements), TraceContext.getOrCreate());
     }
@@ -2328,16 +2375,22 @@ public class AdminController {
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "10") int size,
             @RequestParam(name = "country", required = false) String country) {
-        List<Store> entities = country != null && !country.isEmpty()
-                ? storeAdminClient.listStores(0, 1000, country, false)
-                : storeAdminClient.listStores(0, 1000, null, false);
-        List<StoreDto> dtos = entities.stream().map(this::toDto).toList();
+        List<Map<String, Object>> content = masterDataProjectionClient.items("stores");
+        if (content == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                "Store master projection is unavailable; check Integration Runtime SAP/CRM sync");
+        }
+        List<StoreDto> dtos = content.stream()
+                .filter(m -> country == null || country.isEmpty() || country.equals(str(m, "country")))
+                .map(this::mapToStoreDto)
+                .toList();
         return Result.ok(new PageResult<>(dtos, dtos.size(), page, size, false), TraceContext.getOrCreate());
     }
 
     @RequirePermission("oc:order:edit")
     @PostMapping("/stores")
     public Result<StoreDto> createStore(@RequestBody StoreDto dto) {
+        requireExternalMasterReadOnly("Store", "createStore");
         CreateStoreRequest req = CreateStoreRequest.newBuilder()
                 .setBoutiqueCode(dto.boutiqueCode())
                 .setSemCode(dto.semCode())
@@ -2366,6 +2419,7 @@ public class AdminController {
     @RequirePermission("oc:order:edit")
     @PutMapping("/stores/{id}")
     public Result<StoreDto> updateStore(@PathVariable Long id, @RequestBody StoreDto dto) {
+        requireExternalMasterReadOnly("Store", "updateStore");
         Store entity = storeAdminClient.getStore(id);
         if (entity == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.store.notFound"));
@@ -2399,6 +2453,7 @@ public class AdminController {
     @RequirePermission("oc:order:edit")
     @DeleteMapping("/stores/{id}")
     public Result<Void> deleteStore(@PathVariable Long id) {
+        requireExternalMasterReadOnly("Store", "deleteStore");
         storeAdminClient.deleteStore(id);
         audit("STORE", String.valueOf(id), "DELETE", "SUCCESS");
         return Result.ok(TraceContext.getOrCreate());
@@ -2410,10 +2465,14 @@ public class AdminController {
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "10") int size,
             @RequestParam(name = "status", required = false) String status,
-            @RequestParam(name = "search", required = false) String search) {
+            @RequestParam(name = "search", required = false) String search,
+            @RequestParam(name = "campaignType", required = false) String campaignType,
+            @RequestParam(name = "accessType", required = false) String accessType,
+            @RequestParam(name = "approvalStage", required = false) String approvalStage) {
         Map<String, Object> remoteResult = campaignServiceClient.listCampaigns(0, 1000);
         if (remoteResult == null || remoteResult.get("data") == null) {
-            return Result.ok(new PageResult<>(List.of(), 0, page, size, false), TraceContext.getOrCreate());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                "Campaign external source is unavailable; check Integration Runtime campaign projection");
         }
         @SuppressWarnings("unchecked")
         Map<String, Object> data = (Map<String, Object>) remoteResult.get("data");
@@ -2422,6 +2481,15 @@ public class AdminController {
         List<CampaignDto> dtos = content != null ? content.stream().map(this::mapToCampaignDto).toList() : List.of();
         if (status != null && !status.isEmpty()) {
             dtos = dtos.stream().filter(c -> status.equals(c.status())).toList();
+        }
+        if (campaignType != null && !campaignType.isEmpty()) {
+            dtos = dtos.stream().filter(c -> campaignType.equals(c.campaignType())).toList();
+        }
+        if (accessType != null && !accessType.isEmpty()) {
+            dtos = dtos.stream().filter(c -> accessType.equals(c.accessType())).toList();
+        }
+        if (approvalStage != null && !approvalStage.isEmpty()) {
+            dtos = dtos.stream().filter(c -> approvalStage.equals(c.approvalStage())).toList();
         }
         if (search != null && !search.isEmpty()) {
             String s = search.toLowerCase();
@@ -2437,23 +2505,8 @@ public class AdminController {
     @RequirePermission("oc:order:edit")
     @PostMapping("/campaigns")
     public Result<CampaignDto> createCampaign(@RequestBody CampaignDto dto) {
-        Map<String, Object> request = new HashMap<>();
-        request.put("code", dto.code());
-        request.put("name", dto.name());
-        request.put("type", dto.type());
-        request.put("discountValue", dto.value());
-        request.put("status", dto.status());
-        request.put("startAt", dto.startAt());
-        request.put("endAt", dto.endAt());
-        request.put("preSale", dto.preSale());
-        request.put("depositType", dto.depositType());
-        request.put("depositValue", dto.depositValue());
-        request.put("depositDueDays", dto.depositDueDays());
-        request.put("finalPaymentDueDays", dto.finalPaymentDueDays());
-        request.put("eligibilityRules", dto.eligibilityRules());
-        request.put("applicableBoutiques", dto.applicableBoutiques());
-        request.put("reviewStatus", dto.reviewStatus());
-        Map<String, Object> remoteResult = campaignServiceClient.createCampaign(request);
+        requireCampaignWritesEnabled("createCampaign");
+        Map<String, Object> remoteResult = campaignServiceClient.createCampaign(campaignRequest(dto));
         if (remoteResult == null || remoteResult.get("data") == null) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, msg("error.campaignService.unavailable"));
         }
@@ -2466,23 +2519,8 @@ public class AdminController {
     @RequirePermission("oc:order:edit")
     @PutMapping("/campaigns/{id}")
     public Result<CampaignDto> updateCampaign(@PathVariable Long id, @RequestBody CampaignDto dto) {
-        Map<String, Object> request = new HashMap<>();
-        request.put("code", dto.code());
-        request.put("name", dto.name());
-        request.put("type", dto.type());
-        request.put("discountValue", dto.value());
-        request.put("status", dto.status());
-        request.put("startAt", dto.startAt());
-        request.put("endAt", dto.endAt());
-        request.put("preSale", dto.preSale());
-        request.put("depositType", dto.depositType());
-        request.put("depositValue", dto.depositValue());
-        request.put("depositDueDays", dto.depositDueDays());
-        request.put("finalPaymentDueDays", dto.finalPaymentDueDays());
-        request.put("eligibilityRules", dto.eligibilityRules());
-        request.put("applicableBoutiques", dto.applicableBoutiques());
-        request.put("reviewStatus", dto.reviewStatus());
-        Map<String, Object> remoteResult = campaignServiceClient.updateCampaign(id, request);
+        requireCampaignWritesEnabled("updateCampaign");
+        Map<String, Object> remoteResult = campaignServiceClient.updateCampaign(id, campaignRequest(dto));
         if (remoteResult == null || remoteResult.get("data") == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.campaign.notFound"));
         }
@@ -2495,6 +2533,7 @@ public class AdminController {
     @RequirePermission("oc:order:edit")
     @DeleteMapping("/campaigns/{id}")
     public Result<Void> deleteCampaign(@PathVariable Long id) {
+        requireCampaignWritesEnabled("deleteCampaign");
         campaignServiceClient.deleteCampaign(id);
         audit("CAMPAIGN", String.valueOf(id), "DELETE", "SUCCESS");
         return Result.ok(TraceContext.getOrCreate());
@@ -2503,6 +2542,7 @@ public class AdminController {
     @RequirePermission("oc:order:edit")
     @PostMapping("/campaigns/{id}/publish")
     public Result<CampaignDto> publishCampaign(@PathVariable Long id) {
+        requireCampaignWritesEnabled("publishCampaign");
         Map<String, Object> remoteResult = campaignServiceClient.publishCampaign(id);
         if (remoteResult == null || remoteResult.get("data") == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.campaign.notFound"));
@@ -2537,56 +2577,14 @@ public class AdminController {
             @RequestParam(name = "size", defaultValue = "10") int size,
             @RequestParam(name = "status", required = false) String status,
             @RequestParam(name = "search", required = false) String search) {
-        Map<String, Object> remoteResult = catalogServiceClient.listProducts(0, 1000);
-        if (remoteResult == null || remoteResult.get("data") == null) {
-            return Result.ok(new PageResult<>(List.of(), 0, page, size, false), TraceContext.getOrCreate());
+        List<Map<String, Object>> data = masterDataProjectionClient.items("products");
+        if (data == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                "Product master projection is unavailable; check Integration Runtime SAP/OMS sync");
         }
-        @SuppressWarnings("unchecked")
-        List<Map<String, Object>> data = (List<Map<String, Object>>) remoteResult.get("data");
-
-        // Batch enrich inventory and reservation data
-        Map<String, List<Map<String, Object>>> invBySku = new HashMap<>();
-        try {
-            Map<String, Object> invRemote = inventoryServiceClient.listStocks(0, 1000);
-            @SuppressWarnings("unchecked")
-            Map<String, Object> invData = invRemote != null && invRemote.get("data") != null
-                    ? (Map<String, Object>) invRemote.get("data") : Map.of();
-            @SuppressWarnings("unchecked")
-            List<Map<String, Object>> invContent = invData.get("content") instanceof List
-                    ? (List<Map<String, Object>>) invData.get("content") : List.of();
-            for (Map<String, Object> item : invContent) {
-                String sku = str(item, "skuId");
-                if (sku != null) invBySku.computeIfAbsent(sku, k -> new ArrayList<>()).add(item);
-            }
-        } catch (Exception e) {
-            log.warn("Failed to fetch inventory for product enrichment", e);
-        }
-
-        Map<String, Long> resCountBySku = new HashMap<>();
-        try {
-            resCountBySku = reservationRepository.findAll().stream()
-                    .collect(Collectors.groupingBy(Reservation::getSku, Collectors.counting()));
-        } catch (Exception e) {
-            log.warn("Failed to fetch reservations for product enrichment", e);
-        }
-
         List<ProductDto> dtos = new ArrayList<>();
-        if (data != null) {
-            for (Map<String, Object> m : data) {
-                ProductDto base = mapToProductDto(m);
-                String sku = base.sku();
-                List<Map<String, Object>> invItems = invBySku.getOrDefault(sku, List.of());
-                int available = invItems.stream().mapToInt(i -> i.get("available") instanceof Number n ? n.intValue() : 0).sum();
-                int reserved = invItems.stream().mapToInt(i -> i.get("reserved") instanceof Number n ? n.intValue() : 0).sum();
-                int locked = invItems.stream().mapToInt(i -> i.get("confirmed") instanceof Number n ? n.intValue() : 0).sum();
-                int warehouseCount = invItems.size();
-                int reservationCount = resCountBySku.getOrDefault(sku, 0L).intValue();
-                dtos.add(new ProductDto(base.id(), sku, base.name(), base.category(), base.price(), base.status(),
-                        base.brand(), base.description(), base.tags(), base.spuId(), base.attributes(),
-                        base.createdAt(), base.updatedAt(),
-                        available, reserved, locked, reservationCount, warehouseCount,
-                        base.serialNumber(), base.vipReserved(), base.trialLocked()));
-            }
+        for (Map<String, Object> m : data) {
+            dtos.add(mapToProductDto(m));
         }
         if (status != null && !status.isEmpty()) {
             dtos = dtos.stream().filter(p -> status.equals(p.status())).toList();
@@ -2605,6 +2603,7 @@ public class AdminController {
     @RequirePermission("oc:order:edit")
     @PostMapping("/products")
     public Result<ProductDto> createProduct(@RequestBody ProductDto dto) {
+        requireExternalMasterReadOnly("Product", "createProduct");
         Map<String, Object> request = new HashMap<>();
         request.put("sku", dto.sku());
         request.put("name", dto.name());
@@ -2624,6 +2623,7 @@ public class AdminController {
     @RequirePermission("oc:order:edit")
     @PutMapping("/products/{id}")
     public Result<ProductDto> updateProduct(@PathVariable Long id, @RequestBody ProductDto dto) {
+        requireExternalMasterReadOnly("Product", "updateProduct");
         Map<String, Object> request = new HashMap<>();
         request.put("sku", dto.sku());
         request.put("name", dto.name());
@@ -2643,6 +2643,7 @@ public class AdminController {
     @RequirePermission("oc:order:edit")
     @DeleteMapping("/products/{id}")
     public Result<Void> deleteProduct(@PathVariable Long id) {
+        requireExternalMasterReadOnly("Product", "deleteProduct");
         catalogServiceClient.deleteProduct(id);
         audit("PRODUCT", String.valueOf(id), "DELETE", "SUCCESS");
         return Result.ok(TraceContext.getOrCreate());
@@ -2655,15 +2656,12 @@ public class AdminController {
             @RequestParam(name = "size", defaultValue = "10") int size,
             @RequestParam(name = "status", required = false) String status,
             @RequestParam(name = "search", required = false) String search) {
-        Map<String, Object> remoteResult = customerServiceClient.listCustomers(0, 1000);
-        if (remoteResult == null || remoteResult.get("data") == null) {
-            return Result.ok(new PageResult<>(List.of(), 0, page, size, false), TraceContext.getOrCreate());
+        List<Map<String, Object>> content = masterDataProjectionClient.items("customers");
+        if (content == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                "Customer master projection is unavailable; check Integration Runtime CRM sync");
         }
-        @SuppressWarnings("unchecked")
-        Map<String, Object> data = (Map<String, Object>) remoteResult.get("data");
-        @SuppressWarnings("unchecked")
-        List<Map<String, Object>> content = (List<Map<String, Object>>) data.get("content");
-        List<CustomerDto> dtos = content != null ? content.stream().map(this::mapToCustomerDto).toList() : List.of();
+        List<CustomerDto> dtos = content.stream().map(this::mapToCustomerDto).toList();
         if (status != null && !status.isEmpty()) {
             dtos = dtos.stream().filter(c -> status.equals(c.status())).toList();
         }
@@ -2702,6 +2700,7 @@ public class AdminController {
     @RequirePermission("oc:customer:edit")
     @PostMapping("/customers")
     public Result<CustomerDto> createCustomer(@RequestBody CustomerDto dto) {
+        requireExternalMasterReadOnly("Customer", "createCustomer");
         Map<String, Object> request = new HashMap<>();
         request.put("name", dto.name());
         request.put("email", dto.email());
@@ -2720,6 +2719,7 @@ public class AdminController {
     @RequirePermission("oc:customer:edit")
     @PutMapping("/customers/{id}")
     public Result<CustomerDto> updateCustomer(@PathVariable Long id, @RequestBody CustomerDto dto) {
+        requireExternalMasterReadOnly("Customer", "updateCustomer");
         Map<String, Object> request = new HashMap<>();
         request.put("name", dto.name());
         request.put("email", dto.email());
@@ -2739,6 +2739,7 @@ public class AdminController {
     @RequirePermission("oc:customer:edit")
     @DeleteMapping("/customers/{id}")
     public Result<Void> deleteCustomer(@PathVariable Long id) {
+        requireExternalMasterReadOnly("Customer", "deleteCustomer");
         customerServiceClient.deleteCustomer(id);
         audit("CUSTOMER", String.valueOf(id), "DELETE", "SUCCESS");
         return Result.ok(TraceContext.getOrCreate());
@@ -2768,8 +2769,7 @@ public class AdminController {
 
     private ProductDto toDto(Product e) {
         return new ProductDto(e.getId(), e.getSku(), e.getName(), e.getCategory(), e.getPrice(), e.getStatus(), null, null, null, null, null, null, null, null, null, null, null, null,
-                e.getSku() != null ? "SN-" + e.getSku() + "-" + e.getId() : null,
-                e.getSku() != null && e.getSku().contains("LUX"), false);
+                null, null, null);
     }
     private CustomerDto toDto(Customer e) {
         return new CustomerDto(e.getId(), e.getCustomerNo(), e.getName(), e.getPhone(), e.getEmail(), e.getTier(), e.getStatus(), e.getStoreCode());
@@ -2784,13 +2784,28 @@ public class AdminController {
         else if (p != null) price = new java.math.BigDecimal(p.toString()).intValue();
         String status = m.get("status") != null ? m.get("status").toString() : "ACTIVE";
         String sku = str(m, "sku");
-        boolean isLux = sku != null && sku.contains("LUX");
         return new ProductDto(id, sku, str(m, "name"), str(m, "category"), price, status,
                 str(m, "brand"), str(m, "description"), str(m, "tags"), str(m, "spuId"), str(m, "attributes"),
                 str(m, "createdAt"), str(m, "updatedAt"),
-                null, null, null, null, null,
-                sku != null ? "SN-" + sku + "-" + (id != null ? id : 0) : null,
-                isLux, false);
+                num(m, "availableQty"), num(m, "reservedQty"), num(m, "lockedQty"),
+                num(m, "reservationCount"), num(m, "warehouseCount"),
+                null, null, null);
+    }
+
+    private StoreDto mapToStoreDto(Map<String, Object> m) {
+        Long id = m.get("id") instanceof Number n ? n.longValue() : null;
+        if (id == null && str(m, "sourceId") != null) {
+            try { id = Long.parseLong(str(m, "sourceId")); } catch (Exception ignored) { id = null; }
+        }
+        boolean pickup = Boolean.TRUE.equals(m.get("pickup"));
+        boolean bsaod = Boolean.TRUE.equals(m.get("bsaod"));
+        boolean active = m.get("active") == null || Boolean.TRUE.equals(m.get("active"));
+        double geoLat = m.get("geoLat") instanceof Number n ? n.doubleValue() : 0.0;
+        double geoLng = m.get("geoLng") instanceof Number n ? n.doubleValue() : 0.0;
+        int leadTime = m.get("leadTime") instanceof Number n ? n.intValue() : 0;
+        return new StoreDto(id, str(m, "boutiqueCode"), str(m, "semCode"), str(m, "crmCode"), str(m, "name"),
+            str(m, "country"), str(m, "city"), str(m, "address"), pickup, bsaod,
+            str(m, "services"), str(m, "assortments"), geoLat, geoLng, leadTime, active);
     }
 
     @SuppressWarnings("unchecked")
@@ -2827,14 +2842,13 @@ public class AdminController {
         Boolean preSale = null;
         Object ps = m.get("preSale");
         if (ps instanceof Boolean b) preSale = b;
-        // Synthetic performance data for demo; in production these would come from analytics service
+        // No synthetic metrics: missing analytics stay null so the UI can show "—"/not integrated.
         java.math.BigDecimal gmv = bd(m, "gmv");
         Integer orderCount = num(m, "orderCount");
         Integer participantCount = num(m, "participantCount");
         java.math.BigDecimal budget = bd(m, "budget");
         java.math.BigDecimal actualCost = bd(m, "actualCost");
         java.math.BigDecimal roi = bd(m, "roi");
-        // Luxury-specific fields
         String campaignType = str(m, "campaignType");
         String accessType = str(m, "accessType");
         String approvalStage = str(m, "approvalStage");
@@ -2846,44 +2860,6 @@ public class AdminController {
         Integer inventoryLocked = num(m, "inventoryLocked");
         String campaignManager = str(m, "campaignManager");
         String brandDirector = str(m, "brandDirector");
-
-        if (gmv == null && id != null) {
-            // Deterministic synthetic metrics based on campaign id
-            int seed = id.intValue();
-            gmv = java.math.BigDecimal.valueOf(50000 + (seed * 13753L) % 450000).setScale(2, java.math.RoundingMode.HALF_UP);
-            orderCount = 120 + (seed * 7919) % 3880;
-            participantCount = orderCount * 3 + (seed * 1049) % 5000;
-            budget = java.math.BigDecimal.valueOf(10000 + (seed * 2347L) % 90000).setScale(2, java.math.RoundingMode.HALF_UP);
-            actualCost = budget.multiply(java.math.BigDecimal.valueOf(0.6 + (seed % 35) / 100.0)).setScale(2, java.math.RoundingMode.HALF_UP);
-            roi = gmv.divide(actualCost.compareTo(java.math.BigDecimal.ZERO) == 0 ? java.math.BigDecimal.ONE : actualCost, 2, java.math.RoundingMode.HALF_UP);
-            // Luxury-specific synthetic data
-            String[] campaignTypes = {"PRIVATE_SALON", "PREVIEW", "LIMITED_DROP", "FLASH_SALE", "BESPOKE", "MEMBER_EXCLUSIVE", "CROSS_BRAND", "PRE_SALE"};
-            String[] accessTypes = {"PUBLIC", "MEMBER", "VIP", "VIC", "INVITED", "EARLY_ACCESS"};
-            if (campaignType == null) campaignType = campaignTypes[seed % campaignTypes.length];
-            if (accessType == null) {
-                accessType = switch (campaignType) {
-                    case "PRIVATE_SALON", "BESPOKE" -> "INVITED";
-                    case "PREVIEW" -> seed % 2 == 0 ? "VIC" : "VIP";
-                    case "LIMITED_DROP" -> seed % 3 == 0 ? "MEMBER" : "VIP";
-                    case "FLASH_SALE" -> "PUBLIC";
-                    case "MEMBER_EXCLUSIVE" -> "MEMBER";
-                    case "CROSS_BRAND" -> seed % 2 == 0 ? "VIP" : "PUBLIC";
-                    default -> "PUBLIC";
-                };
-            }
-            if (approvalStage == null) {
-                String st = str(m, "status");
-                approvalStage = "ACTIVE".equals(st) ? "PUBLISHED" : ("INACTIVE".equals(st) ? "APPROVED" : "DRAFT");
-            }
-            newCustomerCount = 10 + (seed * 307) % 190;
-            vipRepurchaseRate = java.math.BigDecimal.valueOf(0.15 + (seed % 55) / 100.0).setScale(2, java.math.RoundingMode.HALF_UP);
-            attachRate = java.math.BigDecimal.valueOf(1.5 + (seed % 30) / 10.0).setScale(1, java.math.RoundingMode.HALF_UP);
-            appointmentCount = 50 + (seed * 503) % 450;
-            checkInCount = (int) (appointmentCount * (0.6 + (seed % 30) / 100.0));
-            inventoryLocked = 20 + (seed * 101) % 280;
-            if (campaignManager == null) campaignManager = "Manager " + (char) ('A' + seed % 26);
-            if (brandDirector == null) brandDirector = "Director " + (char) ('A' + (seed + 7) % 26);
-        }
         // CMS fields
         Long viewCount = m.get("viewCount") instanceof Number n ? n.longValue() : 0L;
         Integer enrollCount = num(m, "enrollCount");

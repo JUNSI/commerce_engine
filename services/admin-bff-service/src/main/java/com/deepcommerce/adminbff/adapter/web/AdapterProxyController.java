@@ -556,7 +556,11 @@ public class AdapterProxyController {
                                                        @RequestParam(defaultValue = "10") int size,
                                                        @RequestParam(required = false) String status,
                                                        @RequestParam(required = false) String search) {
-        var response = careTicketAdminClient.listCareTickets(page, size, status, search);
+        var response = careTicketAdminClient.listCareTicketsStrict(page, size, status, search);
+        if (response == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                "After-sales CRM integration is unavailable; check Integration Runtime CRM sync");
+        }
         List<Map<String, Object>> data = response.getTicketsList().stream()
                 .map(t -> {
                     Map<String, Object> map = new HashMap<>();

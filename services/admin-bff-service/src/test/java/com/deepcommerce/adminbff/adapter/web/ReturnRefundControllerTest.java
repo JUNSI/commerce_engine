@@ -20,4 +20,15 @@ class ReturnRefundControllerTest {
         assertTrue(ex.getReason().contains("cannot be marked SUCCESS"), ex.getReason());
         verifyNoInteractions(repository);
     }
+
+    @Test
+    void closeIsRetiredByDefaultAndNeverMutatesLocalReturnState() {
+        ReturnRequestRepository repository = mock(ReturnRequestRepository.class);
+        ReturnRefundController controller = new ReturnRefundController(repository);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> controller.close(42L));
+        assertEquals(410, ex.getStatusCode().value());
+        assertTrue(ex.getReason() != null && ex.getReason().contains("retired"), ex.getReason());
+        verifyNoInteractions(repository);
+    }
 }

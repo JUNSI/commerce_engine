@@ -510,3 +510,28 @@ paths:
         '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
         '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
         '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+  /api/v1/reference/sales-context:
+    get:
+      operationId: getSalesReferenceContext
+      tags: [Reference]
+      summary: Resolve scoped read-only sales reference data from external master-data projections
+      parameters:
+        - $ref: '_common.yaml#/components/parameters/XChannel'
+        - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+  /api/v1/integrations/master-data/sales-context:
+    get:
+      operationId: getMasterDataSalesContext
+      tags: [Integration]
+      summary: Read-only external master-data projection for sales reference context
+      parameters:
+        - $ref: '_common.yaml#/components/parameters/XChannel'
+        - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}

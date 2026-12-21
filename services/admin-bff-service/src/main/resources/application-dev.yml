@@ -31,6 +31,8 @@ service:
     url: http://${SAGA_ORCHESTRATOR_HOST:localhost}:8102
   campaign:
     url: http://${CAMPAIGN_SERVICE_HOST:campaign-service}:8087
+  integration:
+    url: ${SERVICE_INTEGRATION_URL:http://integration-runtime:8080}
 
 admin:
   bff:

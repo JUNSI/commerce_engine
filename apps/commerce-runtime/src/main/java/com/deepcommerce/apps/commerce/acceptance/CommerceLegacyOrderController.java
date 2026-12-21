@@ -112,14 +112,22 @@ public class CommerceLegacyOrderController {
     public ResponseEntity<?> list(@RequestHeader("Authorization") String authorization,
                                   @RequestParam(name = "page", defaultValue = "0") int page,
                                   @RequestParam(name = "size", defaultValue = "10") int size,
-                                  @RequestParam(name = "status", required = false) String status) {
+                                  @RequestParam(name = "status", required = false) String status,
+                                  @RequestParam(name = "search", required = false) String search) {
         try {
             TransactionScope scope = authorize(authorization);
             Pageable pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 200));
-            Page<Order> visiblePage = orderRepository.findVisible(
-                scope.getTenantId(), blankToNull(scope.getMaisonId()),
-                blankToNull(scope.getMarketId()), blankToNull(scope.getSellingEntityId()),
-                status == null || status.isBlank() ? null : status.trim(), pageable);
+            String normalizedStatus = status == null || status.isBlank() ? null : status.trim();
+            String normalizedSearch = search == null || search.isBlank() ? null : "%" + search.trim().toLowerCase(Locale.ROOT) + "%";
+            Page<Order> visiblePage = normalizedSearch == null
+                ? orderRepository.findVisible(
+                    scope.getTenantId(), blankToNull(scope.getMaisonId()),
+                    blankToNull(scope.getMarketId()), blankToNull(scope.getSellingEntityId()),
+                    normalizedStatus, pageable)
+                : orderRepository.searchVisible(
+                    scope.getTenantId(), blankToNull(scope.getMaisonId()),
+                    blankToNull(scope.getMarketId()), blankToNull(scope.getSellingEntityId()),
+                    normalizedStatus, normalizedSearch, pageable);
             return ResponseEntity.ok(Result.ok(visiblePage, TraceContext.getOrCreate()));
         } catch (DcException e) {
             return error(e);

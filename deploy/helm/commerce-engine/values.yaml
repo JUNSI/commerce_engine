@@ -357,6 +357,11 @@ services:
       ADMIN_BFF_LEGACY_SEED_ENABLED: "false"
       CE_ADMIN_DEV_PASSWORD: local-dev
       CE_ADMIN_OPS_CONTROL_ENABLED: "false"
+      SERVICE_ORDER_URL: "http://commerce-runtime-api:8080"
+      SERVICE_PAYMENT_URL: "http://payment-runtime-api:8080"
+      SERVICE_INVENTORY_URL: "http://integration-runtime-api:8080"
+      SERVICE_CART_URL: "http://commerce-runtime-api:8080"
+      SERVICE_INTEGRATION_URL: "http://integration-runtime-api:8080"
       RABBIT_HOST: ce-rabbitmq
       REDIS_HOST: ce-redis-master
 
@@ -403,6 +408,7 @@ services:
         cpu: "1000m"
     env:
       CE_INBOX_ENABLED: "true"
+      CE_INTEGRATION_URL: "http://integration-runtime-api:8080"
       CE_POLICY_SIGNING_PUBLIC_KEY: "MCowBQYDK2VwAyEAQDQmBXINsPj8Z9i6QB8vF3j3FBtdZNNE2kJz/nppI/M="
       CE_COMMERCE_ROLE: commerce-api
       SPRING_PROFILES_ACTIVE: commerce-api
@@ -442,6 +448,7 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
+      CE_INTEGRATION_URL: "http://integration-runtime-api:8080"
       CE_POLICY_SIGNING_PUBLIC_KEY: "MCowBQYDK2VwAyEAQDQmBXINsPj8Z9i6QB8vF3j3FBtdZNNE2kJz/nppI/M="
       CE_COMMERCE_ROLE: commerce-worker
       SPRING_PROFILES_ACTIVE: commerce-worker

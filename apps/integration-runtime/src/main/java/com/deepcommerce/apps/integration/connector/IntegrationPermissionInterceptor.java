@@ -70,7 +70,14 @@ public class IntegrationPermissionInterceptor implements HandlerInterceptor {
             return false;
         }
         Set<String> roles = identity.roles();
-        if (!identity.hasPermission(permission.value())) {
+        boolean allowed = false;
+        for (String candidate : permission.value().split("\\|")) {
+            if (identity.hasPermission(candidate.trim())) {
+                allowed = true;
+                break;
+            }
+        }
+        if (!allowed) {
             log.warn("Permission denied: user={} roles={} attempted {} {} (required={})",
                     identity.subject(), roles, request.getMethod(), request.getRequestURI(), permission.value());
             writeError(response, HttpServletResponse.SC_FORBIDDEN, "FORBIDDEN",
