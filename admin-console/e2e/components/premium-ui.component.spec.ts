@@ -103,8 +103,9 @@ test.describe('Premium quiet-luxury UI grammar', () => {
     await loginAsMock(page, 'sys_admin', 'maison-cartier')
     await page.goto('/oc/orders')
 
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Order Management')
-    await expect(page.getByRole('tab')).toHaveCount(0)
+    await expect(page).toHaveURL(/\/commerce\?tab=orders$/)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Orders & Drafts')
+    await expect(page.getByRole('tab', { name: 'Orders & Drafts' })).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByRole('button', { name: 'Create order in Sales Workspace' })).toHaveCount(1)
     await expect(page.getByRole('button', { name: 'Refresh' })).toHaveCount(0)
 
@@ -135,8 +136,9 @@ test.describe('Premium quiet-luxury UI grammar', () => {
       expect(await page.locator('main .rounded-xl, main .rounded-lg, main .rounded-2xl').count(), path).toBe(0)
     }
     await page.goto('/oc/orders?tab=payments')
-    await expect(page).toHaveURL(/\/oc\/payments$/)
+    await expect(page).toHaveURL(/\/commerce\?tab=payments$/)
     await expect(page.getByRole('heading', { name: 'Payment Management', level: 1 })).toBeVisible()
+    await expect(page.getByRole('tab', { name: 'Payment Management' })).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByText('Payment monitoring is read-only').first()).toBeVisible()
     await expect(page.getByRole('button', { name: 'Refresh' })).toHaveCount(0)
     await page.goto('/policy')

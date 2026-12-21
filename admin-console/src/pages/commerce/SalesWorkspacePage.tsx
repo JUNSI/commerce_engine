@@ -159,7 +159,7 @@ function scopeHeaders(workspace: any, store: any, customerId: string, sessionId:
   return headers
 }
 
-export default function SalesWorkspacePage() {
+export default function SalesWorkspacePage({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const qc = useQueryClient()
@@ -213,23 +213,11 @@ export default function SalesWorkspacePage() {
   const [savedOrderNo, setSavedOrderNo] = useState<string>('')
   const [orderLookupError, setOrderLookupError] = useState<string | null>(null)
 
-  const ordersPageSize = 5
-  const [ordersPage, setOrdersPage] = useState(0)
-  const [ordersStatusFilter, setOrdersStatusFilter] = useState('')
-  const [ordersSearchInput, setOrdersSearchInput] = useState('')
-  const [ordersSearch, setOrdersSearch] = useState('')
-  const [ordersActionBusy, setOrdersActionBusy] = useState(false)
-  const [ordersActionError, setOrdersActionError] = useState<string | null>(null)
   const [ordersActionNotice, setOrdersActionNotice] = useState<string | null>(null)
 
   const ordersQuery = useQuery({
-    queryKey: ['sales-orders', workspaceKey, ordersPage, ordersStatusFilter, ordersSearch],
-    queryFn: () => orderApi.list({
-      page: ordersPage,
-      size: ordersPageSize,
-      status: ordersStatusFilter || undefined,
-      search: ordersSearch || undefined,
-    }),
+    queryKey: ['sales-recent-orders', workspaceKey],
+    queryFn: () => orderApi.list({ page: 0, size: 3 }),
     enabled: Boolean(workspaceKey) && !isGroup,
     retry: false,
   })
@@ -621,6 +609,7 @@ export default function SalesWorkspacePage() {
   }, [t, currentHeaders, workspaceKey])
 
   const invalidateOrderLists = useCallback(() => {
+    qc.invalidateQueries({ queryKey: ['sales-recent-orders', workspaceKey] })
     qc.invalidateQueries({ queryKey: ['sales-orders', workspaceKey] })
     qc.invalidateQueries({ queryKey: ['orders'] })
   }, [qc, workspaceKey])
@@ -629,7 +618,6 @@ export default function SalesWorkspacePage() {
     if (!row?.orderNo) return
     setOrderLoading(true)
     setOrderLookupError(null)
-    setOrdersActionError(null)
     setOrdersActionNotice(null)
     try {
       const found = await commerceOrderApi.get(row.orderNo, { headers: currentHeaders })
@@ -654,54 +642,6 @@ export default function SalesWorkspacePage() {
       setOrderLoading(false)
     }
   }, [t, currentHeaders, workspaceKey])
-
-  const confirmDraftOrder = useCallback((row: any) => {
-    if (!canHandleOrder || !row?.id) return
-    setOrdersActionError(null)
-    setOrdersActionNotice(null)
-    setConfirmState({
-      title: t('commerce.confirmDraftTitle', { orderNo: row.orderNo }),
-      message: t('commerce.confirmDraftMessage'),
-      danger: false,
-      onConfirm: async () => {
-        setOrdersActionBusy(true)
-        try {
-          await orderApi.confirm(Number(row.id))
-          setOrdersActionNotice(t('commerce.draftConfirmedNotice', { orderNo: row.orderNo }))
-          setOrder((prev: any) => (prev && prev.orderNo === row.orderNo ? { ...prev, status: 'CONFIRMED', draftOrder: false } : prev))
-          invalidateOrderLists()
-        } catch (err: any) {
-          setOrdersActionError(apiErrorMessage(err, t, 'commerce.orderConfirmFailed'))
-        } finally {
-          setOrdersActionBusy(false)
-        }
-      },
-    })
-  }, [canHandleOrder, invalidateOrderLists, t])
-
-  const cancelOrderFromList = useCallback((row: any) => {
-    if (!canHandleOrder || !row?.id) return
-    setOrdersActionError(null)
-    setOrdersActionNotice(null)
-    setConfirmState({
-      title: t('commerce.cancelOrderTitle', { orderNo: row.orderNo }),
-      message: t('commerce.cancelOrderMessage'),
-      danger: true,
-      onConfirm: async () => {
-        setOrdersActionBusy(true)
-        try {
-          await orderApi.cancel(Number(row.id), t('commerce.cancelOrderReason', { defaultValue: 'Cancelled from Sales Workspace' }))
-          setOrdersActionNotice(t('commerce.orderCancelledNotice', { orderNo: row.orderNo }))
-          setOrder((prev: any) => (prev && prev.orderNo === row.orderNo ? { ...prev, status: 'CANCELLED' } : prev))
-          invalidateOrderLists()
-        } catch (err: any) {
-          setOrdersActionError(apiErrorMessage(err, t, 'commerce.orderCancelFailed'))
-        } finally {
-          setOrdersActionBusy(false)
-        }
-      },
-    })
-  }, [canHandleOrder, invalidateOrderLists, t])
 
   const handleChannelChange = (channel: string) => {
     const store = reference?.stores.find((s: any) => s.channel === channel) || selectedStore
@@ -1221,11 +1161,6 @@ export default function SalesWorkspacePage() {
     const translated = t(key)
     return translated === key ? code : translated
   }
-  const canCancelFromList = (status?: string) => {
-    if (!status) return false
-    return ['DRAFT', 'PENDING_PAYMENT', 'CONFIRMED', 'RISK_REVIEW'].includes(status)
-  }
-
   if (!workspace) {
     return <p className="text-sm text-surface-muted">{t('common.loading')}</p>
   }
@@ -1233,7 +1168,7 @@ export default function SalesWorkspacePage() {
   if (isGroup) {
     return (
       <div className="space-y-4">
-        <PageHeader eyebrow={t('menu.commerce')} title={t('commerce.title')} />
+        {!embedded && <PageHeader eyebrow={t('menu.tradeManagement')} title={t('commerce.title')} />}
         <div className="rounded-md border border-status-warning-border bg-status-warning-bg p-5 text-sm text-status-warning flex gap-2">
           <AlertTriangle className="w-5 h-5 flex-shrink-0" />
           <span>{t('commerce.groupRestricted')}</span>
@@ -1271,10 +1206,12 @@ export default function SalesWorkspacePage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        eyebrow={t('menu.commerce')}
-        title={t('commerce.title')}
-      />
+      {!embedded && (
+        <PageHeader
+          eyebrow={t('menu.tradeManagement')}
+          title={t('commerce.title')}
+        />
+      )}
 
       {readOnly && (
         <div role="status" className="rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
@@ -1345,15 +1282,15 @@ export default function SalesWorkspacePage() {
         </ol>
       </section>
 
-      <section className="rounded-md border border-surface-border bg-surface-card p-4 sm:p-5 space-y-3" aria-label={t('commerce.ordersSectionTitle')}>
+      <section className="rounded-md border border-surface-border bg-surface-card p-4 sm:p-5 space-y-3" aria-label={t('commerce.recentOrdersTitle')}>
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
             <h2 className="flex items-center gap-2 text-[15px] font-semibold text-surface-ink">
               <ReceiptText className="h-4 w-4 text-surface-muted" aria-hidden="true" />
-              {t('commerce.ordersSectionTitle')}
+              {t('commerce.recentOrdersTitle')}
               <span className="text-xs font-normal text-surface-muted">{t('commerce.ordersCount', { total: salesOrdersTotal })}</span>
             </h2>
-            <p className="mt-1 text-xs leading-relaxed text-surface-muted">{t('commerce.ordersSectionHint')}</p>
+            <p className="mt-1 text-xs leading-relaxed text-surface-muted">{t('commerce.recentOrdersHint')}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -1367,63 +1304,14 @@ export default function SalesWorkspacePage() {
             </button>
             <button
               type="button"
-              onClick={() => navigate('/oc/orders')}
+              onClick={() => navigate('/commerce?tab=orders')}
               className="inline-flex min-h-[34px] items-center gap-1.5 rounded-md border border-surface-border px-3 py-1.5 text-xs font-medium text-surface-ink"
             >
-              {t('commerce.openOrderManagement')}
+              {t('commerce.viewAllOrders')}
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </div>
         </div>
-        <div className="flex flex-wrap items-end gap-2">
-          <div className="w-full sm:w-48">
-            <label htmlFor="sales-orders-status" className="mb-1 block text-[13px] font-medium text-surface-secondary">{t('oc.status')}</label>
-            <NativeSelect
-              id="sales-orders-status"
-              value={ordersStatusFilter}
-              onChange={(e) => { setOrdersStatusFilter(e.target.value); setOrdersPage(0) }}
-              className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30"
-            >
-              <option value="">{t('commerce.allOrderStatuses')}</option>
-              {['DRAFT', 'PENDING_REVIEW', 'RISK_UNAVAILABLE', 'CONFIRMED', 'PAID', 'ALLOCATED', 'SHIPPED', 'DELIVERED', 'COMPLETED', 'CANCELLED', 'REJECTED'].map((status) => (
-                <option key={status} value={status}>{orderStatusLabel(status)}</option>
-              ))}
-            </NativeSelect>
-          </div>
-          <div className="w-full sm:max-w-[320px] sm:flex-1">
-            <label htmlFor="sales-orders-search" className="mb-1 block text-[13px] font-medium text-surface-secondary">{t('common.search')}</label>
-            <input
-              id="sales-orders-search"
-              type="search"
-              value={ordersSearchInput}
-              onChange={(e) => setOrdersSearchInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') { setOrdersSearch(ordersSearchInput.trim()); setOrdersPage(0) }
-              }}
-              placeholder={t('commerce.searchOrdersPlaceholder')}
-              className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30"
-            />
-          </div>
-          <button
-            type="button"
-            onClick={() => { setOrdersSearch(ordersSearchInput.trim()); setOrdersPage(0) }}
-            className="min-h-[40px] rounded-md bg-primary-700 px-3 py-2 text-xs font-medium text-white hover:bg-primary-800"
-          >
-            {t('common.search')}
-          </button>
-          {(ordersSearch || ordersSearchInput || ordersStatusFilter) && (
-            <button
-              type="button"
-              onClick={() => { setOrdersSearchInput(''); setOrdersSearch(''); setOrdersStatusFilter(''); setOrdersPage(0) }}
-              className="min-h-[40px] rounded-md border border-surface-border px-3 py-2 text-xs font-medium text-surface-ink"
-            >
-              {t('common.clear')}
-            </button>
-          )}
-        </div>
-        {ordersActionError && (
-          <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">{ordersActionError}</div>
-        )}
         {ordersActionNotice && (
           <div role="status" className="rounded-md border border-status-success-border bg-status-success-bg px-3 py-2 text-xs text-status-success">{ordersActionNotice}</div>
         )}
@@ -1437,114 +1325,69 @@ export default function SalesWorkspacePage() {
         ) : salesOrders.length === 0 ? (
           <p className="rounded-md border border-dashed border-surface-border bg-surface-subtle px-3 py-4 text-xs text-surface-muted">{t('commerce.noSalesOrdersDesc')}</p>
         ) : (
-          <>
-            <div className="overflow-x-auto rounded-md border border-surface-border">
-              <table className="w-full min-w-[760px] bg-surface-card text-xs">
-                <caption className="sr-only">{t('commerce.ordersSectionTitle')}</caption>
-                <thead className="bg-surface-subtle">
-                  <tr>
-                    <th scope="col" className="px-3 py-2 text-left">{t('oc.orderNo')}</th>
-                    <th scope="col" className="px-3 py-2 text-left">{t('oc.status')}</th>
-                    <th scope="col" className="px-3 py-2 text-left">{t('commerce.orderPaymentStatus')}</th>
-                    <th scope="col" className="px-3 py-2 text-right">{t('commerce.amount')}</th>
-                    <th scope="col" className="px-3 py-2 text-left">{t('commerce.createdAt')}</th>
-                    <th scope="col" className="px-3 py-2 text-right">{t('common.actions')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {salesOrders.map((row: any) => (
-                    <tr key={row.id || row.orderNo} className="border-t border-surface-border align-top">
-                      <td className="px-3 py-2">
+          <div className="overflow-x-auto rounded-md border border-surface-border">
+            <table className="w-full min-w-[640px] bg-surface-card text-xs">
+              <caption className="sr-only">{t('commerce.recentOrdersTitle')}</caption>
+              <thead className="bg-surface-subtle">
+                <tr>
+                  <th scope="col" className="px-3 py-2 text-left">{t('oc.orderNo')}</th>
+                  <th scope="col" className="px-3 py-2 text-left">{t('oc.status')}</th>
+                  <th scope="col" className="px-3 py-2 text-left">{t('commerce.orderPaymentStatus')}</th>
+                  <th scope="col" className="px-3 py-2 text-right">{t('commerce.amount')}</th>
+                  <th scope="col" className="px-3 py-2 text-left">{t('commerce.createdAt')}</th>
+                  <th scope="col" className="px-3 py-2 text-right">{t('common.actions')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {salesOrders.map((row: any) => (
+                  <tr key={row.id || row.orderNo} className="border-t border-surface-border align-top">
+                    <td className="px-3 py-2">
+                      <button
+                        type="button"
+                        onClick={() => void loadOrderFromList(row)}
+                        className="text-left font-mono font-semibold text-status-info hover:underline"
+                      >
+                        {row.orderNo}
+                      </button>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-surface-muted">
+                        {row.channel && <span>{t(`policy.channels.${row.channel}`, { defaultValue: row.channel })}</span>}
+                        {row.storeCode && <span>· {row.storeCode}</span>}
+                      </div>
+                    </td>
+                    <td className="px-3 py-2">
+                      <StatusBadge tone={statusTone(String(row.status || ''))} label={orderStatusLabel(row.status)} size="sm" />
+                    </td>
+                    <td className="px-3 py-2">
+                      {row.paymentStatus
+                        ? <StatusBadge tone={statusTone(String(row.paymentStatus || ''))} label={orderPaymentStatusLabel(row.paymentStatus)} size="sm" />
+                        : <span className="text-surface-muted">—</span>}
+                    </td>
+                    <td className="px-3 py-2 text-right tabular-nums font-medium text-surface-ink">{formatMoney(row.totalAmount, row.currency)}</td>
+                    <td className="px-3 py-2 text-surface-muted">{formatDateTime(row.createdAt)}</td>
+                    <td className="px-3 py-2">
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
                         <button
                           type="button"
                           onClick={() => void loadOrderFromList(row)}
-                          className="text-left font-mono font-semibold text-status-info hover:underline"
+                          disabled={orderLoading}
+                          className="min-h-[32px] rounded-md border border-surface-border px-2.5 py-1 text-xs font-medium text-surface-ink disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-surface-muted"
                         >
-                          {row.orderNo}
+                          {t('commerce.loadOrder')}
                         </button>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-surface-muted">
-                          {row.channel && <span>{t(`policy.channels.${row.channel}`, { defaultValue: row.channel })}</span>}
-                          {row.storeCode && <span>· {row.storeCode}</span>}
-                          {row.riskDecision && <span>· {t('commerce.orderRisk')}: {statusLabel(row.riskDecision, 'commerce.riskDecisions')}</span>}
-                        </div>
-                      </td>
-                      <td className="px-3 py-2">
-                        <StatusBadge tone={statusTone(String(row.status || ''))} label={orderStatusLabel(row.status)} size="sm" />
-                      </td>
-                      <td className="px-3 py-2">
-                        {row.paymentStatus
-                          ? <StatusBadge tone={statusTone(String(row.paymentStatus || ''))} label={orderPaymentStatusLabel(row.paymentStatus)} size="sm" />
-                          : <span className="text-surface-muted">—</span>}
-                      </td>
-                      <td className="px-3 py-2 text-right tabular-nums font-medium text-surface-ink">{formatMoney(row.totalAmount, row.currency)}</td>
-                      <td className="px-3 py-2 text-surface-muted">{formatDateTime(row.createdAt)}</td>
-                      <td className="px-3 py-2">
-                        <div className="flex flex-wrap items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => void loadOrderFromList(row)}
-                            disabled={orderLoading || ordersActionBusy}
-                            className="min-h-[32px] rounded-md border border-surface-border px-2.5 py-1 text-xs font-medium text-surface-ink disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-surface-muted"
-                          >
-                            {t('commerce.loadOrder')}
-                          </button>
-                          {canHandleOrder && row.status === 'DRAFT' && row.riskDecision === 'PASS' && (
-                            <button
-                              type="button"
-                              onClick={() => confirmDraftOrder(row)}
-                              disabled={ordersActionBusy}
-                              className="min-h-[32px] rounded-md bg-primary-700 px-2.5 py-1 text-xs font-medium text-white hover:bg-primary-800 disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-surface-muted"
-                            >
-                              {t('commerce.confirmDraft')}
-                            </button>
-                          )}
-                          {canHandleOrder && canCancelFromList(row.status) && (
-                            <button
-                              type="button"
-                              onClick={() => cancelOrderFromList(row)}
-                              disabled={ordersActionBusy}
-                              className="min-h-[32px] rounded-md border border-status-error-border px-2.5 py-1 text-xs font-medium text-status-error hover:bg-status-error-bg disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-surface-muted"
-                            >
-                              {t('commerce.cancelOrder')}
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => navigate(`/oc/orders/${row.id}`)}
-                            className="min-h-[32px] rounded-md border border-surface-border px-2.5 py-1 text-xs font-medium text-status-info hover:underline"
-                          >
-                            {t('commerce.openOrderCenter')}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-surface-muted">
-              <span>{t('commerce.ordersCount', { total: salesOrdersTotal })}</span>
-              <div className="flex items-center gap-2">
-                <span>{t('commerce.pageIndicator', { page: ordersPage + 1, pages: Math.max(1, Math.ceil(salesOrdersTotal / ordersPageSize)) })}</span>
-                <button
-                  type="button"
-                  onClick={() => setOrdersPage((p) => Math.max(0, p - 1))}
-                  disabled={ordersPage <= 0 || ordersQuery.isFetching}
-                  className="min-h-[32px] rounded-md border border-surface-border px-2.5 py-1 font-medium text-surface-ink disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-surface-muted"
-                >
-                  {t('common.previous')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setOrdersPage((p) => p + 1)}
-                  disabled={(ordersPage + 1) * ordersPageSize >= salesOrdersTotal || ordersQuery.isFetching}
-                  className="min-h-[32px] rounded-md border border-surface-border px-2.5 py-1 font-medium text-surface-ink disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-surface-muted"
-                >
-                  {t('common.next')}
-                </button>
-              </div>
-            </div>
-          </>
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/oc/orders/${row.id}`)}
+                          className="min-h-[32px] rounded-md border border-surface-border px-2.5 py-1 text-xs font-medium text-status-info hover:underline"
+                        >
+                          {t('commerce.openOrderCenter')}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
 
@@ -2416,7 +2259,7 @@ export default function SalesWorkspacePage() {
         title={confirmState?.title || ''}
         message={confirmState?.message || ''}
         danger={confirmState?.danger}
-        busy={basketBusy || continuityBusy || ordersActionBusy}
+        busy={basketBusy || continuityBusy}
         onCancel={() => setConfirmState(null)}
         onConfirm={() => {
           const action = confirmState?.onConfirm

@@ -69,10 +69,10 @@ interface TopicDef {
 }
 
 const QUICK_LINKS: QuickLinkDef[] = [
-  { to: '/commerce', titleKey: 'menu.salesWorkspace', descKey: 'portal.quick.salesDesc', icon: ShoppingBag, permission: 'oc:order:view', coverClass: 'portal-cover-0', scope: 'maison' },
+  { to: '/commerce?tab=sales', titleKey: 'menu.tradeSales', descKey: 'portal.quick.salesDesc', icon: ShoppingBag, permission: 'oc:order:view', coverClass: 'portal-cover-0', scope: 'maison' },
   { to: '/policy', titleKey: 'menu.businessPolicies', descKey: 'portal.quick.policyDesc', icon: FlaskConical, permission: 'dc:dashboard:view', coverClass: 'portal-cover-1', scope: 'maison' },
   { to: '/ic/landscape', titleKey: 'menu.integration', descKey: 'portal.quick.integrationDesc', icon: Plug, permission: 'ic:adapter:view', coverClass: 'portal-cover-2', scope: 'maison' },
-  { to: '/oc/orders', titleKey: 'menu.orderMgmt', descKey: 'portal.quick.ordersDesc', icon: Package, permission: 'oc:order:view', coverClass: 'portal-cover-2', scope: 'maison' },
+  { to: '/commerce?tab=orders', titleKey: 'menu.tradeOrders', descKey: 'portal.quick.ordersDesc', icon: Package, permission: 'oc:order:view', coverClass: 'portal-cover-2', scope: 'maison' },
   { to: '/trace', titleKey: 'menu.trace', descKey: 'portal.quick.traceDesc', icon: Activity, permission: 'av:view', coverClass: 'portal-cover-0', scope: 'maison' },
   { to: '/sc/services', titleKey: 'menu.serviceRegistry', descKey: 'portal.quick.servicesDesc', icon: Server, permission: 'sc:config:view', coverClass: 'portal-cover-0', scope: 'group' },
   { to: '/ic/landscape', titleKey: 'menu.integrationHub', descKey: 'portal.quick.integrationDesc', icon: Plug, permission: 'ic:adapter:view', coverClass: 'portal-cover-1', scope: 'group' },
@@ -81,11 +81,11 @@ const QUICK_LINKS: QuickLinkDef[] = [
 ]
 
 const TOPICS: TopicDef[] = [
-  { id: 'orders', to: '/oc/orders', labelKey: 'menu.orderMgmt', descKey: 'portal.topics.ordersDesc', icon: Package, permission: 'oc:order:view', scope: 'maison' },
-  { id: 'risk', to: '/oc/risk-review', labelKey: 'menu.riskReview', descKey: 'portal.topics.riskDesc', icon: ShieldAlert, permission: 'oc:order:view', scope: 'maison' },
+  { id: 'orders', to: '/commerce?tab=orders', labelKey: 'menu.tradeOrders', descKey: 'portal.topics.ordersDesc', icon: Package, permission: 'oc:order:view', scope: 'maison' },
+  { id: 'risk', to: '/commerce?tab=risk-review', labelKey: 'menu.riskReview', descKey: 'portal.topics.riskDesc', icon: ShieldAlert, permission: 'oc:order:view', scope: 'maison' },
   { id: 'trace', to: '/trace', labelKey: 'menu.trace', descKey: 'portal.topics.traceDesc', icon: Activity, permission: 'av:view', scope: 'maison' },
   { id: 'devportal', to: '/devportal/apis', labelKey: 'menu.apiCatalog', descKey: 'portal.topics.devportalDesc', icon: Code2, permission: 'dp:api:view', scope: 'any' },
-  { id: 'sales', to: '/commerce', labelKey: 'menu.salesWorkspace', descKey: 'portal.topics.salesDesc', icon: ShoppingBag, permission: 'oc:order:view', scope: 'maison' },
+  { id: 'sales', to: '/commerce?tab=sales', labelKey: 'menu.tradeSales', descKey: 'portal.topics.salesDesc', icon: ShoppingBag, permission: 'oc:order:view', scope: 'maison' },
   { id: 'services', to: '/sc/services', labelKey: 'menu.serviceRegistry', descKey: 'portal.topics.servicesDesc', icon: Server, permission: 'sc:config:view', scope: 'group' },
   { id: 'approvals', to: '/sc/approvals', labelKey: 'menu.approvalMgmt', descKey: 'portal.topics.approvalsDesc', icon: ClipboardCheck, permission: 'sc:approval:view', scope: 'group' },
   { id: 'audit', to: '/sc/audit', labelKey: 'menu.auditLogs', descKey: 'portal.topics.auditDesc', icon: FileText, permission: 'sc:audit:view', scope: 'group' },
@@ -278,10 +278,10 @@ export default function PortalHomePage() {
         { key: 'approvals', label: t('portal.tasks.pendingApprovals'), to: '/sc/approvals', count: pendingApprovals, loading: approvalsQuery.isLoading, error: approvalsQuery.isError, retry: () => void approvalsQuery.refetch(), show: can('sc:approval:view') },
       ].filter((row) => row.show)
     : [
-        { key: 'risk', label: t('portal.tasks.riskReview'), to: '/oc/risk-review', count: riskTotal, loading: riskQuery.isLoading, error: riskQuery.isError, retry: () => void riskQuery.refetch(), show: can('oc:order:view') },
+        { key: 'risk', label: t('portal.tasks.riskReview'), to: '/commerce?tab=risk-review', count: riskTotal, loading: riskQuery.isLoading, error: riskQuery.isError, retry: () => void riskQuery.refetch(), show: can('oc:order:view') },
         { key: 'continuity', label: t('portal.tasks.pendingRequests'), to: '/commerce', count: pendingConfirmations, loading: continuityQuery.isLoading, error: continuityQuery.isError, retry: () => void continuityQuery.refetch(), show: can('oc:order:view') },
         { key: 'approvals', label: t('portal.tasks.pendingApprovals'), to: '/sc/approvals', count: pendingApprovals, loading: approvalsQuery.isLoading, error: approvalsQuery.isError, retry: () => void approvalsQuery.refetch(), show: can('sc:approval:view') },
-        { key: 'care', label: t('portal.tasks.careTickets'), to: '/oc/aftersales', count: careTotal, loading: careQuery.isLoading, error: careQuery.isError, retry: () => void careQuery.refetch(), show: can('oc:care:view') },
+        { key: 'care', label: t('portal.tasks.careTickets'), to: '/commerce?tab=aftersales', count: careTotal, loading: careQuery.isLoading, error: careQuery.isError, retry: () => void careQuery.refetch(), show: can('oc:care:view') },
       ].filter((row) => row.show)
 
   const statusRows = [
@@ -481,7 +481,7 @@ export default function PortalHomePage() {
             title={t('portal.sections.recommended')}
             action={
               !isGroup && can('oc:order:view') ? (
-                <Link to="/oc/orders" className="inline-flex items-center gap-1 text-status-info hover:underline">
+                <Link to="/commerce?tab=orders" className="inline-flex items-center gap-1 text-status-info hover:underline">
                   {t('common.view')} <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </Link>
               ) : undefined

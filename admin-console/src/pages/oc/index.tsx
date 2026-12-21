@@ -3,15 +3,10 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useSearchParams, Navigate } from 'react-router-dom'
-import { CheckCircle, Loader2, Download, Eye, Wrench, Lock, Package, Calendar, Tag, Hash, FileText, Layers, AlertCircle, CheckCircle2, Clock, User, ShieldAlert, Users, Crown, Sparkles, Gift, Diamond, BarChart3, Target, RefreshCw, ImageIcon, Link, Share2, ArrowUpDown, Phone, Mail, Store, Plus } from 'lucide-react'
+import { CheckCircle, Loader2, Download, Eye, Wrench, Lock, Package, Calendar, Tag, Hash, FileText, Layers, AlertCircle, CheckCircle2, Clock, User, ShieldAlert, Users, Crown, Sparkles, Gift, Diamond, BarChart3, Target, RefreshCw, ImageIcon, Link, Share2, ArrowUpDown, Phone, Mail, Store } from 'lucide-react'
 import { usePermission } from '@/hooks/usePermission'
 import { customerApi, productApi, campaignApi, storeApi, reservationApi, inventoryApi, reconciliationApi, adapterApi, crmApi } from '@/services/api'
 import OrderDetail from './OrderDetail'
-import RiskReviewTab from './RiskReviewTab'
-import OrderTab from './OrderTab'
-import PaymentTab from './PaymentTab'
-import ReturnRefundTab from './ReturnRefundTab'
-import AfterSalesTab from './AfterSalesTab'
 import { useTx } from './tradeState'
 import { toast } from '@/utils/toast'
 import { downloadCSV } from '@/utils/export'
@@ -30,7 +25,6 @@ import PageHeader from '@/components/PageHeader'
 import PageState from '@/components/PageState'
 import PermissionGuard from '@/components/PermissionGuard'
 import EmptyState from '@/components/EmptyState'
-import Tabs from '@/components/ui/Tabs'
 
 function ProductTab() {
   const { t } = useTranslation()
@@ -1574,30 +1568,6 @@ function DiscrepancyTab() {
   )
 }
 
-function AfterSalesDomainTab() {
-  const { t } = useTranslation()
-  const [searchParams, setSearchParams] = useSearchParams()
-  const tabParam = searchParams.get('tab')
-  const subTab: 'tickets' | 'returns' = tabParam === 'returns' ? 'returns' : 'tickets'
-  const setSubTab = (key: 'tickets' | 'returns') => {
-    const next = new URLSearchParams(searchParams)
-    if (key === 'tickets') next.delete('tab')
-    else next.set('tab', key)
-    setSearchParams(next, { replace: true })
-  }
-  const tabs = [
-    { key: 'tickets' as const, label: t('oc.tabAfterSalesTickets') },
-    { key: 'returns' as const, label: t('oc.tabReturnRefund') },
-  ]
-  return (
-    <div className="space-y-4">
-      <Tabs items={tabs} value={subTab} onChange={setSubTab} ariaLabel={t('oc.title')} />
-      {subTab === 'tickets' && <AfterSalesTab />}
-      {subTab === 'returns' && <ReturnRefundTab />}
-    </div>
-  )
-}
-
 export default function OCPage() {
   const { t } = useTranslation()
   const tx = useTx()
@@ -1607,37 +1577,35 @@ export default function OCPage() {
   const segments = location.pathname.split('/').filter(Boolean)
   const activeTab = segments[1] || 'orders'
 
-  if (segments[0] !== 'oc' || segments.length === 0) {
-    return <Navigate to="/oc/orders" replace />
-  }
-  if (segments.length === 1) {
-    return <Navigate to="/oc/orders" replace />
+  if (segments[0] !== 'oc' || segments.length <= 1) {
+    return <Navigate to="/commerce" replace />
   }
   if (activeTab === 'orders' && segments.length >= 3) {
     return <OrderDetail />
   }
-  if (activeTab === 'orders' && searchParams.get('tab') === 'payments') {
-    return <Navigate to="/oc/payments" replace />
-  }
-  if (activeTab === 'orders' && searchParams.get('tab') === 'risk-review') {
-    const orderNo = searchParams.get('orderNo')
-    const status = searchParams.get('status')
+  const redirectWithTab = (tab: string, subTab?: string | null) => {
     const next = new URLSearchParams()
-    if (orderNo) next.set('orderNo', orderNo)
-    if (status) next.set('status', status)
-    const query = next.toString()
-    return <Navigate to={`/oc/risk-review${query ? `?${query}` : ''}`} replace />
+    next.set('tab', tab)
+    if (subTab) next.set('sub', subTab)
+    searchParams.forEach((value, key) => {
+      if (key !== 'tab' && key !== 'sub') next.append(key, value)
+    })
+    return <Navigate to={`/commerce?${next.toString()}`} replace />
+  }
+  if (activeTab === 'orders') {
+    const legacyTab = searchParams.get('tab')
+    if (legacyTab === 'payments') return redirectWithTab('payments')
+    if (legacyTab === 'risk-review') return redirectWithTab('risk-review')
+    return redirectWithTab('orders')
+  }
+  if (activeTab === 'payments') return redirectWithTab('payments')
+  if (activeTab === 'risk-review') return redirectWithTab('risk-review')
+  if (activeTab === 'aftersales' || activeTab === 'returns') {
+    const sub = activeTab === 'returns' ? 'returns' : (searchParams.get('tab') === 'returns' ? 'returns' : null)
+    return redirectWithTab('aftersales', sub)
   }
 
   const headerConfig: Record<string, { title: string; permission: string }> = {
-    orders: {
-      title: t('menu.orderMgmt'),
-      permission: 'oc:order:view',
-    },
-    'risk-review': {
-      title: t('menu.riskReview'),
-      permission: 'oc:order:view',
-    },
     products: {
       title: t('menu.productMgmt'),
       permission: 'oc:order:view',
@@ -1650,14 +1618,6 @@ export default function OCPage() {
       title: t('menu.campaignMgmt'),
       permission: 'oc:order:view',
     },
-    aftersales: {
-      title: t('menu.afterSalesMgmt'),
-      permission: 'oc:care:view',
-    },
-    returns: {
-      title: t('oc.returnRefundTitle'),
-      permission: 'oc:care:view',
-    },
     stores: {
       title: t('menu.storeMgmt'),
       permission: 'oc:order:view',
@@ -1665,10 +1625,6 @@ export default function OCPage() {
     reservations: {
       title: t('oc.reservationTitle'),
       permission: 'oc:inventory:view',
-    },
-    payments: {
-      title: t('menu.paymentMgmt'),
-      permission: 'oc:payment:view',
     },
     inventory: {
       title: t('oc.inventorySyncTitle'),
@@ -1694,7 +1650,7 @@ export default function OCPage() {
           description={tx('oc.notFoundDesc')}
         />
         <div className="flex justify-center">
-          <Button size="sm" variant="secondary" onClick={() => navigate('/oc/orders', { replace: true })}>
+          <Button size="sm" variant="secondary" onClick={() => navigate('/commerce?tab=orders', { replace: true })}>
             {tx('oc.backToOrders')}
           </Button>
         </div>
@@ -1707,33 +1663,17 @@ export default function OCPage() {
       <PageHeader
         eyebrow={t('menu.commerce')}
         title={config.title}
-        actions={activeTab === 'orders' ? (
-          <Button size="md" variant="primary" onClick={() => navigate('/commerce')}>
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            {tx('oc.goCreateOrder')}
-          </Button>
-        ) : undefined}
       />
-      {activeTab === 'orders' ? (
-        <PermissionGuard permission={config.permission}>
-          <OrderTab />
-        </PermissionGuard>
-      ) : (
-        <PermissionGuard permission={config.permission}>
-          {activeTab === 'risk-review' && <RiskReviewTab />}
-          {activeTab === 'products' && <ProductTab />}
-          {activeTab === 'customers' && <CustomerTab />}
-          {activeTab === 'campaigns' && <CampaignTab />}
-          {activeTab === 'aftersales' && <AfterSalesDomainTab />}
-          {activeTab === 'returns' && <ReturnRefundTab />}
-          {activeTab === 'stores' && <StoreTab />}
-          {activeTab === 'reservations' && <ReservationTab />}
-          {activeTab === 'payments' && <PaymentTab />}
-          {activeTab === 'inventory' && <InventoryTab />}
-          {activeTab === 'reconciliation' && <ReconciliationTab />}
-          {activeTab === 'discrepancy' && <DiscrepancyTab />}
-        </PermissionGuard>
-      )}
+      <PermissionGuard permission={config.permission}>
+        {activeTab === 'products' && <ProductTab />}
+        {activeTab === 'customers' && <CustomerTab />}
+        {activeTab === 'campaigns' && <CampaignTab />}
+        {activeTab === 'stores' && <StoreTab />}
+        {activeTab === 'reservations' && <ReservationTab />}
+        {activeTab === 'inventory' && <InventoryTab />}
+        {activeTab === 'reconciliation' && <ReconciliationTab />}
+        {activeTab === 'discrepancy' && <DiscrepancyTab />}
+      </PermissionGuard>
     </div>
   )
 }

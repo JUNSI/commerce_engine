@@ -620,7 +620,7 @@ export default function OrderDetail() {
         <div className="space-y-4">
           <PageState state="empty" title={t('oc.orderNotFound')} description={tx('oc.orderNotFoundDesc')} />
           <div className="flex justify-center">
-            <Button variant="secondary" onClick={() => navigate('/oc/orders')}>{t('oc.backToOrders')}</Button>
+            <Button variant="secondary" onClick={() => navigate('/commerce?tab=orders')}>{t('oc.backToOrders')}</Button>
           </div>
         </div>
       )
@@ -639,7 +639,7 @@ export default function OrderDetail() {
     const target = fromQuery || fromState
     if (target) navigate(target)
     else if (window.history.length > 1) navigate(-1)
-    else navigate('/oc/orders')
+    else navigate('/commerce?tab=orders')
   }
 
   const riskActionable = isRiskActionable(status)
@@ -704,7 +704,7 @@ export default function OrderDetail() {
     <div className="space-y-6">
       <PageHeader
         title={t('oc.orderDetailTitle', { orderNo: orderData.orderNo })}
-        breadcrumb={`${t('menu.commerce')} / ${t('menu.orderMgmt')}`}
+        breadcrumb={`${t('menu.tradeManagement')} / ${t('menu.orderMgmt')}`}
         meta={
           <>
             <StatusPill category="order" status={status} />

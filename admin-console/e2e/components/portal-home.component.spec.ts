@@ -75,13 +75,13 @@ test.describe('Commerce Hub portal home', () => {
     await expect(page.getByRole('link', { name: /Sales Workspace/ }).first()).toBeVisible()
 
     // Favourite a topic and verify it appears in My favourites, then persists after reload
-    await page.getByRole('button', { name: 'Add Order Management to favourites' }).click()
+    await page.getByRole('button', { name: 'Add Orders & Drafts to favourites' }).click()
     const favourites = page.locator('#my-favourites')
-    await expect(favourites.getByRole('link', { name: 'Order Management' })).toBeVisible()
+    await expect(favourites.getByRole('link', { name: 'Orders & Drafts' })).toBeVisible()
     const favoriteKey = 'ce:favorites:maison-a:maison-cartier:sys_admin'
     expect(await page.evaluate((key) => localStorage.getItem(key), favoriteKey)).toContain('orders')
     await page.reload()
-    await expect(page.locator('#my-favourites').getByRole('link', { name: 'Order Management' })).toBeVisible()
+    await expect(page.locator('#my-favourites').getByRole('link', { name: 'Orders & Drafts' })).toBeVisible()
 
     // Hero search opens the global search dialog and Escape closes it
     await page.getByRole('button', { name: /Search orders, quotes, customers, policies, APIs/ }).click()

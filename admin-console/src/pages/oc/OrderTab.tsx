@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Eye, ShieldAlert } from 'lucide-react'
 import { orderApi } from '@/services/api'
+import { usePermission } from '@/hooks/usePermission'
+import { toast } from '@/utils/toast'
+import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import { apiErrorMessage } from '@/utils/errors'
 import { formatDateTime, formatMoney } from '@/utils/format'
 import DataTable from '@/components/ui/DataTable'
@@ -20,7 +23,12 @@ export default function OrderTab() {
   const statusLabel = useStatusLabel()
   const navigate = useNavigate()
   const location = useLocation()
+  const qc = useQueryClient()
+  const canHandle = usePermission('oc:order:handle')
   const [searchParams, setSearchParams] = useSearchParams()
+  const [pendingAction, setPendingAction] = useState<{ type: 'confirm' | 'cancel'; row: any } | null>(null)
+  const [actionBusy, setActionBusy] = useState(false)
+  const [actionError, setActionError] = useState<string | null>(null)
   const [searchInput, setSearchInput] = useState(searchParams.get('search') || '')
   const pageSize = 10
 
@@ -82,6 +90,37 @@ export default function OrderTab() {
     navigate(`/oc/orders/${row.id}`, { state: { from: location.pathname + location.search } })
   }
 
+  const canCancel = (status?: string) => !!status && ['DRAFT', 'PENDING_PAYMENT', 'CONFIRMED', 'RISK_REVIEW'].includes(status)
+
+  const refreshOrderLists = () => {
+    qc.invalidateQueries({ queryKey: ['orders'] })
+    qc.invalidateQueries({ queryKey: ['sales-recent-orders'] })
+    qc.invalidateQueries({ queryKey: ['sales-orders'] })
+  }
+
+  const handlePendingAction = async () => {
+    if (!pendingAction?.row?.id) return
+    setActionBusy(true)
+    setActionError(null)
+    try {
+      if (pendingAction.type === 'confirm') {
+        await orderApi.confirm(Number(pendingAction.row.id))
+        toast.success(t('commerce.draftConfirmedNotice', { orderNo: pendingAction.row.orderNo }))
+      } else {
+        await orderApi.cancel(Number(pendingAction.row.id), t('commerce.cancelOrderReason', { defaultValue: 'Cancelled from Sales Workspace' }))
+        toast.success(t('commerce.orderCancelledNotice', { orderNo: pendingAction.row.orderNo }))
+      }
+      setPendingAction(null)
+      refreshOrderLists()
+    } catch (err: any) {
+      const msg = apiErrorMessage(err, t, pendingAction.type === 'confirm' ? 'commerce.orderConfirmFailed' : 'commerce.orderCancelFailed')
+      setActionError(msg)
+      toast.error(msg)
+    } finally {
+      setActionBusy(false)
+    }
+  }
+
   const columns: import('@/components/ui/DataTable').Column<any>[] = [
     {
       title: t('oc.orderNo'),
@@ -136,6 +175,16 @@ export default function OrderTab() {
             <Eye className="h-3.5 w-3.5" aria-hidden="true" />
             {t('oc.details')}
           </Button>
+          {canHandle && r.status === 'DRAFT' && r.riskDecision === 'PASS' && (
+            <Button size="sm" variant="primary" onClick={() => { setActionError(null); setPendingAction({ type: 'confirm', row: r }) }}>
+              {t('commerce.confirmDraft')}
+            </Button>
+          )}
+          {canHandle && canCancel(r.status) && (
+            <Button size="sm" variant="secondary" onClick={() => { setActionError(null); setPendingAction({ type: 'cancel', row: r }) }}>
+              {t('commerce.cancelOrder')}
+            </Button>
+          )}
           {isRiskActionable(r.status) && (
             <Button
               size="sm"
@@ -153,6 +202,9 @@ export default function OrderTab() {
 
   return (
     <div className="overflow-hidden rounded-md border border-surface-border bg-surface-card">
+      {actionError && (
+        <div role="alert" className="m-4 rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">{actionError}</div>
+      )}
       <FilterBar
         left={(
           <>
@@ -193,7 +245,7 @@ export default function OrderTab() {
         loading={isLoading}
         error={isError ? apiErrorMessage(error, t, tx('oc.ordersLoadFailed')) : null}
         onRetry={() => refetch()}
-        caption={t('menu.orderMgmt')}
+        caption={t('menu.tradeOrders')}
         empty={
           <EmptyState
             variant="empty"
@@ -208,6 +260,20 @@ export default function OrderTab() {
           total,
           onChange: (p) => updateParams({ page: p > 1 ? String(p) : undefined }),
         }}
+      />
+      <ConfirmDialog
+        open={!!pendingAction}
+        title={pendingAction
+          ? t(pendingAction.type === 'confirm' ? 'commerce.confirmDraftTitle' : 'commerce.cancelOrderTitle', { orderNo: pendingAction.row?.orderNo || '' })
+          : ''}
+        message={pendingAction
+          ? t(pendingAction.type === 'confirm' ? 'commerce.confirmDraftMessage' : 'commerce.cancelOrderMessage')
+          : ''}
+        confirmLabel={pendingAction?.type === 'confirm' ? t('commerce.confirmDraft') : t('commerce.cancelOrder')}
+        danger={pendingAction?.type === 'cancel'}
+        busy={actionBusy}
+        onCancel={() => { if (!actionBusy) setPendingAction(null) }}
+        onConfirm={() => { void handlePendingAction() }}
       />
     </div>
   )

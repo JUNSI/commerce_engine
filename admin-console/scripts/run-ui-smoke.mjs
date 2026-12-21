@@ -137,7 +137,7 @@ await step('sales basket partial checkout -> quote -> order -> payment unknown -
   if (!m) throw new Error('order number missing: ' + orderText)
   orderNo = m[0]
   if (!orderText.includes(basketId.trim()) || !orderText.includes(checkoutId.trim())) throw new Error('order missing real refs: ' + orderText)
-  const ordersSection = page.locator('section[aria-label="订单与草稿"]')
+  const ordersSection = page.locator('section[aria-label="最近订单与草稿"]')
   await ordersSection.waitFor({ timeout: 10000 })
   await ordersSection.locator('tr', { hasText: orderNo }).first().waitFor({ timeout: 10000 })
   const draftRowText = await ordersSection.locator('tr', { hasText: orderNo }).first().innerText()

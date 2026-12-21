@@ -14,7 +14,7 @@ import LegacyAdapterTypePage from './pages/ic/AdapterTypePage'
 import WorkspacePage from './pages/workspace/WorkspacePage'
 import PolicySimulatorPage from './pages/policy/PolicySimulatorPage'
 import TracePage from './pages/trace/TracePage'
-import SalesWorkspacePage from './pages/commerce/SalesWorkspacePage'
+import TradeManagementPage from './pages/commerce/TradeManagementPage'
 import SCPage from './pages/sc'
 import DCPage from './pages/dc'
 import DevPortalPage from './pages/devportal'
@@ -192,10 +192,10 @@ function AppLayout() {
         <Route path="/maisons" element={<WorkspaceGuard allow="group" permission="dc:dashboard:view"><WorkspacePage section="maisons" /></WorkspaceGuard>} />
         <Route path="/capabilities" element={<WorkspaceGuard allow="group" redirectTo="/workspace#capabilities" permission="dc:dashboard:view"><WorkspacePage section="capabilities" /></WorkspaceGuard>} />
         <Route path="/workspace" element={<WorkspaceGuard allow="maison" redirectTo="/capabilities" permission="dc:dashboard:view"><WorkspacePage /></WorkspaceGuard>} />
-        <Route path="/commerce" element={<WorkspaceGuard allow="maison" permission="oc:order:view"><SalesWorkspacePage /></WorkspaceGuard>} />
+        <Route path="/commerce" element={<WorkspaceGuard allow="maison" permission="oc:order:view"><TradeManagementPage /></WorkspaceGuard>} />
         <Route path="/policy" element={<WorkspaceGuard allow="maison" permission="dc:dashboard:view"><PolicySimulatorPage /></WorkspaceGuard>} />
         <Route path="/oc/*" element={<WorkspaceGuard allow="maison" permission="oc:order:view"><OCPage /></WorkspaceGuard>} />
-        <Route path="/oc" element={<Navigate to="/oc/orders" replace />} />
+        <Route path="/oc" element={<Navigate to="/commerce" replace />} />
         <Route path="/ic/landscape" element={<WorkspaceGuard allow="any" permission="ic:adapter:view"><IntegrationLandscapePage /></WorkspaceGuard>} />
         <Route path="/ic/oms" element={<LegacyICPage />} />
         <Route path="/ic/adapters" element={<LegacyAdapterGovernancePage />} />

@@ -738,7 +738,7 @@ export default function AfterSalesTab() {
               <div className="border border-surface-border rounded-md p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                   <p className="text-sm font-semibold text-surface-ink">{t('oc.linkedDocuments')}</p>
-                  <Button size="sm" variant="ghost" onClick={() => navigate('/oc/aftersales?tab=returns')}>
+                  <Button size="sm" variant="ghost" onClick={() => navigate('/commerce?tab=aftersales&sub=returns')}>
                     {tx('oc.viewReturns')}
                   </Button>
                 </div>

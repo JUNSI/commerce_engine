@@ -3,6 +3,7 @@ import { installMockPlatform, loginAsMock } from './support/mockApi'
 
 const MAISON_LABELS = [
   'Overview',
+  'Transaction Management',
   'Business Operations',
   'Channels & Boutiques',
   'Business Policies',
@@ -12,18 +13,18 @@ const MAISON_LABELS = [
 ]
 
 const EXPECTED_BY_ROLE: Record<string, string[]> = {
-  ops: ['Overview', 'Business Operations'],
-  ops_lead: ['Overview', 'Business Operations', 'Channels & Boutiques', 'Business Policies', 'System Governance'],
-  cs: ['Overview', 'Business Operations'],
-  cs_ext: ['Overview', 'Business Operations'],
-  fin: ['Overview', 'Business Operations', 'System Governance'],
-  ecom_mgr: ['Overview', 'Business Operations', 'Channels & Boutiques', 'Business Policies'],
-  risk_rev: ['Overview', 'Business Operations'],
+  ops: ['Overview', 'Transaction Management', 'Business Operations'],
+  ops_lead: ['Overview', 'Transaction Management', 'Business Operations', 'Channels & Boutiques', 'Business Policies', 'System Governance'],
+  cs: ['Overview', 'Transaction Management', 'Business Operations'],
+  cs_ext: ['Overview', 'Transaction Management', 'Business Operations'],
+  fin: ['Overview', 'Transaction Management', 'Business Operations', 'System Governance'],
+  ecom_mgr: ['Overview', 'Transaction Management', 'Business Operations', 'Channels & Boutiques', 'Business Policies'],
+  risk_rev: ['Overview', 'Transaction Management', 'Business Operations'],
   integrator: ['Overview', 'Integration', 'System Governance'],
   sys_admin: MAISON_LABELS,
   security: ['Overview', 'System Governance'],
   auditor: MAISON_LABELS,
-  sa: ['Sales Workspace', 'Order Management'],
+  sa: ['Transaction Management'],
 }
 
 for (const [role, expected] of Object.entries(EXPECTED_BY_ROLE)) {
@@ -46,8 +47,9 @@ for (const [role, expected] of Object.entries(EXPECTED_BY_ROLE)) {
         }
       }
       if (role === 'sa') {
-        await expect(nav.getByText('Sales Workspace', { exact: true }).first()).toBeVisible()
-        await expect(nav.getByText('Order Management', { exact: true }).first()).toBeVisible()
+        await expect(nav.getByText('Transaction Management', { exact: true }).first()).toBeVisible()
+        await expect(nav.getByText('Sales Workspace', { exact: true })).toHaveCount(0)
+        await expect(nav.getByText('Order Management', { exact: true })).toHaveCount(0)
         await expect(nav.getByText('Business Policies', { exact: true })).toHaveCount(0)
       }
       await expect(page.getByRole('heading', { level: 1 })).toContainText('Welcome back')
@@ -65,6 +67,7 @@ test.describe('Group workspace governance overview', () => {
       await expect(nav.getByText(label, { exact: true }).first()).toBeVisible()
     }
     await expect(nav.getByText('Business Operations', { exact: true })).toHaveCount(0)
+    await expect(nav.getByText('Transaction Management', { exact: true })).toHaveCount(0)
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Welcome back')
     await expect(page.getByText('Group technical constraints').first()).toBeVisible()
     const body = await page.locator('body').innerText()
@@ -88,5 +91,6 @@ test.describe('Group workspace governance overview', () => {
     await expect(nav.getByText('Group Overview', { exact: true }).first()).toBeVisible()
     await expect(nav.getByText('Sales Workspace', { exact: true })).toHaveCount(0)
     await expect(nav.getByText('Order Management', { exact: true })).toHaveCount(0)
+    await expect(nav.getByText('Transaction Management', { exact: true })).toHaveCount(0)
   })
 })

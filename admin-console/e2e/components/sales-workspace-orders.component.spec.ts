@@ -69,14 +69,16 @@ async function installSalesOrders(page: Page) {
 }
 
 test.describe('Sales Workspace orders and drafts', () => {
-  test('lists orders/drafts, loads an order back into the workspace, and confirms a draft', async ({ page }) => {
+  test('unified trade page keeps recent orders in sales tab and draft management in orders tab', async ({ page }) => {
     await installMockPlatform(page)
     await installSalesOrders(page)
     await loginAsMock(page, 'sys_admin', 'maison-cartier')
     await page.waitForURL(/\/dashboard/, { timeout: 10000 })
     await page.goto('/commerce')
 
-    await expect(page.getByRole('heading', { name: 'Orders & Drafts' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sales Workspace')
+    await expect(page.getByRole('tab', { name: 'Sales Workspace' })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('heading', { name: 'Recent Orders & Drafts' })).toBeVisible()
     const draftRow = page.locator('tr', { hasText: 'ORD-DRAFT-71' })
     await expect(draftRow).toBeVisible()
     await expect(draftRow).toContainText('Draft')
@@ -86,12 +88,36 @@ test.describe('Sales Workspace orders and drafts', () => {
     await expect(page.getByTestId('order-result')).toContainText('ORD-DRAFT-71')
     await expect(page.getByText('Order ORD-DRAFT-71 loaded into the workspace.')).toBeVisible()
 
-    await draftRow.getByRole('button', { name: 'Confirm draft' }).click()
+    await page.getByRole('tab', { name: 'Orders & Drafts' }).click()
+    await expect(page).toHaveURL(/\/commerce\?tab=orders$/)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Orders & Drafts')
+    const ordersTabRow = page.locator('tr', { hasText: 'ORD-DRAFT-71' })
+    await expect(ordersTabRow).toBeVisible()
+    await ordersTabRow.getByRole('button', { name: 'Confirm draft' }).click()
     const dialog = page.getByRole('dialog')
     await expect(dialog).toContainText('Confirm draft order ORD-DRAFT-71?')
     await dialog.getByRole('button', { name: 'Confirm' }).click()
-    await expect(page.getByText('Order ORD-DRAFT-71 confirmed.')).toBeVisible()
     await expect(page.locator('tr', { hasText: 'ORD-DRAFT-71' })).toContainText('Confirmed')
-    await expect(page.getByTestId('order-result')).toContainText('Confirmed')
+  })
+
+  test('legacy order and payment routes redirect into the unified trade page tabs', async ({ page }) => {
+    await installMockPlatform(page)
+    await installSalesOrders(page)
+    await loginAsMock(page, 'sys_admin', 'maison-cartier')
+    await page.waitForURL(/\/dashboard/, { timeout: 10000 })
+
+    await page.goto('/oc/orders?search=ORD-DRAFT-71&status=DRAFT')
+    await expect(page).toHaveURL(/\/commerce\?tab=orders&search=ORD-DRAFT-71&status=DRAFT/)
+    await expect(page.getByRole('tab', { name: 'Orders & Drafts' })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.locator('tbody tr', { hasText: 'ORD-DRAFT-71' })).toBeVisible()
+
+    await page.goto('/oc/orders?tab=payments')
+    await expect(page).toHaveURL(/\/commerce\?tab=payments$/)
+    await expect(page.getByRole('heading', { name: 'Payment Management', level: 1 })).toBeVisible()
+    await expect(page.getByRole('tab', { name: 'Payment Management' })).toHaveAttribute('aria-selected', 'true')
+
+    await page.goto('/oc/aftersales?tab=returns')
+    await expect(page).toHaveURL(/\/commerce\?tab=aftersales&sub=returns/)
+    await expect(page.getByRole('heading', { name: 'After-Sales Management', level: 1 })).toBeVisible()
   })
 })

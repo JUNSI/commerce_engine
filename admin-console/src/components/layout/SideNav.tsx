@@ -105,19 +105,27 @@ const MAISON_MENU: MenuItem[] = [
   { to: '/dashboard', labelKey: 'menu.maisonOverview', icon: LayoutDashboard },
   {
     to: '/commerce',
-    labelKey: 'menu.commerce',
+    labelKey: 'menu.tradeManagement',
     icon: ShoppingBag,
     permission: 'oc:order:view',
     children: [
-      { to: '/commerce', labelKey: 'menu.salesWorkspace', permission: 'oc:order:view' },
-      { to: '/oc/orders', labelKey: 'menu.orderMgmt', permission: 'oc:order:view' },
+      { to: '/commerce?tab=sales', labelKey: 'menu.tradeSales', permission: 'oc:order:view' },
+      { to: '/commerce?tab=orders', labelKey: 'menu.tradeOrders', permission: 'oc:order:view' },
+      { to: '/commerce?tab=payments', labelKey: 'menu.paymentMgmt', permission: 'oc:payment:view' },
+      { to: '/commerce?tab=aftersales', labelKey: 'menu.afterSalesMgmt', permission: 'oc:care:view' },
+      { to: '/commerce?tab=risk-review', labelKey: 'menu.riskReview', permission: 'oc:order:view' },
+    ],
+  },
+  {
+    to: '/oc/products',
+    labelKey: 'menu.commerce',
+    icon: Package,
+    permission: 'oc:order:view',
+    children: [
       { to: '/oc/products', labelKey: 'menu.productMgmt', permission: 'oc:order:view' },
       { to: '/oc/customers', labelKey: 'menu.customerMgmt', permission: 'oc:customer:view' },
       { to: '/oc/campaigns', labelKey: 'menu.campaignMgmt', permission: 'oc:order:view' },
-      { to: '/oc/aftersales', labelKey: 'menu.afterSalesMgmt', permission: 'oc:care:view' },
       { to: '/oc/stores', labelKey: 'menu.storeMgmt', permission: 'oc:order:view' },
-      { to: '/oc/payments', labelKey: 'menu.paymentMgmt', permission: 'oc:payment:view' },
-      { to: '/oc/risk-review', labelKey: 'menu.riskReview', permission: 'oc:order:view' },
     ],
   },
   { to: '/workspace', labelKey: 'menu.channelsBoutiques', icon: Store, permission: 'dc:dashboard:view' },
@@ -155,8 +163,7 @@ const MAISON_MENU: MenuItem[] = [
 ]
 
 const SA_MENU: MenuItem[] = [
-  { to: '/commerce', labelKey: 'menu.salesWorkspace', icon: ShoppingBag, permission: 'oc:order:view' },
-  { to: '/oc/orders', labelKey: 'menu.orderMgmt', icon: Package, permission: 'oc:order:view' },
+  { to: '/commerce', labelKey: 'menu.tradeManagement', icon: ShoppingBag, permission: 'oc:order:view' },
 ]
 
 function canAccess(item: { permission?: string; permissions?: string[] }, roles: string[]) {
@@ -168,9 +175,21 @@ function simpleActive(path: string, to: string): boolean {
   return path === to || path.startsWith(to + '/')
 }
 
+function childLinkActive(pathname: string, search: string, to: string): boolean {
+  const [path, query] = to.split('?')
+  if (path === '/commerce') {
+    const linkTab = query ? new URLSearchParams(query).get('tab') : null
+    if (linkTab === 'orders' && /^\/oc\/orders\/[^/]+\/?$/.test(pathname)) return true
+    if (pathname !== '/commerce') return false
+    const currentTab = new URLSearchParams(search).get('tab') || 'sales'
+    return currentTab === (linkTab || 'sales')
+  }
+  return simpleActive(pathname, path)
+}
+
 function pathActive(path: string, to: string): boolean {
   if (to === '/dashboard') return path === '/dashboard' || path === '/'
-  if (to === '/commerce') return path === '/commerce' || path.startsWith('/oc')
+  if (to === '/commerce') return path === '/commerce' || /^\/oc\/orders\/[^/]+\/?$/.test(path)
   if (to === '/ic/landscape') return path.startsWith('/ic')
   if (to === '/trace') return path === '/trace' || path === '/av' || path.startsWith('/av/')
   if (to === '/sc/services') return path === '/sc/services' || path === '/sc'
@@ -224,7 +243,7 @@ export default function SideNav({
       let changed = false
       const next = { ...prev }
       for (const item of menuData) {
-        if ((item.children || []).some((child) => pathActive(location.pathname, child.to))) {
+        if ((item.children || []).some((child) => childLinkActive(location.pathname, location.search, child.to))) {
           if (!next[item.to]) {
             next[item.to] = true
             changed = true
@@ -314,8 +333,8 @@ export default function SideNav({
   )
 
   const childActiveFor = useCallback(
-    (to: string) => simpleActive(location.pathname, to),
-    [location.pathname],
+    (to: string) => childLinkActive(location.pathname, location.search, to),
+    [location.pathname, location.search],
   )
 
   const activeDescendant = useCallback(

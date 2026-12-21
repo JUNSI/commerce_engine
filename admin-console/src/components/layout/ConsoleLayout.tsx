@@ -38,7 +38,7 @@ export default function ConsoleLayout({ children }: ConsoleLayoutProps) {
     const next = state.workspaceId ?? null
     previousWorkspaceIdRef.current = next
     if (previous && next && previous !== next && /^\/oc\/orders\/[^/]+\/?$/.test(location.pathname)) {
-      navigate('/oc/orders', { replace: true })
+      navigate('/commerce?tab=orders', { replace: true })
     }
   }, [state.workspaceId, location.pathname, navigate])
 
