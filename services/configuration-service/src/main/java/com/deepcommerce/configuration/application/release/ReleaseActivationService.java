@@ -1,6 +1,7 @@
 package com.deepcommerce.configuration.application.release;
 
 import com.deepcommerce.configuration.application.service.ApprovalAuthority;
+import com.deepcommerce.configuration.application.service.ReviewBaseline;
 import com.deepcommerce.configuration.application.service.ApprovalAuthority.Publication;
 import com.deepcommerce.platform.ownership.ScopeIdentifier;
 import com.deepcommerce.platform.release.ReleaseManifest;
@@ -17,7 +18,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /** No auto-registration. The owning runtime must supply its Management transaction manager and trusted sources. */
-public final class ReleaseActivationService {
+public final class ReleaseActivationService implements ReviewBaseline {
     /** Supply ApprovalService::requirePublishable from the same Management transaction manager. */
     @FunctionalInterface
     public interface PublicationCheck {
@@ -42,6 +43,11 @@ public final class ReleaseActivationService {
      * The caller must retain this same transaction through validation and the approval write.
      * Never start a short-lived transaction here or infer an initial release from a missing row.
      */
+    @Override
+    public String lockReviewBaseline(String tenant, String maison) {
+        return lockReviewBaseline(new Workspace(tenant, maison));
+    }
+
     public String lockReviewBaseline(Workspace scope) {
         ReleaseTransaction.requireWritable(transactions.getTransactionManager(), db);
         if (scope == null) throw denied();

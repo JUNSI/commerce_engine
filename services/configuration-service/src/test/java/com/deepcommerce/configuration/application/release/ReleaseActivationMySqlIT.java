@@ -184,6 +184,8 @@ class ReleaseActivationMySqlIT {
             });
             assertEquals(id, service.activate("publisher", 1, id));
             tx.executeWithoutResult(status -> {
+                com.deepcommerce.configuration.application.service.ReviewBaseline baseline = restart();
+                assertEquals(id, baseline.lockReviewBaseline(SCOPE.tenant(), SCOPE.maison()));
                 assertEquals(id, restart().lockReviewBaseline(SCOPE));
                 assertEquals(INITIAL_BASELINE, service.lockReviewBaseline(OTHER));
             });
