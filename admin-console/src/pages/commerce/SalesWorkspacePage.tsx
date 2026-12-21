@@ -1391,10 +1391,14 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
             <p className="mt-1 text-xs leading-relaxed text-surface-muted">{t('commerce.progressHint')}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-surface-border bg-surface-subtle px-3 py-1.5 text-xs text-surface-secondary">
+              <ArrowRight className="h-3.5 w-3.5 shrink-0 text-gold-700" aria-hidden="true" />
+              <span className="truncate"><span className="font-semibold text-surface-ink">{t('commerce.nextStepLabel')}:</span> {nextGuidance}</span>
+            </div>
             <Button
               id="sales-new-order"
               size="sm"
-              variant="secondary"
+              variant="primary"
               onClick={handleNewOrder}
               disabled={!canHandleOrder || basketBusy || quoteLoading || orderLoading || intentLoading || continuityBusy}
               title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
@@ -1402,10 +1406,6 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               {t('commerce.newOrder')}
             </Button>
-            <div className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-surface-border bg-surface-subtle px-3 py-1.5 text-xs text-surface-secondary">
-              <ArrowRight className="h-3.5 w-3.5 shrink-0 text-gold-700" aria-hidden="true" />
-              <span className="truncate"><span className="font-semibold text-surface-ink">{t('commerce.nextStepLabel')}:</span> {nextGuidance}</span>
-            </div>
           </div>
         </div>
         <ol className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
