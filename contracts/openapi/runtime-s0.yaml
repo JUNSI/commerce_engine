@@ -360,19 +360,6 @@ paths:
         '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
         '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
         '404': {$ref: '_common.yaml#/components/responses/NotFound'}
-  /api/v1/carts/{id}/items:
-    get:
-      operationId: listCartItems
-      tags: [Cart]
-      summary: List lines of a cart
-      parameters:
-        - $ref: '_common.yaml#/components/parameters/XChannel'
-        - {name: id, in: path, required: true, schema: {type: integer}}
-      responses:
-        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
-        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
-        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
-        '404': {$ref: '_common.yaml#/components/responses/NotFound'}
   /api/v1/carts/{id}/line-links:
     get:
       operationId: listCartLineLinks
@@ -387,6 +374,18 @@ paths:
         '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
         '404': {$ref: '_common.yaml#/components/responses/NotFound'}
   /api/v1/carts/{cartNo}/items:
+    get:
+      operationId: listCartItems
+      tags: [Cart]
+      summary: List lines of a cart
+      parameters:
+        - $ref: '_common.yaml#/components/parameters/XChannel'
+        - {name: cartNo, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '404': {$ref: '_common.yaml#/components/responses/NotFound'}
     post:
       operationId: addCartItem
       tags: [Cart]

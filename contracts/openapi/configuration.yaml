@@ -266,7 +266,7 @@ paths:
         '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
   /api/v1/policy-releases/drafts:
     post:
-      operationId: createPolicyReleaseDraft
+      operationId: createPolicyReleaseDraftAlias
       tags: [Policy]
       summary: Create a policy release draft
       parameters:

@@ -42,11 +42,24 @@ paths:
         '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
         '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
         '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
+    get:
+      operationId: searchCarts
+      summary: 购物车搜索（where 结构化参数/paymentId/paymentState）
+      parameters:
+        - {$ref: '_common.yaml#/components/parameters/XChannel'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CartListEnvelope'
   /api/v1/in-store/key/{storeKey}/carts:
     post:
       operationId: createRetailCart
       summary: 零售创建主篮/结账篮/预留篮/定金篮
       parameters:
+        - {name: storeKey, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
       responses:
@@ -106,6 +119,8 @@ paths:
       operationId: updateRetailCart
       summary: '零售篮更新（含主-结关联回写/店内退货行/定金/礼品券/Send Sale 地址）'
       parameters:
+        - {name: storeKey, in: path, required: true, schema: {type: string}}
+        - {name: cartId, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
       responses:
@@ -126,6 +141,8 @@ paths:
       operationId: getRetailCart
       summary: 零售篮获取（确认页）
       parameters:
+        - {name: storeKey, in: path, required: true, schema: {type: string}}
+        - {name: cartId, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
       responses:
         '200':
@@ -172,6 +189,7 @@ paths:
       operationId: applyCartPromotion
       summary: 应用促销码
       parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
       responses:
@@ -193,6 +211,7 @@ paths:
       operationId: removeCartPromotion
       summary: 移除促销
       parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
       responses:
@@ -214,6 +233,7 @@ paths:
       operationId: checkCartIdentity
       summary: 合规身份预检（fail-closed）
       parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
         - {$ref: '_common.yaml#/components/parameters/IdempotencyKey'}
         - {$ref: '_common.yaml#/components/parameters/XChannel'}
       responses:
@@ -230,19 +250,6 @@ paths:
         '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
         '429': {$ref: '_common.yaml#/components/responses/TooManyRequests'}
         '503': {$ref: '_common.yaml#/components/responses/ServiceUnavailable'}
-  /api/v1/carts:
-    get:
-      operationId: searchCarts
-      summary: 购物车搜索（where 结构化参数/paymentId/paymentState）
-      parameters:
-        - {$ref: '_common.yaml#/components/parameters/XChannel'}
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CartListEnvelope'
 components:
   schemas:
     CartItemService:

@@ -106,7 +106,7 @@ jobs:
         run: python3 scripts/check_openapi_coverage.py
       - name: Lint OpenAPI contracts
         run: |
-          spectral lint contracts/openapi/*.yaml --fail-severity=warn --ruleset .spectral.yaml
+          spectral lint contracts/openapi/*.yaml --fail-severity=error --ruleset .spectral.yaml
 
   lint-proto:
     name: buf Lint
