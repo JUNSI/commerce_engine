@@ -1020,7 +1020,7 @@ export default function OrderDetail() {
               </Button>
             </div>
             <p className="text-xs text-surface-muted mb-3">
-              {t('commerce.refundDeferred')}
+              {t('commerce.refundViaRmaHint')}
             </p>
             {intentsQuery.isLoading ? (
               <div className="flex items-center gap-2 text-xs text-surface-muted"><Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />{t('common.loading')}</div>
@@ -1050,9 +1050,22 @@ export default function OrderDetail() {
                       <div><span className="text-surface-muted">{tx('oc.policyVersion')}: </span>{intent.policyVersion || '—'}</div>
                       <div><span className="text-surface-muted">{tx('oc.paymentNo')}: </span>{intent.paymentNo || '—'}</div>
                     </div>
-                    {intent.refund?.allowed === false && (
+                    {Array.isArray(intent.refund?.refunds) && intent.refund.refunds.length > 0 && (
+                      <div className="rounded-md border border-surface-border bg-surface-subtle px-2 py-1.5 text-xs text-surface-secondary space-y-1">
+                        <div className="font-medium text-surface-ink">{tx('oc.refundsTitle')}</div>
+                        {intent.refund.refunds.map((r: any, idx: number) => (
+                          <div key={r.refundNo ?? idx} className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono break-all">{r.refundNo}</span>
+                            <Badge tone={r.status === 'SUCCEEDED' ? 'success' : r.status === 'FAILED' ? 'danger' : 'warning'} size="sm">{r.status}</Badge>
+                            <span>{formatMoney(r.amount, r.currency)}</span>
+                            {r.simulated && <Badge tone="warning" size="sm">{t('integration.simulated')}</Badge>}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {(!intent.refund?.refunds || intent.refund.refunds.length === 0) && intent.refund?.allowed === false && (
                       <div className="rounded-md border border-status-info-border bg-status-info-bg px-2 py-1 text-xs text-status-info">
-                        {t('commerce.refundDeferred')}
+                        {intent.refund?.reason || t('commerce.refundViaRmaHint')}
                       </div>
                     )}
                     {Array.isArray(intent.attempts) && intent.attempts.length > 0 && (

@@ -185,4 +185,34 @@ class PaymentIntentServiceTest {
         assertTrue(error.getMessage().contains("simulator is disabled"));
         assertTrue(attempts.isEmpty());
     }
+
+    @Test
+    void searchListPagingAndSummaryUseServerScopedQueries() {
+        Map<String, Object> created = service.createIntent(intentRequest(), null);
+        String intentNo = String.valueOf(created.get("intentNo"));
+        PaymentIntent saved = intentRef.get();
+        when(intentRepository.searchIntents(eq("maison-a"), isNull(), isNull(), eq("SUCCEEDED"), eq("%ring%")))
+            .thenReturn(List.of(saved));
+
+        List<Map<String, Object>> matched = service.listIntents(null, null, "succeeded", "ring");
+        assertEquals(1, matched.size());
+        assertEquals(intentNo, matched.get(0).get("intentNo"));
+        verify(intentRepository).searchIntents("maison-a", null, null, "SUCCEEDED", "%ring%");
+
+        Map<String, Object> page = service.pageIntents(null, null, "SUCCEEDED", "ring", 0, 1);
+        assertEquals(1, ((Number) page.get("total")).intValue());
+        assertEquals(1, ((List<?>) page.get("content")).size());
+        assertEquals(false, page.get("hasNext"));
+
+        when(intentRepository.aggregateByStatus("maison-a")).thenReturn(List.of(
+            new Object[]{"SUCCEEDED", 1L, new BigDecimal("398.00")},
+            new Object[]{"FAILED", 2L, new BigDecimal("20.00")},
+            new Object[]{"CLOSED", 1L, new BigDecimal("5.00")}));
+        Map<String, Object> summary = service.summaryIntents();
+        assertEquals(4L, ((Number) summary.get("total")).longValue());
+        assertEquals(1L, ((Number) summary.get("succeeded")).longValue());
+        assertEquals(3L, ((Number) summary.get("failed")).longValue());
+        assertEquals(0, new BigDecimal("398.00").compareTo((BigDecimal) summary.get("succeededAmount")));
+        assertEquals("PAYMENT_RUNTIME", summary.get("source"));
+    }
 }

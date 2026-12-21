@@ -6,6 +6,7 @@ import com.deepcommerce.adminbff.domain.entity.OrderEntity;
 import com.deepcommerce.adminbff.domain.entity.OrderRepository;
 import com.deepcommerce.adminbff.infrastructure.client.CareTicketAdminClient;
 import com.deepcommerce.adminbff.infrastructure.client.CustomerAdminClient;
+import com.deepcommerce.adminbff.infrastructure.client.MasterDataProjectionClient;
 import com.deepcommerce.adminbff.infrastructure.client.OrderAdminClient;
 import com.deepcommerce.adminbff.infrastructure.security.UserContext;
 import com.deepcommerce.common.web.dto.PageResult;
@@ -54,6 +55,17 @@ public class AdapterProxyController {
     private final CareTicketAdminClient careTicketAdminClient;
     private final CustomerAdminClient customerAdminClient;
     private final OrderAdminClient orderAdminClient;
+    private final MasterDataProjectionClient masterDataProjectionClient;
+
+    @org.springframework.beans.factory.annotation.Value("${ce.admin.care-ticket-writes.enabled:false}")
+    private boolean careTicketWritesEnabled;
+
+    private void requireCareTicketWritesEnabled(String action) {
+        if (!careTicketWritesEnabled) {
+            throw new ResponseStatusException(HttpStatus.GONE,
+                "Care tickets are owned by the external CRM/care system; legacy admin-bff care write is retired (" + action + ")");
+        }
+    }
 
     private String msg(String code, Object... args) {
         return messageSource.getMessage(code, args, LocaleContextHolder.getLocale());
@@ -556,47 +568,78 @@ public class AdapterProxyController {
                                                        @RequestParam(defaultValue = "10") int size,
                                                        @RequestParam(required = false) String status,
                                                        @RequestParam(required = false) String search) {
-        var response = careTicketAdminClient.listCareTicketsStrict(page, size, status, search);
-        if (response == null) {
+        List<Map<String, Object>> projected = masterDataProjectionClient.itemsWithMetadata("care-tickets");
+        if (projected == null) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                "After-sales CRM integration is unavailable; check Integration Runtime CRM sync");
+                "After-sales CRM master projection is unavailable; check Integration Runtime CRM sync");
         }
-        List<Map<String, Object>> data = response.getTicketsList().stream()
-                .map(t -> {
-                    Map<String, Object> map = new HashMap<>();
-                    map.put("id", t.getId());
-                    map.put("ticketNo", t.getTicketNo());
-                    map.put("orderNo", t.getOrderNo());
-                    map.put("customerId", t.getCustomerId());
-                    map.put("type", t.getType());
-                    map.put("status", t.getStatus());
-                    map.put("priority", t.getPriority());
-                    map.put("subject", t.getSubject());
-                    map.put("description", t.getDescription());
-                    map.put("assignedTo", t.getAssignedTo());
-                    map.put("createdAt", t.getCreatedAt());
-                    map.put("updatedAt", t.getUpdatedAt());
-                    map.put("syncState", t.getSyncState());
-                    map.put("syncDiffs", t.getSyncDiffsList().stream().map(d -> Map.<String, Object>of(
-                            "field", d.getField(),
-                            "crmValue", d.getCrmValue(),
-                            "ceValue", d.getCeValue(),
-                            "severity", d.getSeverity()
-                    )).collect(Collectors.toList()));
-                    return map;
-                })
-                .collect(Collectors.toList());
+        List<Map<String, Object>> all = projected.stream().map(this::mapProjectedTicket).collect(Collectors.toList());
+        if (status != null && !status.isBlank()) {
+            all = all.stream().filter(t -> status.equalsIgnoreCase(String.valueOf(t.get("status")))).collect(Collectors.toList());
+        }
+        if (search != null && !search.isBlank()) {
+            String needle = search.toLowerCase();
+            all = all.stream().filter(t -> containsIgnoreCase(t.get("ticketNo"), needle)
+                || containsIgnoreCase(t.get("orderNo"), needle)
+                || containsIgnoreCase(t.get("subject"), needle)).collect(Collectors.toList());
+        }
+        int safePage = Math.max(page, 0);
+        int safeSize = Math.min(Math.max(size, 1), 200);
+        int from = safePage * safeSize;
+        int to = Math.min(from + safeSize, all.size());
+        List<Map<String, Object>> data = from < all.size() ? all.subList(from, to) : List.of();
         Map<String, Object> result = new HashMap<>();
         result.put("data", data);
-        result.put("total", response.getTotal());
-        result.put("page", response.getPage());
-        result.put("size", response.getSize());
+        result.put("total", all.size());
+        result.put("page", safePage);
+        result.put("size", safeSize);
+        result.put("hasNext", (long) to < all.size());
+        result.put("source", "INTEGRATION_PROJECTION");
         return Result.ok(result, TraceContext.getOrCreate());
+    }
+
+    private Map<String, Object> mapProjectedTicket(Map<String, Object> m) {
+        Map<String, Object> map = new HashMap<>();
+        Long id = m.get("id") instanceof Number n ? n.longValue() : null;
+        if (id == null && m.get("_sourceId") != null) {
+            try { id = Long.parseLong(String.valueOf(m.get("_sourceId"))); } catch (Exception ignored) { id = null; }
+        }
+        map.put("id", id);
+        map.put("ticketNo", m.get("ticketNo"));
+        map.put("orderNo", m.get("orderNo"));
+        map.put("customerId", m.get("customerId"));
+        map.put("type", m.get("type"));
+        map.put("status", m.get("status"));
+        map.put("priority", m.get("priority"));
+        map.put("subject", m.get("subject"));
+        map.put("description", m.get("description"));
+        map.put("assignedTo", m.get("assignedTo"));
+        map.put("returnReason", m.get("returnReason"));
+        map.put("refundStatus", m.get("refundStatus"));
+        map.put("createdAt", m.get("createdAt"));
+        map.put("updatedAt", m.get("updatedAt"));
+        Object syncState = m.get("syncState");
+        if (syncState == null) {
+            Object syncStatus = m.get("_syncStatus");
+            syncState = syncStatus == null ? "SYNCED" : String.valueOf(syncStatus);
+        }
+        map.put("syncState", syncState);
+        Object diffs = m.get("syncDiffs");
+        map.put("syncDiffs", diffs instanceof List<?> list ? list : List.of());
+        map.put("sourceSystem", m.get("_sourceSystem"));
+        map.put("syncStatus", m.get("_syncStatus"));
+        map.put("syncedAt", m.get("_syncedAt"));
+        return map;
+    }
+
+    private static boolean containsIgnoreCase(Object value, String needle) {
+        return value != null && String.valueOf(value).toLowerCase().contains(needle);
     }
 
     @RequirePermission("oc:care:handle")
     @PutMapping("/after-sales/{id}")
     public Result<Map<String, Object>> updateAfterSales(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+        requireCareTicketWritesEnabled("updateAfterSales");
         com.deepcommerce.proto.care.CareTicket entity = careTicketAdminClient.getCareTicket(id);
         if (entity == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.careTicket.notFound"));
@@ -627,6 +670,7 @@ public class AdapterProxyController {
     @RequirePermission("oc:care:handle")
     @PostMapping("/after-sales/batch-update-status")
     public Result<List<Map<String, Object>>> batchUpdateAfterSalesStatus(@RequestBody Map<String, Object> request) {
+        requireCareTicketWritesEnabled("batchUpdateAfterSalesStatus");
         @SuppressWarnings("unchecked")
         List<Integer> idInts = (List<Integer>) request.get("ids");
         String status = (String) request.get("status");
@@ -646,6 +690,7 @@ public class AdapterProxyController {
     @RequirePermission("oc:care:handle")
     @PostMapping("/after-sales")
     public Result<Map<String, Object>> createAfterSales(@RequestBody Map<String, Object> body) {
+        requireCareTicketWritesEnabled("createAfterSales");
         com.deepcommerce.proto.care.CreateCareTicketRequest.Builder builder = com.deepcommerce.proto.care.CreateCareTicketRequest.newBuilder();
         if (body.get("ticketNo") instanceof String s) builder.setTicketNo(s);
         if (body.get("orderNo") instanceof String s) builder.setOrderNo(s);
@@ -667,7 +712,11 @@ public class AdapterProxyController {
     @RequirePermission("oc:order:view")
     @GetMapping("/after-sales/{id}/comments")
     public Result<List<Map<String, Object>>> listAfterSalesComments(@PathVariable Long id) {
-        var comments = careTicketAdminClient.listCareTicketComments(id);
+        var comments = careTicketAdminClient.listCareTicketCommentsStrict(id);
+        if (comments == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                "After-sales CRM comment source is unavailable; check Integration Runtime CRM sync");
+        }
         List<Map<String, Object>> results = comments.stream().map(c -> {
             Map<String, Object> map = new HashMap<>();
             map.put("id", c.getId());
@@ -683,6 +732,7 @@ public class AdapterProxyController {
     @RequirePermission("oc:care:handle")
     @PostMapping("/after-sales/{id}/comments")
     public Result<Map<String, Object>> addAfterSalesComment(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+        requireCareTicketWritesEnabled("addAfterSalesComment");
         String author = body.get("author") instanceof String s ? s : (UserContext.get() != null ? UserContext.get().getUsername() : "system");
         String content = body.get("content") instanceof String s ? s : "";
         var comment = careTicketAdminClient.addCareTicketComment(id, author, content);
@@ -698,11 +748,18 @@ public class AdapterProxyController {
     @RequirePermission("oc:order:view")
     @GetMapping("/after-sales/{id}/customer-360")
     public Result<Map<String, Object>> getCustomer360(@PathVariable Long id) {
-        var ticket = careTicketAdminClient.getCareTicket(id);
+        List<Map<String, Object>> projected = masterDataProjectionClient.itemsWithMetadata("care-tickets");
+        if (projected == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                "After-sales CRM master projection is unavailable; check Integration Runtime CRM sync");
+        }
+        Map<String, Object> ticket = projected.stream().map(this::mapProjectedTicket)
+            .filter(t -> id.equals(t.get("id")))
+            .findFirst().orElse(null);
         if (ticket == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.careTicket.notFound"));
         }
-        String customerNo = ticket.getCustomerId();
+        String customerNo = ticket.get("customerId") == null ? null : String.valueOf(ticket.get("customerId"));
         var customer = customerAdminClient.getCustomerByCustomerNo(customerNo);
         if (customer == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.customer.notFound"));

@@ -46,9 +46,10 @@ public class PaymentController {
     public Result<Page<Payment>> list(
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "10") int size,
-            @RequestParam(name = "status", required = false) String status) {
-        Pageable pageable = PageRequest.of(page, size, Sort.by("id").descending());
-        Page<Payment> payments = service.listPayments(pageable, status);
+            @RequestParam(name = "status", required = false) String status,
+            @RequestParam(name = "search", required = false) String search) {
+        Pageable pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 200), Sort.by("id").descending());
+        Page<Payment> payments = service.listPayments(pageable, status, search);
         return Result.ok(payments, TraceContext.getOrCreate());
     }
 

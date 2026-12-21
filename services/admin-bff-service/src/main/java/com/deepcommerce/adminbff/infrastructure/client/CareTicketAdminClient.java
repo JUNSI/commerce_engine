@@ -97,12 +97,17 @@ public class CareTicketAdminClient {
     }
 
     public List<CareTicketComment> listCareTicketComments(Long ticketId) {
+        List<CareTicketComment> strict = listCareTicketCommentsStrict(ticketId);
+        return strict == null ? List.of() : strict;
+    }
+
+    public List<CareTicketComment> listCareTicketCommentsStrict(Long ticketId) {
         try {
             ListCareTicketCommentsRequest req = ListCareTicketCommentsRequest.newBuilder().setTicketId(ticketId).build();
             return careTicketStub.listCareTicketComments(req).getCommentsList();
         } catch (Exception e) {
             log.warn("Failed to list care ticket comments: {}", e.getMessage());
-            return List.of();
+            return null;
         }
     }
 

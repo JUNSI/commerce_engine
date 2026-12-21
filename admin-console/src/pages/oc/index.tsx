@@ -631,9 +631,9 @@ function CampaignTab() {
   const [detailOpen, setDetailOpen] = useState(false)
 
   // --- Helpers ---
-  const fmtMoney = (v?: number) => v == null ? '—' : formatMoney(v)
-  const fmtNumber = (v?: number) => v == null ? '—' : v.toLocaleString()
-  const fmtPercent = (v?: number) => v == null ? '—' : `${(v * 100).toFixed(1)}%`
+  const fmtMoney = (v?: number | null) => v == null ? '—' : formatMoney(v)
+  const fmtNumber = (v?: number | null) => v == null ? '—' : v.toLocaleString()
+  const fmtPercent = (v?: number | null) => v == null ? '—' : `${(v * 100).toFixed(1)}%`
 
   const campaignTypeIcon = (ct: string) => {
     switch (ct) {
@@ -657,13 +657,17 @@ function CampaignTab() {
     return stage ? <Badge tone={toneMap[stage] || 'default'} className="text-xs">{t(`oc.${stage}`, { defaultValue: stage })}</Badge> : <span className="text-xs text-surface-muted">—</span>
   }
 
+  const hasAppointmentData = campaigns.some((c: any) => c.appointmentCount != null)
+  const campaignsWithAppointments = campaigns.filter((c: any) => c.appointmentCount != null && c.appointmentCount > 0 && c.checkInCount != null)
   const stats = {
     total,
     running: campaigns.filter((c: any) => c.approvalStage === 'PUBLISHED' && c.status === 'ACTIVE').length,
-    totalAppointments: campaigns.reduce((sum: number, c: any) => sum + (c.appointmentCount || 0), 0),
-    avgCheckInRate: campaigns.length > 0
-      ? campaigns.reduce((sum: number, c: any) => sum + ((c.checkInCount || 0) / Math.max(1, c.appointmentCount || 1)), 0) / campaigns.length
-      : 0,
+    totalAppointments: hasAppointmentData
+      ? campaigns.reduce((sum: number, c: any) => sum + (c.appointmentCount || 0), 0)
+      : null,
+    avgCheckInRate: campaignsWithAppointments.length > 0
+      ? campaignsWithAppointments.reduce((sum: number, c: any) => sum + ((c.checkInCount || 0) / Math.max(1, c.appointmentCount || 1)), 0) / campaignsWithAppointments.length
+      : null,
   }
 
   const budgetUsage = (c: any) => {

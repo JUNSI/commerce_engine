@@ -4,9 +4,11 @@ import com.deepcommerce.payment.adapter.amqp.PaymentEventPublisher;
 import com.deepcommerce.payment.domain.entity.Payment;
 import com.deepcommerce.payment.domain.entity.PaymentAttempt;
 import com.deepcommerce.payment.domain.entity.PaymentIntent;
+import com.deepcommerce.payment.domain.entity.PaymentRefund;
 import com.deepcommerce.payment.domain.entity.PaymentStatus;
 import com.deepcommerce.payment.domain.repository.PaymentAttemptRepository;
 import com.deepcommerce.payment.domain.repository.PaymentIntentRepository;
+import com.deepcommerce.payment.domain.repository.PaymentRefundRepository;
 import com.deepcommerce.payment.domain.repository.PaymentRepository;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
@@ -115,6 +117,12 @@ public class PaymentIntentService {
 
     @Autowired(required = false)
     private PaymentPolicyService paymentPolicyService;
+
+    @Autowired(required = false)
+    private PaymentRefundRepository paymentRefundRepository;
+
+    @Value("${ce.payment.refund.enabled:false}")
+    private boolean refundEnabled;
 
     @Autowired(required = false)
     private PlatformTransactionManager transactionManager;
@@ -537,17 +545,82 @@ public class PaymentIntentService {
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> listIntents(String quoteNo, String orderNo) {
+        return listIntents(quoteNo, orderNo, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> listIntents(String quoteNo, String orderNo, String status, String search) {
         TransactionScope scope = TransactionScopeContext.require();
         requireNonGroupTenant(scope);
+        String normalizedQuote = trimToNull(quoteNo);
+        String normalizedOrder = trimToNull(orderNo);
+        String normalizedStatus = upper(status);
+        String normalizedSearch = trimToNull(search);
         List<PaymentIntent> intents;
-        if (quoteNo != null && !quoteNo.isBlank()) {
-            intents = intentRepository.findByTenantIdAndQuoteNoOrderByCreatedAtDesc(scope.getTenantId(), quoteNo.trim());
-        } else if (orderNo != null && !orderNo.isBlank()) {
-            intents = intentRepository.findByTenantIdAndOrderNoOrderByCreatedAtDesc(scope.getTenantId(), orderNo.trim());
+        if (normalizedStatus != null || normalizedSearch != null) {
+            intents = intentRepository.searchIntents(scope.getTenantId(), normalizedQuote, normalizedOrder,
+                normalizedStatus, normalizedSearch == null ? null : "%" + normalizedSearch.toLowerCase(Locale.ROOT) + "%");
+        } else if (normalizedQuote != null) {
+            intents = intentRepository.findByTenantIdAndQuoteNoOrderByCreatedAtDesc(scope.getTenantId(), normalizedQuote);
+        } else if (normalizedOrder != null) {
+            intents = intentRepository.findByTenantIdAndOrderNoOrderByCreatedAtDesc(scope.getTenantId(), normalizedOrder);
         } else {
             intents = intentRepository.findByTenantIdOrderByCreatedAtDesc(scope.getTenantId());
         }
         return intents.stream().map(this::toView).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> pageIntents(String quoteNo, String orderNo, String status, String search,
+                                           int page, int size) {
+        List<Map<String, Object>> all = listIntents(quoteNo, orderNo, status, search);
+        int safePage = Math.max(page, 0);
+        int safeSize = Math.min(Math.max(size, 1), 200);
+        int from = safePage * safeSize;
+        int to = Math.min(from + safeSize, all.size());
+        List<Map<String, Object>> content = from < all.size() ? all.subList(from, to) : List.of();
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("content", content);
+        result.put("total", all.size());
+        result.put("page", safePage);
+        result.put("size", safeSize);
+        result.put("hasNext", (long) to < all.size());
+        return result;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> summaryIntents() {
+        TransactionScope scope = TransactionScopeContext.require();
+        requireNonGroupTenant(scope);
+        List<Object[]> rows = intentRepository.aggregateByStatus(scope.getTenantId());
+        Map<String, Long> counts = new LinkedHashMap<>();
+        BigDecimal succeededAmount = BigDecimal.ZERO;
+        long total = 0L;
+        for (Object[] row : rows) {
+            String status = row[0] == null ? "UNKNOWN" : String.valueOf(row[0]).toUpperCase(Locale.ROOT);
+            long count = row[1] instanceof Number n ? n.longValue() : 0L;
+            counts.put(status, count);
+            total += count;
+            if ("SUCCEEDED".equals(status) && row[2] instanceof BigDecimal amount) {
+                succeededAmount = succeededAmount.add(amount);
+            } else if ("SUCCEEDED".equals(status) && row[2] != null) {
+                succeededAmount = succeededAmount.add(new BigDecimal(String.valueOf(row[2])));
+            }
+        }
+        long created = counts.getOrDefault("CREATED", 0L);
+        long processing = created + counts.getOrDefault("PROCESSING", 0L);
+        long failed = counts.getOrDefault("FAILED", 0L) + counts.getOrDefault("CLOSED", 0L);
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("total", total);
+        summary.put("created", created);
+        summary.put("processing", processing);
+        summary.put("succeeded", counts.getOrDefault("SUCCEEDED", 0L));
+        summary.put("unknown", counts.getOrDefault("UNKNOWN", 0L));
+        summary.put("failed", failed);
+        summary.put("succeededAmount", succeededAmount);
+        summary.put("counts", counts);
+        summary.put("source", "PAYMENT_RUNTIME");
+        return summary;
     }
 
     private void applySuccess(PaymentIntent intent, PaymentAttempt attempt, Payment payment, String providerRef) {
@@ -805,7 +878,30 @@ public class PaymentIntentService {
         view.put("lastFailureType", intent.getLastFailureType());
         view.put("allowedActions", splitActions(intent.getAllowedActions()));
         view.put("simulated", true);
-        view.put("refund", Map.of("allowed", false, "reason", REFUND_DEFERRED_REASON));
+        Map<String, Object> refundView = new LinkedHashMap<>();
+        List<PaymentRefund> refunds = paymentRefundRepository == null ? List.of()
+            : paymentRefundRepository.findByTenantIdAndIntentNoOrderByCreatedAtDesc(intent.getTenantId(), intent.getIntentNo());
+        BigDecimal refundedAmount = refunds.stream()
+            .filter(r -> "SUCCEEDED".equals(r.getStatus()))
+            .map(PaymentRefund::getAmount)
+            .filter(java.util.Objects::nonNull)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        refundView.put("refundedAmount", refundedAmount);
+        List<Map<String, Object>> refundViews = new ArrayList<>();
+        for (PaymentRefund refund : refunds) {
+            Map<String, Object> rv = new LinkedHashMap<>();
+            rv.put("refundNo", refund.getRefundNo());
+            rv.put("amount", refund.getAmount());
+            rv.put("currency", refund.getCurrency());
+            rv.put("status", refund.getStatus());
+            rv.put("providerReference", refund.getProviderReference());
+            rv.put("simulated", Boolean.TRUE.equals(refund.getSimulated()));
+            rv.put("failureReason", refund.getFailureReason());
+            rv.put("rmaNo", refund.getRmaNo());
+            rv.put("createdAt", refund.getCreatedAt());
+            refundViews.add(rv);
+        }
+        refundView.put("refunds", refundViews);
         Map<String, Object> traceRefs = new LinkedHashMap<>();
         traceRefs.put("intentNo", intent.getIntentNo());
         traceRefs.put("quoteNo", intent.getQuoteNo());
@@ -845,8 +941,30 @@ public class PaymentIntentService {
                 pv.put("thirdPartyTxId", payment.getThirdPartyTxId());
                 pv.put("paidAt", payment.getPaidAt());
                 view.put("payment", pv);
+                boolean refundableStatus = PaymentStatus.SUCCESS.name().equals(payment.getStatus())
+                    || PaymentStatus.PARTIAL_REFUNDED.name().equals(payment.getStatus());
+                boolean refundable = refundEnabled && STATUS_SUCCEEDED.equals(intent.getStatus())
+                    && refundableStatus
+                    && payment.getAmount() != null
+                    && refundedAmount.compareTo(payment.getAmount()) < 0;
+                refundView.put("allowed", refundable);
+                if (!refundEnabled) {
+                    refundView.put("reason", "Payment refund workflow is disabled in this environment");
+                } else if (!STATUS_SUCCEEDED.equals(intent.getStatus())) {
+                    refundView.put("reason", "Only succeeded payment intents can be refunded");
+                } else if (!refundable) {
+                    refundView.put("reason", "Payment is fully refunded or not in a refundable state");
+                }
+            } else {
+                refundView.put("allowed", false);
+                refundView.put("reason", "Linked payment record is unavailable");
             }
         }
+        if (!refundView.containsKey("allowed")) {
+            refundView.put("allowed", false);
+            refundView.put("reason", refundEnabled ? "Linked payment record is unavailable" : "Payment refund workflow is disabled in this environment");
+        }
+        view.put("refund", refundView);
         view.put("createdAt", intent.getCreatedAt());
         view.put("updatedAt", intent.getUpdatedAt());
         return view;

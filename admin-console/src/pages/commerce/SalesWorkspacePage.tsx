@@ -1920,7 +1920,7 @@ export default function SalesWorkspacePage() {
 
             <div className="flex items-center gap-1.5 text-surface-muted pt-1 border-t border-surface-border" title={intent.refund?.reason || undefined}>
               <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{t('commerce.refundDeferred')}</span>
+              <span>{intent.refund?.allowed ? t('commerce.refundAvailableViaRma') : t('commerce.refundViaRmaHint')}</span>
             </div>
           </div>
         )}

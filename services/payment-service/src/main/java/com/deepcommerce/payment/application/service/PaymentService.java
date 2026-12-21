@@ -64,15 +64,19 @@ public class PaymentService {
     }
 
     public Page<Payment> listPayments(Pageable pageable, String status) {
+        return listPayments(pageable, status, null);
+    }
+
+    public Page<Payment> listPayments(Pageable pageable, String status, String search) {
         java.util.Optional<String> tenant = scopeTenant();
-        if (tenant.isPresent()) {
-            if (status != null && !status.isEmpty()) {
-                return paymentRepository.findByTenantIdAndStatus(tenant.get(), status, pageable);
-            }
-            return paymentRepository.findByTenantId(tenant.get(), pageable);
+        String normalizedStatus = status == null || status.isBlank() ? null : status.trim().toUpperCase(java.util.Locale.ROOT);
+        String normalizedSearch = search == null || search.isBlank()
+            ? null : "%" + search.trim().toLowerCase(java.util.Locale.ROOT) + "%";
+        if (normalizedStatus != null || normalizedSearch != null) {
+            return paymentRepository.searchPayments(tenant.orElse(null), normalizedStatus, normalizedSearch, pageable);
         }
-        if (status != null && !status.isEmpty()) {
-            return paymentRepository.findByStatus(status, pageable);
+        if (tenant.isPresent()) {
+            return paymentRepository.findByTenantId(tenant.get(), pageable);
         }
         return paymentRepository.findAll(pageable);
     }

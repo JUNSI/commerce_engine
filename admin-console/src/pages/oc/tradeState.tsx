@@ -97,7 +97,10 @@ export const RETURN_STATUS_META: Record<string, StatusMeta> = {
   PICKUP_SCHEDULED: { tone: 'warning', key: 'oc.returnStatuses.PICKUP_SCHEDULED' },
   RECEIVED: { tone: 'info', key: 'oc.returnStatuses.RECEIVED' },
   INSPECTED: { tone: 'info', key: 'oc.returnStatuses.INSPECTED' },
+  REFUND_PENDING: { tone: 'warning', key: 'oc.returnStatuses.REFUND_PENDING' },
   REFUNDED: { tone: 'success', key: 'oc.returnStatuses.REFUNDED' },
+  REFUND_FAILED: { tone: 'danger', key: 'oc.returnStatuses.REFUND_FAILED' },
+  REJECTED: { tone: 'danger', key: 'oc.returnStatuses.REJECTED' },
   CLOSED: { tone: 'default', key: 'oc.returnStatuses.CLOSED' },
 }
 

@@ -12,6 +12,7 @@ import FilterBar from '@/components/ui/FilterBar'
 import DataTable from '@/components/ui/DataTable'
 import Modal from '@/components/ui/Modal'
 import Select from '@/components/ui/Select'
+import Input from '@/components/ui/Input'
 import Badge from '@/components/ui/Badge'
 import EmptyState from '@/components/EmptyState'
 import { StatusPill, useStatusLabel, useTx } from './tradeState'
@@ -25,30 +26,44 @@ export default function PaymentTab() {
   const navigate = useNavigate()
   const location = useLocation()
   const [statusFilter, setStatusFilter] = useState('')
+  const [searchInput, setSearchInput] = useState('')
+  const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [detailIntent, setDetailIntent] = useState<any>(null)
   const pageSize = 10
 
-  const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['payment-intents-all'],
-    queryFn: () => paymentIntentApi.list(),
+  const { data: pageData, isLoading, isError, error, refetch } = useQuery({
+    queryKey: ['payment-intents-page', page, pageSize, statusFilter, search],
+    queryFn: () => paymentIntentApi.page({
+      page: page - 1,
+      size: pageSize,
+      status: statusFilter || undefined,
+      search: search || undefined,
+    }),
+    retry: false,
+  })
+  const summaryQuery = useQuery({
+    queryKey: ['payment-intents-summary'],
+    queryFn: () => paymentIntentApi.summary(),
     retry: false,
   })
 
-  const intents = useMemo(() => (Array.isArray(data) ? data : []), [data])
-  const filtered = useMemo(
-    () => (statusFilter ? intents.filter((i: any) => String(i.status || '').toUpperCase() === statusFilter) : intents),
-    [intents, statusFilter],
-  )
-  const pageRows = filtered.slice((page - 1) * pageSize, page * pageSize)
+  const intents = useMemo(() => (Array.isArray(pageData?.content) ? pageData!.content : []), [pageData])
+  const total = Number(pageData?.total || 0)
+  const summary = summaryQuery.data as any
 
-  const stats = useMemo(() => ({
-    total: intents.length,
-    succeeded: intents.filter((i: any) => i.status === 'SUCCEEDED').length,
-    processing: intents.filter((i: any) => ['CREATED', 'PROCESSING'].includes(String(i.status))).length,
-    unknown: intents.filter((i: any) => i.status === 'UNKNOWN').length,
-    failed: intents.filter((i: any) => ['FAILED', 'CLOSED'].includes(String(i.status))).length,
-  }), [intents])
+  const statValue = (key: string): string | number => {
+    if (summaryQuery.isLoading || summaryQuery.isError || summary == null) return '—'
+    const value = summary[key]
+    return value == null ? '—' : value
+  }
+  const stats = {
+    total: statValue('total'),
+    succeeded: statValue('succeeded'),
+    processing: statValue('processing'),
+    unknown: statValue('unknown'),
+    failed: statValue('failed'),
+  }
 
   const methodStats = useMemo(() => {
     const map = new Map<string, { total: number; succeeded: number }>()
@@ -185,26 +200,52 @@ export default function PaymentTab() {
       <div className="overflow-hidden rounded-md border border-surface-border bg-surface-card">
         <FilterBar
           left={(
-            <div className="w-full sm:w-48">
-              <Select
-                label={t('oc.status')}
-                aria-label={tx('oc.filterByStatus')}
-                value={statusFilter}
-                onChange={(value) => {
-                  setStatusFilter(value)
-                  setPage(1)
-                }}
-                options={[
-                  { value: '', label: t('oc.allStatus') },
-                  ...INTENT_STATUSES.map((s) => ({ value: s, label: statusLabel('intent', s) })),
-                ]}
-              />
-            </div>
+            <>
+              <div className="w-full sm:w-48">
+                <Select
+                  label={t('oc.status')}
+                  aria-label={tx('oc.filterByStatus')}
+                  value={statusFilter}
+                  onChange={(value) => {
+                    setStatusFilter(value)
+                    setPage(1)
+                  }}
+                  options={[
+                    { value: '', label: t('oc.allStatus') },
+                    ...INTENT_STATUSES.map((s) => ({ value: s, label: statusLabel('intent', s) })),
+                  ]}
+                />
+              </div>
+              <div className="w-full sm:max-w-[320px] sm:flex-1">
+                <Input
+                  label={t('common.search')}
+                  aria-label={tx('oc.paymentSearchPlaceholder')}
+                  placeholder={tx('oc.paymentSearchPlaceholder')}
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      setSearch(searchInput.trim())
+                      setPage(1)
+                    }
+                  }}
+                  className="min-w-0"
+                />
+              </div>
+              <Button size="sm" variant="secondary" onClick={() => { setSearch(searchInput.trim()); setPage(1) }}>
+                {t('common.search')}
+              </Button>
+              {searchInput && (
+                <Button size="sm" variant="ghost" onClick={() => { setSearchInput(''); setSearch(''); setPage(1) }}>
+                  {t('common.clear')}
+                </Button>
+              )}
+            </>
           )}
           right={(
             <>
               <span className="text-xs text-surface-muted" role="status">
-                {t('oc.clientPagingNotice', { shown: filtered.length, total: intents.length })}
+                {tx('oc.serverResultCount').replace('{{total}}', String(total))}
               </span>
             </>
           )}
@@ -213,7 +254,7 @@ export default function PaymentTab() {
         <DataTable
           embedded
           columns={columns}
-          dataSource={pageRows}
+          dataSource={intents}
           rowKey="intentNo"
           loading={isLoading}
           error={isError ? apiErrorMessage(error, t, tx('oc.paymentIntentLoadFailed')) : null}
@@ -229,12 +270,12 @@ export default function PaymentTab() {
           }
         />
 
-        {filtered.length > pageSize && (
+        {total > pageSize && (
           <div className="flex items-center justify-between gap-2 border-t border-surface-border px-5 py-3 text-xs text-surface-muted">
-            <span>{page} / {Math.max(1, Math.ceil(filtered.length / pageSize))}</span>
+            <span>{page} / {Math.max(1, Math.ceil(total / pageSize))}</span>
             <div className="flex items-center gap-2">
               <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>{t('common.previous')}</Button>
-              <Button size="sm" variant="secondary" disabled={page >= Math.ceil(filtered.length / pageSize)} onClick={() => setPage((p) => p + 1)}>{t('common.next')}</Button>
+              <Button size="sm" variant="secondary" disabled={page >= Math.ceil(total / pageSize)} onClick={() => setPage((p) => p + 1)}>{t('common.next')}</Button>
             </div>
           </div>
         )}
@@ -291,10 +332,42 @@ export default function PaymentTab() {
               </div>
             </div>
 
-            <div role="status" className="rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info flex items-start gap-2">
-              <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
-              <span>{t('commerce.refundDeferred')}</span>
-            </div>
+            {Array.isArray(detailIntent.refund?.refunds) && detailIntent.refund.refunds.length > 0 ? (
+              <div>
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-surface-muted mb-2">
+                  {tx('oc.refundsTitle')}
+                </h3>
+                <div className="overflow-x-auto rounded-md border border-surface-border">
+                  <table className="w-full min-w-[520px] text-xs">
+                    <thead className="bg-surface-subtle text-surface-secondary">
+                      <tr>
+                        <th scope="col" className="px-2 py-1.5 text-left">{tx('oc.refundNo')}</th>
+                        <th scope="col" className="px-2 py-1.5 text-left">{t('oc.status')}</th>
+                        <th scope="col" className="px-2 py-1.5 text-right">{t('oc.amount')}</th>
+                        <th scope="col" className="px-2 py-1.5 text-left">{tx('oc.providerReference')}</th>
+                        <th scope="col" className="px-2 py-1.5 text-left">{tx('oc.sourceTag')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {detailIntent.refund.refunds.map((r: any, idx: number) => (
+                        <tr key={r.refundNo ?? idx} className="border-t border-surface-border">
+                          <td className="px-2 py-1.5 font-mono break-all">{r.refundNo || '—'}</td>
+                          <td className="px-2 py-1.5">{r.status || '—'}</td>
+                          <td className="px-2 py-1.5 text-right">{formatMoney(r.amount, r.currency)}</td>
+                          <td className="px-2 py-1.5 font-mono break-all">{r.providerReference || '—'}</td>
+                          <td className="px-2 py-1.5">{r.simulated ? <Badge tone="warning" size="sm">{t('integration.simulated')}</Badge> : '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : (
+              <div role="status" className="rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
+                <span>{detailIntent.refund?.allowed ? t('commerce.refundAvailableViaRma') : (detailIntent.refund?.reason || t('commerce.refundViaRmaHint'))}</span>
+              </div>
+            )}
 
             <div>
               <h3 className="text-xs font-semibold uppercase tracking-wide text-surface-muted mb-2">

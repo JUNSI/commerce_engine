@@ -72,8 +72,7 @@ class AdminControllerP0FixesTest {
         UserContext.set(UserContext.builder().userId("admin").roles(Set.of("sys_admin")).build());
         when(orderServiceClient.orderSummary()).thenReturn(Map.of("data", Map.of(
                 "totalOrders", 3, "pendingPaymentOrders", 1, "highRiskOrders", 0)));
-        when(careTicketAdminClient.listCareTickets(0, 1000, null, null))
-                .thenReturn(ListCareTicketsResponse.newBuilder().build());
+        when(masterDataProjectionClient.items("care-tickets")).thenReturn(List.of());
         when(approvalAdminClient.listApprovals(0, 1000, null)).thenReturn(List.of());
         when(reconciliationAdminClient.listReconciliationRecords(0, 1000, null)).thenReturn(List.of());
 
@@ -315,8 +314,8 @@ class AdminControllerP0FixesTest {
     @Test
     void campaignListDoesNotSynthesizePerformanceMetricsOrLuxuryMetadata() {
         UserContext.set(UserContext.builder().userId("admin").roles(Set.of("sys_admin")).build());
-        when(campaignServiceClient.listCampaigns(0, 1000)).thenReturn(Map.of("data", Map.of(
-            "content", List.of(Map.of("id", 99, "code", "CMP-99", "name", "Spring Preview", "status", "ACTIVE")))));
+        when(masterDataProjectionClient.items("campaigns")).thenReturn(List.of(
+            Map.of("id", 99, "code", "CMP-99", "name", "Spring Preview", "status", "ACTIVE")));
         var result = controller.listCampaigns(0, 10, null, null, null, null, null);
         var dto = result.getData().getData().get(0);
         assertNull(dto.gmv());
@@ -324,7 +323,48 @@ class AdminControllerP0FixesTest {
         assertNull(dto.campaignType());
         assertNull(dto.accessType());
         assertNull(dto.campaignManager());
-        verifyNoInteractions(catalogServiceClient, customerServiceClient, storeAdminClient);
+        verifyNoInteractions(catalogServiceClient, customerServiceClient, storeAdminClient, campaignServiceClient);
+    }
+
+    @Test
+    void campaignAndCareTicketProjectionMapsExternalSourceFieldsOnly() {
+        UserContext.set(UserContext.builder().userId("admin").roles(Set.of("sys_admin")).build());
+        when(masterDataProjectionClient.items("campaigns")).thenReturn(List.of(
+            Map.of("_sourceId", "9001", "code", "CMP-9001", "name", "Projected", "campaignType", "PREVIEW",
+                "accessType", "VIP", "approvalStage", "PUBLISHED", "channels", "web,retail")));
+        var campaign = controller.listCampaigns(0, 10, null, null, null, null, null).getData().getData().get(0);
+        assertEquals(9001L, campaign.id());
+        assertEquals("PREVIEW", campaign.campaignType());
+        assertNull(campaign.gmv());
+        assertNull(campaign.appointmentCount());
+
+        when(masterDataProjectionClient.items("care-tickets")).thenReturn(List.of(
+            Map.of("_sourceId", "501", "ticketNo", "TKT-501", "orderNo", "ORD-1", "status", "Open"),
+            Map.of("_sourceId", "502", "ticketNo", "TKT-502", "orderNo", "ORD-2", "status", "Closed")));
+        var tickets = controller.listCareTickets(0, 10, "Open", null).getData();
+        assertEquals(1, tickets.getTotal());
+        assertEquals("TKT-501", tickets.getData().get(0).ticketNo());
+        assertEquals(501L, tickets.getData().get(0).id());
+
+        ResponseStatusException careCreate = assertThrows(ResponseStatusException.class,
+            () -> controller.createCareTicket(new AdminController.CareTicketDto(null, "TKT", "ORD-1", "C1",
+                "Return", "Open", "P2", "Subject", "Desc", "ops", null, null, null, null)));
+        assertEquals(410, careCreate.getStatusCode().value());
+        ResponseStatusException careUpdate = assertThrows(ResponseStatusException.class,
+            () -> controller.updateCareTicket(1L, new AdminController.CareTicketDto(1L, "TKT", "ORD-1", "C1",
+                "Return", "Open", "P2", "Subject", "Desc", "ops", null, null, null, null)));
+        assertEquals(410, careUpdate.getStatusCode().value());
+        verifyNoInteractions(careTicketAdminClient);
+    }
+
+    @Test
+    void unavailablePaymentRuntimeReturns503InsteadOfFakeEmptyPage() {
+        UserContext.set(UserContext.builder().userId("admin").roles(Set.of("sys_admin")).build());
+        when(paymentServiceClient.listPayments(0, 10, null, null)).thenReturn(null);
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+            () -> controller.listPayments(0, 10, null, null));
+        assertEquals(503, ex.getStatusCode().value());
+        assertTrue(ex.getReason().contains("Payment Runtime"));
     }
 
     @Test
@@ -352,13 +392,16 @@ class AdminControllerP0FixesTest {
         when(masterDataProjectionClient.items("products")).thenReturn(null);
         when(masterDataProjectionClient.items("customers")).thenReturn(null);
         when(masterDataProjectionClient.items("stores")).thenReturn(null);
-        when(campaignServiceClient.listCampaigns(0, 1000)).thenReturn(null);
+        when(masterDataProjectionClient.items("campaigns")).thenReturn(null);
+        when(masterDataProjectionClient.items("care-tickets")).thenReturn(null);
         assertEquals(503, assertThrows(ResponseStatusException.class,
             () -> controller.listProducts(0, 10, null, null)).getStatusCode().value());
         assertEquals(503, assertThrows(ResponseStatusException.class,
             () -> controller.listCustomers(0, 10, null, null)).getStatusCode().value());
         assertEquals(503, assertThrows(ResponseStatusException.class,
             () -> controller.listCampaigns(0, 10, null, null, null, null, null)).getStatusCode().value());
+        assertEquals(503, assertThrows(ResponseStatusException.class,
+            () -> controller.listCareTickets(0, 10, null, null)).getStatusCode().value());
         assertEquals(503, assertThrows(ResponseStatusException.class,
             () -> controller.listStores(0, 10, null)).getStatusCode().value());
     }

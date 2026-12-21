@@ -81,6 +81,9 @@ services:
       - SERVICE_INVENTORY_URL=${SERVICE_INVENTORY_URL:-http://integration-runtime:8080}
       - SERVICE_CART_URL=${SERVICE_CART_URL:-http://commerce-runtime:8080}
       - SERVICE_INTEGRATION_URL=${SERVICE_INTEGRATION_URL:-http://integration-runtime:8080}
+      - CE_ADMIN_RUNTIME_RMA_ENABLED=${CE_ADMIN_RUNTIME_RMA_ENABLED:-false}
+      - CE_ADMIN_CARE_TICKET_WRITES_ENABLED=${CE_ADMIN_CARE_TICKET_WRITES_ENABLED:-false}
+      - CE_ADMIN_CAMPAIGN_WRITES_ENABLED=${CE_ADMIN_CAMPAIGN_WRITES_ENABLED:-false}
       - SERVICE_REGISTRY_PATH=/contracts/dependencies.yaml
       # Auth / ownership enforcement defaults (local dev secrets; override via deploy/.env)
       - CE_OWNERSHIP_MODE=${CE_OWNERSHIP_MODE:-enforce}
@@ -2215,6 +2218,8 @@ services:
     environment:
       - CE_INBOX_ENABLED=true
       - CE_INTEGRATION_URL=${CE_INTEGRATION_URL:-http://integration-runtime:8080}
+      - CE_PAYMENT_URL=${CE_PAYMENT_URL:-http://payment-runtime:8080}
+      - CE_RMA_ENABLED=${CE_RMA_ENABLED:-false}
       - CE_POLICY_SIGNING_PUBLIC_KEY=${CE_POLICY_SIGNING_PUBLIC_KEY:-MCowBQYDK2VwAyEAQDQmBXINsPj8Z9i6QB8vF3j3FBtdZNNE2kJz/nppI/M=}
       - SPRING_PROFILES_ACTIVE=commerce-api
       - SPRING_MAIN_WEB_APPLICATION_TYPE=servlet
@@ -2286,6 +2291,8 @@ services:
     container_name: ce-commerce-runtime-worker
     environment:
       - CE_INTEGRATION_URL=${CE_INTEGRATION_URL:-http://integration-runtime:8080}
+      - CE_PAYMENT_URL=${CE_PAYMENT_URL:-http://payment-runtime:8080}
+      - CE_RMA_ENABLED=${CE_RMA_ENABLED:-false}
       - CE_POLICY_SIGNING_PUBLIC_KEY=${CE_POLICY_SIGNING_PUBLIC_KEY:-MCowBQYDK2VwAyEAQDQmBXINsPj8Z9i6QB8vF3j3FBtdZNNE2kJz/nppI/M=}
       - SPRING_PROFILES_ACTIVE=commerce-worker
       - SPRING_MAIN_WEB_APPLICATION_TYPE=none
@@ -2405,6 +2412,8 @@ services:
       - CE_PAYMENT_CALLBACK_VERIFY_ENABLED=${CE_PAYMENT_CALLBACK_VERIFY_ENABLED:-true}
       - CE_SYNTHETIC_ENABLED=${CE_SYNTHETIC_ENABLED:-false}
       - CE_PAYMENT_SIMULATOR_ALLOWED=${CE_PAYMENT_SIMULATOR_ALLOWED:-false}
+      - CE_PAYMENT_REFUND_ENABLED=${CE_PAYMENT_REFUND_ENABLED:-false}
+      - CE_RECONCILIATION_ENABLED=${CE_RECONCILIATION_ENABLED:-false}
       - CE_PAYMENT_INTENT_REQUIRE_BINDING=${CE_PAYMENT_INTENT_REQUIRE_BINDING:-true}
       - CE_PAYMENT_INTENT_VERIFY_QUOTE=${CE_PAYMENT_INTENT_VERIFY_QUOTE:-true}
       - CE_PAYMENT_MERCHANT_ID=${CE_PAYMENT_MERCHANT_ID:-MERCH-CN-DEFAULT}
@@ -2432,6 +2441,8 @@ services:
     image: deepcommerce/payment-runtime:0.1.0-SNAPSHOT
     container_name: ce-payment-runtime-worker
     environment:
+      - CE_PAYMENT_REFUND_ENABLED=${CE_PAYMENT_REFUND_ENABLED:-false}
+      - CE_RECONCILIATION_ENABLED=${CE_RECONCILIATION_ENABLED:-false}
       - CE_POLICY_SIGNING_PUBLIC_KEY=${CE_POLICY_SIGNING_PUBLIC_KEY:-MCowBQYDK2VwAyEAQDQmBXINsPj8Z9i6QB8vF3j3FBtdZNNE2kJz/nppI/M=}
       - SPRING_PROFILES_ACTIVE=payment-worker
       - CE_PAYMENT_ROLE=payment-worker

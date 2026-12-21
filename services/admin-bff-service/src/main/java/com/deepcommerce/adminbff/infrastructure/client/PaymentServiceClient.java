@@ -24,8 +24,12 @@ public class PaymentServiceClient {
         return webClientBuilder.baseUrl(paymentServiceUrl).build();
     }
 
-    @SuppressWarnings("unchecked")
     public Map<String, Object> listPayments(int page, int size, String status) {
+        return listPayments(page, size, status, null);
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> listPayments(int page, int size, String status, String search) {
         try {
             return getClient().get()
                     .uri(uriBuilder -> {
@@ -34,6 +38,9 @@ public class PaymentServiceClient {
                                 .queryParam("size", size);
                         if (status != null && !status.isEmpty()) {
                             builder.queryParam("status", status);
+                        }
+                        if (search != null && !search.isEmpty()) {
+                            builder.queryParam("search", search);
                         }
                         return builder.build();
                     })

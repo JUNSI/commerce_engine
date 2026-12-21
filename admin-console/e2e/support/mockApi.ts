@@ -316,6 +316,12 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
       await fulfill(route, {})
     }
   })
+  await page.route(/\/api\/v1\/payment-intents\/summary$/, async (route) => {
+    await fulfill(route, { total: 0, succeeded: 0, processing: 0, unknown: 0, failed: 0, source: 'PAYMENT_RUNTIME' })
+  })
+  await page.route(/\/api\/v1\/payment-intents\/page(?:\?.*)?$/, async (route) => {
+    await fulfill(route, { content: [], total: 0, page: 0, size: 10, hasNext: false })
+  })
   await page.route(/\/api\/v1\/continuity\/pending-requests$/, async (route) => {
     await fulfill(route, [])
   })

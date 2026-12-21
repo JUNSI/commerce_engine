@@ -36,8 +36,29 @@ public class PaymentIntentController {
     @GetMapping
     public Result<List<Map<String, Object>>> list(
             @RequestParam(name = "quoteNo", required = false) String quoteNo,
-            @RequestParam(name = "orderNo", required = false) String orderNo) {
-        return Result.ok(intentService.listIntents(quoteNo, orderNo), TraceContext.getOrCreate());
+            @RequestParam(name = "orderNo", required = false) String orderNo,
+            @RequestParam(name = "status", required = false) String status,
+            @RequestParam(name = "search", required = false) String search) {
+        return Result.ok(intentService.listIntents(quoteNo, orderNo, status, search), TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("oc:payment:view")
+    @GetMapping("/page")
+    public Result<Map<String, Object>> page(
+            @RequestParam(name = "quoteNo", required = false) String quoteNo,
+            @RequestParam(name = "orderNo", required = false) String orderNo,
+            @RequestParam(name = "status", required = false) String status,
+            @RequestParam(name = "search", required = false) String search,
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "10") int size) {
+        return Result.ok(intentService.pageIntents(quoteNo, orderNo, status, search, page, size),
+            TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("oc:payment:view")
+    @GetMapping("/summary")
+    public Result<Map<String, Object>> summary() {
+        return Result.ok(intentService.summaryIntents(), TraceContext.getOrCreate());
     }
 
     @RequirePermission("oc:payment:view")

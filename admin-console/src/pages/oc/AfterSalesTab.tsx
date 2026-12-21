@@ -157,7 +157,10 @@ export default function AfterSalesTab() {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const location = useLocation()
-  const canHandle = usePermission('oc:care:handle')
+  const careWritesEnabled = (import.meta as any).env.VITE_CARE_TICKET_WRITES_ENABLED === 'true'
+  const runtimeRmaEnabled = (import.meta as any).env.VITE_RUNTIME_RMA_WRITES === 'true'
+  const legacyReturnWritesEnabled = (import.meta as any).env.VITE_LEGACY_RETURN_WRITES === 'true'
+  const canHandle = usePermission('oc:care:handle') && careWritesEnabled
   const [page, setPage] = useState(1)
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
   const [detailTicket, setDetailTicket] = useState<any>(null)
@@ -418,9 +421,13 @@ export default function AfterSalesTab() {
         </span>
       </div>
 
+      <div role="status" className="rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
+        {tx('oc.careExternalSource')}
+      </div>
+
       {!canHandle && (
         <div role="status" className="rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
-          {tx('oc.careReadOnlyHint')}
+          {careWritesEnabled ? tx('oc.careReadOnlyHint') : tx('oc.careWritesRetiredBanner')}
         </div>
       )}
 
@@ -738,7 +745,7 @@ export default function AfterSalesTab() {
                 <p className="text-xs text-surface-muted mb-2">
                   {tx('oc.linkedDocHonestHint')}
                 </p>
-                {(import.meta as any).env.VITE_LEGACY_RETURN_WRITES === 'true' ? (
+                {legacyReturnWritesEnabled || runtimeRmaEnabled ? (
                   <div className="flex items-center gap-2 flex-wrap">
                     <Button size="sm" variant="secondary" onClick={() => { setLinkedDocError(null); setLinkedDoc({ type: 'RETURN' }) }}>
                       {t('oc.createReturn')}

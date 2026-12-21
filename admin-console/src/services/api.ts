@@ -279,6 +279,12 @@ export const returnApi = {
   receive: (id: number): Promise<any> => api.post(`/admin/api/v1/returns/${id}/receive`),
   inspect: (id: number, body: { result: string }): Promise<any> => api.post(`/admin/api/v1/returns/${id}/inspect`, body),
   refund: (id: number): Promise<any> => api.post(`/admin/api/v1/returns/${id}/refund`),
+  refundAction: (id: number, simulateResult?: string): Promise<any> =>
+    api.post(`/admin/api/v1/returns/${id}/refund-action`, simulateResult ? { simulateResult } : {}),
+  queryRefund: (id: number, queryResult?: string): Promise<any> =>
+    api.post(`/admin/api/v1/returns/${id}/query-refund`, queryResult ? { queryResult } : {}),
+  reject: (id: number, reason?: string): Promise<any> =>
+    api.post(`/admin/api/v1/returns/${id}/reject`, reason ? { reason } : {}),
   close: (id: number): Promise<any> => api.post(`/admin/api/v1/returns/${id}/close`),
   summary: (): Promise<any> => api.get('/admin/api/v1/returns/summary'),
 }
@@ -803,8 +809,12 @@ export const integrationApi = {
 }
 
 export const paymentIntentApi = {
-  list: (params?: { quoteNo?: string; orderNo?: string }): Promise<any[]> =>
+  list: (params?: { quoteNo?: string; orderNo?: string; status?: string; search?: string }): Promise<any[]> =>
     api.get('/api/v1/payment-intents', { params: cleanParams(params) }),
+  page: (params?: { quoteNo?: string; orderNo?: string; status?: string; search?: string; page?: number; size?: number }): Promise<{ content: any[]; total: number; page: number; size: number; hasNext: boolean }> =>
+    api.get('/api/v1/payment-intents/page', { params: cleanParams(params) }),
+  summary: (): Promise<any> =>
+    api.get('/api/v1/payment-intents/summary'),
   get: (intentNo: string): Promise<any> =>
     api.get(`/api/v1/payment-intents/${encodeURIComponent(intentNo)}`),
   create: (body: any, idempotencyKey?: string): Promise<any> =>

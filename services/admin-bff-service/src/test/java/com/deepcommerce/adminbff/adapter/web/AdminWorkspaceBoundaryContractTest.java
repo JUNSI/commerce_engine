@@ -134,7 +134,7 @@ class AdminWorkspaceBoundaryContractTest {
 
     @Test
     void maisonWorkspaceCanStillAccessCommercialData() throws Exception {
-        when(paymentServiceClient.listPayments(anyInt(), anyInt(), any()))
+        when(paymentServiceClient.listPayments(anyInt(), anyInt(), any(), any()))
                 .thenReturn(Map.of("data", Map.of("content", List.of(), "totalElements", 0, "last", true)));
         String maisonToken = token("maison-fin", List.of("fin"), "maison-a", "maison-a", "maison-cartier");
         mockMvc.perform(get("/admin/api/v1/payments").header("Authorization", maisonToken))

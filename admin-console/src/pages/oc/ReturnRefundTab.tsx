@@ -20,9 +20,9 @@ import EmptyState from '@/components/EmptyState'
 import { StatusPill, RETURN_STATUS_META, useStatusLabel, useTx } from './tradeState'
 import { lookupOrderForReturn, type OrderLookupResult } from './orderLookup'
 
-const FLOW_STEPS = ['PENDING', 'APPROVED', 'PICKUP_SCHEDULED', 'RECEIVED', 'INSPECTED', 'REFUNDED', 'CLOSED']
+const FLOW_STEPS = ['PENDING', 'APPROVED', 'PICKUP_SCHEDULED', 'RECEIVED', 'INSPECTED', 'REFUND_PENDING', 'REFUNDED', 'CLOSED']
 
-type ConfirmAction = { type: 'approve' | 'receive' | 'close'; row: any }
+type ConfirmAction = { type: 'approve' | 'receive' | 'close' | 'refund'; row: any }
 type ScheduleTarget = { row: any }
 type InspectTarget = { row: any }
 type CreateForm = {
@@ -41,7 +41,9 @@ export default function ReturnRefundTab() {
   const navigate = useNavigate()
   const location = useLocation()
   const legacyReturnWritesEnabled = (import.meta as any).env.VITE_LEGACY_RETURN_WRITES === 'true'
-  const canHandle = usePermission('oc:care:handle') && legacyReturnWritesEnabled
+  const runtimeRmaEnabled = (import.meta as any).env.VITE_RUNTIME_RMA_WRITES === 'true'
+  const canHandle = usePermission('oc:care:handle') && (legacyReturnWritesEnabled || runtimeRmaEnabled)
+  const canRefund = usePermission('oc:care:handle') && runtimeRmaEnabled
   const [page, setPage] = useState(1)
   const [statusFilter, setStatusFilter] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
@@ -142,6 +144,18 @@ export default function ReturnRefundTab() {
     onError: (err: any) => { setConfirmError(reportError(err, tx('oc.returnCloseFailed'))) },
   })
 
+  const refundMut = useMutation({
+    mutationFn: (id: number) => returnApi.refund(id),
+    onSuccess: () => { invalidateReturns(); toast.success(tx('oc.refundRequestedSuccess')); setConfirmAction(null); setConfirmError(null) },
+    onError: (err: any) => { setConfirmError(reportError(err, tx('oc.returnRefundFailed'))) },
+  })
+
+  const queryRefundMut = useMutation({
+    mutationFn: (id: number) => returnApi.queryRefund(id),
+    onSuccess: () => { invalidateReturns(); toast.success(tx('oc.refundQuerySuccess')) },
+    onError: (err: any) => { toast.error(reportError(err, tx('oc.returnRefundFailed'))) },
+  })
+
   const handleLookupOrder = async () => {
     const orderNo = createForm.orderNo.trim()
     if (!orderNo) {
@@ -231,24 +245,53 @@ export default function ReturnRefundTab() {
       )
     }
     if (r.status === 'INSPECTED') {
-      btns.push(
-        <Button
-          key="refund"
-          size="sm"
-          variant="secondary"
-          disabled
-          title={tx('oc.refundDeferredMPhase')}
-        >
-          {tx('oc.refundMPhase')}
-        </Button>,
-      )
+      if (canRefund && r.inspectionResult !== 'REJECT') {
+        btns.push(
+          <Button key="refund" size="sm" variant="secondary" onClick={() => { setConfirmError(null); setConfirmAction({ type: 'refund', row: r }) }}>
+            {tx('oc.refundViaPayment')}
+          </Button>,
+        )
+      } else {
+        btns.push(
+          <Button
+            key="refund"
+            size="sm"
+            variant="secondary"
+            disabled
+            title={tx('oc.refundDeferredMPhase')}
+          >
+            {tx('oc.refundMPhase')}
+          </Button>,
+        )
+      }
       btns.push(
         <Button key="close" size="sm" variant="ghost" onClick={() => { setConfirmError(null); setConfirmAction({ type: 'close', row: r }) }}>
           {tx('oc.closeReturnNoRefund')}
         </Button>,
       )
     }
-    if (r.status === 'REFUNDED') {
+    if (r.status === 'REFUND_PENDING') {
+      btns.push(
+        <Button key="query-refund" size="sm" variant="secondary" disabled={queryRefundMut.isPending} onClick={() => queryRefundMut.mutate(r.id)}>
+          {tx('oc.queryRefund')}
+        </Button>,
+      )
+    }
+    if (r.status === 'REFUND_FAILED') {
+      if (canRefund) {
+        btns.push(
+          <Button key="retry-refund" size="sm" variant="secondary" onClick={() => { setConfirmError(null); setConfirmAction({ type: 'refund', row: r }) }}>
+            {tx('oc.refundViaPayment')}
+          </Button>,
+        )
+      }
+      btns.push(
+        <Button key="close-failed" size="sm" variant="ghost" onClick={() => { setConfirmError(null); setConfirmAction({ type: 'close', row: r }) }}>
+          {t('oc.close')}
+        </Button>,
+      )
+    }
+    if (r.status === 'REFUNDED' || r.status === 'REJECTED') {
       btns.push(
         <Button key="close" size="sm" variant="ghost" onClick={() => { setConfirmError(null); setConfirmAction({ type: 'close', row: r }) }}>
           {t('oc.close')}
@@ -270,7 +313,7 @@ export default function ReturnRefundTab() {
     { key: 'closed', label: statusLabel('return', 'CLOSED'), value: summary.closed },
   ]
 
-  const confirmBusy = approveMut.isPending || receiveMut.isPending || closeMut.isPending
+  const confirmBusy = approveMut.isPending || receiveMut.isPending || closeMut.isPending || refundMut.isPending
   const confirmConfig = confirmAction
     ? confirmAction.type === 'approve'
       ? {
@@ -286,12 +329,19 @@ export default function ReturnRefundTab() {
             confirmLabel: t('oc.receive'),
             danger: false,
           }
-        : {
-            title: tx('oc.returnCloseConfirmTitle').replace('{{no}}', confirmAction.row.returnNo || ''),
-            message: tx('oc.returnCloseConfirmMessage'),
-            confirmLabel: tx('oc.closeReturnNoRefund'),
-            danger: false,
-          }
+        : confirmAction.type === 'refund'
+          ? {
+              title: tx('oc.returnRefundConfirmTitle').replace('{{no}}', confirmAction.row.returnNo || ''),
+              message: tx('oc.returnRefundConfirmMessage'),
+              confirmLabel: tx('oc.refundViaPayment'),
+              danger: false,
+            }
+          : {
+              title: tx('oc.returnCloseConfirmTitle').replace('{{no}}', confirmAction.row.returnNo || ''),
+              message: tx('oc.returnCloseConfirmMessage'),
+              confirmLabel: tx('oc.closeReturnNoRefund'),
+              danger: false,
+            }
     : null
 
   return (
@@ -299,7 +349,9 @@ export default function ReturnRefundTab() {
       <div role="status" className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning flex items-start gap-2">
         <Info className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
         <span>
-          {legacyReturnWritesEnabled ? tx('oc.returnMPhaseBanner') : tx('oc.returnWritesRetiredBanner')}
+          {runtimeRmaEnabled
+            ? tx('oc.returnRmaRuntimeBanner')
+            : legacyReturnWritesEnabled ? tx('oc.returnMPhaseBanner') : tx('oc.returnWritesRetiredBanner')}
         </span>
       </div>
 
@@ -333,7 +385,7 @@ export default function ReturnRefundTab() {
             onChange={(value) => { setStatusFilter(value); setPage(1) }}
             options={[
               { value: '', label: t('oc.allStatus') },
-              ...FLOW_STEPS.filter((s) => s in RETURN_STATUS_META).map((s) => ({ value: s, label: statusLabel('return', s) })),
+              ...Object.keys(RETURN_STATUS_META).map((s) => ({ value: s, label: statusLabel('return', s) })),
             ]}
           />
         </div>
@@ -385,16 +437,12 @@ export default function ReturnRefundTab() {
             title: t('oc.refundStatus'),
             key: 'refundStatus',
             dataIndex: 'refundStatus',
-            render: (v?: string) =>
-              v ? (
-                <Badge tone={v === 'SUCCESS' ? 'warning' : 'default'} size="sm">
-                  {v === 'SUCCESS'
-                    ? tx('oc.legacyRefundMarker')
-                    : v}
-                </Badge>
-              ) : (
-                <span className="text-xs text-surface-muted">{tx('oc.refundPendingMPhase')}</span>
-              ),
+            render: (v?: string) => {
+              if (!v) return <span className="text-xs text-surface-muted">{runtimeRmaEnabled ? '—' : tx('oc.refundPendingMPhase')}</span>
+              if (v === 'SUCCESS') return <Badge tone="warning" size="sm">{tx('oc.legacyRefundMarker')}</Badge>
+              const tone = v === 'SUCCEEDED' ? 'success' : v === 'FAILED' ? 'danger' : 'warning'
+              return <Badge tone={tone} size="sm">{v}</Badge>
+            },
           },
           { title: t('common.actions'), key: 'actions', render: (_: any, r: any) => renderActions(r) },
         ]}
@@ -636,6 +684,7 @@ export default function ReturnRefundTab() {
           if (!confirmAction?.row?.id) return
           if (confirmAction.type === 'approve') approveMut.mutate(confirmAction.row.id)
           else if (confirmAction.type === 'receive') receiveMut.mutate(confirmAction.row.id)
+          else if (confirmAction.type === 'refund') refundMut.mutate(confirmAction.row.id)
           else closeMut.mutate(confirmAction.row.id)
         }}
       >

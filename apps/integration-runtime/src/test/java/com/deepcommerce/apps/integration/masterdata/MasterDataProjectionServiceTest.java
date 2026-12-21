@@ -87,4 +87,21 @@ class MasterDataProjectionServiceTest {
         TransactionScopeContext.set(TransactionScope.builder().tenantId("group").maisonId("group").build());
         assertThatThrownBy(service::salesContext).isInstanceOf(DcException.class);
     }
+
+    @Test
+    void normalizesDomainAliasesForCampaignsAndCareTickets() {
+        TransactionScopeContext.set(TransactionScope.builder().tenantId("maison-a").maisonId("maison-a").build());
+        when(repository.findByTenantIdAndMaisonIdAndDomainOrderBySourceIdAsc("maison-a", "maison-a", "campaign"))
+            .thenReturn(List.of(row("campaign", "C1", "{\"code\":\"CMP-1\"}")));
+        when(repository.findByTenantIdAndMaisonIdAndDomainOrderBySourceIdAsc("maison-a", "maison-a", "care_ticket"))
+            .thenReturn(List.of(row("care_ticket", "T1", "{\"ticketNo\":\"TKT-1\"}")));
+        MasterDataProjectionService service = new MasterDataProjectionService(repository, new ObjectMapper());
+
+        Map<String, Object> campaign = service.domain("campaigns");
+        Map<String, Object> care = service.domain("care-tickets");
+        assertThat(campaign.get("domain")).isEqualTo("campaign");
+        assertThat(care.get("domain")).isEqualTo("care_ticket");
+        assertThat((List<?>) campaign.get("items")).hasSize(1);
+        assertThat((List<?>) care.get("items")).hasSize(1);
+    }
 }

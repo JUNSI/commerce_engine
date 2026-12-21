@@ -52,6 +52,15 @@ public class ReturnRequest {
     @Column(name = "refund_status", length = 24)
     private String refundStatus;
 
+    @Transient
+    private String refundNo;
+
+    @Transient
+    private String refundFailureReason;
+
+    @Transient
+    private String currency;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

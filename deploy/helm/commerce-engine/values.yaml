@@ -362,6 +362,9 @@ services:
       SERVICE_INVENTORY_URL: "http://integration-runtime-api:8080"
       SERVICE_CART_URL: "http://commerce-runtime-api:8080"
       SERVICE_INTEGRATION_URL: "http://integration-runtime-api:8080"
+      CE_ADMIN_RUNTIME_RMA_ENABLED: "false"
+      CE_ADMIN_CARE_TICKET_WRITES_ENABLED: "false"
+      CE_ADMIN_CAMPAIGN_WRITES_ENABLED: "false"
       RABBIT_HOST: ce-rabbitmq
       REDIS_HOST: ce-redis-master
 
@@ -409,6 +412,8 @@ services:
     env:
       CE_INBOX_ENABLED: "true"
       CE_INTEGRATION_URL: "http://integration-runtime-api:8080"
+      CE_PAYMENT_URL: "http://payment-runtime-api:8080"
+      CE_RMA_ENABLED: "false"
       CE_POLICY_SIGNING_PUBLIC_KEY: "MCowBQYDK2VwAyEAQDQmBXINsPj8Z9i6QB8vF3j3FBtdZNNE2kJz/nppI/M="
       CE_COMMERCE_ROLE: commerce-api
       SPRING_PROFILES_ACTIVE: commerce-api
@@ -449,6 +454,8 @@ services:
         cpu: "1000m"
     env:
       CE_INTEGRATION_URL: "http://integration-runtime-api:8080"
+      CE_PAYMENT_URL: "http://payment-runtime-api:8080"
+      CE_RMA_ENABLED: "false"
       CE_POLICY_SIGNING_PUBLIC_KEY: "MCowBQYDK2VwAyEAQDQmBXINsPj8Z9i6QB8vF3j3FBtdZNNE2kJz/nppI/M="
       CE_COMMERCE_ROLE: commerce-worker
       SPRING_PROFILES_ACTIVE: commerce-worker
@@ -501,6 +508,8 @@ services:
       CE_PAYMENT_CALLBACK_VERIFY_ENABLED: "true"
       CE_SYNTHETIC_ENABLED: "false"
       CE_PAYMENT_SIMULATOR_ALLOWED: "false"
+      CE_PAYMENT_REFUND_ENABLED: "false"
+      CE_RECONCILIATION_ENABLED: "false"
       CE_PAYMENT_INTENT_REQUIRE_BINDING: "true"
       CE_PAYMENT_INTENT_VERIFY_QUOTE: "true"
       CE_PAYMENT_MERCHANT_ID: MERCH-CN-DEFAULT
@@ -540,6 +549,8 @@ services:
       CE_PAYMENT_CALLBACK_VERIFY_ENABLED: "true"
       CE_SYNTHETIC_ENABLED: "false"
       CE_PAYMENT_SIMULATOR_ALLOWED: "false"
+      CE_PAYMENT_REFUND_ENABLED: "false"
+      CE_RECONCILIATION_ENABLED: "false"
       CE_PAYMENT_INTENT_REQUIRE_BINDING: "true"
       CE_PAYMENT_INTENT_VERIFY_QUOTE: "true"
       CE_PAYMENT_MERCHANT_ID: MERCH-CN-DEFAULT

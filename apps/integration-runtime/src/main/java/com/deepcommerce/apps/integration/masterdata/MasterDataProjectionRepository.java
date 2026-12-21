@@ -9,4 +9,5 @@ import java.util.List;
 public interface MasterDataProjectionRepository extends JpaRepository<MasterDataProjection, Long> {
     List<MasterDataProjection> findByTenantIdAndMaisonIdOrderByDomainAscSourceIdAsc(String tenantId, String maisonId);
     List<MasterDataProjection> findByTenantIdAndMaisonIdAndDomainOrderBySourceIdAsc(String tenantId, String maisonId, String domain);
+    boolean existsByTenantIdAndMaisonIdAndDomainAndSourceId(String tenantId, String maisonId, String domain, String sourceId);
 }

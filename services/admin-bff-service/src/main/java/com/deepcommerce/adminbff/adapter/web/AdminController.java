@@ -90,6 +90,16 @@ public class AdminController {
     @org.springframework.beans.factory.annotation.Value("${ce.admin.campaign-writes.enabled:false}")
     private boolean campaignWritesEnabled;
 
+    @org.springframework.beans.factory.annotation.Value("${ce.admin.care-ticket-writes.enabled:false}")
+    private boolean careTicketWritesEnabled;
+
+    private void requireCareTicketWritesEnabled(String action) {
+        if (!careTicketWritesEnabled) {
+            throw new ResponseStatusException(HttpStatus.GONE,
+                "Care tickets are owned by the external CRM/care system; legacy admin-bff care write is retired (" + action + ")");
+        }
+    }
+
     private void requireCampaignWritesEnabled(String action) {
         if (!campaignWritesEnabled) {
             throw new ResponseStatusException(HttpStatus.GONE,
@@ -552,9 +562,14 @@ public class AdminController {
         Map<String, Object> kpi = new HashMap<>();
         kpi.put("totalOrders", orderSummary.getOrDefault("totalOrders", 0));
         kpi.put("pendingPaymentOrders", orderSummary.getOrDefault("pendingPaymentOrders", 0));
-        List<CareTicket> allCareTickets = careTicketAdminClient.listCareTickets(0, 1000, null, null).getTicketsList();
-        kpi.put("totalCareTickets", allCareTickets.size());
-        kpi.put("openCareTickets", allCareTickets.stream().filter(t -> "Open".equals(t.getStatus())).count());
+        List<Map<String, Object>> projectedTickets = masterDataProjectionClient.items("care-tickets");
+        if (projectedTickets == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                "Care ticket master projection is unavailable; check Integration Runtime CRM sync");
+        }
+        kpi.put("totalCareTickets", projectedTickets.size());
+        kpi.put("openCareTickets", projectedTickets.stream()
+            .filter(t -> "Open".equalsIgnoreCase(str(t, "status"))).count());
 
         if (isSysAdmin || isOps || isSa) {
             List<Approval> allApprovals = approvalAdminClient.listApprovals(0, 1000, null);
@@ -917,10 +932,12 @@ public class AdminController {
     public Result<PageResult<PaymentDto>> listPayments(
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "10") int size,
-            @RequestParam(name = "status", required = false) String status) {
-        Map<String, Object> remoteResult = paymentServiceClient.listPayments(page, size, status);
+            @RequestParam(name = "status", required = false) String status,
+            @RequestParam(name = "search", required = false) String search) {
+        Map<String, Object> remoteResult = paymentServiceClient.listPayments(page, size, status, search);
         if (remoteResult == null || remoteResult.get("data") == null) {
-            return Result.ok(new PageResult<>(List.of(), 0, page, size, false), TraceContext.getOrCreate());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                "Payment Runtime is unavailable; payment list cannot be loaded");
         }
         @SuppressWarnings("unchecked")
         Map<String, Object> data = (Map<String, Object>) remoteResult.get("data");
@@ -935,8 +952,8 @@ public class AdminController {
     @RequirePermission("oc:payment:view")
     @GetMapping("/payments/transactions")
     public Result<Map<String, Object>> listPaymentTransactions() {
-        // TODO: integrate with payment-service transaction API when available
-        return Result.ok(Map.of("data", List.of()), TraceContext.getOrCreate());
+        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED,
+            "Payment transaction ledger is not exposed by Payment Runtime yet; use payment intents and refunds");
     }
 
     @RequirePermission("oc:payment:view")
@@ -2072,28 +2089,52 @@ public class AdminController {
     public Result<PageResult<CareTicketDto>> listCareTickets(
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "10") int size,
-            @RequestParam(name = "status", required = false) String status) {
-        List<com.deepcommerce.proto.care.CareTicket> all = careTicketAdminClient.listCareTickets(0, 1000, status, null).getTicketsList();
-        List<CareTicketDto> dtos = all.stream().map(this::toDto).toList();
-        int from = page * size;
-        int to = Math.min(from + size, dtos.size());
-        List<CareTicketDto> pageData = from < dtos.size() ? dtos.subList(from, to) : List.of();
-        return Result.ok(new PageResult<>(pageData, dtos.size(), page, size, (long) to < dtos.size()), TraceContext.getOrCreate());
+            @RequestParam(name = "status", required = false) String status,
+            @RequestParam(name = "search", required = false) String search) {
+        List<Map<String, Object>> content = masterDataProjectionClient.items("care-tickets");
+        if (content == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                "Care ticket master projection is unavailable; check Integration Runtime CRM sync");
+        }
+        List<CareTicketDto> dtos = content.stream().map(this::mapToCareTicketDto).toList();
+        if (status != null && !status.isEmpty()) {
+            dtos = dtos.stream().filter(c -> status.equalsIgnoreCase(c.status())).toList();
+        }
+        if (search != null && !search.isEmpty()) {
+            String needle = search.toLowerCase();
+            dtos = dtos.stream().filter(c ->
+                (c.ticketNo() != null && c.ticketNo().toLowerCase().contains(needle))
+                    || (c.orderNo() != null && c.orderNo().toLowerCase().contains(needle))
+                    || (c.subject() != null && c.subject().toLowerCase().contains(needle))).toList();
+        }
+        int start = page * size;
+        int end = Math.min(start + size, dtos.size());
+        List<CareTicketDto> pageData = start < dtos.size() ? dtos.subList(start, end) : List.of();
+        return Result.ok(new PageResult<>(pageData, dtos.size(), page, size, (long) end < dtos.size()),
+            TraceContext.getOrCreate());
     }
 
     @RequirePermission("oc:care:view")
     @GetMapping("/care-tickets/{id}")
     public Result<CareTicketDto> getCareTicket(@PathVariable Long id) {
-        com.deepcommerce.proto.care.CareTicket entity = careTicketAdminClient.getCareTicket(id);
-        if (entity == null) {
+        List<Map<String, Object>> content = masterDataProjectionClient.items("care-tickets");
+        if (content == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                "Care ticket master projection is unavailable; check Integration Runtime CRM sync");
+        }
+        CareTicketDto match = content.stream().map(this::mapToCareTicketDto)
+            .filter(c -> id.equals(c.id()))
+            .findFirst().orElse(null);
+        if (match == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.careTicket.notFound"));
         }
-        return Result.ok(toDto(entity), TraceContext.getOrCreate());
+        return Result.ok(match, TraceContext.getOrCreate());
     }
 
     @RequirePermission("oc:care:handle")
     @PostMapping("/care-tickets")
     public Result<CareTicketDto> createCareTicket(@RequestBody CareTicketDto dto) {
+        requireCareTicketWritesEnabled("createCareTicket");
         CreateCareTicketRequest req = CreateCareTicketRequest.newBuilder()
                 .setTicketNo("TKT" + System.currentTimeMillis())
                 .setOrderNo(dto.orderNo())
@@ -2113,6 +2154,7 @@ public class AdminController {
     @RequirePermission("oc:care:handle")
     @PutMapping("/care-tickets/{id}")
     public Result<CareTicketDto> updateCareTicket(@PathVariable Long id, @RequestBody CareTicketDto dto) {
+        requireCareTicketWritesEnabled("updateCareTicket");
         com.deepcommerce.proto.care.CareTicket entity = careTicketAdminClient.getCareTicket(id);
         if (entity == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.careTicket.notFound"));
@@ -2136,6 +2178,7 @@ public class AdminController {
     @RequirePermission("oc:care:handle")
     @PostMapping("/care-tickets/batch-update-status")
     public Result<List<CareTicketDto>> batchUpdateCareTicketStatus(@RequestBody Map<String, Object> request) {
+        requireCareTicketWritesEnabled("batchUpdateCareTicketStatus");
         @SuppressWarnings("unchecked")
         List<Integer> idInts = (List<Integer>) request.get("ids");
         String status = (String) request.get("status");
@@ -2469,16 +2512,12 @@ public class AdminController {
             @RequestParam(name = "campaignType", required = false) String campaignType,
             @RequestParam(name = "accessType", required = false) String accessType,
             @RequestParam(name = "approvalStage", required = false) String approvalStage) {
-        Map<String, Object> remoteResult = campaignServiceClient.listCampaigns(0, 1000);
-        if (remoteResult == null || remoteResult.get("data") == null) {
+        List<Map<String, Object>> content = masterDataProjectionClient.items("campaigns");
+        if (content == null) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                 "Campaign external source is unavailable; check Integration Runtime campaign projection");
         }
-        @SuppressWarnings("unchecked")
-        Map<String, Object> data = (Map<String, Object>) remoteResult.get("data");
-        @SuppressWarnings("unchecked")
-        List<Map<String, Object>> content = (List<Map<String, Object>>) data.get("content");
-        List<CampaignDto> dtos = content != null ? content.stream().map(this::mapToCampaignDto).toList() : List.of();
+        List<CampaignDto> dtos = content.stream().map(this::mapToCampaignDto).toList();
         if (status != null && !status.isEmpty()) {
             dtos = dtos.stream().filter(c -> status.equals(c.status())).toList();
         }
@@ -2560,13 +2599,16 @@ public class AdminController {
             @RequestParam(required = false) String boutiqueCode,
             @RequestParam(required = false) String customerSegment,
             @RequestParam(required = false) java.util.List<String> skus) {
-        Map<String, Object> remoteResult = campaignServiceClient.findApplicableCampaigns(channel, boutiqueCode, customerSegment, skus);
-        if (remoteResult == null || remoteResult.get("data") == null) {
-            return Result.ok(List.of(), TraceContext.getOrCreate());
+        List<Map<String, Object>> content = masterDataProjectionClient.items("campaigns");
+        if (content == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                "Campaign external source is unavailable; check Integration Runtime campaign projection");
         }
-        @SuppressWarnings("unchecked")
-        java.util.List<Map<String, Object>> data = (java.util.List<Map<String, Object>>) remoteResult.get("data");
-        java.util.List<CampaignDto> dtos = data != null ? data.stream().map(this::mapToCampaignDto).toList() : List.of();
+        java.util.List<CampaignDto> dtos = content.stream().map(this::mapToCampaignDto)
+            .filter(c -> channel == null || channel.isBlank() || c.channels() == null || c.channels().contains(channel))
+            .filter(c -> boutiqueCode == null || boutiqueCode.isBlank() || c.applicableBoutiques() == null
+                || c.applicableBoutiques().contains(boutiqueCode))
+            .toList();
         return Result.ok(dtos, TraceContext.getOrCreate());
     }
 
@@ -2821,8 +2863,23 @@ public class AdminController {
     }
 
     @SuppressWarnings("unchecked")
+
+    private CareTicketDto mapToCareTicketDto(Map<String, Object> m) {
+        Long id = m.get("id") instanceof Number n ? n.longValue() : null;
+        if (id == null && str(m, "_sourceId") != null) {
+            try { id = Long.parseLong(str(m, "_sourceId")); } catch (Exception ignored) { id = null; }
+        }
+        return new CareTicketDto(id, str(m, "ticketNo"), str(m, "orderNo"), str(m, "customerId"),
+            str(m, "type"), str(m, "status"), str(m, "priority"), str(m, "subject"),
+            str(m, "description"), str(m, "assignedTo"), str(m, "returnReason"),
+            str(m, "refundStatus"), str(m, "createdAt"), str(m, "updatedAt"));
+    }
+
     private CampaignDto mapToCampaignDto(Map<String, Object> m) {
         Long id = m.get("id") instanceof Number n ? n.longValue() : null;
+        if (id == null && str(m, "_sourceId") != null) {
+            try { id = Long.parseLong(str(m, "_sourceId")); } catch (Exception ignored) { id = null; }
+        }
         int value = 0;
         Object v = m.get("discountValue");
         if (v instanceof Number n) value = n.intValue();

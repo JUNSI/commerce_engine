@@ -62,6 +62,10 @@ ce:
     url: ${CE_MANAGEMENT_URL:}
   integration:
     url: ${CE_INTEGRATION_URL:http://integration-runtime:8080}
+  payment:
+    url: ${CE_PAYMENT_URL:http://payment-runtime:8080}
+  rma:
+    enabled: ${CE_RMA_ENABLED:false}
   ownership:
     mode: ${CE_OWNERSHIP_MODE:enforce}
   quota:

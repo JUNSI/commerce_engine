@@ -28,14 +28,22 @@ public class MasterDataProjectionClient {
         return webClientBuilder.baseUrl(integrationUrl).build();
     }
 
-    @SuppressWarnings("unchecked")
     public List<Map<String, Object>> items(String domain) {
+        return itemsWithMetadata(domain);
+    }
+
+    /**
+     * Returns projection payloads enriched with read-only provenance metadata
+     * (_sourceSystem/_sourceId/_version/_syncedAt/_syncStatus) from Integration Runtime.
+     */
+    @SuppressWarnings("unchecked")
+    public List<Map<String, Object>> itemsWithMetadata(String domain) {
         try {
             Map<String, Object> response = getClient().get()
                 .uri("/api/v1/integrations/master-data/{domain}", domain)
                 .retrieve()
                 .bodyToMono(Map.class)
-                .block();
+                .block(java.time.Duration.ofSeconds(8));
             if (response == null || response.get("data") == null
                 || !(response.get("data") instanceof Map<?, ?> data)) {
                 return null;
@@ -46,9 +54,17 @@ public class MasterDataProjectionClient {
             }
             List<Map<String, Object>> payloads = new ArrayList<>();
             for (Object row : rows) {
-                if (row instanceof Map<?, ?> item && item.get("payload") instanceof Map<?, ?> payload) {
-                    payloads.add((Map<String, Object>) payload);
+                if (!(row instanceof Map<?, ?> item)) continue;
+                Map<String, Object> payload = new java.util.LinkedHashMap<>();
+                if (item.get("payload") instanceof Map<?, ?> rawPayload) {
+                    rawPayload.forEach((k, v) -> payload.put(String.valueOf(k), v));
                 }
+                if (item.get("sourceSystem") != null) payload.put("_sourceSystem", item.get("sourceSystem"));
+                if (item.get("sourceId") != null) payload.put("_sourceId", item.get("sourceId"));
+                if (item.get("version") != null) payload.put("_version", item.get("version"));
+                if (item.get("syncedAt") != null) payload.put("_syncedAt", item.get("syncedAt"));
+                if (item.get("syncStatus") != null) payload.put("_syncStatus", item.get("syncStatus"));
+                payloads.add(payload);
             }
             return payloads;
         } catch (Exception e) {

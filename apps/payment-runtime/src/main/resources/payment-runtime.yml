@@ -53,9 +53,13 @@ ce:
     enabled: ${CE_SYNTHETIC_ENABLED:false}
   commerce:
     url: ${CE_COMMERCE_URL:}
+  reconciliation:
+    enabled: ${CE_RECONCILIATION_ENABLED:false}
   payment:
     simulator:
       allowed: ${CE_PAYMENT_SIMULATOR_ALLOWED:false}
+    refund:
+      enabled: ${CE_PAYMENT_REFUND_ENABLED:false}
     intent:
       require-binding: ${CE_PAYMENT_INTENT_REQUIRE_BINDING:true}
       verify-quote: ${CE_PAYMENT_INTENT_VERIFY_QUOTE:true}
