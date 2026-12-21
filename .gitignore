@@ -72,3 +72,10 @@ data/
 
 # JDK
 .jdks/
+
+# Local Redis snapshots
+dump.rdb
+
+# Python bytecode
+__pycache__/
+*.py[cod]

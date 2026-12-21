@@ -192,7 +192,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\"username\":\"admin\",\"password\":\"local-dev-only\"}",
+              "raw": "{\"username\":\"admin\",\"password\":\"local-dev\"}",
               "options": {
                 "raw": {
                   "language": "json"

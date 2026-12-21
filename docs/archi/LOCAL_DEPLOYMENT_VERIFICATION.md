@@ -250,6 +250,7 @@ export CE_ADMIN_REQUIRE_MFA=true
 export CE_AUTH_HMAC_SECRET="$CE_AUTH_HMAC_SECRET"
 export CE_AUTH_CONFIG_KEY="${CE_AUTH_CONFIG_KEY:-local-dev-adapter-config-key-change-me}"
 export CE_ADMIN_AUDIENCE=admin-bff
+export CE_ADMIN_DEV_PASSWORD="${CE_ADMIN_DEV_PASSWORD:-local-dev}"
 export CE_ADMIN_DEV_ISSUER=ce-local-dev
 export CE_ADMIN_DEV_AUDIENCE=admin-bff
 export CE_ADMIN_DEV_TENANT=maison-a
@@ -483,14 +484,15 @@ Notes:
 
 The login endpoint is implemented by `AuthController` and is active only with a
 `dev`, `local`, or `test` profile. It requires `CE_AUTH_HMAC_SECRET` (>= 32 bytes)
-and accepts any non-empty username/password (dev convenience only). The username
+and validates the password against `CE_ADMIN_DEV_PASSWORD` (default `local-dev`
+in the local scripts/compose/Helm values; dev convenience only). The username
 controls inferred roles (`admin` -> broad admin roles).
 
 ```bash
 curl -sS -X POST http://127.0.0.1:8104/admin/api/v1/auth/login \
   -H 'Content-Type: application/json' \
   -H 'X-CE-Tenant-Id: maison-a' \
-  -d '{"username":"admin","password":"local-dev-only"}' | tee /tmp/ce-login.json
+  -d '{"username":"admin","password":"local-dev"}' | tee /tmp/ce-login.json
 
 LOGIN_TOKEN=$(python3 - <<'PY'
 import json
@@ -502,7 +504,9 @@ echo "${LOGIN_TOKEN:0:40}..."
 
 Expected response shape: `{"data":{"success":true,"token":"...","userId":"admin","roles":[...],"expiresIn":86400},"traceId":"..."}`.
 If `success` is false with `Dev login is disabled: CE_AUTH_HMAC_SECRET is not configured`,
-restart admin-bff with a >= 32-byte `CE_AUTH_HMAC_SECRET`.
+restart admin-bff with a >= 32-byte `CE_AUTH_HMAC_SECRET`. If it reports
+`Invalid username or password`, use the configured `CE_ADMIN_DEV_PASSWORD`
+(default `local-dev`).
 
 Use the token against a protected admin endpoint (expected: not 401; downstream
 service unavailability yields 5xx, which still confirms token acceptance):
