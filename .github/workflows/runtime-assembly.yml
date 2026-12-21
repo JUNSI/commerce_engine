@@ -37,7 +37,7 @@ jobs:
           ./mvnw -B -ntp "-Dapi.version=$api" -Dmaven.repo.local="$(mktemp -d)" \
             -pl apps/commerce-runtime,apps/payment-runtime,apps/management-runtime,apps/integration-runtime -am \
             clean test-compile org.apache.maven.plugins:maven-surefire-plugin:3.6.1:test \
-            '-Dtest=*RuntimeApiStartupTest,*RuntimeWorkerStartupTest,CommerceRuntimeRoleTest,ApplicationOwnershipArchitectureTest' \
+            '-Dtest=*RuntimeApiStartupTest,*RuntimeWorkerStartupTest,CommerceRuntimeRoleTest,CommerceRoleSettingsTest,ApplicationOwnershipArchitectureTest' \
             -Dsurefire.failIfNoSpecifiedTests=false
       - name: Require reports from every selected runtime class
         run: |
@@ -48,7 +48,7 @@ jobs:
               reports = pathlib.Path(f"apps/{app}-runtime/target/surefire-reports")
               names = [f"{app.title()}Runtime{role}StartupTest" for role in ("Api", "Worker")]
               if app == "commerce":
-                  names.extend(["CommerceRuntimeRoleTest", "ApplicationOwnershipArchitectureTest"])
+                  names.extend(["CommerceRuntimeRoleTest", "CommerceRoleSettingsTest", "ApplicationOwnershipArchitectureTest"])
               for name in names:
                   path = reports / f"TEST-com.deepcommerce.apps.{app}.{name}.xml"
                   suite = ET.parse(path).getroot()

@@ -87,8 +87,42 @@ public class CommerceRuntimeApplication {
     private static final String CONFIG_NAME = "commerce-runtime";
     private static final String OWNER = "commerce";
     private static final String LABEL = "Commerce runtime";
-    private static final String API_PROFILE = "commerce-api";
-    private static final String WORKER_PROFILE = "commerce-worker";
+    private enum Role {
+        API("commerce-api", "servlet"),
+        WORKER("commerce-worker", "none");
+
+        private final String profile;
+        private final String webType;
+
+        Role(String profile, String webType) {
+            this.profile = profile;
+            this.webType = webType;
+        }
+
+        static Role resolve(List<String> profiles) {
+            boolean api = profiles.contains(API.profile);
+            boolean worker = profiles.contains(WORKER.profile);
+            if (api == worker) {
+                throw new IllegalStateException(LABEL + " requires exactly one role: "
+                        + API.profile + " or " + WORKER.profile);
+            }
+            return api ? API : WORKER;
+        }
+
+        static Role from(Environment environment) {
+            Role active = resolve(List.of(environment.getActiveProfiles()));
+            // An explicit spring.profiles.active can shadow the role placeholder in commerce-runtime.yml.
+            String[] requested = environment.getProperty("CE_COMMERCE_ROLE", String[].class);
+            if (requested != null) {
+                Role declared = resolve(List.of(requested));
+                if (declared != active) {
+                    throw new IllegalStateException(LABEL + " CE_COMMERCE_ROLE " + declared.profile
+                            + " conflicts with active profile " + active.profile);
+                }
+            }
+            return active;
+        }
+    }
 
     public static void main(String[] args) {
         var application = application();
@@ -105,16 +139,11 @@ public class CommerceRuntimeApplication {
     @Bean
     static BeanFactoryPostProcessor guardCommerceRuntimeSettings(Environment environment) {
         return factory -> {
-            var activeProfiles = List.of(environment.getActiveProfiles());
-            boolean api = activeProfiles.contains(API_PROFILE);
-            boolean worker = activeProfiles.contains(WORKER_PROFILE);
-            if (api == worker) {
-                throw new IllegalStateException(LABEL + " requires exactly one role: " + API_PROFILE + " or " + WORKER_PROFILE);
-            }
-            String expectedWebAppType = api ? "servlet" : "none";
+            Role role = Role.from(environment);
+            String expectedWebAppType = role.webType;
             String actual = environment.getProperty("spring.main.web-application-type");
             if (!expectedWebAppType.equals(actual)) {
-                throw new IllegalStateException(LABEL + " profile " + (api ? API_PROFILE : WORKER_PROFILE)
+                throw new IllegalStateException(LABEL + " profile " + role.profile
                         + " requires spring.main.web-application-type=" + expectedWebAppType);
             }
             ApplicationRuntimeSettings.validateSchema(environment, LABEL);
