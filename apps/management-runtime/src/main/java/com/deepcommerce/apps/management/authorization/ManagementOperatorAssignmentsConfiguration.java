@@ -32,9 +32,28 @@ import java.util.function.Function;
 class ManagementOperatorAssignmentsConfiguration {
     private static final Logger log = LoggerFactory.getLogger(ManagementOperatorAssignmentsConfiguration.class);
     private static final String PREFIX = "ce.management.operator-assignments.";
+    private static final String WORKSPACES = PREFIX + "workspaces";
     private static final String DRAFTS = PREFIX + "drafts";
     private static final String ORDER_READ = PREFIX + "order-read";
     private static final String ORDER_EXPORT = PREFIX + "order-export";
+
+    record WorkspaceGrant(String subject, String workspaceId, String tenant, String maison, String market, String seller) {
+        WorkspaceGrant validated() {
+            if (!com.deepcommerce.platform.ownership.ScopeIdentifier.isExact(workspaceId)) {
+                throw new IllegalArgumentException("Exact workspace ID required");
+            }
+            new SellingScopeGrant(subject, tenant, maison, market, seller).assignment();
+            return this;
+        }
+    }
+
+    record WorkspaceAssignments(Optional<Set<WorkspaceGrant>> grants) {}
+
+    @Bean
+    @ConditionalOnProperty(prefix = WORKSPACES, name = "enabled", havingValue = "true")
+    WorkspaceAssignments deployedWorkspaceAssignments(Environment environment) {
+        return new WorkspaceAssignments(load(environment, WORKSPACES, WorkspaceGrant.class, WorkspaceGrant::validated));
+    }
 
     @Bean
     @ConditionalOnProperty(prefix = DRAFTS, name = "enabled", havingValue = "true")
