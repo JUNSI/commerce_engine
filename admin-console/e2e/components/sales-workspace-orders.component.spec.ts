@@ -118,6 +118,8 @@ test.describe('Sales Workspace orders and drafts', () => {
 
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sales Workspace')
     await expect(page.getByRole('tab')).toHaveCount(0)
+    await expect(page.locator('#continuity')).toHaveCount(0)
+    await expect(page.getByTestId('continuity-panel')).toHaveCount(0)
     await expect(page.getByRole('heading', { name: 'Recent Orders' })).toHaveCount(0)
     await expect(page.locator('tr', { hasText: 'ORD-DRAFT-71' })).toHaveCount(0)
 

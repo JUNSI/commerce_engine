@@ -52,6 +52,7 @@ for (const [role, expected] of Object.entries(EXPECTED_BY_ROLE)) {
         await expect(nav.getByRole('link', { name: 'Sales Workspace' })).toBeVisible()
         await expect(nav.getByRole('link', { name: 'Order Management' })).toBeVisible()
         await expect(nav.getByRole('link', { name: 'Payment Management' })).toHaveCount(0)
+        await expect(nav.getByRole('link', { name: 'Pending Requests' })).toHaveCount(0)
         await expect(nav.getByText('Business Operations', { exact: true })).toHaveCount(0)
         await expect(nav.getByText('Business Policies', { exact: true })).toHaveCount(0)
       }

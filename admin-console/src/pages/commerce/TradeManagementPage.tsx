@@ -9,10 +9,11 @@ import PaymentTab from '@/pages/oc/PaymentTab'
 import RiskReviewTab from '@/pages/oc/RiskReviewTab'
 import AfterSalesTab from '@/pages/oc/AfterSalesTab'
 import ReturnRefundTab from '@/pages/oc/ReturnRefundTab'
+import PendingRequestsTab from '@/pages/oc/PendingRequestsTab'
 
-type TradeTab = 'sales' | 'orders' | 'payments' | 'aftersales' | 'risk-review'
+type TradeTab = 'sales' | 'orders' | 'payments' | 'aftersales' | 'risk-review' | 'continuity'
 
-const VALID_TABS: TradeTab[] = ['sales', 'orders', 'payments', 'aftersales', 'risk-review']
+const VALID_TABS: TradeTab[] = ['sales', 'orders', 'payments', 'aftersales', 'risk-review', 'continuity']
 
 function AfterSalesPanel() {
   const [searchParams] = useSearchParams()
@@ -35,6 +36,7 @@ export default function TradeManagementPage() {
     payments: { title: t('menu.paymentMgmt'), permission: 'oc:payment:view' },
     aftersales: { title: t('menu.afterSalesMgmt'), permission: 'oc:care:view' },
     'risk-review': { title: t('menu.riskReview'), permission: 'oc:order:view' },
+    continuity: { title: t('menu.pendingRequests'), permission: 'oc:order:view' },
   }
   const currentMeta = tabMeta[activeTab]
   if (isSa && activeTab !== 'sales' && activeTab !== 'orders') {
@@ -57,6 +59,7 @@ export default function TradeManagementPage() {
           {activeTab === 'payments' && <PaymentTab />}
           {activeTab === 'aftersales' && <AfterSalesPanel />}
           {activeTab === 'risk-review' && <RiskReviewTab />}
+          {activeTab === 'continuity' && <PendingRequestsTab />}
         </PermissionGuard>
       </div>
     </div>

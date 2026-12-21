@@ -77,6 +77,7 @@ test.describe('Standard admin sidebar shell and typography', () => {
     await expect(tradeButton).toHaveAttribute('aria-expanded', 'true')
     await expect(nav.getByRole('link', { name: 'Sales Workspace' })).toBeVisible()
     await expect(nav.getByRole('link', { name: 'Order Management' })).toBeVisible()
+    await expect(nav.getByRole('link', { name: 'Pending Requests' })).toBeVisible()
     await expect(sidebar.locator('#nav-section-commerce')).toHaveClass(/bg-sidebar-alt\/75/)
   })
 

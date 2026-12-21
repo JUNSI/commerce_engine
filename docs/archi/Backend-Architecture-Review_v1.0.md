@@ -277,10 +277,10 @@
 - `./mvnw clean compile -Dmaven.test.skip=true`：PASS。
 - 定向 Maven 测试：`common-web`、`common-event`（排除需要 Docker 的 `InboxAtomicityMySqlTest`）、`configuration-service`、`payment-service`（排除 Testcontainers `PaymentIntegrationTest`）、`admin-bff-service`、`cart-service`、`commerce-runtime`、`payment-runtime`、`integration-runtime`、`management-runtime` 均通过；覆盖 Ed25519 公钥验签、Runtime 权限 fail-closed、InternalHttpClient 重试/trace、Inbox 事务去重/回滚与 payment settlement→trace、批量支付租户范围查询与订单可见分页。
 - `make harness-check`：PASS（OpenAPI 73 路径覆盖、平台 schema 一致性、迁移/模块边界、secrets 扫描均通过；Trivy/gitleaks 本机未安装按原样跳过）。
-- `admin-console` `npm run verify`：PASS（i18n 3,597、hygiene、tsc、Vitest 30、build:prod）。
+- `admin-console` `npm run verify`：PASS（i18n 3,611、hygiene、tsc、Vitest 30、build:prod）。
 - 本地 H2 真实栈重建并启动后执行 `admin-console/scripts/run-ui-smoke.mjs`：全部 11 项 UI 流程 PASS（包含 Ed25519 签名政策激活后 runtime 验签、workspace 切换、报价/订单/支付/连续性/trace 流程）。
 - 手工安全检查：未认证 trace=401、未认证 payments=401、跨租户 price-book=403、API proxy 写请求=`405 METHOD_NOT_ALLOWED`、admin-bff 订单列表=200、租户范围 payment batch=200、admin-bff 遗留库存/退货本地写=`410 Gone`。
-- Playwright 全量：**168 passed**（含新增销售工作区异步搜索/分页/错误重试/键盘选择、新建订单重置、订单列表批量操作及运营列表 KPI 卡片清理用例）。
+- Playwright 全量：**172 passed**（含新增销售工作区异步搜索/分页/错误重试/键盘选择、新建订单重置、订单列表批量操作、运营列表 KPI 卡片清理及待确认申请独立队列用例）。
 
 ### 7.2 未改变的外部验收边界
 
@@ -297,4 +297,5 @@
 - **Sales reference lookup (D-83)**: Integration Runtime master-data domain reads add server-side `q`/`channel`/`page`/`size` filtering and pagination (bounded preview of 20 per domain in `sales-context`); Commerce Runtime adds tenant/maison-scoped `GET /api/v1/reference/options/{domain}` (`customers|products|stores`); Admin Console replaces native customer/store/product selects with debounced server-backed `SearchableSelect` (paged Load more, loading/empty/error-retry, retained selection, keyboard/ARIA support, source/sync/read-only provenance). Local H2 API smoke validated paging, channel filtering and group-scope `403`; `run-ui-smoke.mjs` passed and OpenAPI coverage is 73 active S0 paths.
 - **Order management UX (D-84)**: Sales Workspace adds a direct `New order` action that confirms before clearing the current local transaction flow while preserving customer/store context; `Order Management` replaces the `Orders & Drafts` menu/page naming; the order list adds permission-scoped actionable row selection plus `Batch confirm` / `Batch cancel` with confirmation dialogs, toast feedback and list refresh. `run-ui-smoke.mjs` covers new-order confirmation reset; admin-bff batch order forwarding test and Playwright bulk-action coverage pass.
 - **UI cleanup (D-85)**: Removed current-page/shown-record KPI card strips from Product Management, Campaign Management, Store Management, Inventory and Reconciliation Dashboard; kept server-backed Payment/Returns summaries and campaign detail metrics. Added Playwright regression coverage for removed strips.
+- **Continuity UX (D-86)**: Sales Workspace removes the always-on step-5 continuity/pending block; exception handling appears only for actual payment exceptions (or local/test simulator), with production failure type derived read-only. Pending confirmation requests move to dedicated `Transaction Management → Pending Requests` (`/commerce?tab=continuity`) with default pending filter, history filters, search/pagination and resolve actions; portal task links there for Maison roles. Playwright (including accessibility) and local H2 smoke pass.
 - **External boundaries unchanged**: real MySQL/RabbitMQ/ES/Keycloak/Vault/Kong/Istio/Helm/K8s, SAP/CRM/OMS/PSP sandbox, and formal three-round S-AC01~12 on a fixed main SHA remain target-environment verification.

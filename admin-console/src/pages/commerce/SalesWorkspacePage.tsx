@@ -1,8 +1,9 @@
 import NativeSelect from '@/components/ui/NativeSelect'
 import SearchableSelect from '@/components/ui/SearchableSelect'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useInfiniteQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { useNavigate } from 'react-router-dom'
 import {
   ShoppingBag,
   ReceiptText,
@@ -40,7 +41,6 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import StatusBadge from '@/components/ui/StatusBadge'
 import Badge from '@/components/ui/Badge'
 import Button from '@/components/ui/Button'
-import StatusInline from '@/components/ui/StatusInline'
 import Tag from '@/components/ui/Tag'
 import PageHeader from '@/components/PageHeader'
 
@@ -179,6 +179,8 @@ function scopeHeaders(workspace: any, store: any, customerId: string, sessionId:
 export default function SalesWorkspacePage({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useTranslation()
   const { state } = useConsole()
+  const qc = useQueryClient()
+  const navigate = useNavigate()
   const workspace = state.currentWorkspace
   const isGroup = workspace?.type === 'group'
   const workspaceKey = workspace?.id || ''
@@ -239,9 +241,8 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
   const [continuityDecision, setContinuityDecision] = useState<any | null>(null)
   const [continuityError, setContinuityError] = useState<string | null>(null)
   const [continuityBusy, setContinuityBusy] = useState(false)
-  const [pendingRequests, setPendingRequests] = useState<any[]>([])
-  const [pendingLoading, setPendingLoading] = useState(false)
-  const [pendingError, setPendingError] = useState<string | null>(null)
+  const [continuityOpen, setContinuityOpen] = useState(false)
+  const [createdPendingNo, setCreatedPendingNo] = useState<string | null>(null)
 
   const [selectedIdentityExtra, setSelectedIdentityExtra] = useState<any | null>(null)
   const [selectedStoreExtra, setSelectedStoreExtra] = useState<any | null>(null)
@@ -259,6 +260,8 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
   const canHandlePayment = hasPermission(roles, 'oc:payment:handle')
   const readOnly = !canHandleOrder
   const simulatorEnabled = Boolean((import.meta as any).env?.DEV) || (import.meta as any).env?.VITE_USE_MOCKS === 'true' || (import.meta as any).env?.VITE_PAYMENT_SIMULATOR === 'true'
+  const intentStatus = String(intent?.status || '').toUpperCase()
+  const paymentNeedsException = Boolean(intent && (intentStatus === 'UNKNOWN' || (intent.allowedActions || []).includes('CREATE_PENDING_CONFIRMATION')))
 
   const selectedIdentity = useMemo(
     () => reference?.identities.find((i: any) => i.customerId === selection.customerId)
@@ -298,6 +301,16 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
       setPaymentMethod(paymentMethods[0])
     }
   }, [paymentMethods, paymentMethod])
+
+  useEffect(() => {
+    if (paymentNeedsException) setContinuityOpen(true)
+  }, [paymentNeedsException])
+
+  useEffect(() => {
+    if (!simulatorEnabled && paymentNeedsException && !continuityDecision) {
+      setFailureType(intentStatus === 'UNKNOWN' ? 'UNKNOWN' : 'UNAVAILABLE')
+    }
+  }, [simulatorEnabled, paymentNeedsException, intentStatus, continuityDecision])
 
   const nextPageParam = (lastPage: { page?: number; hasNext?: boolean }) => {
     if (!lastPage?.hasNext) return undefined
@@ -340,22 +353,6 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
     enabled: Boolean(reference && !isGroup),
     retry: false,
   })
-
-  const loadPending = useCallback(async () => {
-    if (!workspaceKey) return
-    setPendingLoading(true)
-    setPendingError(null)
-    try {
-      const rows = await continuityApi.list()
-      setPendingRequests(rows || [])
-    } catch (err: any) {
-      if (!isStaleError(err)) {
-        setPendingError(apiErrorMessage(err, t, 'commerce.pendingLoadFailed'))
-      }
-    } finally {
-      setPendingLoading(false)
-    }
-  }, [workspaceKey, t])
 
   const refreshBasket = useCallback(async (masterId: number | string, headers: Record<string, string>) => {
     const [cart, items, linkRows] = await Promise.all([
@@ -412,7 +409,8 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
     setOrderNotice(null)
     setIntentError(null)
     setContinuityError(null)
-    setPendingError(null)
+    setContinuityOpen(false)
+    setCreatedPendingNo(null)
     setOrderLookupError(null)
     setSelectedIdentityExtra(null)
     setSelectedStoreExtra(null)
@@ -649,7 +647,6 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
       }
     }
     void run()
-    void loadPending()
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspaceKey, isGroup, generation, referenceReloadToken])
@@ -745,7 +742,8 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
     setOrderLookupError(null)
     setIntentError(null)
     setContinuityError(null)
-    setPendingError(null)
+    setContinuityOpen(false)
+    setCreatedPendingNo(null)
     localStorage.removeItem(stateKey)
     localStorage.removeItem(linesKey)
     localStorage.removeItem(splitKey)
@@ -754,7 +752,7 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
 
   const handleNewOrder = () => {
     if (!canHandleOrder) return
-    const hasActiveFlow = Boolean(master || checkout || quote || order || intent || savedOrderNo || continuityDecision)
+    const hasActiveFlow = Boolean(master || checkout || quote || order || intent || savedOrderNo || continuityDecision || continuityOpen)
     if (!hasActiveFlow) {
       performNewOrder()
       return
@@ -1177,6 +1175,7 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
     if (!canHandleOrder) return
     setContinuityBusy(true)
     setContinuityError(null)
+    setCreatedPendingNo(null)
     try {
       const decision = await continuityApi.evaluate({
         failureType,
@@ -1203,8 +1202,13 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
       setContinuityError(t('commerce.contextRequiredForPending', { defaultValue: 'A quote or order reference is required before creating a pending confirmation request.' }))
       return
     }
+    if (!continuityDecision.requiresPendingConfirmation) {
+      setContinuityError(t('commerce.pendingNotAllowed'))
+      return
+    }
     setContinuityBusy(true)
     setContinuityError(null)
+    setCreatedPendingNo(null)
     try {
       const created = await continuityApi.create({
         failureType,
@@ -1213,7 +1217,11 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
         message: continuityDecision?.message,
       }, `pnd-${workspaceKey}-${quote?.quoteNo || order?.orderNo}-${failureType}`)
       setContinuityDecision(created.decision || continuityDecision)
-      await loadPending()
+      setCreatedPendingNo(created.requestNo || null)
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['continuity-pending-requests'] }),
+        qc.invalidateQueries({ queryKey: ['portal', 'continuity'] }),
+      ])
     } catch (err: any) {
       if (!isStaleError(err)) {
         setContinuityError(apiErrorMessage(err, t, 'commerce.pendingFailed'))
@@ -1221,42 +1229,6 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
     } finally {
       setContinuityBusy(false)
     }
-  }
-
-  const performResolvePending = async (requestNo: string, status: 'RECOVERED' | 'CANCELLED') => {
-    if (!canHandleOrder) return
-    setContinuityBusy(true)
-    setContinuityError(null)
-    try {
-      await continuityApi.resolve(requestNo, status)
-      await loadPending()
-      setBasketNotice(t(status === 'RECOVERED' ? 'commerce.pendingRecovered' : 'commerce.pendingCancelled', {
-        defaultValue: status === 'RECOVERED' ? 'Pending request marked as recovered.' : 'Pending request cancelled.',
-      }))
-    } catch (err: any) {
-      if (!isStaleError(err)) {
-        setContinuityError(apiErrorMessage(err, t, 'commerce.pendingFailed'))
-      }
-    } finally {
-      setContinuityBusy(false)
-    }
-  }
-
-  const handleResolvePending = (requestNo: string, status: 'RECOVERED' | 'CANCELLED' = 'RECOVERED') => {
-    if (!canHandleOrder) return
-    setConfirmState({
-      title: t(status === 'RECOVERED' ? 'commerce.markRecoveredTitle' : 'commerce.cancelPendingTitle', {
-        defaultValue: status === 'RECOVERED' ? 'Mark pending request as recovered?' : 'Cancel pending request?',
-      }),
-      message: t(status === 'RECOVERED' ? 'commerce.markRecoveredConfirm' : 'commerce.cancelPendingConfirm', {
-        requestNo,
-        defaultValue: status === 'RECOVERED'
-          ? 'Confirm that {{requestNo}} has been recovered. This action is recorded for audit and cannot be undone from this page.'
-          : 'Confirm cancellation of {{requestNo}}. This action is recorded for audit and cannot be undone from this page.',
-      }),
-      danger: status === 'CANCELLED',
-      onConfirm: async () => { await performResolvePending(requestNo, status) },
-    })
   }
 
   const statusLabel = (code: string, keyPrefix: string) => {
@@ -1354,7 +1326,9 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
   const canQuote = Boolean(master && checkout && canHandleOrder && !quoteStale)
   const canCreateIntent = Boolean(canHandlePayment && (quote || order) && !['REJECTED', 'PENDING_REVIEW', 'RISK_UNAVAILABLE'].includes(String(order?.status || '')))
   const hasOrderContext = Boolean(quote?.quoteNo || order?.orderNo)
-  const canCreatePending = Boolean(canHandleOrder && continuityDecision && continuityDecision.failureType === failureType && hasOrderContext)
+  const decisionMatches = Boolean(continuityDecision && continuityDecision.failureType === failureType)
+  const canCreatePending = Boolean(canHandleOrder && decisionMatches && continuityDecision?.requiresPendingConfirmation && hasOrderContext)
+  const exceptionVisible = Boolean(hasOrderContext && (paymentNeedsException || (simulatorEnabled && continuityOpen)))
   const flowSteps = [
     { key: 'basket', label: t('commerce.stepBasket'), done: Boolean(master), current: !master, detail: master?.cartNo || '' },
     { key: 'checkout', label: t('commerce.stepCheckout'), done: Boolean(checkout), current: Boolean(master) && !checkout, detail: checkout?.cartNo || '' },
@@ -1372,8 +1346,12 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
           ? t('commerce.nextOrder')
           : !intent
             ? t('commerce.nextPayment')
-            : t('commerce.nextContinuity')
-  const activeFlowSection = !master || !checkout ? 'basket' : ((!quote || quoteStale) || !order) ? 'quote' : !intent ? 'payment' : 'continuity'
+            : paymentNeedsException
+              ? t('commerce.nextContinuity')
+              : ['CREATED', 'PROCESSING'].includes(intentStatus)
+                ? t('commerce.nextPaymentPending')
+                : t('commerce.nextAllDone')
+  const activeFlowSection = !master || !checkout ? 'basket' : ((!quote || quoteStale) || !order) ? 'quote' : !intent ? 'payment' : 'completed'
 
   return (
     <div className="space-y-6">
@@ -2016,7 +1994,19 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
           <span className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold ${intent ? 'bg-status-success text-white' : 'border border-surface-border bg-surface-subtle text-surface-muted'}`}>{intent ? <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> : 4}</span>
           <CreditCard className="h-4 w-4 text-status-info" aria-hidden="true" />
           <h2 className="text-[15px] font-semibold text-surface-ink">{t('commerce.paymentSection')}</h2>
-          <span className="ml-auto">{intent ? <Tag>{t('commerce.stepCompleted')}</Tag> : activeFlowSection === 'payment' ? <Tag tone="gold">{t('commerce.stepCurrent')}</Tag> : null}</span>
+          <span className="ml-auto flex flex-wrap items-center gap-2">
+            {hasOrderContext && simulatorEnabled && !paymentNeedsException && (
+              <Button
+                id="sales-toggle-exception"
+                size="sm"
+                variant="ghost"
+                onClick={() => setContinuityOpen((prev) => !prev)}
+              >
+                {continuityOpen ? t('commerce.hideExceptionHandling') : t('commerce.openExceptionHandling')}
+              </Button>
+            )}
+            {intent ? <Tag>{t('commerce.stepCompleted')}</Tag> : activeFlowSection === 'payment' ? <Tag tone="gold">{t('commerce.stepCurrent')}</Tag> : null}
+          </span>
         </div>
         {!intent && (
           <div className="space-y-3">
@@ -2102,7 +2092,8 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
                   onClick={() => {
                     setFailureType('UNKNOWN')
                     setContinuityDecision(null)
-                    document.getElementById('continuity')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                    setContinuityOpen(true)
+                    window.setTimeout(() => document.getElementById('continuity')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0)
                   }}
                   className="min-h-[32px] px-2.5 py-1 rounded-md border border-status-warning-border bg-surface-card text-status-warning font-medium"
                 >
@@ -2226,153 +2217,108 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
         )}
       </section>
 
-      <section id="continuity" className="rounded-md border border-surface-border bg-surface-card p-4 sm:p-5 space-y-4">
-        <div className="flex items-center gap-2">
-          <span className="flex h-6 w-6 items-center justify-center rounded-full border border-surface-border bg-surface-subtle text-xs font-semibold text-surface-muted">5</span>
-          <Clock className="h-4 w-4 text-status-muted" aria-hidden="true" />
-          <h2 className="text-[15px] font-semibold text-surface-ink">{t('commerce.continuitySection')}</h2>
-          <Tag>{t('commerce.exceptionHandling')}</Tag>
-        </div>
-        <div className="flex flex-wrap items-end gap-2">
-          <div>
-            <label htmlFor="continuity-failure" className="mb-1 block text-[13px] font-medium text-surface-secondary">{t('commerce.failureType')}</label>
-            <NativeSelect
-              id="continuity-failure"
-              value={failureType}
-              disabled={readOnly}
-              onChange={(e) => {
-                setFailureType(e.target.value)
-                setContinuityDecision(null)
-                setContinuityError(null)
-              }}
-              className="min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30 disabled:bg-surface-subtle disabled:text-surface-muted"
-            >
-              {['OUT_OF_STOCK', 'TIMEOUT', 'UNAVAILABLE', 'UNKNOWN', 'AUTH_ERROR', 'CONFIG_ERROR', 'NORMAL'].map((type) => (
-                <option key={type} value={type}>{t(`commerce.failures.${type}`)}</option>
-              ))}
-            </NativeSelect>
+      {exceptionVisible && (
+        <section id="continuity" data-testid="continuity-panel" className="rounded-md border border-surface-border bg-surface-card p-4 sm:p-5 space-y-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <AlertTriangle className="h-4 w-4 text-status-warning" aria-hidden="true" />
+            <h2 className="text-[15px] font-semibold text-surface-ink">{t('commerce.continuitySection')}</h2>
+            <Tag>{t('commerce.continuityTag')}</Tag>
+            {simulatorEnabled && <Tag tone="gold">{t('integration.simulated')}</Tag>}
           </div>
-          <button
-            type="button"
-            onClick={() => void handleEvaluateContinuity()}
-            disabled={!canHandleOrder || continuityBusy}
-            title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
-            className="min-h-[40px] px-3 py-2 rounded-md border border-surface-border text-xs font-medium text-surface-ink disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100"
-          >{t('commerce.evaluateContinuity')}</button>
-          <Button
-            type="button"
-            onClick={() => void handleCreatePending()}
-            disabled={!canCreatePending || continuityBusy}
-            loading={continuityBusy}
-          >{t('commerce.createPending')}</Button>
-          {!canCreatePending && (
-            <p role="status" className="flex w-full items-start gap-1.5 text-[13px] leading-relaxed text-surface-muted">
-              <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-              {continuityDecision?.failureType !== failureType
-                ? t('commerce.evaluateBeforePending', { defaultValue: 'Evaluate the current failure type before creating a pending confirmation request.' })
-                : t('commerce.contextRequiredForPending', { defaultValue: 'A quote or order reference is required.' })}
-            </p>
-          )}
-        </div>
-        {continuityError && (
-          <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">{continuityError}</div>
-        )}
-        {continuityDecision && (() => {
-          const mode = continuityDecision.decisionMode
-          const tone = mode === 'ALLOW' ? 'success' : mode === 'DENY' ? 'danger' : 'warning'
-          const cardClass = tone === 'success'
-            ? 'border-status-success-border bg-status-success-bg'
-            : tone === 'danger'
-              ? 'border-status-error-border bg-status-error-bg'
-              : 'border-status-warning-border bg-status-warning-bg'
-          const textClass = tone === 'success' ? 'text-status-success' : tone === 'danger' ? 'text-status-error' : 'text-status-warning'
-          const messageKey = `commerce.continuityMessages.${continuityDecision.failureType || failureType}`
-          const localMessage = t(messageKey, { defaultValue: continuityDecision.message || '—' })
-          return (
-            <div data-testid="continuity-result" className={`rounded-md border p-3 text-xs space-y-1 ${cardClass}`}>
-              <div className={`font-medium flex flex-wrap items-center gap-2 ${textClass}`}>
-                <span>{statusLabel(continuityDecision.decision, 'commerce.decisions')}</span>
-                {continuityDecision.decisionMode && <span className="text-surface-muted">({continuityDecision.decisionMode})</span>}
-                {continuityDecision.policyReleaseId && <Badge tone="info" size="sm">{continuityDecision.policyReleaseId}</Badge>}
-                {continuityDecision.policySource && <Badge tone="default" size="sm">{continuityDecision.policySource}</Badge>}
-              </div>
-              <div className="text-surface-ink break-words">{localMessage}</div>
-              <div className="text-surface-secondary break-words">
-                {t('commerce.allowedActions')}: {(continuityDecision.allowedActions || []).map(actionLabel).join(' / ') || '—'}
-                {' · '}{t('commerce.inventoryPromise')}: {continuityDecision.inventoryPromise ? t('common.yes') : t('common.no')}
-              </div>
-            </div>
-          )
-        })()}
-        <div className="overflow-hidden rounded-md border border-surface-border">
-          <div className="border-b border-surface-border px-4 py-3">
-            <div className="text-[13px] font-semibold text-surface-secondary">{t('commerce.pendingList')} ({pendingRequests.length})</div>
-          </div>
-          {pendingError && (
-            <div role="alert" className="flex items-center justify-between gap-2 border-b border-surface-border bg-status-error-bg px-4 py-3 text-xs text-status-error">
-              <span>{pendingError}</span>
-              <button type="button" onClick={() => void loadPending()} className="underline">{t('common.retry')}</button>
-            </div>
-          )}
-          {pendingLoading && pendingRequests.length === 0 ? (
-            <div role="status" className="p-4"><div className="h-10 animate-pulse rounded bg-surface-subtle" /></div>
-          ) : !pendingLoading && !pendingError && pendingRequests.length === 0 ? (
-            <div className="p-5 text-center text-[13px] text-surface-muted">{t('commerce.pendingEmpty')}</div>
-          ) : pendingRequests.length > 0 ? (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[860px] text-left text-sm">
-                <thead className="bg-surface-subtle/60 text-xs font-semibold tracking-[0.04em] text-surface-muted">
-                  <tr>
-                    <th scope="col" className="border-b border-surface-border px-4 py-3 font-semibold">{t('commerce.pendingRequestNo')}</th>
-                    <th scope="col" className="border-b border-surface-border px-4 py-3 font-semibold">{t('commerce.status')}</th>
-                    <th scope="col" className="border-b border-surface-border px-4 py-3 font-semibold">{t('commerce.failureType')}</th>
-                    <th scope="col" className="border-b border-surface-border px-4 py-3 font-semibold">{t('commerce.pendingReference')}</th>
-                    <th scope="col" className="border-b border-surface-border px-4 py-3 font-semibold">{t('commerce.pendingCreatedAt')}</th>
-                    <th scope="col" className="border-b border-surface-border px-4 py-3 text-right font-semibold">{t('commerce.pendingActions')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {pendingRequests.map((req) => (
-                    <tr key={req.requestNo} className="border-b border-surface-border/60 last:border-b-0 hover:bg-surface-subtle/40">
-                      <td className="px-4 py-3 font-mono text-xs text-surface-ink">{req.requestNo}</td>
-                      <td className="px-4 py-3"><StatusInline tone={statusTone(String(req.status || ''))} label={statusLabel(req.status, 'commerce.pendingStatuses')} /></td>
-                      <td className="px-4 py-3 text-[13px] text-surface-secondary">{t(`commerce.failures.${req.failureType}`, { defaultValue: req.failureType })}</td>
-                      <td className="px-4 py-3 font-mono text-xs text-surface-secondary">{req.quoteNo || req.orderNo || '—'}</td>
-                      <td className="px-4 py-3 text-xs tabular-nums text-surface-muted">{req.createdAt ? formatDateTime(req.createdAt) : '—'}</td>
-                      <td className="px-4 py-3 text-right">
-                        {req.status === 'PENDING_CONFIRMATION' ? (
-                          <div className="flex flex-wrap justify-end gap-1.5">
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              disabled={continuityBusy || readOnly}
-                              loading={continuityBusy}
-                              title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
-                              onClick={() => handleResolvePending(req.requestNo, 'RECOVERED')}
-                            >
-                              {t('commerce.markRecovered')}
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              disabled={continuityBusy || readOnly}
-                              title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
-                              onClick={() => handleResolvePending(req.requestNo, 'CANCELLED')}
-                              className="border-status-error-border text-status-error hover:bg-status-error-bg"
-                            >
-                              {t('commerce.cancelPending', { defaultValue: 'Cancel request' })}
-                            </Button>
-                          </div>
-                        ) : <span className="text-xs text-surface-muted">—</span>}
-                      </td>
-                    </tr>
+          <p className="text-xs leading-relaxed text-surface-muted">{t('commerce.continuityPanelHint')}</p>
+          <div className="flex flex-wrap items-end gap-2">
+            {simulatorEnabled ? (
+              <div>
+                <label htmlFor="continuity-failure" className="mb-1 block text-[13px] font-medium text-surface-secondary">{t('commerce.failureType')}</label>
+                <NativeSelect
+                  id="continuity-failure"
+                  value={failureType}
+                  disabled={readOnly}
+                  onChange={(e) => {
+                    setFailureType(e.target.value)
+                    setContinuityDecision(null)
+                    setContinuityError(null)
+                    setCreatedPendingNo(null)
+                  }}
+                  className="min-h-[40px] rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30 disabled:bg-surface-subtle disabled:text-surface-muted"
+                >
+                  {['OUT_OF_STOCK', 'TIMEOUT', 'UNAVAILABLE', 'UNKNOWN', 'AUTH_ERROR', 'CONFIG_ERROR', 'NORMAL'].map((type) => (
+                    <option key={type} value={type}>{t(`commerce.failures.${type}`)}</option>
                   ))}
-                </tbody>
-              </table>
+                </NativeSelect>
+              </div>
+            ) : (
+              <div>
+                <div className="mb-1 text-[13px] font-medium text-surface-secondary">{t('commerce.failureType')}</div>
+                <div className="flex min-h-[40px] items-center rounded-md border border-surface-border bg-surface-subtle px-3 py-2 text-sm text-surface-ink">
+                  {t(`commerce.failures.${failureType}`, { defaultValue: failureType })}
+                </div>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => void handleEvaluateContinuity()}
+              disabled={!canHandleOrder || continuityBusy}
+              title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
+              className="min-h-[40px] px-3 py-2 rounded-md border border-surface-border text-xs font-medium text-surface-ink disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100"
+            >{t('commerce.evaluateContinuity')}</button>
+            <Button
+              type="button"
+              onClick={() => void handleCreatePending()}
+              disabled={!canCreatePending || continuityBusy}
+              loading={continuityBusy}
+            >{t('commerce.createPending')}</Button>
+            {!canCreatePending && (
+              <p role="status" className="flex w-full items-start gap-1.5 text-[13px] leading-relaxed text-surface-muted">
+                <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                {!decisionMatches
+                  ? t('commerce.evaluateBeforePending', { defaultValue: 'Evaluate the current failure type before creating a pending confirmation request.' })
+                  : !continuityDecision?.requiresPendingConfirmation
+                    ? t('commerce.pendingNotAllowed')
+                    : t('commerce.contextRequiredForPending', { defaultValue: 'A quote or order reference is required.' })}
+              </p>
+            )}
+          </div>
+          {continuityError && (
+            <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">{continuityError}</div>
+          )}
+          {continuityDecision && (() => {
+            const mode = continuityDecision.decisionMode
+            const tone = mode === 'ALLOW' ? 'success' : mode === 'DENY' ? 'danger' : 'warning'
+            const cardClass = tone === 'success'
+              ? 'border-status-success-border bg-status-success-bg'
+              : tone === 'danger'
+                ? 'border-status-error-border bg-status-error-bg'
+                : 'border-status-warning-border bg-status-warning-bg'
+            const textClass = tone === 'success' ? 'text-status-success' : tone === 'danger' ? 'text-status-error' : 'text-status-warning'
+            const messageKey = `commerce.continuityMessages.${continuityDecision.failureType || failureType}`
+            const localMessage = t(messageKey, { defaultValue: continuityDecision.message || '—' })
+            return (
+              <div data-testid="continuity-result" className={`rounded-md border p-3 text-xs space-y-1 ${cardClass}`}>
+                <div className={`font-medium flex flex-wrap items-center gap-2 ${textClass}`}>
+                  <span>{statusLabel(continuityDecision.decision, 'commerce.decisions')}</span>
+                  {continuityDecision.decisionMode && <span className="text-surface-muted">({continuityDecision.decisionMode})</span>}
+                  {continuityDecision.policyReleaseId && <Badge tone="info" size="sm">{continuityDecision.policyReleaseId}</Badge>}
+                  {continuityDecision.policySource && <Badge tone="default" size="sm">{continuityDecision.policySource}</Badge>}
+                </div>
+                <div className="text-surface-ink break-words">{localMessage}</div>
+                <div className="text-surface-secondary break-words">
+                  {t('commerce.allowedActions')}: {(continuityDecision.allowedActions || []).map(actionLabel).join(' / ') || '—'}
+                  {' · '}{t('commerce.inventoryPromise')}: {continuityDecision.inventoryPromise ? t('common.yes') : t('common.no')}
+                </div>
+              </div>
+            )
+          })()}
+          {createdPendingNo && (
+            <div role="status" data-testid="pending-created-notice" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-status-success-border bg-status-success-bg px-3 py-2 text-xs text-status-success">
+              <span>{t('commerce.pendingCreatedNotice', { requestNo: createdPendingNo })}</span>
+              <Button size="sm" variant="secondary" onClick={() => navigate('/commerce?tab=continuity')}>
+                {t('commerce.viewPendingRequests')}
+              </Button>
             </div>
-          ) : null}
-        </div>
-      </section>
+          )}
+        </section>
+      )}
       <ConfirmDialog
         open={!!confirmState}
         title={confirmState?.title || ''}

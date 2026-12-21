@@ -7,6 +7,7 @@ const MAISON_ROUTES = [
   '/workspace',
   '/policy',
   '/commerce',
+  '/commerce?tab=continuity',
   '/ic/landscape',
   '/oc/orders',
   '/oc/payments',

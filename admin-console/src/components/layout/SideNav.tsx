@@ -114,6 +114,7 @@ const MAISON_MENU: MenuItem[] = [
       { to: '/commerce?tab=aftersales', labelKey: 'menu.afterSalesMgmt', permission: 'oc:care:view' },
       { to: '/commerce?tab=aftersales&sub=returns', labelKey: 'menu.returnRefund', permission: 'oc:care:view' },
       { to: '/commerce?tab=risk-review', labelKey: 'menu.riskReview', permission: 'oc:order:view' },
+      { to: '/commerce?tab=continuity', labelKey: 'menu.pendingRequests', permission: 'oc:order:view' },
     ],
   },
   {

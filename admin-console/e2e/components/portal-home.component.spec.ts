@@ -67,7 +67,9 @@ test.describe('Commerce Hub portal home', () => {
     // Real counts in My items
     const myItems = page.locator('#my-items')
     await expect(myItems.locator('li', { hasText: 'Pending risk reviews' })).toContainText('3')
-    await expect(myItems.locator('li', { hasText: 'Pending confirmations' })).toContainText('2')
+    const pendingLink = myItems.locator('li', { hasText: 'Pending confirmations' }).getByRole('link')
+    await expect(pendingLink).toContainText('2')
+    await expect(pendingLink).toHaveAttribute('href', '/commerce?tab=continuity')
     await expect(myItems.locator('li', { hasText: 'Pending approvals' })).toContainText('2')
     await expect(myItems.locator('li', { hasText: 'After-sales tickets' })).toContainText('1')
 

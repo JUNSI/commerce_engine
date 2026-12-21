@@ -126,6 +126,7 @@ export default function PortalHomePage() {
   const userId = payload?.sub || localStorage.getItem('user_id') || ''
   const displayName = userId || ''
   const can = (permission: string) => hasPermission(roles, permission)
+  const isSa = roles.includes('sa')
 
   const { ids: favoriteIds, toggle: toggleFavorite, remove: removeFavorite, isFavorite } = useFavorites({
     tenantId,
@@ -258,7 +259,9 @@ export default function PortalHomePage() {
   const policyRows = Array.isArray(policyQuery.data) ? policyQuery.data : pageRows(policyQuery.data)
   const activeRelease = policyRows.find((r: any) => r?.status === 'ACTIVE') || null
   const riskTotal = pageTotal(riskQuery.data)
-  const pendingConfirmations = pageRows(continuityQuery.data).filter((r: any) => r?.status === 'PENDING_CONFIRMATION').length
+  const pendingConfirmations = pageRows(continuityQuery.data).filter((r: any) =>
+    r?.status === 'PENDING_CONFIRMATION' && (!maisonId || !r?.maisonId || r.maisonId === maisonId),
+  ).length
   const approvalsRows = pageRows(approvalsQuery.data)
   const pendingApprovals = approvalsRows.filter((a: any) => ['PENDING', 'OPS_REVIEW', 'FIN_REVIEW'].includes(String(a?.status || '').toUpperCase())).length
   const careTotal = pageTotal(careQuery.data)
@@ -280,7 +283,7 @@ export default function PortalHomePage() {
       ].filter((row) => row.show)
     : [
         { key: 'risk', label: t('portal.tasks.riskReview'), to: '/commerce?tab=risk-review', count: riskTotal, loading: riskQuery.isLoading, error: riskQuery.isError, retry: () => void riskQuery.refetch(), show: can('oc:order:view') },
-        { key: 'continuity', label: t('portal.tasks.pendingRequests'), to: '/commerce', count: pendingConfirmations, loading: continuityQuery.isLoading, error: continuityQuery.isError, retry: () => void continuityQuery.refetch(), show: can('oc:order:view') },
+        { key: 'continuity', label: t('portal.tasks.pendingRequests'), to: isSa ? '/commerce?tab=sales' : '/commerce?tab=continuity', count: pendingConfirmations, loading: continuityQuery.isLoading, error: continuityQuery.isError, retry: () => void continuityQuery.refetch(), show: can('oc:order:view') },
         { key: 'approvals', label: t('portal.tasks.pendingApprovals'), to: '/sc/approvals', count: pendingApprovals, loading: approvalsQuery.isLoading, error: approvalsQuery.isError, retry: () => void approvalsQuery.refetch(), show: can('sc:approval:view') },
         { key: 'care', label: t('portal.tasks.careTickets'), to: '/commerce?tab=aftersales', count: careTotal, loading: careQuery.isLoading, error: careQuery.isError, retry: () => void careQuery.refetch(), show: can('oc:care:view') },
       ].filter((row) => row.show)
