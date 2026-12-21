@@ -73,22 +73,27 @@ public class SagaService {
 
         // Check if saga already running
         sagaInstanceRepository.findByOrderNoAndStatusIn(order.getOrderNo(),
-                        List.of("PENDING", "RUNNING", "COMPENSATING"))
+                        List.of("PENDING", "RUNNING", "IN_PROGRESS", "PAUSED", "COMPENSATING",
+                                "WAITING_CALLBACK", "PAUSED_REVIEW"))
                 .ifPresent(s -> {
                     throw new ResponseStatusException(HttpStatus.CONFLICT, "Saga already running for order");
                 });
 
         // Delegate to orchestrator
         Map<String, Object> payload = Map.of("orderId", orderId, "orderNo", order.getOrderNo());
-        Map<String, Object> result = sagaOrchestratorClient.startSaga("place-order", payload).block();
-        String orchestratorSagaId = result != null ? String.valueOf(result.get("sagaId")) : null;
+        return startRemoteSaga(order, "place-order", "Order Checkout Saga", payload);
+    }
 
+    private SagaInstance startRemoteSaga(OrderEntity order, String type, String name, Map<String, Object> payload) {
+        var receipt = sagaOrchestratorClient.startSaga(type, payload).blockOptional()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                        "Missing saga start receipt"));
         SagaInstance saga = new SagaInstance();
-        saga.setSagaType("place-order");
-        saga.setSagaName("Order Checkout Saga");
+        saga.setSagaType(type);
+        saga.setSagaName(name);
         saga.setOrderNo(order.getOrderNo());
-        saga.setStatus(result != null ? String.valueOf(result.get("status")) : "RUNNING");
-        saga.setOrchestratorSagaId(orchestratorSagaId);
+        saga.setStatus(receipt.status());
+        saga.setOrchestratorSagaId(Long.toString(receipt.sagaId()));
         saga.setStartedAt(LocalDateTime.now());
         return sagaInstanceRepository.save(saga);
     }
@@ -499,17 +504,7 @@ public class SagaService {
         }
 
         Map<String, Object> payload = Map.of("orderId", orderId, "orderNo", order.getOrderNo(), "reason", reason);
-        Map<String, Object> result = sagaOrchestratorClient.startSaga("cancel-order", payload).block();
-        String orchestratorSagaId = result != null ? String.valueOf(result.get("sagaId")) : null;
-
-        SagaInstance saga = new SagaInstance();
-        saga.setSagaType("cancel-order");
-        saga.setSagaName("Order Cancel Saga");
-        saga.setOrderNo(order.getOrderNo());
-        saga.setStatus(result != null ? String.valueOf(result.get("status")) : "RUNNING");
-        saga.setOrchestratorSagaId(orchestratorSagaId);
-        saga.setStartedAt(LocalDateTime.now());
-        return sagaInstanceRepository.save(saga);
+        return startRemoteSaga(order, "cancel-order", "Order Cancel Saga", payload);
     }
 
     @Transactional
@@ -642,17 +637,7 @@ public class SagaService {
         }
 
         Map<String, Object> payload = Map.of("orderId", orderId, "orderNo", order.getOrderNo(), "reason", reason);
-        Map<String, Object> result = sagaOrchestratorClient.startSaga("return-refund", payload).block();
-        String orchestratorSagaId = result != null ? String.valueOf(result.get("sagaId")) : null;
-
-        SagaInstance saga = new SagaInstance();
-        saga.setSagaType("return-refund");
-        saga.setSagaName("Order Return Saga");
-        saga.setOrderNo(order.getOrderNo());
-        saga.setStatus(result != null ? String.valueOf(result.get("status")) : "RUNNING");
-        saga.setOrchestratorSagaId(orchestratorSagaId);
-        saga.setStartedAt(LocalDateTime.now());
-        return sagaInstanceRepository.save(saga);
+        return startRemoteSaga(order, "return-refund", "Order Return Saga", payload);
     }
 
     @Transactional
@@ -820,17 +805,7 @@ public class SagaService {
         }
 
         Map<String, Object> payload = Map.of("orderId", orderId, "orderNo", order.getOrderNo(), "reason", reason);
-        Map<String, Object> result = sagaOrchestratorClient.startSaga("exchange-order", payload).block();
-        String orchestratorSagaId = result != null ? String.valueOf(result.get("sagaId")) : null;
-
-        SagaInstance saga = new SagaInstance();
-        saga.setSagaType("exchange-order");
-        saga.setSagaName("Order Exchange Saga");
-        saga.setOrderNo(order.getOrderNo());
-        saga.setStatus(result != null ? String.valueOf(result.get("status")) : "RUNNING");
-        saga.setOrchestratorSagaId(orchestratorSagaId);
-        saga.setStartedAt(LocalDateTime.now());
-        return sagaInstanceRepository.save(saga);
+        return startRemoteSaga(order, "exchange-order", "Order Exchange Saga", payload);
     }
 
     @Transactional

@@ -1,17 +1,21 @@
 package com.deepcommerce.adminbff.infrastructure.client;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Mono;
 
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Slf4j
 @Component
@@ -76,15 +80,42 @@ public class SagaOrchestratorClient {
                 .map(map -> map != null ? map : Collections.emptyMap());
     }
 
-    public Mono<Map<String, Object>> startSaga(String type, Map<String, Object> payload) {
+    public record StartReceipt(long sagaId, String status) {}
+
+    private static final Set<String> REMOTE_STATES = Set.of("PENDING", "IN_PROGRESS", "PAUSED",
+            "COMPLETED", "COMPENSATING", "COMPENSATED", "FALLBACK", "FAILED");
+
+    public Mono<StartReceipt> startSaga(String type, Map<String, Object> payload) {
         return getClient().post()
                 .uri("/api/v1/sagas")
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("type", type, "payload", payload != null ? payload : Map.of()))
+                .bodyValue(Map.of("type", type, "payload", payload))
                 .retrieve()
-                .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {})
-                .map(this::<Map<String, Object>>unwrapData)
-                .map(map -> map != null ? map : Collections.emptyMap());
+                .onStatus(status -> !status.is2xxSuccessful(), response -> Mono.just(
+                        response.statusCode().is4xxClientError()
+                                ? new ResponseStatusException(response.statusCode(), "Saga start rejected")
+                                : unavailable()))
+                .bodyToMono(JsonNode.class)
+                .switchIfEmpty(Mono.error(SagaOrchestratorClient::unavailable))
+                .map(body -> parseStartReceipt(type, body.path("data")))
+                .onErrorMap(error -> !(error instanceof ResponseStatusException), error -> unavailable());
+    }
+
+    private static StartReceipt parseStartReceipt(String type, JsonNode data) {
+        JsonNode id = data.path("sagaId");
+        String key = data.path("sagaKey").textValue();
+        String state = data.path("status").textValue();
+        if (!id.isIntegralNumber() || !id.canConvertToLong() || id.longValue() <= 0
+                || key == null || key.isBlank() || !type.equals(data.path("type").textValue())
+                || !data.path("dryRun").isBoolean() || data.path("dryRun").booleanValue()
+                || state == null || !REMOTE_STATES.contains(state)) {
+            throw unavailable();
+        }
+        return new StartReceipt(id.longValue(), state);
+    }
+
+    private static ResponseStatusException unavailable() {
+        return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Saga start could not be verified");
     }
 
     public Mono<Map<String, Object>> getSaga(Long id) {
