@@ -176,6 +176,17 @@ test.describe('Premium quiet-luxury UI grammar', () => {
     await page.goto('/sc/services')
     const registryTab = page.getByRole('tab', { name: /Services/ })
     await expect(registryTab).toHaveAttribute('aria-selected', 'true')
+    const registryTablist = page.locator('[data-registry-tab]').first().locator('..')
+    expect(await registryTablist.evaluate((el) => ({
+      overflowY: getComputedStyle(el).overflowY,
+      overflowX: getComputedStyle(el).overflowX,
+      scrollHeight: el.scrollHeight,
+      clientHeight: el.clientHeight,
+    }))).toEqual(expect.objectContaining({
+      overflowY: 'visible',
+      overflowX: 'visible',
+    }))
+    expect(await registryTablist.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true)
     await expect(page.locator('main').getByRole('link', { name: /Saga Orchestration/i })).toBeVisible()
     await page.goto('/devportal/apis')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Developer Portal')

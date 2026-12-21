@@ -161,7 +161,7 @@ export default function ServiceRegistryTab() {
         <div
           role="tablist"
           aria-label={t('sc.registry.tabs.label', { defaultValue: 'Service registry sections' })}
-          className="flex min-w-0 max-w-full gap-1 overflow-x-auto"
+          className="flex min-w-0 max-w-full flex-wrap gap-1"
         >
           {tabs.map((tab, index) => {
             const Icon = tab.icon
