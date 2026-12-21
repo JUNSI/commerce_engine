@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
@@ -17,6 +17,39 @@ import Select from '@/components/ui/Select'
 import EmptyState from '@/components/EmptyState'
 import { ORDER_STATUS_META, StatusPill, isRiskActionable, useStatusLabel, useTx } from './tradeState'
 
+interface HeaderCheckboxProps {
+  checked: boolean
+  indeterminate: boolean
+  disabled?: boolean
+  ariaLabel: string
+  onChange: () => void
+}
+
+function HeaderCheckbox({ checked, indeterminate, disabled = false, ariaLabel, onChange }: HeaderCheckboxProps) {
+  const ref = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = indeterminate
+  }, [indeterminate])
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      aria-label={ariaLabel}
+      checked={checked}
+      disabled={disabled}
+      onChange={onChange}
+      onClick={(event) => event.stopPropagation()}
+      className="h-4 w-4 rounded border-surface-border-strong disabled:opacity-40"
+    />
+  )
+}
+
+type PendingAction =
+  | { type: 'confirm'; row: any }
+  | { type: 'cancel'; row: any }
+  | { type: 'batch-confirm'; ids: number[]; count: number }
+  | { type: 'batch-cancel'; ids: number[]; count: number }
+
 export default function OrderTab() {
   const { t } = useTranslation()
   const tx = useTx()
@@ -26,7 +59,8 @@ export default function OrderTab() {
   const qc = useQueryClient()
   const canHandle = usePermission('oc:order:handle')
   const [searchParams, setSearchParams] = useSearchParams()
-  const [pendingAction, setPendingAction] = useState<{ type: 'confirm' | 'cancel'; row: any } | null>(null)
+  const [pendingAction, setPendingAction] = useState<PendingAction | null>(null)
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
   const [actionBusy, setActionBusy] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [searchInput, setSearchInput] = useState(searchParams.get('search') || '')
@@ -74,6 +108,46 @@ export default function OrderTab() {
 
   const orders = orderData?.data || []
   const total = orderData?.total || 0
+
+  useEffect(() => {
+    setSelectedIds(new Set())
+  }, [page, statusFilter, search])
+
+  const canConfirm = (row: any) => row?.status === 'DRAFT' && row?.riskDecision === 'PASS'
+  const canCancel = (status?: string) => !!status && ['DRAFT', 'PENDING_PAYMENT', 'CONFIRMED', 'RISK_REVIEW'].includes(status)
+  const canBulkSelect = (row: any) => canHandle && (canConfirm(row) || canCancel(row?.status))
+  const selectableOrders = orders.filter((row: any) => canBulkSelect(row))
+  const selectedRows = orders.filter((row: any) => selectedIds.has(Number(row.id)))
+  const confirmableSelected = selectedRows.filter((row: any) => canConfirm(row))
+  const cancellableSelected = selectedRows.filter((row: any) => canCancel(row.status))
+  const allSelectableSelected = selectableOrders.length > 0 && selectableOrders.every((row: any) => selectedIds.has(Number(row.id)))
+  const someSelected = selectableOrders.some((row: any) => selectedIds.has(Number(row.id))) && !allSelectableSelected
+
+  const toggleSelect = (id: number) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const toggleSelectAll = () => {
+    if (allSelectableSelected) {
+      setSelectedIds(new Set())
+    } else {
+      setSelectedIds(new Set(selectableOrders.map((row: any) => Number(row.id))))
+    }
+  }
+
+  const openBulkAction = (type: 'batch-confirm' | 'batch-cancel') => {
+    const rows = type === 'batch-confirm' ? confirmableSelected : cancellableSelected
+    const ids = rows.map((row: any) => Number(row.id)).filter((id: number) => Number.isFinite(id))
+    if (ids.length === 0) return
+    setActionError(null)
+    setPendingAction({ type, ids, count: ids.length })
+  }
+
   const statusOptions = Object.keys(ORDER_STATUS_META).map((key) => ({
     value: key,
     label: statusLabel('order', key),
@@ -90,8 +164,6 @@ export default function OrderTab() {
     navigate(`/oc/orders/${row.id}`, { state: { from: location.pathname + location.search } })
   }
 
-  const canCancel = (status?: string) => !!status && ['DRAFT', 'PENDING_PAYMENT', 'CONFIRMED', 'RISK_REVIEW'].includes(status)
-
   const refreshOrderLists = () => {
     qc.invalidateQueries({ queryKey: ['orders'] })
     qc.invalidateQueries({ queryKey: ['sales-recent-orders'] })
@@ -99,29 +171,54 @@ export default function OrderTab() {
   }
 
   const handlePendingAction = async () => {
-    if (!pendingAction?.row?.id) return
+    if (!pendingAction) return
+    if ((pendingAction.type === 'confirm' || pendingAction.type === 'cancel') && !pendingAction.row?.id) return
+    const actionType = pendingAction.type
     setActionBusy(true)
     setActionError(null)
     try {
       if (pendingAction.type === 'confirm') {
         await orderApi.confirm(Number(pendingAction.row.id))
         toast.success(t('commerce.draftConfirmedNotice', { orderNo: pendingAction.row.orderNo }))
-      } else {
-        await orderApi.cancel(Number(pendingAction.row.id), t('commerce.cancelOrderReason', { defaultValue: 'Cancelled from Sales Workspace' }))
+      } else if (pendingAction.type === 'cancel') {
+        await orderApi.cancel(Number(pendingAction.row.id), t('commerce.cancelOrderReason', { defaultValue: 'Cancelled from Order Management' }))
         toast.success(t('commerce.orderCancelledNotice', { orderNo: pendingAction.row.orderNo }))
+      } else if (pendingAction.type === 'batch-confirm') {
+        const result = await orderApi.batchConfirm(pendingAction.ids)
+        const count = Array.isArray(result) ? result.length : pendingAction.count
+        toast.success(t('oc.batchConfirmSuccess', { count }))
+        setSelectedIds(new Set())
+      } else {
+        const result = await orderApi.batchCancel(pendingAction.ids, t('oc.batchCancelReason'))
+        const count = Array.isArray(result) ? result.length : pendingAction.count
+        toast.success(t('oc.batchCancelSuccess', { count }))
+        setSelectedIds(new Set())
       }
       setPendingAction(null)
       refreshOrderLists()
     } catch (err: any) {
-      const msg = apiErrorMessage(err, t, pendingAction.type === 'confirm' ? 'commerce.orderConfirmFailed' : 'commerce.orderCancelFailed')
+      const fallbackKey = actionType === 'confirm'
+        ? 'commerce.orderConfirmFailed'
+        : actionType === 'cancel'
+          ? 'commerce.orderCancelFailed'
+          : actionType === 'batch-confirm'
+            ? 'oc.batchConfirmFailed'
+            : 'oc.batchCancelFailed'
+      const msg = apiErrorMessage(err, t, fallbackKey)
       setActionError(msg)
       toast.error(msg)
+      if (actionType === 'batch-confirm' || actionType === 'batch-cancel') {
+        // A batch may have partially applied upstream; refresh the true list and clear stale selection.
+        setPendingAction(null)
+        setSelectedIds(new Set())
+        refreshOrderLists()
+      }
     } finally {
       setActionBusy(false)
     }
   }
 
-  const columns: import('@/components/ui/DataTable').Column<any>[] = [
+  const baseColumns: import('@/components/ui/DataTable').Column<any>[] = [
     {
       title: t('oc.orderNo'),
       key: 'orderNo',
@@ -175,7 +272,7 @@ export default function OrderTab() {
             <Eye className="h-3.5 w-3.5" aria-hidden="true" />
             {t('oc.details')}
           </Button>
-          {canHandle && r.status === 'DRAFT' && r.riskDecision === 'PASS' && (
+          {canHandle && canConfirm(r) && (
             <Button size="sm" variant="primary" onClick={() => { setActionError(null); setPendingAction({ type: 'confirm', row: r }) }}>
               {t('commerce.confirmDraft')}
             </Button>
@@ -199,6 +296,67 @@ export default function OrderTab() {
       ),
     },
   ]
+
+  const selectionColumn: import('@/components/ui/DataTable').Column<any> = {
+    title: (
+      <HeaderCheckbox
+        checked={allSelectableSelected}
+        indeterminate={someSelected}
+        disabled={selectableOrders.length === 0}
+        ariaLabel={t('oc.selectAllOrders')}
+        onChange={toggleSelectAll}
+      />
+    ),
+    key: 'selection',
+    width: 44,
+    render: (_: any, r: any) => {
+      const selectable = canBulkSelect(r)
+      const id = Number(r.id)
+      return (
+        <input
+          type="checkbox"
+          aria-label={`${t('oc.selectOrder')} ${r.orderNo}`}
+          checked={selectedIds.has(id)}
+          disabled={!selectable}
+          title={!selectable ? t('oc.orderNotBulkActionable') : undefined}
+          onChange={() => toggleSelect(id)}
+          onClick={(event) => event.stopPropagation()}
+          className="h-4 w-4 rounded border-surface-border-strong disabled:cursor-not-allowed disabled:opacity-40"
+        />
+      )
+    },
+  }
+  const columns: import('@/components/ui/DataTable').Column<any>[] = canHandle
+    ? [selectionColumn, ...baseColumns]
+    : baseColumns
+
+  const dialogTitle = !pendingAction
+    ? ''
+    : pendingAction.type === 'confirm'
+      ? t('commerce.confirmDraftTitle', { orderNo: pendingAction.row?.orderNo || '' })
+      : pendingAction.type === 'cancel'
+        ? t('commerce.cancelOrderTitle', { orderNo: pendingAction.row?.orderNo || '' })
+        : pendingAction.type === 'batch-confirm'
+          ? t('oc.batchConfirmTitle', { count: pendingAction.count })
+          : t('oc.batchCancelTitle', { count: pendingAction.count })
+  const dialogMessage = !pendingAction
+    ? ''
+    : pendingAction.type === 'confirm'
+      ? t('commerce.confirmDraftMessage')
+      : pendingAction.type === 'cancel'
+        ? t('commerce.cancelOrderMessage')
+        : pendingAction.type === 'batch-confirm'
+          ? t('oc.batchConfirmMessage')
+          : t('oc.batchCancelMessage')
+  const dialogConfirmLabel = !pendingAction
+    ? t('common.confirm')
+    : pendingAction.type === 'confirm'
+      ? t('commerce.confirmDraft')
+      : pendingAction.type === 'cancel'
+        ? t('commerce.cancelOrder')
+        : pendingAction.type === 'batch-confirm'
+          ? t('oc.batchConfirm')
+          : t('oc.batchCancel')
 
   return (
     <div className="overflow-hidden rounded-md border border-surface-border bg-surface-card">
@@ -237,6 +395,50 @@ export default function OrderTab() {
         )}
       />
 
+      {canHandle && (
+        <div
+          data-testid="orders-bulk-toolbar"
+          className="flex flex-col gap-2 border-b border-surface-border bg-surface-subtle/30 px-5 py-3 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="flex flex-wrap items-center gap-2 text-xs text-surface-muted">
+            <span role="status" aria-live="polite">
+              {selectedRows.length > 0
+                ? t('oc.selectedOrdersCount', { count: selectedRows.length })
+                : t('oc.bulkSelectHint')}
+            </span>
+            {selectedRows.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSelectedIds(new Set())}
+                className="min-h-[32px] underline hover:text-surface-ink"
+              >
+                {t('oc.clearSelection')}
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              data-testid="orders-batch-confirm"
+              disabled={actionBusy || confirmableSelected.length === 0}
+              onClick={() => openBulkAction('batch-confirm')}
+            >
+              {t('oc.batchConfirm')}{confirmableSelected.length > 0 ? ` (${confirmableSelected.length})` : ''}
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              data-testid="orders-batch-cancel"
+              disabled={actionBusy || cancellableSelected.length === 0}
+              onClick={() => openBulkAction('batch-cancel')}
+            >
+              {t('oc.batchCancel')}{cancellableSelected.length > 0 ? ` (${cancellableSelected.length})` : ''}
+            </Button>
+          </div>
+        </div>
+      )}
+
       <DataTable
         embedded
         columns={columns}
@@ -263,14 +465,10 @@ export default function OrderTab() {
       />
       <ConfirmDialog
         open={!!pendingAction}
-        title={pendingAction
-          ? t(pendingAction.type === 'confirm' ? 'commerce.confirmDraftTitle' : 'commerce.cancelOrderTitle', { orderNo: pendingAction.row?.orderNo || '' })
-          : ''}
-        message={pendingAction
-          ? t(pendingAction.type === 'confirm' ? 'commerce.confirmDraftMessage' : 'commerce.cancelOrderMessage')
-          : ''}
-        confirmLabel={pendingAction?.type === 'confirm' ? t('commerce.confirmDraft') : t('commerce.cancelOrder')}
-        danger={pendingAction?.type === 'cancel'}
+        title={dialogTitle}
+        message={dialogMessage}
+        confirmLabel={dialogConfirmLabel}
+        danger={pendingAction?.type === 'cancel' || pendingAction?.type === 'batch-cancel'}
         busy={actionBusy}
         onCancel={() => { if (!actionBusy) setPendingAction(null) }}
         onConfirm={() => { void handlePendingAction() }}

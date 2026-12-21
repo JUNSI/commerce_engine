@@ -84,6 +84,34 @@ class AdminControllerTransactionOwnershipTest {
     }
 
     @Test
+    void batchOrderCommandsProxyEachIdToCommerceWithoutLegacyWrites() {
+        when(orderServiceClient.confirmOrder(11L)).thenReturn(Map.of("data", Map.of(
+                "id", 11, "orderNo", "ORD-BATCH-11", "status", "CONFIRMED",
+                "totalAmount", 100.0, "currency", "CNY")));
+        when(orderServiceClient.confirmOrder(12L)).thenReturn(Map.of("data", Map.of(
+                "id", 12, "orderNo", "ORD-BATCH-12", "status", "CONFIRMED",
+                "totalAmount", 200.0, "currency", "CNY")));
+        when(orderServiceClient.cancelOrder(13L, "bulk reason")).thenReturn(Map.of("data", Map.of(
+                "id", 13, "orderNo", "ORD-BATCH-13", "status", "CANCELLED",
+                "totalAmount", 300.0, "currency", "CNY")));
+
+        var confirmed = controller.batchConfirmOrders(List.of(11L, 12L));
+        assertThat(confirmed.getData()).hasSize(2);
+        assertThat(confirmed.getData()).extracting(dto -> dto.orderNo())
+                .containsExactly("ORD-BATCH-11", "ORD-BATCH-12");
+
+        var cancelled = controller.batchCancelOrders(Map.of("ids", List.of(13), "reason", "bulk reason"));
+        assertThat(cancelled.getData()).hasSize(1);
+        assertThat(cancelled.getData().get(0).status()).isEqualTo("CANCELLED");
+
+        verify(orderServiceClient).confirmOrder(11L);
+        verify(orderServiceClient).confirmOrder(12L);
+        verify(orderServiceClient).cancelOrder(13L, "bulk reason");
+        verify(orderAdminClient, never()).bulkUpdateOrderStatus(any(), anyString());
+        verify(orderAdminClient, never()).cancelOrderAdmin(anyLong(), any());
+    }
+
+    @Test
     void legacyAdminPaymentAndDirectOrderBypassesAreRetired() {
         ResponseStatusException createOrder = org.junit.jupiter.api.Assertions.assertThrows(
             ResponseStatusException.class, () -> controller.createOrder(Map.of("amount", 10)));

@@ -35,6 +35,30 @@ async function installSalesOrders(page: Page) {
       currency: 'CNY',
       createdAt: '2026-12-20T08:00:00Z',
     },
+    {
+      id: 73,
+      orderNo: 'ORD-DRAFT-73',
+      status: 'DRAFT',
+      riskDecision: 'PASS',
+      paymentStatus: 'UNPAID',
+      channel: 'retail',
+      storeCode: 'SH001',
+      totalAmount: 88000,
+      currency: 'CNY',
+      createdAt: '2026-12-19T08:00:00Z',
+    },
+    {
+      id: 74,
+      orderNo: 'ORD-DONE-74',
+      status: 'COMPLETED',
+      riskDecision: 'PASS',
+      paymentStatus: 'PAID',
+      channel: 'web',
+      storeCode: 'WEB-CARTIER',
+      totalAmount: 66000,
+      currency: 'CNY',
+      createdAt: '2026-12-18T08:00:00Z',
+    },
   ]
   const orderPage = (url: string) => {
     const parsed = new URL(url)
@@ -51,6 +75,22 @@ async function installSalesOrders(page: Page) {
   await page.route(/\/admin\/api\/v1\/orders\/71\/confirm$/, async (route) => {
     orders = orders.map((o) => o.id === 71 ? { ...o, status: 'CONFIRMED' } : o)
     await fulfillResult(route, { ...orders[0], status: 'CONFIRMED' })
+  })
+  await page.route(/\/admin\/api\/v1\/orders\/batch-confirm$/, async (route) => {
+    const ids = (route.request().postDataJSON() as number[]).map(Number)
+    orders = orders.map((o) => ids.includes(o.id) && o.status === 'DRAFT' && o.riskDecision === 'PASS'
+      ? { ...o, status: 'CONFIRMED' }
+      : o)
+    await fulfillResult(route, orders.filter((o) => ids.includes(o.id)))
+  })
+  await page.route(/\/admin\/api\/v1\/orders\/batch-cancel$/, async (route) => {
+    const body = route.request().postDataJSON() as { ids: number[]; reason?: string }
+    const ids = (body.ids || []).map(Number)
+    const cancellable = ['DRAFT', 'PENDING_PAYMENT', 'CONFIRMED', 'RISK_REVIEW']
+    orders = orders.map((o) => ids.includes(o.id) && cancellable.includes(o.status)
+      ? { ...o, status: 'CANCELLED' }
+      : o)
+    await fulfillResult(route, orders.filter((o) => ids.includes(o.id)))
   })
   await page.route(/\/api\/v1\/quotes\/price-book$/, async (route) => {
     await fulfillResult(route, [])
@@ -78,12 +118,12 @@ test.describe('Sales Workspace orders and drafts', () => {
 
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sales Workspace')
     await expect(page.getByRole('tab')).toHaveCount(0)
-    await expect(page.getByRole('heading', { name: 'Recent Orders & Drafts' })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Recent Orders' })).toHaveCount(0)
     await expect(page.locator('tr', { hasText: 'ORD-DRAFT-71' })).toHaveCount(0)
 
-    await page.getByTestId('side-nav').getByRole('link', { name: 'Orders & Drafts' }).click()
+    await page.getByTestId('side-nav').getByRole('link', { name: 'Order Management' }).click()
     await expect(page).toHaveURL(/\/commerce\?tab=orders$/)
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Orders & Drafts')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Order Management')
     await expect(page.getByRole('tab')).toHaveCount(0)
     const ordersTabRow = page.locator('tr', { hasText: 'ORD-DRAFT-71' })
     await expect(ordersTabRow).toBeVisible()
@@ -102,7 +142,7 @@ test.describe('Sales Workspace orders and drafts', () => {
 
     await page.goto('/oc/orders?search=ORD-DRAFT-71&status=DRAFT')
     await expect(page).toHaveURL(/\/commerce\?tab=orders&search=ORD-DRAFT-71&status=DRAFT/)
-    await expect(page.getByRole('heading', { name: 'Orders & Drafts', level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Order Management', level: 1 })).toBeVisible()
     await expect(page.locator('tbody tr', { hasText: 'ORD-DRAFT-71' })).toBeVisible()
 
     await page.goto('/oc/orders?tab=payments')
@@ -113,5 +153,74 @@ test.describe('Sales Workspace orders and drafts', () => {
     await expect(page).toHaveURL(/\/commerce\?tab=aftersales&sub=returns/)
     await expect(page.getByRole('heading', { name: 'Returns & Refunds', level: 1 })).toBeVisible()
     await expect(page.getByRole('tab')).toHaveCount(0)
+  })
+  test('new order button directly starts a fresh order and clears local in-progress keys', async ({ page }) => {
+    await installMockPlatform(page)
+    await installSalesOrders(page)
+    await loginAsMock(page, 'sys_admin', 'maison-cartier')
+    await page.waitForURL(/\/dashboard/, { timeout: 10000 })
+    await page.goto('/commerce')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sales Workspace')
+    const newOrder = page.locator('#sales-new-order')
+    await expect(newOrder).toBeVisible()
+    await expect(newOrder).toHaveText('New order')
+
+    await page.evaluate(() => {
+      localStorage.setItem('ce:sales:state:maison-cartier', JSON.stringify({ masterId: 42, orderNo: 'ORD-OLD-1' }))
+      localStorage.setItem('ce:sales:lines:maison-cartier', JSON.stringify({ line1: { selected: true, qty: 1 } }))
+      localStorage.setItem('ce:sales:last-order:maison-cartier', 'ORD-OLD-1')
+    })
+    await newOrder.click()
+    await expect(page.getByText('Started a new order.')).toBeVisible()
+    const stored = await page.evaluate(() => ({
+      state: localStorage.getItem('ce:sales:state:maison-cartier'),
+      lines: localStorage.getItem('ce:sales:lines:maison-cartier'),
+      lastOrder: localStorage.getItem('ce:sales:last-order:maison-cartier'),
+    }))
+    expect(stored.state || '').not.toContain('ORD-OLD-1')
+    expect(stored.lines || '').not.toContain('line1')
+    expect(stored.lastOrder).toBeNull()
+  })
+
+  test('order list supports bulk confirm and bulk cancel with actionable-row selection', async ({ page }) => {
+    await installMockPlatform(page)
+    await installSalesOrders(page)
+    await loginAsMock(page, 'sys_admin', 'maison-cartier')
+    await page.waitForURL(/\/dashboard/, { timeout: 10000 })
+    await page.goto('/oc/orders')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Order Management')
+
+    const toolbar = page.getByTestId('orders-bulk-toolbar')
+    const batchConfirm = page.getByTestId('orders-batch-confirm')
+    const batchCancel = page.getByTestId('orders-batch-cancel')
+    await expect(toolbar).toBeVisible()
+    await expect(toolbar).toContainText('Select orders to run bulk actions')
+    await expect(batchConfirm).toBeDisabled()
+    await expect(batchCancel).toBeDisabled()
+    await expect(page.getByRole('checkbox', { name: 'Select order ORD-DONE-74' })).toBeDisabled()
+
+    await page.getByRole('checkbox', { name: 'Select order ORD-DRAFT-71' }).check()
+    await page.getByRole('checkbox', { name: 'Select order ORD-DRAFT-73' }).check()
+    await expect(toolbar).toContainText('2 selected')
+    await expect(batchConfirm).toBeEnabled()
+    await expect(batchConfirm).toContainText('(2)')
+    await batchConfirm.click()
+    let dialog = page.getByRole('dialog')
+    await expect(dialog).toContainText('Confirm 2 draft orders?')
+    await dialog.getByRole('button', { name: 'Batch confirm' }).click()
+    await expect(page.locator('tr', { hasText: 'ORD-DRAFT-71' })).toContainText('Confirmed')
+    await expect(page.locator('tr', { hasText: 'ORD-DRAFT-73' })).toContainText('Confirmed')
+    await expect(toolbar).toContainText('Select orders to run bulk actions')
+
+    await page.getByRole('checkbox', { name: 'Select order ORD-CONF-72' }).check()
+    await page.getByRole('checkbox', { name: 'Select order ORD-DRAFT-71' }).check()
+    await expect(batchCancel).toContainText('(2)')
+    await batchCancel.click()
+    dialog = page.getByRole('dialog')
+    await expect(dialog).toContainText('Cancel 2 orders?')
+    await dialog.getByRole('button', { name: 'Batch cancel' }).click()
+    await expect(page.locator('tr', { hasText: 'ORD-CONF-72' })).toContainText('Cancelled')
+    await expect(page.locator('tr', { hasText: 'ORD-DRAFT-71' })).toContainText('Cancelled')
+    await expect(toolbar).toContainText('Select orders to run bulk actions')
   })
 })

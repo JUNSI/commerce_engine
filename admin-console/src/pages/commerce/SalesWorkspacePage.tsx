@@ -20,6 +20,7 @@ import {
   Trash2,
   Link2,
   ArrowRight,
+  Plus,
 } from 'lucide-react'
 import { useConsole } from '@/contexts/ConsoleContext'
 import {
@@ -717,6 +718,55 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
     }).catch(() => undefined)
   }
 
+  const performNewOrder = () => {
+    setSelection((prev) => ({ ...prev, sessionId: newKey() }))
+    setMaster(null)
+    setMasterItems([])
+    setLineSelection({})
+    setLineQtyDraft({})
+    setLinks([])
+    setCheckout(null)
+    setCheckoutItems([])
+    setQuote(null)
+    setQuoteStale(false)
+    setOrder(null)
+    setSavedOrderNo('')
+    setIntent(null)
+    setIntentKey(null)
+    setContinuityDecision(null)
+    setQuantity(1)
+    setLineServices('')
+    setBasketError(null)
+    setBasketNotice(t('commerce.newOrderStarted'))
+    setRestoreWarning(null)
+    setQuoteError(null)
+    setOrderError(null)
+    setOrderNotice(null)
+    setOrderLookupError(null)
+    setIntentError(null)
+    setContinuityError(null)
+    setPendingError(null)
+    localStorage.removeItem(stateKey)
+    localStorage.removeItem(linesKey)
+    localStorage.removeItem(splitKey)
+    localStorage.removeItem(`ce:sales:last-order:${workspaceKey}`)
+  }
+
+  const handleNewOrder = () => {
+    if (!canHandleOrder) return
+    const hasActiveFlow = Boolean(master || checkout || quote || order || intent || savedOrderNo || continuityDecision)
+    if (!hasActiveFlow) {
+      performNewOrder()
+      return
+    }
+    setConfirmState({
+      title: t('commerce.newOrderConfirmTitle'),
+      message: t('commerce.newOrderConfirmMessage'),
+      danger: false,
+      onConfirm: performNewOrder,
+    })
+  }
+
   const markBasketChanged = useCallback(() => {
     if (quote) setQuoteStale(true)
   }, [quote])
@@ -1362,9 +1412,22 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-surface-muted">{t('commerce.progressHint')}</p>
           </div>
-          <div className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-surface-border bg-surface-subtle px-3 py-1.5 text-xs text-surface-secondary">
-            <ArrowRight className="h-3.5 w-3.5 shrink-0 text-gold-700" aria-hidden="true" />
-            <span className="truncate"><span className="font-semibold text-surface-ink">{t('commerce.nextStepLabel')}:</span> {nextGuidance}</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              id="sales-new-order"
+              size="sm"
+              variant="secondary"
+              onClick={handleNewOrder}
+              disabled={!canHandleOrder || basketBusy || quoteLoading || orderLoading || intentLoading || continuityBusy}
+              title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              {t('commerce.newOrder')}
+            </Button>
+            <div className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-surface-border bg-surface-subtle px-3 py-1.5 text-xs text-surface-secondary">
+              <ArrowRight className="h-3.5 w-3.5 shrink-0 text-gold-700" aria-hidden="true" />
+              <span className="truncate"><span className="font-semibold text-surface-ink">{t('commerce.nextStepLabel')}:</span> {nextGuidance}</span>
+            </div>
           </div>
         </div>
         <ol className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">

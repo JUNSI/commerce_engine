@@ -102,7 +102,7 @@ test.describe('Premium quiet-luxury UI grammar', () => {
     await page.goto('/oc/orders')
 
     await expect(page).toHaveURL(/\/commerce\?tab=orders$/)
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Orders & Drafts')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Order Management')
     await expect(page.getByRole('tab')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Create order in Sales Workspace' })).toHaveCount(0)
     await expect(page.getByTestId('side-nav').getByRole('link', { name: 'Sales Workspace' })).toBeVisible()

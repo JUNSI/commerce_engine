@@ -180,6 +180,16 @@ await step('sales basket partial checkout -> quote -> order -> payment unknown -
   await confirmDialog.waitFor({ timeout: 5000 })
   await confirmDialog.getByRole('button', { name: '确认' }).click()
   await page.getByText(/待确认申请已标记为恢复/).first().waitFor({ timeout: 10000 })
+  await page.locator('#sales-new-order').click()
+  const newOrderDialog = page.getByRole('dialog')
+  await newOrderDialog.waitFor({ timeout: 5000 })
+  await newOrderDialog.getByRole('button', { name: '确认' }).click()
+  await page.getByTestId('order-result').waitFor({ state: 'detached', timeout: 10000 })
+  await page.getByText(/已开始新建订单/).first().waitFor({ timeout: 10000 })
+  const storedAfterNewOrder = await page.evaluate(() => localStorage.getItem('ce:sales:state:maison-cartier') || '')
+  if (storedAfterNewOrder.includes(orderNo)) throw new Error('new order did not clear saved order state: ' + storedAfterNewOrder)
+  const customerAfterNewOrder = await page.locator('#sales-customer').innerText()
+  if (!customerAfterNewOrder.includes('SYN-CUST-VIC-1001')) throw new Error('new order did not retain customer context: ' + customerAfterNewOrder)
 })
 
 await step('trace real query by original order and technical details expand', async () => {

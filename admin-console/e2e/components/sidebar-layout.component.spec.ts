@@ -76,7 +76,7 @@ test.describe('Standard admin sidebar shell and typography', () => {
     await tradeButton.click()
     await expect(tradeButton).toHaveAttribute('aria-expanded', 'true')
     await expect(nav.getByRole('link', { name: 'Sales Workspace' })).toBeVisible()
-    await expect(nav.getByRole('link', { name: 'Orders & Drafts' })).toBeVisible()
+    await expect(nav.getByRole('link', { name: 'Order Management' })).toBeVisible()
     await expect(sidebar.locator('#nav-section-commerce')).toHaveClass(/bg-sidebar-alt\/75/)
   })
 
@@ -106,7 +106,7 @@ test.describe('Standard admin sidebar shell and typography', () => {
     await nav.getByRole('button', { name: 'Transaction Management' }).click()
     const flyout = page.getByRole('menu', { name: 'Transaction Management' })
     await expect(flyout).toBeVisible()
-    await flyout.getByRole('menuitem', { name: 'Orders & Drafts' }).click()
+    await flyout.getByRole('menuitem', { name: 'Order Management' }).click()
     await expect(page).toHaveURL(/\/commerce\?tab=orders/)
     await expect(page.getByRole('menu', { name: 'Transaction Management' })).toHaveCount(0)
 
