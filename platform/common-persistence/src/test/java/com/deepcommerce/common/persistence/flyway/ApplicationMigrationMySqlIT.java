@@ -45,7 +45,7 @@ class ApplicationMigrationMySqlIT {
         jdbc.update("INSERT INTO orders(order_no,status,total_amount,currency,risk_reason) "
                 + "VALUES ('A-1','PAID',123.4567,'EUR',REPEAT('x',400))");
         var upgrade = Flyway.configure().dataSource(db).locations(location).load();
-        assertEquals(2, upgrade.migrate().migrationsExecuted);
+        assertEquals(3, upgrade.migrate().migrationsExecuted);
         assertEquals(0, upgrade.migrate().migrationsExecuted);
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM orders WHERE order_no='A-1' "
                 + "AND status='PAID' AND total_amount=123.4567 AND currency='EUR' AND LENGTH(risk_reason)=400 "
@@ -54,11 +54,50 @@ class ApplicationMigrationMySqlIT {
     }
 
     @Test
+    void standaloneAdminUpgradesLegacyEventsWithoutInventingIdentity() throws SQLException {
+        var db = freshDatabase();
+        var location = "filesystem:../../services/admin-bff-service/src/main/resources/db/migration";
+        var previous = Flyway.configure().dataSource(db).locations(location).target("8").load();
+        assertEquals(8, previous.migrate().migrationsExecuted);
+        var jdbc = new JdbcTemplate(db);
+        jdbc.update("INSERT INTO consumed_events(event_id,event_type,handler_name) VALUES ('old','created','audit')");
+        jdbc.update("INSERT INTO outbox_events(aggregate_type,aggregate_id,event_type,payload,aggregate_version) "
+                + "VALUES ('order','A','created','legacy',9)");
+
+        var upgrade = Flyway.configure().dataSource(db).locations(location).load();
+        assertEquals(1, upgrade.migrate().migrationsExecuted);
+        var restart = Flyway.configure().dataSource(db).locations(location).load();
+        restart.validate();
+        assertEquals(0, restart.migrate().migrationsExecuted);
+        assertEquals(1, jdbc.queryForObject("""
+                SELECT COUNT(*) FROM consumed_events
+                WHERE event_id='old' AND event_type='created' AND handler_name='audit'
+                  AND tenant_id IS NULL AND event_fingerprint IS NULL AND aggregate_source IS NULL
+                  AND aggregate_id IS NULL AND aggregate_version IS NULL AND processing_token IS NULL AND outcome IS NULL
+                """, Integer.class));
+        assertEquals(1, jdbc.queryForObject("""
+                SELECT COUNT(*) FROM outbox_events
+                WHERE aggregate_type='order' AND aggregate_id='A' AND aggregate_version=9 AND payload='legacy'
+                  AND event_type='created' AND event_version='1.0' AND processed_at IS NULL
+                  AND event_id IS NULL AND tenant_id IS NULL AND source_service IS NULL AND trace_id IS NULL
+                  AND release_id IS NULL AND correlation_id IS NULL AND channel IS NULL AND store_code IS NULL
+                  AND biz_key IS NULL AND lease_token IS NULL AND lease_until IS NULL
+                """, Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM inbox_aggregate_versions", Integer.class));
+        String insert = "INSERT INTO inbox_aggregate_versions(tenant_id,consumer_name,aggregate_source,aggregate_id) "
+                + "VALUES (?, 'audit', 'order', 'A')";
+        assertEquals(1, jdbc.update(insert, "Tenant"));
+        assertEquals(1, jdbc.update(insert, "tenant"));
+        assertThrows(org.springframework.dao.DuplicateKeyException.class, () -> jdbc.update(insert, "Tenant"));
+    }
+
+
+    @Test
     void standaloneAdminCreatesOrderProjectionOnEmptyDatabase() throws SQLException {
         var db = freshDatabase();
         var migrations = Flyway.configure().dataSource(db)
                 .locations("filesystem:../../services/admin-bff-service/src/main/resources/db/migration").load();
-        assertEquals(8, migrations.migrate().migrationsExecuted);
+        assertEquals(9, migrations.migrate().migrationsExecuted);
         var jdbc = new JdbcTemplate(db);
         jdbc.update("INSERT INTO orders(order_no,status,customer_id,total_amount,risk_decision,risk_reason,"
                 + "ecom_decision,ecom_comment,cancel_reason,payment_method) "
