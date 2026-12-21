@@ -129,6 +129,11 @@ function newKey(): string {
   return maybe || `key-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`
 }
 
+function compactId(value?: string | null): string {
+  if (!value) return ''
+  return value.length > 20 ? `${value.slice(0, 10)}…${value.slice(-6)}` : value
+}
+
 interface SalesSelection {
   customerId: string
   storeId: string
@@ -243,6 +248,8 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
   const [continuityBusy, setContinuityBusy] = useState(false)
   const [continuityOpen, setContinuityOpen] = useState(false)
   const [createdPendingNo, setCreatedPendingNo] = useState<string | null>(null)
+  const [basketExpanded, setBasketExpanded] = useState(false)
+  const [quoteExpanded, setQuoteExpanded] = useState(false)
 
   const [selectedIdentityExtra, setSelectedIdentityExtra] = useState<any | null>(null)
   const [selectedStoreExtra, setSelectedStoreExtra] = useState<any | null>(null)
@@ -411,6 +418,8 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
     setContinuityError(null)
     setContinuityOpen(false)
     setCreatedPendingNo(null)
+    setBasketExpanded(false)
+    setQuoteExpanded(false)
     setOrderLookupError(null)
     setSelectedIdentityExtra(null)
     setSelectedStoreExtra(null)
@@ -744,6 +753,8 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
     setContinuityError(null)
     setContinuityOpen(false)
     setCreatedPendingNo(null)
+    setBasketExpanded(false)
+    setQuoteExpanded(false)
     localStorage.removeItem(stateKey)
     localStorage.removeItem(linesKey)
     localStorage.removeItem(splitKey)
@@ -1329,12 +1340,14 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
   const decisionMatches = Boolean(continuityDecision && continuityDecision.failureType === failureType)
   const canCreatePending = Boolean(canHandleOrder && decisionMatches && continuityDecision?.requiresPendingConfirmation && hasOrderContext)
   const exceptionVisible = Boolean(hasOrderContext && (paymentNeedsException || (simulatorEnabled && continuityOpen)))
+  const basketCollapsed = Boolean(intent) && !basketExpanded && !basketError
+  const quoteCollapsed = Boolean(intent) && !quoteExpanded && !quoteError && !orderError
   const flowSteps = [
-    { key: 'basket', label: t('commerce.stepBasket'), done: Boolean(master), current: !master, detail: master?.cartNo || '' },
-    { key: 'checkout', label: t('commerce.stepCheckout'), done: Boolean(checkout), current: Boolean(master) && !checkout, detail: checkout?.cartNo || '' },
-    { key: 'quote', label: t('commerce.stepQuote'), done: Boolean(quote && !quoteStale), current: Boolean(checkout) && (!quote || quoteStale), detail: quote ? `${quote.quoteNo}${quoteStale ? ` · ${t('commerce.quoteStale')}` : ''}` : '' },
-    { key: 'order', label: t('commerce.stepOrder'), done: Boolean(order), current: Boolean(quote && quote.status === 'ACTIVE' && !order), detail: order?.orderNo || savedOrderNo || '' },
-    { key: 'payment', label: t('commerce.stepPayment'), done: Boolean(intent), current: Boolean(order || quote) && !intent, detail: intent ? `${intent.intentNo}${intent.status ? ` · ${statusLabel(intent.status, 'commerce.intentStatuses')}` : ''}` : '' },
+    { key: 'basket', label: t('commerce.stepBasket'), done: Boolean(master), current: !master, detail: compactId(master?.cartNo) },
+    { key: 'checkout', label: t('commerce.stepCheckout'), done: Boolean(checkout), current: Boolean(master) && !checkout, detail: compactId(checkout?.cartNo) },
+    { key: 'quote', label: t('commerce.stepQuote'), done: Boolean(quote && !quoteStale), current: Boolean(checkout) && (!quote || quoteStale), detail: quote ? `${compactId(quote.quoteNo)}${quoteStale ? ` · ${t('commerce.quoteStale')}` : ''}` : '' },
+    { key: 'order', label: t('commerce.stepOrder'), done: Boolean(order), current: Boolean(quote && quote.status === 'ACTIVE' && !order), detail: compactId(order?.orderNo || savedOrderNo) },
+    { key: 'payment', label: t('commerce.stepPayment'), done: Boolean(intent), current: Boolean(order || quote) && !intent, detail: intent ? `${compactId(intent.intentNo)}${intent.status ? ` · ${statusLabel(intent.status, 'commerce.intentStatuses')}` : ''}` : '' },
   ]
   const nextGuidance = !master
     ? t('commerce.nextBasket')
@@ -1354,7 +1367,7 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
   const activeFlowSection = !master || !checkout ? 'basket' : ((!quote || quoteStale) || !order) ? 'quote' : !intent ? 'payment' : 'completed'
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {!embedded && (
         <PageHeader
           eyebrow={t('menu.tradeManagement')}
@@ -1430,7 +1443,7 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
                 <span className={`truncate text-[13px] font-semibold ${step.done || step.current ? 'text-surface-ink' : 'text-surface-muted'}`}>{step.label}</span>
                 <span className="ml-auto shrink-0">
                   {step.done
-                    ? <Tag>{t('commerce.stepCompleted')}</Tag>
+                    ? <span className="text-xs text-surface-muted">{t('commerce.stepCompleted')}</span>
                     : step.current
                       ? <Tag tone="gold">{t('commerce.stepCurrent')}</Tag>
                       : <span className="text-xs text-surface-muted">{t('commerce.stepPending')}</span>}
@@ -1445,12 +1458,29 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
       </section>
 
       <section data-testid="basket-section" className={`rounded-md border bg-surface-card p-5 space-y-4 ${activeFlowSection === 'basket' ? 'border-primary-700/70' : 'border-surface-border'}`}>
-        <div className="flex items-center gap-2">
-          <span className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold ${master ? 'bg-status-success text-white' : 'bg-primary-700 text-white'}`}>{master ? <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> : 1}</span>
-          <UserRound className="h-4 w-4 text-status-info" aria-hidden="true" />
-          <h2 className="text-[15px] font-semibold text-surface-ink">{t('commerce.basketSection')}</h2>
-          <span className="ml-auto">{master ? <Tag>{t('commerce.stepCompleted')}</Tag> : <Tag tone="gold">{t('commerce.stepCurrent')}</Tag>}</span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold ${master ? 'bg-status-success text-white' : 'bg-primary-700 text-white'}`}>{master ? <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> : 1}</span>
+            <UserRound className="h-4 w-4 text-status-info" aria-hidden="true" />
+            <h2 className="text-[15px] font-semibold text-surface-ink">{t('commerce.basketSection')}</h2>
+            {!master && <Tag tone="gold">{t('commerce.stepCurrent')}</Tag>}
+            {master && <span className="text-xs text-surface-muted">{t('commerce.stepCompleted')}</span>}
+          </div>
+          {intent && (
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              {basketCollapsed && (
+                <span className="max-w-full truncate text-xs text-surface-muted">
+                  {t('commerce.basketId')}: <span className="font-mono text-surface-secondary">{compactId(master?.cartNo)}</span>
+                  {checkout && <> · {t('commerce.checkoutId')}: <span className="font-mono text-surface-secondary">{compactId(checkout.cartNo)}</span></>}
+                </span>
+              )}
+              <Button size="sm" variant="ghost" aria-expanded={!basketCollapsed} onClick={() => setBasketExpanded((value) => !value)}>
+                {basketCollapsed ? t('common.expand') : t('common.collapse')}
+              </Button>
+            </div>
+          )}
         </div>
+        <div className={basketCollapsed ? 'hidden' : 'space-y-4'}>
         <p className="text-xs text-surface-muted">{t('commerce.basketHint')}</p>
         {reference && (
           <div data-testid="sales-reference-provenance" className="flex flex-wrap items-center gap-2 text-xs text-surface-muted">
@@ -1475,7 +1505,7 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
         )}
         {referenceLoading && <div role="status" className="text-xs text-surface-muted">{t('common.loading')}</div>}
         {reference && !master && (
-          <div data-testid="basket-context-step" className="rounded-md border border-surface-border bg-surface-page/40 p-4 space-y-3">
+          <div data-testid="basket-context-step" className="rounded-md bg-surface-subtle/50 p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-[13px] font-semibold text-surface-ink">{t('commerce.contextStepTitle')}</h3>
               <span className="text-xs text-surface-muted">{t('commerce.contextStepHint')}</span>
@@ -1570,7 +1600,7 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
           </div>
         )}
         {reference && master && (
-          <div data-testid="basket-context-summary" className="rounded-md border border-surface-border bg-surface-page/40 p-4 space-y-2">
+          <div data-testid="basket-context-summary" className="rounded-md bg-surface-subtle/50 p-4 space-y-2">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0 space-y-1">
                 <h3 className="text-[13px] font-semibold text-surface-ink">{t('commerce.contextSummaryTitle')}</h3>
@@ -1602,7 +1632,7 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
           </div>
         )}
         {master && (
-          <div data-testid="basket-lines-step" className="rounded-md border border-surface-border bg-surface-page/40 p-4 space-y-3">
+          <div data-testid="basket-lines-step" className="rounded-md bg-surface-subtle/50 p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-[13px] font-semibold text-surface-ink">{t('commerce.linesStepTitle')}</h3>
               <span className="text-xs text-surface-muted">{t('commerce.linesStepHint')}</span>
@@ -1662,16 +1692,17 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <button
+              <Button
                 type="button"
                 id="sales-add-line"
-                onClick={(e) => void handleAddLine(e)}
+                size="md"
+                variant={activeFlowSection === 'basket' && !checkout ? 'primary' : 'secondary'}
+                onClick={(e: any) => void handleAddLine(e)}
                 disabled={readOnly || basketBusy || !master || !sku}
                 title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
-                className="min-h-[40px] px-3 py-2 rounded-md bg-primary-700 text-white text-xs font-medium hover:bg-primary-800 disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100"
               >
                 {t('commerce.addToBasket')}
-              </button>
+              </Button>
               <span className="text-xs text-surface-muted">
                 {t('commerce.basketLineHint', { defaultValue: 'Added lines appear below; select lines and quantities for partial checkout.' })}
               </span>
@@ -1680,7 +1711,7 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
         )}
         {master && (
           <div className="space-y-3 text-xs" data-testid="basket-detail">
-            <div className="flex flex-wrap items-center gap-3 rounded-md border border-surface-border bg-surface-page p-3">
+            <div className="flex flex-wrap items-center gap-3 rounded-md bg-surface-subtle/50 p-3">
               <span className="font-medium">{t('commerce.basketId')}:</span>
               <span data-testid="basket-id" className="font-mono font-semibold text-surface-ink ">{master.cartNo}</span>
               <CopyButton value={master.cartNo || ''} />
@@ -1787,16 +1818,17 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
               <p className="text-xs text-surface-muted">{t('commerce.noBasket')}</p>
             )}
             <div className="flex flex-wrap items-center gap-2">
-              <button
+              <Button
                 type="button"
                 data-testid="split-checkout-button"
+                size="md"
+                variant={checkout ? 'secondary' : 'primary'}
                 onClick={() => void handleSplitCheckout()}
                 disabled={readOnly || basketBusy || masterItems.length === 0}
                 title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
-                className="min-h-[40px] px-3 py-2 rounded-md bg-primary-700 text-white text-xs font-medium hover:bg-primary-800 disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100"
               >
                 {basketBusy ? t('common.processing') : t('commerce.splitCheckout')}
-              </button>
+              </Button>
               <span className="text-surface-muted">{t('commerce.splitHint')}</span>
             </div>
           </div>
@@ -1847,17 +1879,34 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
             )}
           </div>
         )}
+        </div>
       </section>
 
-      <section className={`rounded-md border bg-surface-card p-5 space-y-4 ${activeFlowSection === 'quote' ? 'border-primary-700/70' : 'border-surface-border'}`}>
-        <div className="flex items-center justify-between gap-2">
+      <section data-testid="quote-section" className={`rounded-md border bg-surface-card p-5 space-y-4 ${activeFlowSection === 'quote' ? 'border-primary-700/70' : 'border-surface-border'}`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold ${order ? 'bg-status-success text-white' : quote && !quoteStale ? 'bg-primary-700 text-white' : 'border border-surface-border bg-surface-subtle text-surface-muted'}`}>{order ? <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> : 2}</span>
             <ShoppingBag className="h-4 w-4 text-status-info" aria-hidden="true" />
             <h2 className="text-[15px] font-semibold text-surface-ink">{t('commerce.quoteSection')}</h2>
-            <span>{order ? <Tag>{t('commerce.stepCompleted')}</Tag> : quote && !quoteStale ? <Tag tone="gold">{t('commerce.stepCurrent')}</Tag> : null}</span>
+            {order && <span className="text-xs text-surface-muted">{t('commerce.stepCompleted')}</span>}
+            {!order && quote && !quoteStale && <Tag tone="gold">{t('commerce.stepCurrent')}</Tag>}
           </div>
+          {(order || intent) && (
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              {quoteCollapsed && order && (
+                <span className="max-w-full truncate text-xs text-surface-muted">
+                  {t('commerce.orderReference')}: <span className="font-mono text-surface-secondary">{compactId(order.orderNo)}</span>
+                  {' · '}{statusLabel(order.status, 'commerce.orderStatuses')}
+                  {' · '}{formatMoney(order.totalAmount, order.currency)}
+                </span>
+              )}
+              <Button size="sm" variant="ghost" aria-expanded={!quoteCollapsed} onClick={() => setQuoteExpanded((value) => !value)}>
+                {quoteCollapsed ? t('common.expand') : t('common.collapse')}
+              </Button>
+            </div>
+          )}
         </div>
+        <div className={quoteCollapsed ? 'hidden' : 'space-y-4'}>
         {priceError && (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">
             <span>{priceError}</span>
@@ -1865,15 +1914,16 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
           </div>
         )}
         <div className="flex flex-wrap items-center gap-2">
-          <button
+          <Button
             type="button"
+            size="md"
+            variant={order ? 'secondary' : 'primary'}
             onClick={(e) => void handleCreateQuote(e)}
             disabled={quoteLoading || !canQuote}
             title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
-            className="min-h-[40px] px-4 py-2 rounded-md bg-primary-700 text-white text-sm font-medium hover:bg-primary-800 disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100"
           >
             {quoteLoading ? t('common.processing') : (quote ? t('commerce.requote') : t('commerce.createQuote'))}
-          </button>
+          </Button>
           {!canQuote && (
             <p role="status" className="flex items-start gap-1.5 text-[13px] leading-relaxed text-surface-muted">
               <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -1885,7 +1935,7 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
           <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-sm text-status-error">{quoteError}</div>
         )}
         {quote && (
-          <div className="rounded-md border border-surface-border bg-surface-subtle p-4 space-y-3 text-xs" data-testid="quote-result">
+          <div className="rounded-md bg-surface-subtle/50 p-4 space-y-3 text-xs" data-testid="quote-result">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono font-semibold text-surface-ink">{quote.quoteNo}</span>
               <CopyButton value={quote.quoteNo} />
@@ -1934,20 +1984,23 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
                 </tfoot>
               </table>
             </div>
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => void handleCreateOrder()}
-                disabled={orderLoading || quote.status !== 'ACTIVE' || quoteStale || !canHandleOrder}
-                title={!canHandleOrder ? t('errors.permissionDenied') : quoteStale ? t('commerce.quoteStale') : undefined}
-                className="min-h-[36px] px-3 py-1.5 rounded-md bg-primary-700 text-white font-medium hover:bg-primary-800 disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100"
-              >
-                {orderLoading ? t('common.processing') : t('commerce.createOrder')}
-              </button>
-              <span className="text-surface-muted">
-                {t('commerce.idempotencyKey')}: <span className="font-mono">ord-{quote.quoteNo}</span>
-              </span>
-            </div>
+            {!order && (
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <Button
+                  type="button"
+                  size="md"
+                  variant="primary"
+                  onClick={() => void handleCreateOrder()}
+                  disabled={orderLoading || quote.status !== 'ACTIVE' || quoteStale || !canHandleOrder}
+                  title={!canHandleOrder ? t('errors.permissionDenied') : quoteStale ? t('commerce.quoteStale') : undefined}
+                >
+                  {orderLoading ? t('common.processing') : t('commerce.createOrder')}
+                </Button>
+                <span className="text-surface-muted">
+                  {t('commerce.idempotencyKey')}: <span className="font-mono">ord-{quote.quoteNo}</span>
+                </span>
+              </div>
+            )}
             {orderError && (
               <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-status-error">
                 <span>{orderError}</span>{' '}
@@ -2008,6 +2061,7 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
             )}
           </div>
         )}
+        </div>
       </section>
 
       <section id="order-readback-section" className="rounded-md border border-surface-border bg-surface-card p-4 sm:p-5 space-y-3">
@@ -2047,13 +2101,14 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
               <Button
                 id="sales-toggle-exception"
                 size="sm"
-                variant="ghost"
+                variant="secondary"
                 onClick={() => setContinuityOpen((prev) => !prev)}
               >
+                <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
                 {continuityOpen ? t('commerce.hideExceptionHandling') : t('commerce.openExceptionHandling')}
               </Button>
             )}
-            {intent ? <Tag>{t('commerce.stepCompleted')}</Tag> : activeFlowSection === 'payment' ? <Tag tone="gold">{t('commerce.stepCurrent')}</Tag> : null}
+            {intent ? <span className="text-xs text-surface-muted">{t('commerce.stepCompleted')}</span> : activeFlowSection === 'payment' ? <Tag tone="gold">{t('commerce.stepCurrent')}</Tag> : null}
           </span>
         </div>
         {!intent && (
@@ -2099,7 +2154,7 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
           <div role="alert" className="rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">{intentError}</div>
         )}
         {intent && (
-          <div data-testid="intent-result" className="rounded-md border border-surface-border bg-surface-subtle p-4 space-y-4 text-xs">
+          <div data-testid="intent-result" className="rounded-md bg-surface-subtle/50 p-4 space-y-4 text-xs">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono font-semibold text-surface-ink">{intent.intentNo}</span>
               <CopyButton value={intent.intentNo} />
@@ -2111,26 +2166,34 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
               {intent.simulated && <Badge tone="warning" size="sm">{t('integration.simulated')}</Badge>}
             </div>
 
-            {(intent.policyReleaseId || intent.policyVersion || intent.policySource) && (
-              <div className="flex flex-wrap items-center gap-2 text-surface-muted">
-                <span>{t('commerce.policyRelease')}:</span>
-                {intent.policyReleaseId && <span className="font-mono text-surface-secondary">{intent.policyReleaseId}</span>}
-                {intent.policyVersion && <span className="font-mono text-surface-secondary">{intent.policyVersion}</span>}
-                {intent.policySource && <Badge tone="info" size="sm">{intent.policySource}</Badge>}
-                {intent.policyExpiresAt && <span>{formatDateTime(intent.policyExpiresAt)}</span>}
-              </div>
+            {((intent.policyReleaseId || intent.policyVersion || intent.policySource) || (intent.allowedActions || []).length > 0) && (
+              <details className="text-xs">
+                <summary className="inline-flex cursor-pointer select-none items-center gap-1 text-surface-muted">
+                  {t('commerce.technicalDetails')}
+                </summary>
+                <div className="mt-2 space-y-2 rounded-md bg-surface-card/70 px-3 py-2">
+                  {(intent.policyReleaseId || intent.policyVersion || intent.policySource) && (
+                    <div className="flex flex-wrap items-center gap-2 text-surface-muted">
+                      <span>{t('commerce.policyRelease')}:</span>
+                      {intent.policyReleaseId && <span className="font-mono text-surface-secondary">{intent.policyReleaseId}</span>}
+                      {intent.policyVersion && <span className="font-mono break-all text-surface-secondary">{intent.policyVersion}</span>}
+                      {intent.policySource && <Badge tone="info" size="sm">{intent.policySource}</Badge>}
+                      {intent.policyExpiresAt && <span>{formatDateTime(intent.policyExpiresAt)}</span>}
+                    </div>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-surface-muted">{t('commerce.allowedActions')}:</span>
+                    {intent.allowedActions?.length
+                      ? intent.allowedActions.map((action: string) => (
+                          <span key={action} className="rounded-full border border-surface-border bg-surface-card px-2 py-0.5">
+                            {actionLabel(action)}
+                          </span>
+                        ))
+                      : <span className="text-surface-muted">—</span>}
+                  </div>
+                </div>
+              </details>
             )}
-
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-surface-muted">{t('commerce.allowedActions')}:</span>
-              {intent.allowedActions?.length
-                ? intent.allowedActions.map((action: string) => (
-                    <span key={action} className="px-2 py-0.5 rounded-full bg-surface-card border border-surface-border">
-                      {actionLabel(action)}
-                    </span>
-                  ))
-                : <span className="text-surface-muted">—</span>}
-            </div>
 
             {(intent.allowedActions || []).includes('CREATE_PENDING_CONFIRMATION') && (
               <div className="flex flex-wrap items-center gap-2 rounded-md border border-status-warning-border bg-status-warning-bg p-3">

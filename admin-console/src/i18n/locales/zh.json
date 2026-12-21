@@ -3673,7 +3673,8 @@
     "referenceSyncStatus": "同步状态",
     "referenceLastSynced": "最近同步",
     "referenceReadOnly": "只读投影",
-    "loadMoreOptions": "加载更多"
+    "loadMoreOptions": "加载更多",
+    "technicalDetails": "技术详情"
   },
   "topbar": {
     "dashboard": "概览",
