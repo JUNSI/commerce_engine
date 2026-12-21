@@ -27,7 +27,7 @@ import java.util.stream.Collectors;
 
 /**
  * Observability Center (AV) API controller.
- * Provides traces, metrics, logs, topology, adapter status, and reconciliation data.
+ * Provides metrics, logs, topology, adapter status, and reconciliation data.
  */
 @Slf4j
 @RestController
@@ -43,54 +43,6 @@ public class AvController {
     private final ReconciliationRecordRepository reconciliationRecordRepository;
 
     private static final DateTimeFormatter DTF = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-
-    // ========== Traces ==========
-
-    @GetMapping("/traces")
-    public Result<PageResult<Map<String, Object>>> traces(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        List<Map<String, Object>> traces = new ArrayList<>();
-        try {
-            var sagas = sagaInstanceAdminClient.listSagaInstances(page, size, null);
-            for (var saga : sagas) {
-                String traceId = saga.getOrderNo() != null && !saga.getOrderNo().isEmpty()
-                        ? saga.getOrderNo()
-                        : "saga-" + saga.getId();
-                // Root span
-                Map<String, Object> root = new LinkedHashMap<>();
-                root.put("traceId", traceId);
-                root.put("spanId", "root-" + saga.getId());
-                root.put("parentId", null);
-                root.put("service", "saga-orchestrator");
-                root.put("operation", saga.getSagaType());
-                root.put("status", mapSagaStatus(saga.getStatus()));
-                root.put("startOffset", 0);
-                root.put("duration", 100);
-                root.put("timestamp", saga.getCreatedAt());
-                traces.add(root);
-
-                // Child span from current step
-                if (saga.getCurrentStep() != null && !saga.getCurrentStep().isEmpty()) {
-                    Map<String, Object> span = new LinkedHashMap<>();
-                    span.put("traceId", traceId);
-                    span.put("spanId", "step-" + saga.getId() + "-" + saga.getCurrentStepIndex());
-                    span.put("parentId", "root-" + saga.getId());
-                    span.put("service", "saga-orchestrator");
-                    span.put("operation", saga.getCurrentStep());
-                    span.put("status", mapSagaStatus(saga.getStatus()));
-                    span.put("startOffset", saga.getCurrentStepIndex() * 50);
-                    span.put("duration", 50);
-                    span.put("timestamp", saga.getUpdatedAt());
-                    traces.add(span);
-                }
-            }
-        } catch (Exception e) {
-            log.warn("Failed to fetch saga traces: {}", e.getMessage());
-        }
-
-        return Result.ok(paginate(traces, page, size), TraceContext.getOrCreate());
-    }
 
     // ========== Metrics ==========
 
@@ -277,14 +229,6 @@ public class AvController {
         } catch (Exception e) {
             return 0;
         }
-    }
-
-    private String mapSagaStatus(String status) {
-        return switch (status != null ? status.toUpperCase() : "") {
-            case "COMPLETED" -> "ok";
-            case "FAILED", "COMPENSATING" -> "error";
-            default -> "retry";
-        };
     }
 
     private String mapReconStatus(String status) {
