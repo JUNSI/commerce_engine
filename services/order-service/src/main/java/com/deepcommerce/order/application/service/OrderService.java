@@ -77,7 +77,12 @@ public class OrderService {
         order.setStatus(OrderStatusEnum.DRAFT.name());
         order.setDraftOrder(true);
         Order saved = orderRepository.save(order);
-        if (onCreated != null) onCreated.accept(saved);
+
+        // Only a fresh insert can acquire an owner. Abort the transaction before recording a
+        // receipt or publishing OrderCreated if the caller cannot bind the generated identity.
+        if (onCreated != null) {
+            onCreated.accept(saved);
+        }
 
         if (items != null) {
             for (OrderItem item : items) {
