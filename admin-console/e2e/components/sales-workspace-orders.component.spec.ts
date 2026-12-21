@@ -69,7 +69,7 @@ async function installSalesOrders(page: Page) {
 }
 
 test.describe('Sales Workspace orders and drafts', () => {
-  test('unified trade page keeps recent orders in sales tab and draft management in orders tab', async ({ page }) => {
+  test('sales tab stays focused on order creation and draft management lives in the orders sidebar page', async ({ page }) => {
     await installMockPlatform(page)
     await installSalesOrders(page)
     await loginAsMock(page, 'sys_admin', 'maison-cartier')
@@ -78,15 +78,8 @@ test.describe('Sales Workspace orders and drafts', () => {
 
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sales Workspace')
     await expect(page.getByRole('tab')).toHaveCount(0)
-    await expect(page.getByRole('heading', { name: 'Recent Orders & Drafts' })).toBeVisible()
-    const draftRow = page.locator('tr', { hasText: 'ORD-DRAFT-71' })
-    await expect(draftRow).toBeVisible()
-    await expect(draftRow).toContainText('Draft')
-    await expect(page.locator('tr', { hasText: 'ORD-CONF-72' })).toContainText('Confirmed')
-
-    await draftRow.getByRole('button', { name: 'Load into workspace' }).click()
-    await expect(page.getByTestId('order-result')).toContainText('ORD-DRAFT-71')
-    await expect(page.getByText('Order ORD-DRAFT-71 loaded into the workspace.')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Recent Orders & Drafts' })).toHaveCount(0)
+    await expect(page.locator('tr', { hasText: 'ORD-DRAFT-71' })).toHaveCount(0)
 
     await page.getByTestId('side-nav').getByRole('link', { name: 'Orders & Drafts' }).click()
     await expect(page).toHaveURL(/\/commerce\?tab=orders$/)

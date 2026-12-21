@@ -1,7 +1,5 @@
 import NativeSelect from '@/components/ui/NativeSelect'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import {
   ShoppingBag,
@@ -30,7 +28,6 @@ import {
   paymentIntentApi,
   quoteApi,
   referenceApi,
-  orderApi,
 } from '@/services/api'
 import { formatDateTime, formatMoney } from '@/utils/format'
 import { apiErrorMessage } from '@/utils/errors'
@@ -161,8 +158,6 @@ function scopeHeaders(workspace: any, store: any, customerId: string, sessionId:
 
 export default function SalesWorkspacePage({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useTranslation()
-  const navigate = useNavigate()
-  const qc = useQueryClient()
   const { state } = useConsole()
   const workspace = state.currentWorkspace
   const isGroup = workspace?.type === 'group'
@@ -213,16 +208,6 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
   const [savedOrderNo, setSavedOrderNo] = useState<string>('')
   const [orderLookupError, setOrderLookupError] = useState<string | null>(null)
 
-  const [ordersActionNotice, setOrdersActionNotice] = useState<string | null>(null)
-
-  const ordersQuery = useQuery({
-    queryKey: ['sales-recent-orders', workspaceKey],
-    queryFn: () => orderApi.list({ page: 0, size: 3 }),
-    enabled: Boolean(workspaceKey) && !isGroup,
-    retry: false,
-  })
-  const salesOrders = ordersQuery.data?.data || []
-  const salesOrdersTotal = ordersQuery.data?.total || 0
 
   const [intent, setIntent] = useState<any | null>(null)
   const [intentKey, setIntentKey] = useState<string | null>(null)
@@ -608,41 +593,6 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
     }
   }, [t, currentHeaders, workspaceKey])
 
-  const invalidateOrderLists = useCallback(() => {
-    qc.invalidateQueries({ queryKey: ['sales-recent-orders', workspaceKey] })
-    qc.invalidateQueries({ queryKey: ['sales-orders', workspaceKey] })
-    qc.invalidateQueries({ queryKey: ['orders'] })
-  }, [qc, workspaceKey])
-
-  const loadOrderFromList = useCallback(async (row: any) => {
-    if (!row?.orderNo) return
-    setOrderLoading(true)
-    setOrderLookupError(null)
-    setOrdersActionNotice(null)
-    try {
-      const found = await commerceOrderApi.get(row.orderNo, { headers: currentHeaders })
-      setOrder(found)
-      setSavedOrderNo(found.orderNo || row.orderNo)
-      localStorage.setItem(`ce:sales:last-order:${workspaceKey}`, found.orderNo || row.orderNo)
-      try {
-        const intents = await paymentIntentApi.list({ orderNo: found.orderNo || row.orderNo })
-        const latest = (intents || []).find((item: any) => String(item.status) !== 'CLOSED') || (intents || [])[0] || null
-        setIntent(latest)
-        setIntentKey(latest?.intentNo || null)
-      } catch { /* payment intent readback is optional */ }
-      setOrdersActionNotice(t('commerce.orderLoadedFromList', { orderNo: found.orderNo || row.orderNo }))
-      window.setTimeout(() => {
-        document.getElementById('order-readback-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-      }, 50)
-    } catch (err: any) {
-      if (!isStaleError(err)) {
-        setOrderLookupError(apiErrorMessage(err, t, 'commerce.orderLookupFailed'))
-      }
-    } finally {
-      setOrderLoading(false)
-    }
-  }, [t, currentHeaders, workspaceKey])
-
   const handleChannelChange = (channel: string) => {
     const store = reference?.stores.find((s: any) => s.channel === channel) || selectedStore
     setSelection((prev) => ({ ...prev, channel, storeId: store?.id || prev.storeId }))
@@ -929,7 +879,6 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
       setIntentError(null)
       setSavedOrderNo(created.orderNo || '')
       localStorage.setItem(`ce:sales:last-order:${workspaceKey}`, created.orderNo || '')
-      invalidateOrderLists()
       if (created.status === 'REJECTED') {
         setOrderNotice(t('commerce.orderRejected'))
       } else if (created.status === 'PENDING_REVIEW' || created.status === 'RISK_UNAVAILABLE') {
@@ -960,7 +909,6 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
         setIntentKey(null)
         setSavedOrderNo(data.orderNo)
         localStorage.setItem(`ce:sales:last-order:${workspaceKey}`, data.orderNo)
-        invalidateOrderLists()
         setOrderNotice(data.status === 'REJECTED' ? t('commerce.orderRejected') : t('commerce.orderRiskPending'))
       } else {
         setOrderError(apiErrorMessage(err, t, 'commerce.orderFailed'))
@@ -1149,18 +1097,6 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
   }
 
   const actionLabel = (action: string) => t(`trace.actions.${action}`, { defaultValue: action })
-  const orderStatusLabel = (code?: string) => {
-    if (!code) return '—'
-    const key = `commerce.orderStatuses.${code}`
-    const translated = t(key)
-    return translated === key ? code : translated
-  }
-  const orderPaymentStatusLabel = (code?: string) => {
-    if (!code) return '—'
-    const key = `oc.paymentStatuses.${code}`
-    const translated = t(key)
-    return translated === key ? code : translated
-  }
   if (!workspace) {
     return <p className="text-sm text-surface-muted">{t('common.loading')}</p>
   }
@@ -1280,115 +1216,6 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
             </li>
           ))}
         </ol>
-      </section>
-
-      <section className="rounded-md border border-surface-border bg-surface-card p-4 sm:p-5 space-y-3" aria-label={t('commerce.recentOrdersTitle')}>
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="min-w-0">
-            <h2 className="flex items-center gap-2 text-[15px] font-semibold text-surface-ink">
-              <ReceiptText className="h-4 w-4 text-surface-muted" aria-hidden="true" />
-              {t('commerce.recentOrdersTitle')}
-              <span className="text-xs font-normal text-surface-muted">{t('commerce.ordersCount', { total: salesOrdersTotal })}</span>
-            </h2>
-            <p className="mt-1 text-xs leading-relaxed text-surface-muted">{t('commerce.recentOrdersHint')}</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => ordersQuery.refetch()}
-              disabled={ordersQuery.isFetching}
-              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-md border border-surface-border px-3 py-1.5 text-xs font-medium text-surface-ink disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${ordersQuery.isFetching ? 'animate-spin' : ''}`} aria-hidden="true" />
-              {t('commerce.refreshOrders')}
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate('/commerce?tab=orders')}
-              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-md border border-surface-border px-3 py-1.5 text-xs font-medium text-surface-ink"
-            >
-              {t('commerce.viewAllOrders')}
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-        {ordersActionNotice && (
-          <div role="status" className="rounded-md border border-status-success-border bg-status-success-bg px-3 py-2 text-xs text-status-success">{ordersActionNotice}</div>
-        )}
-        {ordersQuery.isLoading ? (
-          <p className="text-xs text-surface-muted">{t('common.loading')}</p>
-        ) : ordersQuery.isError ? (
-          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-xs text-status-error">
-            <span>{apiErrorMessage(ordersQuery.error, t, 'commerce.ordersLoadFailed')}</span>
-            <button type="button" onClick={() => ordersQuery.refetch()} className="underline">{t('common.retry')}</button>
-          </div>
-        ) : salesOrders.length === 0 ? (
-          <p className="rounded-md border border-dashed border-surface-border bg-surface-subtle px-3 py-4 text-xs text-surface-muted">{t('commerce.noSalesOrdersDesc')}</p>
-        ) : (
-          <div className="overflow-x-auto rounded-md border border-surface-border">
-            <table className="w-full min-w-[640px] bg-surface-card text-xs">
-              <caption className="sr-only">{t('commerce.recentOrdersTitle')}</caption>
-              <thead className="bg-surface-subtle">
-                <tr>
-                  <th scope="col" className="px-3 py-2 text-left">{t('oc.orderNo')}</th>
-                  <th scope="col" className="px-3 py-2 text-left">{t('oc.status')}</th>
-                  <th scope="col" className="px-3 py-2 text-left">{t('commerce.orderPaymentStatus')}</th>
-                  <th scope="col" className="px-3 py-2 text-right">{t('commerce.amount')}</th>
-                  <th scope="col" className="px-3 py-2 text-left">{t('commerce.createdAt')}</th>
-                  <th scope="col" className="px-3 py-2 text-right">{t('common.actions')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {salesOrders.map((row: any) => (
-                  <tr key={row.id || row.orderNo} className="border-t border-surface-border align-top">
-                    <td className="px-3 py-2">
-                      <button
-                        type="button"
-                        onClick={() => void loadOrderFromList(row)}
-                        className="text-left font-mono font-semibold text-status-info hover:underline"
-                      >
-                        {row.orderNo}
-                      </button>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-surface-muted">
-                        {row.channel && <span>{t(`policy.channels.${row.channel}`, { defaultValue: row.channel })}</span>}
-                        {row.storeCode && <span>· {row.storeCode}</span>}
-                      </div>
-                    </td>
-                    <td className="px-3 py-2">
-                      <StatusBadge tone={statusTone(String(row.status || ''))} label={orderStatusLabel(row.status)} size="sm" />
-                    </td>
-                    <td className="px-3 py-2">
-                      {row.paymentStatus
-                        ? <StatusBadge tone={statusTone(String(row.paymentStatus || ''))} label={orderPaymentStatusLabel(row.paymentStatus)} size="sm" />
-                        : <span className="text-surface-muted">—</span>}
-                    </td>
-                    <td className="px-3 py-2 text-right tabular-nums font-medium text-surface-ink">{formatMoney(row.totalAmount, row.currency)}</td>
-                    <td className="px-3 py-2 text-surface-muted">{formatDateTime(row.createdAt)}</td>
-                    <td className="px-3 py-2">
-                      <div className="flex flex-wrap items-center justify-end gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => void loadOrderFromList(row)}
-                          disabled={orderLoading}
-                          className="min-h-[32px] rounded-md border border-surface-border px-2.5 py-1 text-xs font-medium text-surface-ink disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-surface-muted"
-                        >
-                          {t('commerce.loadOrder')}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => navigate(`/oc/orders/${row.id}`)}
-                          className="min-h-[32px] rounded-md border border-surface-border px-2.5 py-1 text-xs font-medium text-status-info hover:underline"
-                        >
-                          {t('commerce.openOrderCenter')}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
       </section>
 
       <section data-testid="basket-section" className={`rounded-md border bg-surface-card p-5 space-y-4 ${activeFlowSection === 'basket' ? 'border-primary-700/70' : 'border-surface-border'}`}>
