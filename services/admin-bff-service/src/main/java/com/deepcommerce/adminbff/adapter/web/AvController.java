@@ -3,8 +3,7 @@ package com.deepcommerce.adminbff.adapter.web;
 import com.deepcommerce.adminbff.application.InfrastructureHealthService;
 import com.deepcommerce.adminbff.application.ServiceRegistryService;
 import com.deepcommerce.adminbff.application.ScopedCallMetrics;
-import com.deepcommerce.adminbff.domain.recon.ReconciliationRecord;
-import com.deepcommerce.adminbff.domain.recon.ReconciliationRecordRepository;
+import com.deepcommerce.adminbff.application.ScopedReconciliation;
 import com.deepcommerce.adminbff.infrastructure.client.SagaInstanceAdminClient;
 import com.deepcommerce.common.web.dto.PageResult;
 import com.deepcommerce.platform.result.Result;
@@ -20,10 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.*;
-import java.util.stream.Collectors;
 
 /**
  * Observability Center (AV) API controller.
@@ -40,9 +36,8 @@ public class AvController {
     private final ServiceRegistryService serviceRegistryService;
     private final SagaInstanceAdminClient sagaInstanceAdminClient;
     private final Optional<ScopedCallMetrics> callMetrics;
-    private final ReconciliationRecordRepository reconciliationRecordRepository;
+    private final Optional<ScopedReconciliation> reconciliation;
 
-    private static final DateTimeFormatter DTF = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     // ========== Metrics ==========
 
@@ -56,7 +51,7 @@ public class AvController {
         metrics.put("paymentSuccessRate", calcPaymentSuccessRate());
         metrics.put("activeSagaInstances", countActiveSagas());
         metrics.put("openCareTickets", 0L); // Placeholder until care-service metrics exposed
-        metrics.put("discrepancyRecords", reconciliationRecordRepository.countByStatus("DISCREPANCY"));
+        ScopedReconciliation.addKpi(metrics, reconciliation);
         metrics.put("pendingApprovals", 0L); // Placeholder
 
         // Infrastructure summary
@@ -185,26 +180,6 @@ public class AvController {
         return Result.ok(adapters, TraceContext.getOrCreate());
     }
 
-    // ========== Reconciliation ==========
-
-    @GetMapping("/reconciliation")
-    public Result<PageResult<Map<String, Object>>> reconciliation(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        List<ReconciliationRecord> records = reconciliationRecordRepository.findByOrderByCreatedAtDesc();
-        List<Map<String, Object>> rows = records.stream().map(r -> {
-            Map<String, Object> row = new LinkedHashMap<>();
-            row.put("id", r.getReconciliationNo());
-            row.put("source", r.getAdapterVendor() != null ? r.getAdapterVendor() : "platform");
-            row.put("target", r.getChannel() != null ? r.getChannel() : "-");
-            row.put("status", mapReconStatus(r.getStatus()));
-            row.put("diffCount", r.getDiffAmount() != null && r.getDiffAmount().compareTo(java.math.BigDecimal.ZERO) != 0 ? 1 : 0);
-            row.put("lastRun", r.getCreatedAt() != null ? r.getCreatedAt().format(DTF) : "-");
-            return row;
-        }).toList();
-        return Result.ok(paginate(rows, page, size), TraceContext.getOrCreate());
-    }
-
     // ========== Helpers ==========
 
     private double counterValue(String name) {
@@ -231,15 +206,6 @@ public class AvController {
         }
     }
 
-    private String mapReconStatus(String status) {
-        return switch (status != null ? status.toUpperCase() : "") {
-            case "MATCHED" -> "matched";
-            case "PENDING" -> "pending";
-            case "DISCREPANCY" -> "mismatch";
-            default -> "missing";
-        };
-    }
-
     private String inferAdapterType(String name) {
         if (name.contains("oms")) return "OMS";
         if (name.contains("pay")) return "Payment";
@@ -253,12 +219,5 @@ public class AvController {
         if (name.contains("swse")) return "SWSE";
         if (name.contains("rwf")) return "RWF";
         return "Generic";
-    }
-
-    private <T> PageResult<T> paginate(List<T> list, int page, int size) {
-        int from = page * size;
-        int to = Math.min(from + size, list.size());
-        List<T> data = from < list.size() ? list.subList(from, to) : List.of();
-        return new PageResult<>(data, list.size(), page, size, (long) to < list.size());
     }
 }

@@ -6,8 +6,6 @@ import com.deepcommerce.adminbff.domain.approval.ApprovalRepository;
 import com.deepcommerce.adminbff.domain.care.CareTicket;
 import com.deepcommerce.adminbff.domain.care.CareTicketRepository;
 import com.deepcommerce.adminbff.domain.config.*;
-import com.deepcommerce.adminbff.domain.recon.ReconciliationRecord;
-import com.deepcommerce.adminbff.domain.recon.ReconciliationRecordRepository;
 import com.deepcommerce.adminbff.domain.entity.*;
 import com.deepcommerce.adminbff.domain.work.WorkItem;
 import com.deepcommerce.adminbff.domain.work.WorkItemRepository;
@@ -44,7 +42,6 @@ public class DataSeeder implements CommandLineRunner {
     private final StockRepository stockRepository;
     private final ReservationRepository reservationRepository;
     private final CareTicketRepository careTicketRepository;
-    private final ReconciliationRecordRepository reconciliationRecordRepository;
     private final SagaInstanceRepository sagaInstanceRepository;
     private final SagaStepLogRepository sagaStepLogRepository;
     private final AdapterRepository adapterRepository;
@@ -696,45 +693,6 @@ public class DataSeeder implements CommandLineRunner {
         ct3.setAssignedTo("cs001");
         careTicketRepository.save(ct3);
 
-        // Reconciliation Records
-        ReconciliationRecord rec1 = new ReconciliationRecord();
-        rec1.setReconciliationNo("REC20241120001");
-        rec1.setChannel("alipay");
-        rec1.setAdapterVendor("pay-alipay");
-        rec1.setOrderNo("ORD20241120001");
-        rec1.setPaymentNo("PAY20241120001");
-        rec1.setPlatformAmount(new BigDecimal("2999.00"));
-        rec1.setChannelAmount(new BigDecimal("2999.00"));
-        rec1.setDiffAmount(BigDecimal.ZERO);
-        rec1.setStatus("MATCHED");
-        reconciliationRecordRepository.save(rec1);
-
-        ReconciliationRecord rec2 = new ReconciliationRecord();
-        rec2.setReconciliationNo("REC20241120002");
-        rec2.setChannel("wechat");
-        rec2.setAdapterVendor("pay-wechat");
-        rec2.setOrderNo("ORD20241120002");
-        rec2.setPaymentNo("PAY20241120002");
-        rec2.setPlatformAmount(new BigDecimal("5999.00"));
-        rec2.setChannelAmount(new BigDecimal("5998.50"));
-        rec2.setDiffAmount(new BigDecimal("-0.50"));
-        rec2.setStatus("DISCREPANCY");
-        reconciliationRecordRepository.save(rec2);
-
-        ReconciliationRecord rec3 = new ReconciliationRecord();
-        rec3.setReconciliationNo("REC20241120003");
-        rec3.setChannel("unionpay");
-        rec3.setAdapterVendor("pay-unionpay");
-        rec3.setOrderNo("ORD20241120003");
-        rec3.setPaymentNo("PAY20241120003");
-        rec3.setPlatformAmount(new BigDecimal("12999.00"));
-        rec3.setChannelAmount(new BigDecimal("12999.00"));
-        rec3.setDiffAmount(BigDecimal.ZERO);
-        rec3.setStatus("CLOSED");
-        rec3.setClosedBy("fin001");
-        rec3.setClosedAt(LocalDateTime.now());
-        reconciliationRecordRepository.save(rec3);
-
         // Saga Instances & Step Logs (for visualization)
         if (sagaInstanceRepository.count() == 0) {
             // Saga 1: Completed order checkout
@@ -914,14 +872,14 @@ public class DataSeeder implements CommandLineRunner {
             seedCrmSegment("crm-webpower", "SEG006", "北京客户", "位于北京的客户", "TAG", "{city_eq:Beijing}", 234, true);
         }
 
-        log.info("Seeding complete: {} featureFlags, {} configs, {} referentials, {} complianceRules, {} stores, {} campaigns, {} products, {} customers, {} workItems, {} approvals, {} orders, {} orderItems, {} orderStatusHistory, {} payments, {} paymentTransactions, {} stocks, {} reservations, {} careTickets, {} reconRecords, {} sagas, {} adapters, {} fieldMappings, {} interfaces, {} healthChecks, {} configHistory, {} syncRecords, {} switchHistory, {} crmSegments",
+        log.info("Seeding complete: {} featureFlags, {} configs, {} referentials, {} complianceRules, {} stores, {} campaigns, {} products, {} customers, {} workItems, {} approvals, {} orders, {} orderItems, {} orderStatusHistory, {} payments, {} paymentTransactions, {} stocks, {} reservations, {} careTickets, {} sagas, {} adapters, {} fieldMappings, {} interfaces, {} healthChecks, {} configHistory, {} syncRecords, {} switchHistory, {} crmSegments",
                 featureFlagRepository.count(), configEntryRepository.count(), referentialRepository.count(),
                 complianceRuleRepository.count(), storeRepository.count(), campaignRepository.count(),
                 productRepository.count(), customerRepository.count(), workItemRepository.count(), approvalRepository.count(),
                 orderRepository.count(), orderItemRepository.count(), orderStatusHistoryRepository.count(),
                 paymentRepository.count(), paymentTransactionRepository.count(),
                 stockRepository.count(), reservationRepository.count(), careTicketRepository.count(),
-                reconciliationRecordRepository.count(), sagaInstanceRepository.count(),
+                sagaInstanceRepository.count(),
                 adapterRepository.count(), fieldMappingRepository.count(),
                 adapterInterfaceRepository.count(),
                 adapterHealthCheckRepository.count(), adapterConfigHistoryRepository.count(),
