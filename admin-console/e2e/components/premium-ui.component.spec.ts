@@ -49,11 +49,12 @@ test.describe('Premium quiet-luxury UI grammar', () => {
     const styles = await page.evaluate(() => {
       const h1 = document.querySelector('main h1') as HTMLElement
       const panel = document.querySelector('#capabilities') as HTMLElement
+      const workspacePanel = document.querySelector('#workspace') as HTMLElement
       const panelTitle = panel?.querySelector('h2') as HTMLElement
       return {
         h1Font: getComputedStyle(h1).fontFamily,
         h1Size: parseFloat(getComputedStyle(h1).fontSize),
-        panelRadius: getComputedStyle(panel).borderTopLeftRadius,
+        panelRadius: getComputedStyle(workspacePanel).borderTopLeftRadius,
         panelTitleFont: getComputedStyle(panelTitle).fontFamily,
         panelTitleSize: getComputedStyle(panelTitle).fontSize,
         panelTitleWeight: getComputedStyle(panelTitle).fontWeight,

@@ -751,16 +751,14 @@ export default function PortalHomePage() {
       </div>
 
       {!isGroup && can('dc:dashboard:view') && (
-        <section id="workspace" className="space-y-4">
-          <div className="min-w-0">
-            <h2 className="flex items-center gap-2 font-sans text-[16px] font-semibold leading-snug text-surface-ink">
-              <span className="h-4 w-0.5 shrink-0 rounded-full bg-gold-500" aria-hidden="true" />
-              <span>{t('menu.channelsBoutiques')}</span>
-            </h2>
-            <p className="mt-1 text-xs leading-relaxed text-surface-muted">{t('portal.channelsDesc')}</p>
-          </div>
+        <PortalPanel
+          id="workspace"
+          title={t('menu.channelsBoutiques')}
+          description={t('portal.channelsDesc')}
+          bodyClassName="p-0"
+        >
           <WorkspacePage section="overview" embedded />
-        </section>
+        </PortalPanel>
       )}
     </div>
   )

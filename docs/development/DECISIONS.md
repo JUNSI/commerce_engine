@@ -487,3 +487,10 @@
 - **Decision**: Removed the "Recent Orders & Drafts" list from the Sales Workspace (`/commerce?tab=sales`). Orders and drafts are managed exclusively in the dedicated sidebar page `Transaction Management → Orders & Drafts` (`/commerce?tab=orders`). The Sales Workspace remains focused on the basket → quote → order → payment → continuity flow and its contextual original-order readback; its recent-orders query, load-from-list handler and inline list actions were removed.
 - **Rationale**: With the dedicated Orders & Drafts navigation entry, the embedded recent-orders table duplicated list/management functionality and added noise to the sales creation flow.
 - **Rollback**: Restore the recent-orders section/query in `SalesWorkspacePage.tsx` and related test assertions; no backend/API changes.
+
+## D-82: Polish Embedded Channels & Boutiques Section in Maison Overview
+- **Status**: Confirmed
+- **Date**: 2026-12-21
+- **Decision**: Restyled the embedded `Channels & Boutiques` block in the Maison Overview into a single `PortalPanel` card matching the portal's panel grammar (gold title accent, header divider, rounded 6px card). Inside the card the capability matrix, brand authorization and effective configuration render as flat full-width subsections separated by dividers rather than nested cards, with a three-cell summary strip (brand count, capability count, effective-config count), clearer subsection titles (`Channel capability matrix`, `Brand authorization`) and descriptions, and retained brand/channel filters and expandable config details. The `#workspace` / `#capabilities` anchors and permission gates remain unchanged.
+- **Rationale**: The first merge left a plain heading block and nested panels below the dashboard grid, which visually looked pasted on rather than part of the Overview.
+- **Rollback**: Revert `WorkspacePage.tsx` embedded-section classes/summary strip and the `PortalHomePage.tsx` wrapper; no backend/API changes.

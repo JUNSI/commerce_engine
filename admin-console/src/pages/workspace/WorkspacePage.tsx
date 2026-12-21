@@ -213,9 +213,12 @@ export default function WorkspacePage({ section = 'overview', embedded = false }
   const showCapabilities = section !== 'maisons' && (!isGroup || section === 'capabilities')
   const showBrands = section === 'overview' && !isGroup && brands.length > 0
   const showConfig = section === 'overview' && !isGroup
+  const embeddedSectionClass = embedded
+    ? 'rounded-none border-0 border-b border-surface-border bg-transparent last:border-b-0'
+    : undefined
 
   return (
-    <div className={embedded ? 'space-y-6' : 'space-y-8'}>
+    <div className={embedded ? '' : 'space-y-8'}>
       {!embedded && (
         <PageHeader
           eyebrow={section === 'overview' ? t('workspace.title') : undefined}
@@ -294,10 +297,28 @@ export default function WorkspacePage({ section = 'overview', embedded = false }
         </section>
       )}
 
+      {embedded && !isGroup && (
+        <div className="grid grid-cols-1 divide-y divide-surface-border border-b border-surface-border bg-surface-subtle/30 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          <div className="px-5 py-3.5 sm:px-6">
+            <div className="text-xs font-medium uppercase tracking-[0.08em] text-surface-muted">{t('workspace.brand')}</div>
+            <div className="mt-1 text-[18px] font-semibold tabular-nums text-surface-ink">{brands.length}</div>
+          </div>
+          <div className="px-5 py-3.5 sm:px-6">
+            <div className="text-xs font-medium uppercase tracking-[0.08em] text-surface-muted">{t('workspace.capability')}</div>
+            <div className="mt-1 text-[18px] font-semibold tabular-nums text-surface-ink">{capLoading ? '—' : visibleCapabilities.length}</div>
+          </div>
+          <div className="px-5 py-3.5 sm:px-6">
+            <div className="text-xs font-medium uppercase tracking-[0.08em] text-surface-muted">{t('workspace.effectiveConfig')}</div>
+            <div className="mt-1 text-[18px] font-semibold tabular-nums text-surface-ink">{configLoading ? '—' : visibleConfigItems.length}</div>
+          </div>
+        </div>
+      )}
+
       {showCapabilities && (
         <SectionPanel
           id="capabilities"
-          title={section === 'capabilities' ? t('menu.platformCapabilities') : t('workspace.capability')}
+          className={embeddedSectionClass}
+          title={section === 'capabilities' ? t('menu.platformCapabilities') : embedded ? t('workspace.capabilitiesTitle') : t('workspace.capability')}
           description={(
             <>
               {isGroup
@@ -343,13 +364,18 @@ export default function WorkspacePage({ section = 'overview', embedded = false }
       )}
 
       {showBrands && (
-        <SectionPanel title={t('workspace.brandWithCount', { count: brands.length, defaultValue: `${t('workspace.brand')} (${brands.length})` })}>
+        <SectionPanel
+          className={embeddedSectionClass}
+          title={embedded ? t('workspace.brandAuthTitle') : t('workspace.brandWithCount', { count: brands.length, defaultValue: `${t('workspace.brand')} (${brands.length})` })}
+          description={embedded ? t('workspace.brandAuthHint') : undefined}
+        >
           <BrandList brands={brands as any} onSelectBrand={(id) => setSelectedBrandId(id)} />
         </SectionPanel>
       )}
 
       {showConfig && (
         <SectionPanel
+          className={embeddedSectionClass}
           title={t('workspace.effectiveConfig')}
           description={t('workspace.configHint')}
           actions={(
