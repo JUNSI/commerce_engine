@@ -471,4 +471,21 @@ class PaymentServiceTest {
             TransactionScopeContext.clear();
         }
     }
+
+    @Test
+    void scopedBatchOrderLookupUsesCurrentTenant() {
+        Payment payment = createPayment(1L, "SUCCESS");
+        payment.setOrderNo("ORD-1");
+        payment.setTenantId("maison-a");
+        when(paymentRepository.findByTenantIdAndOrderNoIn(eq("maison-a"), anyCollection()))
+            .thenReturn(List.of(payment));
+        TransactionScopeContext.set(TransactionScope.builder().tenantId("maison-a").maisonId("maison-a").build());
+        try {
+            assertThat(paymentService.findByOrderNos(List.of("ORD-1", "ORD-1", "")))
+                .extracting(Payment::getOrderNo).containsExactly("ORD-1");
+            verify(paymentRepository).findByTenantIdAndOrderNoIn(eq("maison-a"), eq(List.of("ORD-1")));
+        } finally {
+            TransactionScopeContext.clear();
+        }
+    }
 }

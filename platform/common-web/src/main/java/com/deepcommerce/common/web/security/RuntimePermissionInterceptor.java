@@ -37,6 +37,11 @@ public class RuntimePermissionInterceptor implements HandlerInterceptor {
                 handlerMethod.getBeanType(), RequirePermission.class);
         }
         if (permission == null) {
+            if (isFailClosedRuntimeController(handlerMethod, request)) {
+                writeError(response, HttpServletResponse.SC_FORBIDDEN, "FORBIDDEN",
+                    "Endpoint is not authorized by a @RequirePermission declaration");
+                return false;
+            }
             return true;
         }
         VerifiedIdentity identity = VerifiedIdentityContext.get().orElse(null);
@@ -45,12 +50,30 @@ public class RuntimePermissionInterceptor implements HandlerInterceptor {
                 "Authentication required");
             return false;
         }
-        if (!identity.hasPermission(permission.value())) {
+        boolean allowed = false;
+        for (String candidate : permission.value().split("\\|")) {
+            if (identity.hasPermission(candidate.trim())) {
+                allowed = true;
+                break;
+            }
+        }
+        if (!allowed) {
             writeError(response, HttpServletResponse.SC_FORBIDDEN, "FORBIDDEN",
                 "Permission denied: " + permission.value());
             return false;
         }
         return true;
+    }
+
+    private boolean isFailClosedRuntimeController(HandlerMethod handlerMethod, HttpServletRequest request) {
+        if (request.getRequestURI() != null
+                && request.getRequestURI().matches("^/api/v1/payments/[^/]+/callback$")) {
+            return false;
+        }
+        String pkg = handlerMethod.getBeanType().getPackageName();
+        return pkg.startsWith("com.deepcommerce.apps.commerce")
+            || pkg.startsWith("com.deepcommerce.cart.adapter.web")
+            || pkg.startsWith("com.deepcommerce.payment.adapter.web");
     }
 
     private static void writeError(HttpServletResponse response, int status, String code, String message)

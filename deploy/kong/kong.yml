@@ -20,7 +20,9 @@ services:
       - name: rate-limiting
         config:
           minute: 600
-          policy: local
+          policy: redis
+          redis_host: redis
+          redis_port: 6379
           limit_by: ip
       - name: request-transformer
         config:
@@ -32,10 +34,6 @@ services:
               - X-Store-Scope
               - X-Channel-Scope
               - X-Brand-Scope
-              - X-CE-Tenant-Id
-              - X-CE-Maison-Id
-              - X-CE-Market-Id
-              - X-CE-Selling-Entity-Id
               - X-Gateway-Timestamp
               - X-Gateway-Signature
 
@@ -51,12 +49,22 @@ services:
       - name: rate-limiting
         config:
           minute: 1200
-          policy: local
+          policy: redis
+          redis_host: redis
+          redis_port: 6379
           limit_by: ip
       - name: request-transformer
         config:
           remove:
             headers:
+              - X-User-Id
+              - X-Username
+              - X-Roles
+              - X-Store-Scope
+              - X-Channel-Scope
+              - X-Brand-Scope
+              - X-Gateway-Timestamp
+              - X-Gateway-Signature
               - X-CE-Internal-Token
 
   - name: integration-runtime
@@ -75,7 +83,9 @@ services:
       - name: rate-limiting
         config:
           minute: 1200
-          policy: local
+          policy: redis
+          redis_host: redis
+          redis_port: 6379
           limit_by: ip
 
   # Admin API is private: bind this route to a private/loopback listener or separate
@@ -98,8 +108,6 @@ services:
               - X-Store-Scope
               - X-Channel-Scope
               - X-Brand-Scope
-              - X-CE-Tenant-Id
-              - X-CE-Maison-Id
               - X-Gateway-Timestamp
               - X-Gateway-Signature
 
@@ -117,8 +125,22 @@ services:
       - name: rate-limiting
         config:
           minute: 300
-          policy: local
+          policy: redis
+          redis_host: redis
+          redis_port: 6379
           limit_by: ip
+      - name: request-transformer
+        config:
+          remove:
+            headers:
+              - X-User-Id
+              - X-Username
+              - X-Roles
+              - X-Store-Scope
+              - X-Channel-Scope
+              - X-Brand-Scope
+              - X-Gateway-Timestamp
+              - X-Gateway-Signature
 
 # In production terminate TLS at the gateway (listeners.ssl + certificates) and configure
 # identity injection via a trusted plugin/ext_authz that forwards signed gateway headers

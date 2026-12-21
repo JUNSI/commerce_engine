@@ -83,6 +83,16 @@ import java.util.function.Supplier;
 public class AdminController {
 
     private final MessageSource messageSource;
+
+    @org.springframework.beans.factory.annotation.Value("${ce.admin.legacy-local-domain-writes.enabled:false}")
+    private boolean legacyLocalDomainWritesEnabled;
+
+    private void requireLegacyLocalDomainWriteEnabled(String action) {
+        if (!legacyLocalDomainWritesEnabled) {
+            throw new ResponseStatusException(HttpStatus.GONE,
+                "Legacy admin-bff local domain write is retired (" + action + "); use the owning runtime API");
+        }
+    }
     private final OrderServiceClient orderServiceClient;
     private final PaymentServiceClient paymentServiceClient;
     private final InventoryServiceClient inventoryServiceClient;
@@ -527,12 +537,16 @@ public class AdminController {
         List<Map<String, Object>> content = (List<Map<String, Object>>) data.getOrDefault("content", List.of());
         int totalElements = ((Number) data.getOrDefault("totalElements", 0)).intValue();
         List<OrderDto> dtos = content.stream().map(this::mapToOrderDto).toList();
-        // Enrich payment status from the payment runtime (never from a local payment table).
+        // Batch enrich payment status from the payment runtime (never from a local payment table).
         Map<String, List<Map<String, Object>>> paymentMap = new java.util.HashMap<>();
-        for (OrderDto d : dtos) {
-            if (d.orderNo() != null) {
-                paymentMap.computeIfAbsent(d.orderNo(),
-                    orderNo -> paymentServiceClient.listPaymentsByOrderNo(orderNo));
+        List<String> orderNos = dtos.stream().map(OrderDto::orderNo)
+            .filter(no -> no != null && !no.isBlank()).distinct().toList();
+        if (!orderNos.isEmpty()) {
+            for (Map<String, Object> payment : paymentServiceClient.listPaymentsByOrderNos(orderNos)) {
+                String orderNo = payment.get("orderNo") != null ? String.valueOf(payment.get("orderNo")) : null;
+                if (orderNo != null) {
+                    paymentMap.computeIfAbsent(orderNo, key -> new java.util.ArrayList<>()).add(payment);
+                }
             }
         }
         dtos = dtos.stream().map(d -> {
@@ -978,6 +992,7 @@ public class AdminController {
     @RequirePermission("oc:inventory:handle")
     @PostMapping("/inventory/reserve")
     public Result<ReservationDto> reserveInventory(@RequestBody Map<String, Object> request) {
+        requireLegacyLocalDomainWriteEnabled("reserveInventory");
         String orderNo = (String) request.get("orderNo");
         String sku = (String) request.get("sku");
         Integer quantity = (Integer) request.get("quantity");
@@ -1018,6 +1033,7 @@ public class AdminController {
     @RequirePermission("oc:inventory:handle")
     @PostMapping("/inventory/release")
     public Result<ReservationDto> releaseInventory(@RequestBody Map<String, Object> request) {
+        requireLegacyLocalDomainWriteEnabled("releaseInventory");
         String reservationNo = (String) request.get("reservationNo");
         com.deepcommerce.proto.inventory.Reservation r = inventoryAdminClient.listReservations(0, 1000, null, null).stream()
                 .filter(res -> res.getReservationNo().equals(reservationNo))
@@ -1051,6 +1067,7 @@ public class AdminController {
     @RequirePermission("oc:inventory:handle")
     @PostMapping("/inventory/confirm")
     public Result<ReservationDto> confirmReservation(@RequestBody Map<String, Object> request) {
+        requireLegacyLocalDomainWriteEnabled("confirmReservation");
         String reservationNo = (String) request.get("reservationNo");
         com.deepcommerce.proto.inventory.Reservation r = inventoryAdminClient.listReservations(0, 1000, null, null).stream()
                 .filter(res -> res.getReservationNo().equals(reservationNo))
@@ -2098,8 +2115,7 @@ public class AdminController {
                 ? reconciliationRecordRepository.findByStatusOrderByCreatedAtDesc(status)
                 : reconciliationRecordRepository.findByOrderByCreatedAtDesc();
         if (all.isEmpty()) {
-            // Fallback: generate synthetic records if DB is empty
-            all = generateSyntheticReconciliationRecords();
+            all = List.of();
         }
         List<ReconciliationRecordDto> dtos = all.stream().map(this::toLocalDto).toList();
         int from = page * size;
@@ -2111,6 +2127,7 @@ public class AdminController {
     @RequirePermission("ic:rec:handle")
     @PostMapping("/reconciliation-records/{id}/confirm")
     public Result<ReconciliationRecordDto> confirmDiscrepancy(@PathVariable Long id, @RequestBody Map<String, String> request) {
+        requireLegacyLocalDomainWriteEnabled("confirmDiscrepancy");
         String userId = UserContext.get() != null ? UserContext.get().getUserId() : "admin";
         ReconciliationRecord entity = reconciliationRecordRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.record.notFound")));
@@ -2128,6 +2145,7 @@ public class AdminController {
     @RequirePermission("ic:rec:handle")
     @PostMapping("/reconciliation-records/{id}/adjust")
     public Result<ReconciliationRecordDto> adjustRecord(@PathVariable Long id, @RequestBody Map<String, String> request) {
+        requireLegacyLocalDomainWriteEnabled("adjustRecord");
         String userId = UserContext.get() != null ? UserContext.get().getUserId() : "admin";
         ReconciliationRecord entity = reconciliationRecordRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.record.notFound")));
@@ -2145,6 +2163,7 @@ public class AdminController {
     @RequirePermission("ic:rec:handle")
     @PostMapping("/reconciliation-records/{id}/close")
     public Result<ReconciliationRecordDto> closeRecord(@PathVariable Long id, @RequestBody Map<String, String> request) {
+        requireLegacyLocalDomainWriteEnabled("closeRecord");
         String userId = UserContext.get() != null ? UserContext.get().getUserId() : "admin";
         ReconciliationRecord entity = reconciliationRecordRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.record.notFound")));

@@ -12,6 +12,7 @@ import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.ownership.TransactionScope;
 import com.deepcommerce.platform.ownership.TransactionScopeContext;
+import com.deepcommerce.common.web.client.InternalHttpClient;
 import com.deepcommerce.platform.trace.TraceContext;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -647,27 +648,23 @@ public class PaymentIntentService {
         }
         try {
             String base = commerceUrl.replaceAll("/+$", "");
-            HttpRequest.Builder builder = HttpRequest.newBuilder(
-                    URI.create(base + "/api/v1/orders/" + orderNo.trim()))
-                .timeout(Duration.ofSeconds(3))
-                .header("Authorization", authorization)
-                .header("X-CE-Tenant-Id", scope.getTenantId())
-                .header(TraceContext.TRACEPARENT_HEADER, TraceContext.traceparent())
-                .header(TraceContext.TRACE_ID_HEADER, TraceContext.traceIdHeader())
-                .GET();
-            if (scope.getMaisonId() != null) builder.header("X-CE-Maison-Id", scope.getMaisonId());
-            if (scope.getMarketId() != null) builder.header("X-CE-Market-Id", scope.getMarketId());
-            if (scope.getSellingEntityId() != null) builder.header("X-CE-Selling-Entity-Id", scope.getSellingEntityId());
-            HttpResponse<String> response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() == 404) {
+            Map<String, String> headers = new java.util.LinkedHashMap<>();
+            headers.put("Authorization", authorization);
+            headers.put("X-CE-Tenant-Id", scope.getTenantId());
+            if (scope.getMaisonId() != null) headers.put("X-CE-Maison-Id", scope.getMaisonId());
+            if (scope.getMarketId() != null) headers.put("X-CE-Market-Id", scope.getMarketId());
+            if (scope.getSellingEntityId() != null) headers.put("X-CE-Selling-Entity-Id", scope.getSellingEntityId());
+            InternalHttpClient.Response response = InternalHttpClient.get(
+                base + "/api/v1/orders/" + orderNo.trim(), headers, Duration.ofSeconds(3));
+            if (response.status() == 404) {
                 throw new DcException(DcErrorCode.NOT_FOUND, "Order not found: " + orderNo);
             }
-            if (response.statusCode() == 403) {
+            if (response.status() == 403) {
                 throw new DcException(DcErrorCode.FORBIDDEN, "Order does not belong to the current scope");
             }
-            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            if (response.status() < 200 || response.status() >= 300) {
                 throw new DcException(DcErrorCode.DOWNSTREAM_ERROR,
-                    "Order verification failed with status " + response.statusCode());
+                    "Order verification failed with status " + response.status());
             }
             JsonNode root = objectMapper.readTree(response.body());
             JsonNode data = root.has("data") ? root.path("data") : root;
@@ -716,26 +713,22 @@ public class PaymentIntentService {
         }
         try {
             String base = commerceUrl.replaceAll("/+$", "");
-            HttpRequest.Builder builder = HttpRequest.newBuilder(
-                    URI.create(base + "/api/v1/quotes/" + quoteNo.trim()))
-                .timeout(Duration.ofSeconds(3))
-                .header("Authorization", authorization)
-                .header("X-CE-Tenant-Id", scope.getTenantId())
-                .header(TraceContext.TRACEPARENT_HEADER, TraceContext.traceparent())
-                .header(TraceContext.TRACE_ID_HEADER, TraceContext.traceIdHeader())
-                .GET();
-            if (scope.getMaisonId() != null) builder.header("X-CE-Maison-Id", scope.getMaisonId());
-            if (scope.getMarketId() != null) builder.header("X-CE-Market-Id", scope.getMarketId());
-            HttpResponse<String> response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() == 404) {
+            Map<String, String> headers = new java.util.LinkedHashMap<>();
+            headers.put("Authorization", authorization);
+            headers.put("X-CE-Tenant-Id", scope.getTenantId());
+            if (scope.getMaisonId() != null) headers.put("X-CE-Maison-Id", scope.getMaisonId());
+            if (scope.getMarketId() != null) headers.put("X-CE-Market-Id", scope.getMarketId());
+            InternalHttpClient.Response response = InternalHttpClient.get(
+                base + "/api/v1/quotes/" + quoteNo.trim(), headers, Duration.ofSeconds(3));
+            if (response.status() == 404) {
                 throw new DcException(DcErrorCode.NOT_FOUND, "Quote not found: " + quoteNo);
             }
-            if (response.statusCode() == 403) {
+            if (response.status() == 403) {
                 throw new DcException(DcErrorCode.FORBIDDEN, "Quote does not belong to the current tenant scope");
             }
-            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            if (response.status() < 200 || response.status() >= 300) {
                 throw new DcException(DcErrorCode.DOWNSTREAM_ERROR,
-                    "Quote verification failed with status " + response.statusCode());
+                    "Quote verification failed with status " + response.status());
             }
             JsonNode root = objectMapper.readTree(response.body());
             JsonNode data = root.has("data") ? root.path("data") : root;
@@ -770,16 +763,12 @@ public class PaymentIntentService {
             body.put("message", message);
             body.put("details", details);
             String base = commerceUrl.replaceAll("/+$", "");
-            HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(base + "/api/v1/traces/events"))
-                .timeout(Duration.ofSeconds(2))
-                .header("Content-Type", "application/json")
-                .header("X-CE-Tenant-Id", scope.getTenantId())
-                .header(TraceContext.TRACEPARENT_HEADER, TraceContext.traceparent())
-                .header(TraceContext.TRACE_ID_HEADER, TraceContext.traceIdHeader())
-                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)));
-            if (scope.getMaisonId() != null) builder.header("X-CE-Maison-Id", scope.getMaisonId());
-            if (authorization != null && !authorization.isBlank()) builder.header("Authorization", authorization);
-            httpClient.send(builder.build(), HttpResponse.BodyHandlers.discarding());
+            Map<String, String> headers = new java.util.LinkedHashMap<>();
+            headers.put("X-CE-Tenant-Id", scope.getTenantId());
+            if (scope.getMaisonId() != null) headers.put("X-CE-Maison-Id", scope.getMaisonId());
+            if (authorization != null && !authorization.isBlank()) headers.put("Authorization", authorization);
+            InternalHttpClient.postJson(base + "/api/v1/traces/events",
+                objectMapper.writeValueAsString(body), headers, Duration.ofSeconds(2));
         } catch (Exception e) {
             log.debug("Trace emission to commerce runtime skipped: {}", e.getMessage());
         }

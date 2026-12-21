@@ -11,6 +11,7 @@ import com.deepcommerce.order.domain.ownership.OrderOwnership;
 import com.deepcommerce.order.domain.ownership.OrderOwnershipRepository;
 import com.deepcommerce.order.domain.repository.OrderItemRepository;
 import com.deepcommerce.order.domain.repository.OrderRepository;
+import com.deepcommerce.platform.security.permission.RequirePermission;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.outbox.OutboxWriter;
@@ -106,6 +107,7 @@ public class CommerceLegacyOrderController {
         return scopeValue.equals(recordValue);
     }
 
+    @RequirePermission("oc:order:view")
     @GetMapping
     public ResponseEntity<?> list(@RequestHeader("Authorization") String authorization,
                                   @RequestParam(name = "page", defaultValue = "0") int page,
@@ -113,16 +115,11 @@ public class CommerceLegacyOrderController {
                                   @RequestParam(name = "status", required = false) String status) {
         try {
             TransactionScope scope = authorize(authorization);
-            Pageable pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 200), Sort.by("id").descending());
-            List<String> visibleOrderNos = orderOwnershipRepository.findVisibleOrderNos(
+            Pageable pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 200));
+            Page<Order> visiblePage = orderRepository.findVisible(
                 scope.getTenantId(), blankToNull(scope.getMaisonId()),
-                blankToNull(scope.getMarketId()), blankToNull(scope.getSellingEntityId()));
-            if (visibleOrderNos.isEmpty()) {
-                return ResponseEntity.ok(Result.ok(new PageImpl<>(List.of(), pageable, 0), TraceContext.getOrCreate()));
-            }
-            Page<Order> visiblePage = (status != null && !status.isBlank())
-                ? orderRepository.findByOrderNoInAndStatus(visibleOrderNos, status, pageable)
-                : orderRepository.findByOrderNoIn(visibleOrderNos, pageable);
+                blankToNull(scope.getMarketId()), blankToNull(scope.getSellingEntityId()),
+                status == null || status.isBlank() ? null : status.trim(), pageable);
             return ResponseEntity.ok(Result.ok(visiblePage, TraceContext.getOrCreate()));
         } catch (DcException e) {
             return error(e);
@@ -132,6 +129,7 @@ public class CommerceLegacyOrderController {
     }
 
 
+    @RequirePermission("oc:order:view")
     @GetMapping("/summary")
     public ResponseEntity<?> summary(@RequestHeader("Authorization") String authorization) {
         try {
@@ -166,6 +164,7 @@ public class CommerceLegacyOrderController {
         return value == null || value.isBlank() ? null : value.trim();
     }
 
+    @RequirePermission("oc:order:view")
     @GetMapping("/by-id/{id}")
     public ResponseEntity<?> getById(@PathVariable Long id,
                                      @RequestHeader("Authorization") String authorization) {
@@ -198,6 +197,7 @@ public class CommerceLegacyOrderController {
         }
     }
 
+    @RequirePermission("oc:order:handle")
     @PostMapping("/{id}/confirm")
     @Transactional
     public ResponseEntity<?> confirm(@PathVariable Long id,
@@ -227,6 +227,7 @@ public class CommerceLegacyOrderController {
         }
     }
 
+    @RequirePermission("oc:order:handle")
     @PostMapping("/{id}/cancel")
     @Transactional
     public ResponseEntity<?> cancel(@PathVariable Long id,
@@ -272,6 +273,7 @@ public class CommerceLegacyOrderController {
             || "FULFILLED".equals(status);
     }
 
+    @RequirePermission("oc:order:handle")
     @PostMapping("/{id}/pay")
     public ResponseEntity<?> pay(@PathVariable Long id,
                                  @RequestHeader("Authorization") String authorization) {
@@ -287,6 +289,7 @@ public class CommerceLegacyOrderController {
         }
     }
 
+    @RequirePermission("oc:risk:handle")
     @PostMapping("/{id}/risk-decision")
     @Transactional
     public ResponseEntity<?> riskDecision(@PathVariable Long id,
@@ -352,6 +355,7 @@ public class CommerceLegacyOrderController {
         }
     }
 
+    @RequirePermission("oc:order:handle")
     @PostMapping("/{id}/hold")
     @Transactional
     public ResponseEntity<?> hold(@PathVariable Long id,
@@ -370,6 +374,7 @@ public class CommerceLegacyOrderController {
         }
     }
 
+    @RequirePermission("oc:order:handle")
     @PostMapping("/{id}/release-hold")
     @Transactional
     public ResponseEntity<?> releaseHold(@PathVariable Long id,
@@ -387,6 +392,7 @@ public class CommerceLegacyOrderController {
         }
     }
 
+    @RequirePermission("oc:order:handle")
     @PostMapping("/{id}/actions")
     @Transactional
     public ResponseEntity<?> actions(@PathVariable Long id,
@@ -420,6 +426,7 @@ public class CommerceLegacyOrderController {
         }
     }
 
+    @RequirePermission("oc:order:handle")
     @PostMapping("/{id}/ecom-decision")
     @Transactional
     public ResponseEntity<?> ecomDecision(@PathVariable Long id,
@@ -451,6 +458,7 @@ public class CommerceLegacyOrderController {
         }
     }
 
+    @RequirePermission("oc:order:handle")
     @PostMapping("/{id}/allocated")
     @Transactional
     public ResponseEntity<?> allocated(@PathVariable Long id,
@@ -458,6 +466,7 @@ public class CommerceLegacyOrderController {
         return transition(id, authorization, List.of("PAID"), "ALLOCATED", "order.allocated.v1");
     }
 
+    @RequirePermission("oc:order:handle")
     @PostMapping("/{id}/shipped")
     @Transactional
     public ResponseEntity<?> shipped(@PathVariable Long id,
@@ -466,6 +475,7 @@ public class CommerceLegacyOrderController {
         return transition(id, authorization, List.of("ALLOCATED", "HANDOFF"), "SHIPPED", "order.shipped.v1");
     }
 
+    @RequirePermission("oc:order:handle")
     @PostMapping("/{id}/delivered")
     @Transactional
     public ResponseEntity<?> delivered(@PathVariable Long id,
@@ -473,6 +483,7 @@ public class CommerceLegacyOrderController {
         return transition(id, authorization, List.of("SHIPPED", "PARTIAL_SHIPPED"), "DELIVERED", "order.delivered.v1");
     }
 
+    @RequirePermission("oc:order:handle")
     @PostMapping("/{id}/completed")
     @Transactional
     public ResponseEntity<?> completed(@PathVariable Long id,
@@ -502,6 +513,7 @@ public class CommerceLegacyOrderController {
         }
     }
 
+    @RequirePermission("oc:order:handle")
     @PostMapping("/{id}/returns")
     @Transactional
     public ResponseEntity<?> createReturn(@PathVariable Long id,
@@ -526,6 +538,7 @@ public class CommerceLegacyOrderController {
         }
     }
 
+    @RequirePermission("oc:order:handle")
     @PostMapping("/returns/{id}/audit")
     @Transactional
     public ResponseEntity<?> auditReturn(@PathVariable Long id,
@@ -554,6 +567,7 @@ public class CommerceLegacyOrderController {
         }
     }
 
+    @RequirePermission("oc:order:handle")
     @PostMapping("/returns/{id}/reset")
     @Transactional
     public ResponseEntity<?> resetReturn(@PathVariable Long id,
@@ -575,6 +589,7 @@ public class CommerceLegacyOrderController {
         }
     }
 
+    @RequirePermission("oc:order:view")
     @GetMapping("/{id}/replacement/eligible")
     public ResponseEntity<?> replacementEligible(@PathVariable Long id,
                                                  @RequestHeader("Authorization") String authorization) {
@@ -593,6 +608,7 @@ public class CommerceLegacyOrderController {
         }
     }
 
+    @RequirePermission("oc:order:handle")
     @PostMapping("/{id}/replacement")
     @Transactional
     public ResponseEntity<?> replacement(@PathVariable Long id,
@@ -632,6 +648,7 @@ public class CommerceLegacyOrderController {
         }
     }
 
+    @RequirePermission("oc:order:handle")
     @PostMapping("/{id}/staged-edit")
     public ResponseEntity<?> stagedEdit(@PathVariable Long id,
                                         @RequestBody Map<String, Object> request,
@@ -665,6 +682,7 @@ public class CommerceLegacyOrderController {
         }
     }
 
+    @RequirePermission("oc:order:handle")
     @PostMapping("/{id}/reship")
     @Transactional
     public ResponseEntity<?> reship(@PathVariable Long id,

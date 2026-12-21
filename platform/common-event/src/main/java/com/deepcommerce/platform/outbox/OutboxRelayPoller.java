@@ -69,7 +69,7 @@ public class OutboxRelayPoller {
                         event.getBizKey()
                 );
 
-                String routingKey = event.getDestination() != null ? event.getDestination() : event.getEventType();
+                String routingKey = firstNonBlank(event.getEventType(), event.getDestination(), "unrouted");
                 CorrelationData correlationData = new CorrelationData(
                         event.getEventId() != null ? event.getEventId() : sourceService + ":" + event.getId());
 

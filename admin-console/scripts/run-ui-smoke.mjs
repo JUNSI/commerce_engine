@@ -41,7 +41,7 @@ await step('login and workspace switch to maison', async () => {
 
 await step('workspace capability matrix and effective config', async () => {
   await page.goto(`${base}/workspace`)
-  await page.getByText('生效配置').waitFor({ timeout: 10000 })
+  await page.getByText('生效配置').first().waitFor({ timeout: 10000 })
   await page.getByText('payment.allowed_methods').first().waitFor({ timeout: 10000 })
   await page.getByText(/订单创建|Order Creation/).first().waitFor({ timeout: 10000 })
 })

@@ -123,6 +123,12 @@ public class PaymentController {
     }
 
     @RequirePermission("oc:payment:view")
+    @GetMapping("/batch")
+    public Result<List<Payment>> listByOrderNos(@RequestParam("orderNos") List<String> orderNos) {
+        return Result.ok(service.findByOrderNos(orderNos), TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("oc:payment:view")
     @GetMapping("/{provider}/installments")
     public Result<Map<String, Object>> installments(@PathVariable String provider,
                                                      @RequestParam Long paymentId) {

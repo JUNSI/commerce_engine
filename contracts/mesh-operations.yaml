@@ -437,6 +437,13 @@ swse-adapter:
     interface: POST /swse/invoke
 
 commerce-runtime:
+  admin-bff:
+    allow:
+    - GET /api/v1/orders
+    - GET /api/v1/orders/*
+    - POST /api/v1/orders
+    - POST /api/v1/orders/*
+    interface: GET/POST /api/v1/orders*
   payment-runtime:
     allow:
     - GET /api/v1/quotes/{*}
@@ -449,3 +456,12 @@ management-runtime:
     - GET /api/v1/policy-releases/active
     - GET /api/v1/policy-releases/{*}
     interface: GET /api/v1/policy-releases/active, GET /api/v1/policy-releases/{releaseNo}
+
+payment-runtime:
+  admin-bff:
+    allow:
+    - GET /api/v1/payments
+    - GET /api/v1/payments/*
+    - POST /api/v1/payments
+    - POST /api/v1/payments/*
+    interface: GET/POST /api/v1/payments*

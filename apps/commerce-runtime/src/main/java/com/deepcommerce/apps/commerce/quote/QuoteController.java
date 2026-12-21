@@ -3,6 +3,7 @@ package com.deepcommerce.apps.commerce.quote;
 import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier;
 import com.deepcommerce.apps.commerce.identity.ServiceScopeGrants;
 import com.deepcommerce.common.web.dto.Result;
+import com.deepcommerce.platform.security.permission.RequirePermission;
 import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.ownership.TransactionScope;
 import com.deepcommerce.platform.ownership.TransactionScopeContext;
@@ -24,6 +25,7 @@ public class QuoteController {
     private final CommerceIdentityVerifier identities;
     private final QuoteService quoteService;
 
+    @RequirePermission("oc:order:handle")
     @PostMapping
     public ResponseEntity<?> create(@RequestHeader("Authorization") String authorization,
                                     @RequestBody QuoteService.QuoteRequest request) {
@@ -55,6 +57,7 @@ public class QuoteController {
         }
     }
 
+    @RequirePermission("oc:order:view")
     @GetMapping("/price-book")
     public ResponseEntity<?> priceBook() {
         try {
@@ -71,6 +74,7 @@ public class QuoteController {
         }
     }
 
+    @RequirePermission("oc:order:view")
     @GetMapping("/{quoteNo}")
     public ResponseEntity<?> get(@PathVariable String quoteNo,
                                  @RequestHeader("Authorization") String authorization) {

@@ -1,5 +1,6 @@
 package com.deepcommerce.apps.payment;
 
+import com.deepcommerce.apps.payment.PaymentOutboxRelayConfiguration;
 import com.deepcommerce.common.persistence.config.CommonPersistenceAutoConfiguration;
 import com.deepcommerce.common.persistence.flyway.ApplicationMigrationComposer;
 import com.deepcommerce.common.web.config.CommonWebAutoConfiguration;
@@ -15,8 +16,6 @@ import com.deepcommerce.platform.config.CommonEventAutoConfiguration;
 import com.deepcommerce.platform.messaging.config.RabbitDlxTopology;
 import com.deepcommerce.platform.messaging.config.RetryDlxTopology;
 import com.deepcommerce.platform.outbox.OutboxCreationFactsProvider;
-import com.deepcommerce.platform.outbox.OutboxLeaseService;
-import com.deepcommerce.platform.outbox.OutboxRelayPoller;
 import com.deepcommerce.platform.outbox.OutboxWriter;
 import com.deepcommerce.platform.outbox.ScopeAwareOutboxCreationFactsProvider;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
@@ -84,8 +83,7 @@ import java.util.Map;
 @EnableScheduling
 @Import({DatabaseInitializationDependencyConfigurer.class, RabbitDlxTopology.class, RetryDlxTopology.class,
         com.deepcommerce.platform.config.RabbitEventConfig.class,
-        SiemAuditForwarder.class, OwnershipEnforcementFilter.class, TenantQuotaFilter.class, SecurityHeadersFilter.class, RuntimeBeanConflictDetector.class, GlobalExceptionHandler.class, CorsConfig.class, WebCommonConfig.class, OutboxWriter.class, OutboxLeaseService.class,
-        OutboxRelayPoller.class})
+        SiemAuditForwarder.class, OwnershipEnforcementFilter.class, TenantQuotaFilter.class, SecurityHeadersFilter.class, RuntimeBeanConflictDetector.class, GlobalExceptionHandler.class, CorsConfig.class, WebCommonConfig.class, OutboxWriter.class, PaymentOutboxRelayConfiguration.class})
 public class PaymentRuntimeApplication {
     private static final String CONFIG_NAME = "payment-runtime";
     private static final String OWNER = "payment";

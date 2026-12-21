@@ -8,8 +8,7 @@ import com.deepcommerce.compliance.domain.repository.ComplianceCheckRepository;
 import com.deepcommerce.compliance.domain.repository.ComplianceRuleRepository;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
-import com.deepcommerce.platform.outbox.OutboxEvent;
-import com.deepcommerce.platform.outbox.OutboxEventRepository;
+import com.deepcommerce.platform.outbox.DomainOutboxPublisher;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -28,7 +27,7 @@ public class ComplianceCheckService {
     private final ComplianceCheckRepository checkRepository;
     private final ComplianceRuleRepository ruleRepository;
     private final BlacklistEntryRepository blacklistRepository;
-    private final OutboxEventRepository outboxRepository;
+    private final DomainOutboxPublisher outboxPublisher;
     private final ObjectMapper objectMapper;
 
     public ComplianceCheck findById(Long id) {
@@ -131,13 +130,8 @@ public class ComplianceCheckService {
                     "violations", violations,
                     "checkedAt", LocalDateTime.now().toString()
             );
-            OutboxEvent event = new OutboxEvent();
-            event.setAggregateType("compliance");
-            event.setAggregateId(check.getCheckNo());
-            event.setEventType("compliance.checked.v1");
-            event.setPayload(objectMapper.writeValueAsString(payload));
-            event.setDestination("compliance.events");
-            outboxRepository.save(event);
+            outboxPublisher.publish("compliance", check.getCheckNo(), "compliance.checked.v1",
+                "compliance.events", payload);
         } catch (Exception e) {
             log.error("Failed to emit compliance.checked event for checkNo={}", check.getCheckNo(), e);
         }

@@ -3,6 +3,7 @@ package com.deepcommerce.apps.integration.connector;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.ownership.TransactionScope;
+import com.deepcommerce.common.web.client.InternalHttpClient;
 import com.deepcommerce.platform.trace.TraceContext;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -282,30 +283,29 @@ public class OmsSellableProjectionService {
             String path = connector.getId() != null && connector.getId().contains("baozun")
                 ? "/api/inventory/query?itemCode=" + sku + "&nodeCode=" + nodeCode
                 : "/api/inventory/stock?skuCode=" + sku + "&warehouseCode=" + nodeCode;
-            HttpRequest request = HttpRequest.newBuilder(URI.create(base + path))
-                .timeout(Duration.ofMillis(Math.max(timeoutMs, 100)))
-                .header("Accept", "application/json")
-                .header(TraceContext.TRACEPARENT_HEADER, TraceContext.traceparent())
-                .header(TraceContext.TRACE_ID_HEADER, TraceContext.traceIdHeader())
-                .GET().build();
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() == 401 || response.statusCode() == 403) {
+            InternalHttpClient.Response response = InternalHttpClient.get(
+                base + path, Map.of("Accept", "application/json"), Duration.ofMillis(Math.max(timeoutMs, 100)));
+            if (response.status() == 401 || response.status() == 403) {
                 return new MappedResult("AUTH_ERROR", false, 0, nodeCode, "n/a",
                     "OMS authentication/authorization failed", connectorMapping(connector), false, false);
             }
-            if (response.statusCode() == 400 || response.statusCode() == 404 || response.statusCode() == 422) {
+            if (response.status() == 400 || response.status() == 404 || response.status() == 422) {
                 return new MappedResult("CONFIG_ERROR", false, 0, nodeCode, "n/a",
-                    "OMS request/configuration error (HTTP " + response.statusCode() + ")", connectorMapping(connector), false, false);
+                    "OMS request/configuration error (HTTP " + response.status() + ")", connectorMapping(connector), false, false);
             }
-            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            if (response.status() < 200 || response.status() >= 300) {
                 return new MappedResult("UNAVAILABLE", false, 0, nodeCode, "n/a",
-                    "OMS unavailable (HTTP " + response.statusCode() + ")", connectorMapping(connector), false, false);
+                    "OMS unavailable (HTTP " + response.status() + ")", connectorMapping(connector), false, false);
             }
             JsonNode raw = objectMapper.readTree(response.body());
             return mapProviderRaw(connector.getId(), sku, raw);
-        } catch (java.net.http.HttpTimeoutException e) {
-            return new MappedResult("TIMEOUT", false, 0, nodeCode, "n/a",
-                "OMS dependency timed out; outcome unknown", connectorMapping(connector), false, false);
+        } catch (InternalHttpClient.InternalHttpException e) {
+            if (e.isTimeout()) {
+                return new MappedResult("TIMEOUT", false, 0, nodeCode, "n/a",
+                    "OMS dependency timed out; outcome unknown", connectorMapping(connector), false, false);
+            }
+            return new MappedResult("UNAVAILABLE", false, 0, nodeCode, "n/a",
+                "OMS connection failed: " + e.getMessage(), connectorMapping(connector), false, false);
         } catch (Exception e) {
             return new MappedResult("UNAVAILABLE", false, 0, nodeCode, "n/a",
                 "OMS connection failed: " + e.getClass().getSimpleName(), connectorMapping(connector), false, false);

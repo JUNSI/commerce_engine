@@ -9,6 +9,7 @@ import com.deepcommerce.platform.security.permission.RequirePermission;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -26,6 +27,16 @@ import java.util.UUID;
 public class ReturnRefundController {
 
     private final ReturnRequestRepository repository;
+
+    @Value("${ce.admin.legacy-local-domain-writes.enabled:false}")
+    private boolean legacyLocalDomainWritesEnabled;
+
+    private void requireLegacyLocalDomainWriteEnabled(String action) {
+        if (!legacyLocalDomainWritesEnabled) {
+            throw new ResponseStatusException(HttpStatus.GONE,
+                "Legacy admin-bff local return write is retired (" + action + "); use the owning runtime API");
+        }
+    }
 
     @RequirePermission("oc:care:view")
     @GetMapping
@@ -61,6 +72,7 @@ public class ReturnRefundController {
     @RequirePermission("oc:care:handle")
     @PostMapping
     public Result<ReturnRequest> create(@RequestBody Map<String, Object> request) {
+        requireLegacyLocalDomainWriteEnabled("create");
         ReturnRequest r = new ReturnRequest();
         r.setReturnNo("RET" + UUID.randomUUID().toString().replace("-", "").substring(0, 14).toUpperCase());
         r.setOrderNo((String) request.get("orderNo"));
@@ -76,6 +88,7 @@ public class ReturnRefundController {
     @RequirePermission("oc:care:handle")
     @PostMapping("/{id}/approve")
     public Result<ReturnRequest> approve(@PathVariable Long id) {
+        requireLegacyLocalDomainWriteEnabled("approve");
         ReturnRequest r = repository.findById(id).orElseThrow();
         r.setStatus("APPROVED");
         return Result.ok(repository.save(r), TraceContext.getOrCreate());
@@ -84,6 +97,7 @@ public class ReturnRefundController {
     @RequirePermission("oc:care:handle")
     @PostMapping("/{id}/schedule-pickup")
     public Result<ReturnRequest> schedulePickup(@PathVariable Long id, @RequestBody Map<String, String> request) {
+        requireLegacyLocalDomainWriteEnabled("schedulePickup");
         ReturnRequest r = repository.findById(id).orElseThrow();
         r.setStatus("PICKUP_SCHEDULED");
         r.setPickupTrackingNo(request.get("trackingNo"));
@@ -93,6 +107,7 @@ public class ReturnRefundController {
     @RequirePermission("oc:care:handle")
     @PostMapping("/{id}/receive")
     public Result<ReturnRequest> receive(@PathVariable Long id) {
+        requireLegacyLocalDomainWriteEnabled("receive");
         ReturnRequest r = repository.findById(id).orElseThrow();
         r.setStatus("RECEIVED");
         r.setWarehouseReceiptAt(LocalDateTime.now());
@@ -102,6 +117,7 @@ public class ReturnRefundController {
     @RequirePermission("oc:care:handle")
     @PostMapping("/{id}/inspect")
     public Result<ReturnRequest> inspect(@PathVariable Long id, @RequestBody Map<String, String> request) {
+        requireLegacyLocalDomainWriteEnabled("inspect");
         ReturnRequest r = repository.findById(id).orElseThrow();
         r.setStatus("INSPECTED");
         r.setInspectionResult(request.get("result"));

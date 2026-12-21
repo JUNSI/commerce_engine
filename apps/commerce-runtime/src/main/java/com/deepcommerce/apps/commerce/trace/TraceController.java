@@ -1,6 +1,7 @@
 package com.deepcommerce.apps.commerce.trace;
 
 import com.deepcommerce.common.web.dto.Result;
+import com.deepcommerce.platform.security.permission.RequirePermission;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.ownership.TransactionScope;
@@ -23,6 +24,7 @@ public class TraceController {
 
     private final TraceService traceService;
 
+    @RequirePermission("oc:order:view|av:view")
     @GetMapping
     public ResponseEntity<?> query(@RequestParam(name = "reference", required = false) String reference) {
         try {
@@ -42,6 +44,7 @@ public class TraceController {
         }
     }
 
+    @RequirePermission("oc:order:view|av:view")
     @PostMapping("/events")
     public ResponseEntity<?> record(@RequestBody Map<String, Object> body) {
         try {

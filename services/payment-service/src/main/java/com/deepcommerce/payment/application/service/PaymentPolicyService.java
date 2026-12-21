@@ -7,6 +7,7 @@ import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.ownership.TransactionScope;
 import com.deepcommerce.platform.policy.PolicyCrypto;
 import com.deepcommerce.platform.policy.PolicyManifestVerifier;
+import com.deepcommerce.common.web.client.InternalHttpClient;
 import com.deepcommerce.platform.trace.TraceContext;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -105,21 +106,19 @@ public class PaymentPolicyService {
                 .append("&maisonId=").append(enc(maisonId));
             if (marketId != null && !marketId.isBlank()) url.append("&marketId=").append(enc(marketId));
             if (sellingEntityId != null && !sellingEntityId.isBlank()) url.append("&sellingEntityId=").append(enc(sellingEntityId));
-            HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(url.toString()))
-                .timeout(Duration.ofSeconds(3)).header("Accept", "application/json")
-                .header("X-CE-Tenant-Id", scope.getTenantId())
-                .header(TraceContext.TRACEPARENT_HEADER, TraceContext.traceparent())
-                .header(TraceContext.TRACE_ID_HEADER, TraceContext.traceIdHeader());
-            if (authorization != null && !authorization.isBlank()) builder.header("Authorization", authorization);
-            HttpResponse<String> response = httpClient.send(builder.GET().build(), HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() == 404) {
+            Map<String, String> headers = new java.util.LinkedHashMap<>();
+            headers.put("Accept", "application/json");
+            headers.put("X-CE-Tenant-Id", scope.getTenantId());
+            if (authorization != null && !authorization.isBlank()) headers.put("Authorization", authorization);
+            InternalHttpClient.Response response = InternalHttpClient.get(url.toString(), headers, Duration.ofSeconds(3));
+            if (response.status() == 404) {
                 throw new DcException(DcErrorCode.FORBIDDEN, "No active trusted policy release for payment scope");
             }
-            if (response.statusCode() == 401 || response.statusCode() == 403) {
+            if (response.status() == 401 || response.status() == 403) {
                 throw new DcException(DcErrorCode.FORBIDDEN, "Policy lookup is not authorized for payment scope");
             }
-            if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                return cachedOrFail(scopeKey, scope, "Management HTTP " + response.statusCode());
+            if (response.status() < 200 || response.status() >= 300) {
+                return cachedOrFail(scopeKey, scope, "Management HTTP " + response.status());
             }
             JsonNode root = objectMapper.readTree(response.body());
             JsonNode data = root.has("data") ? root.path("data") : root;
@@ -153,16 +152,14 @@ public class PaymentPolicyService {
             String base = managementUrl.replaceAll("/+$", "");
             String url = base + "/api/v1/policy-releases/" + enc(releaseNo)
                 + "?tenantId=" + enc(scope.getTenantId()) + "&maisonId=" + enc(firstNonBlank(scope.getMaisonId(), scope.getTenantId()));
-            HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(url))
-                .timeout(Duration.ofSeconds(3)).header("Accept", "application/json")
-                .header("X-CE-Tenant-Id", scope.getTenantId())
-                .header(TraceContext.TRACEPARENT_HEADER, TraceContext.traceparent())
-                .header(TraceContext.TRACE_ID_HEADER, TraceContext.traceIdHeader());
-            if (authorization != null && !authorization.isBlank()) builder.header("Authorization", authorization);
-            HttpResponse<String> response = httpClient.send(builder.GET().build(), HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            Map<String, String> headers = new java.util.LinkedHashMap<>();
+            headers.put("Accept", "application/json");
+            headers.put("X-CE-Tenant-Id", scope.getTenantId());
+            if (authorization != null && !authorization.isBlank()) headers.put("Authorization", authorization);
+            InternalHttpClient.Response response = InternalHttpClient.get(url, headers, Duration.ofSeconds(3));
+            if (response.status() < 200 || response.status() >= 300) {
                 throw new DcException(DcErrorCode.DOWNSTREAM_ERROR,
-                    "Pinned policy release lookup failed with status " + response.statusCode());
+                    "Pinned policy release lookup failed with status " + response.status());
             }
             JsonNode root = objectMapper.readTree(response.body());
             JsonNode data = root.has("data") ? root.path("data") : root;

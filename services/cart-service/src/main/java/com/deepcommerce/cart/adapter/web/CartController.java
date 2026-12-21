@@ -7,6 +7,7 @@ import com.deepcommerce.cart.domain.entity.CartItem;
 import com.deepcommerce.cart.domain.entity.CartLineLink;
 import com.deepcommerce.common.web.idempotency.Idempotent;
 import com.deepcommerce.common.web.ownership.OwnershipEnforcementFilter;
+import com.deepcommerce.platform.security.permission.RequirePermission;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.result.Result;
@@ -54,6 +55,7 @@ public class CartController {
         return trimmed.isEmpty() ? null : trimmed;
     }
 
+    @RequirePermission("oc:order:handle")
     @PostMapping("/carts")
     public Result<Cart> create(@RequestBody CreateCartRequest request,
                                @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
@@ -67,6 +69,7 @@ public class CartController {
         return Result.ok(cart, TraceContext.getOrCreate());
     }
 
+    @RequirePermission("oc:order:view")
     @GetMapping("/carts")
     public Result<Page<Cart>> search(
             @RequestParam(name = "page", defaultValue = "0") int page,
@@ -77,18 +80,21 @@ public class CartController {
         return Result.ok(carts, TraceContext.getOrCreate());
     }
 
+    @RequirePermission("oc:order:view")
     @GetMapping("/carts/{id}")
     public Result<Cart> get(@PathVariable Long id, HttpServletRequest http) {
         Cart cart = service.findById(id, scope(http, null));
         return Result.ok(cart, TraceContext.getOrCreate());
     }
 
+    @RequirePermission("oc:order:view")
     @GetMapping("/carts/by-no/{cartNo}")
     public Result<Cart> getByNo(@PathVariable String cartNo, HttpServletRequest http) {
         Cart cart = service.findByCartNo(cartNo, scope(http, null));
         return Result.ok(cart, TraceContext.getOrCreate());
     }
 
+    @RequirePermission("oc:order:handle")
     @PostMapping("/carts/{id}")
     public Result<Cart> update(@PathVariable Long id,
                                @RequestParam(name = "version", required = true) int version,
@@ -98,6 +104,7 @@ public class CartController {
         return Result.ok(cart, TraceContext.getOrCreate());
     }
 
+    @RequirePermission("oc:order:handle")
     @PostMapping("/carts/{id}/split-checkout")
     @Idempotent
     public Result<Cart> splitCheckout(@PathVariable Long id, @RequestBody SplitCheckoutRequest request,
@@ -107,11 +114,13 @@ public class CartController {
         return Result.ok(checkoutCart, TraceContext.getOrCreate());
     }
 
+    @RequirePermission("oc:order:view")
     @GetMapping("/carts/{id}/line-links")
     public Result<List<CartLineLink>> lineLinks(@PathVariable Long id, HttpServletRequest http) {
         return Result.ok(service.findLineLinks(id, scope(http, null)), TraceContext.getOrCreate());
     }
 
+    @RequirePermission("oc:order:handle")
     @PostMapping("/carts/{id}/promotions/apply")
     public Result<Cart> applyPromotion(@PathVariable Long id, @RequestBody PromotionRequest request,
                                        HttpServletRequest http) {
@@ -119,12 +128,14 @@ public class CartController {
         return Result.ok(cart, TraceContext.getOrCreate());
     }
 
+    @RequirePermission("oc:order:handle")
     @PostMapping("/carts/{id}/promotions/remove")
     public Result<Cart> removePromotion(@PathVariable Long id, HttpServletRequest http) {
         Cart cart = service.removePromotion(id, scope(http, null));
         return Result.ok(cart, TraceContext.getOrCreate());
     }
 
+    @RequirePermission("oc:order:handle")
     @PostMapping("/carts/{id}/checkout")
     @Idempotent
     public Result<Cart> checkout(@PathVariable Long id,
@@ -135,17 +146,20 @@ public class CartController {
         return Result.ok(cart, TraceContext.getOrCreate());
     }
 
+    @RequirePermission("oc:order:handle")
     @PostMapping("/carts/{id}/identity-check")
     public Result<Map<String, Object>> identityCheck(@PathVariable Long id, HttpServletRequest http) {
         Map<String, Object> result = service.identityCheck(id, scope(http, null));
         return Result.ok(result, TraceContext.getOrCreate());
     }
 
+    @RequirePermission("oc:order:view")
     @GetMapping("/carts/{id}/items")
     public Result<List<CartItem>> items(@PathVariable Long id, HttpServletRequest http) {
         return Result.ok(service.findItemsByCartId(id, scope(http, null)), TraceContext.getOrCreate());
     }
 
+    @RequirePermission("oc:order:handle")
     @PostMapping("/carts/{cartNo}/items")
     public Result<Cart> addItem(@PathVariable String cartNo, @RequestBody AddItemRequest request,
                                 HttpServletRequest http) {
@@ -154,6 +168,7 @@ public class CartController {
         return Result.ok(cart, TraceContext.getOrCreate());
     }
 
+    @RequirePermission("oc:order:handle")
     @PutMapping("/carts/{cartNo}/items/{lineId}")
     public Result<Cart> updateItem(@PathVariable String cartNo, @PathVariable String lineId,
                                    @RequestBody UpdateItemRequest request, HttpServletRequest http) {
@@ -161,6 +176,7 @@ public class CartController {
         return Result.ok(cart, TraceContext.getOrCreate());
     }
 
+    @RequirePermission("oc:order:handle")
     @DeleteMapping("/carts/{cartNo}/items/{lineId}")
     public Result<Cart> removeItem(@PathVariable String cartNo, @PathVariable String lineId,
                                    HttpServletRequest http) {
@@ -168,6 +184,7 @@ public class CartController {
         return Result.ok(cart, TraceContext.getOrCreate());
     }
 
+    @RequirePermission("oc:order:handle")
     @PostMapping("/in-store/key/{storeKey}/carts")
     public Result<Cart> createRetailCart(@PathVariable String storeKey,
                                          @RequestBody CreateCartRequest request,
@@ -188,6 +205,7 @@ public class CartController {
         return Result.ok(cart, TraceContext.getOrCreate());
     }
 
+    @RequirePermission("oc:order:view")
     @GetMapping("/in-store/key/{storeKey}/carts/{cartId}")
     public Result<Cart> getRetailCart(@PathVariable String storeKey, @PathVariable Long cartId,
                                       HttpServletRequest http) {
@@ -195,6 +213,7 @@ public class CartController {
         return Result.ok(cart, TraceContext.getOrCreate());
     }
 
+    @RequirePermission("oc:order:handle")
     @PostMapping("/in-store/key/{storeKey}/carts/{cartId}")
     public Result<Cart> updateRetailCart(@PathVariable String storeKey,
                                          @PathVariable Long cartId,

@@ -14,7 +14,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
 import java.time.LocalDateTime;
+import java.util.Base64;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -338,5 +341,32 @@ class PolicyReleaseServiceTest {
         service.validate(release.getReleaseNo(), "validator");
         service.approve(release.getReleaseNo(), "approver", "approved");
         return service.prepare(release.getReleaseNo(), "operator");
+    }
+
+    @Test
+    void activateSignsWithEd25519AndVerifiesWithPublicKeyOnly() throws Exception {
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("Ed25519");
+        KeyPair pair = generator.generateKeyPair();
+        String privateKey = Base64.getEncoder().encodeToString(pair.getPrivate().getEncoded());
+        String publicKey = Base64.getEncoder().encodeToString(pair.getPublic().getEncoded());
+        service.setSigningSecret("");
+        service.setSigningPrivateKey(privateKey);
+        service.setSigningPublicKey(publicKey);
+
+        PolicyRelease release = readyToActivate("tenant-a", "maison-1", "cn", "se-1", "{\"r\":1}", "alice");
+        PolicyRelease activated = service.activate(release.getReleaseNo(), "operator");
+
+        assertThat(activated.getManifestSignature()).hasSize(88);
+        PolicyReleaseService verifierService = new PolicyReleaseService(releaseRepository, auditRepository);
+        verifierService.setSigningPublicKey(publicKey);
+        assertThat(verifierService.verifyRelease(activated.getReleaseNo()).releaseNo())
+            .isEqualTo(activated.getReleaseNo());
+
+        PolicySnapshotVerifier publicOnly = new PolicySnapshotVerifier("");
+        publicOnly.setSigningPublicKey(publicKey);
+        assertThat(publicOnly.verify(activated.getManifestJson(), activated.getManifestSignature()).releaseNo())
+            .isEqualTo(activated.getReleaseNo());
+        assertThatThrownBy(() -> publicOnly.verify(activated.getManifestJson(), "AAAA"))
+            .isInstanceOf(PolicyVerificationException.class);
     }
 }

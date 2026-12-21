@@ -83,7 +83,7 @@ ce:
   synthetic:
     enabled: ${CE_SYNTHETIC_ENABLED:false}
   ownership:
-    mode: ${CE_OWNERSHIP_MODE:observe}
+    mode: ${CE_OWNERSHIP_MODE:enforce}
   quota:
     enabled: ${CE_TENANT_QUOTA_ENABLED:false}
     store: ${CE_QUOTA_STORE:jdbc}

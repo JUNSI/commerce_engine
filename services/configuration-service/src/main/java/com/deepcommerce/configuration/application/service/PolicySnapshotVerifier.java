@@ -1,29 +1,25 @@
 package com.deepcommerce.configuration.application.service;
 
 import com.deepcommerce.configuration.domain.entity.PolicyRelease;
+import com.deepcommerce.platform.policy.PolicyManifestVerifier;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
-import java.time.format.DateTimeParseException;
-import java.util.Locale;
 import java.util.Objects;
 
 /**
- * Verifies signed policy release snapshots for Management and runtime
- * consumers. Checks HMAC-SHA256 signature, canonical content hash, validity
- * window (expiry) and revocation state. Verification is fail-closed when the
- * signing secret is missing or any check fails.
+ * Verifies signed policy release snapshots for Management using the shared
+ * platform manifest verifier. Supports Ed25519 public keys (preferred) and
+ * HMAC-SHA256 for local/dev compatibility. Verification is fail-closed when
+ * the verification key is missing or any check fails.
  */
 @Service
 public class PolicySnapshotVerifier {
 
     private String signingSecret;
-
     private String signingPublicKey;
 
     @Autowired
@@ -31,17 +27,13 @@ public class PolicySnapshotVerifier {
         this.signingSecret = signingSecret;
     }
 
+    public PolicySnapshotVerifier() {
+        this(null);
+    }
+
     @Value("${ce.policy.signing-public-key:${CE_POLICY_SIGNING_PUBLIC_KEY:}}")
     public void setSigningPublicKey(String signingPublicKey) {
         this.signingPublicKey = signingPublicKey;
-    }
-
-    /**
-     * No-arg constructor for direct instantiation; resolves the secret from
-     * system property/environment on use.
-     */
-    public PolicySnapshotVerifier() {
-        this(null);
     }
 
     public void setSigningSecret(String signingSecret) {
@@ -70,40 +62,25 @@ public class PolicySnapshotVerifier {
         if (PolicyCrypto.isBlank(release.getManifestJson()) || PolicyCrypto.isBlank(release.getManifestSignature())) {
             throw new PolicyVerificationException("Policy release has no signed manifest: " + release.getReleaseNo());
         }
-
-        String canonicalManifest;
-        try {
-            canonicalManifest = PolicyCrypto.canonicalJson(release.getManifestJson());
-        } catch (RuntimeException e) {
-            throw new PolicyVerificationException("Policy manifest is not valid JSON", e);
-        }
-
         String secret = requireSigningSecret();
-        verifySignatureOrThrow(canonicalManifest, release.getManifestSignature(), secret);
-
-        JsonNode manifest = parseManifest(canonicalManifest);
-        String manifestReleaseNo = requiredText(manifest, "releaseNo");
-        if (!Objects.equals(release.getReleaseNo(), manifestReleaseNo)) {
-            throw new PolicyVerificationException("Policy manifest releaseNo does not match release");
-        }
-
-        JsonNode scope = manifest.get("scope");
-        if (scope == null || !scope.isObject()) {
-            throw new PolicyVerificationException("Policy manifest scope is missing");
-        }
-        verifyScope(scope, release);
-
-        String manifestContentHash = requiredText(manifest, "contentHash");
-        if (!Objects.equals(release.getContentHash(), manifestContentHash)) {
-            throw new PolicyVerificationException("Policy manifest contentHash does not match release");
-        }
-        JsonNode contentNode = manifest.get("content");
-        if (contentNode == null || contentNode.isNull()) {
-            throw new PolicyVerificationException("Policy manifest content is missing");
-        }
-        String manifestContentComputed = PolicyCrypto.sha256Hex(PolicyCrypto.canonicalJson(contentNode));
-        if (!manifestContentHash.equals(manifestContentComputed)) {
-            throw new PolicyVerificationException("Policy manifest content hash mismatch");
+        String canonicalManifest = canonicalManifest(release.getManifestJson());
+        PolicyManifestVerifier.VerifiedManifest verified;
+        try {
+            verified = PolicyManifestVerifier.verify(
+                    release.getManifestJson(),
+                    release.getReleaseNo(),
+                    release.getContentHash(),
+                    release.getManifestSignature(),
+                    release.getTenantId(),
+                    release.getMaisonId(),
+                    release.getMarketId(),
+                    release.getSellingEntityId(),
+                    true,
+                    now,
+                    secret,
+                    signingPublicKey);
+        } catch (PolicyManifestVerifier.PolicyManifestException e) {
+            throw new PolicyVerificationException(e.getMessage());
         }
         String releaseContentComputed;
         try {
@@ -114,17 +91,7 @@ public class PolicySnapshotVerifier {
         if (!Objects.equals(release.getContentHash(), releaseContentComputed)) {
             throw new PolicyVerificationException("Policy release content hash mismatch");
         }
-
-        LocalDateTime manifestExpiresAt = requiredDateTime(manifest, "expiresAt");
-        if (!now.isBefore(manifestExpiresAt)) {
-            throw new PolicyVerificationException(
-                    "Policy manifest snapshot expired at " + manifestExpiresAt + ": " + release.getReleaseNo());
-        }
-        LocalDateTime activatedAt = optionalDateTime(manifest, "activatedAt");
-        if (activatedAt == null) {
-            activatedAt = release.getActivatedAt();
-        }
-
+        LocalDateTime activatedAt = verified.activatedAt() != null ? verified.activatedAt() : release.getActivatedAt();
         return new VerifiedPolicySnapshot(
                 release.getReleaseNo(),
                 release.getTenantId(),
@@ -145,63 +112,64 @@ public class PolicySnapshotVerifier {
     }
 
     /**
-     * Verifies a standalone signed manifest JSON payload (for example a local
-     * runtime cache snapshot) without a backing database entity.
+     * Verifies a standalone signed manifest JSON payload without a backing database
+     * entity. Requires a valid signature, content hash, scope and unexpired validity.
      */
     public VerifiedPolicySnapshot verify(String manifestJson, String signature) {
         if (PolicyCrypto.isBlank(manifestJson) || PolicyCrypto.isBlank(signature)) {
             throw new PolicyVerificationException("Policy manifest and signature are required");
         }
-        String canonicalManifest;
+        String canonicalManifest = canonicalManifest(manifestJson);
+        JsonNode manifest;
         try {
-            canonicalManifest = PolicyCrypto.canonicalJson(manifestJson);
+            manifest = PolicyCrypto.parseJson(canonicalManifest);
         } catch (RuntimeException e) {
             throw new PolicyVerificationException("Policy manifest is not valid JSON", e);
         }
-        String secret = requireSigningSecret();
-        verifySignatureOrThrow(canonicalManifest, signature, secret);
-
-        JsonNode manifest = parseManifest(canonicalManifest);
-        String releaseNo = requiredText(manifest, "releaseNo");
+        String releaseNo = PolicyManifestVerifier.text(manifest, "releaseNo");
+        String contentHash = PolicyManifestVerifier.text(manifest, "contentHash");
         JsonNode scope = manifest.get("scope");
-        if (scope == null || !scope.isObject()) {
-            throw new PolicyVerificationException("Policy manifest scope is missing");
+        if (PolicyCrypto.isBlank(releaseNo) || PolicyCrypto.isBlank(contentHash)
+                || scope == null || !scope.isObject()) {
+            throw new PolicyVerificationException("Policy manifest missing required releaseNo/contentHash/scope");
         }
-        String tenantId = requiredText(scope, "tenantId");
-        String maisonId = requiredText(scope, "maisonId");
-        String marketId = optionalText(scope, "marketId");
-        String sellingEntityId = optionalText(scope, "sellingEntityId");
-
-        String contentHash = requiredText(manifest, "contentHash");
-        JsonNode contentNode = manifest.get("content");
-        if (contentNode == null || contentNode.isNull()) {
-            throw new PolicyVerificationException("Policy manifest content is missing");
+        String tenantId = PolicyManifestVerifier.text(scope, "tenantId");
+        String maisonId = PolicyManifestVerifier.text(scope, "maisonId");
+        if (PolicyCrypto.isBlank(tenantId) || PolicyCrypto.isBlank(maisonId)) {
+            throw new PolicyVerificationException("Policy manifest scope is missing tenantId/maisonId");
         }
-        String computedHash = PolicyCrypto.sha256Hex(PolicyCrypto.canonicalJson(contentNode));
-        if (!contentHash.equals(computedHash)) {
-            throw new PolicyVerificationException("Policy manifest content hash mismatch");
-        }
-
+        String secret = requireSigningSecret();
         LocalDateTime now = LocalDateTime.now();
-        LocalDateTime expiresAt = requiredDateTime(manifest, "expiresAt");
-        if (!now.isBefore(expiresAt)) {
-            throw new PolicyVerificationException("Policy snapshot expired at " + expiresAt + ": " + releaseNo);
+        PolicyManifestVerifier.VerifiedManifest verified;
+        try {
+            verified = PolicyManifestVerifier.verify(
+                    canonicalManifest,
+                    releaseNo,
+                    contentHash,
+                    signature,
+                    tenantId,
+                    maisonId,
+                    PolicyManifestVerifier.text(scope, "marketId"),
+                    PolicyManifestVerifier.text(scope, "sellingEntityId"),
+                    true,
+                    now,
+                    secret,
+                    signingPublicKey);
+        } catch (PolicyManifestVerifier.PolicyManifestException e) {
+            throw new PolicyVerificationException(e.getMessage());
         }
-        LocalDateTime activatedAt = optionalDateTime(manifest, "activatedAt");
-        String contentJson = PolicyCrypto.canonicalJson(contentNode);
-
         return new VerifiedPolicySnapshot(
                 releaseNo,
-                tenantId,
-                maisonId,
-                marketId,
-                sellingEntityId,
-                contentHash,
-                contentJson,
+                verified.tenantId(),
+                verified.maisonId(),
+                verified.marketId(),
+                verified.sellingEntityId(),
+                verified.contentHash(),
+                verified.contentJson(),
                 canonicalManifest,
                 signature,
-                activatedAt,
-                expiresAt,
+                verified.activatedAt(),
+                verified.expiresAt(),
                 now);
     }
 
@@ -238,81 +206,11 @@ public class PolicySnapshotVerifier {
         }
     }
 
-    private void verifySignatureOrThrow(String canonicalManifest, String signature, String secret) {
-        if (!PolicyCrypto.verify(canonicalManifest, signature, secret, signingPublicKey)) {
-            throw new PolicyVerificationException("Invalid policy manifest signature");
-        }
-    }
-
-    private void verifyScope(JsonNode scope, PolicyRelease release) {
-        if (!Objects.equals(release.getTenantId(), optionalText(scope, "tenantId"))) {
-            throw new PolicyVerificationException("Policy manifest tenant does not match release scope");
-        }
-        if (!Objects.equals(release.getMaisonId(), optionalText(scope, "maisonId"))) {
-            throw new PolicyVerificationException("Policy manifest maison does not match release scope");
-        }
-        if (!Objects.equals(release.getMarketId(), optionalText(scope, "marketId"))) {
-            throw new PolicyVerificationException("Policy manifest market does not match release scope");
-        }
-        if (!Objects.equals(release.getSellingEntityId(), optionalText(scope, "sellingEntityId"))) {
-            throw new PolicyVerificationException("Policy manifest selling entity does not match release scope");
-        }
-    }
-
-    private JsonNode parseManifest(String canonicalManifest) {
+    private String canonicalManifest(String manifestJson) {
         try {
-            JsonNode manifest = PolicyCrypto.parseJson(canonicalManifest);
-            if (!manifest.isObject()) {
-                throw new PolicyVerificationException("Policy manifest must be a JSON object");
-            }
-            return manifest;
-        } catch (PolicyVerificationException e) {
-            throw e;
+            return PolicyCrypto.canonicalJson(manifestJson);
         } catch (RuntimeException e) {
             throw new PolicyVerificationException("Policy manifest is not valid JSON", e);
-        }
-    }
-
-    private String requiredText(JsonNode node, String field) {
-        String value = optionalText(node, field);
-        if (PolicyCrypto.isBlank(value)) {
-            throw new PolicyVerificationException("Policy manifest missing required field: " + field);
-        }
-        return value;
-    }
-
-    private String optionalText(JsonNode node, String field) {
-        if (node == null) {
-            return null;
-        }
-        JsonNode value = node.get(field);
-        if (value == null || value.isNull()) {
-            return null;
-        }
-        return value.asText();
-    }
-
-    private LocalDateTime requiredDateTime(JsonNode node, String field) {
-        LocalDateTime value = optionalDateTime(node, field);
-        if (value == null) {
-            throw new PolicyVerificationException("Policy manifest missing required timestamp: " + field);
-        }
-        return value;
-    }
-
-    private LocalDateTime optionalDateTime(JsonNode node, String field) {
-        String text = optionalText(node, field);
-        if (PolicyCrypto.isBlank(text)) {
-            return null;
-        }
-        try {
-            return LocalDateTime.parse(text);
-        } catch (DateTimeParseException e) {
-            try {
-                return LocalDateTime.ofInstant(Instant.parse(text), ZoneOffset.UTC);
-            } catch (DateTimeParseException ignored) {
-                throw new PolicyVerificationException("Invalid manifest timestamp for " + field + ": " + text);
-            }
         }
     }
 

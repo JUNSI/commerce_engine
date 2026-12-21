@@ -50,7 +50,7 @@ def registered_operations(dep):
             methods, part = part.split()
         if not methods or not re.fullmatch(r"/(?:[\w-]+|\{\w+\})(?:/(?:[\w-]+|\{\w+\}))*/?\*?", part):
             raise ValueError(interface)
-        if caller == "admin-bff" and not part.startswith("/admin/api/v1/"):
+        if caller == "admin-bff" and not (part.startswith("/admin/api/v1/") or part.startswith("/api/v1/")):
             continue  # Do not guess an omitted admin prefix.
         path = re.sub(r"\{\w+\}", "{*}", part)
         paths = [path]

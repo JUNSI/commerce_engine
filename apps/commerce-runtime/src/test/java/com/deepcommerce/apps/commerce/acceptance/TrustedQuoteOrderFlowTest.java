@@ -256,6 +256,10 @@ class TrustedQuoteOrderFlowTest {
             "maison-a", "maison-a", "cn", "entity-a", "DRAFT", null)).isEqualTo(1);
         assertThat(orderRepository.countVisible(
             "maison-b", "maison-b", null, null, null, null)).isZero();
+        assertThat(orderRepository.findVisible("maison-a", "maison-a", "cn", "entity-a", "DRAFT",
+            org.springframework.data.domain.PageRequest.of(0, 10)).getTotalElements()).isEqualTo(1);
+        assertThat(orderRepository.findVisible("maison-b", "maison-b", null, null, null,
+            org.springframework.data.domain.PageRequest.of(0, 10)).getTotalElements()).isZero();
 
         // Same key + same request replays the original order; different content is rejected.
         Order replay = acceptanceService.accept(caller, orderInput(quoteNo, new BigDecimal("128000.00")), "order-key-1");

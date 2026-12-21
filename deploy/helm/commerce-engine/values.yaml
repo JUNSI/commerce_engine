@@ -402,6 +402,8 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
+      CE_INBOX_ENABLED: "true"
+      CE_POLICY_SIGNING_PUBLIC_KEY: "MCowBQYDK2VwAyEAQDQmBXINsPj8Z9i6QB8vF3j3FBtdZNNE2kJz/nppI/M="
       CE_COMMERCE_ROLE: commerce-api
       SPRING_PROFILES_ACTIVE: commerce-api
       SPRING_MAIN_WEB_APPLICATION_TYPE: servlet
@@ -440,6 +442,7 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
+      CE_POLICY_SIGNING_PUBLIC_KEY: "MCowBQYDK2VwAyEAQDQmBXINsPj8Z9i6QB8vF3j3FBtdZNNE2kJz/nppI/M="
       CE_COMMERCE_ROLE: commerce-worker
       SPRING_PROFILES_ACTIVE: commerce-worker
       SPRING_MAIN_WEB_APPLICATION_TYPE: none
@@ -477,6 +480,7 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
+      CE_POLICY_SIGNING_PUBLIC_KEY: "MCowBQYDK2VwAyEAQDQmBXINsPj8Z9i6QB8vF3j3FBtdZNNE2kJz/nppI/M="
       CE_AUTH_HMAC_SECRET: local-dev-hmac-secret-change-me-32bytes
       SPRING_PROFILES_ACTIVE: payment-api
       CE_PAYMENT_ROLE: payment-api
@@ -515,6 +519,7 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
+      CE_POLICY_SIGNING_PUBLIC_KEY: "MCowBQYDK2VwAyEAQDQmBXINsPj8Z9i6QB8vF3j3FBtdZNNE2kJz/nppI/M="
       CE_AUTH_HMAC_SECRET: local-dev-hmac-secret-change-me-32bytes
       SPRING_PROFILES_ACTIVE: payment-worker
       CE_PAYMENT_ROLE: payment-worker
@@ -553,6 +558,7 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
+      CE_POLICY_SIGNING_PUBLIC_KEY: "MCowBQYDK2VwAyEAQDQmBXINsPj8Z9i6QB8vF3j3FBtdZNNE2kJz/nppI/M="
       CE_AUTH_HMAC_SECRET: local-dev-hmac-secret-change-me-32bytes
       SPRING_PROFILES_ACTIVE: integration-api
       CE_INTEGRATION_ROLE: integration-api
@@ -589,6 +595,7 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
+      CE_POLICY_SIGNING_PUBLIC_KEY: "MCowBQYDK2VwAyEAQDQmBXINsPj8Z9i6QB8vF3j3FBtdZNNE2kJz/nppI/M="
       CE_AUTH_HMAC_SECRET: local-dev-hmac-secret-change-me-32bytes
       SPRING_PROFILES_ACTIVE: integration-worker
       CE_INTEGRATION_ROLE: integration-worker
@@ -625,6 +632,8 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
+      CE_POLICY_SIGNING_PRIVATE_KEY: "MC4CAQAwBQYDK2VwBCIEIMGScTZoFJtCY12hXDMwpdBNQbYC73xY2kjKs3xCIqWE"
+      CE_POLICY_SIGNING_PUBLIC_KEY: "MCowBQYDK2VwAyEAQDQmBXINsPj8Z9i6QB8vF3j3FBtdZNNE2kJz/nppI/M="
       SPRING_PROFILES_ACTIVE: management-api
       CE_MANAGEMENT_ROLE: management-api
       SPRING_MAIN_WEB_APPLICATION_TYPE: servlet
@@ -667,6 +676,8 @@ services:
         memory: "1Gi"
         cpu: "1000m"
     env:
+      CE_POLICY_SIGNING_PRIVATE_KEY: "MC4CAQAwBQYDK2VwBCIEIMGScTZoFJtCY12hXDMwpdBNQbYC73xY2kjKs3xCIqWE"
+      CE_POLICY_SIGNING_PUBLIC_KEY: "MCowBQYDK2VwAyEAQDQmBXINsPj8Z9i6QB8vF3j3FBtdZNNE2kJz/nppI/M="
       SPRING_PROFILES_ACTIVE: management-worker
       CE_MANAGEMENT_ROLE: management-worker
       SPRING_MAIN_WEB_APPLICATION_TYPE: none

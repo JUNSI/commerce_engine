@@ -153,6 +153,8 @@ dependencies:
   # ============================================
   # Runtime 间同步调用（Version S 目标架构）
   # ============================================
+  - {caller: admin-bff, callee: commerce-runtime, interface: "GET/POST /api/v1/orders*", timeout: 800ms, type: sync-query, notes: "Admin BFF 订单查询/操作经 commerce-runtime"}
+  - {caller: admin-bff, callee: payment-runtime, interface: "GET/POST /api/v1/payments*", timeout: 500ms, type: sync-query, notes: "Admin BFF 支付查询/操作经 payment-runtime"}
   - {caller: payment-runtime, callee: commerce-runtime, interface: "GET /api/v1/quotes/{quoteNo}, GET /api/v1/orders/{orderNo}, POST /api/v1/traces/events", timeout: 3s, type: sync-query, notes: "支付意图校验报价/订单并写入追踪"}
   - {caller: commerce-runtime, callee: management-runtime, interface: "GET /api/v1/policy-releases/active, GET /api/v1/policy-releases/{releaseNo}", timeout: 3s, type: sync-query, notes: "Commerce 读取已签名生效/固定政策快照"}
   # ============================================

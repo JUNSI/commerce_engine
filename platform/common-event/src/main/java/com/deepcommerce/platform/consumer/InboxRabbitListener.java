@@ -1,13 +1,17 @@
 package com.deepcommerce.platform.consumer;
 
+import com.deepcommerce.platform.cloudevents.CloudEventUtils;
 import io.cloudevents.CloudEvent;
+import io.cloudevents.core.provider.EventFormatProvider;
+import io.cloudevents.jackson.JsonFormat;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
-import java.util.Set;
 
 @Slf4j
 @Component
@@ -16,13 +20,21 @@ public class InboxRabbitListener {
     private final InboxProcessor inboxProcessor;
     private final List<InboxEventHandler> handlers;
 
-    public InboxRabbitListener(InboxProcessor inboxProcessor, List<InboxEventHandler> handlers) {
+    public InboxRabbitListener(InboxProcessor inboxProcessor, ObjectProvider<InboxEventHandler> handlers) {
         this.inboxProcessor = inboxProcessor;
-        this.handlers = handlers == null ? List.of() : handlers;
+        this.handlers = handlers == null ? List.of() : handlers.orderedStream().toList();
     }
 
     @RabbitListener(queues = "${ce.inbox.queue:commerce.inbox}")
-    public void onMessage(CloudEvent event) {
+    public void onMessage(Message message) {
+        CloudEvent event;
+        try {
+            event = EventFormatProvider.getInstance()
+                .resolveFormat(JsonFormat.CONTENT_TYPE)
+                .deserialize(message.getBody());
+        } catch (RuntimeException e) {
+            throw new IllegalArgumentException("Inbox message is not a valid CloudEvent", e);
+        }
         if (event == null || event.getType() == null) {
             throw new IllegalArgumentException("CloudEvent type is required");
         }

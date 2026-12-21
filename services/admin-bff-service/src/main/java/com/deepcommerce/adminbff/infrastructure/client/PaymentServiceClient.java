@@ -135,6 +135,36 @@ public class PaymentServiceClient {
     }
 
     @SuppressWarnings("unchecked")
+    public List<Map<String, Object>> listPaymentsByOrderNos(List<String> orderNos) {
+        if (orderNos == null || orderNos.isEmpty()) {
+            return List.of();
+        }
+        try {
+            Map<String, Object> response = getClient().get()
+                    .uri(uriBuilder -> uriBuilder.path("/api/v1/payments/batch")
+                        .queryParam("orderNos", String.join(",", orderNos.stream()
+                            .filter(no -> no != null && !no.isBlank()).distinct().toList()))
+                        .build())
+                    .retrieve()
+                    .bodyToMono(Map.class)
+                    .block();
+            if (response == null || !(response.get("data") instanceof List<?> list)) {
+                return List.of();
+            }
+            List<Map<String, Object>> result = new ArrayList<>();
+            for (Object item : list) {
+                if (item instanceof Map<?, ?> map) {
+                    result.add((Map<String, Object>) map);
+                }
+            }
+            return result;
+        } catch (Exception e) {
+            log.warn("Failed to call payment runtime listPaymentsByOrderNos: {}", e.getMessage());
+            return List.of();
+        }
+    }
+
+    @SuppressWarnings("unchecked")
     public List<Map<String, Object>> listPaymentsByOrderNo(String orderNo) {
         if (orderNo == null || orderNo.isBlank()) {
             return List.of();

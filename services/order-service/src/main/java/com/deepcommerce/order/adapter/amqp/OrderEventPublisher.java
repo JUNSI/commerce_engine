@@ -1,7 +1,6 @@
 package com.deepcommerce.order.adapter.amqp;
 
-import com.deepcommerce.platform.outbox.OutboxEvent;
-import com.deepcommerce.platform.outbox.OutboxEventRepository;
+import com.deepcommerce.platform.outbox.DomainOutboxPublisher;
 import com.deepcommerce.platform.trace.TraceContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -21,18 +20,11 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class OrderEventPublisher {
 
-    private final OutboxEventRepository outboxRepository;
+    private final DomainOutboxPublisher outboxPublisher;
     private final ObjectMapper objectMapper;
 
-    @SneakyThrows
     private void saveEvent(String eventType, String aggregateId, Map<String, Object> payload) {
-        OutboxEvent event = new OutboxEvent();
-        event.setAggregateType("order");
-        event.setAggregateId(aggregateId);
-        event.setEventType(eventType);
-        event.setPayload(objectMapper.writeValueAsString(payload));
-        event.setDestination("order.events");
-        outboxRepository.save(event);
+        outboxPublisher.publish("order", aggregateId, eventType, "order.events", payload);
         log.debug("Outbox event saved: type={} aggregateId={}", eventType, aggregateId);
     }
 

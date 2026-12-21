@@ -461,6 +461,26 @@ public class PaymentService {
         return paymentRepository.findByOrderNo(orderNo);
     }
 
+    public List<Payment> findByOrderNos(List<String> orderNos) {
+        if (orderNos == null || orderNos.isEmpty()) {
+            return List.of();
+        }
+        List<String> clean = orderNos.stream()
+            .filter(no -> no != null && !no.isBlank())
+            .map(String::trim)
+            .distinct()
+            .limit(200)
+            .toList();
+        if (clean.isEmpty()) {
+            return List.of();
+        }
+        java.util.Optional<String> tenant = scopeTenant();
+        if (tenant.isPresent()) {
+            return paymentRepository.findByTenantIdAndOrderNoIn(tenant.get(), clean);
+        }
+        return paymentRepository.findByOrderNoIn(clean);
+    }
+
     public List<Payment> findSplitPayments(Long parentId) {
         java.util.Optional<String> tenant = scopeTenant();
         if (tenant.isPresent()) {

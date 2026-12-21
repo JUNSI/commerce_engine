@@ -456,3 +456,58 @@ paths:
         '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
         '409': {$ref: '_common.yaml#/components/responses/Conflict'}
         '422': {$ref: '_common.yaml#/components/responses/Unprocessable'}
+  /api/v1/orders/summary:
+    get:
+      operationId: getOrderSummary
+      tags: [Order]
+      summary: Aggregated order/risk counts for the current tenant scope
+      parameters:
+        - $ref: '_common.yaml#/components/parameters/XChannel'
+        - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+  /api/v1/payments/batch:
+    get:
+      operationId: listPaymentsByOrderNos
+      tags: [Payment]
+      summary: Batch read payments for order references within the current tenant scope
+      parameters:
+        - $ref: '_common.yaml#/components/parameters/XChannel'
+        - {name: orderNos, in: query, required: true, schema: {type: array, items: {type: string}}, example: [ORD-1, ORD-2]}
+        - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+  /api/v1/orders:
+    get:
+      operationId: listScopedOrders
+      tags: [Order]
+      summary: List orders visible to the current tenant and ownership scope
+      parameters:
+        - $ref: '_common.yaml#/components/parameters/XChannel'
+        - {name: page, in: query, schema: {type: integer, example: 0}}
+        - {name: size, in: query, schema: {type: integer, example: 20}}
+        - {name: status, in: query, schema: {type: string, example: DRAFT}}
+        - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+  /api/v1/payments:
+    get:
+      operationId: listScopedPayments
+      tags: [Payment]
+      summary: List payments visible to the current tenant scope
+      parameters:
+        - $ref: '_common.yaml#/components/parameters/XChannel'
+        - {name: page, in: query, schema: {type: integer, example: 0}}
+        - {name: size, in: query, schema: {type: integer, example: 20}}
+        - {name: status, in: query, schema: {type: string, example: SUCCESS}}
+        - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '_common.yaml#/components/schemas/Result'}}}}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}

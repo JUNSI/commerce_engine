@@ -82,5 +82,6 @@ ce:
       require-mfa: ${CE_IDENTITY_REQUIRE_MFA:false}
       require-tenant: true
   inbox:
-    enabled: false
-    queue: commerce.inbox
+    enabled: ${CE_INBOX_ENABLED:false}
+    queue: ${CE_INBOX_QUEUE:commerce.inbox}
+    routing-keys: ${CE_INBOX_ROUTING_KEYS:payment.settlement.recorded.v1}

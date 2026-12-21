@@ -2208,6 +2208,8 @@ services:
     ports:
       - "8110:8080"
     environment:
+      - CE_INBOX_ENABLED=true
+      - CE_POLICY_SIGNING_PUBLIC_KEY=${CE_POLICY_SIGNING_PUBLIC_KEY:-MCowBQYDK2VwAyEAQDQmBXINsPj8Z9i6QB8vF3j3FBtdZNNE2kJz/nppI/M=}
       - SPRING_PROFILES_ACTIVE=commerce-api
       - SPRING_MAIN_WEB_APPLICATION_TYPE=servlet
       - SERVER_PORT=8080
@@ -2277,6 +2279,7 @@ services:
     image: deepcommerce/commerce-runtime:0.1.0-SNAPSHOT
     container_name: ce-commerce-runtime-worker
     environment:
+      - CE_POLICY_SIGNING_PUBLIC_KEY=${CE_POLICY_SIGNING_PUBLIC_KEY:-MCowBQYDK2VwAyEAQDQmBXINsPj8Z9i6QB8vF3j3FBtdZNNE2kJz/nppI/M=}
       - SPRING_PROFILES_ACTIVE=commerce-worker
       - SPRING_MAIN_WEB_APPLICATION_TYPE=none
       - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
@@ -2346,6 +2349,7 @@ services:
     ports:
       - "8111:8080"
     environment:
+      - CE_POLICY_SIGNING_PUBLIC_KEY=${CE_POLICY_SIGNING_PUBLIC_KEY:-MCowBQYDK2VwAyEAQDQmBXINsPj8Z9i6QB8vF3j3FBtdZNNE2kJz/nppI/M=}
       - SPRING_PROFILES_ACTIVE=payment-api
       - CE_PAYMENT_ROLE=payment-api
       - SPRING_MAIN_WEB_APPLICATION_TYPE=servlet
@@ -2421,6 +2425,7 @@ services:
     image: deepcommerce/payment-runtime:0.1.0-SNAPSHOT
     container_name: ce-payment-runtime-worker
     environment:
+      - CE_POLICY_SIGNING_PUBLIC_KEY=${CE_POLICY_SIGNING_PUBLIC_KEY:-MCowBQYDK2VwAyEAQDQmBXINsPj8Z9i6QB8vF3j3FBtdZNNE2kJz/nppI/M=}
       - SPRING_PROFILES_ACTIVE=payment-worker
       - CE_PAYMENT_ROLE=payment-worker
       - SPRING_MAIN_WEB_APPLICATION_TYPE=none
@@ -2497,6 +2502,7 @@ services:
     ports:
       - "8112:8080"
     environment:
+      - CE_POLICY_SIGNING_PUBLIC_KEY=${CE_POLICY_SIGNING_PUBLIC_KEY:-MCowBQYDK2VwAyEAQDQmBXINsPj8Z9i6QB8vF3j3FBtdZNNE2kJz/nppI/M=}
       - SPRING_PROFILES_ACTIVE=integration-api
       - CE_INTEGRATION_ROLE=integration-api
       - SPRING_MAIN_WEB_APPLICATION_TYPE=servlet
@@ -2563,6 +2569,7 @@ services:
     image: deepcommerce/integration-runtime:0.1.0-SNAPSHOT
     container_name: ce-integration-runtime-worker
     environment:
+      - CE_POLICY_SIGNING_PUBLIC_KEY=${CE_POLICY_SIGNING_PUBLIC_KEY:-MCowBQYDK2VwAyEAQDQmBXINsPj8Z9i6QB8vF3j3FBtdZNNE2kJz/nppI/M=}
       - SPRING_PROFILES_ACTIVE=integration-worker
       - CE_INTEGRATION_ROLE=integration-worker
       - SPRING_MAIN_WEB_APPLICATION_TYPE=none
@@ -2630,6 +2637,8 @@ services:
     ports:
       - "8113:8080"
     environment:
+      - CE_POLICY_SIGNING_PRIVATE_KEY=${CE_POLICY_SIGNING_PRIVATE_KEY:-MC4CAQAwBQYDK2VwBCIEIMGScTZoFJtCY12hXDMwpdBNQbYC73xY2kjKs3xCIqWE}
+      - CE_POLICY_SIGNING_PUBLIC_KEY=${CE_POLICY_SIGNING_PUBLIC_KEY:-MCowBQYDK2VwAyEAQDQmBXINsPj8Z9i6QB8vF3j3FBtdZNNE2kJz/nppI/M=}
       - SPRING_PROFILES_ACTIVE=management-api
       - CE_MANAGEMENT_ROLE=management-api
       - SPRING_MAIN_WEB_APPLICATION_TYPE=servlet
@@ -2702,6 +2711,8 @@ services:
     image: deepcommerce/management-runtime:0.1.0-SNAPSHOT
     container_name: ce-management-runtime-worker
     environment:
+      - CE_POLICY_SIGNING_PRIVATE_KEY=${CE_POLICY_SIGNING_PRIVATE_KEY:-MC4CAQAwBQYDK2VwBCIEIMGScTZoFJtCY12hXDMwpdBNQbYC73xY2kjKs3xCIqWE}
+      - CE_POLICY_SIGNING_PUBLIC_KEY=${CE_POLICY_SIGNING_PUBLIC_KEY:-MCowBQYDK2VwAyEAQDQmBXINsPj8Z9i6QB8vF3j3FBtdZNNE2kJz/nppI/M=}
       - SPRING_PROFILES_ACTIVE=management-worker
       - CE_MANAGEMENT_ROLE=management-worker
       - SPRING_MAIN_WEB_APPLICATION_TYPE=none

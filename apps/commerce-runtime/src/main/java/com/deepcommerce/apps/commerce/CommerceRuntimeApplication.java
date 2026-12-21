@@ -1,5 +1,8 @@
 package com.deepcommerce.apps.commerce;
 
+import com.deepcommerce.apps.commerce.ownership.CommerceOutboxRelayConfiguration;
+import com.deepcommerce.apps.commerce.trace.CommerceInboxConfiguration;
+
 import com.deepcommerce.common.persistence.config.CommonPersistenceAutoConfiguration;
 import com.deepcommerce.common.persistence.flyway.ApplicationMigrationComposer;
 import com.deepcommerce.common.web.config.CommonWebAutoConfiguration;
@@ -14,9 +17,8 @@ import com.deepcommerce.common.web.quota.TenantQuotaFilter;
 import com.deepcommerce.platform.config.CommonEventAutoConfiguration;
 import com.deepcommerce.platform.messaging.config.RabbitDlxTopology;
 import com.deepcommerce.platform.messaging.config.RetryDlxTopology;
+import com.deepcommerce.platform.outbox.DomainOutboxPublisher;
 import com.deepcommerce.platform.outbox.OutboxCreationFactsProvider;
-import com.deepcommerce.platform.outbox.OutboxLeaseService;
-import com.deepcommerce.platform.outbox.OutboxRelayPoller;
 import com.deepcommerce.platform.outbox.ScopeAwareOutboxCreationFactsProvider;
 import com.deepcommerce.platform.outbox.OutboxWriter;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
@@ -93,8 +95,7 @@ import java.util.Map;
 @EnableScheduling
 @Import({DatabaseInitializationDependencyConfigurer.class, RabbitDlxTopology.class, RetryDlxTopology.class,
         com.deepcommerce.platform.config.RabbitEventConfig.class,
-        SiemAuditForwarder.class, OwnershipEnforcementFilter.class, TenantQuotaFilter.class, SecurityHeadersFilter.class, RuntimeBeanConflictDetector.class, GlobalExceptionHandler.class, CorsConfig.class, WebCommonConfig.class, OutboxWriter.class, OutboxLeaseService.class,
-        OutboxRelayPoller.class,
+        SiemAuditForwarder.class, OwnershipEnforcementFilter.class, TenantQuotaFilter.class, SecurityHeadersFilter.class, RuntimeBeanConflictDetector.class, GlobalExceptionHandler.class, CorsConfig.class, WebCommonConfig.class, OutboxWriter.class, DomainOutboxPublisher.class, CommerceInboxConfiguration.class, CommerceOutboxRelayConfiguration.class,
         com.deepcommerce.common.web.idempotency.IdempotentAspect.class})
 public class CommerceRuntimeApplication {
     private static final String CONFIG_NAME = "commerce-runtime";

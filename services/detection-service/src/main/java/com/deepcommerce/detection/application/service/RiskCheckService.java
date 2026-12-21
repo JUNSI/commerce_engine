@@ -4,8 +4,7 @@ import com.deepcommerce.detection.domain.entity.*;
 import com.deepcommerce.detection.domain.repository.*;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
-import com.deepcommerce.platform.outbox.OutboxEvent;
-import com.deepcommerce.platform.outbox.OutboxEventRepository;
+import com.deepcommerce.platform.outbox.DomainOutboxPublisher;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -25,7 +24,7 @@ public class RiskCheckService {
     private final DetectionRuleRepository detectionRuleRepository;
     private final DeviceFingerprintRepository deviceFingerprintRepository;
     private final WhitelistEntryRepository whitelistRepository;
-    private final OutboxEventRepository outboxRepository;
+    private final DomainOutboxPublisher outboxPublisher;
     private final ObjectMapper objectMapper;
 
     public RiskCheck findById(Long id) {
@@ -108,13 +107,8 @@ public class RiskCheckService {
                     "triggeredRules", triggeredRules,
                     "evaluatedAt", LocalDateTime.now().toString()
             );
-            OutboxEvent event = new OutboxEvent();
-            event.setAggregateType("detection");
-            event.setAggregateId(check.getCheckNo());
-            event.setEventType("detection.risk.evaluated.v1");
-            event.setPayload(objectMapper.writeValueAsString(payload));
-            event.setDestination("detection.events");
-            outboxRepository.save(event);
+            outboxPublisher.publish("detection", check.getCheckNo(), "detection.risk.evaluated.v1",
+                "detection.events", payload);
         } catch (Exception e) {
             log.error("Failed to emit detection.risk.evaluated event for checkNo={}", check.getCheckNo(), e);
         }

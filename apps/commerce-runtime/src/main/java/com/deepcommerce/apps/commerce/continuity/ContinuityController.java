@@ -1,6 +1,7 @@
 package com.deepcommerce.apps.commerce.continuity;
 
 import com.deepcommerce.common.web.dto.Result;
+import com.deepcommerce.platform.security.permission.RequirePermission;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.ownership.TransactionScopeContext;
@@ -22,6 +23,7 @@ public class ContinuityController {
 
     private final ContinuityService continuityService;
 
+    @RequirePermission("oc:order:view")
     @PostMapping("/evaluate")
     public ResponseEntity<?> evaluate(@RequestBody Map<String, Object> request) {
         try {
@@ -37,6 +39,7 @@ public class ContinuityController {
         }
     }
 
+    @RequirePermission("oc:order:handle")
     @PostMapping("/pending-requests")
     public ResponseEntity<?> createPending(@RequestBody Map<String, Object> request) {
         try {
@@ -52,6 +55,7 @@ public class ContinuityController {
         }
     }
 
+    @RequirePermission("oc:order:view")
     @GetMapping("/pending-requests/{requestNo}")
     public ResponseEntity<?> get(@PathVariable String requestNo) {
         try {
@@ -69,6 +73,7 @@ public class ContinuityController {
         }
     }
 
+    @RequirePermission("oc:order:view")
     @GetMapping("/pending-requests")
     public ResponseEntity<?> list() {
         try {
@@ -84,6 +89,7 @@ public class ContinuityController {
         }
     }
 
+    @RequirePermission("oc:order:handle")
     @PostMapping("/pending-requests/{requestNo}/resolve")
     public ResponseEntity<?> resolve(@PathVariable String requestNo, @RequestBody(required = false) Map<String, Object> body) {
         try {

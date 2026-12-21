@@ -4,6 +4,7 @@ import com.deepcommerce.apps.commerce.identity.CommerceIdentityVerifier;
 import com.deepcommerce.apps.commerce.identity.ServiceScopeGrants;
 import com.deepcommerce.common.web.dto.Result;
 import com.deepcommerce.order.domain.entity.Order;
+import com.deepcommerce.platform.security.permission.RequirePermission;
 import com.deepcommerce.platform.trace.TraceContext;
 import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.ownership.TransactionScope;
@@ -26,6 +27,7 @@ public class CheckoutOrderEndpoint {
     private final CommerceIdentityVerifier identities;
     private final CommerceOrderAcceptanceService acceptanceService;
 
+    @RequirePermission("oc:order:handle")
     @PostMapping
     public ResponseEntity<?> create(@RequestHeader("Authorization") String authorization,
                                     @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
@@ -81,6 +83,7 @@ public class CheckoutOrderEndpoint {
         }
     }
 
+    @RequirePermission("oc:order:view")
     @GetMapping("/{orderNo}")
     public ResponseEntity<?> getByOrderNo(@PathVariable String orderNo,
                                           @RequestHeader("Authorization") String authorization) {

@@ -79,6 +79,8 @@ ce:
     siem-token: ${CE_AUDIT_SIEM_TOKEN:}
     siem-secret: ${CE_AUDIT_SIEM_SECRET:}
   admin:
+    legacy-local-domain-writes:
+      enabled: ${CE_ADMIN_LEGACY_LOCAL_WRITES_ENABLED:false}
     auth:
       mode: ${CE_ADMIN_AUTH_MODE:jwt}
       trusted-headers: ${CE_ADMIN_TRUSTED_HEADERS:false}

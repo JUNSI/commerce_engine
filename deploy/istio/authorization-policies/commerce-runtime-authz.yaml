@@ -9,7 +9,7 @@ metadata:
     deepcommerce/callee: commerce-runtime
   annotations:
     deepcommerce/dependencies-version: v1.0
-    deepcommerce/allowed-callers: payment-runtime
+    deepcommerce/allowed-callers: admin-bff,payment-runtime
     deepcommerce/allowed-types: sync-query
 spec:
   selector:
@@ -17,6 +17,46 @@ spec:
       app: commerce-runtime
   action: ALLOW
   rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/admin-bff
+    to:
+    - operation:
+        methods:
+        - GET
+        paths:
+        - /api/v1/orders
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/admin-bff
+    to:
+    - operation:
+        methods:
+        - GET
+        paths:
+        - /api/v1/orders/*
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/admin-bff
+    to:
+    - operation:
+        methods:
+        - POST
+        paths:
+        - /api/v1/orders
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/admin-bff
+    to:
+    - operation:
+        methods:
+        - POST
+        paths:
+        - /api/v1/orders/*
   - from:
     - source:
         principals:
