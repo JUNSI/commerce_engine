@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next'
 import { Database, Layers, Network, Search, Server } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import Card from '@/components/ui/Card'
-import Badge, { type BadgeTone } from '@/components/ui/Badge'
+import type { BadgeTone } from '@/components/ui/Badge'
+import StatusInline from '@/components/ui/StatusInline'
 import EmptyState from '@/components/EmptyState'
 import PageState from '@/components/PageState'
 import { avApi } from '@/services/api'
@@ -232,12 +233,13 @@ export default function GraphView() {
             </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-2" aria-label={t('av.graphLegend', { defaultValue: 'Status legend' })}>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1" aria-label={t('av.graphLegend', { defaultValue: 'Status legend' })}>
             {(Object.keys(statusMeta) as NodeStatus[]).map((status) => (
-              <Badge key={status} tone={statusMeta[status].tone}>
-                <span className={`w-2 h-2 rounded-full ${statusMeta[status].dotClass}`} aria-hidden="true" />
-                {t(statusMeta[status].labelKey, { defaultValue: statusMeta[status].fallback })} {nodeCounts[status]}
-              </Badge>
+              <StatusInline
+                key={status}
+                tone={statusMeta[status].tone}
+                label={`${t(statusMeta[status].labelKey, { defaultValue: statusMeta[status].fallback })} ${nodeCounts[status]}`}
+              />
             ))}
             <span className="text-xs text-surface-muted">
               {t('av.graphNodeCount', { count: nodes.length, defaultValue: '{{count}} nodes' })}
@@ -326,13 +328,10 @@ export default function GraphView() {
                               }`}
                             >
                               <span className="flex items-start gap-2 min-w-0">
-                                <span className={`mt-1.5 h-2 w-2 rounded-full shrink-0 ${meta.dotClass}`} aria-hidden="true" />
                                 <span className="min-w-0 flex-1">
                                   <span className="flex flex-wrap items-center gap-2">
-                                    <span className="text-sm font-medium text-surface-ink break-all">{node.label}</span>
-                                    <Badge tone={meta.tone} size="sm">
-                                      {t(meta.labelKey, { defaultValue: meta.fallback })}
-                                    </Badge>
+                                    <span className="text-sm font-medium text-surface-ink break-words">{node.label}</span>
+                                    <StatusInline tone={meta.tone} label={t(meta.labelKey, { defaultValue: meta.fallback })} />
                                   </span>
                                   <span className="block text-xs text-surface-muted mt-0.5 break-all">
                                     {node.rawType} · {formatResponseTime(node.responseTimeMs)}
@@ -391,9 +390,10 @@ export default function GraphView() {
                 <div>
                   <dt className="text-xs text-surface-muted">{t('av.waterfallStatus', { defaultValue: 'Status' })}</dt>
                   <dd className="mt-0.5 flex flex-wrap items-center gap-2">
-                    <Badge tone={statusMeta[selectedNode.status].tone}>
-                      {t(statusMeta[selectedNode.status].labelKey, { defaultValue: statusMeta[selectedNode.status].fallback })}
-                    </Badge>
+                    <StatusInline
+                      tone={statusMeta[selectedNode.status].tone}
+                      label={t(statusMeta[selectedNode.status].labelKey, { defaultValue: statusMeta[selectedNode.status].fallback })}
+                    />
                     {selectedNode.rawStatus && <span className="font-mono text-xs text-surface-muted">{selectedNode.rawStatus}</span>}
                   </dd>
                 </div>

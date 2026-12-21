@@ -139,7 +139,7 @@ export default function AVPage() {
       >
         {GROUPS.map((group) => (
           <div key={group.key} className="flex flex-col gap-1 md:flex-row md:items-center md:gap-3 min-w-0">
-            <div className="flex items-center gap-2 px-1 md:w-44 md:shrink-0">
+            <div className="flex items-center gap-2 px-1 md:w-28 md:shrink-0">
               <span className="text-xs font-semibold uppercase tracking-wide text-surface-muted">
                 {t(group.labelKey, { defaultValue: group.defaultLabel })}
               </span>

@@ -101,10 +101,16 @@ interface IdentifierFieldProps {
   value?: string
   linkTo?: string
   copyLabel: string
+  compact?: boolean
 }
 
-function IdentifierField({ label, value, linkTo, copyLabel }: IdentifierFieldProps) {
+function compactIdentifier(value: string): string {
+  return value.length > 28 ? `${value.slice(0, 12)}…${value.slice(-8)}` : value
+}
+
+function IdentifierField({ label, value, linkTo, copyLabel, compact = false }: IdentifierFieldProps) {
   if (!value) return null
+  const display = compact ? compactIdentifier(value) : value
   return (
     <div className="min-w-0">
       <dt className="text-xs text-surface-muted">{label}</dt>
@@ -112,12 +118,13 @@ function IdentifierField({ label, value, linkTo, copyLabel }: IdentifierFieldPro
         {linkTo ? (
           <Link
             to={linkTo}
-            className="font-mono text-sm break-all text-status-info hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 rounded"
+            title={value}
+            className="font-mono text-sm text-status-info hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 rounded break-words"
           >
-            {value}
+            {display}
           </Link>
         ) : (
-          <span className="font-mono text-sm break-all text-surface-ink">{value}</span>
+          <span title={value} className="font-mono text-sm text-surface-ink break-words">{display}</span>
         )}
         <TraceCopyButton value={value} label={`${copyLabel} ${value}`} className="shrink-0 -my-1.5" />
       </dd>
@@ -197,6 +204,7 @@ export default function OutcomePanel({ outcome }: OutcomePanelProps) {
             value={outcome.traceId}
             linkTo={outcome.traceId ? `/av/waterfall?traceId=${encodeURIComponent(outcome.traceId)}` : undefined}
             copyLabel={t('trace.traceId')}
+            compact
           />
           <IdentifierField
             label={t('trace.policyReleaseId', { defaultValue: 'Policy Release ID' })}
@@ -208,6 +216,7 @@ export default function OutcomePanel({ outcome }: OutcomePanelProps) {
             label={t('trace.policyVersion', { defaultValue: 'Policy Version' })}
             value={outcome.policyVersion}
             copyLabel={t('trace.policyVersion', { defaultValue: 'Policy Version' })}
+            compact
           />
           {outcome.totalAmount !== undefined && (
             <div className="min-w-0">

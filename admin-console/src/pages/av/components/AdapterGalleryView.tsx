@@ -1,11 +1,14 @@
 import NativeSelect from '@/components/ui/NativeSelect'
+import Switch from '@/components/ui/Switch'
+import Tag from '@/components/ui/Tag'
+import StatusInline from '@/components/ui/StatusInline'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, ArrowUpRight, CheckCircle, Plug, Search, XCircle } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import Card from '@/components/ui/Card'
-import Badge, { type BadgeTone } from '@/components/ui/Badge'
+import type { BadgeTone } from '@/components/ui/Badge'
 import EmptyState from '@/components/EmptyState'
 import PageState from '@/components/PageState'
 import { avApi, integrationApi } from '@/services/api'
@@ -37,11 +40,9 @@ interface ConnectorRow {
   simulated: boolean
   version: string
   environment: string
-  owner: string
   healthSource: string
   lastCheckedAt?: string
   healthDetail?: string
-  probed: boolean
 }
 
 const statusMeta: Record<AdapterStatus, { icon: typeof CheckCircle; tone: BadgeTone; labelKey: string; fallback: string }> = {
@@ -65,6 +66,15 @@ function connectorTone(status: string): BadgeTone {
   if (['degraded', 'warning'].includes(s)) return 'warning'
   if (['down', 'unhealthy', 'error', 'disconnected'].includes(s)) return 'danger'
   return 'default'
+}
+
+function connectorStatusLabel(t: any, status: string): string {
+  const s = status.toLowerCase()
+  if (['healthy', 'up', 'connected'].includes(s)) return t('av.graphStatusHealthy', { defaultValue: 'Healthy' })
+  if (['degraded', 'warning'].includes(s)) return t('av.graphStatusDegraded', { defaultValue: 'Degraded' })
+  if (['down', 'unhealthy', 'error', 'disconnected'].includes(s)) return t('av.graphStatusDown', { defaultValue: 'Down' })
+  if (s === 'disabled') return t('av.connectorStatusDisabled', { defaultValue: 'Disabled' })
+  return t('trace.unknown', { defaultValue: 'Unknown' })
 }
 
 function normalizeLatency(value: unknown): string | undefined {
@@ -111,11 +121,9 @@ function normalizeConnectors(raw: unknown): ConnectorRow[] {
     simulated: Boolean(entry.simulated),
     version: entry.version ? String(entry.version) : '—',
     environment: entry.environment ? String(entry.environment) : '—',
-    owner: entry.owner ? String(entry.owner) : '—',
     healthSource: entry.healthSource ? String(entry.healthSource) : '—',
     lastCheckedAt: entry.lastCheckedAt ? String(entry.lastCheckedAt) : undefined,
     healthDetail: entry.healthDetail ? String(entry.healthDetail) : undefined,
-    probed: Boolean(entry.probed),
   }))
 }
 
@@ -124,18 +132,14 @@ function AdapterSkeleton() {
   return (
     <div role="status" aria-busy="true" className="space-y-4">
       <span className="sr-only">{t('av.adaptersLoading', { defaultValue: 'Loading adapters…' })}</span>
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {Array.from({ length: 4 }).map((_, index) => (
           <div key={index} className="h-20 rounded-md border border-surface-border bg-surface-card animate-pulse" />
         ))}
       </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+      <div className="rounded-md border border-surface-border bg-surface-card p-4 space-y-2">
         {Array.from({ length: 6 }).map((_, index) => (
-          <div key={index} className="rounded-md border border-surface-border bg-surface-card p-4 space-y-3 animate-pulse">
-            <div className="h-4 w-32 rounded bg-surface-subtle" />
-            <div className="h-3 w-24 rounded bg-surface-subtle" />
-            <div className="h-3 w-full rounded bg-surface-subtle" />
-          </div>
+          <div key={index} className="h-8 w-full rounded bg-surface-subtle animate-pulse" />
         ))}
       </div>
     </div>
@@ -200,21 +204,18 @@ export default function AdapterGalleryView() {
             })}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
           {lastUpdated && (
             <span className="text-xs text-surface-muted">
               {t('av.adaptersLastUpdated', { time: lastUpdated, defaultValue: 'Updated {{time}}' })}
             </span>
           )}
-          <label className="inline-flex min-h-[40px] items-center gap-2 rounded-md border border-surface-border bg-surface-card px-3 text-xs text-surface-secondary cursor-pointer">
-            <input
-              type="checkbox"
-              checked={autoRefresh}
-              onChange={(e) => setAutoRefresh(e.target.checked)}
-              className="h-4 w-4"
-            />
-            {t('av.adaptersAutoRefresh', { defaultValue: 'Auto refresh 30s' })}
-          </label>
+          <Switch
+            id="av-adapter-auto-refresh"
+            checked={autoRefresh}
+            onChange={setAutoRefresh}
+            label={t('av.adaptersAutoRefresh', { defaultValue: 'Auto refresh 30s' })}
+          />
         </div>
       </div>
 
@@ -230,22 +231,24 @@ export default function AdapterGalleryView() {
               <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
             </Link>
           )}
-          bodyClassName="p-4"
+          bodyClassName="p-0"
         >
           {connectorQuery.isLoading && (
-            <div role="status" className="space-y-2">
+            <div role="status" className="p-4 space-y-2">
               <div className="h-8 w-full rounded bg-surface-subtle animate-pulse" />
               <div className="h-8 w-full rounded bg-surface-subtle animate-pulse" />
             </div>
           )}
           {!connectorQuery.isLoading && connectorQuery.isError && (
-            <PageState
-              state="error"
-              title={t('av.connectorsLoadError', { defaultValue: 'Failed to load integration connectors' })}
-              description={apiErrorMessage(connectorQuery.error, t, 'av.connectorsLoadError')}
-              onRetry={() => void connectorQuery.refetch()}
-              compact
-            />
+            <div className="p-4">
+              <PageState
+                state="error"
+                title={t('av.connectorsLoadError', { defaultValue: 'Failed to load integration connectors' })}
+                description={apiErrorMessage(connectorQuery.error, t, 'av.connectorsLoadError')}
+                onRetry={() => void connectorQuery.refetch()}
+                compact
+              />
+            </div>
           )}
           {!connectorQuery.isLoading && !connectorQuery.isError && connectors.length === 0 && (
             <EmptyState
@@ -257,38 +260,44 @@ export default function AdapterGalleryView() {
           )}
           {!connectorQuery.isLoading && !connectorQuery.isError && connectors.length > 0 && (
             <div className="overflow-x-auto max-w-full">
-              <table className="w-full min-w-[720px] text-sm">
+              <table className="w-full min-w-[860px] text-sm">
                 <caption className="sr-only">{t('av.connectorsTitle', { defaultValue: 'Integration Runtime Connectors' })}</caption>
                 <thead className="bg-surface-subtle text-surface-secondary text-xs">
                   <tr>
-                    <th scope="col" className="px-3 py-2 text-left font-medium">{t('av.connectorsName', { defaultValue: 'Name' })}</th>
-                    <th scope="col" className="px-3 py-2 text-left font-medium">{t('av.connectorsType', { defaultValue: 'Type' })}</th>
-                    <th scope="col" className="px-3 py-2 text-left font-medium">{t('av.connectorsStatus', { defaultValue: 'Status' })}</th>
-                    <th scope="col" className="px-3 py-2 text-left font-medium">{t('av.connectorsSource', { defaultValue: 'Source' })}</th>
-                    <th scope="col" className="px-3 py-2 text-left font-medium">{t('av.connectorsVersion', { defaultValue: 'Version' })}</th>
-                    <th scope="col" className="px-3 py-2 text-left font-medium">{t('av.connectorsHealth', { defaultValue: 'Health detail' })}</th>
+                    <th scope="col" className="px-3 py-2 text-left font-medium whitespace-nowrap">{t('av.connectorsName', { defaultValue: 'Name' })}</th>
+                    <th scope="col" className="px-3 py-2 text-left font-medium whitespace-nowrap">{t('av.connectorsType', { defaultValue: 'Type' })}</th>
+                    <th scope="col" className="px-3 py-2 text-left font-medium whitespace-nowrap">{t('av.connectorsStatus', { defaultValue: 'Status' })}</th>
+                    <th scope="col" className="px-3 py-2 text-left font-medium whitespace-nowrap">{t('av.connectorsSource', { defaultValue: 'Source' })}</th>
+                    <th scope="col" className="px-3 py-2 text-left font-medium whitespace-nowrap">{t('av.connectorsVersion', { defaultValue: 'Version' })}</th>
+                    <th scope="col" className="px-3 py-2 text-left font-medium whitespace-nowrap">{t('av.connectorsHealth', { defaultValue: 'Health detail' })}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-surface-border">
                   {connectors.map((connector) => (
-                    <tr key={connector.id}>
-                      <td className="px-3 py-2">
-                        <div className="font-medium text-surface-ink break-all">{connector.name}</div>
-                        <div className="font-mono text-xs text-surface-muted break-all">{connector.id} · {connector.environment}</div>
+                    <tr key={connector.id} className="align-top">
+                      <td className="px-3 py-2.5 min-w-[180px]">
+                        <div className="font-medium text-surface-ink break-words">{connector.name}</div>
+                        <div className="mt-0.5 text-xs text-surface-muted">
+                          <span className="font-mono">{connector.id}</span>
+                          {' · '}
+                          <span className="whitespace-nowrap">{connector.environment}</span>
+                        </div>
                       </td>
-                      <td className="px-3 py-2 text-xs text-surface-secondary break-all">{connector.type}</td>
-                      <td className="px-3 py-2">
-                        <Badge tone={connectorTone(connector.status)} size="sm">{connector.status}</Badge>
+                      <td className="px-3 py-2.5 text-xs text-surface-secondary whitespace-nowrap">{connector.type}</td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">
+                        <StatusInline tone={connectorTone(connector.status)} label={connectorStatusLabel(t, connector.status)} />
                       </td>
-                      <td className="px-3 py-2 text-xs">
-                        <div className="font-mono text-surface-secondary break-all">{connector.source}</div>
-                        {connector.simulated && <Badge tone="warning" size="sm">{t('integration.simulated', { defaultValue: 'Simulated' })}</Badge>}
+                      <td className="px-3 py-2.5 text-xs">
+                        <div className="max-w-[220px] truncate font-mono text-surface-secondary" title={connector.source}>{connector.source}</div>
+                        {connector.simulated && (
+                          <Tag tone="gold" className="mt-1">{t('integration.simulated', { defaultValue: 'Simulated' })}</Tag>
+                        )}
                       </td>
-                      <td className="px-3 py-2 font-mono text-xs text-surface-secondary">{connector.version}</td>
-                      <td className="px-3 py-2 text-xs text-surface-secondary break-words">
-                        {connector.healthDetail || '—'}
-                        <div className="text-surface-muted mt-0.5">
-                          {connector.healthSource}
+                      <td className="px-3 py-2.5 font-mono text-xs text-surface-secondary whitespace-nowrap">{connector.version}</td>
+                      <td className="px-3 py-2.5 text-xs text-surface-secondary max-w-[320px]">
+                        <div className="break-words">{connector.healthDetail || '—'}</div>
+                        <div className="mt-0.5 text-surface-muted">
+                          <span className="font-mono">{connector.healthSource}</span>
                           {connector.lastCheckedAt ? ` · ${formatDateTime(connector.lastCheckedAt)}` : ''}
                         </div>
                       </td>
@@ -348,8 +357,8 @@ export default function AdapterGalleryView() {
             })}
           </div>
 
-          {adapters.length > 0 && (
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <Card bodyClassName="p-0">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between p-4 border-b border-surface-border">
               <div className="flex flex-col sm:flex-row gap-2 sm:items-center w-full sm:w-auto">
                 <div className="relative w-full sm:w-64">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-surface-muted" aria-hidden="true" />
@@ -384,10 +393,8 @@ export default function AdapterGalleryView() {
                 })}
               </span>
             </div>
-          )}
 
-          {adapters.length === 0 && (
-            <Card>
+            {adapters.length === 0 && (
               <EmptyState
                 variant="empty"
                 icon={Plug}
@@ -396,94 +403,84 @@ export default function AdapterGalleryView() {
                   defaultValue: 'No adapter health entries were returned for the current environment.',
                 })}
               />
-            </Card>
-          )}
+            )}
 
-          {adapters.length > 0 && filtered.length === 0 && (
-            <Card>
-              <EmptyState
-                variant="empty"
-                compact
-                title={t('av.adaptersSearchEmpty', { defaultValue: 'No adapters match your filters' })}
-                description={t('av.adaptersSearchEmptyHint', {
-                  defaultValue: 'Try a different name, type or status, or clear the filters.',
-                })}
-              />
-              <div className="flex justify-center pb-2">
-                <button
-                  type="button"
-                  onClick={() => { setSearch(''); setStatusFilter('') }}
-                  className="inline-flex items-center min-h-[40px] px-3 py-2 rounded-md border border-surface-border text-xs font-medium text-surface-ink hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
-                >
-                  {t('av.adaptersClearSearch', { defaultValue: 'Clear filters' })}
-                </button>
+            {adapters.length > 0 && filtered.length === 0 && (
+              <div className="py-2">
+                <EmptyState
+                  variant="empty"
+                  compact
+                  title={t('av.adaptersSearchEmpty', { defaultValue: 'No adapters match your filters' })}
+                  description={t('av.adaptersSearchEmptyHint', {
+                    defaultValue: 'Try a different name, type or status, or clear the filters.',
+                  })}
+                />
+                <div className="flex justify-center pb-3">
+                  <button
+                    type="button"
+                    onClick={() => { setSearch(''); setStatusFilter('') }}
+                    className="inline-flex items-center min-h-[40px] px-3 py-2 rounded-md border border-surface-border text-xs font-medium text-surface-ink hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
+                  >
+                    {t('av.adaptersClearSearch', { defaultValue: 'Clear filters' })}
+                  </button>
+                </div>
               </div>
-            </Card>
-          )}
+            )}
 
-          {filtered.length > 0 && (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4">
-              {filtered.map((adapter) => {
-                const meta = statusMeta[adapter.status]
-                const Icon = meta.icon
-                return (
-                  <Card key={adapter.id} bodyClassName="p-4">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <Plug className="w-5 h-5 text-surface-muted shrink-0" aria-hidden="true" />
-                        <span className="font-medium text-surface-ink break-all">{adapter.name}</span>
-                      </div>
-                      <Badge tone={meta.tone} className="shrink-0">
-                        <Icon className="w-3.5 h-3.5" aria-hidden="true" />
-                        {adapter.status === 'unknown' && adapter.rawStatus
-                          ? adapter.rawStatus
-                          : t(meta.labelKey, { defaultValue: meta.fallback })}
-                      </Badge>
-                    </div>
-                    <dl className="mt-3 space-y-1.5 text-sm">
-                      <div className="flex justify-between gap-2">
-                        <dt className="text-surface-muted">{t('av.adapterType', { defaultValue: 'Type' })}</dt>
-                        <dd className="text-surface-ink text-right break-all">{adapter.type}</dd>
-                      </div>
-                      {adapter.probeLatency !== undefined && (
-                        <div className="flex justify-between gap-2">
-                          <dt className="text-surface-muted">{t('av.adapterProbeLatency', { defaultValue: 'Probe latency' })}</dt>
-                          <dd className="font-mono text-surface-ink text-right break-all">{adapter.probeLatency}</dd>
-                        </div>
-                      )}
-                      {adapter.lastPingAt !== undefined && (
-                        <div className="flex justify-between gap-2">
-                          <dt className="text-surface-muted">{t('av.adapterLastPing', { defaultValue: 'Last checked' })}</dt>
-                          <dd className="text-surface-ink text-right break-all text-xs">{formatDateTime(adapter.lastPingAt)}</dd>
-                        </div>
-                      )}
-                      {adapter.healthSource && (
-                        <div className="flex justify-between gap-2">
-                          <dt className="text-surface-muted">{t('av.adapterHealthSource', { defaultValue: 'Probe source' })}</dt>
-                          <dd className="font-mono text-xs text-surface-ink text-right break-all">{adapter.healthSource}</dd>
-                        </div>
-                      )}
-                      {adapter.healthReason && (
-                        <div className="flex justify-between gap-2">
-                          <dt className="text-surface-muted">{t('av.adapterHealthReason', { defaultValue: 'Reason' })}</dt>
-                          <dd className="font-mono text-xs text-surface-ink text-right break-all">{adapter.healthReason}</dd>
-                        </div>
-                      )}
-                      {adapter.healthDetail && (
-                        <div className="pt-1 text-xs text-surface-secondary break-words">
-                          {adapter.healthDetail}
-                        </div>
-                      )}
-                      <div className="flex justify-between gap-2">
-                        <dt className="text-surface-muted">{t('av.adapterId', { defaultValue: 'ID' })}</dt>
-                        <dd className="font-mono text-xs text-surface-secondary text-right break-all">{adapter.id}</dd>
-                      </div>
-                    </dl>
-                  </Card>
-                )
-              })}
-            </div>
-          )}
+            {filtered.length > 0 && (
+              <div className="overflow-x-auto max-w-full">
+                <table className="w-full min-w-[920px] text-sm">
+                  <caption className="sr-only">{t('av.adaptersProbeTitle', { defaultValue: 'Adapter Service Health Probes' })}</caption>
+                  <thead className="bg-surface-subtle text-surface-secondary text-xs">
+                    <tr>
+                      <th scope="col" className="px-3 py-2 text-left font-medium whitespace-nowrap">{t('av.connectorsName', { defaultValue: 'Name' })}</th>
+                      <th scope="col" className="px-3 py-2 text-left font-medium whitespace-nowrap">{t('av.connectorsStatus', { defaultValue: 'Status' })}</th>
+                      <th scope="col" className="px-3 py-2 text-left font-medium whitespace-nowrap">{t('av.adapterType', { defaultValue: 'Type' })}</th>
+                      <th scope="col" className="px-3 py-2 text-right font-medium whitespace-nowrap">{t('av.adapterProbeLatency', { defaultValue: 'Probe latency' })}</th>
+                      <th scope="col" className="px-3 py-2 text-left font-medium whitespace-nowrap">{t('av.adapterLastPing', { defaultValue: 'Last checked' })}</th>
+                      <th scope="col" className="px-3 py-2 text-left font-medium whitespace-nowrap">{t('av.adapterProbeResult', { defaultValue: 'Probe result' })}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-surface-border">
+                    {filtered.map((adapter) => {
+                      const meta = statusMeta[adapter.status]
+                      return (
+                        <tr key={adapter.id} className="align-top hover:bg-surface-subtle/50">
+                          <td className="px-3 py-2.5 min-w-[200px]">
+                            <div className="font-medium text-surface-ink break-words">{adapter.name}</div>
+                            <div className="mt-0.5 font-mono text-xs text-surface-muted">{adapter.id}</div>
+                          </td>
+                          <td className="px-3 py-2.5 whitespace-nowrap">
+                            <StatusInline
+                              tone={meta.tone}
+                              label={adapter.status === 'unknown' && adapter.rawStatus
+                                ? adapter.rawStatus
+                                : t(meta.labelKey, { defaultValue: meta.fallback })}
+                            />
+                          </td>
+                          <td className="px-3 py-2.5 text-xs text-surface-secondary whitespace-nowrap">{adapter.type}</td>
+                          <td className="px-3 py-2.5 text-right font-mono text-xs text-surface-secondary whitespace-nowrap">{adapter.probeLatency || '—'}</td>
+                          <td className="px-3 py-2.5 text-xs text-surface-secondary whitespace-nowrap">{adapter.lastPingAt ? formatDateTime(adapter.lastPingAt) : '—'}</td>
+                          <td className="px-3 py-2.5 text-xs max-w-[340px]">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                              {adapter.healthSource && <span className="font-mono text-surface-muted">{adapter.healthSource}</span>}
+                              {adapter.healthReason && (
+                                <span className={`font-mono font-medium ${adapter.status === 'disconnected' ? 'text-status-error' : 'text-surface-secondary'}`}>
+                                  {adapter.healthReason}
+                                </span>
+                              )}
+                            </div>
+                            {adapter.healthDetail && <div className="mt-0.5 text-surface-secondary break-words">{adapter.healthDetail}</div>}
+                            {!adapter.healthSource && !adapter.healthReason && !adapter.healthDetail && <span className="text-surface-muted">—</span>}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
         </>
       )}
     </div>

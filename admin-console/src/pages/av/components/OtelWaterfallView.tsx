@@ -6,6 +6,7 @@ import { AlertTriangle, ArrowUpRight } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import Card from '@/components/ui/Card'
 import Badge from '@/components/ui/Badge'
+import StatusInline from '@/components/ui/StatusInline'
 import EmptyState from '@/components/EmptyState'
 import PageState from '@/components/PageState'
 import TraceCopyButton from '@/components/business/trace/CopyButton'
@@ -283,7 +284,7 @@ export default function OtelWaterfallView() {
                   >
                     {traceGroups.map((group) => (
                       <option key={group.traceId} value={group.traceId}>
-                        {group.traceId} · {t('av.waterfallSpanCount', { count: group.spans.length, defaultValue: '{{count}} events' })} · {toMs(group.totalDurationMs)}
+                        {group.traceId}
                       </option>
                     ))}
                   </NativeSelect>
@@ -309,7 +310,7 @@ export default function OtelWaterfallView() {
                       to={`/trace?reference=${encodeURIComponent(traceReference)}`}
                       className="inline-flex items-center gap-1 min-h-[36px] rounded-md border border-surface-border bg-surface-card px-2.5 py-1 text-xs font-medium text-status-info hover:bg-surface-subtle"
                     >
-                      {t('av.waterfallOpenTrace', { defaultValue: 'Open transaction trace' })}
+                      {t('av.waterfallOpenSelectedTrace', { defaultValue: 'View transaction details' })}
                       <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </Link>
                   )}
@@ -375,11 +376,19 @@ export default function OtelWaterfallView() {
                 }`
                 const bar = (
                   <div className="relative h-5 rounded bg-surface-subtle overflow-hidden min-w-0">
-                    <div
-                      className={`absolute top-1 h-3 rounded-sm ${meta.barClass}`}
-                      style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
-                      title={toMs(span.durationMs)}
-                    />
+                    {span.durationMs > 0 ? (
+                      <div
+                        className={`absolute top-1 h-3 rounded-sm ${meta.barClass}`}
+                        style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
+                        title={toMs(span.durationMs)}
+                      />
+                    ) : (
+                      <div
+                        className={`absolute top-1 h-3 w-1 rounded-full ${meta.barClass}`}
+                        style={{ left: `${Math.min(99, leftPct)}%` }}
+                        title={t('av.waterfallEndEvent', { defaultValue: 'Final event (no following interval)' })}
+                      />
+                    )}
                   </div>
                 )
                 return (
@@ -398,7 +407,7 @@ export default function OtelWaterfallView() {
                           <span className="mr-1.5 font-mono text-xs text-surface-muted">{index + 1}</span>
                           {stageLabel(span)}
                         </span>
-                        <Badge tone={meta.tone} size="sm">{statusLabel}</Badge>
+                        <StatusInline tone={meta.tone} label={statusLabel} />
                       </span>
                       <span className="text-xs text-surface-secondary break-all">
                         {span.service} · <span className="font-mono">{toMs(span.durationMs)}</span>
@@ -411,7 +420,7 @@ export default function OtelWaterfallView() {
                         <span className="text-sm font-medium text-surface-ink break-all">{stageLabel(span)}</span>
                       </span>
                       <span className="text-surface-secondary truncate" title={span.service}>{span.service}</span>
-                      <span><Badge tone={meta.tone} size="sm">{statusLabel}</Badge></span>
+                      <span><StatusInline tone={meta.tone} label={statusLabel} /></span>
                       {bar}
                       <span className="text-right font-mono text-surface-secondary">{toMs(span.durationMs)}</span>
                     </span>
@@ -435,9 +444,10 @@ export default function OtelWaterfallView() {
                 <div>
                   <dt className="text-xs text-surface-muted">{t('av.waterfallStatus', { defaultValue: 'Status' })}</dt>
                   <dd className="mt-0.5 flex flex-wrap items-center gap-2">
-                    <Badge tone={statusMeta[selectedSpan.status].tone}>
-                      {t(statusMeta[selectedSpan.status].labelKey, { defaultValue: statusMeta[selectedSpan.status].fallback })}
-                    </Badge>
+                    <StatusInline
+                      tone={statusMeta[selectedSpan.status].tone}
+                      label={t(statusMeta[selectedSpan.status].labelKey, { defaultValue: statusMeta[selectedSpan.status].fallback })}
+                    />
                     {selectedSpan.rawStatus && <span className="font-mono text-xs text-surface-muted">{selectedSpan.rawStatus}</span>}
                   </dd>
                 </div>

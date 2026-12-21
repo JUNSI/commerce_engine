@@ -15,6 +15,7 @@ import {
 import { useQuery } from '@tanstack/react-query'
 import Card from '@/components/ui/Card'
 import Badge, { type BadgeTone } from '@/components/ui/Badge'
+import StatusInline from '@/components/ui/StatusInline'
 import PageState from '@/components/PageState'
 import EmptyState from '@/components/EmptyState'
 import Pagination from '@/components/ui/Pagination'
@@ -233,7 +234,7 @@ export default function ReconciliationDashboard() {
             title={t('av.reconciliationListTitle', { defaultValue: 'Reconciliation Records' })}
             extra={
               <div className="flex flex-wrap items-center gap-2">
-                <div className="relative w-full sm:w-56">
+                <div className="relative w-full sm:w-72">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-surface-muted" aria-hidden="true" />
                   <input
                     type="search"
@@ -281,27 +282,23 @@ export default function ReconciliationDashboard() {
 
             {rows.length > 0 && (
               <div className="overflow-x-auto max-w-full">
-                <table className="w-full min-w-[880px] text-sm">
+                <table className="w-full min-w-[820px] text-sm">
                   <caption className="sr-only">
                     {t('av.reconciliationListTitle', { defaultValue: 'Reconciliation Records' })}
                   </caption>
                   <thead className="bg-surface-subtle text-surface-secondary">
                     <tr>
-                      <th scope="col" className="px-3 py-2 text-left font-medium">{t('av.reconciliationNo', { defaultValue: 'Reconciliation No' })}</th>
-                      <th scope="col" className="px-3 py-2 text-left font-medium">{t('av.reconciliationChannel', { defaultValue: 'Channel / Vendor' })}</th>
-                      <th scope="col" className="px-3 py-2 text-left font-medium">{t('av.reconciliationOrderPayment', { defaultValue: 'Order / Payment' })}</th>
-                      <th scope="col" className="px-3 py-2 text-right font-medium">{t('av.reconciliationPlatformAmount', { defaultValue: 'Platform amount' })}</th>
-                      <th scope="col" className="px-3 py-2 text-right font-medium">{t('av.reconciliationChannelAmount', { defaultValue: 'Channel amount' })}</th>
-                      <th scope="col" className="px-3 py-2 text-right font-medium">{t('av.reconciliationDiffAmount', { defaultValue: 'Diff' })}</th>
-                      <th scope="col" className="px-3 py-2 text-left font-medium">{t('av.reconciliationStatus', { defaultValue: 'Status' })}</th>
-                      <th scope="col" className="px-3 py-2 text-left font-medium">{t('av.reconciliationCreatedAt', { defaultValue: 'Created' })}</th>
-                      <th scope="col" className="px-3 py-2 text-right font-medium">{t('common.details')}</th>
+                      <th scope="col" className="px-3 py-2 text-left font-medium whitespace-nowrap">{t('av.reconciliationRecord', { defaultValue: 'Reconciliation / Status' })}</th>
+                      <th scope="col" className="px-3 py-2 text-left font-medium whitespace-nowrap">{t('av.reconciliationChannel', { defaultValue: 'Channel / Vendor' })}</th>
+                      <th scope="col" className="px-3 py-2 text-left font-medium whitespace-nowrap">{t('av.reconciliationOrderPayment', { defaultValue: 'Order / Payment' })}</th>
+                      <th scope="col" className="px-3 py-2 text-right font-medium whitespace-nowrap">{t('av.reconciliationAmounts', { defaultValue: 'Amounts' })}</th>
+                      <th scope="col" className="px-3 py-2 text-left font-medium whitespace-nowrap">{t('av.reconciliationCreatedAt', { defaultValue: 'Created' })}</th>
+                      <th scope="col" className="px-3 py-2 text-right font-medium whitespace-nowrap">{t('common.details')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-surface-border">
                     {rows.map((row) => {
                       const cfg = statusConfig[row.status]
-                      const Icon = cfg.icon
                       const isExpanded = expandedId === row.id
                       const panelId = `recon-detail-${row.id}`
                       return (
@@ -309,10 +306,9 @@ export default function ReconciliationDashboard() {
                           key={row.id}
                           row={row}
                           cfg={cfg}
-                          Icon={Icon}
                           isExpanded={isExpanded}
                           panelId={panelId}
-                          colSpan={9}
+                          colSpan={6}
                           onToggle={() => setExpandedId(isExpanded ? null : row.id)}
                         />
                       )
@@ -340,42 +336,59 @@ export default function ReconciliationDashboard() {
 interface FragmentRowProps {
   row: ReconciliationRow
   cfg: { icon: typeof CheckCircle; tone: BadgeTone; labelKey: string; fallback: string }
-  Icon: typeof CheckCircle
   isExpanded: boolean
   panelId: string
   colSpan: number
   onToggle: () => void
 }
 
-function FragmentRow({ row, cfg, Icon, isExpanded, panelId, colSpan, onToggle }: FragmentRowProps) {
+function FragmentRow({ row, cfg, isExpanded, panelId, colSpan, onToggle }: FragmentRowProps) {
   const { t } = useTranslation()
   const currency = row.currency || 'CNY'
   const diff = row.diffAmount
   return (
     <>
       <tr className="hover:bg-surface-subtle transition-colors">
-        <td className="px-3 py-2.5 font-mono text-xs text-surface-ink break-all">{row.reconciliationNo}</td>
-        <td className="px-3 py-2.5 text-surface-secondary break-all">{row.channel} · {row.adapterVendor}</td>
+        <td className="px-3 py-2.5 whitespace-nowrap">
+          <div className="font-mono text-xs font-medium text-surface-ink">{row.reconciliationNo}</div>
+          <div className="mt-1">
+            <StatusInline
+              tone={cfg.tone}
+              label={row.status === 'unknown' && row.rawStatus
+                ? row.rawStatus
+                : t(cfg.labelKey, { defaultValue: cfg.fallback })}
+            />
+          </div>
+        </td>
+        <td className="px-3 py-2.5 text-surface-secondary whitespace-nowrap">
+          <div>{row.channel}</div>
+          <div className="text-xs text-surface-muted">{row.adapterVendor}</div>
+        </td>
         <td className="px-3 py-2.5 text-xs">
-          <div className="font-mono text-surface-ink break-all">{row.orderNo || '—'}</div>
-          <div className="font-mono text-surface-muted break-all">{row.paymentNo || row.refundNo || ''}</div>
+          <div className="font-mono text-surface-ink">{row.orderNo || '—'}</div>
+          <div className="font-mono text-surface-muted">{row.paymentNo || row.refundNo || ''}</div>
         </td>
-        <td className="px-3 py-2.5 text-right font-mono tabular-nums text-surface-ink whitespace-nowrap">
-          {row.platformAmount !== undefined ? formatMoney(row.platformAmount, currency) : '—'}
-        </td>
-        <td className="px-3 py-2.5 text-right font-mono tabular-nums text-surface-ink whitespace-nowrap">
-          {row.channelAmount !== undefined ? formatMoney(row.channelAmount, currency) : '—'}
-        </td>
-        <td className={`px-3 py-2.5 text-right font-mono tabular-nums whitespace-nowrap ${diff && diff !== 0 ? 'text-status-warning font-medium' : 'text-surface-muted'}`}>
-          {diff !== undefined ? formatMoney(diff, currency) : '—'}
-        </td>
-        <td className="px-3 py-2.5">
-          <Badge tone={cfg.tone}>
-            <Icon className="w-3.5 h-3.5" aria-hidden="true" />
-            {row.status === 'unknown' && row.rawStatus
-              ? row.rawStatus
-              : t(cfg.labelKey, { defaultValue: cfg.fallback })}
-          </Badge>
+        <td className="px-3 py-2.5 text-right">
+          <div className="space-y-0.5 text-xs">
+            <div className="flex items-center justify-end gap-2">
+              <span className="text-surface-muted">{t('av.reconciliationPlatformShort', { defaultValue: 'Platform' })}</span>
+              <span className="font-mono tabular-nums text-surface-ink whitespace-nowrap">
+                {row.platformAmount !== undefined ? formatMoney(row.platformAmount, currency) : '—'}
+              </span>
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <span className="text-surface-muted">{t('av.reconciliationChannelShort', { defaultValue: 'Channel' })}</span>
+              <span className="font-mono tabular-nums text-surface-ink whitespace-nowrap">
+                {row.channelAmount !== undefined ? formatMoney(row.channelAmount, currency) : '—'}
+              </span>
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <span className="text-surface-muted">{t('av.reconciliationDiffShort', { defaultValue: 'Diff' })}</span>
+              <span className={`font-mono tabular-nums whitespace-nowrap ${diff && diff !== 0 ? 'text-status-warning font-medium' : 'text-surface-muted'}`}>
+                {diff !== undefined ? formatMoney(diff, currency) : '—'}
+              </span>
+            </div>
+          </div>
         </td>
         <td className="px-3 py-2.5 text-surface-muted whitespace-nowrap text-xs">{row.createdAt ? formatDateTime(row.createdAt) : '—'}</td>
         <td className="px-3 py-2.5 text-right">
@@ -384,7 +397,7 @@ function FragmentRow({ row, cfg, Icon, isExpanded, panelId, colSpan, onToggle }:
             onClick={onToggle}
             aria-expanded={isExpanded}
             aria-controls={panelId}
-            className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
+            className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-ink whitespace-nowrap hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
           >
             {isExpanded ? t('common.collapse') : t('common.details')}
             <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isExpanded ? 'rotate-180' : ''}`} aria-hidden="true" />

@@ -302,7 +302,7 @@ export default function ReplayView() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="relative min-w-0 w-full sm:w-48">
+            <div className="relative min-w-0 w-full sm:w-64">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-surface-muted" aria-hidden="true" />
               <input
                 id="replay-approval-search"
@@ -336,7 +336,7 @@ export default function ReplayView() {
         </div>
 
         {!canViewApprovals && (
-          <Card>
+          <Card bodyClassName="p-0">
             <EmptyState
               variant="empty"
               title={t('av.replayNoApprovalPermission', { defaultValue: 'Approval view permission required' })}
@@ -360,9 +360,10 @@ export default function ReplayView() {
         )}
 
         {!approvalsLoading && !approvalsError && approvals.length === 0 && (
-          <Card>
+          <Card bodyClassName="p-0">
             <EmptyState
               variant="empty"
+              compact
               title={t('av.replayApprovalsEmpty', { defaultValue: 'No approval chains found' })}
               description={approvalStatus || approvalSearch
                 ? t('av.replayApprovalsEmptyFiltered', {
@@ -508,7 +509,7 @@ export default function ReplayView() {
       </section>
 
       <section className="space-y-3 border-t border-surface-border pt-5 sm:pt-6 min-w-0" aria-labelledby="replay-audit-heading">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+        <div className="space-y-3">
           <div className="min-w-0">
             <h3 id="replay-audit-heading" className="text-base font-semibold text-surface-ink">
               {t('av.replayAuditTitle', { defaultValue: 'Audit Log Replay' })}
@@ -537,7 +538,7 @@ export default function ReplayView() {
                 type="text"
                 value={auditInputs.entityType}
                 onChange={(e) => setAuditInputs((prev) => ({ ...prev, entityType: e.target.value }))}
-                placeholder="ORDER / APPROVAL / POLICY"
+                placeholder={t('av.replayFilterEntityPlaceholder', { defaultValue: 'e.g. ORDER' })}
                 className="w-full min-h-[40px] rounded-md border border-surface-border-strong bg-surface-card px-3 py-2 text-sm text-surface-ink placeholder:text-surface-muted focus:outline-none focus:ring-2 focus:ring-status-info/30"
               />
             </label>
@@ -547,7 +548,7 @@ export default function ReplayView() {
                 type="text"
                 value={auditInputs.action}
                 onChange={(e) => setAuditInputs((prev) => ({ ...prev, action: e.target.value }))}
-                placeholder="reviewApproval / CONFIRM"
+                placeholder={t('av.replayFilterActionPlaceholder', { defaultValue: 'e.g. reviewApproval' })}
                 className="w-full min-h-[40px] rounded-md border border-surface-border-strong bg-surface-card px-3 py-2 text-sm text-surface-ink placeholder:text-surface-muted focus:outline-none focus:ring-2 focus:ring-status-info/30"
               />
             </label>
@@ -602,7 +603,7 @@ export default function ReplayView() {
         </div>
 
         {!canViewAudit && (
-          <Card>
+          <Card bodyClassName="p-0">
             <EmptyState
               variant="empty"
               title={t('av.replayNoAuditPermission', { defaultValue: 'Audit view permission required' })}
@@ -626,9 +627,10 @@ export default function ReplayView() {
         )}
 
         {!auditLoading && !auditError && auditLogs.length === 0 && (
-          <Card>
+          <Card bodyClassName="p-0">
             <EmptyState
               variant="empty"
+              compact
               title={t('av.replayAuditEmpty', { defaultValue: 'No audit logs found' })}
               description={hasAuditFilters
                 ? t('av.replayAuditEmptyFiltered', {
@@ -830,7 +832,7 @@ function TransactionEventReplayPanel() {
         </Card>
       )}
       {!traceQuery.isLoading && !traceQuery.isError && reference && events.length === 0 && (
-        <Card>
+        <Card bodyClassName="p-0">
           <EmptyState
             variant="empty"
             compact
