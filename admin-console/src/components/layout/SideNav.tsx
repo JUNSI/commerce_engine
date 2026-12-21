@@ -79,7 +79,7 @@ const GROUP_MENU: MenuItem[] = [
     to: '/dc/infra',
     labelKey: 'menu.platformOperations',
     icon: Activity,
-    permissions: ['dc:infra:view', 'dc:dashboard:view'],
+    permission: 'dc:infra:view',
     children: [
       { to: '/dc/infra', labelKey: 'menu.infrastructure', permission: 'dc:infra:view' },
       { to: '/dc/services', labelKey: 'menu.businessServices', permission: 'dc:infra:view' },
@@ -208,13 +208,13 @@ export default function SideNav({
 
   const menuData: MenuItem[] = useMemo(() => {
     if (!roles.length) return []
-    const source = isSA ? SA_MENU : isGroup ? GROUP_MENU : MAISON_MENU
+    const source = isGroup ? GROUP_MENU : isSA ? SA_MENU : MAISON_MENU
     return source
       .filter((item) => canAccess(item, roles))
-      .map((item) => {
-        if (!item.children) return item
+      .flatMap((item) => {
+        if (!item.children) return [item]
         const children = item.children.filter((child) => canAccess(child, roles))
-        return { ...item, children: children.length > 0 ? children : undefined }
+        return children.length > 0 ? [{ ...item, children }] : []
       })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isSA, isGroup, rolesKey])

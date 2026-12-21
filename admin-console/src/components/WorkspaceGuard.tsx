@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Navigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import EmptyState from './EmptyState'
 import { useConsole } from '@/contexts/ConsoleContext'
@@ -7,12 +8,13 @@ import type { WorkspaceType } from '@/config/routes'
 
 interface WorkspaceGuardProps {
   allow: WorkspaceType | 'any'
+  redirectTo?: string
   permission?: string
   permissions?: string[]
   children: ReactNode
 }
 
-export default function WorkspaceGuard({ allow, permission, permissions, children }: WorkspaceGuardProps) {
+export default function WorkspaceGuard({ allow, redirectTo, permission, permissions, children }: WorkspaceGuardProps) {
   const { t } = useTranslation()
   const { state, setWorkspace } = useConsole()
   const singleAllowed = usePermission(permission || '')
@@ -37,6 +39,9 @@ export default function WorkspaceGuard({ allow, permission, permissions, childre
     )
   }
   if (allow !== 'any' && state.currentWorkspace.type !== allow) {
+    if (redirectTo) {
+      return <Navigate to={redirectTo} replace />
+    }
     const target = state.workspaces.find((w) => w.type === allow)
     return (
       <div className="bg-surface-card border border-surface-border rounded-md p-4">

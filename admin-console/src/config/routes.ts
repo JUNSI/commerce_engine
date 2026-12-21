@@ -15,8 +15,8 @@ export interface RouteMeta {
 export const ROUTE_META: RouteMeta[] = [
   { path: '/dashboard', titleKey: 'menu.dashboard', workspaceTypes: ['group', 'maison'] },
   { path: '/maisons', titleKey: 'menu.maisons', breadcrumbKey: 'menu.maisons', permissions: ['dc:dashboard:view'], workspaceTypes: ['group'] },
-  { path: '/capabilities', titleKey: 'menu.platformCapabilities', breadcrumbKey: 'menu.platformCapabilities', permissions: ['dc:dashboard:view'], workspaceTypes: ['group', 'maison'] },
-  { path: '/workspace', titleKey: 'workspace.title', breadcrumbKey: 'menu.channelsBoutiques', permissions: ['dc:dashboard:view'], workspaceTypes: ['group', 'maison'] },
+  { path: '/capabilities', titleKey: 'menu.platformCapabilities', breadcrumbKey: 'menu.platformCapabilities', permissions: ['dc:dashboard:view'], workspaceTypes: ['group'] },
+  { path: '/workspace', titleKey: 'workspace.title', breadcrumbKey: 'menu.channelsBoutiques', permissions: ['dc:dashboard:view'], workspaceTypes: ['maison'] },
   { path: '/commerce', titleKey: 'menu.salesWorkspace', breadcrumbKey: 'menu.commerce', permissions: ['oc:order:view'], workspaceTypes: ['maison'] },
   { path: '/oc/orders', titleKey: 'menu.orderMgmt', breadcrumbKey: 'menu.commerce', permissions: ['oc:order:view'], workspaceTypes: ['maison'] },
   { path: '/oc/products', titleKey: 'menu.productMgmt', breadcrumbKey: 'menu.commerce', permissions: ['oc:order:view'], workspaceTypes: ['maison'] },

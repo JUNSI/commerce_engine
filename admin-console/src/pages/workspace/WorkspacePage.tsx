@@ -158,6 +158,14 @@ export default function WorkspacePage({ section = 'overview' }: Props) {
     return () => { configSeq.current += 1 }
   }, [loadConfig, generation])
 
+  useEffect(() => {
+    if (window.location.hash !== '#capabilities') return
+    const timer = window.setTimeout(() => {
+      document.getElementById('capabilities')?.scrollIntoView({ block: 'start' })
+    }, 50)
+    return () => window.clearTimeout(timer)
+  }, [workspaceId, section])
+
   const scopeLabel = (scope: string) => {
     const key = `workspace.scope_${scope}`
     const translated = t(key)

@@ -79,4 +79,14 @@ test.describe('Group workspace governance overview', () => {
     await page.goto('/commerce')
     await expect(page.getByText(/Group workspace does not include Maison/)).toBeVisible()
   })
+
+  test('sa role in group workspace keeps group governance menu only', async ({ page }) => {
+    await installMockPlatform(page)
+    await loginAsMock(page, 'sa', 'group-richemont')
+    await page.goto('/dashboard')
+    const nav = page.locator('nav[aria-label="Navigation"]')
+    await expect(nav.getByText('Group Overview', { exact: true }).first()).toBeVisible()
+    await expect(nav.getByText('Sales Workspace', { exact: true })).toHaveCount(0)
+    await expect(nav.getByText('Order Management', { exact: true })).toHaveCount(0)
+  })
 })

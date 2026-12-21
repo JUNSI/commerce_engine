@@ -2,20 +2,27 @@ import { test, expect } from '@playwright/test'
 import { installMockPlatform, loginAsMock } from '../support/mockApi'
 
 test.describe('Workspace & Capability Matrix', () => {
-  test('group workspace page is governance-only and exposes no Maison commercial matrix or pricing config', async ({ page }) => {
+  test('group workspace redirects Channels & Boutiques to governance-only Platform Capabilities', async ({ page }) => {
     await installMockPlatform(page)
     await loginAsMock(page, 'sys_admin', 'group-richemont')
     await page.goto('/workspace')
-    await expect(page.getByRole('heading', { name: 'Channels & Boutiques', level: 1 })).toBeVisible()
-    await expect(page.locator('main').getByText('Richemont Group').first()).toBeVisible()
-    await expect(page.getByText('Current workspace').first()).toBeVisible()
+    await expect(page).toHaveURL(/\/capabilities$/)
+    await expect(page.getByRole('heading', { name: 'Platform Capabilities', level: 1 })).toBeVisible()
+    await expect(page.getByText('No technical capabilities are exposed in the Group workspace.')).toBeVisible()
     await expect(page.locator('main').getByText('Cartier Maison')).toHaveCount(0)
-    await expect(page.locator('main').getByText(/use the workspace switcher/i).first()).toBeVisible()
     await expect(page.locator('main').getByRole('button', { name: /Switch to/ })).toHaveCount(0)
-    await expect(page.getByText(/Group workspace only displays technical governance/).first()).toBeVisible()
     await expect(page.getByText('Order Creation').first()).toHaveCount(0)
     await expect(page.getByText('payment.currency').first()).toHaveCount(0)
     await expect(page.locator('#brand-filter')).toHaveCount(0)
+  })
+
+  test('maison workspace redirects Platform Capabilities to Channels & Boutiques capabilities anchor', async ({ page }) => {
+    await installMockPlatform(page)
+    await loginAsMock(page, 'sys_admin', 'maison-cartier')
+    await page.goto('/capabilities')
+    await expect(page).toHaveURL(/\/workspace#capabilities$/)
+    await expect(page.getByRole('heading', { name: 'Channels & Boutiques', level: 1 })).toBeVisible()
+    await expect(page.getByText('Order Creation').first()).toBeVisible()
   })
 
   test('maison capability matrix keeps localized reasons and effective config after brand/channel changes', async ({ page }) => {
@@ -57,7 +64,8 @@ test.describe('Workspace & Capability Matrix', () => {
     await expect(switchDialog.getByText('Switch workspace?')).toBeVisible()
     await switchDialog.getByRole('button', { name: 'Switch workspace' }).click()
     await expect(page.locator('#workspace-switcher')).toHaveValue('group-richemont')
-    await expect(page.getByText(/Group workspace only displays technical governance/).first()).toBeVisible()
+    await expect(page).toHaveURL(/\/capabilities$/)
+    await expect(page.getByRole('heading', { name: 'Platform Capabilities', level: 1 })).toBeVisible()
     await expect(page.locator('#brand-filter')).toHaveCount(0)
     expect(await page.evaluate(() => localStorage.getItem('current_workspace_id'))).toBe('group-richemont')
     expect(await page.evaluate(() => localStorage.getItem('ce:sales:state:maison-cartier'))).toContain('42')
