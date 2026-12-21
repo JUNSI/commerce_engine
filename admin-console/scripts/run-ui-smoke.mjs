@@ -155,7 +155,7 @@ await step('sales basket partial checkout -> quote -> order -> payment unknown -
   if (!restoredOrderText.includes(orderNoBeforeReload)) throw new Error('order not restored after reload: ' + restoredOrderText)
   const restoredBasketId = await page.getByTestId('basket-id').innerText()
   if (restoredBasketId.trim() !== basketId.trim()) throw new Error('basket input not retained after reload')
-  const restoredCustomerText = await page.locator('#sales-customer').innerText()
+  const restoredCustomerText = await page.getByTestId('basket-context-summary').innerText()
   if (!restoredCustomerText.includes('SYN-CUST-VIC-1001')) throw new Error('customer selection not retained: ' + restoredCustomerText)
   await page.getByRole('button', { name: '创建支付意图' }).click()
   await page.getByText(/PINT-/).first().waitFor({ timeout: 10000 })

@@ -1474,128 +1474,85 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
           </div>
         )}
         {referenceLoading && <div role="status" className="text-xs text-surface-muted">{t('common.loading')}</div>}
-        {reference && (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 items-end">
-            <div>
-              <label htmlFor="sales-customer" className="mb-1 block text-[13px] font-medium text-surface-secondary">{t('commerce.customer')}</label>
-              <SearchableSelect
-                id="sales-customer"
-                ariaLabel={t('commerce.customer')}
-                value={selection.customerId}
-                selectedLabel={selectedCustomerLabel}
-                options={customerSelectOptions}
-                loading={customerOptionsQuery.isFetching && !customerOptionsQuery.data}
-                loadingMore={customerOptionsQuery.isFetchingNextPage}
-                hasNext={customerHasNext}
-                error={customerOptionsQuery.isError ? apiErrorMessage(customerOptionsQuery.error, t, 'commerce.referenceOptionsError') : null}
-                total={customerTotal}
-                onQueryChange={setCustomerQuery}
-                onLoadMore={() => void customerOptionsQuery.fetchNextPage()}
-                onRetry={() => void customerOptionsQuery.refetch()}
-                onChange={(value) => {
-                  const identity = customerMap.get(value) || (value === '__guest__' ? null : null)
-                  setSelection((prev) => ({ ...prev, customerId: value }))
-                  setSelectedIdentityExtra(value === '__guest__' ? null : identity)
-                  setCustomerQuery('')
-                }}
-                disabled={Boolean(master) || readOnly}
-                placeholder={t('commerce.selectOption')}
-                searchPlaceholder={t('commerce.customerSearchPlaceholder')}
-                emptyText={t('commerce.referenceOptionsEmpty')}
-              />
+        {reference && !master && (
+          <div data-testid="basket-context-step" className="rounded-md border border-surface-border bg-surface-page/40 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-[13px] font-semibold text-surface-ink">{t('commerce.contextStepTitle')}</h3>
+              <span className="text-xs text-surface-muted">{t('commerce.contextStepHint')}</span>
             </div>
-            <div>
-              <label htmlFor="sales-channel" className="mb-1 block text-[13px] font-medium text-surface-secondary">{t('commerce.channel')}</label>
-              <NativeSelect
-                id="sales-channel"
-                value={selection.channel}
-                onChange={(e) => handleChannelChange(e.target.value)}
-                disabled={Boolean(master) || readOnly}
-                className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30 disabled:bg-surface-subtle disabled:text-surface-muted"
-              >
-                <option value="web">{t('policy.channels.web')}</option>
-                <option value="crc">{t('policy.channels.crc')}</option>
-                <option value="retail">{t('policy.channels.retail')}</option>
-              </NativeSelect>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+              <div>
+                <label htmlFor="sales-customer" className="mb-1 block text-[13px] font-medium text-surface-secondary">{t('commerce.customer')}</label>
+                <SearchableSelect
+                  id="sales-customer"
+                  ariaLabel={t('commerce.customer')}
+                  value={selection.customerId}
+                  selectedLabel={selectedCustomerLabel}
+                  options={customerSelectOptions}
+                  loading={customerOptionsQuery.isFetching && !customerOptionsQuery.data}
+                  loadingMore={customerOptionsQuery.isFetchingNextPage}
+                  hasNext={customerHasNext}
+                  error={customerOptionsQuery.isError ? apiErrorMessage(customerOptionsQuery.error, t, 'commerce.referenceOptionsError') : null}
+                  total={customerTotal}
+                  onQueryChange={setCustomerQuery}
+                  onLoadMore={() => void customerOptionsQuery.fetchNextPage()}
+                  onRetry={() => void customerOptionsQuery.refetch()}
+                  onChange={(value) => {
+                    const identity = customerMap.get(value) || null
+                    setSelection((prev) => ({ ...prev, customerId: value }))
+                    setSelectedIdentityExtra(value === '__guest__' ? null : identity)
+                    setCustomerQuery('')
+                  }}
+                  disabled={readOnly}
+                  placeholder={t('commerce.selectOption')}
+                  searchPlaceholder={t('commerce.customerSearchPlaceholder')}
+                  emptyText={t('commerce.referenceOptionsEmpty')}
+                />
+              </div>
+              <div>
+                <label htmlFor="sales-channel" className="mb-1 block text-[13px] font-medium text-surface-secondary">{t('commerce.channel')}</label>
+                <NativeSelect
+                  id="sales-channel"
+                  value={selection.channel}
+                  onChange={(e) => handleChannelChange(e.target.value)}
+                  disabled={readOnly}
+                  className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30 disabled:bg-surface-subtle disabled:text-surface-muted"
+                >
+                  <option value="web">{t('policy.channels.web')}</option>
+                  <option value="crc">{t('policy.channels.crc')}</option>
+                  <option value="retail">{t('policy.channels.retail')}</option>
+                </NativeSelect>
+              </div>
+              <div>
+                <label htmlFor="sales-store" className="mb-1 block text-[13px] font-medium text-surface-secondary">{t('commerce.store')}</label>
+                <SearchableSelect
+                  id="sales-store"
+                  ariaLabel={t('commerce.store')}
+                  value={selection.storeId}
+                  selectedLabel={selectedStoreLabel}
+                  options={storeSelectOptions}
+                  loading={storeOptionsQuery.isFetching && !storeOptionsQuery.data}
+                  loadingMore={storeOptionsQuery.isFetchingNextPage}
+                  hasNext={storeHasNext}
+                  error={storeOptionsQuery.isError ? apiErrorMessage(storeOptionsQuery.error, t, 'commerce.referenceOptionsError') : null}
+                  total={storeTotal}
+                  onQueryChange={setStoreQuery}
+                  onLoadMore={() => void storeOptionsQuery.fetchNextPage()}
+                  onRetry={() => void storeOptionsQuery.refetch()}
+                  onChange={(value) => {
+                    const nextStore = storeMap.get(value) || null
+                    setSelection((prev) => ({ ...prev, storeId: value }))
+                    setSelectedStoreExtra(nextStore)
+                    setStoreQuery('')
+                  }}
+                  disabled={readOnly}
+                  placeholder={t('commerce.selectOption')}
+                  searchPlaceholder={t('commerce.storeSearchPlaceholder')}
+                  emptyText={t('commerce.referenceOptionsEmpty')}
+                />
+              </div>
             </div>
-            <div>
-              <label htmlFor="sales-store" className="mb-1 block text-[13px] font-medium text-surface-secondary">{t('commerce.store')}</label>
-              <SearchableSelect
-                id="sales-store"
-                ariaLabel={t('commerce.store')}
-                value={selection.storeId}
-                selectedLabel={selectedStoreLabel}
-                options={storeSelectOptions}
-                loading={storeOptionsQuery.isFetching && !storeOptionsQuery.data}
-                loadingMore={storeOptionsQuery.isFetchingNextPage}
-                hasNext={storeHasNext}
-                error={storeOptionsQuery.isError ? apiErrorMessage(storeOptionsQuery.error, t, 'commerce.referenceOptionsError') : null}
-                total={storeTotal}
-                onQueryChange={setStoreQuery}
-                onLoadMore={() => void storeOptionsQuery.fetchNextPage()}
-                onRetry={() => void storeOptionsQuery.refetch()}
-                onChange={(value) => {
-                  const nextStore = storeMap.get(value) || null
-                  setSelection((prev) => ({ ...prev, storeId: value }))
-                  setSelectedStoreExtra(nextStore)
-                  setStoreQuery('')
-                }}
-                disabled={Boolean(master) || readOnly}
-                placeholder={t('commerce.selectOption')}
-                searchPlaceholder={t('commerce.storeSearchPlaceholder')}
-                emptyText={t('commerce.referenceOptionsEmpty')}
-              />
-            </div>
-            <div>
-              <label htmlFor="sales-sku" className="mb-1 block text-[13px] font-medium text-surface-secondary">{t('commerce.product')}</label>
-              <SearchableSelect
-                id="sales-sku"
-                ariaLabel={t('commerce.product')}
-                value={sku}
-                selectedLabel={selectedProductLabel}
-                options={productSelectOptions}
-                loading={productOptionsQuery.isFetching && !productOptionsQuery.data}
-                loadingMore={productOptionsQuery.isFetchingNextPage}
-                hasNext={productHasNext}
-                error={productOptionsQuery.isError ? apiErrorMessage(productOptionsQuery.error, t, 'commerce.referenceOptionsError') : null}
-                total={productTotal}
-                onQueryChange={setProductQuery}
-                onLoadMore={() => void productOptionsQuery.fetchNextPage()}
-                onRetry={() => void productOptionsQuery.refetch()}
-                onChange={(value) => {
-                  const nextProduct = productMap.get(value) || null
-                  setSku(value)
-                  setSelectedProductExtra(nextProduct)
-                  setProductQuery('')
-                }}
-                placeholder={t('commerce.selectOption')}
-                searchPlaceholder={t('commerce.productSearchPlaceholder')}
-                emptyText={t('commerce.referenceOptionsEmpty')}
-              />
-            </div>
-            <div>
-              <label htmlFor="sales-qty" className="mb-1 block text-[13px] font-medium text-surface-secondary">{t('commerce.quantity')}</label>
-              <input
-                id="sales-qty"
-                type="number"
-                min={1}
-                value={quantity}
-                onChange={(e) => setQuantity(Math.max(1, parseInt(e.target.value) || 1))}
-                className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30"
-              />
-            </div>
-            <div>
-              <label htmlFor="sales-line-services" className="mb-1 block text-[13px] font-medium text-surface-secondary">{t('commerce.lineServices')}</label>
-              <input
-                id="sales-line-services"
-                type="text"
-                value={lineServices}
-                onChange={(e) => setLineServices(e.target.value)}
-                placeholder="GIFT_WRAP"
-                className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30"
-              />
-            </div>
-            <div className="flex flex-wrap gap-2 items-center md:col-span-2 xl:col-span-3">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 id="sales-create-basket"
@@ -1606,19 +1563,33 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
               >
                 {basketBusy ? t('common.processing') : t('commerce.createBasket')}
               </button>
-              <button
-                type="button"
-                id="sales-add-line"
-                onClick={(e) => void handleAddLine(e)}
-                disabled={readOnly || basketBusy || !master || !sku}
-                title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
-                className="min-h-[40px] px-3 py-2 rounded-md border border-surface-border text-xs font-medium text-surface-ink disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100"
-              >
-                {t('commerce.addToBasket')}
-              </button>
               <span className="text-xs text-surface-muted">
                 {t('commerce.merchantRoutingHint', { defaultValue: 'Merchant routing is resolved by Payment Runtime when the intent is created.' })}
               </span>
+            </div>
+          </div>
+        )}
+        {reference && master && (
+          <div data-testid="basket-context-summary" className="rounded-md border border-surface-border bg-surface-page/40 p-4 space-y-2">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0 space-y-1">
+                <h3 className="text-[13px] font-semibold text-surface-ink">{t('commerce.contextSummaryTitle')}</h3>
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-surface-secondary">
+                  <span><span className="text-surface-muted">{t('commerce.customer')}:</span> {selectedCustomerLabel}</span>
+                  <span><span className="text-surface-muted">{t('commerce.channel')}:</span> {t(`policy.channels.${selection.channel}`, { defaultValue: selection.channel })}</span>
+                  <span><span className="text-surface-muted">{t('commerce.store')}:</span> {selectedStoreLabel}</span>
+                </div>
+              </div>
+              <button
+                type="button"
+                id="sales-new-basket"
+                onClick={() => void handleCreateBasket()}
+                disabled={readOnly || basketBusy || !selectedStore}
+                title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
+                className="min-h-[36px] px-3 py-1.5 rounded-md border border-surface-border bg-surface-card text-xs font-medium text-surface-ink hover:bg-surface-subtle disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100"
+              >
+                {basketBusy ? t('common.processing') : t('commerce.newBasket')}
+              </button>
             </div>
           </div>
         )}
@@ -1628,6 +1599,83 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
         {basketNotice && (
           <div className="rounded-md border border-status-success-border bg-status-success-bg px-3 py-2 text-xs text-status-success flex items-center gap-1.5">
             <CheckCircle2 className="w-3.5 h-3.5" /> {basketNotice}
+          </div>
+        )}
+        {master && (
+          <div data-testid="basket-lines-step" className="rounded-md border border-surface-border bg-surface-page/40 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-[13px] font-semibold text-surface-ink">{t('commerce.linesStepTitle')}</h3>
+              <span className="text-xs text-surface-muted">{t('commerce.linesStepHint')}</span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 items-end">
+              <div>
+                <label htmlFor="sales-sku" className="mb-1 block text-[13px] font-medium text-surface-secondary">{t('commerce.product')}</label>
+                <SearchableSelect
+                  id="sales-sku"
+                  ariaLabel={t('commerce.product')}
+                  value={sku}
+                  selectedLabel={selectedProductLabel}
+                  options={productSelectOptions}
+                  loading={productOptionsQuery.isFetching && !productOptionsQuery.data}
+                  loadingMore={productOptionsQuery.isFetchingNextPage}
+                  hasNext={productHasNext}
+                  error={productOptionsQuery.isError ? apiErrorMessage(productOptionsQuery.error, t, 'commerce.referenceOptionsError') : null}
+                  total={productTotal}
+                  onQueryChange={setProductQuery}
+                  onLoadMore={() => void productOptionsQuery.fetchNextPage()}
+                  onRetry={() => void productOptionsQuery.refetch()}
+                  onChange={(value) => {
+                    const nextProduct = productMap.get(value) || null
+                    setSku(value)
+                    setSelectedProductExtra(nextProduct)
+                    setProductQuery('')
+                  }}
+                  disabled={readOnly}
+                  placeholder={t('commerce.selectOption')}
+                  searchPlaceholder={t('commerce.productSearchPlaceholder')}
+                  emptyText={t('commerce.referenceOptionsEmpty')}
+                />
+              </div>
+              <div>
+                <label htmlFor="sales-qty" className="mb-1 block text-[13px] font-medium text-surface-secondary">{t('commerce.quantity')}</label>
+                <input
+                  id="sales-qty"
+                  type="number"
+                  min={1}
+                  value={quantity}
+                  disabled={readOnly}
+                  onChange={(e) => setQuantity(Math.max(1, parseInt(e.target.value) || 1))}
+                  className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30 disabled:bg-surface-subtle disabled:text-surface-muted"
+                />
+              </div>
+              <div>
+                <label htmlFor="sales-line-services" className="mb-1 block text-[13px] font-medium text-surface-secondary">{t('commerce.lineServices')}</label>
+                <input
+                  id="sales-line-services"
+                  type="text"
+                  value={lineServices}
+                  disabled={readOnly}
+                  onChange={(e) => setLineServices(e.target.value)}
+                  placeholder="GIFT_WRAP"
+                  className="min-h-[40px] w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-surface-ink focus:border-status-info focus:outline-none focus:ring-2 focus:ring-status-info/30 disabled:bg-surface-subtle disabled:text-surface-muted"
+                />
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                id="sales-add-line"
+                onClick={(e) => void handleAddLine(e)}
+                disabled={readOnly || basketBusy || !master || !sku}
+                title={!canHandleOrder ? t('errors.permissionDenied') : undefined}
+                className="min-h-[40px] px-3 py-2 rounded-md bg-primary-700 text-white text-xs font-medium hover:bg-primary-800 disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100"
+              >
+                {t('commerce.addToBasket')}
+              </button>
+              <span className="text-xs text-surface-muted">
+                {t('commerce.basketLineHint', { defaultValue: 'Added lines appear below; select lines and quantities for partial checkout.' })}
+              </span>
+            </div>
           </div>
         )}
         {master && (

@@ -89,6 +89,16 @@ async function loginMock(page: Page) {
   await page.route(/\/api\/v1\/quotes\/price-book$/, async (route) => {
     await fulfill(route, [])
   })
+  await page.route(/\/api\/v1\/carts$/, async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    await fulfill(route, {
+      id: 9001,
+      cartNo: 'CRT-REF-9001',
+      cartStatus: 'InPreparation',
+      version: 1,
+      store: 'WEB-001',
+    })
+  })
   await loginAsMock(page, 'sys_admin', 'maison-cartier')
   await page.waitForURL(/\/dashboard/, { timeout: 10000 })
 }
@@ -160,6 +170,11 @@ test.describe('Sales Workspace server-backed reference pickers', () => {
     await expect(storeOptions.first()).toContainText('STORE-WEB-002')
     await storeOptions.first().click()
     await expect(page.locator('#sales-store')).toContainText('STORE-WEB-002')
+
+    // Adding product lines belongs to the post-basket step.
+    await page.locator('#sales-create-basket').click()
+    await expect(page.getByTestId('basket-context-summary')).toBeVisible()
+    await expect(page.getByTestId('basket-lines-step')).toBeVisible()
 
     // Product picker searches server-side instead of rendering the whole catalog.
     await page.locator('#sales-sku').click()
