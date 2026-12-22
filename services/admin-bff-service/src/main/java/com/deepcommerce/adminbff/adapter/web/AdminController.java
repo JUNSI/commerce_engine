@@ -809,23 +809,23 @@ public class AdminController {
             @RequestParam(name = "status", required = false) String status) {
         Map<String, Object> remoteResult = paymentServiceClient.listPayments(page, size, status);
         if (remoteResult == null || remoteResult.get("data") == null) {
-            return Result.ok(new PageResult<>(List.of(), 0, page, size, false), TraceContext.getOrCreate());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Payment list unavailable");
         }
         @SuppressWarnings("unchecked")
         Map<String, Object> data = (Map<String, Object>) remoteResult.get("data");
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> content = (List<Map<String, Object>>) data.get("content");
-        List<PaymentDto> dtos = content != null ? content.stream().map(this::mapToPaymentDto).toList() : List.of();
-        long total = data.get("totalElements") instanceof Number n ? n.longValue() : dtos.size();
-        boolean hasNext = data.get("last") instanceof Boolean b ? !b : false;
-        return Result.ok(new PageResult<>(dtos, (int) total, page, size, hasNext), TraceContext.getOrCreate());
+        List<PaymentDto> dtos = content.stream().map(this::mapToPaymentDto).toList();
+        long total = ((Number) data.get("totalElements")).longValue();
+        boolean hasNext = Boolean.FALSE.equals(data.get("last"));
+        return Result.ok(new PageResult<>(dtos, total, page, size, hasNext), TraceContext.getOrCreate());
     }
 
     @RequirePermission("oc:payment:view")
     @GetMapping("/payments/transactions")
     public Result<Map<String, Object>> listPaymentTransactions() {
-        // TODO: integrate with payment-service transaction API when available
-        return Result.ok(Map.of("data", List.of()), TraceContext.getOrCreate());
+        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED,
+                "Payment transaction ledger is not exposed by Payment Runtime");
     }
 
     @RequirePermission("oc:payment:view")
@@ -833,7 +833,7 @@ public class AdminController {
     public Result<PaymentDto> getPayment(@PathVariable Long id) {
         Map<String, Object> remoteResult = paymentServiceClient.getPayment(id);
         if (remoteResult == null || remoteResult.get("data") == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, msg("error.payment.notFound"));
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Payment detail unavailable");
         }
         @SuppressWarnings("unchecked")
         Map<String, Object> data = (Map<String, Object>) remoteResult.get("data");
@@ -843,16 +843,8 @@ public class AdminController {
     @RequirePermission("oc:payment:handle")
     @PostMapping("/payments")
     public Result<PaymentDto> createPayment(@RequestBody Map<String, Object> request) {
-        Map<String, Object> remoteResult = paymentServiceClient.createPayment(request);
-        if (remoteResult == null || remoteResult.get("data") == null) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, msg("error.payment.createFailed"));
-        }
-        @SuppressWarnings("unchecked")
-        Map<String, Object> data = (Map<String, Object>) remoteResult.get("data");
-        String method = request.get("paymentMethod") != null ? request.get("paymentMethod").toString() : "unknown";
-        businessMetrics.paymentSuccess(method);
-        audit("PAYMENT", String.valueOf(data.get("id")), "CREATE", "SUCCESS", null, str(data, "status"));
-        return Result.ok(mapToPaymentDto(data), TraceContext.getOrCreate());
+        throw new ResponseStatusException(HttpStatus.GONE,
+                "Direct admin payment creation is retired. Use Payment Runtime intents.");
     }
 
     @RequirePermission("oc:payment:handle")
@@ -880,15 +872,21 @@ public class AdminController {
     @RequirePermission("oc:payment:handle")
     @PostMapping("/payments/{id}/refund")
     public Result<PaymentDto> refundPayment(@PathVariable Long id, @RequestBody Map<String, String> request) {
-        BigDecimal amount = request.get("amount") != null ? new BigDecimal(request.get("amount")) : null;
-        Map<String, Object> remoteResult = paymentServiceClient.refundPayment(id, amount, request.getOrDefault("reason", "Customer refund"));
-        if (remoteResult == null || remoteResult.get("data") == null) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, msg("error.payment.refundFailed"));
+        BigDecimal amount;
+        try {
+            amount = new BigDecimal(request.getOrDefault("amount", ""));
+        } catch (NumberFormatException | NullPointerException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid refund amount");
+        }
+        var result = paymentServiceClient.refundPayment(id, amount, request.get("reason"));
+        if (result == null || !(result.get("data") instanceof Map<?, ?>)) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Missing refund readback");
         }
         @SuppressWarnings("unchecked")
-        Map<String, Object> data = (Map<String, Object>) remoteResult.get("data");
-        audit("PAYMENT", String.valueOf(id), "REFUND", "SUCCESS", "SUCCESS", "REFUNDED");
-        return Result.ok(mapToPaymentDto(data), TraceContext.getOrCreate());
+        var data = (Map<String, Object>) result.get("data");
+        var dto = mapToPaymentDto(data);
+        audit("PAYMENT", String.valueOf(id), "REFUND", "SUCCESS", str(result, "previousStatus"), dto.status());
+        return Result.ok(dto, TraceContext.getOrCreate());
     }
 
     // --- Reservations ---
@@ -2763,11 +2761,8 @@ public class AdminController {
         Long id = m.get("id") instanceof Number n ? n.longValue() : null;
         String paymentNo = m.get("paymentNo") != null ? m.get("paymentNo").toString() : null;
         String orderNo = m.get("orderNo") != null ? m.get("orderNo").toString() : null;
-        BigDecimal amount = BigDecimal.ZERO;
-        Object amt = m.get("amount");
-        if (amt instanceof Number n) amount = BigDecimal.valueOf(n.doubleValue());
-        else if (amt != null) amount = new BigDecimal(amt.toString());
-        String currency = m.get("currency") != null ? m.get("currency").toString() : "CNY";
+        BigDecimal amount = new BigDecimal(m.get("amount").toString());
+        String currency = (String) m.get("currency");
         String status = m.get("status") != null ? m.get("status").toString() : null;
         String paymentMethod = m.get("paymentMethod") != null ? m.get("paymentMethod").toString() : null;
         String channel = m.get("channel") != null ? m.get("channel").toString() : null;

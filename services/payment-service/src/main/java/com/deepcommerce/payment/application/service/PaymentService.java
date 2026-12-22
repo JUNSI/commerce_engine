@@ -162,6 +162,9 @@ public class PaymentService {
 
     @Transactional
     public Refund refund(Long paymentId, BigDecimal amount, String reason) {
+        if (amount == null || amount.signum() <= 0) {
+            throw new DcException(DcErrorCode.PAYMENT_FAILED, "Refund amount must be positive");
+        }
         Payment payment = findById(paymentId);
         if (!PaymentStatus.SUCCESS.name().equals(payment.getStatus())
                 && !PaymentStatus.PARTIAL_REFUNDED.name().equals(payment.getStatus())) {
@@ -171,7 +174,8 @@ public class PaymentService {
                 .filter(r -> "SUCCESS".equals(r.getStatus()))
                 .map(Refund::getAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        if (totalRefunded.add(amount).compareTo(payment.getAmount()) > 0) {
+        int balance = totalRefunded.add(amount).compareTo(payment.getAmount());
+        if (balance > 0) {
             throw new DcException(DcErrorCode.PAYMENT_FAILED, "Refund amount exceeds payment amount");
         }
 
@@ -204,15 +208,19 @@ public class PaymentService {
         if (channelRefund != null) {
             refund.setStatus(channelRefund.getStatus());
             refund.setThirdPartyRefundId(channelRefund.getThirdPartyRefundId());
-            log.info("[PaymentService] Channel refund success for payment {}, status={}", payment.getPaymentNo(), channelRefund.getStatus());
+            log.info("[PaymentService] Channel refund response for payment {}, status={}", payment.getPaymentNo(), channelRefund.getStatus());
             if ("SUCCESS".equals(channelRefund.getStatus())) {
-                payment.setStatus(PaymentStatus.REFUNDED.name());
+                payment.setStatus(balance == 0 ? PaymentStatus.REFUNDED.name()
+                        : PaymentStatus.PARTIAL_REFUNDED.name());
                 paymentRepository.save(payment);
             }
         }
 
         Refund saved = refundRepository.save(refund);
         eventPublisher.publishRefundRequested(payment.getPaymentNo(), saved.getRefundNo(), amount, payment.getChannel());
+        if ("SUCCESS".equals(saved.getStatus())) {
+            eventPublisher.publishPaymentRefunded(payment.getPaymentNo(), saved.getRefundNo(), amount);
+        }
         return saved;
     }
 
