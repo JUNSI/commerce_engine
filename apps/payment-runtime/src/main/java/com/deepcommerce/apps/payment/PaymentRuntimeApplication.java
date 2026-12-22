@@ -3,7 +3,9 @@ package com.deepcommerce.apps.payment;
 import com.deepcommerce.apps.payment.PaymentOutboxRelayConfiguration;
 import com.deepcommerce.common.persistence.config.CommonPersistenceAutoConfiguration;
 import com.deepcommerce.common.persistence.flyway.ApplicationMigrationComposer;
+import com.deepcommerce.common.persistence.flyway.MigrationOnlyRunner;
 import com.deepcommerce.common.web.config.CommonWebAutoConfiguration;
+import com.deepcommerce.common.web.runtime.WorkerHeartbeat;
 import com.deepcommerce.common.web.config.CorsConfig;
 import com.deepcommerce.common.web.config.RuntimeBeanConflictDetector;
 import com.deepcommerce.common.web.config.SecurityHeadersFilter;
@@ -83,7 +85,7 @@ import java.util.Map;
 @EnableScheduling
 @Import({DatabaseInitializationDependencyConfigurer.class, RabbitDlxTopology.class, RetryDlxTopology.class,
         com.deepcommerce.platform.config.RabbitEventConfig.class,
-        SiemAuditForwarder.class, OwnershipEnforcementFilter.class, TenantQuotaFilter.class, SecurityHeadersFilter.class, RuntimeBeanConflictDetector.class, GlobalExceptionHandler.class, CorsConfig.class, WebCommonConfig.class, OutboxWriter.class, PaymentOutboxRelayConfiguration.class})
+        SiemAuditForwarder.class, OwnershipEnforcementFilter.class, TenantQuotaFilter.class, SecurityHeadersFilter.class, RuntimeBeanConflictDetector.class, GlobalExceptionHandler.class, CorsConfig.class, WebCommonConfig.class, OutboxWriter.class, PaymentOutboxRelayConfiguration.class, WorkerHeartbeat.class})
 public class PaymentRuntimeApplication {
     private static final String CONFIG_NAME = "payment-runtime";
     private static final String OWNER = "payment";
@@ -92,6 +94,10 @@ public class PaymentRuntimeApplication {
     private static final String WORKER_PROFILE = "payment-worker";
 
     public static void main(String[] args) {
+        if (MigrationOnlyRunner.shouldRun()) {
+            MigrationOnlyRunner.run(OWNER);
+            return;
+        }
         var application = application();
         application.setKeepAlive(true);
         application.run(args);
@@ -128,6 +134,7 @@ public class PaymentRuntimeApplication {
     }
 
     @Bean
+    @ConditionalOnProperty(name = "ce.db.migration.enabled", havingValue = "true", matchIfMissing = true)
     FlywayMigrationInitializer paymentMigration(DataSource dataSource) {
         var migration = new ApplicationMigrationComposer().prepare(OWNER, dataSource);
         return new FlywayMigrationInitializer(migration);

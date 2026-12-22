@@ -53,6 +53,9 @@ spring:
 ce:
   runtime:
     enabled: true
+  worker:
+    heartbeat-file: ${CE_WORKER_HEARTBEAT_FILE:}
+    heartbeat-interval-ms: ${CE_WORKER_HEARTBEAT_INTERVAL_MS:15000}
   quote:
     enforce: ${CE_QUOTE_ENFORCE:false}
     expiry-minutes: ${CE_QUOTE_EXPIRY_MINUTES:15}

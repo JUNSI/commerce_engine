@@ -5,7 +5,9 @@ import com.deepcommerce.apps.commerce.trace.CommerceInboxConfiguration;
 
 import com.deepcommerce.common.persistence.config.CommonPersistenceAutoConfiguration;
 import com.deepcommerce.common.persistence.flyway.ApplicationMigrationComposer;
+import com.deepcommerce.common.persistence.flyway.MigrationOnlyRunner;
 import com.deepcommerce.common.web.config.CommonWebAutoConfiguration;
+import com.deepcommerce.common.web.runtime.WorkerHeartbeat;
 import com.deepcommerce.common.web.config.CorsConfig;
 import com.deepcommerce.common.web.config.RuntimeBeanConflictDetector;
 import com.deepcommerce.common.web.config.SecurityHeadersFilter;
@@ -96,7 +98,7 @@ import java.util.Map;
 @Import({DatabaseInitializationDependencyConfigurer.class, RabbitDlxTopology.class, RetryDlxTopology.class,
         com.deepcommerce.platform.config.RabbitEventConfig.class,
         SiemAuditForwarder.class, OwnershipEnforcementFilter.class, TenantQuotaFilter.class, SecurityHeadersFilter.class, RuntimeBeanConflictDetector.class, GlobalExceptionHandler.class, CorsConfig.class, WebCommonConfig.class, OutboxWriter.class, DomainOutboxPublisher.class, CommerceInboxConfiguration.class, CommerceOutboxRelayConfiguration.class,
-        com.deepcommerce.common.web.idempotency.IdempotentAspect.class})
+        com.deepcommerce.common.web.idempotency.IdempotentAspect.class, WorkerHeartbeat.class})
 public class CommerceRuntimeApplication {
     private static final String CONFIG_NAME = "commerce-runtime";
     private static final String OWNER = "commerce";
@@ -105,6 +107,10 @@ public class CommerceRuntimeApplication {
     private static final String WORKER_PROFILE = "commerce-worker";
 
     public static void main(String[] args) {
+        if (MigrationOnlyRunner.shouldRun()) {
+            MigrationOnlyRunner.run(OWNER);
+            return;
+        }
         var application = application();
         application.setKeepAlive(true);
         application.run(args);
@@ -141,6 +147,7 @@ public class CommerceRuntimeApplication {
     }
 
     @Bean
+    @ConditionalOnProperty(name = "ce.db.migration.enabled", havingValue = "true", matchIfMissing = true)
     FlywayMigrationInitializer commerceMigration(DataSource dataSource) {
         var migration = new ApplicationMigrationComposer().prepare(OWNER, dataSource);
         return new FlywayMigrationInitializer(migration);

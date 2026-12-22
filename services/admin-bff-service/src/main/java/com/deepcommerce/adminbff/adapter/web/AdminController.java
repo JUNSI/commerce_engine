@@ -326,6 +326,9 @@ public class AdminController {
                 item.put("version", meta.get("version"));
                 item.put("docsUrl", meta.get("docsUrl"));
                 item.put("description", meta.get("description"));
+                item.put("lifecycle", meta.get("lifecycle"));
+                item.put("runtime", meta.get("runtime"));
+                item.put("embeddedIn", meta.get("embeddedIn"));
             }
             return item;
         }).filter(item -> {
@@ -345,7 +348,8 @@ public class AdminController {
             }
             if (query.isEmpty()) return true;
             return java.util.stream.Stream.of(item.get("name"), item.get("displayName"), item.get("category"),
-                            item.get("ownerTeam"), item.get("version"), item.get("description"), item.get("docsUrl"))
+                            item.get("ownerTeam"), item.get("version"), item.get("description"), item.get("docsUrl"),
+                            item.get("lifecycle"), item.get("runtime"), item.get("embeddedIn"))
                     .filter(java.util.Objects::nonNull)
                     .anyMatch(value -> String.valueOf(value).toLowerCase(java.util.Locale.ROOT).contains(query));
         }).toList();
@@ -377,6 +381,12 @@ public class AdminController {
         body.put("down", down);
         body.put("unknown", unknown);
         body.put("healthSnapshotAvailable", cached != null);
+        Map<String, Long> lifecycleCounts = new LinkedHashMap<>();
+        for (Map<String, Object> meta : serviceRegistryService.listServicesMeta()) {
+            String lifecycle = String.valueOf(meta.getOrDefault("lifecycle", "legacy-retired")).trim().toLowerCase(java.util.Locale.ROOT);
+            lifecycleCounts.merge(lifecycle, 1L, Long::sum);
+        }
+        body.put("lifecycleCounts", lifecycleCounts);
         body.put("generatedAt", Instant.now().toString());
         return Result.ok(body, TraceContext.getOrCreate());
     }

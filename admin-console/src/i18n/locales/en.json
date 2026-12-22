@@ -1677,7 +1677,8 @@
         "healthEvidence": "Health evidence",
         "metadataMissing": "No registry metadata",
         "metadataMissingDesc": "No metadata entry was found for {{name}} in contracts/dependencies.yaml. Display name, category and owner are inferred from the registry name; add a metadata entry to complete governance.",
-        "summaryCounts": "{{total}} total · {{up}} up · {{down}} down · {{unknown}} unknown"
+        "summaryCounts": "{{total}} total · {{up}} up · {{down}} down · {{unknown}} unknown",
+        "lifecycle": "Lifecycle"
       },
       "topology": {
         "actionDetails": "open service details",
@@ -1804,7 +1805,13 @@
         "unavailable": "Consul discovery unavailable: {{reason}}"
       },
       "selfApprovalBlocked": "Independent approval required: you cannot approve your own proposal.",
-      "updatedAt": "Updated {{time}}"
+      "updatedAt": "Updated {{time}}",
+      "lifecycle": {
+        "active": "Active runtime",
+        "embedded": "Embedded library",
+        "conditional": "Conditional dependency",
+        "legacy-retired": "Legacy / retired"
+      }
     },
     "actionPlaceholder": "e.g. UPDATE, APPROVE, EXPORT",
     "activeOnly": "Active only",

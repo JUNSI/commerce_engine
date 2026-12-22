@@ -76,6 +76,10 @@ management:
       show-details: always
 
 ce:
+  worker:
+    heartbeat-file: ${CE_WORKER_HEARTBEAT_FILE:}
+    heartbeat-interval-ms: ${CE_WORKER_HEARTBEAT_INTERVAL_MS:15000}
+
   auth:
     hmac-secret: ${CE_AUTH_HMAC_SECRET:}
     issuer: ${CE_AUTH_ISSUER:ce-local-dev}

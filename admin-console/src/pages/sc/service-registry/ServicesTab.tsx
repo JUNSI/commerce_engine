@@ -20,7 +20,7 @@ import EmptyState from '@/components/EmptyState'
 import { serviceRegistryApi } from '@/services/api'
 import { apiErrorMessage } from '@/utils/errors'
 import { formatDateTime } from '@/utils/format'
-import { CategoryBadge, HealthBadge } from './RegistryBadges'
+import { CategoryBadge, HealthBadge, LifecycleBadge } from './RegistryBadges'
 import { useDebouncedValue } from './useDebouncedValue'
 import { normalizePage, type PageData, type ServiceItem } from './utils'
 
@@ -134,6 +134,13 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
       title: t('sc.category', { defaultValue: 'Category' }),
       key: 'category',
       render: (_: any, row: ServiceItem) => <CategoryBadge category={row.category} />,
+    },
+    {
+      title: t('sc.registry.services.lifecycle', { defaultValue: 'Lifecycle' }),
+      key: 'lifecycle',
+      render: (_: any, row: ServiceItem) => (
+        <LifecycleBadge lifecycle={row.lifecycle} embeddedIn={row.embeddedIn} />
+      ),
     },
     {
       title: t('sc.registry.services.ownerTeam', { defaultValue: 'Owner team' }),

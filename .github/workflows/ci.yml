@@ -239,5 +239,6 @@ jobs:
         run: |
           docker build \
             --build-arg MODULE=${{ matrix.module }} \
-            -t deepcommerce/${{ matrix.image }}:latest \
+            -t deepcommerce/${{ matrix.image }}:${{ github.sha }} \
+            -t deepcommerce/${{ matrix.image }}:0.1.0-SNAPSHOT \
             -f Dockerfile.service .

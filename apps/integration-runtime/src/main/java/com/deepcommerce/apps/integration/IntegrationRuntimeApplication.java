@@ -3,7 +3,9 @@ package com.deepcommerce.apps.integration;
 import com.deepcommerce.adapterframework.AdapterFrameworkApplication;
 import com.deepcommerce.common.persistence.config.CommonPersistenceAutoConfiguration;
 import com.deepcommerce.common.persistence.flyway.ApplicationMigrationComposer;
+import com.deepcommerce.common.persistence.flyway.MigrationOnlyRunner;
 import com.deepcommerce.common.web.config.CommonWebAutoConfiguration;
+import com.deepcommerce.common.web.runtime.WorkerHeartbeat;
 import com.deepcommerce.common.web.config.CorsConfig;
 import com.deepcommerce.common.web.config.RuntimeBeanConflictDetector;
 import com.deepcommerce.common.web.config.SecurityHeadersFilter;
@@ -95,7 +97,7 @@ import java.util.Map;
 @EnableScheduling
 @Import({DatabaseInitializationDependencyConfigurer.class, RabbitDlxTopology.class, RetryDlxTopology.class,
         com.deepcommerce.platform.config.RabbitEventConfig.class, SiemAuditForwarder.class, OwnershipEnforcementFilter.class,
-        TenantQuotaFilter.class, SecurityHeadersFilter.class, RuntimeBeanConflictDetector.class, GlobalExceptionHandler.class, CorsConfig.class})
+        TenantQuotaFilter.class, SecurityHeadersFilter.class, RuntimeBeanConflictDetector.class, GlobalExceptionHandler.class, CorsConfig.class, WorkerHeartbeat.class})
 public class IntegrationRuntimeApplication {
     private static final String CONFIG_NAME = "integration-runtime";
     private static final String OWNER = "integration";
@@ -104,6 +106,10 @@ public class IntegrationRuntimeApplication {
     private static final String WORKER_PROFILE = "integration-worker";
 
     public static void main(String[] args) {
+        if (MigrationOnlyRunner.shouldRun()) {
+            MigrationOnlyRunner.run(OWNER);
+            return;
+        }
         var application = application();
         application.setKeepAlive(true);
         application.run(args);
@@ -134,6 +140,7 @@ public class IntegrationRuntimeApplication {
     }
 
     @Bean
+    @ConditionalOnProperty(name = "ce.db.migration.enabled", havingValue = "true", matchIfMissing = true)
     FlywayMigrationInitializer integrationMigration(DataSource dataSource) {
         var migration = new ApplicationMigrationComposer().prepare(OWNER, dataSource);
         return new FlywayMigrationInitializer(migration);

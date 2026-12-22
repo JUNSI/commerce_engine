@@ -8,8 +8,28 @@ global:
   namespace: commerce-engine
   imageRegistry: ""
   imagePullSecrets: []
+  imagePullPolicy: IfNotPresent
+  # Production secret containing all sensitive env keys listed in sensitiveEnv.
+  # Local/demo clusters may create this secret from deploy/.env.example or override
+  # existingSecret to point at their own secret manager.
+  existingSecret: commerce-engine-secrets
+  # Keys removed from plain Deployment env and re-injected via secretKeyRef when
+  # global.existingSecret is set.
+  sensitiveEnv:
+    CE_AUTH_HMAC_SECRET: auth-hmac-secret
+    CE_IDENTITY_HMAC_SECRET: identity-hmac-secret
+    CE_INTERNAL_SERVICE_TOKEN: internal-service-token
+    CE_INTEGRATION_CALLBACK_SECRET: integration-callback-secret
+    CE_POLICY_SIGNING_SECRET: policy-signing-secret
+    CE_POLICY_SIGNING_PRIVATE_KEY: policy-signing-private-key
+    CE_ADMIN_DEV_PASSWORD: admin-dev-password
+    SPRING_RABBITMQ_PASSWORD: rabbitmq-password
+  terminationGracePeriodSeconds: 45
+  preStopSleepSeconds: 10
   env:
     SPRING_PROFILES_ACTIVE: prod
+    SERVER_SHUTDOWN: graceful
+    SPRING_LIFECYCLE_TIMEOUT_PER_SHUTDOWN_PHASE: 20s
     JAVA_OPTS: "-XX:+UseG1GC -XX:MaxRAMPercentage=75.0 -XX:InitialRAMPercentage=50.0"
 
 mysql:
@@ -19,9 +39,10 @@ mysql:
   database: commerce_engine
   username: commerce
   password: commerce_pass
-  # Optional: reference an existing Kubernetes Secret for the MySQL password.
-  # When set, the template reads keys from this secret instead of the plaintext value.
-  existingSecret: ""
+  # Reference an existing Kubernetes Secret for the MySQL password. Production must
+  # provide this secret via external secret management; plaintext password is only
+  # used when existingSecret is explicitly cleared for local/demo clusters.
+  existingSecret: commerce-engine-secrets
   existingSecretPasswordKey: mysql-password
 
 rabbitmq:
@@ -43,7 +64,7 @@ services:
   order-service:
     enabled: false
     image: order-service
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8081
     database: order_db
     grpcPort: 9091
@@ -63,7 +84,7 @@ services:
   payment-service:
     enabled: false
     image: payment-service
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8082
     database: payment_db
     grpcPort: 9092
@@ -83,7 +104,7 @@ services:
   inventory-service:
     enabled: false
     image: inventory-service
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8083
     database: stock_db
     grpcPort: 9093
@@ -103,7 +124,7 @@ services:
   cart-service:
     enabled: false
     image: cart-service
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8084
     database: cart_db
     grpcPort: 9094
@@ -123,7 +144,7 @@ services:
   customer-service:
     enabled: false
     image: customer-service
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8085
     database: customer_db
     grpcPort: 9095
@@ -143,7 +164,7 @@ services:
   saga-orchestrator-service:
     enabled: false
     image: saga-orchestrator-service
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8086
     database: saga_db
     replicas: 2
@@ -159,12 +180,12 @@ services:
       RABBIT_HOST: ce-rabbitmq
       CE_AUTH_HMAC_SECRET: local-dev-hmac-secret-change-me-32bytes
       CE_INTERNAL_SERVICE_TOKEN: local-dev-internal-service-token-change-me
-      ADAPTER_ADMIN_BFF_BASE_URL: "http://admin-bff-service:8101"
+      ADAPTER_ADMIN_BFF_BASE_URL: "http://admin-bff-service:8104"
 
   compliance-service:
     enabled: false
     image: compliance-service
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8087
     database: compliance_db
     grpcPort: 9097
@@ -183,7 +204,7 @@ services:
   detection-service:
     enabled: false
     image: detection-service
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8088
     database: detection_db
     grpcPort: 9098
@@ -202,7 +223,7 @@ services:
   notification-service:
     enabled: false
     image: notification-service
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8089
     database: notification_db
     replicas: 2
@@ -220,7 +241,7 @@ services:
   configuration-service:
     enabled: false
     image: configuration-service
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8090
     database: configuration_db
     replicas: 2
@@ -238,7 +259,7 @@ services:
   scheduler-service:
     enabled: false
     image: scheduler-service
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8091
     database: scheduler_db
     replicas: 2
@@ -256,7 +277,7 @@ services:
   store-service:
     enabled: false
     image: store-service
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8092
     database: store_db
     replicas: 1
@@ -274,7 +295,7 @@ services:
   referential-service:
     enabled: false
     image: referential-service
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8093
     database: referential_db
     replicas: 1
@@ -292,7 +313,7 @@ services:
   catalog-service:
     enabled: false
     image: catalog-service
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8094
     database: catalog_db
     replicas: 2
@@ -310,7 +331,7 @@ services:
   campaign-service:
     enabled: false
     image: campaign-service
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8095
     database: campaign_db
     replicas: 1
@@ -328,7 +349,7 @@ services:
   bff-web:
     enabled: false
     image: bff-web
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8100
     replicas: 2
     resources:
@@ -345,8 +366,8 @@ services:
   admin-bff-service:
     enabled: true
     image: admin-bff-service
-    tag: latest
-    port: 8101
+    tag: "0.1.0-SNAPSHOT"
+    port: 8104
     database: admin_bff_db
     replicas: 2
     resources:
@@ -375,7 +396,7 @@ services:
   adapter-framework:
     enabled: false
     image: adapter-framework
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8200
     replicas: 1
     resources:
@@ -399,7 +420,7 @@ services:
   commerce-runtime-api:
     enabled: true
     image: commerce-runtime
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8080
     database: commerce_runtime
     dbUrlEnv: CE_COMMERCE_DB_URL
@@ -442,13 +463,13 @@ services:
   commerce-runtime-worker:
     enabled: true
     image: commerce-runtime
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     worker: true
     database: commerce_runtime
     dbUrlEnv: CE_COMMERCE_DB_URL
     dbUserEnv: CE_COMMERCE_DB_USER
     dbPasswordEnv: CE_COMMERCE_DB_PASSWORD
-    replicas: 1
+    replicas: 2
     resources:
       requests:
         memory: "512Mi"
@@ -483,7 +504,7 @@ services:
   payment-runtime-api:
     enabled: true
     image: payment-runtime
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8080
     database: payment_runtime
     dbUrlEnv: CE_PAYMENT_DB_URL
@@ -524,13 +545,13 @@ services:
   payment-runtime-worker:
     enabled: true
     image: payment-runtime
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     worker: true
     database: payment_runtime
     dbUrlEnv: CE_PAYMENT_DB_URL
     dbUserEnv: CE_PAYMENT_DB_USER
     dbPasswordEnv: CE_PAYMENT_DB_PASSWORD
-    replicas: 1
+    replicas: 2
     resources:
       requests:
         memory: "512Mi"
@@ -565,7 +586,7 @@ services:
   integration-runtime-api:
     enabled: true
     image: integration-runtime
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8080
     database: integration_runtime
     dbUrlEnv: CE_INTEGRATION_DB_URL
@@ -607,13 +628,13 @@ services:
   integration-runtime-worker:
     enabled: true
     image: integration-runtime
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     worker: true
     database: integration_runtime
     dbUrlEnv: CE_INTEGRATION_DB_URL
     dbUserEnv: CE_INTEGRATION_DB_USER
     dbPasswordEnv: CE_INTEGRATION_DB_PASSWORD
-    replicas: 1
+    replicas: 2
     resources:
       requests:
         memory: "512Mi"
@@ -644,7 +665,7 @@ services:
   management-runtime-api:
     enabled: true
     image: management-runtime
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     port: 8080
     database: management_runtime
     dbUrlEnv: CE_MANAGEMENT_DB_URL
@@ -688,13 +709,13 @@ services:
   management-runtime-worker:
     enabled: true
     image: management-runtime
-    tag: latest
+    tag: "0.1.0-SNAPSHOT"
     worker: true
     database: management_runtime
     dbUrlEnv: CE_MANAGEMENT_DB_URL
     dbUserEnv: CE_MANAGEMENT_DB_USER
     dbPasswordEnv: CE_MANAGEMENT_DB_PASSWORD
-    replicas: 1
+    replicas: 2
     resources:
       requests:
         memory: "512Mi"
@@ -767,3 +788,27 @@ hpa:
   maxReplicas: 10
   targetCPUUtilizationPercentage: 70
   targetMemoryUtilizationPercentage: 80
+
+# Spread replicas across nodes where possible (soft constraint so single-node local clusters still schedule).
+topologySpread:
+  enabled: true
+  maxSkew: 1
+  topologyKey: kubernetes.io/hostname
+  whenUnsatisfiable: ScheduleAnyway
+
+# PodDisruptionBudget for multi-replica services to protect availability during node drains.
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+# Pre-install/pre-upgrade database migration jobs; runtime pods skip startup Flyway
+# migration when CE_DB_MIGRATION_ENABLED=false (injected automatically above).
+migrations:
+  enabled: true
+  backoffLimit: 0
+  activeDeadlineSeconds: 300
+  runtimes:
+    - commerce-runtime-api
+    - payment-runtime-api
+    - integration-runtime-api
+    - management-runtime-api

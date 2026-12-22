@@ -2,6 +2,7 @@ package com.deepcommerce.apps.integration.connector;
 
 import com.deepcommerce.common.web.client.InternalHttpClient;
 import com.deepcommerce.platform.trace.TraceContext;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -199,6 +200,7 @@ public class ConnectorHealthProbeService {
      */
     @Scheduled(fixedDelayString = "${ce.integration.health-probe.interval-ms:60000}",
         initialDelayString = "${ce.integration.health-probe.initial-delay-ms:30000}")
+    @SchedulerLock(name = "integrationHealthProbe", lockAtMostFor = "PT5M", lockAtLeastFor = "PT30S")
     public void scheduledProbe() {
         if (!probeEnabled) return;
         if (!scheduledRunning.compareAndSet(false, true)) return;

@@ -15,6 +15,9 @@ export interface ServiceItem {
   version?: string
   docsUrl?: string
   description?: string
+  lifecycle?: string
+  runtime?: string
+  embeddedIn?: string
   health?: ServiceHealth
   meta?: Record<string, any>
   [key: string]: any

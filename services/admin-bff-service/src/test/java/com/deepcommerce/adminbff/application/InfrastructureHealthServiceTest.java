@@ -84,6 +84,7 @@ class InfrastructureHealthServiceTest {
         ReflectionTestUtils.setField(service, "overallTimeoutMs", 2000L);
         ReflectionTestUtils.setField(service, "cacheTtlMs", 60000L);
         ReflectionTestUtils.setField(service, "selfServiceUrl", "http://localhost:8104");
+        ReflectionTestUtils.setField(service, "probeLegacyServices", true);
 
         Map<String, Object> first = service.probeAll();
         int callsAfterFirst = calls.get();
@@ -114,6 +115,27 @@ class InfrastructureHealthServiceTest {
         assertEquals("http-actuator", orderService.get("source"));
         assertEquals("ACTUATOR_UP", orderService.get("reason"));
         assertNotNull(orderService.get("checkedAt"));
+    }
+
+    @Test
+    void defaultProbeCoversActiveRuntimesAndSkipsLegacyServices() {
+        setUpBase();
+        WebClient.Builder builder = builder(request -> Mono.just(okUp()));
+        service = new InfrastructureHealthService(jdbcTemplate, rabbitProvider, redisTemplate, builder);
+        ReflectionTestUtils.setField(service, "probeTimeoutMs", 300L);
+        ReflectionTestUtils.setField(service, "overallTimeoutMs", 1500L);
+        ReflectionTestUtils.setField(service, "selfServiceUrl", "http://localhost:8104");
+
+        Map<String, Object> snapshot = service.probeAll();
+
+        assertTrue(snapshot.containsKey("database"));
+        assertTrue(snapshot.containsKey("admin-bff-service"));
+        assertTrue(snapshot.containsKey("commerce-runtime"));
+        assertTrue(snapshot.containsKey("payment-runtime"));
+        assertTrue(snapshot.containsKey("integration-runtime"));
+        assertTrue(snapshot.containsKey("management-runtime"));
+        assertFalse(snapshot.containsKey("order-service"));
+        assertFalse(snapshot.containsKey("bff-web-service"));
     }
 
     @Test
@@ -184,6 +206,7 @@ class InfrastructureHealthServiceTest {
         ReflectionTestUtils.setField(service, "probeTimeoutMs", 5000L);
         ReflectionTestUtils.setField(service, "overallTimeoutMs", 150L);
         ReflectionTestUtils.setField(service, "selfServiceUrl", "http://localhost:8104");
+        ReflectionTestUtils.setField(service, "probeLegacyServices", true);
 
         long start = System.currentTimeMillis();
         Map<String, Object> snapshot = service.probeAll();

@@ -8,56 +8,62 @@
 # ============================================
 services:
   # --- 核心业务服务 (core) ---
-  - {name: order, displayName: 订单服务, category: core, ownerTeam: order-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/order-service.md", description: "订单生命周期管理：创建、确认、取消、风控、草稿"}
-  - {name: payment, displayName: 支付服务, category: core, ownerTeam: payment-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/payment-service.md", description: "支付处理中心：预授权、扣款、退款、关单"}
-  - {name: inventory, displayName: 库存服务, category: core, ownerTeam: inventory-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/inventory-service.md", description: "库存管理与预留：Reserve/Release/ConvertHold"}
-  - {name: cart, displayName: 购物车服务, category: core, ownerTeam: order-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/cart-service.md", description: "购物车生命周期管理"}
-  - {name: catalog, displayName: 商品目录服务, category: core, ownerTeam: product-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/catalog-service.md", description: "商品主数据与搜索"}
-  - {name: customer, displayName: 客户服务, category: core, ownerTeam: crm-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/customer-service.md", description: "客户主数据与 360 视图"}
-  - {name: campaign, displayName: 促销活动服务, category: core, ownerTeam: marketing-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/campaign-service.md", description: "促销规则、积分、试用装管理"}
-  - {name: store, displayName: 门店服务, category: core, ownerTeam: retail-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/store-service.md", description: "门店主数据与自提管理"}
-  - {name: compliance, displayName: 合规检查服务, category: core, ownerTeam: compliance-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/compliance-service.md", description: "合规校验与身份检查"}
-  - {name: detection, displayName: 风控检测服务, category: core, ownerTeam: risk-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/detection-service.md", description: "交易风险检查与规则命中"}
-  - {name: care, displayName: 售后服务, category: core, ownerTeam: care-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/care-service.md", description: "售后工单、退换货处理"}
-  - {name: fapiao, displayName: 发票服务, category: core, ownerTeam: finance-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/fapiao-service.md", description: "电子发票开具与管理"}
-  - {name: notification, displayName: 通知服务, category: core, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/notification-service.md", description: "多渠道消息通知（短信/邮件/微信）"}
-  - {name: delivery, displayName: 配送服务, category: core, ownerTeam: logistics-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/delivery-service.md", description: "配送方式与运费计算"}
-  - {name: address, displayName: 地址服务, category: core, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/address-service.md", description: "地址解析与校验"}
-  - {name: subscription, displayName: 订阅服务, category: core, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/subscription-service.md", description: "订阅管理与周期计费"}
-  - {name: referential, displayName: 码表服务, category: core, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/referential-service.md", description: "业务码表与枚举值管理"}
-  - {name: retail-document, displayName: 零售单据服务, category: core, ownerTeam: retail-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/retail-document-service.md", description: "零售单据生成与管理"}
-  - {name: configuration, displayName: 配置服务, category: core, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/configuration-service.md", description: "动态配置与功能开关"}
-  - {name: import-export, displayName: 导入导出服务, category: core, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/import-export-service.md", description: "数据批量导入导出"}
-  - {name: scheduler, displayName: 调度服务, category: core, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/scheduler-service.md", description: "定时任务与作业调度"}
-  - {name: saga-orchestrator, displayName: Saga 编排服务, category: core, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/saga-orchestrator-service.md", description: "分布式 Saga 编排与状态机管理"}
-  - {name: auth-forwarder, displayName: 认证转发服务, category: core, ownerTeam: security-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/auth-forwarder-service.md", description: "认证请求转发与 Token 中继"}
+  - {name: order, displayName: 订单服务, category: core, ownerTeam: order-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/order-service.md", description: "订单生命周期管理：创建、确认、取消、风控、草稿", lifecycle: embedded, embeddedIn: commerce-runtime}
+  - {name: payment, displayName: 支付服务, category: core, ownerTeam: payment-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/payment-service.md", description: "支付处理中心：预授权、扣款、退款、关单", lifecycle: embedded, embeddedIn: payment-runtime}
+  - {name: inventory, displayName: 库存服务, category: core, ownerTeam: inventory-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/inventory-service.md", description: "库存管理与预留：Reserve/Release/ConvertHold", lifecycle: legacy-retired}
+  - {name: cart, displayName: 购物车服务, category: core, ownerTeam: order-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/cart-service.md", description: "购物车生命周期管理", lifecycle: embedded, embeddedIn: commerce-runtime}
+  - {name: catalog, displayName: 商品目录服务, category: core, ownerTeam: product-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/catalog-service.md", description: "商品主数据与搜索", lifecycle: legacy-retired}
+  - {name: customer, displayName: 客户服务, category: core, ownerTeam: crm-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/customer-service.md", description: "客户主数据与 360 视图", lifecycle: legacy-retired}
+  - {name: campaign, displayName: 促销活动服务, category: core, ownerTeam: marketing-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/campaign-service.md", description: "促销规则、积分、试用装管理", lifecycle: legacy-retired}
+  - {name: store, displayName: 门店服务, category: core, ownerTeam: retail-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/store-service.md", description: "门店主数据与自提管理", lifecycle: legacy-retired}
+  - {name: compliance, displayName: 合规检查服务, category: core, ownerTeam: compliance-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/compliance-service.md", description: "合规校验与身份检查", lifecycle: conditional}
+  - {name: detection, displayName: 风控检测服务, category: core, ownerTeam: risk-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/detection-service.md", description: "交易风险检查与规则命中", lifecycle: legacy-retired}
+  - {name: care, displayName: 售后服务, category: core, ownerTeam: care-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/care-service.md", description: "售后工单、退换货处理", lifecycle: legacy-retired}
+  - {name: fapiao, displayName: 发票服务, category: core, ownerTeam: finance-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/fapiao-service.md", description: "电子发票开具与管理", lifecycle: legacy-retired}
+  - {name: notification, displayName: 通知服务, category: core, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/notification-service.md", description: "多渠道消息通知（短信/邮件/微信）", lifecycle: legacy-retired}
+  - {name: delivery, displayName: 配送服务, category: core, ownerTeam: logistics-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/delivery-service.md", description: "配送方式与运费计算", lifecycle: legacy-retired}
+  - {name: address, displayName: 地址服务, category: core, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/address-service.md", description: "地址解析与校验", lifecycle: legacy-retired}
+  - {name: subscription, displayName: 订阅服务, category: core, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/subscription-service.md", description: "订阅管理与周期计费", lifecycle: legacy-retired}
+  - {name: referential, displayName: 码表服务, category: core, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/referential-service.md", description: "业务码表与枚举值管理", lifecycle: conditional}
+  - {name: retail-document, displayName: 零售单据服务, category: core, ownerTeam: retail-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/retail-document-service.md", description: "零售单据生成与管理", lifecycle: legacy-retired}
+  - {name: configuration, displayName: 配置服务, category: core, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/configuration-service.md", description: "动态配置与功能开关", lifecycle: embedded, embeddedIn: management-runtime}
+  - {name: import-export, displayName: 导入导出服务, category: core, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/import-export-service.md", description: "数据批量导入导出", lifecycle: legacy-retired}
+  - {name: scheduler, displayName: 调度服务, category: core, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/scheduler-service.md", description: "定时任务与作业调度", lifecycle: legacy-retired}
+  - {name: saga-orchestrator, displayName: Saga 编排服务, category: core, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/saga-orchestrator-service.md", description: "分布式 Saga 编排与状态机管理", lifecycle: conditional}
+  - {name: auth-forwarder, displayName: 认证转发服务, category: core, ownerTeam: security-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/auth-forwarder-service.md", description: "认证请求转发与 Token 中继", lifecycle: legacy-retired}
+
+  # --- 当前目标架构 Runtime（默认部署，API + Worker 同镜像） ---
+  - {name: commerce-runtime, displayName: 交易 Runtime, category: core, ownerTeam: order-domain, version: "0.1.0-SNAPSHOT", lifecycle: active, runtime: commerce-runtime, description: "订单、购物车、报价、交易追踪、连续性与 RMA（模块化单体 Runtime）"}
+  - {name: payment-runtime, displayName: 支付 Runtime, category: core, ownerTeam: payment-domain, version: "0.1.0-SNAPSHOT", lifecycle: active, runtime: payment-runtime, description: "支付意图、支付尝试、退款与对账"}
+  - {name: integration-runtime, displayName: 集成 Runtime, category: core, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", lifecycle: active, runtime: integration-runtime, description: "集成中心、OMS、可售投影、主数据投影与健康探测"}
+  - {name: management-runtime, displayName: 治理 Runtime, category: core, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", lifecycle: active, runtime: management-runtime, description: "政策、配置、码表等治理能力"}
 
   # --- BFF 聚合层 (bff) ---
-  - {name: admin-bff, displayName: 管理后台 BFF, category: bff, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/bff/admin-bff.md", description: "Admin Console 后端聚合服务"}
-  - {name: bff-crc, displayName: CRC BFF, category: bff, ownerTeam: crm-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/bff/bff-crc.md", description: "客户关系中心 BFF"}
-  - {name: bff-pos, displayName: POS BFF, category: bff, ownerTeam: retail-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/bff/bff-pos.md", description: "门店 POS 系统 BFF"}
-  - {name: bff-tmall, displayName: 天猫 BFF, category: bff, ownerTeam: channel-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/bff/bff-tmall.md", description: "天猫渠道对接 BFF"}
-  - {name: bff-web, displayName: Web BFF, category: bff, ownerTeam: ecom-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/bff/bff-web.md", description: "Web 商城 BFF"}
-  - {name: bff-wechat, displayName: 微信 BFF, category: bff, ownerTeam: channel-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/bff/bff-wechat.md", description: "微信小程序 BFF"}
+  - {name: admin-bff, displayName: 管理后台 BFF, category: bff, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/bff/admin-bff.md", description: "Admin Console 后端聚合服务", lifecycle: active, runtime: admin-bff}
+  - {name: bff-crc, displayName: CRC BFF, category: bff, ownerTeam: crm-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/bff/bff-crc.md", description: "客户关系中心 BFF", lifecycle: legacy-retired}
+  - {name: bff-pos, displayName: POS BFF, category: bff, ownerTeam: retail-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/bff/bff-pos.md", description: "门店 POS 系统 BFF", lifecycle: legacy-retired}
+  - {name: bff-tmall, displayName: 天猫 BFF, category: bff, ownerTeam: channel-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/bff/bff-tmall.md", description: "天猫渠道对接 BFF", lifecycle: legacy-retired}
+  - {name: bff-web, displayName: Web BFF, category: bff, ownerTeam: ecom-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/bff/bff-web.md", description: "Web 商城 BFF", lifecycle: legacy-retired}
+  - {name: bff-wechat, displayName: 微信 BFF, category: bff, ownerTeam: channel-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/bff/bff-wechat.md", description: "微信小程序 BFF", lifecycle: legacy-retired}
 
   # --- 适配器层 (adapter) ---
-  - {name: adapter-framework, displayName: 适配器框架, category: adapter, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/adapters/adapter-framework.md", description: "统一适配器 SPI 框架与治理"}
-  - {name: addr-tencent-adapter, displayName: 腾讯地址适配器, category: adapter, ownerTeam: logistics-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/adapters/addr-tencent-adapter.md", description: "腾讯地图地址解析适配器"}
-  - {name: crm-webpower-adapter, displayName: WebPower CRM 适配器, category: adapter, ownerTeam: crm-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/adapters/crm-webpower-adapter.md", description: "WebPower CRM 营销自动化对接"}
-  - {name: fapiao-xforce-adapter, displayName: XForce 发票适配器, category: adapter, ownerTeam: finance-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/adapters/fapiao-xforce-adapter.md", description: "XForce 电子发票平台对接"}
-  - {name: map-matchbox-adapter, displayName: Matchbox 地图适配器, category: adapter, ownerTeam: logistics-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/adapters/map-matchbox-adapter.md", description: "Matchbox 地图服务对接"}
-  - {name: oms-sap-adapter, displayName: SAP OMS 适配器, category: adapter, ownerTeam: oms-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/adapters/oms-sap-adapter.md", description: "SAP OMF/OMS 订单对接"}
-  - {name: pay-alipay-adapter, displayName: 支付宝适配器, category: adapter, ownerTeam: payment-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/adapters/pay-alipay-adapter.md", description: "支付宝支付网关对接"}
-  - {name: pay-cod-adapter, displayName: 货到付款适配器, category: adapter, ownerTeam: payment-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/adapters/pay-cod-adapter.md", description: "货到付款支付方式适配"}
-  - {name: pay-wechat-adapter, displayName: 微信支付适配器, category: adapter, ownerTeam: payment-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/adapters/pay-wechat-adapter.md", description: "微信支付网关对接"}
-  - {name: rwf-adapter, displayName: RWF 适配器, category: adapter, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/adapters/rwf-adapter.md", description: "RWF 工作流引擎对接"}
-  - {name: sap-po-adapter, displayName: SAP PO 适配器, category: adapter, ownerTeam: sap-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/adapters/sap-po-adapter.md", description: "SAP PO 采购订单对接"}
-  - {name: swse-adapter, displayName: SWSE 适配器, category: adapter, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/adapters/swse-adapter.md", description: "SWSE 扩展服务对接"}
+  - {name: adapter-framework, displayName: 适配器框架, category: adapter, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/adapters/adapter-framework.md", description: "统一适配器 SPI 框架与治理", lifecycle: embedded, embeddedIn: integration-runtime}
+  - {name: addr-tencent-adapter, displayName: 腾讯地址适配器, category: adapter, ownerTeam: logistics-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/adapters/addr-tencent-adapter.md", description: "腾讯地图地址解析适配器", lifecycle: legacy-retired}
+  - {name: crm-webpower-adapter, displayName: WebPower CRM 适配器, category: adapter, ownerTeam: crm-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/adapters/crm-webpower-adapter.md", description: "WebPower CRM 营销自动化对接", lifecycle: legacy-retired}
+  - {name: fapiao-xforce-adapter, displayName: XForce 发票适配器, category: adapter, ownerTeam: finance-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/adapters/fapiao-xforce-adapter.md", description: "XForce 电子发票平台对接", lifecycle: legacy-retired}
+  - {name: map-matchbox-adapter, displayName: Matchbox 地图适配器, category: adapter, ownerTeam: logistics-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/adapters/map-matchbox-adapter.md", description: "Matchbox 地图服务对接", lifecycle: legacy-retired}
+  - {name: oms-sap-adapter, displayName: SAP OMS 适配器, category: adapter, ownerTeam: oms-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/adapters/oms-sap-adapter.md", description: "SAP OMF/OMS 订单对接", lifecycle: embedded, embeddedIn: integration-runtime}
+  - {name: pay-alipay-adapter, displayName: 支付宝适配器, category: adapter, ownerTeam: payment-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/adapters/pay-alipay-adapter.md", description: "支付宝支付网关对接", lifecycle: legacy-retired}
+  - {name: pay-cod-adapter, displayName: 货到付款适配器, category: adapter, ownerTeam: payment-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/adapters/pay-cod-adapter.md", description: "货到付款支付方式适配", lifecycle: legacy-retired}
+  - {name: pay-wechat-adapter, displayName: 微信支付适配器, category: adapter, ownerTeam: payment-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/adapters/pay-wechat-adapter.md", description: "微信支付网关对接", lifecycle: legacy-retired}
+  - {name: rwf-adapter, displayName: RWF 适配器, category: adapter, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/adapters/rwf-adapter.md", description: "RWF 工作流引擎对接", lifecycle: legacy-retired}
+  - {name: sap-po-adapter, displayName: SAP PO 适配器, category: adapter, ownerTeam: sap-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/adapters/sap-po-adapter.md", description: "SAP PO 采购订单对接", lifecycle: legacy-retired}
+  - {name: swse-adapter, displayName: SWSE 适配器, category: adapter, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/adapters/swse-adapter.md", description: "SWSE 扩展服务对接", lifecycle: legacy-retired}
 
   # --- 消费者/辅助服务 (consumer) ---
-  - {name: catalog-consumer, displayName: 商品目录消费者, category: consumer, ownerTeam: product-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/consumers/catalog-consumer.md", description: "商品变更事件消费者（OCP/DMS）"}
-  - {name: store-consumer, displayName: 门店消费者, category: consumer, ownerTeam: retail-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/consumers/store-consumer.md", description: "门店变更事件消费者（YEXT）"}
-  - {name: cdc-relay, displayName: CDC 中继服务, category: consumer, ownerTeam: data-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/consumers/cdc-relay.md", description: "变更数据捕获与事件中继"}
+  - {name: catalog-consumer, displayName: 商品目录消费者, category: consumer, ownerTeam: product-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/consumers/catalog-consumer.md", description: "商品变更事件消费者（OCP/DMS）", lifecycle: legacy-retired}
+  - {name: store-consumer, displayName: 门店消费者, category: consumer, ownerTeam: retail-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/consumers/store-consumer.md", description: "门店变更事件消费者（YEXT）", lifecycle: legacy-retired}
+  - {name: cdc-relay, displayName: CDC 中继服务, category: consumer, ownerTeam: data-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/consumers/cdc-relay.md", description: "变更数据捕获与事件中继", lifecycle: legacy-retired}
 
 # ============================================
 # 调用依赖关系

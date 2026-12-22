@@ -62,6 +62,10 @@ public class InfrastructureHealthService {
     @Value("${ce.admin.health.self-url:http://localhost:${server.port:8104}}")
     private String selfServiceUrl = "http://localhost:8104";
 
+    /** Legacy services are not deployed by default; keep them out of default health polling. */
+    @Value("${ce.admin.health.probe-legacy-services:false}")
+    private boolean probeLegacyServices = false;
+
     @Value("${service.order.url:http://commerce-runtime:8080}")
     private String commerceRuntimeUrl = "http://commerce-runtime:8080";
 
@@ -78,7 +82,7 @@ public class InfrastructureHealthService {
     private final Object cacheLock = new Object();
     private volatile CachedProbe cached;
 
-    private static final List<ServiceEndpoint> SERVICES = List.of(
+    private static final List<ServiceEndpoint> LEGACY_SERVICES = List.of(
         // Core services
         new ServiceEndpoint("order-service", "http://ce-order-service:8081"),
         new ServiceEndpoint("payment-service", "http://ce-payment-service:8082"),
@@ -103,7 +107,6 @@ public class InfrastructureHealthService {
         new ServiceEndpoint("scheduler-service", "http://ce-scheduler-service:8101"),
         new ServiceEndpoint("saga-orchestrator-service", "http://ce-saga-orchestrator-service:8102"),
         new ServiceEndpoint("auth-forwarder-service", "http://ce-auth-forwarder-service:8103"),
-        new ServiceEndpoint("admin-bff-service", "http://ce-admin-bff-service:8104"),
         new ServiceEndpoint("admin-domain-service", "http://ce-admin-domain-service:8080"),
         // BFF layer
         new ServiceEndpoint("bff-crc-service", "http://ce-bff-crc:8305"),
@@ -149,11 +152,15 @@ public class InfrastructureHealthService {
     }
 
     private List<ServiceEndpoint> allEndpoints() {
-        List<ServiceEndpoint> all = new ArrayList<>(SERVICES);
+        List<ServiceEndpoint> all = new ArrayList<>();
+        all.add(new ServiceEndpoint("admin-bff-service", selfServiceUrl));
         all.add(new ServiceEndpoint("commerce-runtime", commerceRuntimeUrl));
         all.add(new ServiceEndpoint("payment-runtime", paymentRuntimeUrl));
         all.add(new ServiceEndpoint("integration-runtime", integrationRuntimeUrl));
         all.add(new ServiceEndpoint("management-runtime", managementRuntimeUrl));
+        if (probeLegacyServices) {
+            all.addAll(LEGACY_SERVICES);
+        }
         return all;
     }
 

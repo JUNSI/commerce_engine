@@ -1677,7 +1677,8 @@
         "healthEvidence": "健康探测依据",
         "metadataMissing": "缺少注册表元数据",
         "metadataMissingDesc": "在 contracts/dependencies.yaml 中未找到 {{name}} 的元数据。显示名称、分类和负责人根据注册表名称推断；请补充元数据条目以完善治理。",
-        "summaryCounts": "共 {{total}} 个 · {{up}} 正常 · {{down}} 异常 · {{unknown}} 未知"
+        "summaryCounts": "共 {{total}} 个 · {{up}} 正常 · {{down}} 异常 · {{unknown}} 未知",
+        "lifecycle": "生命周期"
       },
       "topology": {
         "actionDetails": "打开服务详情",
@@ -1804,7 +1805,13 @@
         "unavailable": "Consul 发现不可用：{{reason}}"
       },
       "selfApprovalBlocked": "需要独立审批：不能审批自己提交的提案。",
-      "updatedAt": "更新于 {{time}}"
+      "updatedAt": "更新于 {{time}}",
+      "lifecycle": {
+        "active": "当前运行 Runtime",
+        "embedded": "内嵌复用库",
+        "conditional": "条件依赖",
+        "legacy-retired": "历史已退役"
+      }
     },
     "actionPlaceholder": "例如 UPDATE、APPROVE、EXPORT",
     "activeOnly": "仅启用",

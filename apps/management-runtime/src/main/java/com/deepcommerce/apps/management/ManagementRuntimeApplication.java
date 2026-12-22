@@ -2,6 +2,7 @@ package com.deepcommerce.apps.management;
 
 import com.deepcommerce.common.persistence.config.CommonPersistenceAutoConfiguration;
 import com.deepcommerce.common.web.config.CommonWebAutoConfiguration;
+import com.deepcommerce.common.web.runtime.WorkerHeartbeat;
 import com.deepcommerce.common.web.config.CorsConfig;
 import com.deepcommerce.common.web.config.RuntimeBeanConflictDetector;
 import com.deepcommerce.common.web.config.SecurityHeadersFilter;
@@ -18,8 +19,10 @@ import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
 import com.deepcommerce.common.persistence.flyway.ApplicationMigrationComposer;
+import com.deepcommerce.common.persistence.flyway.MigrationOnlyRunner;
 import org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration;
 import org.springframework.boot.autoconfigure.flyway.FlywayMigrationInitializer;
 import org.springframework.boot.sql.init.dependency.DatabaseInitializationDependencyConfigurer;
@@ -80,7 +83,7 @@ import java.util.Map;
 @EnableJpaAuditing
 @Import({DatabaseInitializationDependencyConfigurer.class, RabbitDlxTopology.class, RetryDlxTopology.class,
         com.deepcommerce.platform.config.RabbitEventConfig.class, SiemAuditForwarder.class, OwnershipEnforcementFilter.class,
-        TenantQuotaFilter.class, SecurityHeadersFilter.class, RuntimeBeanConflictDetector.class, GlobalExceptionHandler.class, CorsConfig.class, WebCommonConfig.class})
+        TenantQuotaFilter.class, SecurityHeadersFilter.class, RuntimeBeanConflictDetector.class, GlobalExceptionHandler.class, CorsConfig.class, WebCommonConfig.class, WorkerHeartbeat.class})
 public class ManagementRuntimeApplication {
     private static final String CONFIG_NAME = "management-runtime";
     private static final String OWNER = "management";
@@ -89,6 +92,10 @@ public class ManagementRuntimeApplication {
     private static final String WORKER_PROFILE = "management-worker";
 
     public static void main(String[] args) {
+        if (MigrationOnlyRunner.shouldRun()) {
+            MigrationOnlyRunner.run(OWNER);
+            return;
+        }
         var application = application();
         application.setKeepAlive(true);
         application.run(args);
@@ -119,6 +126,7 @@ public class ManagementRuntimeApplication {
     }
 
     @Bean
+    @ConditionalOnProperty(name = "ce.db.migration.enabled", havingValue = "true", matchIfMissing = true)
     FlywayMigrationInitializer managementMigration(DataSource dataSource) {
         var migration = new ApplicationMigrationComposer().prepare(OWNER, dataSource);
         return new FlywayMigrationInitializer(migration);

@@ -47,6 +47,10 @@ spring:
 
 # Feature toggles
 ce:
+  worker:
+    heartbeat-file: ${CE_WORKER_HEARTBEAT_FILE:}
+    heartbeat-interval-ms: ${CE_WORKER_HEARTBEAT_INTERVAL_MS:15000}
+
   integration:
     auth:
       mode: ${CE_INTEGRATION_AUTH_MODE:jwt}
