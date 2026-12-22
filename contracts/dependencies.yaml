@@ -163,6 +163,11 @@ dependencies:
   - {caller: admin-bff, callee: payment-runtime, interface: "GET/POST /api/v1/payments*", timeout: 500ms, type: sync-query, notes: "Admin BFF 支付查询/操作经 payment-runtime"}
   - {caller: payment-runtime, callee: commerce-runtime, interface: "GET /api/v1/quotes/{quoteNo}, GET /api/v1/orders/{orderNo}, POST /api/v1/traces/events", timeout: 3s, type: sync-query, notes: "支付意图校验报价/订单并写入追踪"}
   - {caller: commerce-runtime, callee: management-runtime, interface: "GET /api/v1/policy-releases/active, GET /api/v1/policy-releases/{releaseNo}", timeout: 3s, type: sync-query, notes: "Commerce 读取已签名生效/固定政策快照"}
+  - {caller: admin-bff, callee: integration-runtime, interface: "GET/POST /api/v1/integrations/*, GET /api/v1/master-data/*", timeout: 800ms, type: sync-query, notes: "Admin BFF 集成治理、可售投影与主数据投影经 integration-runtime"}
+  - {caller: admin-bff, callee: management-runtime, interface: "GET/POST /api/v1/config/*, GET/POST /api/v1/policy-releases/*", timeout: 500ms, type: sync-query, notes: "Admin BFF 配置与政策治理经 management-runtime"}
+  - {caller: commerce-runtime, callee: integration-runtime, interface: "GET/POST /api/v1/integrations/*, POST /api/v1/inventory/availability", timeout: 800ms, type: sync-query, notes: "Commerce 读取主数据投影、可售诊断与集成治理"}
+  - {caller: commerce-runtime, callee: payment-runtime, interface: "GET/POST /api/v1/payment-intents/*, /api/v1/refunds/*", timeout: 800ms, type: sync-query, notes: "Commerce 订单关联支付意图与退款"}
+  - {caller: payment-runtime, callee: management-runtime, interface: "GET /api/v1/policy-releases/active", timeout: 3s, type: sync-query, notes: "Payment 读取有效政策快照"}
   # ============================================
   # 域服务间同步调用（非 Saga，需严格审批）
   # ============================================

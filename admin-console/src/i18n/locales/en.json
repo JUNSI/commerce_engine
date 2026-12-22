@@ -1493,7 +1493,7 @@
     "created": "Created",
     "completed": "Completed",
     "serviceRegistryTitle": "Service Catalog",
-    "serviceRegistrySubtitle": "Kubernetes service catalog and dependency registry",
+    "serviceRegistrySubtitle": "Kubernetes Runtime service catalog and deployment readiness",
     "featureFlagsTitle": "Feature Flags",
     "featureFlagsSubtitle": "Feature toggles and canary release configuration",
     "configEntriesTitle": "Configuration Entries",
@@ -1596,7 +1596,7 @@
     "rolePermissionsFromDefinitions": "Authoritative permissions for this role:",
     "searchRoles": "Search roles...",
     "searchRules": "Search rules...",
-    "servicesSubtitle": "Service catalog, dependency registry, topology and registry YAML for the group workspace.",
+    "servicesSubtitle": "Runtime service catalog with Kubernetes workload readiness, ownership and deployment drift.",
     "startDate": "Start date",
     "viewPermissions": "View permissions",
     "actionFailed": "Action failed. Please try again.",
@@ -1710,7 +1710,9 @@
         "retiredNote": "Legacy service retained in the registry only; not deployed.",
         "notDeployedNote": "Expected in the active registry but no Kubernetes Deployment/Service was found.",
         "staticDiscoveryNote": "Static discovery mode: health comes from configured actuator endpoints, not Kubernetes workload metadata.",
-        "embeddedRuntimeStatus": "runtime {{status}}"
+        "embeddedRuntimeStatus": "runtime {{status}}",
+        "includeLegacy": "Include legacy archive ({{count}})",
+        "includeLegacyLabel": "Legacy archive ({{count}})"
       },
       "topology": {
         "actionDetails": "open service details",
@@ -4324,7 +4326,7 @@
       "integrationDesc": "Review connector health, OMS bindings and availability queries",
       "ordersDesc": "Manage orders by status, channel and search criteria",
       "traceDesc": "Trace the full transaction chain by original reference",
-      "servicesDesc": "Services, dependencies, topology and registry YAML",
+      "servicesDesc": "Runtime service catalog and deployment status",
       "capabilitiesDesc": "Review platform capabilities, channel boundaries and effective config",
       "auditDesc": "Search and export governance audit records",
       "empty": "No quick links are available for your role"
@@ -4335,7 +4337,7 @@
       "traceDesc": "Transaction tracing and troubleshooting",
       "devportalDesc": "API docs, events and Playground",
       "salesDesc": "Trusted quotes and order placement",
-      "servicesDesc": "Service registry and topology",
+      "servicesDesc": "Runtime service catalog and deployment status",
       "approvalsDesc": "Approval queue and history",
       "auditDesc": "Governance audit trail",
       "permissionsDesc": "Read-only roles and permission matrix",

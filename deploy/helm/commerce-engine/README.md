@@ -32,7 +32,7 @@
 
 ## Kubernetes Service Catalog
 
-- The Admin Console service catalog uses `contracts/dependencies.yaml` metadata plus active Runtime health probes in local/static mode (`CE_SERVICE_DISCOVERY_MODE=static`, default).
+- The Admin Console Service Catalog is a single read-only Runtime catalog. `contracts/dependencies.yaml` is bundled read-only in the Admin BFF jar (no writable host mount required); legacy archive is hidden unless explicitly toggled. Local/static mode uses active Runtime actuator probes (`CE_SERVICE_DISCOVERY_MODE=static`, default). Metadata writes/proposal/YAML endpoints are disabled by default (`CE_REGISTRY_WRITES_ENABLED=false`, HTTP 410).
 - For Kubernetes deployment set `serviceCatalog.kubernetesDiscovery.enabled=true` (staging/prod GitOps overlays do this explicitly). The chart renders a namespace-scoped `ServiceAccount`, `Role` and `RoleBinding` for `admin-bff-service` with read-only `get/list/watch` on `deployments`, `services` and `endpointslices`, and injects the discovery env vars.
 - When NetworkPolicy is enforced, ensure `serviceCatalog.kubernetesDiscovery.kubernetesApiCidrs` matches the cluster Kubernetes API/control-plane CIDR so admin-bff can reach the API server on port 443. Adjust to your cluster (EKS/AKS/GKE service CIDRs differ).
 - If the Kubernetes API is unreachable or RBAC is missing, the catalog reports `discoverySource=static-fallback` and `discoveryAvailable=false` with the reason while falling back to static actuator probes; it never fabricates workload readiness.

@@ -661,7 +661,7 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
   })
   await page.route(/\/admin\/api\/v1\/services\/summary$/, async (route) => {
     await fulfill(route, {
-      total: 2, up: 1, down: 1, degraded: 0, unknown: 0, deployed: 2, notDeployed: 0, notMonitored: 0,
+      total: 2, registryTotal: 2, archived: 0, up: 1, down: 1, degraded: 0, unknown: 0, deployed: 2, notDeployed: 0, notMonitored: 0,
       embedded: 0, retired: 0, unregisteredWorkloads: 0, readyReplicas: 1, desiredReplicas: 2,
       healthSnapshotAvailable: true, discoverySource: 'kubernetes', discoveryAvailable: true,
       discoveryReason: null, namespace: 'commerce-engine-dev', generatedAt: '2026-12-22T10:00:00Z',

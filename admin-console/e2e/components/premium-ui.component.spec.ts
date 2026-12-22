@@ -176,20 +176,9 @@ test.describe('Premium quiet-luxury UI grammar', () => {
     await expect(opsNav.getByRole('link', { name: 'Infrastructure' })).toBeVisible()
     await expect(opsNav.getByRole('link', { name: 'Business Services' })).toBeVisible()
     await page.goto('/sc/services')
-    const registryTab = page.getByRole('tab', { name: /Services/ })
-    await expect(registryTab).toHaveAttribute('aria-selected', 'true')
-    const registryTablist = page.locator('[data-registry-tab]').first().locator('..')
-    expect(await registryTablist.evaluate((el) => ({
-      overflowY: getComputedStyle(el).overflowY,
-      overflowX: getComputedStyle(el).overflowX,
-      scrollHeight: el.scrollHeight,
-      clientHeight: el.clientHeight,
-    }))).toEqual(expect.objectContaining({
-      overflowY: 'visible',
-      overflowX: 'visible',
-    }))
-    expect(await registryTablist.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true)
-    await expect(page.locator('main').getByRole('link', { name: /Saga Orchestration/i })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Service Catalog')
+    await expect(page.getByRole('table', { name: 'Service Catalog' })).toBeVisible()
+    await expect(page.locator('[data-registry-tab]')).toHaveCount(0)
     await page.goto('/devportal/apis')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Developer Portal')
     await expect(page.getByRole('link', { name: 'Event Catalog' })).toBeVisible()

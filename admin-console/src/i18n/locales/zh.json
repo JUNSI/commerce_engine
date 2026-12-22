@@ -1493,7 +1493,7 @@
     "created": "创建时间",
     "completed": "完成时间",
     "serviceRegistryTitle": "服务目录",
-    "serviceRegistrySubtitle": "Kubernetes 服务目录与依赖注册表",
+    "serviceRegistrySubtitle": "Kubernetes Runtime 服务目录与部署状态",
     "featureFlagsTitle": "Feature Flags",
     "featureFlagsSubtitle": "功能开关与灰度发布配置",
     "configEntriesTitle": "配置项",
@@ -1596,7 +1596,7 @@
     "rolePermissionsFromDefinitions": "该角色的权威权限：",
     "searchRoles": "搜索角色...",
     "searchRules": "搜索规则...",
-    "servicesSubtitle": "集团工作空间的服务目录、依赖注册表、拓扑与依赖注册表 YAML。",
+    "servicesSubtitle": "Runtime 服务目录：Kubernetes 工作负载就绪状态、归属信息与部署漂移。",
     "startDate": "开始日期",
     "viewPermissions": "查看权限",
     "actionFailed": "操作失败，请稍后重试。",
@@ -1710,7 +1710,9 @@
         "retiredNote": "历史服务仅保留在注册表中，不参与部署。",
         "notDeployedNote": "活跃注册表中已登记，但 Kubernetes 中未找到对应 Deployment/Service。",
         "staticDiscoveryNote": "静态发现模式：健康状态来自已配置的 Actuator 端点，而非 Kubernetes 工作负载元数据。",
-        "embeddedRuntimeStatus": "所属 Runtime {{status}}"
+        "embeddedRuntimeStatus": "所属 Runtime {{status}}",
+        "includeLegacy": "包含历史归档（{{count}}）",
+        "includeLegacyLabel": "历史归档（{{count}}）"
       },
       "topology": {
         "actionDetails": "打开服务详情",
@@ -4324,7 +4326,7 @@
       "integrationDesc": "查看连接器健康、OMS 绑定与可售查询",
       "ordersDesc": "按状态、渠道与搜索条件管理订单",
       "traceDesc": "按原始引用追踪完整交易链路",
-      "servicesDesc": "服务列表、依赖、拓扑与注册表 YAML",
+      "servicesDesc": "Runtime 服务目录与部署状态",
       "capabilitiesDesc": "查看平台能力、渠道边界与生效配置",
       "auditDesc": "查询与导出治理操作审计记录",
       "empty": "当前角色暂无可用的快捷入口"
@@ -4335,7 +4337,7 @@
       "traceDesc": "交易追踪与排障",
       "devportalDesc": "API 文档、事件与 Playground",
       "salesDesc": "可信报价与下单",
-      "servicesDesc": "服务目录与拓扑",
+      "servicesDesc": "Runtime 服务目录与部署状态",
       "approvalsDesc": "审批待办与历史",
       "auditDesc": "治理操作审计",
       "permissionsDesc": "只读角色与权限矩阵",

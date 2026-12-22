@@ -94,6 +94,7 @@ ce:
       dev-issuer: ${CE_ADMIN_DEV_ISSUER:ce-local-dev}
     service-registry:
       direct-save-enabled: ${CE_REGISTRY_DIRECT_SAVE_ENABLED:false}
+      writes-enabled: ${CE_REGISTRY_WRITES_ENABLED:false}
       max-yaml-bytes: ${CE_REGISTRY_MAX_YAML_BYTES:1048576}
       discovery:
         mode: ${CE_SERVICE_DISCOVERY_MODE:static}

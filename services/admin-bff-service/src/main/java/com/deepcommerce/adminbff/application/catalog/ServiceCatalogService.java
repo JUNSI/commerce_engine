@@ -69,6 +69,10 @@ public class ServiceCatalogService {
     }
 
     public List<Map<String, Object>> listCatalog() {
+        return listCatalog(true);
+    }
+
+    public List<Map<String, Object>> listCatalog(boolean includeLegacy) {
         ServiceDiscoverySnapshot discovery = discoverySnapshot();
         Map<String, Object> staticHealth = needsStaticHealth(discovery)
                 ? safeHealthSnapshot()
@@ -124,6 +128,11 @@ public class ServiceCatalogService {
         }
 
         entries.sort(Comparator.comparing(e -> String.valueOf(e.getOrDefault("name", ""))));
+        if (!includeLegacy) {
+            entries = entries.stream()
+                    .filter(e -> !"legacy-retired".equalsIgnoreCase(String.valueOf(e.getOrDefault("lifecycle", ""))))
+                    .toList();
+        }
         return entries;
     }
 
@@ -159,8 +168,13 @@ public class ServiceCatalogService {
             }
         }
 
+        long operationalTotal = entries.stream()
+                .filter(e -> !"legacy-retired".equalsIgnoreCase(String.valueOf(e.getOrDefault("lifecycle", ""))))
+                .count();
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("total", entries.size());
+        body.put("total", operationalTotal);
+        body.put("registryTotal", entries.size());
+        body.put("archived", retired);
         body.put("up", up);
         body.put("down", down);
         body.put("degraded", degraded);
@@ -251,7 +265,46 @@ public class ServiceCatalogService {
         } else {
             detail.put("metaMissing", true);
         }
+        filterOperationalRelations(detail);
         return detail;
+    }
+
+    @SuppressWarnings("unchecked")
+    private void filterOperationalRelations(Map<String, Object> detail) {
+        // Relation lists in the detail drawer show the current architecture only:
+        // legacy-retired and embedded library entries are governed via their owning Runtime.
+        Set<String> retiredAliases = registryService.listServicesMeta().stream()
+                .filter(m -> {
+                    String lifecycle = stringValue(m.get("lifecycle")).toLowerCase(Locale.ROOT);
+                    return "legacy-retired".equals(lifecycle) || "embedded".equals(lifecycle);
+                })
+                .map(m -> ServiceRegistryService.normalizeAlias(stringValue(m.get("name"))))
+                .collect(java.util.stream.Collectors.toSet());
+        java.util.function.Predicate<Map<String, Object>> operational = dep -> {
+            String caller = stringValue(dep.get("caller"));
+            String callee = stringValue(dep.get("callee"));
+            String subscriber = stringValue(dep.get("subscriber"));
+            if (!caller.isEmpty() && retiredAliases.contains(ServiceRegistryService.normalizeAlias(caller))) return false;
+            if (!callee.isEmpty() && retiredAliases.contains(ServiceRegistryService.normalizeAlias(callee))) return false;
+            if (!subscriber.isEmpty() && retiredAliases.contains(ServiceRegistryService.normalizeAlias(subscriber))) return false;
+            return true;
+        };
+        List<Map<String, Object>> incoming = detail.get("dependencies") instanceof List<?> raw
+                ? ((List<Map<String, Object>>) raw).stream().filter(operational).toList()
+                : List.of();
+        List<Map<String, Object>> outgoing = detail.get("calls") instanceof List<?> raw
+                ? ((List<Map<String, Object>>) raw).stream().filter(operational).toList()
+                : List.of();
+        detail.put("dependencies", incoming);
+        detail.put("calls", outgoing);
+        detail.put("incomingDependencies", incoming.size());
+        detail.put("outgoingDependencies", outgoing.size());
+        detail.put("interfaces", incoming.stream().map(d -> stringValue(d.get("interface")))
+                .filter(v -> !v.isEmpty()).collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new)));
+        detail.put("events", incoming.stream().map(d -> stringValue(d.get("event")))
+                .filter(v -> !v.isEmpty()).collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new)));
+        detail.put("callTypes", incoming.stream().map(d -> stringValue(d.get("type")))
+                .filter(v -> !v.isEmpty()).collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new)));
     }
 
     private Map<String, Object> findEntry(String serviceName) {

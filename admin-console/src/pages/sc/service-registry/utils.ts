@@ -1,5 +1,3 @@
-import { serviceRegistryApi } from '@/services/api'
-
 export interface ServiceHealth {
   status?: string
   detail?: string
@@ -113,50 +111,6 @@ export function unwrapList<T>(res: any): T[] {
   if (Array.isArray(res?.content)) return res.content as T[]
   if (Array.isArray(res?.items)) return res.items as T[]
   return []
-}
-
-const ALL_PAGE_SIZE = 500
-const MAX_ALL_PAGES = 40
-
-async function fetchAllPages<T>(
-  fetcher: (page: number, size: number) => Promise<any>,
-  keyFn: (item: T) => string,
-): Promise<{ data: T[]; total: number; truncated: boolean }> {
-  const first = normalizePage<T>(await fetcher(0, ALL_PAGE_SIZE), 0, ALL_PAGE_SIZE)
-  const collected: T[] = [...first.data]
-  const targetTotal = Math.max(first.total, first.data.length)
-  let page = 1
-  let guard = 0
-  while (collected.length < targetTotal && guard < MAX_ALL_PAGES) {
-    guard += 1
-    const next = normalizePage<T>(await fetcher(page, ALL_PAGE_SIZE), page, ALL_PAGE_SIZE)
-    if (next.data.length === 0) break
-    collected.push(...next.data)
-    page += 1
-  }
-  const seen = new Set<string>()
-  const unique = collected.filter((item) => {
-    if (item === null || item === undefined) return false
-    const key = keyFn(item)
-    if (seen.has(key)) return false
-    seen.add(key)
-    return true
-  })
-  return { data: unique, total: unique.length, truncated: unique.length < targetTotal }
-}
-
-export function fetchAllServices() {
-  return fetchAllPages<ServiceItem>(
-    (page, size) => serviceRegistryApi.listServices({ page, size }),
-    (item) => (item.name ? String(item.name) : JSON.stringify(item)),
-  )
-}
-
-export function fetchAllDependencies() {
-  return fetchAllPages<DepItem>(
-    (page, size) => serviceRegistryApi.listDependencies({ page, size }),
-    (item) => JSON.stringify(item),
-  )
 }
 
 export function basename(path?: string | null): string {

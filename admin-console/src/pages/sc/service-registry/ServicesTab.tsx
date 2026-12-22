@@ -57,14 +57,15 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
   const [page, setPage] = useState(0)
   const [size, setSize] = useState(20)
   const [autoRefresh, setAutoRefresh] = useState(true)
+  const [includeLegacy, setIncludeLegacy] = useState(false)
   const isFiltering = debouncedSearch.length > 0 || category.length > 0 || health.length > 0
 
   useEffect(() => {
     setPage(0)
-  }, [debouncedSearch, category, health, size])
+  }, [debouncedSearch, category, health, size, includeLegacy])
 
   const servicesQuery = useQuery<PageData<ServiceItem>>({
-    queryKey: ['service-registry-services', page, size, debouncedSearch, category, health],
+    queryKey: ['service-registry-services', page, size, debouncedSearch, category, health, includeLegacy],
     queryFn: async () => {
       const res = await serviceRegistryApi.listServices({
         page,
@@ -72,6 +73,7 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
         search: debouncedSearch || undefined,
         category: category || undefined,
         health: health || undefined,
+        includeLegacy,
       })
       return normalizePage<ServiceItem>(res, page, size)
     },
@@ -86,17 +88,26 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
     retry: false,
   })
 
+  const driftQuery = useQuery({
+    queryKey: ['service-registry-drift'],
+    queryFn: () => serviceRegistryApi.drift(),
+    refetchInterval: autoRefresh ? 30_000 : false,
+    retry: false,
+  })
+
   const pageData: PageData<ServiceItem> = servicesQuery.data ?? { data: [], total: 0, page, size }
 
   const handleRefresh = () => {
     void servicesQuery.refetch()
     void summaryQuery.refetch()
+    void driftQuery.refetch()
   }
 
   const resetFilters = () => {
     setSearchInput('')
     setCategory('')
     setHealth('')
+    setIncludeLegacy(false)
     setPage(0)
   }
 
@@ -287,6 +298,21 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
           </span>
         </div>
       )}
+      {summary && driftQuery.data && driftQuery.data.discoveryAvailable !== false && driftQuery.data.driftApplicable && driftQuery.data.driftDetected && (
+        <div
+          role="status"
+          className="flex items-start gap-2 border-b border-status-warning-border bg-status-warning-bg px-4 py-3 text-xs text-status-warning"
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="min-w-0 break-words">
+            {t('sc.registry.drift.detected', {
+              missing: (driftQuery.data.missingInKubernetes || []).length,
+              unregistered: (driftQuery.data.unregisteredWorkloads || []).length,
+              defaultValue: 'Kubernetes drift detected: {{missing}} active services missing in Kubernetes, {{unregistered}} unregistered workloads',
+            })}
+          </span>
+        </div>
+      )}
       <FilterBar
         left={(
           <div className="flex w-full flex-wrap items-end gap-3">
@@ -335,6 +361,16 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
                 {t('common.clear', { defaultValue: 'Clear' })}
               </Button>
             )}
+            <div className="flex items-center gap-2 pb-1">
+              <Switch
+                checked={includeLegacy}
+                onChange={setIncludeLegacy}
+                label={t('sc.registry.services.includeLegacy', {
+                  count: summary?.retired ?? 0,
+                  defaultValue: 'Include legacy archive ({{count}})',
+                })}
+              />
+            </div>
           </div>
         )}
         right={(

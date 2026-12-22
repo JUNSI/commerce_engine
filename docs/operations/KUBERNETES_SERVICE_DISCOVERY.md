@@ -1,10 +1,11 @@
 # Kubernetes Service Catalog & Discovery Runbook
 
 - **Architecture**: 4 domain Runtimes (Modular Monolith) + Admin BFF on Kubernetes. Runtime-to-Runtime discovery uses native Kubernetes Service DNS; Consul is retired from the default deployment.
-- **Admin Console page**: `/sc/services` ("Service Catalog" / "服务目录") merges:
-  1. `contracts/dependencies.yaml` governed metadata (`lifecycle`, ownership, dependencies, `k8sService`, `embeddedIn`);
+- **Admin Console page**: `/sc/services` ("Service Catalog" / "服务目录") is a **single read-only catalog view** (legacy topology, dependency ledger tabs and in-console YAML editing were retired). It merges:
+  1. `contracts/dependencies.yaml` governed metadata (`lifecycle`, ownership, `k8sService`, `embeddedIn`), bundled read-only inside the Admin BFF jar and optionally overridable by a read-only mounted `SERVICE_REGISTRY_PATH`;
   2. Kubernetes read-only live state (`Deployment`, `Service`, `EndpointSlice`) when `CE_SERVICE_DISCOVERY_MODE=kubernetes` and `CE_KUBERNETES_DISCOVERY_ENABLED=true`;
   3. static actuator health probes (`commerce-runtime`, `payment-runtime`, `integration-runtime`, `management-runtime`, `admin-bff-service`) in static/local mode or as explicit fallback.
+- **Default scope**: active Runtime/BFF, embedded libraries and conditional dependencies (14 entries in local static mode); legacy-retired archive (34 entries) is hidden unless the operator explicitly enables **Include legacy archive** (or calls `/services?includeLegacy=true`).
 
 ## Modes
 
@@ -27,11 +28,11 @@ Rendered resources when enabled:
 
 ## API Contract
 
-- `GET /admin/api/v1/services?page&size&search&category&health`: entries include `deploymentStatus`, `discoverySource`, `discoveryAvailable`, `namespace`, `readyReplicas`, `desiredReplicas`, `kubernetes` (workload metadata) and `health`.
+- `GET /admin/api/v1/services?page&size&search&category&health&includeLegacy`: operational entries by default; `includeLegacy=true` reveals the legacy-retired archive. Entries include `deploymentStatus`, `discoverySource`, `discoveryAvailable`, `namespace`, `readyReplicas`, `desiredReplicas`, `kubernetes` (workload metadata) and `health`.
 - `GET /admin/api/v1/services/summary`: `total/up/down/degraded/unknown/deployed/notDeployed/notMonitored/embedded/retired/unregisteredWorkloads`, `readyReplicas/desiredReplicas`, `discoverySource/discoveryAvailable/discoveryReason/namespace`.
 - `GET /admin/api/v1/services/drift`: `matched`, `missingInKubernetes`, `unregisteredWorkloads`, `driftApplicable`, `driftDetected`, discovery metadata.
 - `POST /services/{name}/restart|deregister|stop`: retired with HTTP 410; use `kubectl rollout restart`/GitOps with audit trail.
-- Registry metadata changes remain governed via Validate → Proposal → independent approval (SoD) → Publish + backup. Publishing YAML updates metadata/dependencies, not Kubernetes workloads.
+- Registry metadata is GitOps-managed: `ce.admin.service-registry.writes-enabled=false` by default, so save/proposal/restore endpoints return HTTP 410 with Git PR guidance. `contracts/dependencies.yaml` is bundled read-only in the image; in-console writes are not supported in Kubernetes. The legacy YAML/proposal UI and Topology/Dependencies tabs were removed; topology/dependency history remains in Git. `POST /services/{name}/restart|deregister|stop` also returns 410.
 
 ## Local Testability
 

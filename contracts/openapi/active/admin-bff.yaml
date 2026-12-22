@@ -165,13 +165,14 @@ paths:
       responses: {'200': {description: OK}}
   /admin/api/v1/services:
     get:
-      summary: SC service registry list with server-side search/filter/pagination and cached health
+      summary: SC service catalog list with server-side search/filter/pagination, health and optional legacy archive
       parameters:
         - {name: page, in: query, schema: {type: integer, default: 0}}
         - {name: size, in: query, schema: {type: integer, default: 50}}
         - {name: search, in: query, schema: {type: string}}
         - {name: category, in: query, schema: {type: string}}
         - {name: health, in: query, schema: {type: string, enum: [up, degraded, down, not_deployed, not_monitored, embedded, retired, unknown]}}
+        - {name: includeLegacy, in: query, schema: {type: boolean, default: false}}
       responses: {'200': {description: OK}}
   /admin/api/v1/services/summary:
     get:

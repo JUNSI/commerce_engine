@@ -594,6 +594,8 @@ export interface ServiceRegistrySummary {
   embedded?: number
   retired?: number
   unregisteredWorkloads?: number
+  registryTotal?: number
+  archived?: number
   readyReplicas?: number
   desiredReplicas?: number
   healthSnapshotAvailable: boolean
@@ -623,7 +625,7 @@ export interface ServiceRegistryDrift {
 }
 
 export const serviceRegistryApi = {
-  listServices: (params?: { page?: number; size?: number; search?: string; category?: string; health?: string }): Promise<PageResult<any>> =>
+  listServices: (params?: { page?: number; size?: number; search?: string; category?: string; health?: string; includeLegacy?: boolean }): Promise<PageResult<any>> =>
     api.get('/admin/api/v1/services', { params: cleanParams(params) }),
   summary: (): Promise<ServiceRegistrySummary> =>
     api.get('/admin/api/v1/services/summary'),
@@ -633,32 +635,6 @@ export const serviceRegistryApi = {
     api.get(`/admin/api/v1/services/${encodeURIComponent(name)}`),
   getServicesMeta: (): Promise<any[]> =>
     api.get('/admin/api/v1/services/meta/list'),
-  getDependenciesYaml: (): Promise<{ yaml: string; path: string; contentHash?: string; modifiedAt?: number | null }> =>
-    api.get('/admin/api/v1/services/dependencies'),
-  saveDependenciesYaml: (yaml: string): Promise<any> =>
-    api.post('/admin/api/v1/services/dependencies', { yaml }),
-  validateDependenciesYaml: (yaml: string): Promise<{ valid: boolean; message: string; errors?: string[] }> =>
-    api.post('/admin/api/v1/services/dependencies/validate', { yaml }),
-  listProposals: (): Promise<any[]> =>
-    api.get('/admin/api/v1/services/dependencies/proposals'),
-  createProposal: (yaml: string, reason: string): Promise<any> =>
-    api.post('/admin/api/v1/services/dependencies/proposals', { yaml, reason }),
-  approveProposal: (id: number, comment?: string): Promise<any> =>
-    api.post(`/admin/api/v1/services/dependencies/proposals/${id}/approve`, { comment }),
-  rejectProposal: (id: number, reason: string): Promise<any> =>
-    api.post(`/admin/api/v1/services/dependencies/proposals/${id}/reject`, { reason }),
-  publishProposal: (id: number): Promise<any> =>
-    api.post(`/admin/api/v1/services/dependencies/proposals/${id}/publish`),
-  discardProposal: (id: number): Promise<any> =>
-    api.post(`/admin/api/v1/services/dependencies/proposals/${id}/discard`),
-  createRestoreProposal: (fileName: string, reason: string): Promise<any> =>
-    api.post('/admin/api/v1/services/backups/restore-proposal', { fileName, reason }),
-  listDependencies: (params?: { page?: number; size?: number; search?: string; type?: string }): Promise<PageResult<any>> =>
-    api.get('/admin/api/v1/services/dependencies/list', { params: cleanParams(params) }),
-  listBackups: (): Promise<any[]> =>
-    api.get('/admin/api/v1/services/backups'),
-  restoreBackup: (fileName: string): Promise<any> =>
-    api.post('/admin/api/v1/services/backups/restore', { fileName }),
 }
 
 export const mqApi = {

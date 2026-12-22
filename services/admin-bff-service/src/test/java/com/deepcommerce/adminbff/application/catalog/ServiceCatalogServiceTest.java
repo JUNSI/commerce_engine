@@ -63,6 +63,8 @@ class ServiceCatalogServiceTest {
 
     @Test
     void staticModeSeparatesEmbeddedRetiredAndMonitoredServices() {
+        List<Map<String, Object>> operationalEntries = catalog.listCatalog(false);
+        assertFalse(operationalEntries.stream().anyMatch(e -> "legacy".equals(e.get("name"))));
         List<Map<String, Object>> entries = catalog.listCatalog();
         Map<String, Map<String, Object>> byName = new LinkedHashMap<>();
         entries.forEach(e -> byName.put(String.valueOf(e.get("name")), e));
@@ -79,7 +81,8 @@ class ServiceCatalogServiceTest {
         Map<String, Object> summary = catalog.summary();
         assertEquals("static", summary.get("discoverySource"));
         assertEquals(true, summary.get("discoveryAvailable"));
-        assertEquals(6, ((Number) summary.get("total")).intValue());
+        assertEquals(5, ((Number) summary.get("total")).intValue());
+        assertEquals(6, ((Number) summary.get("registryTotal")).intValue());
         assertEquals(2, ((Number) summary.get("up")).intValue());
         assertEquals(1, ((Number) summary.get("down")).intValue());
         assertEquals(1, ((Number) summary.get("embedded")).intValue());

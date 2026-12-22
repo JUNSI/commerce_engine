@@ -786,7 +786,7 @@ export const RUNTIME_OPERATIONS = [
     "path": "/admin/api/v1/services",
     "contract": "active/admin-bff.yaml",
     "ownerRuntime": "admin-bff",
-    "summary": "SC service registry list with server-side search/filter/pagination and cached health",
+    "summary": "SC service catalog list with server-side search/filter/pagination, health and optional legacy archive",
     "tags": [],
     "pathParams": [],
     "parameters": [
@@ -812,6 +812,11 @@ export const RUNTIME_OPERATIONS = [
       },
       {
         "name": "health",
+        "in": "query",
+        "required": false
+      },
+      {
+        "name": "includeLegacy",
         "in": "query",
         "required": false
       }

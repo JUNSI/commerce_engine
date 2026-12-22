@@ -161,6 +161,25 @@ def check_service_catalog_assets():
     script = (ROOT / "scripts/run-local-h2-verify.sh").read_text(encoding="utf-8")
     require("CE_SERVICE_DISCOVERY_MODE=static" in script and "CE_KUBERNETES_DISCOVERY_ENABLED=false" in script,
             "run-local-h2-verify.sh must default to static discovery for zero-cluster local tests")
+    require("writes-enabled: ${CE_REGISTRY_WRITES_ENABLED:false}" in admin_yml,
+            "admin-bff registry metadata writes must default to false (GitOps-managed)")
+    pom = (ROOT / "services/admin-bff-service/pom.xml").read_text(encoding="utf-8")
+    require("<include>dependencies.yaml</include>" in pom and "<targetPath>contracts</targetPath>" in pom,
+            "admin-bff pom must bundle contracts/dependencies.yaml read-only for Kubernetes")
+    for deleted in ("admin-console/src/pages/sc/service-registry/ServiceTopologyTab.tsx",
+                    "admin-console/src/pages/sc/service-registry/DependenciesTab.tsx",
+                    "admin-console/src/pages/sc/service-registry/YamlTab.tsx"):
+        require(not (ROOT / deleted).exists(), f"{deleted}: obsolete service catalog tab must be removed")
+    catalog_tab = (ROOT / "admin-console/src/pages/sc/ServiceRegistryTab.tsx").read_text(encoding="utf-8")
+    require("ServicesTab" in catalog_tab and "role=\"tablist\"" not in catalog_tab,
+            "ServiceRegistryTab must be a single read-only Services catalog view")
+    api_ts = (ROOT / "admin-console/src/services/api.ts").read_text(encoding="utf-8")
+    for retired in ("saveDependenciesYaml", "publishProposal", "restoreBackup"):
+        require(retired not in api_ts, f"frontend serviceRegistryApi must not expose retired write method {retired}")
+    services_tab = (ROOT / "admin-console/src/pages/sc/service-registry/ServicesTab.tsx").read_text(encoding="utf-8")
+    require("includeLegacy" in services_tab, "ServicesTab must default-hide legacy archive with explicit toggle")
+    require("driftDiscovered" not in services_tab and "service-registry-drift" in services_tab,
+            "ServicesTab should surface live Kubernetes drift status")
 
 
 def check_p2_assets():

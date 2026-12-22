@@ -10,6 +10,7 @@ import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -50,10 +51,14 @@ public class ServiceRegistryService {
     @Value("${ce.admin.service-registry.max-yaml-bytes:1048576}")
     private int maxYamlBytes = 1_048_576;
 
+    private static final String DEFAULT_REGISTRY_PATH = "contracts/dependencies.yaml";
+    private static final String BUNDLED_REGISTRY_RESOURCE = "contracts/dependencies.yaml";
+
     private Path resolvedPath;
     private Path repositoryRoot;
     private String displayPath;
     private String resolutionError;
+    private boolean classpathFallback;
 
     @PostConstruct
     public void init() {
@@ -63,9 +68,10 @@ public class ServiceRegistryService {
     private void resolveRegistryPath() {
         resolutionError = null;
         resolvedPath = null;
+        classpathFallback = false;
         repositoryRoot = findRepositoryRoot();
         String configured = registryPath == null || registryPath.isBlank()
-                ? "contracts/dependencies.yaml" : registryPath.trim();
+                ? DEFAULT_REGISTRY_PATH : registryPath.trim();
         try {
             Path configuredPath = Paths.get(configured);
             Path candidate;
@@ -86,6 +92,14 @@ public class ServiceRegistryService {
             }
             this.resolvedPath = candidate;
             if (!Files.exists(candidate) || !Files.isRegularFile(candidate)) {
+                if (DEFAULT_REGISTRY_PATH.equals(configured.replace('\\', '/')) && classpathRegistryAvailable()) {
+                    // Kubernetes images bundle contracts/dependencies.yaml read-only in the Admin BFF jar.
+                    classpathFallback = true;
+                    resolvedPath = null;
+                    displayPath = DEFAULT_REGISTRY_PATH;
+                    log.info("ServiceRegistry using bundled read-only classpath resource: {}", BUNDLED_REGISTRY_RESOURCE);
+                    return;
+                }
                 resolutionError = "Service registry file '" + displayPath
                         + "' was not found; configure SERVICE_REGISTRY_PATH relative to the repository root";
             } else if (!Files.isReadable(candidate)) {
@@ -121,7 +135,30 @@ public class ServiceRegistryService {
         return null;
     }
 
+    private boolean classpathRegistryAvailable() {
+        ClassLoader loader = Thread.currentThread().getContextClassLoader();
+        if (loader == null) loader = getClass().getClassLoader();
+        return loader != null && loader.getResource(BUNDLED_REGISTRY_RESOURCE) != null;
+    }
+
+    private String readBundledRegistry() {
+        ClassLoader loader = Thread.currentThread().getContextClassLoader();
+        if (loader == null) loader = getClass().getClassLoader();
+        try (InputStream in = loader == null ? null : loader.getResourceAsStream(BUNDLED_REGISTRY_RESOURCE)) {
+            if (in == null) {
+                throw new ServiceRegistryUnavailableException("Bundled service registry metadata is not available");
+            }
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new ServiceRegistryUnavailableException("Bundled service registry metadata could not be read");
+        }
+    }
+
     private Path requireAvailablePath() {
+        if (classpathFallback) {
+            throw new ServiceRegistryUnavailableException(
+                    "Bundled service registry metadata is read-only; update contracts/dependencies.yaml via GitOps or mount a writable registry path");
+        }
         if (resolutionError != null || resolvedPath == null) {
             throw new ServiceRegistryUnavailableException(resolutionError != null
                     ? resolutionError : "Service registry is not configured");
@@ -320,6 +357,9 @@ public class ServiceRegistryService {
     }
 
     public String getRawYaml() {
+        if (classpathFallback) {
+            return readBundledRegistry();
+        }
         Path path = requireAvailablePath();
         try {
             return Files.readString(path, StandardCharsets.UTF_8);
@@ -509,9 +549,8 @@ public class ServiceRegistryService {
 
     @SuppressWarnings("unchecked")
     private Map<String, Object> loadYaml() {
-        Path path = requireAvailablePath();
         try {
-            String content = Files.readString(path, StandardCharsets.UTF_8);
+            String content = classpathFallback ? readBundledRegistry() : Files.readString(requireAvailablePath(), StandardCharsets.UTF_8);
             Map<String, Object> data = safeYaml().load(content);
             return data != null ? data : Map.of("dependencies", List.of());
         } catch (IOException e) {
@@ -535,11 +574,16 @@ public class ServiceRegistryService {
     }
 
     public boolean isAvailable() {
-        return resolutionError == null && resolvedPath != null
-                && Files.exists(resolvedPath) && Files.isRegularFile(resolvedPath);
+        return classpathFallback || (resolutionError == null && resolvedPath != null
+                && Files.exists(resolvedPath) && Files.isRegularFile(resolvedPath));
+    }
+
+    public boolean isReadOnly() {
+        return classpathFallback || (resolvedPath != null && !Files.isWritable(resolvedPath));
     }
 
     public Long lastModifiedMillis() {
+        if (classpathFallback) return null;
         try {
             Path path = requireAvailablePath();
             return Files.getLastModifiedTime(path).toMillis();
@@ -553,7 +597,7 @@ public class ServiceRegistryService {
      */
     public List<Map<String, Object>> listBackups() {
         try {
-            if (resolvedPath == null || resolutionError != null) {
+            if (classpathFallback || resolvedPath == null || resolutionError != null) {
                 return List.of();
             }
             Path parent = resolvedPath.getParent();

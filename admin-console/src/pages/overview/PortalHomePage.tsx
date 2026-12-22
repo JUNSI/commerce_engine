@@ -166,7 +166,7 @@ export default function PortalHomePage() {
     retry: false,
   })
 
-  const approvalsEnabled = moduleAvailability.isModuleEnabled('approvals')
+  const approvalsEnabled = !moduleAvailability.loading && moduleAvailability.isModuleEnabled('approvals')
   const approvalsQuery = useQuery({
     queryKey: ['portal', 'approvals', workspaceId, generation],
     queryFn: () => approvalApi.summary(),

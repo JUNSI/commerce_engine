@@ -166,23 +166,49 @@ test.describe('System management remediation', () => {
     await expect(page.getByText('Static fallback').first()).toBeVisible()
   })
 
-  test('dependency YAML submits a governed proposal instead of overwriting', async ({ page }) => {
+  test('service catalog hides legacy archive by default and exposes it only through an explicit toggle', async ({ page }) => {
     await installMockPlatform(page)
+    const serviceRequests: string[] = []
+    page.on('request', (req) => {
+      if (/\/admin\/api\/v1\/services(\?|$)/.test(req.url())) serviceRequests.push(req.url())
+    })
+    await page.route(/\/admin\/api\/v1\/services\/summary$/, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          code: '200', message: 'success', traceId: 'test',
+          data: {
+            total: 1, registryTotal: 2, archived: 1, up: 1, down: 0, degraded: 0, unknown: 0,
+            deployed: 1, notDeployed: 0, notMonitored: 0, embedded: 0, retired: 1,
+            unregisteredWorkloads: 0, discoverySource: 'kubernetes', discoveryAvailable: true,
+            namespace: 'commerce-engine-dev', generatedAt: '2026-12-22T10:00:00Z',
+          },
+        }),
+      })
+    })
+    await page.route(/\/admin\/api\/v1\/services(?:\?.*)?$/, async (route) => {
+      const includeLegacy = route.request().url().includes('includeLegacy=true')
+      const rows = [
+        { name: 'commerce-runtime', displayName: 'Commerce Runtime', category: 'core', lifecycle: 'active', deploymentStatus: 'DEPLOYED', discoverySource: 'kubernetes', namespace: 'commerce-engine-dev', readyReplicas: 2, desiredReplicas: 2, health: { status: 'UP', reason: 'READY' } },
+        ...(includeLegacy ? [{ name: 'legacy-inventory', displayName: 'Legacy Inventory', category: 'core', lifecycle: 'legacy-retired', deploymentStatus: 'RETIRED', discoverySource: 'kubernetes', health: { status: 'RETIRED', reason: 'LEGACY_RETIRED' } }] : []),
+      ]
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ code: '200', message: 'success', traceId: 'test', data: { data: rows, total: rows.length, page: 0, size: 20, hasNext: false } }),
+      })
+    })
     await loginAsMock(page, 'sys_admin', 'group-richemont')
-    await page.goto('/sc/services?tab=yaml')
-    const editor = page.getByRole('textbox', { name: 'Registry YAML content' })
-    await expect(editor).toBeVisible()
-    const current = await editor.inputValue()
-    await editor.fill(current + '# add note\n')
-    await page.getByRole('button', { name: 'Validate', exact: true }).click()
-    await expect(page.getByText('Validation passed. You can save now.')).toBeVisible()
-    await page.getByRole('button', { name: 'Submit proposal' }).first().click()
-    const dialog = page.getByRole('dialog')
-    await expect(dialog).toBeVisible()
-    await dialog.getByRole('textbox', { name: 'Change reason' }).fill('Add health dependency documentation')
-    await dialog.getByRole('button', { name: 'Submit proposal' }).click()
-    await expect(page.getByText('Registry change submitted for independent approval').first()).toBeVisible({ timeout: 10000 })
-    await expect(page.getByText('Registry change proposals')).toBeVisible()
+    await page.goto('/sc/services')
+    await expect(page.getByText('Commerce Runtime').first()).toBeVisible()
+    await expect(page.getByText('Legacy Inventory')).toHaveCount(0)
+    await expect(page.getByRole('tablist')).toHaveCount(0)
+    const toggle = page.getByRole('switch', { name: /Include legacy archive/ })
+    await expect(toggle).toHaveAttribute('aria-checked', 'false')
+    await toggle.click()
+    await expect(page.getByText('Legacy Inventory')).toBeVisible()
+    await expect.poll(() => serviceRequests.some((url) => /[?&]includeLegacy=true/.test(url))).toBe(true)
   })
 
   test('approval queue blocks self review in the UI and uses server pagination', async ({ page }) => {

@@ -224,6 +224,9 @@ public class AdminController {
     @Value("${ce.admin.service-registry.direct-save-enabled:false}")
     private boolean serviceRegistryDirectSaveEnabled;
 
+    @Value("${ce.admin.service-registry.writes-enabled:false}")
+    private boolean serviceRegistryWritesEnabled;
+
     private String msg(String code, Object... args) {
         return messageSource.getMessage(code, args, LocaleContextHolder.getLocale());
     }
@@ -290,8 +293,9 @@ public class AdminController {
             @RequestParam(defaultValue = "50") int size,
             @RequestParam(required = false) String search,
             @RequestParam(required = false) String category,
-            @RequestParam(required = false) String health) {
-        List<Map<String, Object>> catalog = serviceCatalogService.listCatalog();
+            @RequestParam(required = false) String health,
+            @RequestParam(name = "includeLegacy", defaultValue = "false") boolean includeLegacy) {
+        List<Map<String, Object>> catalog = serviceCatalogService.listCatalog(includeLegacy);
         String query = search == null ? "" : search.trim().toLowerCase(java.util.Locale.ROOT);
         String categoryFilter = category == null ? "" : category.trim().toLowerCase(java.util.Locale.ROOT);
         String healthFilter = health == null ? "" : health.trim().toLowerCase(java.util.Locale.ROOT);
@@ -380,7 +384,16 @@ public class AdminController {
         }
     }
 
+    private void requireRegistryWriteEnabled(String action) {
+        if (!serviceRegistryWritesEnabled) {
+            throw new ResponseStatusException(HttpStatus.GONE,
+                    "Service registry metadata is GitOps-managed (ce.admin.service-registry.writes-enabled=false); "
+                            + "update contracts/dependencies.yaml via Git PR/ConfigMap instead of in-console " + action);
+        }
+    }
+
     private void requireDirectRegistryWriteEnabled(String action) {
+        requireRegistryWriteEnabled(action);
         if (!serviceRegistryDirectSaveEnabled) {
             throw new ResponseStatusException(HttpStatus.GONE,
                     "Direct service registry " + action + " is retired; create a draft proposal, obtain independent approval, then publish");
@@ -417,6 +430,7 @@ public class AdminController {
     @RequirePermission("sc:config:edit")
     @PostMapping("/services/dependencies/proposals")
     public Result<Map<String, Object>> createRegistryProposal(@RequestBody Map<String, String> request) {
+        requireRegistryWriteEnabled("createRegistryProposal");
         return Result.ok(registryGovernanceService.createProposal(
                 request.getOrDefault("yaml", ""), request.get("reason"), currentOperator()),
                 TraceContext.getOrCreate());
@@ -426,6 +440,7 @@ public class AdminController {
     @PostMapping("/services/dependencies/proposals/{id}/approve")
     public Result<Map<String, Object>> approveRegistryProposal(@PathVariable Long id,
                                                                @RequestBody(required = false) Map<String, String> request) {
+        requireRegistryWriteEnabled("approveRegistryProposal");
         String comment = request != null ? request.get("comment") : null;
         return Result.ok(registryGovernanceService.approve(id, currentOperator(), comment), TraceContext.getOrCreate());
     }
@@ -434,6 +449,7 @@ public class AdminController {
     @PostMapping("/services/dependencies/proposals/{id}/reject")
     public Result<Map<String, Object>> rejectRegistryProposal(@PathVariable Long id,
                                                               @RequestBody(required = false) Map<String, String> request) {
+        requireRegistryWriteEnabled("rejectRegistryProposal");
         String reason = request != null ? request.get("reason") : null;
         return Result.ok(registryGovernanceService.reject(id, currentOperator(), reason), TraceContext.getOrCreate());
     }
@@ -441,12 +457,14 @@ public class AdminController {
     @RequirePermission("sc:config:edit")
     @PostMapping("/services/dependencies/proposals/{id}/publish")
     public Result<Map<String, Object>> publishRegistryProposal(@PathVariable Long id) {
+        requireRegistryWriteEnabled("publishRegistryProposal");
         return Result.ok(registryGovernanceService.publish(id, currentOperator()), TraceContext.getOrCreate());
     }
 
     @RequirePermission("sc:config:edit")
     @PostMapping("/services/dependencies/proposals/{id}/discard")
     public Result<Map<String, Object>> discardRegistryProposal(@PathVariable Long id) {
+        requireRegistryWriteEnabled("discardRegistryProposal");
         return Result.ok(registryGovernanceService.discard(id, currentOperator()), TraceContext.getOrCreate());
     }
 
@@ -550,6 +568,7 @@ public class AdminController {
     @RequirePermission("sc:config:edit")
     @PostMapping("/services/backups/restore")
     public Result<Map<String, Object>> restoreRegistryBackup(@RequestBody Map<String, String> request) {
+        requireRegistryWriteEnabled("restoreRegistryBackup");
         requireDirectRegistryWriteEnabled("backup restore");
         String fileName = request.getOrDefault("fileName", "");
         try {
@@ -563,6 +582,7 @@ public class AdminController {
     @RequirePermission("sc:config:edit")
     @PostMapping("/services/backups/restore-proposal")
     public Result<Map<String, Object>> createRestoreProposal(@RequestBody Map<String, String> request) {
+        requireRegistryWriteEnabled("createRestoreProposal");
         String fileName = request.getOrDefault("fileName", "");
         String reason = request.getOrDefault("reason", "");
         return Result.ok(registryGovernanceService.createFromBackup(fileName, reason, currentOperator()),

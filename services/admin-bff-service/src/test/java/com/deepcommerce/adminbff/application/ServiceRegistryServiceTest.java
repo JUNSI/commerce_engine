@@ -64,6 +64,20 @@ class ServiceRegistryServiceTest {
     }
 
     @Test
+    void bundledClasspathRegistryProvidesReadOnlyKubernetesFallback() throws Exception {
+        Path emptyWorkspace = Files.createTempDirectory(tempDir, "bundled-fallback");
+        ServiceRegistryService service = serviceFor(emptyWorkspace, "contracts/dependencies.yaml");
+
+        assertTrue(service.isAvailable(), "bundled contracts/dependencies.yaml should be available on classpath");
+        assertTrue(service.isReadOnly(), "bundled metadata must be read-only in Kubernetes images");
+        assertTrue(service.getRawYaml().contains("dependencies:"));
+        assertTrue(service.listServicesMeta().size() >= 14);
+        assertTrue(service.listBackups().isEmpty());
+        assertThrows(ServiceRegistryUnavailableException.class, () -> service.saveRawYaml(VALID_YAML));
+        assertNull(service.lastModifiedMillis());
+    }
+
+    @Test
     void missingFileFailsReadablyWithoutAbsoluteHostPath() {
         ServiceRegistryService service = serviceFor(tempDir, "contracts/missing.yaml");
         assertFalse(service.isAvailable());
