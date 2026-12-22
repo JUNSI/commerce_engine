@@ -2,15 +2,20 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   Activity,
+  ArrowRightLeft,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  CreditCard,
   Database,
   FlaskConical,
+  Globe,
   Radar,
   RefreshCw,
   Server,
   Settings,
+  Truck,
+  Users,
   XCircle,
 } from 'lucide-react'
 import Badge from '@/components/ui/Badge'
@@ -53,6 +58,19 @@ type ConnectorFilter = 'all' | 'attention' | 'unprobed' | 'probed' | 'disabled'
 
 const MAX_COMPACT_OPERATIONS = 5
 const MAX_COMPACT_PROBES = 5
+
+const TYPE_META: Record<string, { icon: React.ElementType; order: number }> = {
+  oms: { icon: ArrowRightLeft, order: 0 },
+  payment: { icon: CreditCard, order: 1 },
+  channel: { icon: Globe, order: 2 },
+  logistics: { icon: Truck, order: 3 },
+  sap: { icon: Database, order: 4 },
+  crm: { icon: Users, order: 5 },
+}
+
+function typeMeta(type: string) {
+  return TYPE_META[type] || { icon: Server, order: 99 }
+}
 
 function SummaryLink({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {
   return (
@@ -247,6 +265,25 @@ export default function RuntimePanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connectorFilter, sortedIntegrations, t])
 
+  const groupedConnectors = useMemo(() => {
+    const groups = new Map<string, IntegrationConnector[]>()
+    for (const item of filteredIntegrations) {
+      const key = item.type || 'unknown'
+      const list = groups.get(key) || []
+      list.push(item)
+      groups.set(key, list)
+    }
+    return Array.from(groups.entries())
+      .sort((a, b) => (typeMeta(a[0]).order - typeMeta(b[0]).order) || a[0].localeCompare(b[0]))
+      .map(([type, items]) => ({
+        type,
+        items: [...items].sort(
+          (a, b) => Number(isAttention(b)) - Number(isAttention(a)) || a.name.localeCompare(b.name),
+        ),
+      }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filteredIntegrations, t])
+
   const selectedConnector = selectedConnectorId
     ? integrations.find((item) => item.id === selectedConnectorId) || null
     : null
@@ -396,59 +433,86 @@ export default function RuntimePanel({
             {t('integration.noMatchingConnectors', { defaultValue: 'No matching connectors' })}
           </p>
         ) : (
-          <div className="space-y-2">
-            {filteredIntegrations.map((item) => {
-              const health = deriveHealth(item, t)
-              const showProbe = canRunProbe && onProbe && item.simulated !== true && !isDisabled(item)
-              const typeLabel = t(`integration.types.${item.type}`, {
-                defaultValue: (item.type || 'unknown').toUpperCase(),
+          <div className="space-y-4">
+            {groupedConnectors.map((group) => {
+              const groupMeta = typeMeta(group.type)
+              const GroupIcon = groupMeta.icon
+              const groupLabel = t(`integration.types.${group.type}`, {
+                defaultValue: (group.type || 'unknown').toUpperCase(),
               })
-              const lastProbeText = item.simulated === true
-                ? t('integration.runtimeProbeNotApplicable', { defaultValue: 'Not applicable (simulated)' })
-                : item.lastCheckedAt
-                  ? formatDateTime(item.lastCheckedAt)
-                  : t('integration.neverProbed', { defaultValue: 'Never probed' })
               return (
-                <article
-                  key={item.id}
-                  className="flex flex-col gap-2 rounded-md border border-surface-border bg-surface-page px-3 py-2.5 sm:flex-row sm:items-center sm:gap-3"
-                >
-                  <div className="flex min-w-0 flex-1 items-center gap-2">
-                    <Server className="h-4 w-4 shrink-0 text-surface-muted" aria-hidden="true" />
-                    <div className="min-w-0">
-                      <h3 className="truncate text-sm font-medium text-surface-ink" title={item.name}>
-                        {item.name}
-                      </h3>
-                      <p className="truncate font-mono text-xs text-surface-muted" title={item.id}>
-                        {item.id}
-                      </p>
-                    </div>
+                <section key={group.type} aria-labelledby={`runtime-type-${group.type}`} className="space-y-2">
+                  <div className="flex items-center gap-2 border-b border-surface-border/60 pb-1.5">
+                    <GroupIcon className="h-4 w-4 text-status-info" aria-hidden="true" />
+                    <h3 id={`runtime-type-${group.type}`} className="text-sm font-semibold text-surface-ink">
+                      {groupLabel}
+                    </h3>
+                    <span className="text-xs tabular-nums text-surface-muted">{group.items.length}</span>
                   </div>
-                  <StatusBadge tone={health.tone} label={health.label} icon={health.icon} size="sm" />
-                  <div className="hidden min-w-0 flex-1 truncate text-xs text-surface-secondary lg:block">
-                    {sourceLabel(item, t)} · {typeLabel}
-                    {item.environment ? ` · ${item.environment}` : ''}
+                  <div className="space-y-2">
+                    {group.items.map((item) => {
+                      const health = deriveHealth(item, t)
+                      const showProbe = canRunProbe && onProbe && item.simulated !== true && !isDisabled(item)
+                      const itemMeta = typeMeta(item.type)
+                      const TypeIcon = itemMeta.icon
+                      const typeLabel = t(`integration.types.${item.type}`, {
+                        defaultValue: (item.type || 'unknown').toUpperCase(),
+                      })
+                      const lastProbeText = item.simulated === true
+                        ? t('integration.runtimeProbeNotApplicable', { defaultValue: 'Not applicable (simulated)' })
+                        : item.lastCheckedAt
+                          ? formatDateTime(item.lastCheckedAt)
+                          : t('integration.neverProbed', { defaultValue: 'Never probed' })
+                      return (
+                        <article
+                          key={item.id}
+                          className="flex flex-col gap-2 rounded-md border border-surface-border bg-surface-page px-3 py-2.5 sm:flex-row sm:items-center sm:gap-3"
+                        >
+                          <div className="flex min-w-0 flex-1 items-center gap-2">
+                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-surface-border bg-surface-card text-status-info">
+                              <TypeIcon className="h-4 w-4" aria-hidden="true" />
+                            </div>
+                            <div className="min-w-0">
+                              <h4 className="truncate text-sm font-medium text-surface-ink" title={item.name}>
+                                {item.name}
+                              </h4>
+                              <p className="truncate font-mono text-xs text-surface-muted" title={item.id}>
+                                {item.id}
+                              </p>
+                            </div>
+                          </div>
+                          <StatusBadge tone={health.tone} label={health.label} icon={health.icon} size="sm" />
+                          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-xs">
+                            <Badge tone="default" size="sm">{typeLabel}</Badge>
+                            <span className="min-w-0 truncate text-surface-muted">
+                              {sourceLabel(item, t)}
+                              {item.environment ? ` · ${item.environment}` : ''}
+                            </span>
+                          </div>
+                          <div className="text-xs tabular-nums text-surface-muted sm:w-36 sm:text-right">{lastProbeText}</div>
+                          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                            {showProbe && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="secondary"
+                                loading={probingKey === item.id}
+                                disabled={probingKey !== null && probingKey !== item.id}
+                                onClick={() => onProbe?.(item)}
+                              >
+                                {probingKey !== item.id && <Radar className="h-3.5 w-3.5" aria-hidden="true" />}
+                                {t('integration.probeNow', { defaultValue: 'Probe Health' })}
+                              </Button>
+                            )}
+                            <Button type="button" size="sm" variant="ghost" onClick={() => setSelectedConnectorId(item.id)}>
+                              {t('integration.viewDetails', { defaultValue: 'View Details' })}
+                            </Button>
+                          </div>
+                        </article>
+                      )
+                    })}
                   </div>
-                  <div className="text-xs tabular-nums text-surface-muted sm:w-36 sm:text-right">{lastProbeText}</div>
-                  <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                    {showProbe && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="secondary"
-                        loading={probingKey === item.id}
-                        disabled={probingKey !== null && probingKey !== item.id}
-                        onClick={() => onProbe?.(item)}
-                      >
-                        {probingKey !== item.id && <Radar className="h-3.5 w-3.5" aria-hidden="true" />}
-                        {t('integration.probeNow', { defaultValue: 'Probe Health' })}
-                      </Button>
-                    )}
-                    <Button type="button" size="sm" variant="ghost" onClick={() => setSelectedConnectorId(item.id)}>
-                      {t('integration.viewDetails', { defaultValue: 'View Details' })}
-                    </Button>
-                  </div>
-                </article>
+                </section>
               )
             })}
           </div>
