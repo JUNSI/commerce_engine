@@ -8,6 +8,7 @@ import {
   ArrowRightLeft,
   CheckCircle2,
   FlaskConical,
+  Info,
   Plug,
   RefreshCw,
   Settings,
@@ -42,13 +43,20 @@ import {
   sourceLabel,
   type IntegrationConnector,
 } from '@/components/business/integration/integrationUtils'
-import { useConsole } from '@/contexts/ConsoleContext'
+import { useConsole, type Workspace } from '@/contexts/ConsoleContext'
 import { usePermission } from '@/hooks/usePermission'
-import { integrationApi, isStaleError } from '@/services/api'
+import { integrationApi, isStaleError, workspaceApi, type ApiWorkspaceScope } from '@/services/api'
 import { apiErrorMessage } from '@/utils/errors'
 import { formatDateTime } from '@/utils/format'
 
 type IntegrationTab = 'overview' | 'oms' | 'adapters' | 'runtime'
+
+interface PageWorkspaceScope {
+  workspace: Workspace
+  token: string
+}
+
+const FOLLOW_PLATFORM_WORKSPACE = '__platform__'
 
 const TAB_KEYS: IntegrationTab[] = ['overview', 'oms', 'adapters', 'runtime']
 
@@ -70,11 +78,11 @@ function resolveTab(value: string | null): IntegrationTab {
 
 export default function IntegrationLandscapePage() {
   const { t } = useTranslation()
-  const { state, setWorkspace } = useConsole()
+  const { state } = useConsole()
   const workspace = state.currentWorkspace
   const workspaceId = state.workspaceId
   const generation = state.generation
-  const isGroup = workspace?.type === 'group'
+  const platformIsGroup = workspace?.type === 'group'
   const queryClient = useQueryClient()
   const canSwitchPermission = usePermission('ic:adapter:switch')
   const canQueryPermission = usePermission('ic:adapter:availability')
@@ -110,10 +118,31 @@ export default function IntegrationLandscapePage() {
   const [exportingHistory, setExportingHistory] = useState(false)
   const historySize = 10
 
+  // Page-local Integration data source. Selecting a Maison here only scopes requests made by
+  // this page; it never mutates the platform workspace session or localStorage.
+  const [pageScope, setPageScope] = useState<PageWorkspaceScope | null>(null)
+  const [scopeLoading, setScopeLoading] = useState(false)
+  const [scopeError, setScopeError] = useState<string | null>(null)
+  const scopeSeqRef = useRef(0)
+
+  const effectiveWorkspace = pageScope?.workspace ?? workspace
+  const effectiveWorkspaceId = effectiveWorkspace?.id || workspaceId
+  const isGroup = effectiveWorkspace?.type === 'group'
+  const requestScope = useMemo<ApiWorkspaceScope | undefined>(() => (
+    pageScope
+      ? {
+          workspaceId: pageScope.workspace.id,
+          tenantId: pageScope.workspace.tenantId,
+          maisonId: pageScope.workspace.maisonId,
+          token: pageScope.token,
+        }
+      : undefined
+  ), [pageScope])
+
   const capabilitiesQuery = useQuery({
-    queryKey: ['ic-capabilities', workspaceId, generation],
-    queryFn: () => integrationApi.capabilities(),
-    enabled: Boolean(workspaceId),
+    queryKey: ['ic-capabilities', effectiveWorkspaceId, generation],
+    queryFn: () => integrationApi.capabilities(requestScope),
+    enabled: Boolean(effectiveWorkspaceId),
     retry: false,
   })
   const capabilities = capabilitiesQuery.data || null
@@ -122,14 +151,26 @@ export default function IntegrationLandscapePage() {
     () => state.workspaces.filter((item) => item.type === 'maison'),
     [state.workspaces],
   )
+  const selectableMaisonWorkspaces = useMemo(
+    () => maisonWorkspaces.filter((item) => item.id !== workspaceId),
+    [maisonWorkspaces, workspaceId],
+  )
+
+  // A global workspace switch (sidebar / workspace page) always resets the page-local scope.
+  useEffect(() => {
+    scopeSeqRef.current += 1
+    setPageScope(null)
+    setScopeLoading(false)
+    setScopeError(null)
+  }, [workspaceId, generation])
 
   const loadLandscape = useCallback(async () => {
-    if (!workspaceId) return
+    if (!effectiveWorkspaceId) return
     const seq = ++landscapeSeqRef.current
     setLoading(true)
     setError(null)
     try {
-      const rows = await integrationApi.landscape()
+      const rows = await integrationApi.landscape(undefined, requestScope)
       if (seq !== landscapeSeqRef.current) return
       const parsed = Array.isArray(rows) ? rows.map(parseIntegration) : []
       setIntegrations(parsed)
@@ -145,7 +186,7 @@ export default function IntegrationLandscapePage() {
         setHasLoaded(true)
       }
     }
-  }, [workspaceId, generation, t])
+  }, [effectiveWorkspaceId, generation, requestScope, t])
 
   useEffect(() => {
     landscapeSeqRef.current += 1
@@ -164,25 +205,25 @@ export default function IntegrationLandscapePage() {
     setProbingKey(null)
     setHistoryPage(0)
     setHistoryFilters({})
-  }, [workspaceId, generation])
+  }, [effectiveWorkspaceId, generation])
 
   useEffect(() => {
-    if (!workspaceId) return
+    if (!effectiveWorkspaceId) return
     void loadLandscape()
-  }, [loadLandscape, workspaceId])
+  }, [loadLandscape, effectiveWorkspaceId])
 
   useEffect(() => {
-    if (!autoRefresh || !workspaceId) return
+    if (!autoRefresh || !effectiveWorkspaceId) return
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         void loadLandscape()
       }
     }, 30000)
     return () => window.clearInterval(timer)
-  }, [autoRefresh, workspaceId, loadLandscape])
+  }, [autoRefresh, effectiveWorkspaceId, loadLandscape])
 
   useEffect(() => {
-    if (!workspaceId) return
+    if (!effectiveWorkspaceId) return
     const onFocus = () => {
       if (document.visibilityState === 'visible') {
         void loadLandscape()
@@ -194,30 +235,30 @@ export default function IntegrationLandscapePage() {
       window.removeEventListener('focus', onFocus)
       document.removeEventListener('visibilitychange', onFocus)
     }
-  }, [workspaceId, loadLandscape])
+  }, [effectiveWorkspaceId, loadLandscape])
 
   const boundOms = useMemo(
     () => (isGroup ? null : integrations.find((item) => item.type === 'oms' && item.bound === true) || null),
     [integrations, isGroup],
   )
 
-  const scopeId = workspace?.maisonId || workspace?.tenantId || ''
-  const scopeLabel = workspace
-    ? `${workspace.name}${scopeId ? ` · ${scopeId}` : ''}`
+  const scopeId = effectiveWorkspace?.maisonId || effectiveWorkspace?.tenantId || ''
+  const scopeLabel = effectiveWorkspace
+    ? `${effectiveWorkspace.name}${scopeId ? ` · ${scopeId}` : ''}`
     : '-'
 
   const selectedConnector = detailId ? integrations.find((item) => item.id === detailId) || null : null
   const detailNotFound = Boolean(detailId && hasLoaded && !error && !selectedConnector)
 
-  const historyEnabled = activeTab === 'oms' && !isGroup && Boolean(workspaceId)
+  const historyEnabled = activeTab === 'oms' && !isGroup && Boolean(effectiveWorkspaceId)
   const historyQuery = useQuery({
-    queryKey: ['ic-oms-history-page', workspaceId, generation, historyPage, historyFilters],
+    queryKey: ['ic-oms-history-page', effectiveWorkspaceId, generation, historyPage, historyFilters],
     queryFn: () =>
       integrationApi.omsHistoryPage({
         ...historyFilters,
         page: historyPage,
         size: historySize,
-      }),
+      }, requestScope),
     enabled: historyEnabled,
     retry: false,
   })
@@ -234,25 +275,55 @@ export default function IntegrationLandscapePage() {
       })()
     : null
 
-  const runtimeEnabled = activeTab === 'runtime' && Boolean(workspaceId)
+  const runtimeEnabled = activeTab === 'runtime' && Boolean(effectiveWorkspaceId)
   const operationsQuery = useQuery({
-    queryKey: ['ic-operations', workspaceId, generation],
-    queryFn: () => integrationApi.operations({ limit: 30 }),
+    queryKey: ['ic-operations', effectiveWorkspaceId, generation],
+    queryFn: () => integrationApi.operations({ limit: 30 }, requestScope),
     enabled: runtimeEnabled && !isGroup,
     retry: false,
   })
   const healthChecksQuery = useQuery({
-    queryKey: ['ic-health-checks', workspaceId, generation],
-    queryFn: () => integrationApi.healthChecks({ limit: 20 }),
+    queryKey: ['ic-health-checks', effectiveWorkspaceId, generation],
+    queryFn: () => integrationApi.healthChecks({ limit: 20 }, requestScope),
     enabled: runtimeEnabled,
     retry: false,
   })
   const masterDataQuery = useQuery({
-    queryKey: ['ic-master-data-status', workspaceId, generation],
-    queryFn: () => integrationApi.masterDataStatus(),
+    queryKey: ['ic-master-data-status', effectiveWorkspaceId, generation],
+    queryFn: () => integrationApi.masterDataStatus(requestScope),
     enabled: runtimeEnabled && !isGroup,
     retry: false,
   })
+
+  const selectPageScope = async (nextValue: string) => {
+    const seq = ++scopeSeqRef.current
+    setScopeError(null)
+    if (!nextValue || nextValue === FOLLOW_PLATFORM_WORKSPACE || nextValue === workspaceId) {
+      setScopeLoading(false)
+      setPageScope(null)
+      return
+    }
+    const target = state.workspaces.find((item) => item.id === nextValue && item.type === 'maison')
+    if (!target) {
+      setScopeLoading(false)
+      setScopeError(t('integration.noMaisonWorkspace', { defaultValue: 'No Maison workspace is authorized for this user.' }))
+      return
+    }
+    setScopeLoading(true)
+    try {
+      const session = await workspaceApi.session(nextValue)
+      if (seq !== scopeSeqRef.current) return
+      if (!session?.workspace || !session?.token) {
+        throw new Error('Workspace session response is incomplete')
+      }
+      setPageScope({ workspace: session.workspace as Workspace, token: String(session.token) })
+    } catch (err: any) {
+      if (seq !== scopeSeqRef.current || isStaleError(err)) return
+      setScopeError(apiErrorMessage(err, t, 'errors.workspaceFailed'))
+    } finally {
+      if (seq === scopeSeqRef.current) setScopeLoading(false)
+    }
+  }
 
   const setTab = (nextTab: IntegrationTab) => {
     const next = new URLSearchParams(searchParams)
@@ -337,7 +408,7 @@ export default function IntegrationLandscapePage() {
         acknowledgeUnprobed: needsHealthAck ? acknowledgeUnprobed : false,
         instanceId: target.instanceId || undefined,
         environment: target.environment || undefined,
-      })
+      }, requestScope)
       setPendingSwitch(null)
       setSwitchReason('')
       setAcknowledgeUnprobed(false)
@@ -361,7 +432,7 @@ export default function IntegrationLandscapePage() {
     if (exportingHistory) return
     setExportingHistory(true)
     try {
-      const blob = await integrationApi.omsHistoryExport(historyFilters)
+      const blob = await integrationApi.omsHistoryExport(historyFilters, requestScope)
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
@@ -409,7 +480,7 @@ export default function IntegrationLandscapePage() {
       const result = await integrationApi.probeConnector(connector.id, {
         instanceId: connector.instanceId || undefined,
         environment: connector.environment || undefined,
-      })
+      }, requestScope)
       setActionMessage(probeSummary(result, connector.name))
       await loadLandscape()
       await queryClient.invalidateQueries({ queryKey: ['ic-health-checks'] })
@@ -429,7 +500,7 @@ export default function IntegrationLandscapePage() {
     setActionError(null)
     setActionMessage(null)
     try {
-      const result = await integrationApi.probeAll()
+      const result = await integrationApi.probeAll(undefined, requestScope)
       setActionMessage(
         t('integration.probeAllResult', {
           defaultValue: 'Probe complete: {{healthy}} healthy, {{unhealthy}} failed, {{skipped}} simulated skipped.',
@@ -455,7 +526,7 @@ export default function IntegrationLandscapePage() {
     void queryClient.invalidateQueries({ queryKey: ['ic-operations'] })
   }, [loadLandscape, queryClient])
 
-  const availabilityResetKey = `${workspaceId || 'none'}:${generation}:${refreshEpoch}:${boundOms?.id || 'none'}`
+  const availabilityResetKey = `${effectiveWorkspaceId || 'none'}:${generation}:${refreshEpoch}:${boundOms?.id || 'none'}`
 
   const boundHealth = boundOms ? deriveHealth(boundOms, t) : null
   const boundKind = boundOms ? sourceKind(boundOms) : 'unverified'
@@ -478,15 +549,56 @@ export default function IntegrationLandscapePage() {
                 return meta ? t(meta.labelKey, { defaultValue: meta.defaultLabel }) : t('integration.title')
               })()
         }
-        breadcrumb={isGroup ? t('menu.integrationHub') : t('menu.integration')}
+        breadcrumb={platformIsGroup ? t('menu.integrationHub') : t('menu.integration')}
       />
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-surface-border bg-surface-card px-4 py-3 text-xs text-surface-secondary">
         <span className="flex flex-wrap items-center gap-1.5">
           <span className="text-surface-muted">{t('integration.scope', { defaultValue: 'Scope' })}:</span>
-          <span className="font-medium text-surface-ink">{workspace?.name || '-'}</span>
+          <span className="font-medium text-surface-ink">{effectiveWorkspace?.name || '-'}</span>
           {scopeId && <span className="font-mono text-xs text-surface-muted">{scopeId}</span>}
+          {pageScope && (
+            <Tag tone="gold">{t('integration.pageDataSourceOnly', { defaultValue: 'This page only' })}</Tag>
+          )}
         </span>
+        {(selectableMaisonWorkspaces.length > 0 || pageScope || isGroup) && (
+          <span className="flex flex-wrap items-center gap-1.5">
+            <label htmlFor="integration-workspace-switch" className="text-surface-muted">
+              {t('integration.pageDataSource', { defaultValue: 'Page data source' })}:
+            </label>
+            {selectableMaisonWorkspaces.length > 0 || pageScope ? (
+              <select
+                id="integration-workspace-switch"
+                value={pageScope?.workspace.id || FOLLOW_PLATFORM_WORKSPACE}
+                onChange={(event) => void selectPageScope(event.target.value)}
+                disabled={scopeLoading}
+                aria-busy={scopeLoading || undefined}
+                aria-label={t('integration.pageDataSource', { defaultValue: 'Page data source' })}
+                className="min-h-[36px] min-w-[200px] max-w-full rounded-md border border-surface-border bg-surface-card px-2.5 py-1.5 text-xs font-medium text-surface-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 disabled:opacity-60"
+              >
+                <option value={FOLLOW_PLATFORM_WORKSPACE}>
+                  {t('integration.pageDataSourceFollow', {
+                    workspace: workspace?.name || '-',
+                    defaultValue: 'Follow platform workspace ({{workspace}})',
+                  })}
+                </option>
+                {selectableMaisonWorkspaces.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                    {item.maisonId ? ` · ${item.maisonId}` : ''}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span className="text-surface-muted">
+                {t('integration.noMaisonWorkspace', { defaultValue: 'No Maison workspace is authorized for this user.' })}
+              </span>
+            )}
+            {scopeLoading && (
+              <span role="status" className="text-surface-muted">{t('common.loading')}</span>
+            )}
+          </span>
+        )}
         <span className="flex flex-wrap items-center gap-1.5">
           <span className="text-surface-muted">{t('integration.environment')}:</span>
           <span className="font-mono text-surface-ink">{state.environment}</span>
@@ -547,53 +659,66 @@ export default function IntegrationLandscapePage() {
         </span>
       </div>
 
+      {pageScope && (
+        <div
+          role="status"
+          className="flex flex-col gap-3 rounded-md border border-status-info-border bg-status-info-bg px-4 py-3 text-xs text-status-info sm:flex-row sm:items-center sm:justify-between"
+        >
+          <span className="flex items-start gap-2">
+            <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>
+              {t('integration.pageDataSourceNote', {
+                workspace: pageScope.workspace.name,
+                platform: workspace?.name || '-',
+                defaultValue: 'Showing {{workspace}} data on this page only. The platform workspace remains {{platform}}.',
+              })}
+            </span>
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            loading={scopeLoading}
+            onClick={() => void selectPageScope(FOLLOW_PLATFORM_WORKSPACE)}
+          >
+            {t('integration.pageDataSourceReset', { defaultValue: 'Follow platform workspace' })}
+          </Button>
+        </div>
+      )}
+
+      {scopeError && (
+        <div
+          role="alert"
+          className="flex items-start justify-between gap-3 rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-sm text-status-error"
+        >
+          <span>{scopeError}</span>
+          <button
+            type="button"
+            onClick={() => setScopeError(null)}
+            aria-label={t('common.close')}
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-black/5"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
       {isGroup && (
         <div
           role="status"
-          className="flex flex-col gap-3 rounded-md border border-status-info-border bg-status-info-bg p-4 text-status-info sm:flex-row sm:items-center sm:justify-between"
+          className="flex items-start gap-2 rounded-md border border-status-info-border bg-status-info-bg p-4 text-status-info"
         >
-          <div className="flex items-start gap-2">
-            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <div className="min-w-0">
-              <p className="text-sm font-medium">
-                {t('integration.groupReadOnlyTitle', { defaultValue: 'Group workspace — read-only integration view' })}
-              </p>
-              <p className="mt-0.5 text-xs leading-relaxed">
-                {t('integration.groupReadOnlyDesc', {
-                  defaultValue:
-                    'OMS binding switches and sellable availability queries require a Maison workspace. Connector data shown here is read-only.',
-                })}
-              </p>
-            </div>
-          </div>
-          <div className="flex shrink-0 flex-col gap-1 sm:items-end">
-            <label htmlFor="integration-workspace-switch" className="text-xs font-medium text-status-info">
-              {t('integration.switchWorkspace', { defaultValue: 'Switch Workspace' })}
-            </label>
-            {maisonWorkspaces.length > 0 ? (
-              <select
-                id="integration-workspace-switch"
-                value=""
-                onChange={(event) => {
-                  if (event.target.value) void setWorkspace(event.target.value)
-                }}
-                className="min-h-[40px] min-w-[220px] rounded-md border border-status-info-border bg-surface-card px-3 py-2 text-xs text-surface-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
-              >
-                <option value="">
-                  {t('integration.switchWorkspacePlaceholder', { defaultValue: 'Select a Maison workspace…' })}
-                </option>
-                {maisonWorkspaces.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                    {item.maisonId ? ` · ${item.maisonId}` : ''}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <span className="text-xs text-status-info">
-                {t('integration.noMaisonWorkspace', { defaultValue: 'No Maison workspace is authorized for this user.' })}
-              </span>
-            )}
+          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <div className="min-w-0">
+            <p className="text-sm font-medium">
+              {t('integration.groupReadOnlyTitle', { defaultValue: 'Group workspace — read-only integration view' })}
+            </p>
+            <p className="mt-0.5 text-xs leading-relaxed">
+              {t('integration.groupReadOnlyDesc', {
+                defaultValue:
+                  'OMS binding switches and sellable availability queries require a Maison workspace. Connector data shown here is read-only. Use Page data source to view a Maison without switching the platform workspace.',
+              })}
+            </p>
           </div>
         </div>
       )}
@@ -748,6 +873,7 @@ export default function IntegrationLandscapePage() {
                   canQuery={!isGroup && canQueryPermission}
                   simulatorAllowed={capabilities?.simulatorAllowed === true}
                   resetKey={availabilityResetKey}
+                  workspaceScope={requestScope}
                   onAvailabilitySuccess={handleAvailabilitySuccess}
                 />
               </div>

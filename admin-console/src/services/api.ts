@@ -12,6 +12,37 @@ const api = axios.create({
   },
 })
 
+/**
+ * Optional per-request workspace scope. Used by pages that need a page-local data source
+ * (for example the Integration Landscape Maison view) without switching the platform workspace.
+ * The session token is still issued by the workspace session exchange, so backend JWT and
+ * header ownership checks remain fully enforced.
+ */
+export interface ApiWorkspaceScope {
+  workspaceId: string
+  tenantId?: string | null
+  maisonId?: string | null
+  token?: string | null
+}
+
+type ScopedRequestConfig = AxiosRequestConfig & { _ceWorkspaceScope?: ApiWorkspaceScope }
+
+function withWorkspaceScope(scope?: ApiWorkspaceScope): AxiosRequestConfig {
+  return scope ? ({ _ceWorkspaceScope: scope } as ScopedRequestConfig) : {}
+}
+
+function applyScopeHeader(config: ScopedRequestConfig, name: string, value?: string | null) {
+  const headers = config.headers as any
+  if (!headers) return
+  if (value) {
+    headers[name] = value
+  } else if (typeof headers.delete === 'function') {
+    headers.delete(name)
+  } else {
+    delete headers[name]
+  }
+}
+
 let apiGeneration = 0
 let activeAbortController = new AbortController()
 
@@ -40,20 +71,33 @@ api.interceptors.request.use((config) => {
   if (shouldRenewToken(getToken())) {
     // Signed JWTs are renewed only through the IdP / workspace session exchange.
   }
-  const token = getToken()
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`
-    const payload = parseToken(token)
-    const tenant = payload?.tenant
-    if (tenant) {
-      config.headers['X-CE-Tenant-Id'] = tenant
-      if (payload?.maison) {
-        config.headers['X-CE-Maison-Id'] = payload.maison
-      }
+  const scopedConfig = config as ScopedRequestConfig
+  const scope = scopedConfig._ceWorkspaceScope
+  if (scope) {
+    if (scope.token) {
+      config.headers.Authorization = `Bearer ${scope.token}`
+    } else {
+      applyScopeHeader(scopedConfig, 'Authorization', null)
     }
-    const workspaceId = payload?.workspaceId || localStorage.getItem('current_workspace_id')
-    if (workspaceId) {
-      config.headers['X-CE-Workspace-Id'] = workspaceId
+    applyScopeHeader(scopedConfig, 'X-CE-Tenant-Id', scope.tenantId)
+    applyScopeHeader(scopedConfig, 'X-CE-Maison-Id', scope.maisonId)
+    applyScopeHeader(scopedConfig, 'X-CE-Workspace-Id', scope.workspaceId)
+  } else {
+    const token = getToken()
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`
+      const payload = parseToken(token)
+      const tenant = payload?.tenant
+      if (tenant) {
+        config.headers['X-CE-Tenant-Id'] = tenant
+        if (payload?.maison) {
+          config.headers['X-CE-Maison-Id'] = payload.maison
+        }
+      }
+      const workspaceId = payload?.workspaceId || localStorage.getItem('current_workspace_id')
+      if (workspaceId) {
+        config.headers['X-CE-Workspace-Id'] = workspaceId
+      }
     }
   }
   ;(config as any)._ceGeneration = apiGeneration
@@ -840,17 +884,20 @@ export const traceApi = {
 }
 
 export const integrationApi = {
-  capabilities: (): Promise<Record<string, any>> => api.get('/api/v1/integrations/capabilities'),
-  landscape: (params?: Record<string, any>): Promise<any[]> =>
-    api.get('/api/v1/integrations/landscape', { params: cleanParams(params) }),
+  capabilities: (scope?: ApiWorkspaceScope): Promise<Record<string, any>> =>
+    api.get('/api/v1/integrations/capabilities', withWorkspaceScope(scope)),
+  landscape: (params?: Record<string, any>, scope?: ApiWorkspaceScope): Promise<any[]> =>
+    api.get('/api/v1/integrations/landscape', { params: cleanParams(params), ...withWorkspaceScope(scope) }),
   switchOms: (payload: {
     connectorId: string
     reason: string
     acknowledgeUnprobed?: boolean
     instanceId?: string
     environment?: string
-  }): Promise<any> => api.post('/api/v1/integrations/oms/switch', payload),
-  omsHistory: (): Promise<any[]> => api.get('/api/v1/integrations/oms/history'),
+  }, scope?: ApiWorkspaceScope): Promise<any> =>
+    api.post('/api/v1/integrations/oms/switch', payload, withWorkspaceScope(scope)),
+  omsHistory: (scope?: ApiWorkspaceScope): Promise<any[]> =>
+    api.get('/api/v1/integrations/oms/history', withWorkspaceScope(scope)),
   omsHistoryPage: (params?: {
     connectorId?: string
     operator?: string
@@ -858,26 +905,35 @@ export const integrationApi = {
     to?: string
     page?: number
     size?: number
-  }): Promise<{ items: any[]; total: number; page: number; size: number; hasNext: boolean }> =>
-    api.get('/api/v1/integrations/oms/history/page', { params: cleanParams(params) }),
+  }, scope?: ApiWorkspaceScope): Promise<{ items: any[]; total: number; page: number; size: number; hasNext: boolean }> =>
+    api.get('/api/v1/integrations/oms/history/page', { params: cleanParams(params), ...withWorkspaceScope(scope) }),
   omsHistoryExport: (params?: {
     connectorId?: string
     operator?: string
     from?: string
     to?: string
-  }): Promise<Blob> =>
-    api.get('/api/v1/integrations/oms/history/export', { params: cleanParams(params), responseType: 'blob' }),
-  operations: (params?: { connectorId?: string; action?: string; limit?: number }): Promise<any[]> =>
-    api.get('/api/v1/integrations/operations', { params: cleanParams(params) }),
-  healthChecks: (params?: { connectorId?: string; limit?: number }): Promise<any[]> =>
-    api.get('/api/v1/integrations/health/checks', { params: cleanParams(params) }),
-  probeConnector: (connectorId: string, params?: { instanceId?: string; environment?: string }): Promise<any> =>
+  }, scope?: ApiWorkspaceScope): Promise<Blob> =>
+    api.get('/api/v1/integrations/oms/history/export', {
+      params: cleanParams(params),
+      responseType: 'blob',
+      ...withWorkspaceScope(scope),
+    }),
+  operations: (params?: { connectorId?: string; action?: string; limit?: number }, scope?: ApiWorkspaceScope): Promise<any[]> =>
+    api.get('/api/v1/integrations/operations', { params: cleanParams(params), ...withWorkspaceScope(scope) }),
+  healthChecks: (params?: { connectorId?: string; limit?: number }, scope?: ApiWorkspaceScope): Promise<any[]> =>
+    api.get('/api/v1/integrations/health/checks', { params: cleanParams(params), ...withWorkspaceScope(scope) }),
+  probeConnector: (connectorId: string, params?: { instanceId?: string; environment?: string }, scope?: ApiWorkspaceScope): Promise<any> =>
     api.post(`/api/v1/integrations/connectors/${encodeURIComponent(connectorId)}/probe`, undefined, {
       params: cleanParams(params),
+      ...withWorkspaceScope(scope),
     }),
-  probeAll: (environment?: string): Promise<any> =>
-    api.post('/api/v1/integrations/connectors/probe', undefined, { params: cleanParams({ environment }) }),
-  masterDataStatus: (): Promise<any> => api.get('/api/v1/integrations/master-data/status'),
+  probeAll: (environment?: string, scope?: ApiWorkspaceScope): Promise<any> =>
+    api.post('/api/v1/integrations/connectors/probe', undefined, {
+      params: cleanParams({ environment }),
+      ...withWorkspaceScope(scope),
+    }),
+  masterDataStatus: (scope?: ApiWorkspaceScope): Promise<any> =>
+    api.get('/api/v1/integrations/master-data/status', withWorkspaceScope(scope)),
   availability: (body: {
     sku: string
     quantity?: number
@@ -886,9 +942,10 @@ export const integrationApi = {
     nodeCode?: string
     sellingEntityId?: string
     marketId?: string
-  }): Promise<any> => api.post('/api/v1/inventory/availability', body),
-  cachedSellable: (params: { sku: string; channel?: string; nodeCode?: string; sellingEntityId?: string }): Promise<any> =>
-    api.get('/api/v1/inventory/sellable', { params: cleanParams(params) }),
+  }, scope?: ApiWorkspaceScope): Promise<any> =>
+    api.post('/api/v1/inventory/availability', body, withWorkspaceScope(scope)),
+  cachedSellable: (params: { sku: string; channel?: string; nodeCode?: string; sellingEntityId?: string }, scope?: ApiWorkspaceScope): Promise<any> =>
+    api.get('/api/v1/inventory/sellable', { params: cleanParams(params), ...withWorkspaceScope(scope) }),
 }
 
 export const paymentIntentApi = {

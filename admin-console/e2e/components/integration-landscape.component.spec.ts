@@ -67,7 +67,7 @@ test.describe('Integration Landscape', () => {
     await expect(page.getByRole('heading', { name: 'Integration Landscape', level: 1 })).toBeVisible()
   })
 
-  test('group workspace is read-only, hides unauthorized OMS semantics and provides a working workspace switcher', async ({ page }) => {
+  test('group workspace is read-only and page data source switches only this page', async ({ page }) => {
     await installMockPlatform(page)
     await loginAsMock(page, 'sys_admin', 'group-richemont')
     await page.goto('/ic/landscape')
@@ -76,8 +76,28 @@ test.describe('Integration Landscape', () => {
     await expect(page.getByText('Group workspace — read-only integration view')).toBeVisible()
     await expect(page.getByText('Maison-scoped').first()).toBeVisible()
     await expect(page.getByText('Unauthorized').first()).toHaveCount(0)
+    await expect(page.locator('#workspace-switcher')).toHaveValue('group-richemont')
+    const platformToken = await page.evaluate(() => localStorage.getItem('access_token'))
+
     await page.locator('#integration-workspace-switch').selectOption('maison-cartier')
-    await expect(page.getByText('Cartier Maison').first()).toBeVisible()
+    await expect(page.getByText('This page only', { exact: true })).toBeVisible()
+    await expect(
+      page.getByText('Showing Cartier Maison data on this page only. The platform workspace remains Richemont Group.'),
+    ).toBeVisible()
+    await expect(page.locator('span.font-medium.text-surface-ink').filter({ hasText: 'Cartier Maison' }).first()).toBeVisible()
+    await expect(page.getByText('Group workspace — read-only integration view')).toHaveCount(0)
+    await expect(
+      page.getByTestId('integration-card').filter({ hasText: 'OMS-Baozun' }).first()
+        .getByRole('button', { name: 'Switch Over' }),
+    ).toBeVisible()
+    // Page-local data source must not switch the platform workspace session.
+    await expect(page.locator('#workspace-switcher')).toHaveValue('group-richemont')
+    expect(await page.evaluate(() => localStorage.getItem('current_workspace_id'))).toBe('group-richemont')
+    expect(await page.evaluate(() => localStorage.getItem('access_token'))).toBe(platformToken)
+
+    await page.locator('#integration-workspace-switch').selectOption('__platform__')
+    await expect(page.getByText('Group workspace — read-only integration view')).toBeVisible()
+    await expect(page.locator('#workspace-switcher')).toHaveValue('group-richemont')
   })
 
   test('adapter directory shows configuration metadata and runtime shows scoped timeline and projections', async ({ page }) => {

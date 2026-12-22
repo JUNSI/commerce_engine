@@ -15,7 +15,7 @@ import Select from '@/components/ui/Select'
 import Button from '@/components/ui/Button'
 import StatusBadge from '@/components/ui/StatusBadge'
 import Badge from '@/components/ui/Badge'
-import { integrationApi, isStaleError } from '@/services/api'
+import { integrationApi, isStaleError, type ApiWorkspaceScope } from '@/services/api'
 import { apiErrorMessage } from '@/utils/errors'
 import { formatDateTime } from '@/utils/format'
 import {
@@ -31,6 +31,7 @@ interface AvailabilityPanelProps {
   canQuery: boolean
   resetKey: string
   simulatorAllowed?: boolean
+  workspaceScope?: ApiWorkspaceScope
   onAvailabilitySuccess?: () => void
 }
 
@@ -60,6 +61,7 @@ export default function AvailabilityPanel({
   canQuery,
   resetKey,
   simulatorAllowed = false,
+  workspaceScope,
   onAvailabilitySuccess,
 }: AvailabilityPanelProps) {
   const { t } = useTranslation()
@@ -113,7 +115,7 @@ export default function AvailabilityPanel({
         channel: payload.channel,
         nodeCode: payload.nodeCode,
         ...(payload.sellingEntityId ? { sellingEntityId: payload.sellingEntityId } : {}),
-      })
+      }, workspaceScope)
       if (!mountedRef.current || seq !== cacheSeqRef.current) return
       setCacheResult(cached || null)
     } catch (err: any) {
@@ -142,7 +144,7 @@ export default function AvailabilityPanel({
     setLastQuery(payload)
     lastQueryRef.current = payload
     try {
-      const result = await integrationApi.availability(payload)
+      const result = await integrationApi.availability(payload, workspaceScope)
       if (!mountedRef.current || seq !== querySeqRef.current) return
       setAvailability(result)
       setCacheResult(null)

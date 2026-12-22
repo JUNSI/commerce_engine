@@ -3128,10 +3128,9 @@
     "noOmsBoundShort": "当前工作空间未绑定 OMS",
     "noOmsConnectors": "暂无 OMS 连接器配置",
     "groupReadOnlyTitle": "集团工作空间 — 集成只读视图",
-    "groupReadOnlyDesc": "OMS 绑定切换与可售查询需要在 Maison 工作空间操作；此处连接器数据为只读。",
+    "groupReadOnlyDesc": "OMS 绑定切换与可售查询需要在 Maison 工作空间操作；此处连接器数据为只读。可通过上方“本页数据源”查看 Maison 数据，不会切换平台工作空间。",
     "groupReadOnlyShort": "集团工作空间只读；请切换到 Maison 工作空间以变更绑定。",
     "groupReadOnlyAvailability": "集团工作空间只读。请切换到品牌部（Maison）工作空间后查询商业可售库存。",
-    "switchWorkspace": "切换工作空间",
     "switchPermissionRequired": "当前角色可查看 OMS 绑定，但没有 ic:adapter:switch 权限。",
     "noAvailabilityPermission": "当前角色缺少 ic:adapter:availability 权限，无法执行可售查询。",
     "readOnly": "只读",
@@ -3340,8 +3339,12 @@
     "switchAckRequired": "必须确认目标 OMS 健康尚未通过实时探测验证。",
     "switchAckUnprobed": "我了解目标 OMS 健康尚未在当前环境通过实时探测验证，并确认继续。",
     "switchImpactUnprobed": "目标 OMS 健康尚未通过实时探测验证；切换需要显式确认。",
-    "switchWorkspacePlaceholder": "选择 Maison 工作空间…",
-    "unbound": "未绑定"
+    "unbound": "未绑定",
+    "pageDataSource": "本页数据源",
+    "pageDataSourceFollow": "跟随平台工作空间（{{workspace}}）",
+    "pageDataSourceOnly": "仅本页",
+    "pageDataSourceNote": "仅当前页面展示 {{workspace}} 数据，平台工作空间仍为 {{platform}}。",
+    "pageDataSourceReset": "跟随平台工作空间"
   },
   "policy": {
     "title": "政策模拟",

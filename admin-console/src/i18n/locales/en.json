@@ -3128,10 +3128,9 @@
     "noOmsBoundShort": "No OMS bound in this workspace",
     "noOmsConnectors": "No OMS connectors configured",
     "groupReadOnlyTitle": "Group workspace — read-only integration view",
-    "groupReadOnlyDesc": "OMS binding switches and sellable availability queries require a Maison workspace. Connector data shown here is read-only.",
+    "groupReadOnlyDesc": "OMS binding switches and sellable availability queries require a Maison workspace. Connector data shown here is read-only. Use Page data source to view a Maison without switching the platform workspace.",
     "groupReadOnlyShort": "Group workspace is read-only; switch to a Maison workspace to change bindings.",
     "groupReadOnlyAvailability": "Group workspace is read-only. Switch to a Maison workspace to query commercial sellable availability.",
-    "switchWorkspace": "Switch Workspace",
     "switchPermissionRequired": "Your role can view OMS bindings but does not have the ic:adapter:switch permission.",
     "noAvailabilityPermission": "Your role does not have the ic:adapter:availability permission required to run availability queries.",
     "readOnly": "Read-only",
@@ -3340,8 +3339,12 @@
     "switchAckRequired": "You must acknowledge that the target OMS health has not been verified by a live probe.",
     "switchAckUnprobed": "I understand the target OMS health has not been verified by a live probe in this environment and want to proceed with explicit acknowledgement.",
     "switchImpactUnprobed": "Target OMS health has not been verified by a live probe; switching requires explicit acknowledgement.",
-    "switchWorkspacePlaceholder": "Select a Maison workspace…",
-    "unbound": "Unbound"
+    "unbound": "Unbound",
+    "pageDataSource": "Page data source",
+    "pageDataSourceFollow": "Follow platform workspace ({{workspace}})",
+    "pageDataSourceOnly": "This page only",
+    "pageDataSourceNote": "Showing {{workspace}} data on this page only. The platform workspace remains {{platform}}.",
+    "pageDataSourceReset": "Follow platform workspace"
   },
   "policy": {
     "title": "Policy Simulator",

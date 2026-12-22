@@ -229,7 +229,25 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
     const id = decodeURIComponent(match?.[1] || 'maison-cartier')
     const isGroup = id.startsWith('group')
     const workspace = isGroup ? GROUP_WORKSPACE : { ...MAISON_WORKSPACE, id, name: id === 'maison-vca' ? 'Van Cleef & Arpels' : MAISON_WORKSPACE.name }
+    let identity: any = { sub: 'admin', roles: ['sys_admin'] }
+    try {
+      const bearer = (route.request().headers()['authorization'] || '').replace(/^Bearer\s+/i, '')
+      if (bearer) identity = JSON.parse(atob(bearer))
+    } catch {
+      // Keep the default mock identity for tests that do not seed a bearer token.
+    }
+    const token = btoa(JSON.stringify({
+      sub: identity.sub || 'admin',
+      roles: Array.isArray(identity.roles) ? identity.roles : ['sys_admin'],
+      iat: Date.now(),
+      exp: Date.now() + 3600_000,
+      tenant: workspace.tenantId,
+      maison: workspace.maisonId || '',
+      workspaceId: workspace.id,
+      workspaceType: workspace.type,
+    }))
     await fulfill(route, {
+      token,
       workspace,
       capabilities: CAPABILITIES,
       brands: isGroup ? BRANDS : BRANDS,
