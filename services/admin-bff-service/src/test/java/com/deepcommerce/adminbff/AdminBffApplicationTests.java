@@ -4,7 +4,10 @@ import com.deepcommerce.adminbff.domain.adapter.AdapterConfigHistoryRepository;
 import com.deepcommerce.platform.AbstractIntegrationTest;
 import org.flywaydb.core.Flyway;
 import org.hibernate.SessionFactory;
+import com.zaxxer.hikari.HikariDataSource;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
@@ -29,9 +32,21 @@ class AdminBffApplicationTests extends AbstractIntegrationTest {
         registry.add("grpc.server.port", () -> port);
     }
 
+    private static HikariDataSource testPool;
+
+    @AfterAll
+    static void poolClosedBeforeContainerTeardown() {
+        // JUnit runs this before the Testcontainers afterAll callback.
+        assertThat(testPool).isNotNull();
+        assertThat(testPool.isClosed()).isTrue();
+    }
+
     @Test
-    void contextLoads(@Autowired Flyway flyway, @Autowired EntityManagerFactory factory,
+    @DirtiesContext(methodMode = DirtiesContext.MethodMode.AFTER_METHOD)
+    void contextLoads(@Autowired HikariDataSource pool, @Autowired Flyway flyway, @Autowired EntityManagerFactory factory,
                       @Autowired AdapterConfigHistoryRepository history, @Autowired ApplicationContext context) {
+        testPool = pool;
+        assertThat(pool.isClosed()).isFalse();
         assertThat(context.getBeansOfType(DataSeeder.class)).isEmpty();
         assertThat(context.getBeansOfType(CrmMockWiringRunner.class)).isEmpty();
         flyway.validate();

@@ -78,7 +78,7 @@ public class FieldMappingTransformer {
             if (!Boolean.TRUE.equals(fm.getActive())) continue;
             String srcPath = fm.getTargetField();   // OMS 字段
             String tgtPath = fm.getSourceField();   // CE 字段
-            if (srcPath == null || tgtPath == null) continue;
+            if (srcPath == null || srcPath.isBlank() || tgtPath == null || tgtPath.isBlank()) continue;
             Object raw = resolvePath(omsResponse, srcPath);
             setPath(ce, tgtPath, raw);
         }
@@ -108,11 +108,11 @@ public class FieldMappingTransformer {
         for (int i = 0; i < segments.length - 1; i++) {
             String seg = segments[i];
             Object next = current.get(seg);
-            if (!(next instanceof Map<?, ?>)) {
-                next = new LinkedHashMap<String, Object>();
-                current.put(seg, (Map<String, Object>) next);
-            }
-            current = (Map<String, Object>) next;
+            // A parent mapping can point directly into the source. Copy before overriding a child.
+            Map<String, Object> child = next instanceof Map<?, ?>
+                    ? new LinkedHashMap<>((Map<String, Object>) next) : new LinkedHashMap<>();
+            current.put(seg, child);
+            current = child;
         }
         current.put(segments[segments.length - 1], value);
     }
@@ -120,11 +120,11 @@ public class FieldMappingTransformer {
     private Object applyRule(Object value, String rule) {
         if (value == null) return null;
         String r = rule == null ? "NONE" : rule.trim();
-        String rUpper = r.toUpperCase();
+        String rUpper = r.toUpperCase(Locale.ROOT);
         // Simple rules
         return switch (rUpper) {
-            case "UPPER", "UPPERCASE" -> value.toString().toUpperCase();
-            case "LOWER", "LOWERCASE" -> value.toString().toLowerCase();
+            case "UPPER", "UPPERCASE" -> value.toString().toUpperCase(Locale.ROOT);
+            case "LOWER", "LOWERCASE" -> value.toString().toLowerCase(Locale.ROOT);
             case "TRIM" -> value.toString().trim();
             case "JSON_PARSE" -> parseJson(value.toString());
             case "DATE_FORMAT" -> formatDate(value.toString());
@@ -162,6 +162,9 @@ public class FieldMappingTransformer {
                     String param = r.substring(4);
                     yield applyMap(value.toString(), param);
                 }
+                if (rUpper.equals("MASK")) {
+                    yield REDACTED;
+                }
                 if (rUpper.startsWith("MASK:")) {
                     String param = r.substring(5);
                     yield applyMask(value.toString(), param);
@@ -186,23 +189,27 @@ public class FieldMappingTransformer {
         return map.getOrDefault(value.trim(), value);
     }
 
+    // Some legacy callers fall back to the original payload on a mapping exception.
+    // Never let an invalid mask disclose the input or trigger that fallback.
+    private static final String REDACTED = "***";
+
     private String applyMask(String value, String param) {
         // param format: start,length  e.g. "3,4" -> keep first 3, mask 4 chars, keep rest
-        String[] parts = param.split(",");
-        if (parts.length != 2) return value;
+        String[] parts = param.split(",", -1);
+        if (parts.length != 2) return REDACTED;
+        int start;
+        int length;
         try {
-            int start = Integer.parseInt(parts[0].trim());
-            int len = Integer.parseInt(parts[1].trim());
-            if (value.length() <= start) return value;
-            StringBuilder sb = new StringBuilder();
-            sb.append(value, 0, start);
-            int end = Math.min(start + len, value.length());
-            sb.append("*".repeat(end - start));
-            if (end < value.length()) sb.append(value.substring(end));
-            return sb.toString();
+            start = Integer.parseInt(parts[0].trim());
+            length = Integer.parseInt(parts[1].trim());
         } catch (NumberFormatException e) {
-            return value;
+            return REDACTED;
         }
+        if (start < 0 || length <= 0 || start >= value.length()) {
+            return REDACTED;
+        }
+        int count = Math.min(length, value.length() - start);
+        return value.substring(0, start) + "*".repeat(count) + value.substring(start + count);
     }
 
     private Object parseJson(String json) {
@@ -214,7 +221,7 @@ public class FieldMappingTransformer {
             }
             return objectMapper.readValue(json, Map.class);
         } catch (Exception e) {
-            log.warn("JSON_PARSE failed for: {}", json, e);
+            log.warn("Invalid JSON in mapped field");
             return json;
         }
     }
@@ -246,7 +253,7 @@ public class FieldMappingTransformer {
                 // try next
             }
         }
-        log.warn("DATE_FORMAT could not parse: {}", raw);
+        log.warn("Invalid date in mapped field");
         return raw;
     }
 }
