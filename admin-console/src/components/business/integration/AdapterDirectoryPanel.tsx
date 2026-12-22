@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
-import { Activity, Eye, FileCode2, Lock, Search, ShieldCheck } from 'lucide-react'
+import { Activity, ArrowRightLeft, CreditCard, Database, Eye, FileCode2, Globe, Lock, Search, Server, ShieldCheck, Truck, Users } from 'lucide-react'
 import Input from '@/components/ui/Input'
 import NativeSelect from '@/components/ui/NativeSelect'
 import Button from '@/components/ui/Button'
@@ -13,7 +13,6 @@ import {
   healthDetailLabel,
   isAuthorizationApplicable,
   isConnectorReadOnly,
-  readOnlyReasonLabel,
   sourceBadgeTone,
   sourceKind,
   sourceLabel,
@@ -26,6 +25,19 @@ interface AdapterDirectoryPanelProps {
   isGroup: boolean
   initialType?: string
   probeEnabled?: boolean
+}
+
+const TYPE_ICONS: Record<string, React.ElementType> = {
+  oms: ArrowRightLeft,
+  payment: CreditCard,
+  channel: Globe,
+  logistics: Truck,
+  sap: Database,
+  crm: Users,
+}
+
+function typeIcon(type: string) {
+  return TYPE_ICONS[type] || Server
 }
 
 export default function AdapterDirectoryPanel({
@@ -148,29 +160,24 @@ export default function AdapterDirectoryPanel({
           title={t('integration.noMatchingConnectors', { defaultValue: 'No matching connectors' })}
         />
       ) : (
-        <div className="overflow-x-auto rounded-md border border-surface-border bg-surface-card">
-          <table className="min-w-full text-left text-sm">
-            <thead className="border-b border-surface-border bg-surface-page text-xs uppercase tracking-wide text-surface-muted">
-              <tr>
-                <th scope="col" className="px-3 py-2 font-medium">{t('integration.connector', { defaultValue: 'Connector' })}</th>
-                <th scope="col" className="px-3 py-2 font-medium">{t('integration.provider', { defaultValue: 'Provider' })}</th>
-                <th scope="col" className="px-3 py-2 font-medium">{t('integration.instance', { defaultValue: 'Instance' })}</th>
-                <th scope="col" className="px-3 py-2 font-medium">{t('integration.healthStatus')}</th>
-                <th scope="col" className="px-3 py-2 font-medium">{t('integration.authMode', { defaultValue: 'Auth Mode' })}</th>
-                <th scope="col" className="px-3 py-2 font-medium">{t('integration.configSource', { defaultValue: 'Config Source' })}</th>
-                <th scope="col" className="px-3 py-2 font-medium">{t('integration.actions', { defaultValue: 'Actions' })}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((item) => {
-                const health = deriveHealth(item, t)
-                const kind = sourceKind(item)
-                const readOnly = isConnectorReadOnly(item, { isGroup })
-                return (
-                  <tr key={item.id} className="border-b border-surface-border/60 align-top last:border-b-0">
-                    <td className="px-3 py-3">
+        <div className="space-y-3">
+          {filtered.map((item) => {
+            const health = deriveHealth(item, t)
+            const kind = sourceKind(item)
+            const readOnly = isConnectorReadOnly(item, { isGroup })
+            const TypeIcon = typeIcon(item.type)
+            const typeLabel = t(`integration.types.${item.type}`, { defaultValue: item.type.toUpperCase() })
+            return (
+              <article key={item.id} className="rounded-md border border-surface-border bg-surface-card p-4">
+                <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                  <div className="flex min-w-0 items-start gap-3">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-surface-border bg-surface-page text-status-info">
+                      <TypeIcon className="h-4 w-4" aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-medium text-surface-ink">{item.name}</span>
+                        <h3 className="text-sm font-semibold text-surface-ink">{item.name}</h3>
+                        <Badge tone="default" size="sm">{typeLabel}</Badge>
                         <Badge tone={sourceBadgeTone(kind)} size="sm">{sourceLabel(item, t)}</Badge>
                         {readOnly && (
                           <Badge tone="default" size="sm">
@@ -184,62 +191,59 @@ export default function AdapterDirectoryPanel({
                           </Badge>
                         )}
                       </div>
-                      <div className="mt-0.5 break-all font-mono text-xs text-surface-muted">
-                        {item.id} · {t(`integration.types.${item.type}`, { defaultValue: item.type.toUpperCase() })}
-                      </div>
+                      <p className="mt-0.5 break-all font-mono text-xs text-surface-muted">{item.id}</p>
                       {item.description && (
-                        <p className="mt-1 max-w-[320px] text-xs leading-relaxed text-surface-secondary">
+                        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-surface-secondary">
                           {item.description}
                         </p>
                       )}
-                      {readOnly && (
-                        <p className="mt-1 max-w-[320px] text-xs text-surface-muted">
-                          {readOnlyReasonLabel(item, t, { isGroup })}
-                        </p>
-                      )}
-                    </td>
-                    <td className="px-3 py-3 text-xs">
-                      <div className="font-medium text-surface-ink">{item.provider || '-'}</div>
-                      <div className="mt-0.5 font-mono text-surface-muted">{item.mappingProfile || '-'}</div>
-                      <div className="mt-0.5 font-mono text-surface-muted">{item.healthPath || '/health'}</div>
-                    </td>
-                    <td className="px-3 py-3 text-xs">
-                      <div className="break-all font-mono text-surface-ink">{item.instanceId || '-'}</div>
-                      <div className="mt-0.5 text-surface-muted">
-                        {item.environment || '-'} · {item.instanceVersion || item.version || '-'}
-                      </div>
-                    </td>
-                    <td className="px-3 py-3 text-xs">
-                      <StatusBadge tone={health.tone} label={health.label} icon={health.icon} size="sm" />
-                      <div className="mt-1 max-w-[220px] break-words text-surface-muted">
-                        {healthDetailLabel(item, t)}
-                      </div>
-                    </td>
-                    <td className="px-3 py-3 text-xs">
-                      <div className="font-medium text-surface-ink">{item.authMode || 'NONE'}</div>
-                      {item.authMode && item.authMode.toUpperCase() !== 'NONE' && (
-                        <div className="mt-0.5 text-surface-muted">
-                          {item.credentialConfigured
-                            ? t('integration.credentialConfigured', { defaultValue: 'Secret reference configured' })
-                            : t('integration.credentialMissing', { defaultValue: 'Credential reference missing' })}
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-3 py-3 text-xs">
-                      <div className="text-surface-ink">{item.configSource || '-'}</div>
-                      <div className="mt-0.5 font-mono text-surface-muted">{item.configVersion || '-'}</div>
-                    </td>
-                    <td className="px-3 py-3">
-                      <Button type="button" size="md" variant="secondary" onClick={() => onViewDetail(item.id)}>
-                        <Eye className="h-4 w-4" aria-hidden="true" />
-                        {t('integration.viewDetails', { defaultValue: 'View Details' })}
-                      </Button>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 flex-col items-start gap-2 sm:flex-row sm:items-center lg:flex-col lg:items-end">
+                    <StatusBadge tone={health.tone} label={health.label} icon={health.icon} size="sm" />
+                    <Button type="button" size="sm" variant="secondary" onClick={() => onViewDetail(item.id)}>
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                      {t('integration.viewDetails', { defaultValue: 'View Details' })}
+                    </Button>
+                  </div>
+                </div>
+                <dl className="mt-3 grid grid-cols-1 gap-x-4 gap-y-2 border-t border-surface-border/60 pt-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="min-w-0">
+                    <dt className="text-surface-muted">{t('integration.provider', { defaultValue: 'Provider' })}</dt>
+                    <dd className="mt-0.5 font-medium text-surface-ink">{item.provider || '-'}</dd>
+                    <dd className="mt-0.5 break-all font-mono text-surface-muted">{item.mappingProfile || '-'}</dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-surface-muted">{t('integration.instance', { defaultValue: 'Instance' })}</dt>
+                    <dd className="mt-0.5 break-all font-mono text-surface-ink">{item.instanceId || '-'}</dd>
+                    <dd className="mt-0.5 text-surface-muted">
+                      {item.environment || '-'} · {item.instanceVersion || item.version || '-'}
+                    </dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-surface-muted">{t('integration.authMode', { defaultValue: 'Auth Mode' })}</dt>
+                    <dd className="mt-0.5 font-medium text-surface-ink">{item.authMode || 'NONE'}</dd>
+                    {item.authMode && item.authMode.toUpperCase() !== 'NONE' && (
+                      <dd className="mt-0.5 text-surface-muted">
+                        {item.credentialConfigured
+                          ? t('integration.credentialConfigured', { defaultValue: 'Secret reference configured' })
+                          : t('integration.credentialMissing', { defaultValue: 'Credential reference missing' })}
+                      </dd>
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-surface-muted">{t('integration.configSource', { defaultValue: 'Config Source' })}</dt>
+                    <dd className="mt-0.5 text-surface-ink">{item.configSource || '-'}</dd>
+                    <dd className="mt-0.5 break-all font-mono text-surface-muted">{item.configVersion || '-'}</dd>
+                  </div>
+                </dl>
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-surface-muted">
+                  <span className="font-mono">{item.healthPath || '/health'}</span>
+                  <span className="min-w-0 break-words">{healthDetailLabel(item, t)}</span>
+                </div>
+              </article>
+            )
+          })}
         </div>
       )}
     </div>
