@@ -3,12 +3,14 @@ import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import {
   Activity,
+  AlertTriangle,
   ExternalLink,
   RefreshCw,
   Search,
   Server,
   X,
 } from 'lucide-react'
+import Badge from '@/components/ui/Badge'
 import Button from '@/components/ui/Button'
 import FilterBar from '@/components/ui/FilterBar'
 import Input from '@/components/ui/Input'
@@ -20,7 +22,13 @@ import EmptyState from '@/components/EmptyState'
 import { serviceRegistryApi } from '@/services/api'
 import { apiErrorMessage } from '@/utils/errors'
 import { formatDateTime } from '@/utils/format'
-import { CategoryBadge, HealthBadge, LifecycleBadge } from './RegistryBadges'
+import {
+  CategoryBadge,
+  DeploymentStatusBadge,
+  DiscoverySourceBadge,
+  HealthBadge,
+  LifecycleBadge,
+} from './RegistryBadges'
 import { useDebouncedValue } from './useDebouncedValue'
 import { normalizePage, type PageData, type ServiceItem } from './utils'
 
@@ -29,7 +37,16 @@ interface ServicesTabProps {
 }
 
 const CATEGORY_OPTIONS = ['core', 'bff', 'adapter', 'consumer', 'infra', 'saga', 'other'] as const
-const HEALTH_OPTIONS = ['up', 'down', 'unknown'] as const
+const HEALTH_OPTIONS = [
+  { value: 'up', key: 'sc.registry.health.up', label: 'UP' },
+  { value: 'degraded', key: 'sc.registry.health.degraded', label: 'DEGRADED' },
+  { value: 'down', key: 'sc.registry.health.down', label: 'DOWN' },
+  { value: 'not_deployed', key: 'sc.registry.health.notDeployed', label: 'NOT DEPLOYED' },
+  { value: 'not_monitored', key: 'sc.registry.health.notMonitored', label: 'NOT MONITORED' },
+  { value: 'embedded', key: 'sc.registry.health.embedded', label: 'EMBEDDED' },
+  { value: 'retired', key: 'sc.registry.health.retired', label: 'RETIRED' },
+  { value: 'unknown', key: 'sc.registry.health.unknown', label: 'UNKNOWN' },
+] as const
 
 export default function ServicesTab({ onOpenService }: ServicesTabProps) {
   const { t } = useTranslation()
@@ -110,7 +127,14 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
             {row.description && (
               <p className="text-xs text-surface-muted mt-1 line-clamp-2 break-words">{row.description}</p>
             )}
-            {!row.displayName && (
+            {row.registryMissing && (
+              <div className="mt-1">
+                <Badge tone="warning" size="sm">
+                  {t('sc.registry.services.registryMissing', { defaultValue: 'Unregistered workload' })}
+                </Badge>
+              </div>
+            )}
+            {!row.displayName && !row.registryMissing && (
               <div className="mt-1 text-xs text-status-warning">
                 {t('sc.registry.services.metadataMissing', { defaultValue: 'No registry metadata' })}
               </div>
@@ -143,30 +167,58 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
       ),
     },
     {
-      title: t('sc.registry.services.ownerTeam', { defaultValue: 'Owner team' }),
-      key: 'ownerTeam',
+      title: t('sc.registry.services.deployment', { defaultValue: 'Deployment' }),
+      key: 'deployment',
+      render: (_: any, row: ServiceItem) => {
+        const desired = row.kubernetes?.desiredReplicas ?? row.desiredReplicas
+        const ready = row.kubernetes?.readyReplicas ?? row.readyReplicas
+        const hasReplicas = typeof desired === 'number' && desired > 0
+        return (
+          <div className="min-w-[140px] space-y-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <DeploymentStatusBadge status={row.deploymentStatus} />
+              {row.discoverySource && <DiscoverySourceBadge source={row.discoverySource} />}
+            </div>
+            {hasReplicas ? (
+              <div className="font-mono text-xs text-surface-secondary whitespace-nowrap">
+                {t('sc.registry.services.replicasValue', {
+                  ready: Math.max(ready ?? 0, row.kubernetes?.endpointReady ?? 0),
+                  desired,
+                  defaultValue: '{{ready}}/{{desired}} ready',
+                })}
+              </div>
+            ) : row.kubernetes?.image ? (
+              <div className="font-mono text-xs text-surface-muted break-all">{row.kubernetes.image}</div>
+            ) : null}
+          </div>
+        )
+      },
+    },
+    {
+      title: t('sc.registry.services.health', { defaultValue: 'Health' }),
+      key: 'health',
       render: (_: any, row: ServiceItem) => (
-        <span className="text-xs text-surface-secondary whitespace-nowrap">{row.ownerTeam || '—'}</span>
+        <div className="space-y-1">
+          <HealthBadge status={row.health?.status} reason={row.health?.reason} />
+          {row.health?.responseTimeMs != null && (
+            <div className="text-xs text-surface-secondary whitespace-nowrap">
+              {Number(row.health.responseTimeMs)}ms
+            </div>
+          )}
+          {row.health?.reason && (
+            <div className="max-w-[220px] truncate text-xs text-surface-muted" title={String(row.health.reason)}>
+              {String(row.health.reason)}
+            </div>
+          )}
+        </div>
       ),
     },
     {
       title: t('sc.version', { defaultValue: 'Version' }),
       key: 'version',
       render: (_: any, row: ServiceItem) => (
-        <span className="font-mono text-xs text-surface-secondary whitespace-nowrap">{row.version || '—'}</span>
-      ),
-    },
-    {
-      title: t('sc.status', { defaultValue: 'Status' }),
-      key: 'health',
-      render: (_: any, row: ServiceItem) => <HealthBadge status={row.health?.status} />,
-    },
-    {
-      title: t('sc.responseTime', { defaultValue: 'Response Time' }),
-      key: 'responseTime',
-      render: (_: any, row: ServiceItem) => (
-        <span className="text-xs text-surface-secondary whitespace-nowrap">
-          {row.health?.responseTimeMs != null ? `${Number(row.health.responseTimeMs)}ms` : '—'}
+        <span className="font-mono text-xs text-surface-secondary whitespace-nowrap">
+          {row.kubernetes?.version || row.version || '—'}
         </span>
       ),
     },
@@ -216,9 +268,25 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
   const updatedAt = servicesQuery.dataUpdatedAt
     ? formatDateTime(new Date(servicesQuery.dataUpdatedAt).toISOString())
     : '—'
+  const showDiscoveryChips = Boolean(summary && (summary.discoverySource || summary.deployed != null))
 
   return (
     <div className="overflow-hidden rounded-md border border-surface-border bg-surface-card">
+      {summary && summary.discoveryAvailable === false && (
+        <div
+          role="status"
+          className="flex items-start gap-2 border-b border-status-warning-border bg-status-warning-bg px-4 py-3 text-xs text-status-warning"
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="min-w-0 break-words">
+            {t('sc.registry.services.discoveryFallback', {
+              reason: summary.discoveryReason || 'Kubernetes discovery unavailable',
+              defaultValue:
+                'Kubernetes discovery is unavailable ({{reason}}). Showing static endpoint health evidence with source static-fallback.',
+            })}
+          </span>
+        </div>
+      )}
       <FilterBar
         left={(
           <div className="flex w-full flex-wrap items-end gap-3">
@@ -247,16 +315,16 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
                 ]}
               />
             </div>
-            <div className="w-full sm:w-36">
+            <div className="w-full sm:w-44">
               <Select
                 aria-label={t('sc.status', { defaultValue: 'Status' })}
                 value={health}
                 onChange={setHealth}
                 options={[
                   { value: '', label: t('sc.registry.allHealth', { defaultValue: 'All statuses' }) },
-                  ...HEALTH_OPTIONS.map((value) => ({
-                    value,
-                    label: t(`sc.registry.health.${value}`, { defaultValue: value.toUpperCase() }),
+                  ...HEALTH_OPTIONS.map((option) => ({
+                    value: option.value,
+                    label: t(option.key, { defaultValue: option.label }),
                   })),
                 ]}
               />
@@ -271,19 +339,88 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
         )}
         right={(
           <div className="flex flex-wrap items-center gap-3">
-            <div className="text-xs text-surface-secondary whitespace-nowrap">
-              {summary
-                ? t('sc.registry.services.summaryCounts', {
-                    total: summary.total ?? 0,
-                    up: summary.up ?? 0,
-                    down: summary.down ?? 0,
-                    unknown: summary.unknown ?? 0,
-                    defaultValue: '{{total}} total · {{up}} up · {{down}} down · {{unknown}} unknown',
-                  })
-                : null}
-              <span className="ml-2 text-surface-muted">
-                {t('sc.registry.updatedAt', { time: updatedAt, defaultValue: 'Updated {{time}}' })}
-              </span>
+            <div className="flex flex-col items-end gap-1">
+              <div className="text-xs text-surface-secondary whitespace-nowrap">
+                {summary
+                  ? t('sc.registry.services.summaryCounts', {
+                      total: summary.total ?? 0,
+                      up: summary.up ?? 0,
+                      down: summary.down ?? 0,
+                      unknown: summary.unknown ?? 0,
+                      defaultValue: '{{total}} total · {{up}} up · {{down}} down · {{unknown}} unknown',
+                    })
+                  : null}
+                <span className="ml-2 text-surface-muted">
+                  {t('sc.registry.updatedAt', { time: updatedAt, defaultValue: 'Updated {{time}}' })}
+                </span>
+              </div>
+              {showDiscoveryChips && summary && (
+                <div className="flex flex-wrap items-center justify-end gap-1.5">
+                  <DiscoverySourceBadge source={summary.discoverySource} />
+                  {summary.namespace && (
+                    <Badge tone="default" size="sm">
+                      <span className="font-mono">{summary.namespace}</span>
+                    </Badge>
+                  )}
+                  {typeof summary.readyReplicas === 'number' && typeof summary.desiredReplicas === 'number' && summary.desiredReplicas > 0 && (
+                    <Badge tone="info" size="sm">
+                      {t('sc.registry.services.replicasValue', {
+                        ready: summary.readyReplicas,
+                        desired: summary.desiredReplicas,
+                        defaultValue: '{{ready}}/{{desired}} ready',
+                      })}
+                    </Badge>
+                  )}
+                  {(summary.degraded ?? 0) > 0 && (
+                    <Badge tone="warning" size="sm">
+                      {t('sc.registry.services.summaryDegraded', {
+                        count: summary.degraded,
+                        defaultValue: '{{count}} degraded',
+                      })}
+                    </Badge>
+                  )}
+                  {(summary.notDeployed ?? 0) > 0 && (
+                    <Badge tone="warning" size="sm">
+                      {t('sc.registry.services.summaryNotDeployed', {
+                        count: summary.notDeployed,
+                        defaultValue: '{{count}} not deployed',
+                      })}
+                    </Badge>
+                  )}
+                  {(summary.notMonitored ?? 0) > 0 && (
+                    <Badge tone="default" size="sm">
+                      {t('sc.registry.services.summaryNotMonitored', {
+                        count: summary.notMonitored,
+                        defaultValue: '{{count}} not monitored',
+                      })}
+                    </Badge>
+                  )}
+                  {(summary.embedded ?? 0) > 0 && (
+                    <Badge tone="info" size="sm">
+                      {t('sc.registry.services.summaryEmbedded', {
+                        count: summary.embedded,
+                        defaultValue: '{{count}} embedded',
+                      })}
+                    </Badge>
+                  )}
+                  {(summary.retired ?? 0) > 0 && (
+                    <Badge tone="default" size="sm">
+                      {t('sc.registry.services.summaryRetired', {
+                        count: summary.retired,
+                        defaultValue: '{{count}} retired',
+                      })}
+                    </Badge>
+                  )}
+                  {(summary.unregisteredWorkloads ?? 0) > 0 && (
+                    <Badge tone="warning" size="sm">
+                      {t('sc.registry.services.summaryUnregistered', {
+                        count: summary.unregisteredWorkloads,
+                        defaultValue: '{{count}} unregistered',
+                      })}
+                    </Badge>
+                  )}
+                </div>
+              )}
             </div>
             <Switch
               checked={autoRefresh}
@@ -317,7 +454,7 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
           rowKey="name"
           loading={servicesQuery.isFetching}
           empty={emptyNode}
-          caption={t('sc.serviceRegistryTitle', { defaultValue: 'Service Registry' })}
+          caption={t('sc.serviceRegistryTitle', { defaultValue: 'Service Catalog' })}
           pagination={{
             current: page + 1,
             pageSize: size,

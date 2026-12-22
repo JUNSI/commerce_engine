@@ -660,12 +660,19 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
     }
   })
   await page.route(/\/admin\/api\/v1\/services\/summary$/, async (route) => {
-    await fulfill(route, { total: 2, up: 1, down: 1, unknown: 0, healthSnapshotAvailable: true, generatedAt: '2026-12-22T10:00:00Z' })
+    await fulfill(route, {
+      total: 2, up: 1, down: 1, degraded: 0, unknown: 0, deployed: 2, notDeployed: 0, notMonitored: 0,
+      embedded: 0, retired: 0, unregisteredWorkloads: 0, readyReplicas: 1, desiredReplicas: 2,
+      healthSnapshotAvailable: true, discoverySource: 'kubernetes', discoveryAvailable: true,
+      discoveryReason: null, namespace: 'commerce-engine-dev', generatedAt: '2026-12-22T10:00:00Z',
+    })
   })
   await page.route(/\/admin\/api\/v1\/services\/drift$/, async (route) => {
     await fulfill(route, {
-      consulAvailable: true, consulReason: null, checkedAt: '2026-12-22T10:00:00Z', source: 'consul:consul:8500',
-      registeredOnly: [], consulOnly: [], matched: ['order', 'payment'], driftDetected: false,
+      discoverySource: 'kubernetes', discoveryAvailable: true, discoveryReason: null,
+      namespace: 'commerce-engine-dev', checkedAt: '2026-12-22T10:00:00Z', source: 'kubernetes:commerce-engine-dev',
+      driftApplicable: true, matched: ['order-service', 'payment-service'], missingInKubernetes: [],
+      unregisteredWorkloads: [], embeddedCount: 0, retiredCount: 0, driftDetected: false,
     })
   })
   await page.route(/\/admin\/api\/v1\/services\/meta\/list$/, async (route) => {
@@ -713,11 +720,36 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
     mockProposals = mockProposals.map((p) => p.id === id ? { ...p, status, reviewedBy: 'sys_admin', reviewedAt: '2026-12-22T10:05:00Z' } : p)
     await fulfill(route, mockProposals.find((p) => p.id === id) || { id, status })
   })
+  const mockKubernetesWorkload = (name: string, desired = 1, ready = 1) => ({
+    serviceName: name, deploymentName: name, namespace: 'commerce-engine-dev',
+    desiredReplicas: desired, readyReplicas: ready, availableReplicas: ready, updatedReplicas: desired,
+    image: `deepcommerce/${name}:0.1.0`, version: '0.1.0', clusterIP: '10.0.0.10', servicePorts: [8080],
+    endpointReady: ready, endpointServing: ready, endpointTotal: desired, deploymentAvailable: ready > 0,
+    conditions: ready > 0 ? ['Available=True(MinimumReplicasAvailable)'] : ['Available=False(MinimumReplicasUnavailable)'],
+    labels: { app: name },
+  })
+  await page.route(/\/admin\/api\/v1\/services\/(order-service|payment-service)$/, async (route) => {
+    const name = route.request().url().split('/').pop() || 'order-service'
+    const isOrder = name === 'order-service'
+    await fulfill(route, {
+      serviceName: name, canonicalName: name, displayName: isOrder ? 'Order Service' : 'Payment Service',
+      category: 'core', ownerTeam: isOrder ? 'order-domain' : 'payment-domain', version: '0.1.0',
+      description: isOrder ? 'Order lifecycle' : 'Payment processing', lifecycle: 'active',
+      deploymentStatus: isOrder ? 'DEPLOYED' : 'DEGRADED', discoverySource: 'kubernetes', discoveryAvailable: true,
+      namespace: 'commerce-engine-dev', k8sService: name, readyReplicas: isOrder ? 1 : 0, desiredReplicas: 1,
+      kubernetes: mockKubernetesWorkload(name, 1, isOrder ? 1 : 0),
+      health: isOrder
+        ? { status: 'UP', responseTimeMs: 42, source: 'kubernetes', reason: 'READY', checkedAt: '2026-12-22T10:00:00Z' }
+        : { status: 'DEGRADED', responseTimeMs: null, source: 'kubernetes', reason: 'PARTIAL_READY_REPLICAS', checkedAt: '2026-12-22T10:00:00Z' },
+      incomingDependencies: 1, outgoingDependencies: 0, dependencies: [], calls: [], interfaces: [], events: [], callTypes: [],
+      meta: { name, displayName: isOrder ? 'Order Service' : 'Payment Service', lifecycle: 'active', k8sService: name },
+    })
+  })
   await page.route(/\/admin\/api\/v1\/services(?:\?.*)?$/, async (route) => {
     await fulfill(route, {
       data: [
-        { name: 'order-service', displayName: 'Order Service', category: 'core', ownerTeam: 'order-domain', version: '0.1.0', description: 'Order lifecycle', health: { status: 'UP', responseTimeMs: 42, source: 'http-actuator', reason: 'ACTUATOR_UP', checkedAt: '2026-12-22T10:00:00Z' } },
-        { name: 'payment-service', displayName: 'Payment Service', category: 'core', ownerTeam: 'payment-domain', version: '0.1.0', description: 'Payment processing', health: { status: 'DOWN', responseTimeMs: null, source: 'http-actuator', reason: 'CONNECTION_REFUSED', checkedAt: '2026-12-22T10:00:00Z' } },
+        { name: 'order-service', displayName: 'Order Service', category: 'core', ownerTeam: 'order-domain', version: '0.1.0', description: 'Order lifecycle', lifecycle: 'active', deploymentStatus: 'DEPLOYED', discoverySource: 'kubernetes', namespace: 'commerce-engine-dev', readyReplicas: 1, desiredReplicas: 1, kubernetes: mockKubernetesWorkload('order-service', 1, 1), health: { status: 'UP', responseTimeMs: 42, source: 'kubernetes', reason: 'READY', checkedAt: '2026-12-22T10:00:00Z' } },
+        { name: 'payment-service', displayName: 'Payment Service', category: 'core', ownerTeam: 'payment-domain', version: '0.1.0', description: 'Payment processing', lifecycle: 'active', deploymentStatus: 'DEGRADED', discoverySource: 'kubernetes', namespace: 'commerce-engine-dev', readyReplicas: 0, desiredReplicas: 1, kubernetes: mockKubernetesWorkload('payment-service', 1, 0), health: { status: 'DOWN', responseTimeMs: null, source: 'kubernetes', reason: 'NO_READY_REPLICAS', checkedAt: '2026-12-22T10:00:00Z' } },
       ],
       total: 2, page: 0, size: 20, hasNext: false,
     })

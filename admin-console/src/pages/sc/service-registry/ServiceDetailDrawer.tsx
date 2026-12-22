@@ -6,6 +6,7 @@ import {
   FileText,
   GitBranch,
   Inbox,
+  Layers,
   Server,
   Upload,
 } from 'lucide-react'
@@ -16,7 +17,7 @@ import EmptyState from '@/components/EmptyState'
 import { serviceRegistryApi } from '@/services/api'
 import { apiErrorMessage } from '@/utils/errors'
 import { formatDateTime } from '@/utils/format'
-import { CategoryBadge, HealthBadge, TypeBadge } from './RegistryBadges'
+import { CategoryBadge, DeploymentStatusBadge, DiscoverySourceBadge, HealthBadge, TypeBadge } from './RegistryBadges'
 import type { DepItem } from './utils'
 
 interface ServiceDetailDrawerProps {
@@ -78,8 +79,27 @@ export default function ServiceDetailDrawer({ serviceName, onClose, onSelectServ
   const docsUrl = pick('docsUrl')
   const description = pick('description')
   const health = detail?.health
-  const metaMissing = Boolean(detail?.metaMissing) || (!detail?.meta && Boolean(detail))
+  const registryMissing = Boolean(detail?.registryMissing)
+  const metaMissing = !registryMissing && (Boolean(detail?.metaMissing) || (!detail?.meta && Boolean(detail)))
   const responseTime = health?.responseTimeMs
+  const deploymentStatus = detail?.deploymentStatus ? String(detail.deploymentStatus) : undefined
+  const discoverySource = detail?.discoverySource ? String(detail.discoverySource) : undefined
+  const kubernetes = detail?.kubernetes && typeof detail.kubernetes === 'object'
+    ? (detail.kubernetes as Record<string, any>)
+    : null
+  const namespace = pick('namespace')
+  const k8sServiceName = kubernetes?.serviceName || pick('k8sService')
+  const deploymentName = kubernetes?.deploymentName
+  const desiredReplicas = kubernetes?.desiredReplicas ?? detail?.desiredReplicas
+  const readyReplicas = kubernetes?.readyReplicas ?? detail?.readyReplicas
+  const availableReplicas = kubernetes?.availableReplicas
+  const updatedReplicas = kubernetes?.updatedReplicas
+  const endpointReady = kubernetes?.endpointReady
+  const endpointTotal = kubernetes?.endpointTotal
+  const servicePorts = Array.isArray(kubernetes?.servicePorts) ? kubernetes.servicePorts as number[] : []
+  const conditions = Array.isArray(kubernetes?.conditions) ? kubernetes.conditions as string[] : []
+  const embeddedIn = pick('embeddedIn')
+  const runtimeStatus = health?.runtimeStatus
 
   const incomingList = asRelationList(
     detail?.incoming ?? detail?.incomingRelations ?? detail?.dependencies,
@@ -207,6 +227,14 @@ export default function ServiceDetailDrawer({ serviceName, onClose, onSelectServ
               })}
             </div>
           )}
+          {registryMissing && (
+            <div role="alert" className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
+              {t('sc.registry.services.registryMissingDesc', {
+                name: resolvedName,
+                defaultValue: 'This workload exists in Kubernetes but has no metadata entry in contracts/dependencies.yaml. Add a governed registry proposal to document ownership and dependencies.',
+              })}
+            </div>
+          )}
           <section aria-labelledby="service-detail-overview">
             <h3 id="service-detail-overview" className="text-sm font-semibold text-surface-ink mb-2">
               {t('sc.registry.services.overview', { defaultValue: 'Overview' })}
@@ -236,9 +264,25 @@ export default function ServiceDetailDrawer({ serviceName, onClose, onSelectServ
                 <dd className="mt-0.5 font-mono text-surface-ink break-all">{version ? String(version) : '—'}</dd>
               </div>
               <div>
+                <dt className="text-surface-muted">{t('sc.registry.services.lifecycle', { defaultValue: 'Lifecycle' })}</dt>
+                <dd className="mt-1 flex flex-wrap items-center gap-1.5">
+                  {pick('lifecycle') ? (
+                    <Badge tone="default" size="sm">{String(pick('lifecycle'))}</Badge>
+                  ) : <span className="text-surface-muted">—</span>}
+                  {embeddedIn && <span className="font-mono text-xs text-surface-muted break-all">{String(embeddedIn)}</span>}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-surface-muted">{t('sc.registry.services.deployment', { defaultValue: 'Deployment' })}</dt>
+                <dd className="mt-1 flex flex-wrap items-center gap-1.5">
+                  <DeploymentStatusBadge status={deploymentStatus} />
+                  {discoverySource && <DiscoverySourceBadge source={discoverySource} />}
+                </dd>
+              </div>
+              <div>
                 <dt className="text-surface-muted">{t('sc.registry.services.health', { defaultValue: 'Health' })}</dt>
                 <dd className="mt-1 flex flex-wrap items-center gap-2">
-                  <HealthBadge status={health?.status} />
+                  <HealthBadge status={health?.status} reason={health?.reason} />
                   <span className="text-surface-secondary">
                     {t('sc.responseTime', { defaultValue: 'Response Time' })}: {responseTime != null ? `${Number(responseTime)}ms` : '—'}
                   </span>
@@ -250,6 +294,7 @@ export default function ServiceDetailDrawer({ serviceName, onClose, onSelectServ
                   <dd className="mt-0.5 text-xs text-surface-secondary break-words">
                     {health?.source ? `${health.source} · ` : ''}
                     {health?.reason || '—'}
+                    {runtimeStatus ? ` · ${t('sc.registry.services.embeddedRuntimeStatus', { status: runtimeStatus, defaultValue: 'runtime {{status}}' })}` : ''}
                     {health?.checkedAt ? ` · ${formatDateTime(health.checkedAt)}` : ''}
                   </dd>
                 </div>
@@ -281,6 +326,95 @@ export default function ServiceDetailDrawer({ serviceName, onClose, onSelectServ
                 <dd className="mt-0.5 text-surface-secondary break-words whitespace-pre-line">{description ? String(description) : '—'}</dd>
               </div>
             </dl>
+          </section>
+
+          <section aria-labelledby="service-detail-kubernetes" className="rounded-md border border-surface-border bg-surface-subtle p-3">
+            <h3 id="service-detail-kubernetes" className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-surface-ink">
+              <Layers className="w-4 h-4 text-surface-muted" aria-hidden="true" />
+              {t('sc.registry.services.kubernetesSection', { defaultValue: 'Kubernetes workload' })}
+            </h3>
+            {kubernetes ? (
+              <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs">
+                <div>
+                  <dt className="text-surface-muted">{t('sc.registry.services.namespace', { defaultValue: 'Namespace' })}</dt>
+                  <dd className="mt-0.5 font-mono text-surface-ink break-all">{String(kubernetes.namespace || namespace || '—')}</dd>
+                </div>
+                <div>
+                  <dt className="text-surface-muted">{t('sc.registry.services.k8sService', { defaultValue: 'Kubernetes Service' })}</dt>
+                  <dd className="mt-0.5 font-mono text-surface-ink break-all">{String(kubernetes.serviceName || k8sServiceName || '—')}</dd>
+                </div>
+                <div>
+                  <dt className="text-surface-muted">{t('sc.registry.services.k8sDeployment', { defaultValue: 'Deployment' })}</dt>
+                  <dd className="mt-0.5 font-mono text-surface-ink break-all">{String(deploymentName || '—')}</dd>
+                </div>
+                <div>
+                  <dt className="text-surface-muted">{t('sc.registry.services.replicas', { defaultValue: 'Replicas' })}</dt>
+                  <dd className="mt-0.5 font-mono text-surface-ink">
+                    {desiredReplicas != null || readyReplicas != null
+                      ? t('sc.registry.services.replicasDetailed', {
+                          ready: Math.max(Number(readyReplicas ?? 0), Number(endpointReady ?? 0)),
+                          desired: Number(desiredReplicas ?? 0),
+                          available: availableReplicas != null ? Number(availableReplicas) : '—',
+                          updated: updatedReplicas != null ? Number(updatedReplicas) : '—',
+                          defaultValue: '{{ready}}/{{desired}} ready · {{available}} available · {{updated}} updated',
+                        })
+                      : '—'}
+                  </dd>
+                </div>
+                {kubernetes.image && (
+                  <div className="sm:col-span-2">
+                    <dt className="text-surface-muted">{t('sc.registry.services.image', { defaultValue: 'Image' })}</dt>
+                    <dd className="mt-0.5 font-mono text-surface-ink break-all">{String(kubernetes.image)}</dd>
+                  </div>
+                )}
+                {kubernetes.clusterIP && (
+                  <div>
+                    <dt className="text-surface-muted">{t('sc.registry.services.clusterIP', { defaultValue: 'Cluster IP' })}</dt>
+                    <dd className="mt-0.5 font-mono text-surface-ink break-all">{String(kubernetes.clusterIP)}</dd>
+                  </div>
+                )}
+                <div>
+                  <dt className="text-surface-muted">{t('sc.registry.services.ports', { defaultValue: 'Ports / endpoints' })}</dt>
+                  <dd className="mt-0.5 font-mono text-surface-ink break-all">
+                    {servicePorts.length > 0 ? servicePorts.join(', ') : '—'}
+                    {endpointReady != null && endpointTotal != null
+                      ? ` · ${t('sc.registry.services.endpointCount', {
+                          ready: Number(endpointReady),
+                          total: Number(endpointTotal),
+                          defaultValue: '{{ready}}/{{total}} ready endpoints',
+                        })}`
+                      : ''}
+                  </dd>
+                </div>
+                {conditions.length > 0 && (
+                  <div className="sm:col-span-2">
+                    <dt className="text-surface-muted">{t('sc.registry.services.conditions', { defaultValue: 'Deployment conditions' })}</dt>
+                    <dd className="mt-1 flex flex-wrap gap-1">
+                      {conditions.map((condition) => (
+                        <Badge key={condition} tone="default" size="sm">
+                          <span className="font-mono break-all">{condition}</span>
+                        </Badge>
+                      ))}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+            ) : (
+              <p className="text-xs text-surface-muted">
+                {deploymentStatus === 'EMBEDDED'
+                  ? t('sc.registry.services.embeddedNote', {
+                      parent: String(embeddedIn || '—'),
+                      defaultValue: 'Embedded in {{parent}}; workload status is reported by the owning Runtime.',
+                    })
+                  : deploymentStatus === 'RETIRED'
+                    ? t('sc.registry.services.retiredNote', { defaultValue: 'Legacy service retained in the registry only; not deployed.' })
+                    : deploymentStatus === 'NOT_DEPLOYED'
+                      ? t('sc.registry.services.notDeployedNote', { defaultValue: 'Expected in the active registry but no Kubernetes Deployment/Service was found.' })
+                      : t('sc.registry.services.staticDiscoveryNote', {
+                          defaultValue: 'Static discovery mode: health comes from configured actuator endpoints, not Kubernetes workload metadata.',
+                        })}
+              </p>
+            )}
           </section>
 
           <section aria-label={t('sc.registry.services.dependenciesSummary', { defaultValue: 'Dependency summary' })}>

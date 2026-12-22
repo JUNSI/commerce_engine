@@ -10,7 +10,7 @@ test.describe('System management remediation', () => {
       if (/\/admin\/api\/v1\/services(\?|$)/.test(req.url())) serviceRequests.push(req.url())
     })
     await page.goto('/sc/services')
-    await expect(page.getByRole('heading', { name: 'Service Registry', level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Service Catalog', level: 1 })).toBeVisible()
     await expect(page.getByText('2 total · 1 up · 1 down · 0 unknown')).toBeVisible()
     await expect(page.getByText('Order Service').first()).toBeVisible()
     await expect(page.getByText('42ms').first()).toBeVisible()
@@ -50,6 +50,120 @@ test.describe('System management remediation', () => {
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
       expect(overflow).toBeLessThanOrEqual(4)
     }
+  })
+
+  test('service catalog shows kubernetes workload states and detail evidence', async ({ page }) => {
+    await installMockPlatform(page)
+    const workload = (name: string, desired: number, ready: number) => ({
+      serviceName: name, deploymentName: name, namespace: 'commerce-engine-prod',
+      desiredReplicas: desired, readyReplicas: ready, availableReplicas: ready, updatedReplicas: desired,
+      image: `deepcommerce/${name}:0.1.0`, version: '0.1.0', clusterIP: '10.0.0.10', servicePorts: [8080],
+      endpointReady: ready, endpointServing: ready, endpointTotal: desired, deploymentAvailable: ready > 0,
+      conditions: ['Available=True(MinimumReplicasAvailable)'], labels: { app: name },
+    })
+    await page.route(/\/admin\/api\/v1\/services\/summary$/, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          code: '200', message: 'success', traceId: 'test',
+          data: {
+            total: 5, up: 1, down: 1, degraded: 1, unknown: 0, deployed: 3, notDeployed: 1,
+            notMonitored: 0, embedded: 1, retired: 0, unregisteredWorkloads: 1, readyReplicas: 3,
+            desiredReplicas: 5, discoverySource: 'kubernetes', discoveryAvailable: true,
+            namespace: 'commerce-engine-prod', generatedAt: '2026-12-22T10:00:00Z',
+          },
+        }),
+      })
+    })
+    await page.route(/\/admin\/api\/v1\/services\/drift$/, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          code: '200', message: 'success', traceId: 'test',
+          data: {
+            discoverySource: 'kubernetes', discoveryAvailable: true, namespace: 'commerce-engine-prod',
+            driftApplicable: true, matched: ['commerce-runtime'], missingInKubernetes: [],
+            unregisteredWorkloads: ['orphan-workload'], embeddedCount: 1, retiredCount: 0, driftDetected: true,
+          },
+        }),
+      })
+    })
+    await page.route(/\/admin\/api\/v1\/services\/commerce-runtime$/, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          code: '200', message: 'success', traceId: 'test',
+          data: {
+            serviceName: 'commerce-runtime', displayName: 'Commerce Runtime', category: 'core',
+            ownerTeam: 'order-domain', version: '0.1.0', lifecycle: 'active', deploymentStatus: 'DEPLOYED',
+            discoverySource: 'kubernetes', discoveryAvailable: true, namespace: 'commerce-engine-prod',
+            k8sService: 'commerce-runtime-api', readyReplicas: 2, desiredReplicas: 2,
+            kubernetes: workload('commerce-runtime-api', 2, 2),
+            health: { status: 'UP', source: 'kubernetes', reason: 'READY', checkedAt: '2026-12-22T10:00:00Z' },
+            incomingDependencies: 0, outgoingDependencies: 0, dependencies: [], calls: [],
+            interfaces: [], events: [], callTypes: [],
+            meta: { name: 'commerce-runtime', displayName: 'Commerce Runtime', lifecycle: 'active', k8sService: 'commerce-runtime-api' },
+          },
+        }),
+      })
+    })
+    await page.route(/\/admin\/api\/v1\/services(?:\?.*)?$/, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          code: '200', message: 'success', traceId: 'test',
+          data: {
+            data: [
+              { name: 'commerce-runtime', displayName: 'Commerce Runtime', category: 'core', lifecycle: 'active', deploymentStatus: 'DEPLOYED', discoverySource: 'kubernetes', namespace: 'commerce-engine-prod', readyReplicas: 2, desiredReplicas: 2, kubernetes: workload('commerce-runtime-api', 2, 2), health: { status: 'UP', reason: 'READY' } },
+              { name: 'payment-runtime', displayName: 'Payment Runtime', category: 'core', lifecycle: 'active', deploymentStatus: 'DEPLOYED', discoverySource: 'kubernetes', namespace: 'commerce-engine-prod', readyReplicas: 1, desiredReplicas: 2, kubernetes: workload('payment-runtime-api', 2, 1), health: { status: 'DEGRADED', reason: 'PARTIAL_READY_REPLICAS' } },
+              { name: 'admin-bff', displayName: 'Admin BFF', category: 'bff', lifecycle: 'active', deploymentStatus: 'DEPLOYED', discoverySource: 'kubernetes', namespace: 'commerce-engine-prod', readyReplicas: 0, desiredReplicas: 2, kubernetes: workload('admin-bff-service', 2, 0), health: { status: 'DOWN', reason: 'NO_READY_REPLICAS' } },
+              { name: 'compliance', displayName: 'Compliance', category: 'core', lifecycle: 'conditional', deploymentStatus: 'NOT_DEPLOYED', discoverySource: 'kubernetes', namespace: 'commerce-engine-prod', health: { status: 'NOT_DEPLOYED', reason: 'NO_KUBERNETES_WORKLOAD' } },
+              { name: 'order', displayName: 'Order', category: 'core', lifecycle: 'embedded', embeddedIn: 'commerce-runtime', deploymentStatus: 'EMBEDDED', discoverySource: 'kubernetes', namespace: 'commerce-engine-prod', health: { status: 'EMBEDDED', reason: 'EMBEDDED_IN_RUNTIME', runtimeStatus: 'UP' } },
+            ],
+            total: 5, page: 0, size: 20, hasNext: false,
+          },
+        }),
+      })
+    })
+    await loginAsMock(page, 'sys_admin', 'group-richemont')
+    await page.goto('/sc/services')
+    await expect(page.getByRole('heading', { name: 'Service Catalog', level: 1 })).toBeVisible()
+    await expect(page.getByText('2/2 ready').first()).toBeVisible()
+    await expect(page.locator('tbody').getByText('DEGRADED', { exact: true }).first()).toBeVisible()
+    await expect(page.locator('tbody').getByText('Not deployed', { exact: true }).first()).toBeVisible()
+    await expect(page.getByText('commerce-engine-prod').first()).toBeVisible()
+    await page.getByRole('button', { name: 'View service details for Commerce Runtime' }).first().click()
+    const drawer = page.getByRole('dialog')
+    await expect(drawer.getByText('Kubernetes workload')).toBeVisible()
+    await expect(drawer.getByText('commerce-runtime-api').first()).toBeVisible()
+    await expect(drawer.getByText('2/2 ready · 2 available · 2 updated')).toBeVisible()
+    await expect(drawer.getByText('deepcommerce/commerce-runtime-api:0.1.0')).toBeVisible()
+  })
+
+  test('service catalog shows static fallback banner when kubernetes discovery is unavailable', async ({ page }) => {
+    await installMockPlatform(page)
+    await page.route(/\/admin\/api\/v1\/services\/summary$/, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          code: '200', message: 'success', traceId: 'test',
+          data: {
+            total: 2, up: 1, down: 1, degraded: 0, unknown: 0, deployed: 2,
+            healthSnapshotAvailable: true, discoverySource: 'static-fallback', discoveryAvailable: false,
+            discoveryReason: 'HTTP 403 Forbidden', generatedAt: '2026-12-22T10:00:00Z',
+          },
+        }),
+      })
+    })
+    await loginAsMock(page, 'sys_admin', 'group-richemont')
+    await page.goto('/sc/services')
+    await expect(page.getByText(/Kubernetes discovery is unavailable \(HTTP 403 Forbidden\)/)).toBeVisible()
+    await expect(page.getByText('Static fallback').first()).toBeVisible()
   })
 
   test('dependency YAML submits a governed proposal instead of overwriting', async ({ page }) => {

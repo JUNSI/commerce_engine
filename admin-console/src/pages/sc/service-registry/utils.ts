@@ -7,6 +7,27 @@ export interface ServiceHealth {
   [key: string]: any
 }
 
+export interface ServiceKubernetesInfo {
+  serviceName?: string | null
+  deploymentName?: string | null
+  namespace?: string | null
+  desiredReplicas?: number
+  readyReplicas?: number
+  availableReplicas?: number
+  updatedReplicas?: number
+  image?: string | null
+  version?: string | null
+  clusterIP?: string | null
+  servicePorts?: number[]
+  endpointReady?: number
+  endpointServing?: number
+  endpointTotal?: number
+  deploymentAvailable?: boolean
+  conditions?: string[]
+  labels?: Record<string, string>
+  [key: string]: any
+}
+
 export interface ServiceItem {
   name: string
   displayName?: string
@@ -18,6 +39,17 @@ export interface ServiceItem {
   lifecycle?: string
   runtime?: string
   embeddedIn?: string
+  k8sService?: string
+  deploymentStatus?: string
+  discoverySource?: string
+  discoveryAvailable?: boolean
+  namespace?: string | null
+  expectedDeployment?: boolean
+  registryMissing?: boolean
+  metadataMissing?: boolean
+  readyReplicas?: number
+  desiredReplicas?: number
+  kubernetes?: ServiceKubernetesInfo | null
   health?: ServiceHealth
   meta?: Record<string, any>
   [key: string]: any

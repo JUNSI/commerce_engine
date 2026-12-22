@@ -114,6 +114,55 @@ def check_module_gates():
                 f"{rel}: legacy CE_INTEGRATION_AUDIT_ADMIN_URL reverse dependency must be removed")
 
 
+def check_service_catalog_assets():
+    admin_yml = (ROOT / "services/admin-bff-service/src/main/resources/application.yml").read_text(encoding="utf-8")
+    require("discovery:\n        mode: ${CE_SERVICE_DISCOVERY_MODE:static}" in admin_yml,
+            "admin-bff application.yml must default service catalog discovery mode to static")
+    require("enabled: ${CE_KUBERNETES_DISCOVERY_ENABLED:false}" in admin_yml,
+            "admin-bff application.yml must default Kubernetes discovery to false")
+    require("consul" not in admin_yml.lower(), "admin-bff application.yml must not configure Consul")
+    for rel in ("platform/common-web/pom.xml", "platform/common-event/pom.xml", "services/admin-bff-service/pom.xml"):
+        require("spring-cloud-starter-consul-discovery" not in (ROOT / rel).read_text(encoding="utf-8"),
+                f"{rel}: Consul discovery dependency must be removed from default runtime modules")
+    for rel in ("services/admin-bff-service/src/main/java/com/deepcommerce/adminbff/application/ConsulManagementService.java",
+                "services/admin-bff-service/src/main/java/com/deepcommerce/adminbff/application/DockerManagementService.java",
+                "services/admin-bff-service/src/main/java/com/deepcommerce/adminbff/infrastructure/client/ConsulCatalogClient.java"):
+        require(not (ROOT / rel).exists(), f"{rel}: obsolete Consul/Docker management class must be removed")
+    values = load_yaml(ROOT / "deploy/helm/commerce-engine/values.yaml") or {}
+    catalog = (values.get("serviceCatalog") or {}).get("kubernetesDiscovery") or {}
+    require(catalog.get("enabled") is False, "Helm values must default serviceCatalog.kubernetesDiscovery.enabled=false")
+    require(catalog.get("serviceAccountName") == "admin-bff-service", "Helm values missing service catalog serviceAccountName")
+    for tpl in ("deploy/helm/commerce-engine/templates/service-catalog-rbac.yaml",
+                "deploy/helm/commerce-engine/templates/keda-scaledobject.yaml",
+                "deploy/helm/commerce-engine/templates/istio-canary.yaml"):
+        require((ROOT / tpl).exists(), f"missing Helm template {tpl}")
+    rbac = (ROOT / "deploy/helm/commerce-engine/templates/service-catalog-rbac.yaml").read_text(encoding="utf-8")
+    require("kind: Role" in rbac and "endpointslices" in rbac, "service catalog RBAC must be namespace-scoped with EndpointSlice read access")
+    workbench = []
+    for p in sorted((ROOT / "deploy/gitops/values").glob("*.yaml")):
+        doc = load_yaml(p) or {}
+        discovery = ((doc.get("serviceCatalog") or {}).get("kubernetesDiscovery") or {})
+        if p.name in ("staging.yaml", "prod.yaml"):
+            require(discovery.get("enabled") is True, f"{p.relative_to(ROOT)} must explicitly enable Kubernetes discovery")
+        if p.name == "dev.yaml":
+            require(discovery.get("enabled") is False, f"{p.relative_to(ROOT)} should default Kubernetes discovery off")
+    require((ROOT / "docs/operations/KUBERNETES_SERVICE_DISCOVERY.md").exists(),
+            "missing Kubernetes service catalog runbook")
+    deps = load_yaml(ROOT / "contracts/dependencies.yaml") or {}
+    services = deps.get("services") or []
+    for svc in services:
+        if not isinstance(svc, dict):
+            continue
+        lifecycle = str(svc.get("lifecycle", "legacy-retired")).lower()
+        if lifecycle == "active" and not svc.get("k8sService"):
+            errors.append(f"contracts/dependencies.yaml: active service {svc.get('name')} missing k8sService mapping")
+        if lifecycle == "embedded" and not svc.get("embeddedIn"):
+            errors.append(f"contracts/dependencies.yaml: embedded service {svc.get('name')} missing embeddedIn")
+    script = (ROOT / "scripts/run-local-h2-verify.sh").read_text(encoding="utf-8")
+    require("CE_SERVICE_DISCOVERY_MODE=static" in script and "CE_KUBERNETES_DISCOVERY_ENABLED=false" in script,
+            "run-local-h2-verify.sh must default to static discovery for zero-cluster local tests")
+
+
 def check_p2_assets():
     values = load_yaml(ROOT / "deploy/helm/commerce-engine/values.yaml") or {}
     require((values.get("keda") or {}).get("enabled") is False, "values.yaml: keda.enabled must default false")
@@ -140,13 +189,14 @@ def check_p2_assets():
 def main():
     check_observability()
     check_module_gates()
+    check_service_catalog_assets()
     check_p2_assets()
     if errors:
         print("Runtime governance asset check FAILED:", file=sys.stderr)
         for err in errors:
             print(" -", err, file=sys.stderr)
         return 1
-    print("Runtime governance assets OK (SLO alerts/dashboard, module gates, GitOps, KEDA/canary, chaos/runbooks)")
+    print("Runtime governance assets OK (SLO, module gates, K8s service catalog/RBAC, GitOps, KEDA/canary, chaos/runbooks)")
     return 0
 
 

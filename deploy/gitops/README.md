@@ -21,3 +21,7 @@
 5. Blue-green: deploy green with `version: green`, validate probes and smoke tests, switch VirtualService weights 0/100, keep blue for rollback window, then scale blue down.
 
 Reference manifests: `deploy/istio/canary-commerce-runtime.yaml` and `deploy/helm/commerce-engine/templates/istio-canary.yaml` (opt-in).
+
+## Service Catalog Discovery
+
+Staging/prod values enable read-only Kubernetes service discovery (`serviceCatalog.kubernetesDiscovery.enabled=true`) with namespace-scoped RBAC rendered by the chart; dev keeps `static` mode. Adjust `kubernetesApiCidrs` to the cluster control-plane/service CIDR and verify `kubectl auth can-i` before syncing production. See `docs/operations/KUBERNETES_SERVICE_DISCOVERY.md`.

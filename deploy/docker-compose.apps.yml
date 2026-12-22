@@ -53,7 +53,6 @@ services:
     environment:
       - ADMIN_BFF_LEGACY_SEED_ENABLED=false
       - CE_ADMIN_DEV_PASSWORD=${CE_ADMIN_DEV_PASSWORD:-local-dev}
-      - CE_ADMIN_OPS_CONTROL_ENABLED=false
       - SPRING_PROFILES_ACTIVE=dev
       - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0
       - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=http://jaeger:9411/api/v2/spans
@@ -101,13 +100,6 @@ services:
       - CE_ADMIN_DEV_TENANT=${CE_ADMIN_DEV_TENANT:-maison-a}
       - KEYCLOAK_JWKS_URL=${KEYCLOAK_JWKS_URL:-http://keycloak:8080/realms/cn-commerce/protocol/openid-connect/certs}
       - KEYCLOAK_ISSUER=${KEYCLOAK_ISSUER:-}
-      # Consul service discovery (pilot)
-      - SPRING_CLOUD_CONSUL_ENABLED=true
-      - SPRING_CLOUD_CONSUL_HOST=consul
-      - SPRING_CLOUD_CONSUL_PORT=8500
-      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
-      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
-      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=admin-bff-service
     networks:
       - deploy_deploy_commerce-engine
     volumes:
@@ -118,7 +110,6 @@ services:
       - redis
       - mongodb
       - elasticsearch
-      - consul
 
   auth-forwarder-service:
     image: deepcommerce/auth-forwarder-service:0.1.0-SNAPSHOT
@@ -2254,13 +2245,6 @@ services:
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=none
       - SPRING_FLYWAY_ENABLED=true
-      # Consul service discovery
-      - SPRING_CLOUD_CONSUL_ENABLED=true
-      - SPRING_CLOUD_CONSUL_HOST=consul
-      - SPRING_CLOUD_CONSUL_PORT=8500
-      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
-      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
-      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=commerce-runtime
       - CE_COMMERCE_ROLE=commerce-api
       - CE_COMMERCE_PORT=8080
       - CE_COMMERCE_DB_URL=jdbc:mysql://mysql:3306/commerce_runtime?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
@@ -2326,13 +2310,6 @@ services:
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=none
       - SPRING_FLYWAY_ENABLED=true
-      # Consul service discovery
-      - SPRING_CLOUD_CONSUL_ENABLED=true
-      - SPRING_CLOUD_CONSUL_HOST=consul
-      - SPRING_CLOUD_CONSUL_PORT=8500
-      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
-      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
-      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=commerce-runtime-worker
       - CE_COMMERCE_ROLE=commerce-worker
       - CE_COMMERCE_DB_URL=jdbc:mysql://mysql:3306/commerce_runtime?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
       - CE_COMMERCE_DB_USER=${MYSQL_USER:-commerce}
@@ -2398,13 +2375,6 @@ services:
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=none
       - SPRING_FLYWAY_ENABLED=true
-      # Consul service discovery
-      - SPRING_CLOUD_CONSUL_ENABLED=true
-      - SPRING_CLOUD_CONSUL_HOST=consul
-      - SPRING_CLOUD_CONSUL_PORT=8500
-      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
-      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
-      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=payment-runtime
       - CE_PAYMENT_DB_URL=jdbc:mysql://mysql:3306/payment_runtime?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
       - CE_PAYMENT_DB_USER=${MYSQL_USER:-commerce}
       - CE_PAYMENT_DB_PASSWORD=${MYSQL_PASSWORD:-commerce_pass}
@@ -2477,13 +2447,6 @@ services:
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=none
       - SPRING_FLYWAY_ENABLED=true
-      # Consul service discovery
-      - SPRING_CLOUD_CONSUL_ENABLED=true
-      - SPRING_CLOUD_CONSUL_HOST=consul
-      - SPRING_CLOUD_CONSUL_PORT=8500
-      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
-      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
-      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=payment-runtime-worker
       - CE_PAYMENT_DB_URL=jdbc:mysql://mysql:3306/payment_runtime?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
       - CE_PAYMENT_DB_USER=${MYSQL_USER:-commerce}
       - CE_PAYMENT_DB_PASSWORD=${MYSQL_PASSWORD:-commerce_pass}
@@ -2555,13 +2518,6 @@ services:
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=validate
       - SPRING_FLYWAY_ENABLED=true
-      # Consul service discovery
-      - SPRING_CLOUD_CONSUL_ENABLED=true
-      - SPRING_CLOUD_CONSUL_HOST=consul
-      - SPRING_CLOUD_CONSUL_PORT=8500
-      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
-      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
-      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=integration-runtime
       - CE_INTEGRATION_DB_URL=jdbc:mysql://mysql:3306/integration_runtime?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
       - CE_INTEGRATION_DB_USER=${MYSQL_USER:-commerce}
       - CE_INTEGRATION_DB_PASSWORD=${MYSQL_PASSWORD:-commerce_pass}
@@ -2625,13 +2581,6 @@ services:
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=validate
       - SPRING_FLYWAY_ENABLED=true
-      # Consul service discovery
-      - SPRING_CLOUD_CONSUL_ENABLED=true
-      - SPRING_CLOUD_CONSUL_HOST=consul
-      - SPRING_CLOUD_CONSUL_PORT=8500
-      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
-      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
-      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=integration-runtime-worker
       - CE_INTEGRATION_DB_URL=jdbc:mysql://mysql:3306/integration_runtime?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
       - CE_INTEGRATION_DB_USER=${MYSQL_USER:-commerce}
       - CE_INTEGRATION_DB_PASSWORD=${MYSQL_PASSWORD:-commerce_pass}
@@ -2695,13 +2644,6 @@ services:
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=none
       - SPRING_FLYWAY_ENABLED=true
-      # Consul service discovery
-      - SPRING_CLOUD_CONSUL_ENABLED=true
-      - SPRING_CLOUD_CONSUL_HOST=consul
-      - SPRING_CLOUD_CONSUL_PORT=8500
-      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
-      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
-      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=management-runtime
       - CE_MANAGEMENT_DB_URL=jdbc:mysql://mysql:3306/management_runtime?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
       - CE_MANAGEMENT_DB_USER=${MYSQL_USER:-commerce}
       - CE_MANAGEMENT_DB_PASSWORD=${MYSQL_PASSWORD:-commerce_pass}
@@ -2768,13 +2710,6 @@ services:
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_JPA_HIBERNATE_DDL_AUTO=none
       - SPRING_FLYWAY_ENABLED=true
-      # Consul service discovery
-      - SPRING_CLOUD_CONSUL_ENABLED=true
-      - SPRING_CLOUD_CONSUL_HOST=consul
-      - SPRING_CLOUD_CONSUL_PORT=8500
-      - SPRING_CLOUD_CONSUL_DISCOVERY_ENABLED=true
-      - SPRING_CLOUD_CONSUL_DISCOVERY_REGISTER=true
-      - SPRING_CLOUD_CONSUL_DISCOVERY_SERVICE_NAME=management-runtime-worker
       - CE_MANAGEMENT_DB_URL=jdbc:mysql://mysql:3306/management_runtime?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
       - CE_MANAGEMENT_DB_USER=${MYSQL_USER:-commerce}
       - CE_MANAGEMENT_DB_PASSWORD=${MYSQL_PASSWORD:-commerce_pass}

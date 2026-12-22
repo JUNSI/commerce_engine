@@ -43,7 +43,7 @@
     "reconciliation": "对账任务",
     "discrepancy": "差异工单",
     "systemCenter": "系统中心",
-    "serviceRegistry": "服务注册",
+    "serviceRegistry": "服务目录",
     "configMgmt": "系统配置",
     "complianceRules": "合规规则",
     "referentialMgmt": "码表管理",
@@ -1455,7 +1455,7 @@
   },
   "sc": {
     "title": "系统中心 (SC)",
-    "subtitle": "服务注册、Feature Flag、配置中心、合规规则和审计日志",
+    "subtitle": "服务目录、Feature Flag、配置中心、合规规则和审计日志",
     "service": "服务",
     "version": "版本",
     "port": "端口",
@@ -1492,8 +1492,8 @@
     "records": "记录数",
     "created": "创建时间",
     "completed": "完成时间",
-    "serviceRegistryTitle": "服务注册",
-    "serviceRegistrySubtitle": "微服务注册与发现管理",
+    "serviceRegistryTitle": "服务目录",
+    "serviceRegistrySubtitle": "Kubernetes 服务目录与依赖注册表",
     "featureFlagsTitle": "Feature Flags",
     "featureFlagsSubtitle": "功能开关与灰度发布配置",
     "configEntriesTitle": "配置项",
@@ -1596,7 +1596,7 @@
     "rolePermissionsFromDefinitions": "该角色的权威权限：",
     "searchRoles": "搜索角色...",
     "searchRules": "搜索规则...",
-    "servicesSubtitle": "集团工作空间的服务注册、依赖、拓扑与依赖注册表 YAML。",
+    "servicesSubtitle": "集团工作空间的服务目录、依赖注册表、拓扑与依赖注册表 YAML。",
     "startDate": "开始日期",
     "viewPermissions": "查看权限",
     "actionFailed": "操作失败，请稍后重试。",
@@ -1608,7 +1608,12 @@
       "searchDependencies": "搜索调用方、被调方、事件、接口...",
       "health": {
         "up": "正常",
-        "down": "异常",
+        "degraded": "部分可用",
+        "down": "不可用",
+        "notDeployed": "未部署",
+        "notMonitored": "未监控",
+        "embedded": "内嵌",
+        "retired": "已退役",
         "unknown": "未知"
       },
       "categories": {
@@ -1637,7 +1642,7 @@
         "compensation": "补偿"
       },
       "tabs": {
-        "label": "服务注册分区",
+        "label": "服务目录分区",
         "services": "服务",
         "topology": "拓扑图",
         "yaml": "YAML"
@@ -1678,7 +1683,34 @@
         "metadataMissing": "缺少注册表元数据",
         "metadataMissingDesc": "在 contracts/dependencies.yaml 中未找到 {{name}} 的元数据。显示名称、分类和负责人根据注册表名称推断；请补充元数据条目以完善治理。",
         "summaryCounts": "共 {{total}} 个 · {{up}} 正常 · {{down}} 异常 · {{unknown}} 未知",
-        "lifecycle": "生命周期"
+        "lifecycle": "生命周期",
+        "deployment": "部署",
+        "replicas": "副本",
+        "replicasValue": "{{ready}}/{{desired}} 就绪",
+        "replicasDetailed": "{{ready}}/{{desired}} 就绪 · {{available}} 可用 · {{updated}} 已更新",
+        "summaryDegraded": "{{count}} 个部分可用",
+        "summaryNotDeployed": "{{count}} 个未部署",
+        "summaryNotMonitored": "{{count}} 个未监控",
+        "summaryEmbedded": "{{count}} 个内嵌",
+        "summaryRetired": "{{count}} 个已退役",
+        "summaryUnregistered": "{{count}} 个未登记工作负载",
+        "discoveryFallback": "Kubernetes 发现不可用（{{reason}}）。当前展示静态端点健康证据，来源标记为静态回退。",
+        "registryMissing": "未登记工作负载",
+        "registryMissingDesc": "该工作负载已存在于 Kubernetes，但未在 contracts/dependencies.yaml 登记元数据。请提交受治理的注册表提案以补充归属与依赖关系。",
+        "kubernetesSection": "Kubernetes 工作负载",
+        "namespace": "命名空间",
+        "k8sService": "Kubernetes Service",
+        "k8sDeployment": "Deployment",
+        "image": "镜像",
+        "clusterIP": "Cluster IP",
+        "ports": "端口 / 端点",
+        "endpointCount": "{{ready}}/{{total}} 就绪端点",
+        "conditions": "Deployment 条件",
+        "embeddedNote": "内嵌在 {{parent}} 中；工作负载状态由所属 Runtime 上报。",
+        "retiredNote": "历史服务仅保留在注册表中，不参与部署。",
+        "notDeployedNote": "活跃注册表中已登记，但 Kubernetes 中未找到对应 Deployment/Service。",
+        "staticDiscoveryNote": "静态发现模式：健康状态来自已配置的 Actuator 端点，而非 Kubernetes 工作负载元数据。",
+        "embeddedRuntimeStatus": "所属 Runtime {{status}}"
       },
       "topology": {
         "actionDetails": "打开服务详情",
@@ -1800,9 +1832,11 @@
       "allHealth": "全部状态",
       "autoRefresh": "自动刷新",
       "drift": {
-        "detected": "检测到注册表漂移：仅 YAML 存在 {{registeredOnly}} 个，仅 Consul 存在 {{consulOnly}} 个",
-        "inSync": "注册表与 Consul 已同步（{{matched}} 个服务）",
-        "unavailable": "Consul 发现不可用：{{reason}}"
+        "detected": "检测到 Kubernetes 漂移：{{missing}} 个活跃服务在 Kubernetes 中缺失，{{unregistered}} 个未登记工作负载",
+        "inSync": "注册表与 Kubernetes 已同步（{{matched}} 个活跃服务）",
+        "unavailable": "Kubernetes 发现不可用：{{reason}}",
+        "fallback": "Kubernetes 发现不可用（{{reason}}）；当前回退到静态端点健康探测。",
+        "staticMode": "静态发现模式（非 Kubernetes）。在 Helm 中启用 Kubernetes 发现后可查看实时工作负载漂移。"
       },
       "selfApprovalBlocked": "需要独立审批：不能审批自己提交的提案。",
       "updatedAt": "更新于 {{time}}",
@@ -1811,6 +1845,21 @@
         "embedded": "内嵌复用库",
         "conditional": "条件依赖",
         "legacy-retired": "历史已退役"
+      },
+      "deploymentStatus": {
+        "deployed": "已部署",
+        "static": "静态端点",
+        "staticFallback": "静态回退",
+        "notDeployed": "未部署",
+        "notMonitored": "未监控",
+        "embedded": "内嵌",
+        "retired": "已退役",
+        "unknown": "未知"
+      },
+      "discoverySources": {
+        "kubernetes": "Kubernetes",
+        "static": "静态",
+        "staticFallback": "静态回退"
       }
     },
     "actionPlaceholder": "例如 UPDATE、APPROVE、EXPORT",
@@ -4286,7 +4335,7 @@
       "traceDesc": "交易追踪与排障",
       "devportalDesc": "API 文档、事件与 Playground",
       "salesDesc": "可信报价与下单",
-      "servicesDesc": "服务注册与拓扑",
+      "servicesDesc": "服务目录与拓扑",
       "approvalsDesc": "审批待办与历史",
       "auditDesc": "治理操作审计",
       "permissionsDesc": "只读角色与权限矩阵",

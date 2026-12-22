@@ -118,7 +118,7 @@ test.describe('Commerce Hub portal home', () => {
 
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Welcome back, sys_admin')
     await expect(page.getByText('Group technical constraints').first()).toBeVisible()
-    await expect(page.getByRole('link', { name: /Service Registry/ }).first()).toBeVisible()
+    await expect(page.getByRole('link', { name: /Service Catalog/ }).first()).toBeVisible()
     await expect(page.getByRole('link', { name: /Platform Capabilities/ }).first()).toBeVisible()
 
     const myItems = page.locator('#my-items')

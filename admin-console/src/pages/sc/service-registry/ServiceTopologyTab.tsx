@@ -26,6 +26,8 @@ import {
   CategoryBadge,
   HealthBadge,
   TypeBadge,
+  healthStatusLabel,
+  isServiceDegraded,
   isServiceDown,
   isServiceUp,
 } from './RegistryBadges'
@@ -189,11 +191,7 @@ function GraphNode({
     ? String(node.event || node.name)
     : String(node.service?.displayName || node.name)
   const categoryLabel = t(`sc.registry.categories.${node.category}`, { defaultValue: node.category })
-  const statusLabel = isServiceUp(node.status)
-    ? t('sc.registry.health.up', { defaultValue: 'UP' })
-    : isServiceDown(node.status)
-      ? t('sc.registry.health.down', { defaultValue: 'DOWN' })
-      : t('sc.registry.health.unknown', { defaultValue: 'UNKNOWN' })
+  const statusLabel = healthStatusLabel(t, node.status)
 
   let rectClass = 'fill-surface-subtle stroke-surface-border-strong'
   if (isEvent) {
@@ -206,6 +204,8 @@ function GraphNode({
     rectClass = 'fill-status-success-bg stroke-status-success'
   } else if (isServiceDown(node.status)) {
     rectClass = 'fill-status-error-bg stroke-status-error'
+  } else if (isServiceDegraded(node.status)) {
+    rectClass = 'fill-status-warning-bg stroke-status-warning'
   } else if (isServiceUp(node.status)) {
     rectClass = 'fill-surface-card stroke-surface-border'
   }
@@ -215,7 +215,9 @@ function GraphNode({
     ? 'fill-status-success'
     : isServiceDown(node.status)
       ? 'fill-status-error'
-      : 'fill-status-warning'
+      : isServiceDegraded(node.status)
+        ? 'fill-status-warning'
+        : 'fill-surface-muted'
 
   const ariaLabel = isEvent
     ? t('sc.registry.topology.eventNodeAria', {
@@ -705,10 +707,9 @@ export default function ServiceTopologyTab({ onOpenService }: ServiceTopologyTab
   const nodes = useMemo(() => {
     const query = search.trim().toLowerCase()
     return allNodes.filter((node) => {
-      if (node.kind === 'service') {
-        if (statusFilter === 'up' && !isServiceUp(node.status)) return false
-        if (statusFilter === 'down' && !isServiceDown(node.status)) return false
-        if (statusFilter === 'unknown' && (isServiceUp(node.status) || isServiceDown(node.status))) return false
+      if (node.kind === 'service' && statusFilter) {
+        const normalized = String(node.status || 'UNKNOWN').toLowerCase().replace(/-/g, '_')
+        if (!normalized.startsWith(statusFilter)) return false
       }
       if (!query) return true
       return [node.name, node.service?.displayName, node.service?.category, node.service?.ownerTeam, node.event]
@@ -885,34 +886,53 @@ export default function ServiceTopologyTab({ onOpenService }: ServiceTopologyTab
           </Button>
         </div>
 
-        {driftQuery.data && (
-          <div
-            role="status"
-            className={`rounded-md border px-3 py-2 text-xs ${
-              !driftQuery.data.consulAvailable
-                ? 'border-surface-border bg-surface-subtle text-surface-secondary'
-                : driftQuery.data.driftDetected
+        {driftQuery.data && (() => {
+          const drift = driftQuery.data
+          const source = drift.discoverySource || (drift.driftApplicable ? 'kubernetes' : 'static')
+          const available = drift.discoveryAvailable ?? drift.driftApplicable ?? true
+          const missing = drift.missingInKubernetes || []
+          const unregistered = drift.unregisteredWorkloads || []
+          if (!available) {
+            return (
+              <div role="status" className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
+                {t('sc.registry.drift.fallback', {
+                  reason: drift.discoveryReason || 'Kubernetes discovery unavailable',
+                  defaultValue: 'Kubernetes discovery unavailable ({{reason}}); showing static endpoint health fallback.',
+                })}
+              </div>
+            )
+          }
+          if (source !== 'kubernetes') {
+            return (
+              <div role="status" className="rounded-md border border-surface-border bg-surface-subtle px-3 py-2 text-xs text-surface-secondary">
+                {t('sc.registry.drift.staticMode', {
+                  defaultValue: 'Static discovery mode (non-Kubernetes). Configure Kubernetes discovery in Helm to inspect live workload drift.',
+                })}
+              </div>
+            )
+          }
+          return (
+            <div
+              role="status"
+              className={`rounded-md border px-3 py-2 text-xs ${
+                drift.driftDetected
                   ? 'border-status-warning-border bg-status-warning-bg text-status-warning'
                   : 'border-status-success-border bg-status-success-bg text-status-success'
-            }`}
-          >
-            {!driftQuery.data.consulAvailable
-              ? t('sc.registry.drift.unavailable', {
-                  reason: driftQuery.data.consulReason || 'Consul unavailable',
-                  defaultValue: 'Consul discovery unavailable: {{reason}}',
-                })
-              : driftQuery.data.driftDetected
+              }`}
+            >
+              {drift.driftDetected
                 ? t('sc.registry.drift.detected', {
-                    registeredOnly: driftQuery.data.registeredOnly.length,
-                    consulOnly: driftQuery.data.consulOnly.length,
-                    defaultValue: 'Registry drift detected: {{registeredOnly}} only in YAML, {{consulOnly}} only in Consul',
+                    missing: missing.length,
+                    unregistered: unregistered.length,
+                    defaultValue: 'Kubernetes drift detected: {{missing}} active services missing in Kubernetes, {{unregistered}} unregistered workloads',
                   })
                 : t('sc.registry.drift.inSync', {
-                    matched: driftQuery.data.matched.length,
-                    defaultValue: 'Registry and Consul are in sync ({{matched}} services)',
+                    matched: drift.matched.length,
+                    defaultValue: 'Registry and Kubernetes are in sync ({{matched}} active services)',
                   })}
-          </div>
-        )}
+            </div>
+          )
+        })()}
 
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_180px]">
           <div className="relative">
@@ -933,7 +953,11 @@ export default function ServiceTopologyTab({ onOpenService }: ServiceTopologyTab
             options={[
               { value: '', label: t('sc.registry.allHealth', { defaultValue: 'All statuses' }) },
               { value: 'up', label: t('sc.registry.health.up', { defaultValue: 'UP' }) },
+              { value: 'degraded', label: t('sc.registry.health.degraded', { defaultValue: 'DEGRADED' }) },
               { value: 'down', label: t('sc.registry.health.down', { defaultValue: 'DOWN' }) },
+              { value: 'not_deployed', label: t('sc.registry.health.notDeployed', { defaultValue: 'NOT DEPLOYED' }) },
+              { value: 'embedded', label: t('sc.registry.health.embedded', { defaultValue: 'EMBEDDED' }) },
+              { value: 'retired', label: t('sc.registry.health.retired', { defaultValue: 'RETIRED' }) },
               { value: 'unknown', label: t('sc.registry.health.unknown', { defaultValue: 'UNKNOWN' }) },
             ]}
           />

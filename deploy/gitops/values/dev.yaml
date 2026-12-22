@@ -31,3 +31,6 @@ keda:
 istio:
   canary:
     enabled: false
+serviceCatalog:
+  kubernetesDiscovery:
+    enabled: false

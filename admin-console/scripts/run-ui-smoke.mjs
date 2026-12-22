@@ -296,7 +296,7 @@ await step('system administration real pages and dependency states', async () =>
   await page.waitForFunction(() => localStorage.getItem('current_workspace_id') === 'group-richemont', null, { timeout: 10000 })
   await page.getByText('系统管理').first().waitFor({ timeout: 10000 })
   await page.goto(`${base}/sc/services`)
-  await page.getByRole('heading', { name: '服务注册', level: 1 }).waitFor({ timeout: 10000 })
+  await page.getByRole('heading', { name: '服务目录', level: 1 }).waitFor({ timeout: 10000 })
   await page.getByText(/共 \d+ 个/).first().waitFor({ timeout: 15000 })
   await page.locator('tbody tr').first().waitFor({ timeout: 15000 })
   const serviceSearch = page.locator('input[type="search"]').first()

@@ -1,15 +1,14 @@
 package com.deepcommerce.adminbff.adapter.web;
 
 import com.deepcommerce.adminbff.application.AuditService;
-import com.deepcommerce.adminbff.application.ConsulManagementService;
 import com.deepcommerce.adminbff.application.DataPermissionService;
 import com.deepcommerce.adminbff.application.DetectionService;
-import com.deepcommerce.adminbff.application.DockerManagementService;
 import com.deepcommerce.adminbff.application.InfrastructureHealthService;
 import com.deepcommerce.adminbff.application.IntegrationAuditPullService;
 import com.deepcommerce.adminbff.application.RabbitMqMonitorService;
 import com.deepcommerce.adminbff.application.SagaService;
 import com.deepcommerce.adminbff.application.ServiceRegistryService;
+import com.deepcommerce.adminbff.application.catalog.ServiceCatalogService;
 import com.deepcommerce.adminbff.domain.adapter.CallLog;
 import com.deepcommerce.adminbff.domain.adapter.CallLogRepository;
 import com.deepcommerce.adminbff.domain.entity.Reservation;
@@ -26,7 +25,6 @@ import com.deepcommerce.proto.saga.*;
 import com.deepcommerce.proto.audit.*;
 import com.deepcommerce.proto.workitem.CreateWorkItemRequest;
 import com.deepcommerce.adminbff.infrastructure.client.*;
-import com.deepcommerce.adminbff.infrastructure.client.ConsulCatalogClient;
 import com.deepcommerce.adminbff.application.ServiceRegistryGovernanceService;
 import com.deepcommerce.adminbff.infrastructure.client.InventoryServiceClient;
 import com.deepcommerce.adminbff.infrastructure.client.OrderServiceClient;
@@ -177,8 +175,6 @@ public class AdminController {
     private final CallLogRepository callLogRepository;
     private final ReservationRepository reservationRepository;
     private final ReconciliationRecordRepository reconciliationRecordRepository;
-    private final DockerManagementService dockerManagementService;
-    private final ConsulManagementService consulManagementService;
     private final AllowedActionsBuilder allowedActionsBuilder;
 
     private final CampaignAdminClient campaignAdminClient;
@@ -204,8 +200,8 @@ public class AdminController {
     private final DetectionService detectionService;
     private final BusinessMetrics businessMetrics;
     private final SagaOrchestratorClient sagaOrchestratorClient;
-    private final ConsulCatalogClient consulCatalogClient;
     private final ServiceRegistryGovernanceService registryGovernanceService;
+    private final ServiceCatalogService serviceCatalogService;
 
     @Value("${admin.bff.mock-fallback.enabled:false}")
     private boolean mockFallbackEnabled;
@@ -224,9 +220,6 @@ public class AdminController {
 
     @Value("${ce.admin.modules.saga-enabled:false}")
     private boolean moduleSagaEnabled;
-
-    @Value("${ce.admin.ops-control.enabled:false}")
-    private boolean opsControlEnabled;
 
     @Value("${ce.admin.service-registry.direct-save-enabled:false}")
     private boolean serviceRegistryDirectSaveEnabled;
@@ -273,36 +266,6 @@ public class AdminController {
         return metaByAlias.get(ServiceRegistryService.normalizeAlias(serviceName));
     }
 
-    private Map<String, Object> healthFor(Map<String, Object> snapshot, String serviceName) {
-        if (snapshot == null || serviceName == null) return null;
-        String normalized = ServiceRegistryService.normalizeAlias(serviceName);
-        for (Map.Entry<String, Object> entry : snapshot.entrySet()) {
-            if (!(entry.getValue() instanceof Map<?, ?>)) continue;
-            if (ServiceRegistryService.sameService(entry.getKey(), serviceName)
-                    || ServiceRegistryService.normalizeAlias(entry.getKey()).equals(normalized)) {
-                @SuppressWarnings("unchecked")
-                Map<String, Object> value = (Map<String, Object>) entry.getValue();
-                return value;
-            }
-        }
-        return null;
-    }
-
-    private Set<String> normalizedServiceNames(Set<String> names) {
-        Set<String> normalized = new TreeSet<>();
-        for (String name : names) {
-            if (name != null && !name.isBlank()) normalized.add(ServiceRegistryService.normalizeAlias(name));
-        }
-        return normalized;
-    }
-
-    private String resolveConsulName(String yamlName, Set<String> consulNames) {
-        for (String consulName : consulNames) {
-            if (ServiceRegistryService.sameService(yamlName, consulName)) return consulName;
-        }
-        return yamlName;
-    }
-
     @RequirePermission("sc:config:view|sc:approval:view|sc:saga:view|dc:dashboard:view|oc:order:view|av:view|ic:adapter:view")
     @GetMapping("/platform/module-availability")
     public Result<Map<String, Object>> moduleAvailability() {
@@ -328,59 +291,39 @@ public class AdminController {
             @RequestParam(required = false) String search,
             @RequestParam(required = false) String category,
             @RequestParam(required = false) String health) {
-        Set<String> consulNames = consulCatalogClient.getServiceNames();
-        Set<String> allServices = new TreeSet<>(consulNames);
-        for (String yamlService : serviceRegistryService.listAllServices()) {
-            String resolved = resolveConsulName(yamlService, consulNames);
-            if (resolved != null && !resolved.isBlank()) allServices.add(resolved);
-        }
-        Map<String, Map<String, Object>> metaMap = metaByAlias();
-        Map<String, Object> healthSnapshot = infrastructureHealthService.probeAll();
+        List<Map<String, Object>> catalog = serviceCatalogService.listCatalog();
         String query = search == null ? "" : search.trim().toLowerCase(java.util.Locale.ROOT);
         String categoryFilter = category == null ? "" : category.trim().toLowerCase(java.util.Locale.ROOT);
         String healthFilter = health == null ? "" : health.trim().toLowerCase(java.util.Locale.ROOT);
 
-        List<Map<String, Object>> items = allServices.stream().map(s -> {
-            Map<String, Object> item = new LinkedHashMap<>();
-            item.put("name", s);
-            Map<String, Object> probed = healthFor(healthSnapshot, s);
-            item.put("health", probed != null ? probed : Map.of(
-                    "status", "UNKNOWN",
-                    "source", "registry",
-                    "reason", "NO_HEALTH_PROBE_REGISTERED",
-                    "checkedAt", Instant.now().toString()));
-            Map<String, Object> meta = metaFor(metaMap, s);
-            if (meta != null) {
-                item.put("displayName", meta.get("displayName"));
-                item.put("category", meta.get("category"));
-                item.put("ownerTeam", meta.get("ownerTeam"));
-                item.put("version", meta.get("version"));
-                item.put("docsUrl", meta.get("docsUrl"));
-                item.put("description", meta.get("description"));
-                item.put("lifecycle", meta.get("lifecycle"));
-                item.put("runtime", meta.get("runtime"));
-                item.put("embeddedIn", meta.get("embeddedIn"));
-            }
-            return item;
-        }).filter(item -> {
+        List<Map<String, Object>> items = catalog.stream().filter(item -> {
             if (!categoryFilter.isEmpty()
                     && !categoryFilter.equalsIgnoreCase(String.valueOf(item.getOrDefault("category", "")))) {
                 return false;
             }
             if (!healthFilter.isEmpty()) {
-                @SuppressWarnings("unchecked")
-                Map<String, Object> status = (Map<String, Object>) item.get("health");
-                String actual = String.valueOf(status.getOrDefault("status", "")).toLowerCase(java.util.Locale.ROOT);
-                if ("down".equals(healthFilter) || "unknown".equals(healthFilter)) {
-                    if (!actual.startsWith(healthFilter)) return false;
-                } else if (!actual.startsWith("up")) {
-                    return false;
+                String actual = "";
+                if (item.get("health") instanceof Map<?, ?> hm && hm.get("status") != null) {
+                    actual = String.valueOf(hm.get("status"));
                 }
+                actual = actual.toLowerCase(java.util.Locale.ROOT);
+                String deploymentStatus = String.valueOf(item.getOrDefault("deploymentStatus", ""))
+                        .toLowerCase(java.util.Locale.ROOT);
+                boolean matched = actual.startsWith(healthFilter) || deploymentStatus.startsWith(healthFilter);
+                if (!matched) return false;
             }
             if (query.isEmpty()) return true;
+            Object kubernetesImage = null;
+            Object kubernetesDeployment = null;
+            if (item.get("kubernetes") instanceof Map<?, ?> km) {
+                kubernetesImage = km.get("image");
+                kubernetesDeployment = km.get("deploymentName");
+            }
             return java.util.stream.Stream.of(item.get("name"), item.get("displayName"), item.get("category"),
                             item.get("ownerTeam"), item.get("version"), item.get("description"), item.get("docsUrl"),
-                            item.get("lifecycle"), item.get("runtime"), item.get("embeddedIn"))
+                            item.get("lifecycle"), item.get("runtime"), item.get("embeddedIn"), item.get("k8sService"),
+                            item.get("deploymentStatus"), item.get("discoverySource"),
+                            kubernetesImage, kubernetesDeployment)
                     .filter(java.util.Objects::nonNull)
                     .anyMatch(value -> String.valueOf(value).toLowerCase(java.util.Locale.ROOT).contains(query));
         }).toList();
@@ -390,89 +333,19 @@ public class AdminController {
     @RequirePermission("sc:config:view")
     @GetMapping("/services/summary")
     public Result<Map<String, Object>> serviceRegistrySummary() {
-        Set<String> consulNames = consulCatalogClient.getServiceNames();
-        Set<String> all = new TreeSet<>(consulNames);
-        for (String yamlService : serviceRegistryService.listAllServices()) {
-            all.add(resolveConsulName(yamlService, consulNames));
-        }
-        // Trigger/refresh the bounded shared probe snapshot so the first summary request
-        // (e.g. page load in parallel with the list request) reports real health counts
-        // instead of an empty cache (0 up / all unknown).
-        Map<String, Object> cached = infrastructureHealthService.probeAll();
-        long up = 0;
-        long down = 0;
-        long unknown = 0;
-        for (String name : all) {
-            Map<String, Object> probed = healthFor(cached, name);
-            String status = probed == null ? "UNKNOWN" : String.valueOf(probed.getOrDefault("status", "UNKNOWN"));
-            if (status.startsWith("UP")) up++;
-            else if (status.startsWith("DOWN")) down++;
-            else unknown++;
-        }
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("total", all.size());
-        body.put("up", up);
-        body.put("down", down);
-        body.put("unknown", unknown);
-        body.put("healthSnapshotAvailable", cached != null);
-        Map<String, Long> lifecycleCounts = new LinkedHashMap<>();
-        for (Map<String, Object> meta : serviceRegistryService.listServicesMeta()) {
-            String lifecycle = String.valueOf(meta.getOrDefault("lifecycle", "legacy-retired")).trim().toLowerCase(java.util.Locale.ROOT);
-            lifecycleCounts.merge(lifecycle, 1L, Long::sum);
-        }
-        body.put("lifecycleCounts", lifecycleCounts);
-        body.put("generatedAt", Instant.now().toString());
-        return Result.ok(body, TraceContext.getOrCreate());
+        return Result.ok(serviceCatalogService.summary(), TraceContext.getOrCreate());
     }
 
     @RequirePermission("sc:config:view")
     @GetMapping("/services/drift")
     public Result<Map<String, Object>> serviceRegistryDrift() {
-        ConsulCatalogClient.ConsulCatalog catalog = consulCatalogClient.getCatalog();
-        Set<String> registryNames = new TreeSet<>(serviceRegistryService.listAllServices());
-        Set<String> consulNames = new TreeSet<>(catalog.names());
-        Map<String, String> registryAliasMap = new TreeMap<>();
-        for (String name : registryNames) {
-            registryAliasMap.putIfAbsent(ServiceRegistryService.normalizeAlias(name), name);
-        }
-        Map<String, String> consulAliasMap = new TreeMap<>();
-        for (String name : consulNames) {
-            consulAliasMap.putIfAbsent(ServiceRegistryService.normalizeAlias(name), name);
-        }
-        List<String> registeredOnly = registryAliasMap.entrySet().stream()
-                .filter(e -> !consulAliasMap.containsKey(e.getKey()))
-                .map(Map.Entry::getValue).toList();
-        List<String> consulOnly = consulAliasMap.entrySet().stream()
-                .filter(e -> !registryAliasMap.containsKey(e.getKey()))
-                .map(Map.Entry::getValue).toList();
-        List<String> matched = registryAliasMap.entrySet().stream()
-                .filter(e -> consulAliasMap.containsKey(e.getKey()))
-                .map(Map.Entry::getValue).toList();
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("consulAvailable", catalog.available());
-        body.put("consulReason", catalog.reason());
-        body.put("checkedAt", catalog.checkedAt() != null ? catalog.checkedAt().toString() : null);
-        body.put("source", catalog.source());
-        body.put("registeredOnly", registeredOnly);
-        body.put("consulOnly", consulOnly);
-        body.put("matched", matched);
-        body.put("driftDetected", catalog.available() && (!registeredOnly.isEmpty() || !consulOnly.isEmpty()));
-        return Result.ok(body, TraceContext.getOrCreate());
+        return Result.ok(serviceCatalogService.drift(), TraceContext.getOrCreate());
     }
 
     @RequirePermission("sc:config:view")
     @GetMapping("/services/{name}")
     public Result<Map<String, Object>> getServiceDetail(@PathVariable String name) {
-        Map<String, Object> detail = serviceRegistryService.getServiceDetail(name);
-        Map<String, Object> health = infrastructureHealthService.probeServiceByName(name);
-        detail.put("health", health);
-        Map<String, Object> meta = serviceRegistryService.getServiceMeta(name);
-        if (meta != null) {
-            detail.put("meta", meta);
-        } else {
-            detail.put("metaMissing", true);
-        }
-        return Result.ok(detail, TraceContext.getOrCreate());
+        return Result.ok(serviceCatalogService.detail(name), TraceContext.getOrCreate());
     }
 
     @RequirePermission("sc:config:view")
@@ -639,40 +512,33 @@ public class AdminController {
         return Result.ok(paginate(enriched, page, size), TraceContext.getOrCreate());
     }
 
-    // ========== One-click Operations ==========
+    // ========== Retired in-process service operations ==========
 
-    private void requireOpsControlEnabled() {
-        if (!opsControlEnabled) {
-            throw new ResponseStatusException(HttpStatus.GONE,
-                    "Container/Consul operations are disabled (ce.admin.ops-control.enabled=false); use the platform operations workflow");
-        }
+    private void retiredServiceOperation(String action) {
+        throw new ResponseStatusException(HttpStatus.GONE,
+                "Service " + action + " is retired in the Kubernetes runtime architecture; "
+                        + "use kubectl rollout restart/scale or GitOps with audit trail");
     }
 
     @RequirePermission("sc:config:edit")
     @PostMapping("/services/{name}/restart")
     public Result<Map<String, Object>> restartServiceContainer(@PathVariable String name) {
-        requireOpsControlEnabled();
-        boolean success = dockerManagementService.restartContainer(name);
-        audit("SERVICE_REGISTRY", name, "RESTART", success ? "SUCCESS" : "FAIL");
-        return Result.ok(Map.of("success", success, "action", "restart", "service", name), TraceContext.getOrCreate());
+        retiredServiceOperation("restart");
+        return null;
     }
 
     @RequirePermission("sc:config:edit")
     @PostMapping("/services/{name}/deregister")
-    public Result<Map<String, Object>> deregisterServiceFromConsul(@PathVariable String name) {
-        requireOpsControlEnabled();
-        boolean success = consulManagementService.deregisterService(name);
-        audit("SERVICE_REGISTRY", name, "DEREGISTER", success ? "SUCCESS" : "FAIL");
-        return Result.ok(Map.of("success", success, "action", "deregister", "service", name), TraceContext.getOrCreate());
+    public Result<Map<String, Object>> deregisterService(@PathVariable String name) {
+        retiredServiceOperation("deregister");
+        return null;
     }
 
     @RequirePermission("sc:config:edit")
     @PostMapping("/services/{name}/stop")
     public Result<Map<String, Object>> stopServiceContainer(@PathVariable String name) {
-        requireOpsControlEnabled();
-        boolean success = dockerManagementService.stopContainer(name);
-        audit("SERVICE_REGISTRY", name, "STOP", success ? "SUCCESS" : "FAIL");
-        return Result.ok(Map.of("success", success, "action", "stop", "service", name), TraceContext.getOrCreate());
+        retiredServiceOperation("stop");
+        return null;
     }
 
     @RequirePermission("sc:config:view")

@@ -29,3 +29,11 @@
 - Every Runtime API exposes `/actuator/health/liveness`, `/actuator/health/readiness` and `/actuator/prometheus`; pod annotations enable Prometheus scraping.
 - Prometheus alert rules live in `deploy/prometheus/alerts/commerce-engine-slo.rules.yml`; the Grafana dashboard is provisioned from `deploy/grafana/dashboards/commerce-engine-runtime-slo.json`.
 - SLI definitions, thresholds and triage steps are documented in `docs/operations/RUNTIME_SLO_OBSERVABILITY.md`.
+
+## Kubernetes Service Catalog
+
+- The Admin Console service catalog uses `contracts/dependencies.yaml` metadata plus active Runtime health probes in local/static mode (`CE_SERVICE_DISCOVERY_MODE=static`, default).
+- For Kubernetes deployment set `serviceCatalog.kubernetesDiscovery.enabled=true` (staging/prod GitOps overlays do this explicitly). The chart renders a namespace-scoped `ServiceAccount`, `Role` and `RoleBinding` for `admin-bff-service` with read-only `get/list/watch` on `deployments`, `services` and `endpointslices`, and injects the discovery env vars.
+- When NetworkPolicy is enforced, ensure `serviceCatalog.kubernetesDiscovery.kubernetesApiCidrs` matches the cluster Kubernetes API/control-plane CIDR so admin-bff can reach the API server on port 443. Adjust to your cluster (EKS/AKS/GKE service CIDRs differ).
+- If the Kubernetes API is unreachable or RBAC is missing, the catalog reports `discoverySource=static-fallback` and `discoveryAvailable=false` with the reason while falling back to static actuator probes; it never fabricates workload readiness.
+- Rollback: set `serviceCatalog.kubernetesDiscovery.enabled=false` and sync; the RBAC resources are removed and the service returns to static discovery. See `docs/operations/KUBERNETES_SERVICE_DISCOVERY.md`.

@@ -6,12 +6,7 @@ spring:
   autoconfigure:
     exclude:
       - org.springframework.boot.actuate.autoconfigure.tracing.OpenTelemetryAutoConfiguration
-  cloud:
-    consul:
-      enabled: false
-      discovery:
-        enabled: false
-        register: false
+
   profiles:
     active: ${CE_MANAGEMENT_ROLE:management-api}
 

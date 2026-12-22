@@ -410,6 +410,7 @@ public class ServiceRegistryService {
         }
         Object rawServices = data.get("services");
         Set<String> knownServices = new HashSet<>(RUNTIME_SERVICE_ALIASES);
+        List<String> embeddedInRefs = new ArrayList<>();
         if (rawServices != null) {
             if (!(rawServices instanceof List<?> serviceList)) {
                 errors.add("'services' must be a list");
@@ -431,7 +432,19 @@ public class ServiceRegistryService {
                         errors.add("Service entry " + i + ": duplicate service name '" + name + "'");
                     }
                     knownServices.add(normalized);
+                    if (service.containsKey("k8sService") && stringValue(service.get("k8sService")).isEmpty()) {
+                        errors.add("Service entry " + i + ": k8sService must be non-empty when present");
+                    }
+                    String embeddedIn = stringValue(service.get("embeddedIn"));
+                    if (!embeddedIn.isEmpty()) {
+                        embeddedInRefs.add(embeddedIn);
+                    }
                 }
+            }
+        }
+        for (String embeddedIn : embeddedInRefs) {
+            if (!knownServices.contains(normalizeAlias(embeddedIn))) {
+                errors.add("Service entry: embeddedIn references unknown service '" + embeddedIn + "'");
             }
         }
         Object rawDeps = data.get("dependencies");

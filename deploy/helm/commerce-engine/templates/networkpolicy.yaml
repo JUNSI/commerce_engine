@@ -81,4 +81,14 @@ spec:
           port: {{ . }}
         {{- end }}
     {{- end }}
+    {{- if and .Values.serviceCatalog.kubernetesDiscovery.enabled .Values.serviceCatalog.kubernetesDiscovery.kubernetesApiCidrs }}
+    - to:
+        {{- range .Values.serviceCatalog.kubernetesDiscovery.kubernetesApiCidrs }}
+        - ipBlock:
+            cidr: {{ . | quote }}
+        {{- end }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.serviceCatalog.kubernetesDiscovery.kubernetesApiPort | default 443 }}
+    {{- end }}
 {{- end }}

@@ -35,6 +35,9 @@ spec:
         {{- end }}
     spec:
       terminationGracePeriodSeconds: {{ $.Values.global.terminationGracePeriodSeconds | default 45 }}
+      {{- if and (eq $name "admin-bff-service") $.Values.serviceCatalog.kubernetesDiscovery.enabled }}
+      serviceAccountName: {{ $.Values.serviceCatalog.kubernetesDiscovery.serviceAccountName | default "admin-bff-service" }}
+      {{- end }}
       {{- if $.Values.global.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml $.Values.global.imagePullSecrets | nindent 8 }}
@@ -95,6 +98,13 @@ spec:
             {{- end }}
             {{- range $key, $value := $svc.env }}
               {{- $_ := set $env $key (toString $value) }}
+            {{- end }}
+            {{- if and (eq $name "admin-bff-service") $.Values.serviceCatalog.kubernetesDiscovery.enabled }}
+              {{- $_ := set $env "CE_SERVICE_DISCOVERY_MODE" "kubernetes" }}
+              {{- $_ := set $env "CE_KUBERNETES_DISCOVERY_ENABLED" "true" }}
+              {{- $_ := set $env "CE_KUBERNETES_NAMESPACE" (default $.Values.global.namespace $.Values.serviceCatalog.kubernetesDiscovery.namespace | toString) }}
+              {{- $_ := set $env "CE_KUBERNETES_TIMEOUT_MS" ($.Values.serviceCatalog.kubernetesDiscovery.timeoutMs | default 1500 | toString) }}
+              {{- $_ := set $env "CE_KUBERNETES_CACHE_TTL_MS" ($.Values.serviceCatalog.kubernetesDiscovery.cacheTtlMs | default 15000 | toString) }}
             {{- end }}
             {{- if default false $svc.worker }}
               {{- if not (hasKey $env "CE_WORKER_HEARTBEAT_FILE") }}

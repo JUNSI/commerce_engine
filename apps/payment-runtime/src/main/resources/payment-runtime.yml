@@ -3,12 +3,7 @@
 spring:
   application:
     name: payment-runtime
-  cloud:
-    consul:
-      enabled: false
-      discovery:
-        enabled: false
-        register: false
+
   datasource:
     url: ${CE_PAYMENT_DB_URL:jdbc:h2:mem:payment_db;DB_CLOSE_DELAY=-1;MODE=MySQL}
     username: ${CE_PAYMENT_DB_USER:sa}

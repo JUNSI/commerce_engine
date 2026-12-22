@@ -582,12 +582,52 @@ export const dcApi = {
     api.get('/admin/api/v1/health/infrastructure'),
 }
 
+export interface ServiceRegistrySummary {
+  total: number
+  up: number
+  down: number
+  degraded?: number
+  unknown: number
+  deployed?: number
+  notDeployed?: number
+  notMonitored?: number
+  embedded?: number
+  retired?: number
+  unregisteredWorkloads?: number
+  readyReplicas?: number
+  desiredReplicas?: number
+  healthSnapshotAvailable: boolean
+  discoverySource?: string
+  discoveryAvailable?: boolean
+  discoveryReason?: string | null
+  namespace?: string | null
+  discoveryCheckedAt?: string | null
+  lifecycleCounts?: Record<string, number>
+  generatedAt: string
+}
+
+export interface ServiceRegistryDrift {
+  discoverySource?: string
+  discoveryAvailable?: boolean
+  discoveryReason?: string | null
+  namespace?: string | null
+  checkedAt?: string | null
+  source?: string
+  driftApplicable?: boolean
+  matched: string[]
+  missingInKubernetes?: string[]
+  unregisteredWorkloads?: string[]
+  embeddedCount?: number
+  retiredCount?: number
+  driftDetected: boolean
+}
+
 export const serviceRegistryApi = {
   listServices: (params?: { page?: number; size?: number; search?: string; category?: string; health?: string }): Promise<PageResult<any>> =>
     api.get('/admin/api/v1/services', { params: cleanParams(params) }),
-  summary: (): Promise<{ total: number; up: number; down: number; unknown: number; healthSnapshotAvailable: boolean; generatedAt: string }> =>
+  summary: (): Promise<ServiceRegistrySummary> =>
     api.get('/admin/api/v1/services/summary'),
-  drift: (): Promise<{ consulAvailable: boolean; consulReason?: string | null; checkedAt?: string | null; source?: string; registeredOnly: string[]; consulOnly: string[]; matched: string[]; driftDetected: boolean }> =>
+  drift: (): Promise<ServiceRegistryDrift> =>
     api.get('/admin/api/v1/services/drift'),
   getServiceDetail: (name: string): Promise<any> =>
     api.get(`/admin/api/v1/services/${encodeURIComponent(name)}`),
@@ -615,12 +655,6 @@ export const serviceRegistryApi = {
     api.post('/admin/api/v1/services/backups/restore-proposal', { fileName, reason }),
   listDependencies: (params?: { page?: number; size?: number; search?: string; type?: string }): Promise<PageResult<any>> =>
     api.get('/admin/api/v1/services/dependencies/list', { params: cleanParams(params) }),
-  restartService: (name: string): Promise<any> =>
-    api.post(`/admin/api/v1/services/${encodeURIComponent(name)}/restart`),
-  deregisterService: (name: string): Promise<any> =>
-    api.post(`/admin/api/v1/services/${encodeURIComponent(name)}/deregister`),
-  stopService: (name: string): Promise<any> =>
-    api.post(`/admin/api/v1/services/${encodeURIComponent(name)}/stop`),
   listBackups: (): Promise<any[]> =>
     api.get('/admin/api/v1/services/backups'),
   restoreBackup: (fileName: string): Promise<any> =>

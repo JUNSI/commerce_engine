@@ -43,3 +43,9 @@ istio:
     enabled: false
     canaryWeight: 5
     stableWeight: 95
+serviceCatalog:
+  kubernetesDiscovery:
+    enabled: true
+    namespace: commerce-engine-prod
+    kubernetesApiCidrs:
+      - 10.96.0.0/12

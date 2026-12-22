@@ -380,7 +380,6 @@ services:
     env:
       ADMIN_BFF_LEGACY_SEED_ENABLED: "false"
       CE_ADMIN_DEV_PASSWORD: local-dev
-      CE_ADMIN_OPS_CONTROL_ENABLED: "false"
       CE_INTERNAL_SERVICE_TOKEN: local-dev-internal-service-token-change-me
       SERVICE_ORDER_URL: "http://commerce-runtime-api:8080"
       SERVICE_PAYMENT_URL: "http://payment-runtime-api:8080"
@@ -748,6 +747,22 @@ services:
       CE_AUTH_SESSION_TTL_SECONDS: "3600"
       KEYCLOAK_ISSUER: ""
       KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/cn-commerce/protocol/openid-connect/certs
+
+# Service catalog discovery: static (default local/demo) or Kubernetes read-only
+# discovery of Deployments/Services/EndpointSlices. Enable per environment after
+# the admin-bff-service ServiceAccount/Role/RoleBinding are applied.
+serviceCatalog:
+  kubernetesDiscovery:
+    enabled: false
+    namespace: ""
+    serviceAccountName: admin-bff-service
+    timeoutMs: 1500
+    cacheTtlMs: 15000
+    # CIDRs allowed to reach the Kubernetes API server when discovery is enabled
+    # and NetworkPolicy is enforced. Adjust to the cluster's control-plane/service CIDR.
+    kubernetesApiCidrs:
+      - 10.96.0.0/12
+    kubernetesApiPort: 443
 
 istio:
   enabled: true

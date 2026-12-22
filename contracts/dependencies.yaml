@@ -33,13 +33,13 @@ services:
   - {name: auth-forwarder, displayName: 认证转发服务, category: core, ownerTeam: security-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/services/auth-forwarder-service.md", description: "认证请求转发与 Token 中继", lifecycle: legacy-retired}
 
   # --- 当前目标架构 Runtime（默认部署，API + Worker 同镜像） ---
-  - {name: commerce-runtime, displayName: 交易 Runtime, category: core, ownerTeam: order-domain, version: "0.1.0-SNAPSHOT", lifecycle: active, runtime: commerce-runtime, description: "订单、购物车、报价、交易追踪、连续性与 RMA（模块化单体 Runtime）"}
-  - {name: payment-runtime, displayName: 支付 Runtime, category: core, ownerTeam: payment-domain, version: "0.1.0-SNAPSHOT", lifecycle: active, runtime: payment-runtime, description: "支付意图、支付尝试、退款与对账"}
-  - {name: integration-runtime, displayName: 集成 Runtime, category: core, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", lifecycle: active, runtime: integration-runtime, description: "集成中心、OMS、可售投影、主数据投影与健康探测"}
-  - {name: management-runtime, displayName: 治理 Runtime, category: core, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", lifecycle: active, runtime: management-runtime, description: "政策、配置、码表等治理能力"}
+  - {name: commerce-runtime, displayName: 交易 Runtime, category: core, ownerTeam: order-domain, version: "0.1.0-SNAPSHOT", lifecycle: active, runtime: commerce-runtime, k8sService: commerce-runtime-api, description: "订单、购物车、报价、交易追踪、连续性与 RMA（模块化单体 Runtime）"}
+  - {name: payment-runtime, displayName: 支付 Runtime, category: core, ownerTeam: payment-domain, version: "0.1.0-SNAPSHOT", lifecycle: active, runtime: payment-runtime, k8sService: payment-runtime-api, description: "支付意图、支付尝试、退款与对账"}
+  - {name: integration-runtime, displayName: 集成 Runtime, category: core, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", lifecycle: active, runtime: integration-runtime, k8sService: integration-runtime-api, description: "集成中心、OMS、可售投影、主数据投影与健康探测"}
+  - {name: management-runtime, displayName: 治理 Runtime, category: core, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", lifecycle: active, runtime: management-runtime, k8sService: management-runtime-api, description: "政策、配置、码表等治理能力"}
 
   # --- BFF 聚合层 (bff) ---
-  - {name: admin-bff, displayName: 管理后台 BFF, category: bff, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/bff/admin-bff.md", description: "Admin Console 后端聚合服务", lifecycle: active, runtime: admin-bff}
+  - {name: admin-bff, displayName: 管理后台 BFF, category: bff, ownerTeam: platform-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/bff/admin-bff.md", description: "Admin Console 后端聚合服务", lifecycle: active, runtime: admin-bff, k8sService: admin-bff-service}
   - {name: bff-crc, displayName: CRC BFF, category: bff, ownerTeam: crm-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/bff/bff-crc.md", description: "客户关系中心 BFF", lifecycle: legacy-retired}
   - {name: bff-pos, displayName: POS BFF, category: bff, ownerTeam: retail-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/bff/bff-pos.md", description: "门店 POS 系统 BFF", lifecycle: legacy-retired}
   - {name: bff-tmall, displayName: 天猫 BFF, category: bff, ownerTeam: channel-domain, version: "0.1.0-SNAPSHOT", docsUrl: "/docs/bff/bff-tmall.md", description: "天猫渠道对接 BFF", lifecycle: legacy-retired}

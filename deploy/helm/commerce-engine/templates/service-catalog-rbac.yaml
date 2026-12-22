@@ -1,0 +1,48 @@
+{{- if .Values.serviceCatalog.kubernetesDiscovery.enabled }}
+{{- $sa := .Values.serviceCatalog.kubernetesDiscovery.serviceAccountName | default "admin-bff-service" }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $sa }}
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    app: admin-bff-service
+    {{- include "commerce-engine.labels" . | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $sa }}-catalog-reader
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    app: admin-bff-service
+    {{- include "commerce-engine.labels" . | nindent 4 }}
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["services"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["discovery.k8s.io"]
+    resources: ["endpointslices"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $sa }}-catalog-reader
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    app: admin-bff-service
+    {{- include "commerce-engine.labels" . | nindent 4 }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $sa }}
+    namespace: {{ .Values.global.namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $sa }}-catalog-reader
+{{- end }}

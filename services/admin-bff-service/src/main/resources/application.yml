@@ -33,20 +33,6 @@ spring:
       host: localhost
       port: 6382
 
-  cloud:
-    consul:
-      host: localhost
-      port: 8500
-      enabled: false
-      discovery:
-        enabled: false
-        register: false
-        service-name: ${spring.application.name}
-        health-check-path: /actuator/health
-        health-check-interval: 15s
-        tags:
-          - bff
-          - admin
 
 service:
   registry:
@@ -109,11 +95,18 @@ ce:
     service-registry:
       direct-save-enabled: ${CE_REGISTRY_DIRECT_SAVE_ENABLED:false}
       max-yaml-bytes: ${CE_REGISTRY_MAX_YAML_BYTES:1048576}
-    registry:
-      consul:
-        enabled: ${CE_CONSUL_ENABLED:true}
-        timeout-ms: ${CE_CONSUL_TIMEOUT_MS:800}
-        cache-ttl-ms: ${CE_CONSUL_CACHE_TTL_MS:15000}
+      discovery:
+        mode: ${CE_SERVICE_DISCOVERY_MODE:static}
+      kubernetes:
+        enabled: ${CE_KUBERNETES_DISCOVERY_ENABLED:false}
+        namespace: ${CE_KUBERNETES_NAMESPACE:}
+        api-url: ${CE_KUBERNETES_API_URL:}
+        token-file: ${CE_KUBERNETES_TOKEN_FILE:/var/run/secrets/kubernetes.io/serviceaccount/token}
+        ca-file: ${CE_KUBERNETES_CA_FILE:/var/run/secrets/kubernetes.io/serviceaccount/ca.crt}
+        namespace-file: ${CE_KUBERNETES_NAMESPACE_FILE:/var/run/secrets/kubernetes.io/serviceaccount/namespace}
+        timeout-ms: ${CE_KUBERNETES_TIMEOUT_MS:1500}
+        cache-ttl-ms: ${CE_KUBERNETES_CACHE_TTL_MS:15000}
+
     ops-control:
       enabled: ${CE_ADMIN_OPS_CONTROL_ENABLED:false}
       dev-audience: ${CE_ADMIN_DEV_AUDIENCE:admin-bff}
