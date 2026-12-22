@@ -589,17 +589,9 @@ public class AdminController {
     @RequirePermission("oc:order:handle")
     @PostMapping("/orders")
     public Result<OrderDto> createOrder(@RequestBody Map<String, Object> request) {
-        String channel = (String) request.get("channel");
-        String idempotencyKey = (String) request.get("idempotencyKey");
-        Map<String, Object> remoteResult = orderServiceClient.createOrder(request, idempotencyKey, channel);
-        if (remoteResult == null || remoteResult.get("data") == null) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, msg("error.orderService.unavailable"));
-        }
-        @SuppressWarnings("unchecked")
-        Map<String, Object> data = (Map<String, Object>) remoteResult.get("data");
-        OrderDto dto = mapToOrderDto(data);
-        businessMetrics.orderCreated();
-        return Result.ok(dto, TraceContext.getOrCreate());
+        // As in the Commerce workspace, order creation must bind a trusted quote.
+        throw new ResponseStatusException(HttpStatus.GONE,
+                "Direct legacy admin order creation is retired; create a quote and quote-backed order in Commerce");
     }
 
     @RequirePermission("oc:order:handle")
@@ -611,7 +603,8 @@ public class AdminController {
         }
         @SuppressWarnings("unchecked")
         Map<String, Object> data = (Map<String, Object>) remoteResult.get("data");
-        String fromStatus = (String) data.getOrDefault("status", "UNKNOWN");
+        // A command receipt proves the resulting status only.
+        String fromStatus = "UNKNOWN";
         String userId = UserContext.get() != null ? UserContext.get().getUserId() : "system";
         recordStatusChange(id, fromStatus, "CONFIRMED", userId, null);
         businessMetrics.orderConfirmed();
@@ -627,7 +620,8 @@ public class AdminController {
         }
         @SuppressWarnings("unchecked")
         Map<String, Object> data = (Map<String, Object>) remoteResult.get("data");
-        String fromStatus = (String) data.getOrDefault("status", "UNKNOWN");
+        // A command receipt proves the resulting status only.
+        String fromStatus = "UNKNOWN";
         String userId = UserContext.get() != null ? UserContext.get().getUserId() : "system";
         recordStatusChange(id, fromStatus, "CANCELLED", userId, request.get("reason"));
         businessMetrics.orderCancelled();
@@ -691,19 +685,10 @@ public class AdminController {
 
     @RequirePermission("oc:order:handle")
     @PostMapping("/orders/batch-confirm")
-    public Result<List<OrderDto>> batchConfirmOrders(@RequestBody List<Long> ids) {
+    public Result<List<OrderDto>> batchConfirmOrders(@RequestBody List<?> ids) {
         List<OrderDto> results = new ArrayList<>();
-        String userId = UserContext.get() != null ? UserContext.get().getUserId() : "system";
-        for (Long id : ids) {
-            OrderAdminDetail detail = orderAdminClient.getOrderAdmin(id);
-            if (detail == null) continue;
-            String fromStatus = detail.getStatus();
-            if (!canTransition(fromStatus, "CONFIRMED")) continue;
-            OrderAdminResponse updated = orderAdminClient.bulkUpdateOrderStatus(List.of(id), "CONFIRMED").stream().findFirst().orElse(null);
-            if (updated != null) {
-                recordStatusChange(id, fromStatus, "CONFIRMED", userId, null);
-                results.add(toDto(updated));
-            }
+        for (Long id : batchOrderIds(ids)) {
+            results.add(confirmOrder(id).getData());
         }
         return Result.ok(results, TraceContext.getOrCreate());
     }
@@ -711,24 +696,30 @@ public class AdminController {
     @RequirePermission("oc:order:handle")
     @PostMapping("/orders/batch-cancel")
     public Result<List<OrderDto>> batchCancelOrders(@RequestBody Map<String, Object> request) {
-        @SuppressWarnings("unchecked")
-        List<Integer> idInts = (List<Integer>) request.get("ids");
-        String reason = (String) request.get("reason");
+        if (!(request.get("reason") instanceof String reason)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Missing cancellation reason");
+        }
         List<OrderDto> results = new ArrayList<>();
-        String userId = UserContext.get() != null ? UserContext.get().getUserId() : "system";
-        for (Integer idInt : idInts) {
-            Long id = idInt.longValue();
-            OrderAdminDetail detail = orderAdminClient.getOrderAdmin(id);
-            if (detail == null) continue;
-            String fromStatus = detail.getStatus();
-            if (!canTransition(fromStatus, "CANCELLED")) continue;
-            OrderAdminResponse updated = orderAdminClient.cancelOrderAdmin(id, reason);
-            if (updated != null) {
-                recordStatusChange(id, fromStatus, "CANCELLED", userId, reason);
-                results.add(toDto(updated));
-            }
+        for (Long id : batchOrderIds(request.get("ids"))) {
+            results.add(cancelOrder(id, Map.of("reason", reason)).getData());
         }
         return Result.ok(results, TraceContext.getOrCreate());
+    }
+
+    // Validate the complete input before the first non-atomic remote command. Binding to List<Long>
+    // directly would let Jackson truncate decimal identifiers before this check.
+    private static List<Long> batchOrderIds(Object input) {
+        if (!(input instanceof List<?> ids) || ids.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Order ids are required");
+        }
+        List<Long> validated = new ArrayList<>(ids.size());
+        for (Object raw : ids) {
+            if (!(raw instanceof Integer || raw instanceof Long) || ((Number) raw).longValue() <= 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid order id");
+            }
+            validated.add(((Number) raw).longValue());
+        }
+        return validated;
     }
 
     private void recordStatusChange(Long orderId, String fromStatus, String toStatus, String changedBy, String reason) {
@@ -745,29 +736,6 @@ public class AdminController {
     private void audit(String entityType, String entityId, String action, String result, String before, String after) {
         String userId = UserContext.get() != null ? UserContext.get().getUserId() : "system";
         auditService.recordAction(entityType, entityId, action, userId, result, before, after);
-    }
-
-    private boolean canTransition(String fromStatus, String toStatus) {
-        if (fromStatus == null || toStatus == null) return false;
-        if (fromStatus.equals(toStatus)) return true;
-        Set<String> allowed = Map.<String, Set<String>>ofEntries(
-                Map.entry("DRAFT", Set.of("PENDING_PAYMENT", "CONFIRMED", "CANCELLED", "RISK_REVIEW")),
-                Map.entry("PENDING_PAYMENT", Set.of("PAID", "CANCELLED", "RISK_REVIEW")),
-                Map.entry("CONFIRMED", Set.of("PENDING_PAYMENT", "CANCELLED", "RISK_REVIEW")),
-                Map.entry("PAID", Set.of("ALLOCATING", "CANCELLED")),
-                Map.entry("RISK_REVIEW", Set.of("PAID", "CANCELLED")),
-                Map.entry("ALLOCATING", Set.of("ALLOCATED", "CANCELLED")),
-                Map.entry("ALLOCATED", Set.of("HANDOFF", "SHIPPED", "PARTIAL_SHIPPED", "CANCELLED")),
-                Map.entry("HANDOFF", Set.of("SHIPPED", "PARTIAL_SHIPPED", "CANCELLED")),
-                Map.entry("SHIPPED", Set.of("DELIVERED", "PARTIAL_SHIPPED")),
-                Map.entry("PARTIAL_SHIPPED", Set.of("DELIVERED", "SHIPPED")),
-                Map.entry("DELIVERED", Set.of("COMPLETED", "RETURNING", "EXCHANGING")),
-                Map.entry("RETURNING", Set.of("RETURNED", "COMPLETED")),
-                Map.entry("EXCHANGING", Set.of("COMPLETED", "FULFILLED")),
-                Map.entry("COMPLETED", Set.of("RETURNING", "EXCHANGING")),
-                Map.entry("CANCELLED", Set.of())
-        ).get(fromStatus);
-        return allowed != null && allowed.contains(toStatus);
     }
 
     private String getAllowedTransitions(String status) {

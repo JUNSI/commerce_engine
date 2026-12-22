@@ -36,6 +36,8 @@ class OrderServiceClientTest {
     private record Request(String method, String path, String key, String channel, String body) {}
     private final LinkedBlockingQueue<Request> requests = new LinkedBlockingQueue<>();
     private final ObjectMapper json = new ObjectMapper();
+    @Mock OrderAdminClient legacy;
+    @Mock com.deepcommerce.adminbff.domain.entity.PaymentRepository payments;
     @Mock AuditService audit;
     @Mock BusinessMetrics metrics;
     @InjectMocks AdminController controller;
@@ -43,6 +45,10 @@ class OrderServiceClientTest {
     private HttpServer server;
     private volatile int status = 200;
     private volatile String response = ORDER;
+    private volatile String secondResponse;
+    private volatile int secondStatus = 200;
+    private volatile boolean holdResponse;
+    private final java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
 
     @BeforeEach
     void start() throws Exception {
@@ -53,9 +59,18 @@ class OrderServiceClientTest {
                 requests.add(new Request(exchange.getRequestMethod(), exchange.getRequestURI().toString(),
                         headers.getFirst("Idempotency-Key"), headers.getFirst("X-Channel"),
                         new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
-                byte[] bytes = response.getBytes(StandardCharsets.UTF_8);
+                if (holdResponse) {
+                    try {
+                        release.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                    return;
+                }
+                boolean second = secondResponse != null && requests.size() == 2;
+                byte[] bytes = (second ? secondResponse : response).getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
-                exchange.sendResponseHeaders(status, bytes.length);
+                exchange.sendResponseHeaders(second ? secondStatus : status, bytes.length);
                 exchange.getResponseBody().write(bytes);
             }
         });
@@ -65,6 +80,7 @@ class OrderServiceClientTest {
 
     @AfterEach
     void stop() {
+        release.countDown();
         server.stop(0);
     }
 
@@ -229,5 +245,106 @@ class OrderServiceClientTest {
         assertThat(calls.get(3).body()).isEmpty();
         assertThat(json.readTree(calls.get(4).body()).get("comment").asText()).isEqualTo("review");
         assertThat(json.readTree(calls.get(5).body()).get("decision").asText()).isEqualTo("REVIEW");
+    }
+
+    @Test
+    void directAdminCreationCannotBypassCommerceQuote() {
+        fails(410, () -> controller.createOrder(Map.of("idempotencyKey", KEY, "channel", "RETAIL", "amount", 1)));
+        assertThat(requests).isEmpty();
+        org.mockito.Mockito.verifyNoInteractions(audit, metrics, legacy);
+    }
+
+    @Test
+    void confirmAndReadBackExactlyTheReturnedOrder() {
+        response = ORDER.replace("DRAFT", "CONFIRMED");
+        var receipt = controller.confirmOrder(31L).getData();
+        var detail = controller.getOrder(receipt.id()).getData();
+        assertThat(receipt.orderNo()).isEqualTo("ORIGINAL-31");
+        assertThat(detail.orderNo()).isEqualTo(receipt.orderNo());
+        assertThat(detail.status()).isEqualTo("CONFIRMED");
+        assertThat(requests).extracting(Request::path).containsExactly("/api/v1/orders/31/confirm", "/api/v1/orders/31");
+        org.mockito.Mockito.verify(metrics).orderConfirmed();
+        org.mockito.Mockito.verify(audit).recordAction("ORDER", "31", "STATUS_CHANGE", "system",
+                "SUCCESS", "UNKNOWN", "CONFIRMED");
+        org.mockito.Mockito.verifyNoMoreInteractions(audit, metrics);
+    }
+
+    @Test
+    void mismatchedReadbackIsRejectedBeforeLocalLookups() {
+        response = ORDER.replace("31", "32");
+        fails(503, () -> controller.getOrder(31L));
+        org.mockito.Mockito.verifyNoInteractions(audit, metrics, legacy, payments);
+    }
+
+    @Test
+    void successfulBatchPreservesLongIdsAndAuditOrder() {
+        response = ORDER.replace("DRAFT", "CANCELLED");
+        secondResponse = response.replace("31", "4294967297");
+        var receipts = controller.batchCancelOrders(Map.of("ids", List.of(31, 4294967297L), "reason", "reason")).getData();
+        assertThat(receipts).extracting(item -> item.orderNo()).containsExactly("ORIGINAL-31", "ORIGINAL-4294967297");
+        assertThat(requests).extracting(Request::path).containsExactly(
+                "/api/v1/orders/31/cancel", "/api/v1/orders/4294967297/cancel");
+        var sequence = org.mockito.Mockito.inOrder(audit);
+        for (String id : List.of("31", "4294967297")) {
+            sequence.verify(audit).recordAction("ORDER", id, "STATUS_CHANGE", "system",
+                    "SUCCESS", "UNKNOWN", "CANCELLED|reason");
+        }
+        org.mockito.Mockito.verifyNoMoreInteractions(audit);
+        org.mockito.Mockito.verifyNoInteractions(legacy);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"wrongId", "wrongState", "rejected", "unavailable"})
+    void partialBatchCannotSucceedOrAuditAnUnverifiedOrder(String error) {
+        response = ORDER.replace("DRAFT", "CONFIRMED");
+        secondResponse = switch (error) {
+            case "wrongId" -> response;
+            case "wrongState" -> ORDER.replace("31", "32");
+            default -> "private upstream detail";
+        };
+        secondStatus = switch (error) {
+            case "rejected" -> 403;
+            case "unavailable" -> 500;
+            default -> 200;
+        };
+        fails(error.equals("rejected") ? 403 : 503, () -> controller.batchConfirmOrders(List.of(31L, 32L, 33L)));
+        assertThat(requests).extracting(Request::path).containsExactly("/api/v1/orders/31/confirm", "/api/v1/orders/32/confirm");
+        org.mockito.Mockito.verify(audit).recordAction("ORDER", "31", "STATUS_CHANGE", "system",
+                "SUCCESS", "UNKNOWN", "CONFIRMED");
+        org.mockito.Mockito.verifyNoMoreInteractions(audit);
+        org.mockito.Mockito.verifyNoInteractions(legacy);
+    }
+
+    @Test
+    void batchCancelStopsOnConflict() {
+        status = 409;
+        fails(409, () -> controller.batchCancelOrders(Map.of("ids", List.of(31, 32), "reason", "reason")));
+        assertThat(requests).extracting(Request::path).containsExactly("/api/v1/orders/31/cancel");
+        org.mockito.Mockito.verifyNoInteractions(legacy, audit, metrics);
+    }
+
+    @Test
+    void invalidTailIsRejectedBeforeExecutingAnyOrder() {
+        for (Object invalid : List.of(0, -1L, 32.5, "32", new java.math.BigInteger("18446744073709551647"))) {
+            fails(400, () -> controller.batchCancelOrders(Map.of("ids", List.of(31, invalid), "reason", "reason")));
+        }
+        fails(400, () -> controller.batchConfirmOrders(java.util.Arrays.asList(31L, null)));
+        fails(400, () -> controller.batchCancelOrders(Map.of("ids", List.of(31))));
+        assertThat(requests).isEmpty();
+        org.mockito.Mockito.verifyNoInteractions(legacy, audit, metrics);
+    }
+
+    @Test
+    void timedOutCommandDoesNotStartNextOrderOrRecordSuccess() {
+        var connector = new org.springframework.http.client.reactive.ReactorClientHttpConnector(
+                reactor.netty.http.client.HttpClient.create().responseTimeout(java.time.Duration.ofMillis(250)));
+        ReflectionTestUtils.setField(controller, "orderServiceClient",
+                new OrderServiceClient(WebClient.builder().clientConnector(connector)));
+        Object timed = ReflectionTestUtils.getField(controller, "orderServiceClient");
+        ReflectionTestUtils.setField(timed, "orderServiceUrl", "http://127.0.0.1:" + server.getAddress().getPort());
+        holdResponse = true;
+        fails(503, () -> controller.batchConfirmOrders(List.of(31L, 32L)));
+        assertThat(requests).extracting(Request::path).containsExactly("/api/v1/orders/31/confirm");
+        org.mockito.Mockito.verifyNoInteractions(legacy, audit, metrics);
     }
 }
