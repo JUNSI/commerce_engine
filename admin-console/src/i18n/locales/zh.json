@@ -2281,7 +2281,6 @@
     "realtimeTitle": "实时大屏",
     "realtimeSubtitle": "实时业务数据监控大屏",
     "infraHealthTitle": "基础设施健康",
-    "infraTab": "基础设施",
     "overviewTab": "业务概览",
     "realtimeTab": "实时大屏",
     "healthSummary": "{{up}}/{{total}} 组件正常",
@@ -2317,9 +2316,7 @@
     "noMatchingServices": "没有符合筛选条件的服务。",
     "partialResult": "部分探测在超时前未完成，结果可能不完整。",
     "searchService": "搜索服务...",
-    "servicesTab": "业务服务",
     "showingStale": "显示上次已知数据",
-    "tabsLabel": "运维监控分区",
     "loadFailed": "加载运维健康数据失败。"
   },
   "av": {

@@ -1,6 +1,6 @@
 import NativeSelect from '@/components/ui/NativeSelect'
 import { useMemo, useState } from 'react'
-import { Link, Navigate, useLocation } from 'react-router-dom'
+import { Navigate, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, ChevronUp, Clock, Database, Layers, Search, Server, Truck } from 'lucide-react'
@@ -304,33 +304,12 @@ export default function DCPage() {
     return <Navigate to="/dc/infra" replace />
   }
 
-  const tabs = [
-    { key: 'infra', label: t('menu.infrastructure') },
-    { key: 'services', label: t('menu.businessServices') },
-  ]
-
   return (
     <div className="space-y-6">
       <PageHeader
         eyebrow={t('menu.platformOperations')}
         title={activeTab === 'services' ? t('menu.businessServices') : t('menu.infrastructure')}
       />
-      <nav aria-label={t('dc.tabsLabel', { defaultValue: 'Operations sections' })} className="flex w-fit max-w-full gap-1 overflow-x-auto border-b border-surface-border">
-        {tabs.map((tab) => (
-          <Link
-            key={tab.key}
-            to={`/dc/${tab.key}`}
-            aria-current={activeTab === tab.key ? 'page' : undefined}
-            className={`inline-flex min-h-[44px] items-center whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
-              activeTab === tab.key
-                ? 'border-primary-700 font-semibold text-surface-ink'
-                : 'border-transparent text-surface-secondary hover:text-surface-ink'
-            }`}
-          >
-            {tab.label}
-          </Link>
-        ))}
-      </nav>
       {activeTab === 'infra' && <HealthPanel mode="infra" />}
       {activeTab === 'services' && <HealthPanel mode="services" />}
     </div>

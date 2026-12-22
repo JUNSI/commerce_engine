@@ -2281,7 +2281,6 @@
     "realtimeTitle": "Realtime Dashboard",
     "realtimeSubtitle": "Real-time business data monitoring dashboard",
     "infraHealthTitle": "Infrastructure Health",
-    "infraTab": "Infrastructure",
     "overviewTab": "Overview",
     "realtimeTab": "Realtime",
     "healthSummary": "{{up}}/{{total}} components healthy",
@@ -2317,9 +2316,7 @@
     "noMatchingServices": "No services match the current filters.",
     "partialResult": "Some health probes did not complete before the timeout; results are partial.",
     "searchService": "Search service...",
-    "servicesTab": "Services",
     "showingStale": "Showing last known data",
-    "tabsLabel": "Operations sections",
     "loadFailed": "Failed to load operations health data."
   },
   "av": {
