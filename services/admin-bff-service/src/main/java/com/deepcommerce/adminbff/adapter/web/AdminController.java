@@ -395,7 +395,10 @@ public class AdminController {
         for (String yamlService : serviceRegistryService.listAllServices()) {
             all.add(resolveConsulName(yamlService, consulNames));
         }
-        Map<String, Object> cached = infrastructureHealthService.cachedSnapshot();
+        // Trigger/refresh the bounded shared probe snapshot so the first summary request
+        // (e.g. page load in parallel with the list request) reports real health counts
+        // instead of an empty cache (0 up / all unknown).
+        Map<String, Object> cached = infrastructureHealthService.probeAll();
         long up = 0;
         long down = 0;
         long unknown = 0;

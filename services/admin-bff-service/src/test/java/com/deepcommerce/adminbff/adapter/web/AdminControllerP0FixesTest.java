@@ -84,6 +84,22 @@ class AdminControllerP0FixesTest {
     }
 
     @Test
+    void serviceRegistrySummaryReportsLiveProbeSnapshotOnFirstCall() {
+        when(infrastructureHealthService.probeAll()).thenReturn(Map.of(
+                "admin-bff-service", Map.of("status", "UP", "source", "http-actuator"),
+                "commerce-runtime", Map.of("status", "UP", "source", "http-actuator"),
+                "payment-runtime", Map.of("status", "DOWN", "source", "http-actuator"),
+                "integration-runtime", Map.of("status", "UNKNOWN", "source", "registry")));
+
+        Map<String, Object> summary = controller.serviceRegistrySummary().getData();
+        assertTrue(((Number) summary.get("up")).longValue() >= 2);
+        assertTrue(((Number) summary.get("down")).longValue() >= 1);
+        assertEquals(true, summary.get("healthSnapshotAvailable"));
+        verify(infrastructureHealthService).probeAll();
+        verify(infrastructureHealthService, never()).cachedSnapshot();
+    }
+
+    @Test
     void dashboardKpiUsesCommerceRuntimeOrdersInsteadOfLegacyZeroSource() {
         UserContext.set(UserContext.builder().userId("admin").roles(Set.of("sys_admin")).build());
         when(orderServiceClient.orderSummary()).thenReturn(Map.of("data", Map.of(
