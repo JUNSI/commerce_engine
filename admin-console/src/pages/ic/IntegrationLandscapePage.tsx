@@ -285,7 +285,7 @@ export default function IntegrationLandscapePage() {
   const healthChecksQuery = useQuery({
     queryKey: ['ic-health-checks', effectiveWorkspaceId, generation],
     queryFn: () => integrationApi.healthChecks({ limit: 20 }, requestScope),
-    enabled: runtimeEnabled,
+    enabled: runtimeEnabled && !isGroup,
     retry: false,
   })
   const masterDataQuery = useQuery({
@@ -899,8 +899,9 @@ export default function IntegrationLandscapePage() {
                 operationsLoading={!isGroup && operationsQuery.isLoading}
                 operationsError={isGroup ? null : queryErrorMessage(operationsQuery, 'integration.operationsLoadFailed')}
                 onRetryOperations={() => void operationsQuery.refetch()}
-                healthChecks={healthChecksQuery.data || []}
-                healthChecksLoading={healthChecksQuery.isLoading}
+                healthChecks={isGroup ? [] : healthChecksQuery.data || []}
+                healthChecksLoading={!isGroup && healthChecksQuery.isLoading}
+                healthChecksError={isGroup ? null : queryErrorMessage(healthChecksQuery, 'integration.healthChecksLoadFailed')}
                 onRetryHealthChecks={() => void healthChecksQuery.refetch()}
                 masterDataStatus={masterDataQuery.data || null}
                 masterDataLoading={masterDataQuery.isLoading}

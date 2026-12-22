@@ -98,6 +98,18 @@ test.describe('Integration Landscape', () => {
     await page.locator('#integration-workspace-switch').selectOption('__platform__')
     await expect(page.getByText('Group workspace — read-only integration view')).toBeVisible()
     await expect(page.locator('#workspace-switcher')).toHaveValue('group-richemont')
+
+    // Group runtime view is a concise governance summary: no Maison-only empty sections or probe actions.
+    const nav = page.locator('nav[aria-label="Navigation"]')
+    await nav.getByRole('link', { name: 'Runtime & Governance', exact: true }).click()
+    await expect(page).toHaveURL(/tab=runtime/)
+    await expect(page.getByText('Group governance overview')).toBeVisible()
+    await expect(page.getByText('Needs attention')).toHaveCount(0)
+    await expect(page.getByText('Scoped Operation Timeline')).toHaveCount(0)
+    await expect(page.getByText('Recent Live Probe Results')).toHaveCount(0)
+    await expect(page.getByText('External Master Data Projections')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Probe All Live Connectors' })).toHaveCount(0)
+    await expect(page.locator('#runtime-connector-health article')).toHaveCount(3)
   })
 
   test('adapter directory shows configuration metadata and runtime shows scoped timeline and projections', async ({ page }) => {
@@ -108,10 +120,26 @@ test.describe('Integration Landscape', () => {
     const nav = page.locator('nav[aria-label="Navigation"]')
     await nav.getByRole('link', { name: 'Runtime & Governance', exact: true }).click()
     await expect(page).toHaveURL(/tab=runtime/)
+    await expect(page.getByText('Runtime health summary')).toBeVisible()
+    await expect(page.getByText('Connector health')).toBeVisible()
+    await expect(page.locator('#runtime-connector-health article')).toHaveCount(3)
+    await expect(page.getByText('SIMULATED_UNPROBED')).toHaveCount(0)
     await expect(page.getByText('Scoped Operation Timeline')).toBeVisible()
     await expect(page.getByText('Confirmed out of stock').first()).toBeVisible()
-    await expect(page.getByText('External Master Data Projections')).toBeVisible()
+    const masterDataToggle = page.getByRole('button', { name: /External Master Data Projections/ })
+    await expect(masterDataToggle).toHaveAttribute('aria-expanded', 'false')
     await expect(page.getByText('SYNTHETIC_ONLY').first()).toBeVisible()
+    await masterDataToggle.click()
+    await expect(masterDataToggle).toHaveAttribute('aria-expanded', 'true')
+    await expect(page.getByText('product', { exact: true })).toBeVisible()
+
+    const runtimeCard = page.locator('#runtime-connector-health article').filter({ hasText: 'OMS-Baison' }).first()
+    await runtimeCard.getByRole('button', { name: 'View Details' }).click()
+    const drawer = page.getByRole('dialog')
+    await expect(drawer).toBeVisible()
+    await expect(drawer.getByText('SIMULATED_UNPROBED').first()).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(drawer).toHaveCount(0)
   })
 
   test('availability query shows cached projection and history exposes filters and export', async ({ page }) => {
