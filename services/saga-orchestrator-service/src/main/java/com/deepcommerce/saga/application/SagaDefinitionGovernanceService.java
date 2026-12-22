@@ -61,6 +61,7 @@ public class SagaDefinitionGovernanceService {
     private final SagaDefinitionRegistry definitionRegistry;
     private final SagaDefinitionValidator validator;
     private final SagaQueryService queryService;
+    private final SagaAuditPublisher auditPublisher;
 
     private final ObjectMapper yamlMapper = new ObjectMapper(new YAMLFactory());
     private final Object activationLock = new Object();
@@ -100,6 +101,7 @@ public class SagaDefinitionGovernanceService {
             row.put("status", latest.getStatus());
             row.put("active", definitionRegistry.contains(type));
             row.put("activeVersion", active != null ? active.getVersion() : null);
+            row.put("activeInstanceCount", activeInstanceImpact(type).get("activeInstanceCount"));
             row.put("latestVersion", latest.getVersion());
             row.put("draftVersion", active == null || !Objects.equals(active.getId(), latest.getId())
                 ? latest.getVersion() : null);
@@ -207,6 +209,8 @@ public class SagaDefinitionGovernanceService {
         body.put("active", false);
         body.put("runtimeActive", definitionRegistry.contains(normalizedType));
         body.put("message", "Draft saved; live runtime definition was not modified");
+        auditPublisher.publish("DRAFT_SAVED", normalizedType, effectiveActor, "SUCCESS", null,
+                "version=" + saved.getVersion() + " hash=" + saved.getContentHash(), null);
         return body;
     }
 
@@ -325,6 +329,8 @@ public class SagaDefinitionGovernanceService {
         version.setUpdatedBy(approver);
         SagaDefinitionVersion saved = versionRepository.save(version);
         log.info("Approved saga definition: type={} version={} by={}", normalizedType, saved.getVersion(), approver);
+        auditPublisher.publish("APPROVED", normalizedType, approver, "SUCCESS", STATUS_VALIDATED,
+                "version=" + saved.getVersion() + " status=" + saved.getStatus(), null);
         return versionView(saved, true);
     }
 
@@ -359,6 +365,9 @@ public class SagaDefinitionGovernanceService {
         body.put("activeVersion", active != null ? active.getVersion() : null);
         body.put("changedFromActive", active == null || !Objects.equals(active.getYamlContent(), version.getYamlContent()));
         body.putAll(activeInstanceImpact(normalizedType));
+        auditPublisher.publish("PREPARED", normalizedType, effectiveActor, "SUCCESS",
+                "version=" + version.getVersion() + " status=" + version.getStatus(),
+                "canProceed=" + dryRun.isCanProceed(), null);
         return body;
     }
 
@@ -375,9 +384,9 @@ public class SagaDefinitionGovernanceService {
                 current.put("previousActiveVersion", null);
                 return current;
             }
-            if (!List.of(STATUS_APPROVED, STATUS_PREPARED).contains(version.getStatus())) {
+            if (!STATUS_PREPARED.equals(version.getStatus())) {
                 throw SagaApiException.conflict(
-                    "Saga definition version must be APPROVED or PREPARED before activation; current status "
+                    "Saga definition version must be PREPARED before activation; current status "
                         + version.getStatus(),
                     Map.of("sagaType", normalizedType, "version", version.getVersion(), "status", version.getStatus()));
             }
@@ -413,6 +422,8 @@ public class SagaDefinitionGovernanceService {
 
             log.info("Activated saga definition: type={} version={} previousActive={} by={}",
                 normalizedType, savedVersion.getVersion(), previousActiveVersion, effectiveActor);
+            auditPublisher.publish("ACTIVATED", normalizedType, effectiveActor, "SUCCESS",
+                    "previousActive=" + previousActiveVersion, "version=" + savedVersion.getVersion(), null);
             Map<String, Object> body = versionView(savedVersion, true);
             body.put("active", true);
             body.put("activeVersion", savedVersion.getVersion());
@@ -487,8 +498,8 @@ public class SagaDefinitionGovernanceService {
             rollbackVersion.setUpdatedBy(effectiveActor);
             rollbackVersion.setValidatedBy(target.getValidatedBy());
             rollbackVersion.setValidatedAt(target.getValidatedAt());
-            rollbackVersion.setApprovedBy(isBlank(target.getApprovedBy()) ? effectiveActor : target.getApprovedBy());
-            rollbackVersion.setApprovedAt(target.getApprovedAt() != null ? target.getApprovedAt() : LocalDateTime.now());
+            rollbackVersion.setApprovedBy(target.getApprovedBy());
+            rollbackVersion.setApprovedAt(target.getApprovedAt());
             rollbackVersion.setApprovalComment("Rollback to version " + target.getVersion());
             rollbackVersion.setActivatedBy(effectiveActor);
             rollbackVersion.setActivatedAt(LocalDateTime.now());
@@ -501,6 +512,9 @@ public class SagaDefinitionGovernanceService {
 
             log.info("Rolled back saga definition: type={} from v{} to v{} as new v{} by={}",
                 normalizedType, currentActive.getVersion(), target.getVersion(), saved.getVersion(), effectiveActor);
+            auditPublisher.publish("ROLLED_BACK", normalizedType, effectiveActor, "SUCCESS",
+                    "active=" + currentActive.getVersion(),
+                    "target=" + target.getVersion() + " active=" + saved.getVersion(), null);
             Map<String, Object> body = versionView(saved, true);
             body.put("active", true);
             body.put("activeVersion", saved.getVersion());
@@ -509,6 +523,35 @@ public class SagaDefinitionGovernanceService {
             body.put("runtimeSource", "DATABASE_ACTIVE_VERSION");
             return body;
         }
+    }
+
+    /**
+     * Discards an unpublished draft/validated version by archiving it. Approved/prepared/active
+     * versions cannot be discarded here so approval evidence is never silently erased.
+     */
+    @Transactional
+    public Map<String, Object> discardDraft(String type, Integer versionNumber, String actor, String reason) {
+        String normalizedType = requireType(type);
+        String effectiveActor = isBlank(actor) ? "anonymous" : actor.trim();
+        SagaDefinitionVersion version = requireVersion(normalizedType, versionNumber);
+        if (!List.of(STATUS_DRAFT, STATUS_VALIDATED).contains(version.getStatus())) {
+            throw SagaApiException.conflict(
+                "Only DRAFT or VALIDATED versions can be discarded; current status " + version.getStatus(),
+                Map.of("sagaType", normalizedType, "version", version.getVersion(), "status", version.getStatus()));
+        }
+        version.setStatus(STATUS_ARCHIVED);
+        version.setSupersededAt(LocalDateTime.now());
+        version.setUpdatedBy(effectiveActor);
+        if (!isBlank(reason)) {
+            version.setApprovalComment("Discarded: " + reason.trim());
+        }
+        SagaDefinitionVersion saved = versionRepository.save(version);
+        Map<String, Object> body = versionView(saved, false);
+        body.put("discarded", true);
+        body.put("message", "Draft version " + saved.getVersion() + " archived");
+        auditPublisher.publish("DRAFT_DISCARDED", normalizedType, effectiveActor, "SUCCESS",
+                "version=" + saved.getVersion(), "status=ARCHIVED", null);
+        return body;
     }
 
     // ------------------------------------------------------------------
@@ -561,6 +604,8 @@ public class SagaDefinitionGovernanceService {
                 body.put("active", definitionRegistry.contains(normalizedType));
                 body.put("activeVersion", null);
                 body.put("message", "No active DB-managed version existed; draft versions were archived");
+                auditPublisher.publish("DEACTIVATED", normalizedType, effectiveActor, "SUCCESS",
+                        "activeVersion=null", "status=ARCHIVED", null);
                 return body;
             }
 
@@ -595,6 +640,8 @@ public class SagaDefinitionGovernanceService {
                 body.put("restored", "PREVIOUS_VERSION");
                 body.put("message", "Deactivated version " + currentActive.getVersion()
                     + " and restored previous baseline version " + restored.getVersion());
+                auditPublisher.publish("DEACTIVATED", normalizedType, effectiveActor, "SUCCESS",
+                        "active=" + currentActive.getVersion(), "restored=" + restored.getVersion(), null);
                 return body;
             }
 
@@ -633,6 +680,8 @@ public class SagaDefinitionGovernanceService {
             body.put("activeVersion", null);
             body.put("restored", "CLASSPATH_BASELINE");
             body.put("message", "Deactivated database override; classpath baseline restored at runtime");
+            auditPublisher.publish("DEACTIVATED", normalizedType, effectiveActor, "SUCCESS",
+                    "active=" + currentActive.getVersion(), "restored=CLASSPATH_BASELINE", null);
             return body;
         }
     }

@@ -427,7 +427,7 @@ export const configEntryApi = {
 }
 
 export const complianceRuleApi = {
-  list: (params?: { page?: number; size?: number }): Promise<PageResult<any>> =>
+  list: (params?: { page?: number; size?: number; search?: string; ruleType?: string; active?: boolean }): Promise<PageResult<any>> =>
     api.get('/admin/api/v1/compliance-rules', { params: cleanParams(params) }),
   create: (body: any): Promise<any> => api.post('/admin/api/v1/compliance-rules', body),
   update: (id: number, body: any): Promise<any> => api.put(`/admin/api/v1/compliance-rules/${id}`, body),
@@ -435,8 +435,9 @@ export const complianceRuleApi = {
 }
 
 export const referentialApi = {
-  list: (params?: { page?: number; size?: number; category?: string }): Promise<PageResult<any>> =>
+  list: (params?: { page?: number; size?: number; category?: string; search?: string; active?: boolean }): Promise<PageResult<any>> =>
     api.get('/admin/api/v1/referentials', { params: cleanParams(params) }),
+  categories: (): Promise<string[]> => api.get('/admin/api/v1/referentials/categories'),
   create: (body: any): Promise<any> => api.post('/admin/api/v1/referentials', body),
   update: (id: number, body: any): Promise<any> => api.put(`/admin/api/v1/referentials/${id}`, body),
   delete: (id: number): Promise<any> => api.delete(`/admin/api/v1/referentials/${id}`),
@@ -454,8 +455,11 @@ export const workApi = {
 }
 
 export const approvalApi = {
-  list: (params?: { page?: number; size?: number; status?: string; search?: string }): Promise<PageResult<any>> =>
+  list: (params?: { page?: number; size?: number; status?: string; type?: string; search?: string }): Promise<PageResult<any>> =>
     api.get('/admin/api/v1/approvals', { params: cleanParams(params) }),
+  summary: (): Promise<Record<string, number>> => api.get('/admin/api/v1/approvals/summary'),
+  export: (params?: { status?: string; type?: string; search?: string }): Promise<{ filename: string; csv: string; total: number }> =>
+    api.get('/admin/api/v1/approvals/export', { params: cleanParams(params) }),
   submit: (id: number, comment?: string): Promise<any> =>
     api.post(`/admin/api/v1/approvals/${id}/submit`, { comment }),
   review: (id: number, action: 'pass' | 'reject', comment?: string): Promise<any> =>
@@ -551,6 +555,8 @@ export const sagaApi = {
     api.post(`/admin/api/v1/sagas/definitions/${encodeURIComponent(type)}/activate`, payload || {}),
   rollbackDefinition: (type: string, payload?: { targetVersion?: number }): Promise<any> =>
     api.post(`/admin/api/v1/sagas/definitions/${encodeURIComponent(type)}/rollback`, payload || {}),
+  discardDefinition: (type: string, payload?: { version?: number; reason?: string }): Promise<any> =>
+    api.post(`/admin/api/v1/sagas/definitions/${encodeURIComponent(type)}/discard`, payload || {}),
   deleteDefinition: (type: string): Promise<any> =>
     api.delete(`/admin/api/v1/sagas/definitions/${encodeURIComponent(type)}`),
   timeline: (id: number): Promise<any> =>
@@ -567,6 +573,8 @@ export const riskReviewApi = {
 export const auditApi = {
   list: (params?: { entityType?: string; entityId?: string; operator?: string; action?: string; result?: string; startDate?: string; endDate?: string; page?: number; size?: number }): Promise<PageResult<any>> =>
     api.get('/admin/api/v1/audit-logs', { params: cleanParams(params) }),
+  export: (params?: { entityType?: string; entityId?: string; operator?: string; action?: string; result?: string; startDate?: string; endDate?: string }): Promise<{ filename: string; csv: string; total: number }> =>
+    api.get('/admin/api/v1/audit-logs/export', { params: cleanParams(params) }),
 }
 
 export const dcApi = {
@@ -575,19 +583,37 @@ export const dcApi = {
 }
 
 export const serviceRegistryApi = {
-  listServices: (params?: { page?: number; size?: number }): Promise<PageResult<any>> =>
+  listServices: (params?: { page?: number; size?: number; search?: string; category?: string; health?: string }): Promise<PageResult<any>> =>
     api.get('/admin/api/v1/services', { params: cleanParams(params) }),
+  summary: (): Promise<{ total: number; up: number; down: number; unknown: number; healthSnapshotAvailable: boolean; generatedAt: string }> =>
+    api.get('/admin/api/v1/services/summary'),
+  drift: (): Promise<{ consulAvailable: boolean; consulReason?: string | null; checkedAt?: string | null; source?: string; registeredOnly: string[]; consulOnly: string[]; matched: string[]; driftDetected: boolean }> =>
+    api.get('/admin/api/v1/services/drift'),
   getServiceDetail: (name: string): Promise<any> =>
     api.get(`/admin/api/v1/services/${encodeURIComponent(name)}`),
   getServicesMeta: (): Promise<any[]> =>
     api.get('/admin/api/v1/services/meta/list'),
-  getDependenciesYaml: (): Promise<{ yaml: string; path: string }> =>
+  getDependenciesYaml: (): Promise<{ yaml: string; path: string; contentHash?: string; modifiedAt?: number | null }> =>
     api.get('/admin/api/v1/services/dependencies'),
   saveDependenciesYaml: (yaml: string): Promise<any> =>
     api.post('/admin/api/v1/services/dependencies', { yaml }),
-  validateDependenciesYaml: (yaml: string): Promise<{ valid: boolean; message: string }> =>
+  validateDependenciesYaml: (yaml: string): Promise<{ valid: boolean; message: string; errors?: string[] }> =>
     api.post('/admin/api/v1/services/dependencies/validate', { yaml }),
-  listDependencies: (params?: { page?: number; size?: number }): Promise<PageResult<any>> =>
+  listProposals: (): Promise<any[]> =>
+    api.get('/admin/api/v1/services/dependencies/proposals'),
+  createProposal: (yaml: string, reason: string): Promise<any> =>
+    api.post('/admin/api/v1/services/dependencies/proposals', { yaml, reason }),
+  approveProposal: (id: number, comment?: string): Promise<any> =>
+    api.post(`/admin/api/v1/services/dependencies/proposals/${id}/approve`, { comment }),
+  rejectProposal: (id: number, reason: string): Promise<any> =>
+    api.post(`/admin/api/v1/services/dependencies/proposals/${id}/reject`, { reason }),
+  publishProposal: (id: number): Promise<any> =>
+    api.post(`/admin/api/v1/services/dependencies/proposals/${id}/publish`),
+  discardProposal: (id: number): Promise<any> =>
+    api.post(`/admin/api/v1/services/dependencies/proposals/${id}/discard`),
+  createRestoreProposal: (fileName: string, reason: string): Promise<any> =>
+    api.post('/admin/api/v1/services/backups/restore-proposal', { fileName, reason }),
+  listDependencies: (params?: { page?: number; size?: number; search?: string; type?: string }): Promise<PageResult<any>> =>
     api.get('/admin/api/v1/services/dependencies/list', { params: cleanParams(params) }),
   restartService: (name: string): Promise<any> =>
     api.post(`/admin/api/v1/services/${encodeURIComponent(name)}/restart`),

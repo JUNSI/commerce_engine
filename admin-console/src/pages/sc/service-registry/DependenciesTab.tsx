@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { Search, X } from 'lucide-react'
@@ -15,7 +15,6 @@ import { apiErrorMessage } from '@/utils/errors'
 import { TypeBadge } from './RegistryBadges'
 import { useDebouncedValue } from './useDebouncedValue'
 import {
-  fetchAllDependencies,
   getDependencyType,
   normalizePage,
   type DepItem,
@@ -27,24 +26,6 @@ interface DependenciesTabProps {
 }
 
 const DEPENDENCY_TYPES = ['sync-query', 'saga-step', 'event-subscription'] as const
-
-function matchesDependency(dep: DepItem, query: string): boolean {
-  const q = query.toLowerCase()
-  return [
-    dep.caller,
-    dep.callee,
-    dep.subscriber,
-    dep.event,
-    dep.callerDisplayName,
-    dep.calleeDisplayName,
-    dep.subscriberDisplayName,
-    dep.eventDisplayName,
-    dep.interface,
-    dep.type,
-    dep.timeout,
-    dep.compensation,
-  ].some((value) => String(value || '').toLowerCase().includes(q))
-}
 
 export default function DependenciesTab({ onOpenService }: DependenciesTabProps) {
   const { t } = useTranslation()
@@ -60,44 +41,23 @@ export default function DependenciesTab({ onOpenService }: DependenciesTabProps)
   }, [debouncedSearch, typeFilter, size])
 
   const pagedQuery = useQuery<PageData<DepItem>>({
-    queryKey: ['service-registry-dependencies', page, size],
+    queryKey: ['service-registry-dependencies', page, size, debouncedSearch, typeFilter],
     queryFn: async () => {
-      const res = await serviceRegistryApi.listDependencies({ page, size })
+      const res = await serviceRegistryApi.listDependencies({
+        page,
+        size,
+        search: debouncedSearch || undefined,
+        type: typeFilter || undefined,
+      })
       return normalizePage<DepItem>(res, page, size)
     },
-    enabled: !isFiltering,
     placeholderData: (previousData) => previousData,
   })
 
-  const allQuery = useQuery({
-    queryKey: ['service-registry-all-dependencies'],
-    queryFn: fetchAllDependencies,
-    enabled: isFiltering,
-  })
-
-  const filteredResult = useMemo<PageData<DepItem> | null>(() => {
-    if (!isFiltering || !allQuery.data) return null
-    const filtered = allQuery.data.data.filter((dep) => {
-      if (typeFilter && getDependencyType(dep) !== typeFilter) return false
-      if (debouncedSearch && !matchesDependency(dep, debouncedSearch)) return false
-      return true
-    })
-    const start = page * size
-    return {
-      data: filtered.slice(start, start + size),
-      total: filtered.length,
-      page,
-      size,
-      truncated: allQuery.data.truncated,
-    }
-  }, [isFiltering, allQuery.data, typeFilter, debouncedSearch, page, size])
-
-  const activeQuery = isFiltering ? allQuery : pagedQuery
-  const pageData: PageData<DepItem> = filteredResult ?? pagedQuery.data ?? { data: [], total: 0, page, size }
+  const pageData: PageData<DepItem> = pagedQuery.data ?? { data: [], total: 0, page, size }
 
   const handleRefresh = () => {
-    if (isFiltering) void allQuery.refetch()
-    else void pagedQuery.refetch()
+    void pagedQuery.refetch()
   }
 
   const resetFilters = () => {
@@ -274,21 +234,13 @@ export default function DependenciesTab({ onOpenService }: DependenciesTabProps)
         )}
       />
 
-      {isFiltering && filteredResult?.truncated && (
-        <div role="status" className="border-b border-surface-border bg-status-warning-bg px-5 py-3 text-xs text-status-warning">
-          {t('sc.registry.dependencies.truncatedWarning', {
-            defaultValue: 'Not all pages could be loaded; filtered results and total may be incomplete.',
-          })}
-        </div>
-      )}
-
-      {activeQuery.isLoading ? (
+      {pagedQuery.isLoading ? (
         <div className="p-5"><PageState state="loading" compact /></div>
-      ) : activeQuery.isError ? (
+      ) : pagedQuery.isError ? (
         <div className="p-5">
           <EmptyState
             variant="error"
-            description={apiErrorMessage(activeQuery.error, t, 'sc.loadFailed')}
+            description={apiErrorMessage(pagedQuery.error, t, 'sc.loadFailed')}
             onRetry={handleRefresh}
             compact
           />
@@ -301,7 +253,7 @@ export default function DependenciesTab({ onOpenService }: DependenciesTabProps)
           rowKey={(row: DepItem) =>
             `${row.type || 'sync'}-${row.caller || row.subscriber || ''}-${row.callee || row.event || ''}-${row.interface || ''}-${row.timeout || ''}`
           }
-          loading={activeQuery.isFetching}
+          loading={pagedQuery.isFetching}
           empty={emptyNode}
           caption={t('sc.dependencyEntries', { defaultValue: 'Dependency Entries' })}
           pagination={{

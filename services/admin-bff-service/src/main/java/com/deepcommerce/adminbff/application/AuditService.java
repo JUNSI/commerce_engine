@@ -2,6 +2,7 @@ package com.deepcommerce.adminbff.application;
 
 import com.deepcommerce.adminbff.domain.audit.AuditLog;
 import com.deepcommerce.adminbff.domain.audit.AuditLogRepository;
+import com.deepcommerce.adminbff.infrastructure.security.UserContext;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.SneakyThrows;
@@ -29,6 +30,15 @@ public class AuditService {
             // Defense in depth: every audit persistence path is redacted even if callers build snapshots manually.
             logEntry.setBeforeSnapshot(redactor.redactSnapshot(logEntry.getBeforeSnapshot()));
             logEntry.setAfterSnapshot(redactor.redactSnapshot(logEntry.getAfterSnapshot()));
+            UserContext ctx = UserContext.get();
+            if (ctx != null) {
+                if (logEntry.getTenantId() == null || logEntry.getTenantId().isBlank()) {
+                    logEntry.setTenantId(ctx.getTenantId());
+                }
+                if (logEntry.getWorkspaceId() == null || logEntry.getWorkspaceId().isBlank()) {
+                    logEntry.setWorkspaceId(ctx.getWorkspaceId());
+                }
+            }
             auditLogRepository.save(logEntry);
         } catch (Exception e) {
             log.error("Failed to save audit log: {}", e.getMessage());
@@ -74,6 +84,16 @@ public class AuditService {
     public Page<AuditLog> search(String entityType, String entityId, String operator, String action,
                                  String result, LocalDateTime startDate, LocalDateTime endDate,
                                  Pageable pageable) {
+        return search(entityType, entityId, operator, action, result, startDate, endDate, null, null, pageable);
+    }
+
+    /**
+     * Tenant/workspace scoped audit search. Legacy rows without scope remain visible only when no
+     * tenant scope is requested; scoped callers see their own scope plus legacy unscoped rows.
+     */
+    public Page<AuditLog> search(String entityType, String entityId, String operator, String action,
+                                 String result, LocalDateTime startDate, LocalDateTime endDate,
+                                 String tenantId, String workspaceId, Pageable pageable) {
         Specification<AuditLog> spec = (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
             if (entityType != null && !entityType.isBlank()) {
@@ -97,6 +117,14 @@ public class AuditService {
             }
             if (endDate != null) {
                 predicates.add(cb.lessThanOrEqualTo(root.get("createdAt"), endDate));
+            }
+            if (tenantId != null && !tenantId.isBlank()) {
+                predicates.add(cb.or(cb.equal(root.get("tenantId"), tenantId.trim()),
+                        cb.isNull(root.get("tenantId"))));
+            }
+            if (workspaceId != null && !workspaceId.isBlank()) {
+                predicates.add(cb.or(cb.equal(root.get("workspaceId"), workspaceId.trim()),
+                        cb.isNull(root.get("workspaceId"))));
             }
             return predicates.isEmpty() ? cb.conjunction() : cb.and(predicates.toArray(new Predicate[0]));
         };

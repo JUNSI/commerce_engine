@@ -75,5 +75,14 @@ describe('permissions', () => {
     it('sys_admin has wildcard permission', () => {
       expect(ROLE_PERMISSIONS.sys_admin).toContain('*')
     })
+
+    it('includes saga governance and config approval permissions', () => {
+      expect(ROLE_PERMISSIONS.integrator).toEqual(expect.arrayContaining([
+        'sc:saga:view', 'sc:saga:edit', 'sc:saga:approve', 'sc:saga:activate', 'sc:config:approve',
+      ]))
+      expect(ROLE_PERMISSIONS.auditor).toContain('sc:saga:view')
+      expect(ROLE_PERMISSIONS.viewer).toContain('sc:saga:view')
+      expect(ROLE_PERMISSIONS.security).not.toContain('sc:saga:edit')
+    })
   })
 })

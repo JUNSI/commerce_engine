@@ -9,6 +9,7 @@ import {
   Server,
 } from 'lucide-react'
 import { confirmDialog } from '@/utils/confirm'
+import { useDirtyHistoryGuard } from '@/hooks/useDirtyHistoryGuard'
 import ServicesTab from './service-registry/ServicesTab'
 import DependenciesTab from './service-registry/DependenciesTab'
 import ServiceTopologyTab from './service-registry/ServiceTopologyTab'
@@ -30,6 +31,10 @@ export default function ServiceRegistryTab() {
 
   const [detailService, setDetailService] = useState<string | null>(null)
   const [yamlDirty, setYamlDirty] = useState(false)
+  useDirtyHistoryGuard(activeTab === 'yaml' && yamlDirty, (target) => {
+    setYamlDirty(false)
+    navigate(target)
+  })
 
   // Normalize missing/unknown tab values without dropping unrelated query parameters.
   useEffect(() => {

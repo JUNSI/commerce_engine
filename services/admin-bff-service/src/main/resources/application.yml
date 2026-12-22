@@ -78,6 +78,8 @@ admin:
 ce:
   ownership:
     mode: ${CE_OWNERSHIP_MODE:observe}
+  internal:
+    service-token: ${CE_INTERNAL_SERVICE_TOKEN:}
   audit:
     siem-url: ${CE_AUDIT_SIEM_URL:}
     siem-token: ${CE_AUDIT_SIEM_TOKEN:}
@@ -96,6 +98,16 @@ ce:
       gateway-secret: ${CE_GATEWAY_HMAC_SECRET:}
       gateway-max-skew-seconds: ${CE_GATEWAY_MAX_SKEW_SECONDS:300}
       dev-issuer: ${CE_ADMIN_DEV_ISSUER:ce-local-dev}
+    service-registry:
+      direct-save-enabled: ${CE_REGISTRY_DIRECT_SAVE_ENABLED:false}
+      max-yaml-bytes: ${CE_REGISTRY_MAX_YAML_BYTES:1048576}
+    registry:
+      consul:
+        enabled: ${CE_CONSUL_ENABLED:true}
+        timeout-ms: ${CE_CONSUL_TIMEOUT_MS:800}
+        cache-ttl-ms: ${CE_CONSUL_CACHE_TTL_MS:15000}
+    ops-control:
+      enabled: ${CE_ADMIN_OPS_CONTROL_ENABLED:false}
       dev-audience: ${CE_ADMIN_DEV_AUDIENCE:admin-bff}
       tenant: ${CE_ADMIN_DEV_TENANT:maison-a}
 

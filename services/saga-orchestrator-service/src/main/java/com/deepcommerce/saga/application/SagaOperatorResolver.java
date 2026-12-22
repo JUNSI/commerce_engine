@@ -2,6 +2,7 @@ package com.deepcommerce.saga.application;
 
 import com.deepcommerce.platform.security.jwt.JwtVerifier;
 import com.deepcommerce.platform.security.jwt.JwtVerificationException;
+import com.deepcommerce.saga.adapter.web.SagaGovernanceAuthFilter;
 import jakarta.annotation.PostConstruct;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
@@ -11,13 +12,20 @@ import org.springframework.stereotype.Component;
 import java.util.Map;
 
 /**
- * Resolves the governance operator from authenticated context when available:
- * verified JWT principal -> gateway identity headers -> explicit request body operator
- * (backward compatibility). Never hardcodes an admin operator.
+ * Resolves the governance operator from authenticated context when available.
+ *
+ * <p>When {@code ce.saga.governance.auth.enabled=true} (default), only the identity already
+ * authenticated by {@link SagaGovernanceAuthFilter} (verified JWT or trusted internal BFF
+ * token) is accepted; X-User-* headers and body operator fields are never trusted directly.
+ * Legacy header/body fallback exists only when enforcement is explicitly disabled for
+ * local test harnesses.</p>
  */
 @Slf4j
 @Component
 public class SagaOperatorResolver {
+
+    @Value("${ce.saga.governance.auth.enabled:true}")
+    private boolean authEnabled = true;
 
     @Value("${ce.auth.hmac-secret:${CE_AUTH_HMAC_SECRET:}}")
     private String hmacSecret;
@@ -41,6 +49,16 @@ public class SagaOperatorResolver {
     }
 
     public String resolve(HttpServletRequest request, Map<String, Object> body) {
+        if (request != null) {
+            Object authenticated = request.getAttribute(SagaGovernanceAuthFilter.ACTOR_ATTRIBUTE);
+            if (authenticated instanceof String actor && !actor.isBlank()) {
+                return actor.trim();
+            }
+        }
+        if (authEnabled) {
+            throw SagaApiException.unauthorized(
+                "Authenticated operator identity is required for Saga definition governance");
+        }
         String authorization = request != null ? request.getHeader("Authorization") : null;
         if (authorization != null && !authorization.isBlank()) {
             if (verifier == null) {

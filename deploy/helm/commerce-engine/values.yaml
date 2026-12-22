@@ -157,6 +157,9 @@ services:
     env:
       DB_HOST: ce-mysql
       RABBIT_HOST: ce-rabbitmq
+      CE_AUTH_HMAC_SECRET: local-dev-hmac-secret-change-me-32bytes
+      CE_INTERNAL_SERVICE_TOKEN: local-dev-internal-service-token-change-me
+      ADAPTER_ADMIN_BFF_BASE_URL: "http://admin-bff-service:8101"
 
   compliance-service:
     enabled: false
@@ -357,6 +360,7 @@ services:
       ADMIN_BFF_LEGACY_SEED_ENABLED: "false"
       CE_ADMIN_DEV_PASSWORD: local-dev
       CE_ADMIN_OPS_CONTROL_ENABLED: "false"
+      CE_INTERNAL_SERVICE_TOKEN: local-dev-internal-service-token-change-me
       SERVICE_ORDER_URL: "http://commerce-runtime-api:8080"
       SERVICE_PAYMENT_URL: "http://payment-runtime-api:8080"
       SERVICE_INVENTORY_URL: "http://integration-runtime-api:8080"

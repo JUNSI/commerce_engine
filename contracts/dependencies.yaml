@@ -176,7 +176,7 @@ dependencies:
   - {caller: order, callee: oms-sap-adapter, interface: "POST /sap/handoff", timeout: 5s, type: sync-query, notes: "SAP OMS 订单下发"}
   - {caller: retail-document, callee: sap-po-adapter, interface: "POST /sap/po/create", timeout: 5s, type: sync-query, notes: "SAP 采购订单创建"}
   - {caller: customer, callee: crm-webpower-adapter, interface: "GET /webpower/profile", timeout: 2s, type: sync-query, notes: "WebPower CRM 客户资料"}
-  - {caller: saga-orchestrator, callee: rwf-adapter, interface: "POST /rwf/execute", timeout: 5s, type: saga-step, notes: "RWF 工作流执行"}
+  - {caller: saga-orchestrator, callee: rwf-adapter, interface: "POST /rwf/execute", timeout: 5s, type: saga-step, compensation: none, notes: "RWF 工作流执行"}
   - {caller: scheduler, callee: swse-adapter, interface: "POST /swse/invoke", timeout: 5s, type: sync-query, notes: "SWSE 扩展服务调用"}
 
   # ============================================

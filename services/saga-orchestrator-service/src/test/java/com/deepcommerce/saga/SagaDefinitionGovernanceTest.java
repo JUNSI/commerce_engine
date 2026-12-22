@@ -355,6 +355,7 @@ class SagaDefinitionGovernanceTest {
         governanceService.saveDraft(type, v1Yaml, Map.of(), "creator");
         governanceService.validateVersion(type, null, "validator");
         governanceService.approve(type, null, "approver", "ok");
+        governanceService.prepare(type, null, "preparer", Map.of());
         governanceService.activate(type, null, "activator");
         assertThat(registry.get(type).orElseThrow().getSteps().get(0).getName()).isEqualTo("ManagedStep");
 

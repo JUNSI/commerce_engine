@@ -54,6 +54,12 @@ public class AuditLog {
     @Column(name = "result", length = 32)
     private String result;
 
+    @Column(name = "tenant_id", length = 64)
+    private String tenantId;
+
+    @Column(name = "workspace_id", length = 64)
+    private String workspaceId;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

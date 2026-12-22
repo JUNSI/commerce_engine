@@ -112,7 +112,7 @@ export function SagaDeactivateDialog({
       onClose={() => {
         if (!busy) onClose()
       }}
-      title={t('sm.confirmDeleteTitle')}
+      title={t('sm.deactivateTitle', { defaultValue: 'Deactivate Saga definition' })}
       description={t('sd.deactivateDialogDesc', {
         defaultValue: 'Deactivate or archive this Saga definition. Active runtime behavior is preserved via the previous version or classpath baseline.',
       })}
@@ -130,7 +130,7 @@ export function SagaDeactivateDialog({
             loading={busy}
             disabled={busy || impactQuery.isLoading || blockedByInstances}
           >
-            {t('sm.delete')}
+            {t('sm.deactivate', { defaultValue: 'Deactivate' })}
           </Button>
         </>
       }

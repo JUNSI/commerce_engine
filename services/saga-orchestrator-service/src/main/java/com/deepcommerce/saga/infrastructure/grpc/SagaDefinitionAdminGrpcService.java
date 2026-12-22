@@ -31,11 +31,10 @@ import java.util.Map;
  * versions only; they never overwrite the live runtime registry or activate definitions.
  */
 @Slf4j
-@GrpcService
+@GrpcService(interceptors = {SagaGrpcAuthInterceptor.class})
 @RequiredArgsConstructor
 public class SagaDefinitionAdminGrpcService extends SagaDefinitionAdminServiceGrpc.SagaDefinitionAdminServiceImplBase {
 
-    private static final String GRPC_ACTOR = "grpc-caller";
 
     private final SagaDefinitionRepository sagaDefinitionRepository;
     private final SagaDefinitionVersionRepository versionRepository;
@@ -122,7 +121,7 @@ public class SagaDefinitionAdminGrpcService extends SagaDefinitionAdminServiceGr
             if (!request.getKeyField().isBlank()) metadata.put("key", request.getKeyField());
             if (!request.getDescription().isBlank()) metadata.put("description", request.getDescription());
             Map<String, Object> saved = governanceService.saveDraft(
-                request.getSagaType(), request.getYamlContent(), metadata, GRPC_ACTOR);
+                request.getSagaType(), request.getYamlContent(), metadata, requireActor());
             responseObserver.onNext(toProto(saved));
             responseObserver.onCompleted();
         } catch (Exception e) {
@@ -144,7 +143,7 @@ public class SagaDefinitionAdminGrpcService extends SagaDefinitionAdminServiceGr
             if (!request.getKeyField().isBlank()) metadata.put("key", request.getKeyField());
             if (!request.getDescription().isBlank()) metadata.put("description", request.getDescription());
             Map<String, Object> saved = governanceService.saveDraft(
-                type, request.getYamlContent(), metadata, GRPC_ACTOR);
+                type, request.getYamlContent(), metadata, requireActor());
             responseObserver.onNext(toProto(saved));
             responseObserver.onCompleted();
         } catch (Exception e) {
@@ -159,13 +158,21 @@ public class SagaDefinitionAdminGrpcService extends SagaDefinitionAdminServiceGr
         try {
             SagaDefinitionEntity entity = sagaDefinitionRepository.findById(request.getId())
                     .orElseThrow(() -> SagaApiException.notFound("Saga definition not found: " + request.getId()));
-            governanceService.deactivate(entity.getSagaType(), GRPC_ACTOR);
+            governanceService.deactivate(entity.getSagaType(), requireActor());
             responseObserver.onNext(DeleteSagaDefinitionResponse.newBuilder().setSuccess(true).build());
             responseObserver.onCompleted();
         } catch (Exception e) {
             log.error("Failed to deactivate saga definition {}", request.getId(), e);
             responseObserver.onError(mapStatus(e));
         }
+    }
+
+    private String requireActor() {
+        String actor = SagaGrpcAuthInterceptor.ACTOR_KEY.get();
+        if (actor == null || actor.isBlank()) {
+            throw SagaApiException.unauthorized("Authenticated operator identity is required for Saga definition admin gRPC");
+        }
+        return actor.trim();
     }
 
     private Map<String, Object> findDefinitionById(Long id) {

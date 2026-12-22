@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import {
   Activity,
   ExternalLink,
+  RefreshCw,
   Search,
   Server,
   X,
@@ -11,81 +12,75 @@ import {
 import Button from '@/components/ui/Button'
 import FilterBar from '@/components/ui/FilterBar'
 import Input from '@/components/ui/Input'
+import Select from '@/components/ui/Select'
+import Switch from '@/components/ui/Switch'
 import DataTable, { type Column } from '@/components/ui/DataTable'
 import PageState from '@/components/PageState'
 import EmptyState from '@/components/EmptyState'
 import { serviceRegistryApi } from '@/services/api'
 import { apiErrorMessage } from '@/utils/errors'
+import { formatDateTime } from '@/utils/format'
 import { CategoryBadge, HealthBadge } from './RegistryBadges'
 import { useDebouncedValue } from './useDebouncedValue'
-import { fetchAllServices, normalizePage, type PageData, type ServiceItem } from './utils'
+import { normalizePage, type PageData, type ServiceItem } from './utils'
 
 interface ServicesTabProps {
   onOpenService: (name: string) => void
 }
 
-function matchesService(service: ServiceItem, query: string): boolean {
-  const q = query.toLowerCase()
-  return [
-    service.name,
-    service.displayName,
-    service.category,
-    service.ownerTeam,
-    service.version,
-    service.description,
-    service.docsUrl,
-  ].some((value) => String(value || '').toLowerCase().includes(q))
-}
+const CATEGORY_OPTIONS = ['core', 'bff', 'adapter', 'consumer', 'infra', 'saga', 'other'] as const
+const HEALTH_OPTIONS = ['up', 'down', 'unknown'] as const
 
 export default function ServicesTab({ onOpenService }: ServicesTabProps) {
   const { t } = useTranslation()
   const [searchInput, setSearchInput] = useState('')
   const debouncedSearch = useDebouncedValue(searchInput, 300).trim()
+  const [category, setCategory] = useState('')
+  const [health, setHealth] = useState('')
   const [page, setPage] = useState(0)
   const [size, setSize] = useState(20)
-  const isSearching = debouncedSearch.length > 0
+  const [autoRefresh, setAutoRefresh] = useState(true)
+  const isFiltering = debouncedSearch.length > 0 || category.length > 0 || health.length > 0
 
   useEffect(() => {
     setPage(0)
-  }, [debouncedSearch, size])
+  }, [debouncedSearch, category, health, size])
 
-  const pagedQuery = useQuery<PageData<ServiceItem>>({
-    queryKey: ['service-registry-services', page, size],
+  const servicesQuery = useQuery<PageData<ServiceItem>>({
+    queryKey: ['service-registry-services', page, size, debouncedSearch, category, health],
     queryFn: async () => {
-      const res = await serviceRegistryApi.listServices({ page, size })
+      const res = await serviceRegistryApi.listServices({
+        page,
+        size,
+        search: debouncedSearch || undefined,
+        category: category || undefined,
+        health: health || undefined,
+      })
       return normalizePage<ServiceItem>(res, page, size)
     },
-    enabled: !isSearching,
     placeholderData: (previousData) => previousData,
+    refetchInterval: autoRefresh ? 30_000 : false,
   })
 
-  const allQuery = useQuery({
-    queryKey: ['service-registry-all-services'],
-    queryFn: fetchAllServices,
-    enabled: isSearching,
+  const summaryQuery = useQuery({
+    queryKey: ['service-registry-summary'],
+    queryFn: () => serviceRegistryApi.summary(),
+    refetchInterval: autoRefresh ? 30_000 : false,
+    retry: false,
   })
 
-  const searchResult = useMemo<PageData<ServiceItem> | null>(() => {
-    if (!isSearching || !allQuery.data) return null
-    const filtered = allQuery.data.data.filter((service) => matchesService(service, debouncedSearch))
-    const start = page * size
-    return {
-      data: filtered.slice(start, start + size),
-      total: filtered.length,
-      page,
-      size,
-      truncated: allQuery.data.truncated,
-    }
-  }, [isSearching, allQuery.data, debouncedSearch, page, size])
-
-  const activeQuery = isSearching ? allQuery : pagedQuery
-  const pageData: PageData<ServiceItem> = searchResult ?? pagedQuery.data ?? { data: [], total: 0, page, size }
-  const isLoading = activeQuery.isLoading
-  const isError = activeQuery.isError
+  const pageData: PageData<ServiceItem> = servicesQuery.data ?? { data: [], total: 0, page, size }
 
   const handleRefresh = () => {
-    if (isSearching) void allQuery.refetch()
-    else void pagedQuery.refetch()
+    void servicesQuery.refetch()
+    void summaryQuery.refetch()
+  }
+
+  const resetFilters = () => {
+    setSearchInput('')
+    setCategory('')
+    setHealth('')
+    setPage(0)
   }
 
   const columns: Column<ServiceItem>[] = [
@@ -114,6 +109,11 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
             )}
             {row.description && (
               <p className="text-xs text-surface-muted mt-1 line-clamp-2 break-words">{row.description}</p>
+            )}
+            {!row.displayName && (
+              <div className="mt-1 text-xs text-status-warning">
+                {t('sc.registry.services.metadataMissing', { defaultValue: 'No registry metadata' })}
+              </div>
             )}
             {docsUrl && (docsUrl.startsWith('https://') || docsUrl.startsWith('http://') || docsUrl.startsWith('/')) && (
               <a
@@ -159,7 +159,7 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
       key: 'responseTime',
       render: (_: any, row: ServiceItem) => (
         <span className="text-xs text-surface-secondary whitespace-nowrap">
-          {Number(row.health?.responseTimeMs || 0)}ms
+          {row.health?.responseTimeMs != null ? `${Number(row.health.responseTimeMs)}ms` : '—'}
         </span>
       ),
     },
@@ -187,16 +187,15 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
     },
   ]
 
-  const showingSearch = isSearching
   const emptyNode = (
     <EmptyState
       variant="empty"
       compact
       title={t('common.emptyTitle')}
       description={
-        showingSearch
+        isFiltering
           ? t('sc.registry.services.noSearchResults', {
-              query: debouncedSearch,
+              query: debouncedSearch || `${category} ${health}`.trim(),
               defaultValue: 'No services match "{{query}}". Try a different keyword.',
             })
           : t('sc.registry.services.noServicesDesc', {
@@ -206,12 +205,17 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
     />
   )
 
+  const summary = summaryQuery.data
+  const updatedAt = servicesQuery.dataUpdatedAt
+    ? formatDateTime(new Date(servicesQuery.dataUpdatedAt).toISOString())
+    : '—'
+
   return (
     <div className="overflow-hidden rounded-md border border-surface-border bg-surface-card">
       <FilterBar
         left={(
-          <div className="flex w-full flex-wrap items-center gap-2">
-            <div className="relative w-full sm:max-w-sm">
+          <div className="flex w-full flex-wrap items-end gap-3">
+            <div className="relative w-full sm:w-72">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-surface-muted" aria-hidden="true" />
               <Input
                 type="search"
@@ -222,31 +226,78 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
                 className="pl-9"
               />
             </div>
-            {searchInput && (
-              <Button size="sm" variant="ghost" onClick={() => setSearchInput('')}>
+            <div className="w-full sm:w-40">
+              <Select
+                aria-label={t('sc.category', { defaultValue: 'Category' })}
+                value={category}
+                onChange={setCategory}
+                options={[
+                  { value: '', label: t('sc.registry.allCategories', { defaultValue: 'All categories' }) },
+                  ...CATEGORY_OPTIONS.map((value) => ({
+                    value,
+                    label: t(`sc.registry.categories.${value}`, { defaultValue: value }),
+                  })),
+                ]}
+              />
+            </div>
+            <div className="w-full sm:w-36">
+              <Select
+                aria-label={t('sc.status', { defaultValue: 'Status' })}
+                value={health}
+                onChange={setHealth}
+                options={[
+                  { value: '', label: t('sc.registry.allHealth', { defaultValue: 'All statuses' }) },
+                  ...HEALTH_OPTIONS.map((value) => ({
+                    value,
+                    label: t(`sc.registry.health.${value}`, { defaultValue: value.toUpperCase() }),
+                  })),
+                ]}
+              />
+            </div>
+            {(searchInput || category || health) && (
+              <Button size="sm" variant="ghost" onClick={resetFilters}>
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
                 {t('common.clear', { defaultValue: 'Clear' })}
               </Button>
             )}
           </div>
         )}
+        right={(
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="text-xs text-surface-secondary whitespace-nowrap">
+              {summary
+                ? t('sc.registry.services.summaryCounts', {
+                    total: summary.total ?? 0,
+                    up: summary.up ?? 0,
+                    down: summary.down ?? 0,
+                    unknown: summary.unknown ?? 0,
+                    defaultValue: '{{total}} total · {{up}} up · {{down}} down · {{unknown}} unknown',
+                  })
+                : null}
+              <span className="ml-2 text-surface-muted">
+                {t('sc.registry.updatedAt', { time: updatedAt, defaultValue: 'Updated {{time}}' })}
+              </span>
+            </div>
+            <Switch
+              checked={autoRefresh}
+              onChange={setAutoRefresh}
+              label={t('sc.registry.autoRefresh', { defaultValue: 'Auto refresh' })}
+            />
+            <Button size="sm" variant="secondary" loading={servicesQuery.isFetching} onClick={handleRefresh}>
+              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+              {t('common.refresh', { defaultValue: 'Refresh' })}
+            </Button>
+          </div>
+        )}
       />
 
-      {isSearching && searchResult?.truncated && (
-        <div role="status" className="border-b border-surface-border bg-status-warning-bg px-5 py-3 text-xs text-status-warning">
-          {t('sc.registry.services.truncatedWarning', {
-            defaultValue: 'Not all pages could be loaded; search results and total may be incomplete.',
-          })}
-        </div>
-      )}
-
-      {isLoading ? (
+      {servicesQuery.isLoading ? (
         <div className="p-5"><PageState state="loading" compact /></div>
-      ) : isError ? (
+      ) : servicesQuery.isError ? (
         <div className="p-5">
           <EmptyState
             variant="error"
-            description={apiErrorMessage(activeQuery.error, t, 'sc.loadFailed')}
+            description={apiErrorMessage(servicesQuery.error, t, 'sc.loadFailed')}
             onRetry={handleRefresh}
             compact
           />
@@ -257,7 +308,7 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
           columns={columns}
           dataSource={pageData.data}
           rowKey="name"
-          loading={activeQuery.isFetching}
+          loading={servicesQuery.isFetching}
           empty={emptyNode}
           caption={t('sc.serviceRegistryTitle', { defaultValue: 'Service Registry' })}
           pagination={{

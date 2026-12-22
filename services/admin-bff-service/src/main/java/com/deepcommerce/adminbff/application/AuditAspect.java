@@ -84,6 +84,11 @@ public class AuditAspect {
             logEntry.setRequestPath(request != null ? request.getRequestURI() : null);
             logEntry.setTraceId(TraceContext.getOrCreate());
             logEntry.setResult(error != null ? "FAIL" : "SUCCESS");
+            UserContext auditCtx = UserContext.get();
+            if (auditCtx != null) {
+                logEntry.setTenantId(auditCtx.getTenantId());
+                logEntry.setWorkspaceId(auditCtx.getWorkspaceId());
+            }
             auditService.record(logEntry);
             UserContext ctx = UserContext.get();
             siemAuditForwarder.emit(
@@ -123,7 +128,7 @@ public class AuditAspect {
         if (combined.contains("adapter") || combined.contains("crm")) return "ADAPTER";
         if (combined.contains("pendingevent")) return "PENDING_EVENT";
         if (combined.contains("saga")) return "SAGA";
-        if (combined.contains("service") || combined.contains("dependencies")) return "SERVICE_REGISTRY";
+        if (combined.contains("service") || combined.contains("dependencies") || combined.contains("registry")) return "SERVICE_REGISTRY";
         if (combined.contains("audit")) return "AUDIT_LOG";
         if (combined.contains("order")) return "ORDER";
         if (combined.contains("payment")) return "PAYMENT";

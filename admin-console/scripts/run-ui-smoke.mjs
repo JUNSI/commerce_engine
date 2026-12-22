@@ -247,6 +247,36 @@ await step('responsive viewports render two-space navigation', async () => {
   }
 })
 
+await step('system administration real pages and dependency states', async () => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`${base}/dashboard`)
+  await page.locator('#workspace-switcher').selectOption('group-richemont')
+  await page.waitForFunction(() => localStorage.getItem('current_workspace_id') === 'group-richemont', null, { timeout: 10000 })
+  await page.reload()
+  await page.locator('#workspace-switcher').waitFor({ timeout: 10000 })
+  await page.waitForFunction(() => localStorage.getItem('current_workspace_id') === 'group-richemont', null, { timeout: 10000 })
+  await page.getByText('系统管理').first().waitFor({ timeout: 10000 })
+  await page.goto(`${base}/sc/services`)
+  await page.getByRole('heading', { name: '服务注册', level: 1 }).waitFor({ timeout: 10000 })
+  await page.getByText(/共 \d+ 个/).first().waitFor({ timeout: 15000 })
+  await page.locator('tbody tr').first().waitFor({ timeout: 15000 })
+  const serviceSearch = page.locator('input[type="search"]').first()
+  await serviceSearch.fill('order')
+  await page.getByText('订单服务').first().waitFor({ timeout: 15000 })
+  await page.goto(`${base}/sc/configmgmt`)
+  await page.getByText('security.require_mfa').first().waitFor({ timeout: 10000 })
+  await page.goto(`${base}/sc/permissions`)
+  await page.getByText('sys_admin').first().waitFor({ timeout: 10000 })
+  await page.goto(`${base}/sc/audit`)
+  await page.getByRole('heading', { level: 1 }).waitFor({ timeout: 10000 })
+  await page.goto(`${base}/sc/approvals`)
+  await page.getByRole('heading', { level: 1 }).waitFor({ timeout: 10000 })
+  const approvalText = await page.locator('main').innerText()
+  if (/审批工单[\s\S]*\b0\b/.test(approvalText) && /暂无|empty/i.test(approvalText)) {
+    throw new Error('approval service outage was rendered as a fake empty approval list')
+  }
+})
+
 await step('logout', async () => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(`${base}/commerce`)

@@ -25,6 +25,8 @@ import com.deepcommerce.proto.saga.*;
 import com.deepcommerce.proto.audit.*;
 import com.deepcommerce.proto.workitem.CreateWorkItemRequest;
 import com.deepcommerce.adminbff.infrastructure.client.*;
+import com.deepcommerce.adminbff.infrastructure.client.ConsulCatalogClient;
+import com.deepcommerce.adminbff.application.ServiceRegistryGovernanceService;
 import com.deepcommerce.adminbff.infrastructure.client.InventoryServiceClient;
 import com.deepcommerce.adminbff.infrastructure.client.OrderServiceClient;
 import com.deepcommerce.adminbff.infrastructure.client.PaymentServiceClient;
@@ -71,6 +73,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 import java.util.Optional;
@@ -199,12 +202,20 @@ public class AdminController {
     private final DetectionService detectionService;
     private final BusinessMetrics businessMetrics;
     private final SagaOrchestratorClient sagaOrchestratorClient;
+    private final ConsulCatalogClient consulCatalogClient;
+    private final ServiceRegistryGovernanceService registryGovernanceService;
 
     @Value("${admin.bff.mock-fallback.enabled:false}")
     private boolean mockFallbackEnabled;
 
     @Value("${admin.bff.legacy.payment-callback.enabled:false}")
     private boolean legacyPaymentCallbackEnabled;
+
+    @Value("${ce.admin.ops-control.enabled:false}")
+    private boolean opsControlEnabled;
+
+    @Value("${ce.admin.service-registry.direct-save-enabled:false}")
+    private boolean serviceRegistryDirectSaveEnabled;
 
     private String msg(String code, Object... args) {
         return messageSource.getMessage(code, args, LocaleContextHolder.getLocale());
@@ -232,106 +243,190 @@ public class AdminController {
 
     // ========== Service Registry (dependencies.yaml) ==========
 
-    /**
-     * Normalize YAML short names to full Consul service names.
-     * E.g. "order" → "order-service", "bff-web" → "bff-web" (already full)
-     */
-    private String normalizeServiceName(String shortName, Set<String> consulNames) {
-        if (shortName == null || shortName.contains("*")) return null;
-        if (consulNames.contains(shortName)) return shortName;
-        String withService = shortName + "-service";
-        if (consulNames.contains(withService)) return withService;
-        // Try matching as prefix: "addr-tencent" → "addr-tencent-adapter"
-        for (String cn : consulNames) {
-            if (cn.startsWith(shortName + "-")) return cn;
+    private Map<String, Map<String, Object>> metaByAlias() {
+        Map<String, Map<String, Object>> result = new HashMap<>();
+        for (Map<String, Object> meta : serviceRegistryService.listServicesMeta()) {
+            Object name = meta.get("name");
+            if (name != null) {
+                result.putIfAbsent(ServiceRegistryService.normalizeAlias(String.valueOf(name)), meta);
+            }
         }
-        return shortName; // fallback: keep original
+        return result;
+    }
+
+    private Map<String, Object> metaFor(Map<String, Map<String, Object>> metaByAlias, String serviceName) {
+        if (serviceName == null) return null;
+        return metaByAlias.get(ServiceRegistryService.normalizeAlias(serviceName));
+    }
+
+    private Map<String, Object> healthFor(Map<String, Object> snapshot, String serviceName) {
+        if (snapshot == null || serviceName == null) return null;
+        String normalized = ServiceRegistryService.normalizeAlias(serviceName);
+        for (Map.Entry<String, Object> entry : snapshot.entrySet()) {
+            if (!(entry.getValue() instanceof Map<?, ?>)) continue;
+            if (ServiceRegistryService.sameService(entry.getKey(), serviceName)
+                    || ServiceRegistryService.normalizeAlias(entry.getKey()).equals(normalized)) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> value = (Map<String, Object>) entry.getValue();
+                return value;
+            }
+        }
+        return null;
+    }
+
+    private Set<String> normalizedServiceNames(Set<String> names) {
+        Set<String> normalized = new TreeSet<>();
+        for (String name : names) {
+            if (name != null && !name.isBlank()) normalized.add(ServiceRegistryService.normalizeAlias(name));
+        }
+        return normalized;
+    }
+
+    private String resolveConsulName(String yamlName, Set<String> consulNames) {
+        for (String consulName : consulNames) {
+            if (ServiceRegistryService.sameService(yamlName, consulName)) return consulName;
+        }
+        return yamlName;
     }
 
     @RequirePermission("sc:config:view")
     @GetMapping("/services")
     public Result<PageResult<Map<String, Object>>> listServices(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "50") int size) {
-        // 1. Fetch Consul services as source of truth
-        Set<String> consulNames = new TreeSet<>();
-        try {
-            @SuppressWarnings("unchecked")
-            Map<String, Object> consulServices = new org.springframework.web.client.RestTemplate()
-                    .getForObject("http://ce-consul:8500/v1/agent/services", Map.class);
-            if (consulServices != null) {
-                consulServices.values().stream()
-                        .filter(v -> v instanceof Map)
-                        .map(v -> String.valueOf(((Map<?, ?>) v).get("Service")))
-                        .filter(s -> !s.contains("*"))
-                        .forEach(consulNames::add);
-            }
-        } catch (Exception e) {
-            log.warn("Failed to fetch services from Consul: {}", e.getMessage());
-        }
-
-        // 2. Also include YAML-defined services, normalized to full names
-        List<String> yamlServices = serviceRegistryService.listAllServices();
+            @RequestParam(defaultValue = "50") int size,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String category,
+            @RequestParam(required = false) String health) {
+        Set<String> consulNames = consulCatalogClient.getServiceNames();
         Set<String> allServices = new TreeSet<>(consulNames);
-        for (String ys : yamlServices) {
-            String normalized = normalizeServiceName(ys, consulNames);
-            if (normalized != null) allServices.add(normalized);
+        for (String yamlService : serviceRegistryService.listAllServices()) {
+            String resolved = resolveConsulName(yamlService, consulNames);
+            if (resolved != null && !resolved.isBlank()) allServices.add(resolved);
         }
+        Map<String, Map<String, Object>> metaMap = metaByAlias();
+        Map<String, Object> healthSnapshot = infrastructureHealthService.probeAll();
+        String query = search == null ? "" : search.trim().toLowerCase(java.util.Locale.ROOT);
+        String categoryFilter = category == null ? "" : category.trim().toLowerCase(java.util.Locale.ROOT);
+        String healthFilter = health == null ? "" : health.trim().toLowerCase(java.util.Locale.ROOT);
 
-        // 3. Build meta map with fuzzy matching for short names
-        List<Map<String, Object>> metaList = serviceRegistryService.listServicesMeta();
-        Map<String, Map<String, Object>> metaMap = metaList.stream()
-                .collect(Collectors.toMap(s -> String.valueOf(s.get("name")), s -> s));
-
-        Map<String, Map<String, Object>> fuzzyMetaMap = new HashMap<>();
-        for (String svcName : allServices) {
-            if (metaMap.containsKey(svcName)) {
-                fuzzyMetaMap.put(svcName, metaMap.get(svcName));
-                continue;
+        List<Map<String, Object>> items = allServices.stream().map(s -> {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("name", s);
+            Map<String, Object> probed = healthFor(healthSnapshot, s);
+            item.put("health", probed != null ? probed : Map.of(
+                    "status", "UNKNOWN",
+                    "source", "registry",
+                    "reason", "NO_HEALTH_PROBE_REGISTERED",
+                    "checkedAt", Instant.now().toString()));
+            Map<String, Object> meta = metaFor(metaMap, s);
+            if (meta != null) {
+                item.put("displayName", meta.get("displayName"));
+                item.put("category", meta.get("category"));
+                item.put("ownerTeam", meta.get("ownerTeam"));
+                item.put("version", meta.get("version"));
+                item.put("docsUrl", meta.get("docsUrl"));
+                item.put("description", meta.get("description"));
             }
-            // Try matching short name: "order-service" → meta for "order"
-            String shortName = svcName.replace("-service", "");
-            if (metaMap.containsKey(shortName)) {
-                fuzzyMetaMap.put(svcName, metaMap.get(shortName));
-                continue;
+            return item;
+        }).filter(item -> {
+            if (!categoryFilter.isEmpty()
+                    && !categoryFilter.equalsIgnoreCase(String.valueOf(item.getOrDefault("category", "")))) {
+                return false;
             }
-            // Try prefix match
-            for (Map.Entry<String, Map<String, Object>> entry : metaMap.entrySet()) {
-                String metaName = entry.getKey();
-                if (svcName.startsWith(metaName + "-")) {
-                    fuzzyMetaMap.put(svcName, entry.getValue());
-                    break;
+            if (!healthFilter.isEmpty()) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> status = (Map<String, Object>) item.get("health");
+                String actual = String.valueOf(status.getOrDefault("status", "")).toLowerCase(java.util.Locale.ROOT);
+                if ("down".equals(healthFilter) || "unknown".equals(healthFilter)) {
+                    if (!actual.startsWith(healthFilter)) return false;
+                } else if (!actual.startsWith("up")) {
+                    return false;
                 }
             }
-        }
-
-        // 4. Health probe
-        List<Map<String, Object>> items = allServices.parallelStream().map(s -> {
-            Map<String, Object> m = new HashMap<>();
-            m.put("name", s);
-            m.put("health", infrastructureHealthService.probeServiceByName(s));
-            Map<String, Object> meta = fuzzyMetaMap.get(s);
-            if (meta != null) {
-                m.put("displayName", meta.get("displayName"));
-                m.put("category", meta.get("category"));
-                m.put("ownerTeam", meta.get("ownerTeam"));
-                m.put("version", meta.get("version"));
-                m.put("docsUrl", meta.get("docsUrl"));
-                m.put("description", meta.get("description"));
-            }
-            return m;
+            if (query.isEmpty()) return true;
+            return java.util.stream.Stream.of(item.get("name"), item.get("displayName"), item.get("category"),
+                            item.get("ownerTeam"), item.get("version"), item.get("description"), item.get("docsUrl"))
+                    .filter(java.util.Objects::nonNull)
+                    .anyMatch(value -> String.valueOf(value).toLowerCase(java.util.Locale.ROOT).contains(query));
         }).toList();
         return Result.ok(paginate(items, page, size), TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("sc:config:view")
+    @GetMapping("/services/summary")
+    public Result<Map<String, Object>> serviceRegistrySummary() {
+        Set<String> consulNames = consulCatalogClient.getServiceNames();
+        Set<String> all = new TreeSet<>(consulNames);
+        for (String yamlService : serviceRegistryService.listAllServices()) {
+            all.add(resolveConsulName(yamlService, consulNames));
+        }
+        Map<String, Object> cached = infrastructureHealthService.cachedSnapshot();
+        long up = 0;
+        long down = 0;
+        long unknown = 0;
+        for (String name : all) {
+            Map<String, Object> probed = healthFor(cached, name);
+            String status = probed == null ? "UNKNOWN" : String.valueOf(probed.getOrDefault("status", "UNKNOWN"));
+            if (status.startsWith("UP")) up++;
+            else if (status.startsWith("DOWN")) down++;
+            else unknown++;
+        }
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("total", all.size());
+        body.put("up", up);
+        body.put("down", down);
+        body.put("unknown", unknown);
+        body.put("healthSnapshotAvailable", cached != null);
+        body.put("generatedAt", Instant.now().toString());
+        return Result.ok(body, TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("sc:config:view")
+    @GetMapping("/services/drift")
+    public Result<Map<String, Object>> serviceRegistryDrift() {
+        ConsulCatalogClient.ConsulCatalog catalog = consulCatalogClient.getCatalog();
+        Set<String> registryNames = new TreeSet<>(serviceRegistryService.listAllServices());
+        Set<String> consulNames = new TreeSet<>(catalog.names());
+        Map<String, String> registryAliasMap = new TreeMap<>();
+        for (String name : registryNames) {
+            registryAliasMap.putIfAbsent(ServiceRegistryService.normalizeAlias(name), name);
+        }
+        Map<String, String> consulAliasMap = new TreeMap<>();
+        for (String name : consulNames) {
+            consulAliasMap.putIfAbsent(ServiceRegistryService.normalizeAlias(name), name);
+        }
+        List<String> registeredOnly = registryAliasMap.entrySet().stream()
+                .filter(e -> !consulAliasMap.containsKey(e.getKey()))
+                .map(Map.Entry::getValue).toList();
+        List<String> consulOnly = consulAliasMap.entrySet().stream()
+                .filter(e -> !registryAliasMap.containsKey(e.getKey()))
+                .map(Map.Entry::getValue).toList();
+        List<String> matched = registryAliasMap.entrySet().stream()
+                .filter(e -> consulAliasMap.containsKey(e.getKey()))
+                .map(Map.Entry::getValue).toList();
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("consulAvailable", catalog.available());
+        body.put("consulReason", catalog.reason());
+        body.put("checkedAt", catalog.checkedAt() != null ? catalog.checkedAt().toString() : null);
+        body.put("source", catalog.source());
+        body.put("registeredOnly", registeredOnly);
+        body.put("consulOnly", consulOnly);
+        body.put("matched", matched);
+        body.put("driftDetected", catalog.available() && (!registeredOnly.isEmpty() || !consulOnly.isEmpty()));
+        return Result.ok(body, TraceContext.getOrCreate());
     }
 
     @RequirePermission("sc:config:view")
     @GetMapping("/services/{name}")
     public Result<Map<String, Object>> getServiceDetail(@PathVariable String name) {
         Map<String, Object> detail = serviceRegistryService.getServiceDetail(name);
-        detail.put("health", infrastructureHealthService.probeServiceByName(name));
+        Map<String, Object> health = infrastructureHealthService.probeServiceByName(name);
+        detail.put("health", health);
         Map<String, Object> meta = serviceRegistryService.getServiceMeta(name);
         if (meta != null) {
             detail.put("meta", meta);
+        } else {
+            detail.put("metaMissing", true);
         }
         return Result.ok(detail, TraceContext.getOrCreate());
     }
@@ -346,70 +441,122 @@ public class AdminController {
     @GetMapping("/services/dependencies")
     public Result<Map<String, Object>> getDependenciesYaml() {
         String yaml = serviceRegistryService.getRawYaml();
-        Map<String, Object> result = new HashMap<>();
+        Map<String, Object> result = new LinkedHashMap<>();
         result.put("yaml", yaml);
         result.put("path", serviceRegistryService.getRegistryDisplayPath());
+        result.put("contentHash", ServiceRegistryService.sha256(yaml));
+        result.put("modifiedAt", serviceRegistryService.lastModifiedMillis());
         return Result.ok(result, TraceContext.getOrCreate());
     }
 
     @RequirePermission("sc:config:edit")
     @PostMapping("/services/dependencies")
     public Result<Map<String, Object>> saveDependenciesYaml(@RequestBody Map<String, String> request) {
+        requireDirectRegistryWriteEnabled("direct YAML save");
         String yaml = request.getOrDefault("yaml", "");
         try {
-            serviceRegistryService.saveRawYaml(yaml);
+            String backupFile = serviceRegistryService.saveRawYamlWithBackup(yaml);
+            return Result.ok(Map.of("status", "saved", "path", serviceRegistryService.getRegistryDisplayPath(),
+                    "backupFile", backupFile), TraceContext.getOrCreate());
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
         }
-        return Result.ok(Map.of("status", "saved", "path", serviceRegistryService.getRegistryDisplayPath()), TraceContext.getOrCreate());
+    }
+
+    private void requireDirectRegistryWriteEnabled(String action) {
+        if (!serviceRegistryDirectSaveEnabled) {
+            throw new ResponseStatusException(HttpStatus.GONE,
+                    "Direct service registry " + action + " is retired; create a draft proposal, obtain independent approval, then publish");
+        }
     }
 
     @RequirePermission("sc:config:edit")
     @PostMapping("/services/dependencies/validate")
     public Result<Map<String, Object>> validateDependenciesYaml(@RequestBody Map<String, String> request) {
         String yaml = request.getOrDefault("yaml", "");
-        try {
-            serviceRegistryService.validateYaml(yaml);
-            return Result.ok(Map.of("valid", true, "message", "YAML is valid"), TraceContext.getOrCreate());
-        } catch (IllegalArgumentException e) {
-            return Result.ok(Map.of("valid", false, "message", e.getMessage()), TraceContext.getOrCreate());
+        List<String> errors = serviceRegistryService.validateYamlReport(yaml);
+        if (errors.isEmpty()) {
+            return Result.ok(Map.of("valid", true, "message", "YAML is valid", "errors", List.of()), TraceContext.getOrCreate());
         }
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("valid", false);
+        body.put("message", String.join("; ", errors));
+        body.put("errors", errors);
+        return Result.ok(body, TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("sc:config:view")
+    @GetMapping("/services/dependencies/proposals")
+    public Result<List<Map<String, Object>>> listRegistryProposals() {
+        return Result.ok(registryGovernanceService.listProposals(), TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("sc:config:view")
+    @GetMapping("/services/dependencies/proposals/{id}")
+    public Result<Map<String, Object>> getRegistryProposal(@PathVariable Long id) {
+        return Result.ok(registryGovernanceService.getProposal(id), TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("sc:config:edit")
+    @PostMapping("/services/dependencies/proposals")
+    public Result<Map<String, Object>> createRegistryProposal(@RequestBody Map<String, String> request) {
+        return Result.ok(registryGovernanceService.createProposal(
+                request.getOrDefault("yaml", ""), request.get("reason"), currentOperator()),
+                TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("sc:config:approve")
+    @PostMapping("/services/dependencies/proposals/{id}/approve")
+    public Result<Map<String, Object>> approveRegistryProposal(@PathVariable Long id,
+                                                               @RequestBody(required = false) Map<String, String> request) {
+        String comment = request != null ? request.get("comment") : null;
+        return Result.ok(registryGovernanceService.approve(id, currentOperator(), comment), TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("sc:config:approve")
+    @PostMapping("/services/dependencies/proposals/{id}/reject")
+    public Result<Map<String, Object>> rejectRegistryProposal(@PathVariable Long id,
+                                                              @RequestBody(required = false) Map<String, String> request) {
+        String reason = request != null ? request.get("reason") : null;
+        return Result.ok(registryGovernanceService.reject(id, currentOperator(), reason), TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("sc:config:edit")
+    @PostMapping("/services/dependencies/proposals/{id}/publish")
+    public Result<Map<String, Object>> publishRegistryProposal(@PathVariable Long id) {
+        return Result.ok(registryGovernanceService.publish(id, currentOperator()), TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("sc:config:edit")
+    @PostMapping("/services/dependencies/proposals/{id}/discard")
+    public Result<Map<String, Object>> discardRegistryProposal(@PathVariable Long id) {
+        return Result.ok(registryGovernanceService.discard(id, currentOperator()), TraceContext.getOrCreate());
+    }
+
+    private String currentOperator() {
+        UserContext ctx = UserContext.get();
+        if (ctx == null) return null;
+        if (ctx.getUsername() != null && !ctx.getUsername().isBlank()) return ctx.getUsername();
+        return ctx.getUserId();
     }
 
     @RequirePermission("sc:config:view")
     @GetMapping("/services/dependencies/list")
     public Result<PageResult<Map<String, Object>>> listDependencies(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "50") int size) {
+            @RequestParam(defaultValue = "50") int size,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String type) {
         List<Map<String, Object>> deps = serviceRegistryService.listDependencies();
-
-        // Fetch Consul names for normalization
-        Set<String> consulNames = new TreeSet<>();
-        try {
-            @SuppressWarnings("unchecked")
-            Map<String, Object> consulServices = new org.springframework.web.client.RestTemplate()
-                    .getForObject("http://ce-consul:8500/v1/agent/services", Map.class);
-            if (consulServices != null) {
-                consulServices.values().stream()
-                        .filter(v -> v instanceof Map)
-                        .map(v -> String.valueOf(((Map<?, ?>) v).get("Service")))
-                        .forEach(consulNames::add);
-            }
-        } catch (Exception e) {
-            log.warn("Failed to fetch services from Consul for dependency normalization: {}", e.getMessage());
-        }
-
-        List<Map<String, Object>> metaList = serviceRegistryService.listServicesMeta();
-        Map<String, String> nameMap = metaList.stream()
-                .collect(Collectors.toMap(s -> String.valueOf(s.get("name")), s -> String.valueOf(s.getOrDefault("displayName", s.get("name")))));
+        Map<String, Map<String, Object>> metaMap = metaByAlias();
+        String query = search == null ? "" : search.trim().toLowerCase(java.util.Locale.ROOT);
+        String typeFilter = type == null ? "" : type.trim().toLowerCase(java.util.Locale.ROOT);
 
         List<Map<String, Object>> enriched = deps.stream()
                 .filter(d -> {
                     String caller = d.get("caller") != null ? String.valueOf(d.get("caller")) : null;
                     String callee = d.get("callee") != null ? String.valueOf(d.get("callee")) : null;
                     String subscriber = d.get("subscriber") != null ? String.valueOf(d.get("subscriber")) : null;
-                    String event = d.get("event") != null ? String.valueOf(d.get("event")) : null;
-                    // Filter out wildcard entries
                     if (caller != null && caller.contains("*")) return false;
                     if (callee != null && callee.contains("*")) return false;
                     if (subscriber != null && subscriber.contains("*")) return false;
@@ -420,45 +567,67 @@ public class AdminController {
                     String caller = d.get("caller") != null ? String.valueOf(d.get("caller")) : null;
                     String callee = d.get("callee") != null ? String.valueOf(d.get("callee")) : null;
                     String subscriber = d.get("subscriber") != null ? String.valueOf(d.get("subscriber")) : null;
-                    String event = d.get("event") != null ? String.valueOf(d.get("event")) : null;
-
-                    // Normalize names
-                    String normCaller = caller != null ? normalizeServiceName(caller, consulNames) : null;
-                    String normCallee = callee != null ? normalizeServiceName(callee, consulNames) : null;
-                    String normSubscriber = subscriber != null ? normalizeServiceName(subscriber, consulNames) : null;
-
-                    if (normCaller != null) m.put("caller", normCaller);
-                    if (normCallee != null) m.put("callee", normCallee);
-                    if (normSubscriber != null) m.put("subscriber", normSubscriber);
-                    if (caller != null) m.put("callerDisplayName", nameMap.getOrDefault(caller, caller));
-                    if (callee != null) m.put("calleeDisplayName", nameMap.getOrDefault(callee, callee));
-                    if (subscriber != null) m.put("subscriberDisplayName", nameMap.getOrDefault(subscriber, subscriber));
-                    if (event != null) m.put("eventDisplayName", event);
+                    if (caller != null) {
+                        Map<String, Object> meta = metaFor(metaMap, caller);
+                        m.put("callerDisplayName", meta != null ? meta.getOrDefault("displayName", caller) : caller);
+                    }
+                    if (callee != null) {
+                        Map<String, Object> meta = metaFor(metaMap, callee);
+                        m.put("calleeDisplayName", meta != null ? meta.getOrDefault("displayName", callee) : callee);
+                    }
+                    if (subscriber != null) {
+                        Map<String, Object> meta = metaFor(metaMap, subscriber);
+                        m.put("subscriberDisplayName", meta != null ? meta.getOrDefault("displayName", subscriber) : subscriber);
+                    }
+                    if (d.get("event") != null) m.put("eventDisplayName", d.get("event"));
                     return m;
-                }).toList();
+                })
+                .filter(m -> typeFilter.isEmpty()
+                        || typeFilter.equalsIgnoreCase(String.valueOf(m.getOrDefault("type", "sync-query"))))
+                .filter(m -> query.isEmpty() || java.util.stream.Stream.of(
+                                m.get("caller"), m.get("callee"), m.get("subscriber"), m.get("event"),
+                                m.get("callerDisplayName"), m.get("calleeDisplayName"),
+                                m.get("subscriberDisplayName"), m.get("interface"), m.get("type"),
+                                m.get("timeout"), m.get("compensation"))
+                        .filter(java.util.Objects::nonNull)
+                        .anyMatch(value -> String.valueOf(value).toLowerCase(java.util.Locale.ROOT).contains(query)))
+                .toList();
         return Result.ok(paginate(enriched, page, size), TraceContext.getOrCreate());
     }
 
     // ========== One-click Operations ==========
 
+    private void requireOpsControlEnabled() {
+        if (!opsControlEnabled) {
+            throw new ResponseStatusException(HttpStatus.GONE,
+                    "Container/Consul operations are disabled (ce.admin.ops-control.enabled=false); use the platform operations workflow");
+        }
+    }
+
     @RequirePermission("sc:config:edit")
     @PostMapping("/services/{name}/restart")
     public Result<Map<String, Object>> restartServiceContainer(@PathVariable String name) {
+        requireOpsControlEnabled();
         boolean success = dockerManagementService.restartContainer(name);
+        audit("SERVICE_REGISTRY", name, "RESTART", success ? "SUCCESS" : "FAIL");
         return Result.ok(Map.of("success", success, "action", "restart", "service", name), TraceContext.getOrCreate());
     }
 
     @RequirePermission("sc:config:edit")
     @PostMapping("/services/{name}/deregister")
     public Result<Map<String, Object>> deregisterServiceFromConsul(@PathVariable String name) {
+        requireOpsControlEnabled();
         boolean success = consulManagementService.deregisterService(name);
+        audit("SERVICE_REGISTRY", name, "DEREGISTER", success ? "SUCCESS" : "FAIL");
         return Result.ok(Map.of("success", success, "action", "deregister", "service", name), TraceContext.getOrCreate());
     }
 
     @RequirePermission("sc:config:edit")
     @PostMapping("/services/{name}/stop")
     public Result<Map<String, Object>> stopServiceContainer(@PathVariable String name) {
+        requireOpsControlEnabled();
         boolean success = dockerManagementService.stopContainer(name);
+        audit("SERVICE_REGISTRY", name, "STOP", success ? "SUCCESS" : "FAIL");
         return Result.ok(Map.of("success", success, "action", "stop", "service", name), TraceContext.getOrCreate());
     }
 
@@ -471,6 +640,7 @@ public class AdminController {
     @RequirePermission("sc:config:edit")
     @PostMapping("/services/backups/restore")
     public Result<Map<String, Object>> restoreRegistryBackup(@RequestBody Map<String, String> request) {
+        requireDirectRegistryWriteEnabled("backup restore");
         String fileName = request.getOrDefault("fileName", "");
         try {
             serviceRegistryService.restoreBackup(fileName);
@@ -478,6 +648,15 @@ public class AdminController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
         }
         return Result.ok(Map.of("success", true, "restored", fileName), TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("sc:config:edit")
+    @PostMapping("/services/backups/restore-proposal")
+    public Result<Map<String, Object>> createRestoreProposal(@RequestBody Map<String, String> request) {
+        String fileName = request.getOrDefault("fileName", "");
+        String reason = request.getOrDefault("reason", "");
+        return Result.ok(registryGovernanceService.createFromBackup(fileName, reason, currentOperator()),
+                TraceContext.getOrCreate());
     }
 
     @RequirePermission("ic:adapter:view")
@@ -572,15 +751,24 @@ public class AdminController {
             .filter(t -> "Open".equalsIgnoreCase(str(t, "status"))).count());
 
         if (isSysAdmin || isOps || isSa) {
-            List<Approval> allApprovals = approvalAdminClient.listApprovals(0, 1000, null);
-            kpi.put("pendingApprovals", allApprovals.stream().filter(a -> "PENDING".equals(a.getStatus())).count());
-            kpi.put("opsReviewApprovals", allApprovals.stream().filter(a -> "OPS_REVIEW".equals(a.getStatus())).count());
+            try {
+                List<Approval> allApprovals = approvalAdminClient.listApprovals(0, 1000, null);
+                kpi.put("pendingApprovals", allApprovals.stream().filter(a -> "PENDING".equals(a.getStatus())).count());
+                kpi.put("opsReviewApprovals", allApprovals.stream().filter(a -> "OPS_REVIEW".equals(a.getStatus())).count());
+                kpi.put("approvalsAvailable", true);
+            } catch (RuntimeException e) {
+                kpi.put("approvalsAvailable", false);
+            }
         }
         if (isSysAdmin || isFin) {
             List<com.deepcommerce.proto.recon.ReconciliationRecord> allRecords = reconciliationAdminClient.listReconciliationRecords(0, 1000, null);
             kpi.put("discrepancyRecords", allRecords.stream().filter(r -> "DISCREPANCY".equals(r.getStatus())).count());
-            List<Approval> allApprovals = approvalAdminClient.listApprovals(0, 1000, null);
-            kpi.put("finReviewApprovals", allApprovals.stream().filter(a -> "FIN_REVIEW".equals(a.getStatus())).count());
+            try {
+                List<Approval> allApprovals = approvalAdminClient.listApprovals(0, 1000, null);
+                kpi.put("finReviewApprovals", allApprovals.stream().filter(a -> "FIN_REVIEW".equals(a.getStatus())).count());
+            } catch (RuntimeException e) {
+                kpi.put("approvalsAvailable", false);
+            }
         }
         if (isFraud) {
             kpi.put("highRiskOrders", orderSummary.getOrDefault("highRiskOrders", 0));
@@ -1301,7 +1489,7 @@ public class AdminController {
     // Proxied to saga-orchestrator-service for single source of truth
     // Fallback to local database when orchestrator is unavailable
 
-    @RequirePermission("sc:config:view")
+    @RequirePermission("sc:saga:view")
     @GetMapping("/sagas/definitions")
     @SuppressWarnings("unchecked")
     public Result<PageResult<Map<String, Object>>> listSagaDefinitions(
@@ -1325,26 +1513,26 @@ public class AdminController {
         return Result.ok(paginate(filtered, page, size), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("sc:config:view")
+    @RequirePermission("sc:saga:view")
     @GetMapping("/sagas/definitions/{type}")
     public Result<Map<String, Object>> getSagaDefinitionDetail(@PathVariable String type) {
         Map<String, Object> result = sagaCall(() -> sagaOrchestratorClient.getDefinition(type));
         return Result.ok(result, TraceContext.getOrCreate());
     }
 
-    @RequirePermission("sc:config:view")
+    @RequirePermission("sc:saga:view")
     @GetMapping("/sagas/definitions/{type}/versions")
     public Result<List<Map<String, Object>>> listSagaDefinitionVersions(@PathVariable String type) {
         return Result.ok(sagaCallList(() -> sagaOrchestratorClient.listDefinitionVersions(type)), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("sc:config:view")
+    @RequirePermission("sc:saga:view")
     @GetMapping("/sagas/definitions/{type}/impact")
     public Result<Map<String, Object>> getSagaDefinitionImpact(@PathVariable String type) {
         return Result.ok(sagaCall(() -> sagaOrchestratorClient.getDefinitionImpact(type)), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("sc:config:edit")
+    @RequirePermission("sc:saga:edit")
     @PostMapping("/sagas/definitions/{type}")
     public Result<Map<String, Object>> saveSagaDefinition(
             @PathVariable String type,
@@ -1359,7 +1547,7 @@ public class AdminController {
         return Result.ok(result, TraceContext.getOrCreate());
     }
 
-    @RequirePermission("sc:config:edit")
+    @RequirePermission("sc:saga:edit")
     @PostMapping("/sagas/definitions/{type}/validate")
     public Result<Map<String, Object>> validateSagaDefinition(
             @PathVariable String type,
@@ -1367,7 +1555,7 @@ public class AdminController {
         return Result.ok(sagaCall(() -> sagaOrchestratorClient.validateDefinition(type, payload)), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("sc:config:edit")
+    @RequirePermission("sc:saga:edit")
     @PostMapping("/sagas/definitions/{type}/dry-run")
     public Result<Map<String, Object>> dryRunSagaDefinition(
             @PathVariable String type,
@@ -1375,7 +1563,7 @@ public class AdminController {
         return Result.ok(sagaCall(() -> sagaOrchestratorClient.dryRunDefinition(type, payload)), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("sc:config:edit")
+    @RequirePermission("sc:saga:approve")
     @PostMapping("/sagas/definitions/{type}/approve")
     public Result<Map<String, Object>> approveSagaDefinition(
             @PathVariable String type,
@@ -1383,7 +1571,7 @@ public class AdminController {
         return Result.ok(sagaCall(() -> sagaOrchestratorClient.approveDefinition(type, payload)), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("sc:config:edit")
+    @RequirePermission("sc:saga:edit")
     @PostMapping("/sagas/definitions/{type}/prepare")
     public Result<Map<String, Object>> prepareSagaDefinition(
             @PathVariable String type,
@@ -1391,7 +1579,7 @@ public class AdminController {
         return Result.ok(sagaCall(() -> sagaOrchestratorClient.prepareDefinition(type, payload)), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("sc:config:edit")
+    @RequirePermission("sc:saga:activate")
     @PostMapping("/sagas/definitions/{type}/activate")
     public Result<Map<String, Object>> activateSagaDefinition(
             @PathVariable String type,
@@ -1399,7 +1587,7 @@ public class AdminController {
         return Result.ok(sagaCall(() -> sagaOrchestratorClient.activateDefinition(type, payload)), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("sc:config:edit")
+    @RequirePermission("sc:saga:activate")
     @PostMapping("/sagas/definitions/{type}/rollback")
     public Result<Map<String, Object>> rollbackSagaDefinition(
             @PathVariable String type,
@@ -1407,7 +1595,15 @@ public class AdminController {
         return Result.ok(sagaCall(() -> sagaOrchestratorClient.rollbackDefinition(type, payload)), TraceContext.getOrCreate());
     }
 
-    @RequirePermission("sc:config:edit")
+    @RequirePermission("sc:saga:edit")
+    @PostMapping("/sagas/definitions/{type}/discard")
+    public Result<Map<String, Object>> discardSagaDraft(
+            @PathVariable String type,
+            @RequestBody(required = false) Map<String, Object> payload) {
+        return Result.ok(sagaCall(() -> sagaOrchestratorClient.discardDefinition(type, payload)), TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("sc:saga:activate")
     @DeleteMapping("/sagas/definitions/{type}")
     public Result<Map<String, Object>> deleteSagaDefinition(@PathVariable String type) {
         Map<String, Object> result = sagaCall(() -> sagaOrchestratorClient.deleteDefinition(type));
@@ -1717,8 +1913,10 @@ public class AdminController {
         PageRequest pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "createdAt"));
         LocalDateTime start = parseAuditDate(startDate, false);
         LocalDateTime end = parseAuditDate(endDate, true);
+        UserContext ctx = UserContext.get();
         Page<AuditLog> pageResult = auditService.search(entityType, entityId, operator, action, result,
-                start, end, pageable);
+                start, end, ctx != null ? ctx.getTenantId() : null,
+                ctx != null ? ctx.getWorkspaceId() : null, pageable);
         return Result.ok(toAuditLogPage(pageResult), TraceContext.getOrCreate());
     }
 
@@ -1734,9 +1932,12 @@ public class AdminController {
             @RequestParam(name = "endDate", required = false) String endDate) {
         LocalDateTime start = parseAuditDate(startDate, false);
         LocalDateTime end = parseAuditDate(endDate, true);
+        UserContext auditCtx = UserContext.get();
         Page<AuditLog> pageResult = auditService.search(entityType, entityId, operator, action, result,
-                start, end, PageRequest.of(0, 5000, Sort.by(Sort.Direction.DESC, "createdAt")));
-        StringBuilder csv = new StringBuilder("id,createdAt,operator,operatorId,action,entityType,entityId,result,requestPath,traceId\n");
+                start, end, auditCtx != null ? auditCtx.getTenantId() : null,
+                auditCtx != null ? auditCtx.getWorkspaceId() : null,
+                PageRequest.of(0, 5000, Sort.by(Sort.Direction.DESC, "createdAt")));
+        StringBuilder csv = new StringBuilder("id,createdAt,operator,operatorId,action,entityType,entityId,result,requestPath,traceId,tenantId,workspaceId,ipAddress\n");
         for (AuditLog entry : pageResult.getContent()) {
             csv.append(csvCell(entry.getId())).append(',')
                     .append(csvCell(entry.getCreatedAt())).append(',')
@@ -1747,7 +1948,10 @@ public class AdminController {
                     .append(csvCell(entry.getEntityId())).append(',')
                     .append(csvCell(entry.getResult())).append(',')
                     .append(csvCell(entry.getRequestPath())).append(',')
-                    .append(csvCell(entry.getTraceId())).append('\n');
+                    .append(csvCell(entry.getTraceId())).append(',')
+                    .append(csvCell(entry.getTenantId())).append(',')
+                    .append(csvCell(entry.getWorkspaceId())).append(',')
+                    .append(csvCell(entry.getIpAddress())).append('\n');
         }
         String operatorName = UserContext.get() != null && UserContext.get().getUsername() != null
                 ? UserContext.get().getUsername()
@@ -1911,19 +2115,89 @@ public class AdminController {
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "10") int size,
             @RequestParam(name = "status", required = false) String status,
+            @RequestParam(name = "type", required = false) String type,
             @RequestParam(name = "search", required = false) String search) {
         List<com.deepcommerce.proto.approval.Approval> approvals = approvalAdminClient.listApprovals(0, 1000, status);
         String query = search == null ? "" : search.trim().toLowerCase(java.util.Locale.ROOT);
-        List<ApprovalDto> dtos = approvals.stream().map(this::toDto)
+        String typeFilter = type == null ? "" : type.trim().toUpperCase(java.util.Locale.ROOT);
+        List<ApprovalDto> dtos = approvals.stream()
+            .filter(a -> typeFilter.isEmpty() || typeFilter.equalsIgnoreCase(a.getType()))
+            .map(this::toDto)
             .filter(d -> query.isEmpty() || java.util.stream.Stream.of(d.approvalNo(), d.type(), d.targetType(),
                     d.targetNo(), d.requester(), d.approver(), d.comment())
                 .filter(java.util.Objects::nonNull)
                 .anyMatch(v -> v.toLowerCase(java.util.Locale.ROOT).contains(query)))
             .toList();
-        int from = page * size;
-        int to = Math.min(from + size, dtos.size());
+        int safePage = Math.max(page, 0);
+        int safeSize = Math.min(Math.max(size, 1), 200);
+        int from = safePage * safeSize;
+        int to = Math.min(from + safeSize, dtos.size());
         List<ApprovalDto> pageData = from < dtos.size() ? dtos.subList(from, to) : List.of();
-        return Result.ok(new PageResult<>(pageData, dtos.size(), page, size, (long) to < dtos.size()), TraceContext.getOrCreate());
+        return Result.ok(new PageResult<>(pageData, dtos.size(), safePage, safeSize, (long) to < dtos.size()), TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("sc:approval:view")
+    @GetMapping("/approvals/summary")
+    public Result<Map<String, Object>> approvalSummary() {
+        List<com.deepcommerce.proto.approval.Approval> approvals = approvalAdminClient.listApprovals(0, 1000, null);
+        Map<String, Object> counts = new LinkedHashMap<>();
+        for (String status : List.of("PENDING", "OPS_REVIEW", "FIN_REVIEW", "APPROVED", "REJECTED")) {
+            counts.put(status, 0L);
+        }
+        for (com.deepcommerce.proto.approval.Approval approval : approvals) {
+            String status = approval.getStatus() == null ? "UNKNOWN" : approval.getStatus().toUpperCase(java.util.Locale.ROOT);
+            counts.merge(status, 1L, (a, b) -> ((Number) a).longValue() + ((Number) b).longValue());
+        }
+        long pending = ((Number) counts.getOrDefault("PENDING", 0L)).longValue()
+                + ((Number) counts.getOrDefault("OPS_REVIEW", 0L)).longValue()
+                + ((Number) counts.getOrDefault("FIN_REVIEW", 0L)).longValue();
+        Map<String, Object> body = new LinkedHashMap<>(counts);
+        body.put("total", (long) approvals.size());
+        body.put("pendingTotal", pending);
+        return Result.ok(body, TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("sc:approval:view")
+    @GetMapping("/approvals/export")
+    public Result<Map<String, Object>> exportApprovals(
+            @RequestParam(name = "status", required = false) String status,
+            @RequestParam(name = "type", required = false) String type,
+            @RequestParam(name = "search", required = false) String search) {
+        List<com.deepcommerce.proto.approval.Approval> approvals = approvalAdminClient.listApprovals(0, 1000, status);
+        String query = search == null ? "" : search.trim().toLowerCase(java.util.Locale.ROOT);
+        String typeFilter = type == null ? "" : type.trim().toUpperCase(java.util.Locale.ROOT);
+        List<ApprovalDto> dtos = approvals.stream()
+                .filter(a -> typeFilter.isEmpty() || typeFilter.equalsIgnoreCase(a.getType()))
+                .map(this::toDto)
+                .filter(d -> query.isEmpty() || java.util.stream.Stream.of(d.approvalNo(), d.type(), d.targetType(),
+                                d.targetNo(), d.requester(), d.approver(), d.comment())
+                        .filter(java.util.Objects::nonNull)
+                        .anyMatch(v -> v.toLowerCase(java.util.Locale.ROOT).contains(query)))
+                .toList();
+        StringBuilder csv = new StringBuilder("approvalNo,type,targetType,targetNo,requester,approver,status,requestedAt,approvedAt,comment\n");
+        for (ApprovalDto dto : dtos) {
+            csv.append(csvCell(dto.approvalNo())).append(',')
+                    .append(csvCell(dto.type())).append(',')
+                    .append(csvCell(dto.targetType())).append(',')
+                    .append(csvCell(dto.targetNo())).append(',')
+                    .append(csvCell(dto.requester())).append(',')
+                    .append(csvCell(dto.approver())).append(',')
+                    .append(csvCell(dto.status())).append(',')
+                    .append(csvCell(dto.requestedAt())).append(',')
+                    .append(csvCell(dto.approvedAt())).append(',')
+                    .append(csvCell(dto.comment())).append('\n');
+        }
+        String operatorName = UserContext.get() != null && UserContext.get().getUsername() != null
+                ? UserContext.get().getUsername()
+                : UserContext.get() != null ? UserContext.get().getUserId() : "system";
+        auditService.recordAction("APPROVAL", "export", "EXPORT", operatorName, "SUCCESS",
+                null, "rows=" + dtos.size());
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("filename", "approvals.csv");
+        body.put("contentType", "text/csv");
+        body.put("total", dtos.size());
+        body.put("csv", csv.toString());
+        return Result.ok(body, TraceContext.getOrCreate());
     }
 
     @RequirePermission("sc:approval:view")
@@ -2341,17 +2615,33 @@ public class AdminController {
     @GetMapping("/referentials")
     public Result<PageResult<ReferentialDto>> listReferentials(
             @RequestParam(name = "page", defaultValue = "0") int page,
-            @RequestParam(name = "size", defaultValue = "10") int size,
-            @RequestParam(name = "category", required = false) String category) {
-        try {
-            List<Referential> entities = category != null && !category.isEmpty()
-                    ? referentialAdminClient.listReferentials(0, 1000, category, false)
-                    : referentialAdminClient.listReferentials(0, 1000, null, false);
-            List<ReferentialDto> dtos = entities.stream().map(this::toDto).toList();
-            return Result.ok(paginate(dtos, page, size), TraceContext.getOrCreate());
-        } catch (RuntimeException e) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Legacy referential read service is unavailable");
-        }
+            @RequestParam(name = "size", defaultValue = "20") int size,
+            @RequestParam(name = "category", required = false) String category,
+            @RequestParam(name = "search", required = false) String search,
+            @RequestParam(name = "active", required = false) Boolean active) {
+        List<ReferentialDto> dtos = referentialAdminClient.listAllReferentials(category).stream()
+                .map(this::toDto)
+                .filter(d -> active == null || active.equals(d.active()))
+                .filter(d -> {
+                    String q = search == null ? "" : search.trim().toLowerCase(java.util.Locale.ROOT);
+                    if (q.isEmpty()) return true;
+                    return java.util.stream.Stream.of(d.category(), d.code(), d.value(), d.locale())
+                            .filter(java.util.Objects::nonNull)
+                            .anyMatch(v -> String.valueOf(v).toLowerCase(java.util.Locale.ROOT).contains(q));
+                })
+                .toList();
+        return Result.ok(paginate(dtos, Math.max(page, 0), Math.max(size, 1)), TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("sc:config:view")
+    @GetMapping("/referentials/categories")
+    public Result<List<String>> listReferentialCategories() {
+        return Result.ok(referentialAdminClient.listAllReferentials(null).stream()
+                .map(com.deepcommerce.proto.referential.Referential::getCategory)
+                .filter(value -> value != null && !value.isBlank())
+                .distinct()
+                .sorted()
+                .toList(), TraceContext.getOrCreate());
     }
 
     @RequirePermission("sc:config:edit")
@@ -2376,12 +2666,23 @@ public class AdminController {
     @GetMapping("/compliance-rules")
     public Result<PageResult<ComplianceRuleDto>> listComplianceRules(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
-        try {
-            return Result.ok(paginate(complianceRuleAdminClient.listComplianceRules(0, 1000, false).stream().map(this::toDto).toList(), page, size), TraceContext.getOrCreate());
-        } catch (RuntimeException e) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Legacy compliance read service is unavailable");
-        }
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String ruleType,
+            @RequestParam(required = false) Boolean active) {
+        List<ComplianceRuleDto> dtos = complianceRuleAdminClient.listAllComplianceRules(0, 1000).stream()
+                .map(this::toDto)
+                .filter(d -> active == null || active.equals(d.active()))
+                .filter(d -> ruleType == null || ruleType.isBlank() || ruleType.equalsIgnoreCase(d.ruleType()))
+                .filter(d -> {
+                    String q = search == null ? "" : search.trim().toLowerCase(java.util.Locale.ROOT);
+                    if (q.isEmpty()) return true;
+                    return java.util.stream.Stream.of(d.id(), d.ruleType(), d.name(), d.conditionExpr(), d.action())
+                            .filter(java.util.Objects::nonNull)
+                            .anyMatch(v -> String.valueOf(v).toLowerCase(java.util.Locale.ROOT).contains(q));
+                })
+                .toList();
+        return Result.ok(paginate(dtos, Math.max(page, 0), Math.max(size, 1)), TraceContext.getOrCreate());
     }
 
     @RequirePermission("sc:config:edit")
@@ -2804,10 +3105,14 @@ public class AdminController {
     }
     private ReferentialDto toDto(Referential e) {
         return new ReferentialDto(e.getId(), e.getCategory(), e.getCode(), e.getValue(), e.getLocale(),
-                e.getSortOrder(), e.getActive());
+                e.getSortOrder(), e.getActive(), blankToNull(e.getCreatedAt()), blankToNull(e.getUpdatedAt()));
     }
     private ComplianceRuleDto toDto(ComplianceRule e) {
-        return new ComplianceRuleDto(e.getId(), e.getRuleType(), e.getName(), e.getConditionExpr(), e.getAction(), e.getActive(), e.getGrayScale());
+        return new ComplianceRuleDto(e.getId(), e.getRuleType(), e.getName(), e.getConditionExpr(), e.getAction(),
+                e.getActive(), e.getGrayScale(), blankToNull(e.getCreatedAt()), blankToNull(e.getUpdatedAt()));
+    }
+    private String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value;
     }
     private StoreDto toDto(Store e) {
         return new StoreDto(e.getId(), e.getBoutiqueCode(), e.getSemCode(), e.getCrmCode(), e.getName(),
@@ -3308,8 +3613,18 @@ public class AdminController {
     // Phase 1 DTOs
     public record FeatureFlagDto(Long id, String flagKey, String name, boolean enabled, int grayScalePercent, String whiteList, String description) {}
     public record ConfigEntryDto(Long id, String configKey, String configValue, String scope, String description, int version) {}
-    public record ReferentialDto(Long id, String category, String code, String value, String locale, int sortOrder, boolean active) {}
-    public record ComplianceRuleDto(Long id, String ruleType, String name, String conditionExpr, String action, boolean active, boolean grayScale) {}
+    public record ReferentialDto(Long id, String category, String code, String value, String locale, int sortOrder, boolean active,
+                                 String createdAt, String updatedAt) {
+        public ReferentialDto(Long id, String category, String code, String value, String locale, int sortOrder, boolean active) {
+            this(id, category, code, value, locale, sortOrder, active, null, null);
+        }
+    }
+    public record ComplianceRuleDto(Long id, String ruleType, String name, String conditionExpr, String action, boolean active, boolean grayScale,
+                                    String createdAt, String updatedAt) {
+        public ComplianceRuleDto(Long id, String ruleType, String name, String conditionExpr, String action, boolean active, boolean grayScale) {
+            this(id, ruleType, name, conditionExpr, action, active, grayScale, null, null);
+        }
+    }
 
     // Phase 3 DTOs
     public record StoreDto(Long id, String boutiqueCode, String semCode, String crmCode, String name, String country, String city, String address, boolean pickup, boolean bsaod, String services, String assortments, double geoLat, double geoLng, int leadTime, boolean active) {}

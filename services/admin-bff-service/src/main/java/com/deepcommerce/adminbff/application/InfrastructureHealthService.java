@@ -212,6 +212,15 @@ public class InfrastructureHealthService {
         }
     }
 
+    /** Returns the cached probe snapshot without triggering probes, or null when no fresh snapshot exists. */
+    public Map<String, Object> cachedSnapshot() {
+        CachedProbe snapshot = cached;
+        if (snapshot == null || snapshot.expiresAtMillis <= System.currentTimeMillis()) {
+            return null;
+        }
+        return deepCopy(snapshot.data);
+    }
+
     public Map<String, Object> probeServiceByName(String serviceName) {
         if (serviceName == null || serviceName.isBlank()) {
             return unknownServiceStatus("unknown");
@@ -226,6 +235,12 @@ public class InfrastructureHealthService {
         for (ServiceEndpoint svc : allEndpoints()) {
             if (svc.name.equals(raw) || svc.name.equals(normalized)) {
                 String url = "admin-bff-service".equals(svc.name) ? selfServiceUrl : svc.url;
+                // Single-service lookups still refresh the bounded shared cache so subsequent
+                // list/detail traffic cannot bypass the TTL cache and multiply probes.
+                Map<String, Object> batch = probeAll();
+                if (batch.get(svc.name) instanceof Map<?, ?> cachedValue) {
+                    return deepCopyMap((Map<String, Object>) cachedValue);
+                }
                 return probeService(url, svc.name);
             }
         }

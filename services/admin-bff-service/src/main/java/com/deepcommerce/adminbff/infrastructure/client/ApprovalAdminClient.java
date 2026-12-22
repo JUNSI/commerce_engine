@@ -1,6 +1,8 @@
 package com.deepcommerce.adminbff.infrastructure.client;
 
 import com.deepcommerce.proto.approval.*;
+import io.grpc.Status;
+import io.grpc.StatusRuntimeException;
 import lombok.extern.slf4j.Slf4j;
 import net.devh.boot.grpc.client.inject.GrpcClient;
 import org.springframework.stereotype.Component;
@@ -10,6 +12,8 @@ import java.util.List;
 @Slf4j
 @Component
 public class ApprovalAdminClient {
+
+    private static final String DEPENDENCY = "Approval service (admin-domain-service)";
 
     @GrpcClient("admin-domain-service")
     private ApprovalAdminServiceGrpc.ApprovalAdminServiceBlockingStub approvalStub;
@@ -22,8 +26,7 @@ public class ApprovalAdminClient {
             if (status != null) builder.setStatus(status);
             return approvalStub.listApprovals(builder.build()).getApprovalsList();
         } catch (Exception e) {
-            log.warn("Failed to list approvals: {}", e.getMessage());
-            return List.of();
+            throw unavailable("list approvals", e);
         }
     }
 
@@ -31,9 +34,13 @@ public class ApprovalAdminClient {
         try {
             GetApprovalRequest req = GetApprovalRequest.newBuilder().setId(id).build();
             return approvalStub.getApproval(req);
+        } catch (StatusRuntimeException e) {
+            if (isNotFound(e)) {
+                return null;
+            }
+            throw unavailable("get approval " + id, e);
         } catch (Exception e) {
-            log.warn("Failed to get approval: {}", e.getMessage());
-            return null;
+            throw unavailable("get approval " + id, e);
         }
     }
 
@@ -41,9 +48,13 @@ public class ApprovalAdminClient {
         try {
             GetApprovalHistoryRequest req = GetApprovalHistoryRequest.newBuilder().setApprovalId(approvalId).build();
             return approvalStub.getApprovalHistory(req).getHistoryList();
+        } catch (StatusRuntimeException e) {
+            if (isNotFound(e)) {
+                return List.of();
+            }
+            throw unavailable("get approval history " + approvalId, e);
         } catch (Exception e) {
-            log.warn("Failed to get approval history: {}", e.getMessage());
-            return List.of();
+            throw unavailable("get approval history " + approvalId, e);
         }
     }
 
@@ -51,8 +62,7 @@ public class ApprovalAdminClient {
         try {
             return approvalStub.createApproval(req);
         } catch (Exception e) {
-            log.warn("Failed to create approval: {}", e.getMessage());
-            return null;
+            throw unavailable("create approval", e);
         }
     }
 
@@ -65,8 +75,7 @@ public class ApprovalAdminClient {
                     .build();
             return approvalStub.updateApprovalStatus(req);
         } catch (Exception e) {
-            log.warn("Failed to update approval status: {}", e.getMessage());
-            return null;
+            throw unavailable("update approval " + id, e);
         }
     }
 
@@ -79,8 +88,7 @@ public class ApprovalAdminClient {
                     .build();
             return approvalStub.approve(req);
         } catch (Exception e) {
-            log.warn("Failed to approve: {}", e.getMessage());
-            return null;
+            throw unavailable("approve " + id, e);
         }
     }
 
@@ -93,8 +101,18 @@ public class ApprovalAdminClient {
                     .build();
             return approvalStub.reject(req);
         } catch (Exception e) {
-            log.warn("Failed to reject: {}", e.getMessage());
-            return null;
+            throw unavailable("reject " + id, e);
         }
+    }
+
+    private boolean isNotFound(StatusRuntimeException e) {
+        return e.getStatus() != null && e.getStatus().getCode() == Status.Code.NOT_FOUND;
+    }
+
+    private ExternalDependencyUnavailableException unavailable(String action, Exception e) {
+        String detail = e.getMessage() == null || e.getMessage().isBlank()
+                ? e.getClass().getSimpleName() : e.getMessage();
+        log.warn("Failed to {}: {}", action, detail);
+        return new ExternalDependencyUnavailableException(DEPENDENCY, detail, e);
     }
 }

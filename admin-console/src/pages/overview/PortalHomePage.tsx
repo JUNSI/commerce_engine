@@ -164,7 +164,7 @@ export default function PortalHomePage() {
 
   const approvalsQuery = useQuery({
     queryKey: ['portal', 'approvals', workspaceId, generation],
-    queryFn: () => approvalApi.list({ page: 0, size: 200 }),
+    queryFn: () => approvalApi.summary(),
     enabled: Boolean(workspace && can('sc:approval:view')),
     retry: false,
   })
@@ -185,7 +185,7 @@ export default function PortalHomePage() {
 
   const servicesQuery = useQuery({
     queryKey: ['portal', 'services', workspaceId, generation],
-    queryFn: () => serviceRegistryApi.listServices({ page: 0, size: 1 }),
+    queryFn: () => serviceRegistryApi.summary(),
     enabled: Boolean(workspace && isGroup && can('sc:config:view')),
     retry: false,
   })
@@ -262,11 +262,10 @@ export default function PortalHomePage() {
   const pendingConfirmations = pageRows(continuityQuery.data).filter((r: any) =>
     r?.status === 'PENDING_CONFIRMATION' && (!maisonId || !r?.maisonId || r.maisonId === maisonId),
   ).length
-  const approvalsRows = pageRows(approvalsQuery.data)
-  const pendingApprovals = approvalsRows.filter((a: any) => ['PENDING', 'OPS_REVIEW', 'FIN_REVIEW'].includes(String(a?.status || '').toUpperCase())).length
+  const pendingApprovals = Number(approvalsQuery.data?.pendingTotal ?? 0)
   const careTotal = pageTotal(careQuery.data)
   const orderRows = pageRows(ordersQuery.data)
-  const servicesTotal = pageTotal(servicesQuery.data)
+  const servicesTotal = Number(servicesQuery.data?.total ?? 0)
   const auditRows = pageRows(auditQuery.data)
   const maisonCount = state.workspaces.filter((w) => w.type === 'maison').length
 

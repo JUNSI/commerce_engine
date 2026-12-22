@@ -23,7 +23,6 @@ import { usePermission } from '@/hooks/usePermission'
 import { serviceRegistryApi } from '@/services/api'
 import { apiErrorMessage } from '@/utils/errors'
 import { toast } from '@/utils/toast'
-import { confirmDialog } from '@/utils/confirm'
 import { formatDateTime } from '@/utils/format'
 import {
   basename,
@@ -57,6 +56,8 @@ export default function YamlTab({ onDirtyChange }: YamlTabProps) {
   const { t } = useTranslation()
   const qc = useQueryClient()
   const canEdit = usePermission('sc:config:edit')
+  const canApprove = usePermission('sc:config:approve')
+  const currentUser = (localStorage.getItem('user_id') || '').toLowerCase()
 
   const yamlQuery = useQuery({
     queryKey: ['service-registry-yaml'],
@@ -74,6 +75,17 @@ export default function YamlTab({ onDirtyChange }: YamlTabProps) {
   const [saveError, setSaveError] = useState<string | null>(null)
   const [backupsOpen, setBackupsOpen] = useState(false)
   const [restoringFile, setRestoringFile] = useState<string | null>(null)
+  const [proposalReason, setProposalReason] = useState('')
+  const [proposalError, setProposalError] = useState<string | null>(null)
+  const [expandedProposal, setExpandedProposal] = useState<number | null>(null)
+  const [reviewProposal, setReviewProposal] = useState<{ id: number; action: 'approve' | 'reject' } | null>(null)
+  const [reviewComment, setReviewComment] = useState('')
+  const [reviewError, setReviewError] = useState<string | null>(null)
+  const [restoreTarget, setRestoreTarget] = useState<any | null>(null)
+  const [restoreReason, setRestoreReason] = useState('')
+  const [localDraft, setLocalDraft] = useState<string>(() => {
+    try { return localStorage.getItem('ce:draft:registry-yaml') || '' } catch { return '' }
+  })
 
   const savedRef = useRef('')
   const yamlTextRef = useRef('')
@@ -116,6 +128,12 @@ export default function YamlTab({ onDirtyChange }: YamlTabProps) {
     setYamlError(null)
     setSaveError(null)
     setHydrated(true)
+    try {
+      if (localStorage.getItem('ce:draft:registry-yaml') === incoming) {
+        localStorage.removeItem('ce:draft:registry-yaml')
+        setLocalDraft('')
+      }
+    } catch { /* ignore */ }
   }, [])
 
   useEffect(() => {
@@ -134,6 +152,9 @@ export default function YamlTab({ onDirtyChange }: YamlTabProps) {
     void qc.invalidateQueries({ queryKey: ['service-registry-dependencies'] })
     void qc.invalidateQueries({ queryKey: ['service-registry-all-dependencies'] })
     void qc.invalidateQueries({ queryKey: ['service-registry-backups'] })
+    void qc.invalidateQueries({ queryKey: ['service-registry-proposals'] })
+    void qc.invalidateQueries({ queryKey: ['service-registry-yaml'] })
+    void qc.invalidateQueries({ queryKey: ['service-registry-drift'] })
   }
 
   const validateMut = useMutation({
@@ -163,28 +184,84 @@ export default function YamlTab({ onDirtyChange }: YamlTabProps) {
     },
   })
 
+  const proposalsQuery = useQuery({
+    queryKey: ['service-registry-proposals'],
+    queryFn: () => serviceRegistryApi.listProposals(),
+    retry: false,
+  })
+  const proposals = Array.isArray(proposalsQuery.data) ? proposalsQuery.data : []
+
   const saveMut = useMutation({
-    mutationFn: (yaml: string) => serviceRegistryApi.saveDependenciesYaml(yaml),
-    onSuccess: (_res, submitted) => {
-      savedRef.current = submitted
-      setSavedYaml(submitted)
+    mutationFn: (payload: { yaml: string; reason: string }) =>
+      serviceRegistryApi.createProposal(payload.yaml, payload.reason),
+    onSuccess: (res) => {
+      void res
+      const serverYaml = String((qc.getQueryData(['service-registry-yaml']) as any)?.yaml ?? savedRef.current ?? '')
+      savedRef.current = serverYaml
+      yamlTextRef.current = serverYaml
+      forceSyncRef.current = true
+      setSavedYaml(serverYaml)
+      setYamlText(serverYaml)
       setValidationStatus('idle')
       setValidatedText(null)
       setSaveModalOpen(false)
       setSaveError(null)
-      qc.setQueryData(['service-registry-yaml'], (old: any) => ({
-        ...(old || {}),
-        yaml: submitted,
-        path: old?.path ?? yamlPath,
-      }))
+      setProposalReason('')
+      setProposalError(null)
+      try { localStorage.removeItem('ce:draft:registry-yaml') } catch { /* ignore */ }
+      setLocalDraft('')
       invalidateRegistryQueries()
-      toast.success(t('common.yamlSaved', { defaultValue: 'dependencies.yaml saved' }))
+      toast.success(t('sc.registry.yaml.proposalSubmitted', { defaultValue: 'Registry change submitted for independent approval' }))
     },
     onError: (error) => {
       const message = apiErrorMessage(error, t, 'sc.actionFailed')
       setSaveError(message)
       toast.error(message)
     },
+  })
+
+  const reviewMut = useMutation({
+    mutationFn: (payload: { id: number; action: 'approve' | 'reject'; comment: string }) =>
+      payload.action === 'approve'
+        ? serviceRegistryApi.approveProposal(payload.id, payload.comment || undefined)
+        : serviceRegistryApi.rejectProposal(payload.id, payload.comment),
+    onSuccess: (_res, variables) => {
+      setReviewProposal(null)
+      setReviewComment('')
+      setReviewError(null)
+      invalidateRegistryQueries()
+      toast.success(
+        variables.action === 'approve'
+          ? t('sc.registry.yaml.proposalApproved', { defaultValue: 'Registry proposal approved' })
+          : t('sc.registry.yaml.proposalRejected', { defaultValue: 'Registry proposal rejected' }),
+      )
+    },
+    onError: (error) => {
+      const message = apiErrorMessage(error, t, 'sc.actionFailed')
+      setReviewError(message)
+      toast.error(message)
+    },
+  })
+
+  const publishMut = useMutation({
+    mutationFn: (id: number) => serviceRegistryApi.publishProposal(id),
+    onSuccess: () => {
+      invalidateRegistryQueries()
+      void yamlQuery.refetch().then((fresh) => {
+        if (fresh.data) applyServerYaml(fresh.data)
+      }).catch(() => undefined)
+      toast.success(t('sc.registry.yaml.proposalPublished', { defaultValue: 'Registry proposal published with backup' }))
+    },
+    onError: (error) => toast.error(apiErrorMessage(error, t, 'sc.actionFailed')),
+  })
+
+  const discardMut = useMutation({
+    mutationFn: (id: number) => serviceRegistryApi.discardProposal(id),
+    onSuccess: () => {
+      invalidateRegistryQueries()
+      toast.success(t('sc.registry.yaml.proposalDiscarded', { defaultValue: 'Registry proposal discarded' }))
+    },
+    onError: (error) => toast.error(apiErrorMessage(error, t, 'sc.actionFailed')),
   })
 
   const backupsQuery = useQuery({
@@ -195,23 +272,17 @@ export default function YamlTab({ onDirtyChange }: YamlTabProps) {
   const backups = useMemo<any[]>(() => unwrapList<any>(backupsQuery.data), [backupsQuery.data])
 
   const restoreMut = useMutation({
-    mutationFn: (fileName: string) => serviceRegistryApi.restoreBackup(fileName),
-    onMutate: (fileName) => {
-      setRestoringFile(fileName)
+    mutationFn: (payload: { fileName: string; reason: string }) =>
+      serviceRegistryApi.createRestoreProposal(payload.fileName, payload.reason),
+    onMutate: (payload) => {
+      setRestoringFile(payload.fileName)
     },
-    onSuccess: async () => {
+    onSuccess: () => {
       setRestoringFile(null)
-      toast.success(t('sc.registry.yaml.restoreSuccess', { defaultValue: 'Backup restored' }))
-      forceSyncRef.current = true
-      try {
-        const fresh = await yamlQuery.refetch()
-        if (fresh.data && !fresh.error) {
-          applyServerYaml(fresh.data)
-        }
-      } catch {
-        // The query error state surfaces refetch failures; keep the current editor state.
-      }
+      setRestoreTarget(null)
+      setRestoreReason('')
       invalidateRegistryQueries()
+      toast.success(t('sc.registry.yaml.restoreProposalSubmitted', { defaultValue: 'Restore request submitted for independent approval' }))
     },
     onError: (error) => {
       setRestoringFile(null)
@@ -258,6 +329,7 @@ export default function YamlTab({ onDirtyChange }: YamlTabProps) {
     if (!canEdit) return
     setYamlText(value)
     yamlTextRef.current = value
+    try { localStorage.setItem('ce:draft:registry-yaml', value) } catch { /* ignore */ }
     if (validationStatus !== 'idle' || validatedText !== null) {
       setValidationStatus('idle')
       setValidatedText(null)
@@ -277,6 +349,8 @@ export default function YamlTab({ onDirtyChange }: YamlTabProps) {
   const handleOpenSave = () => {
     if (!canSave) return
     setSaveError(null)
+    setProposalError(null)
+    setProposalReason('')
     setSaveModalOpen(true)
   }
 
@@ -308,19 +382,57 @@ export default function YamlTab({ onDirtyChange }: YamlTabProps) {
   const handleRestore = (backup: any) => {
     const fileName = String(backup?.fileName || '')
     if (!fileName) return
-    confirmDialog({
-      title: t('sc.registry.yaml.restoreTitle', { defaultValue: 'Restore backup' }),
-      content: t('sc.registry.yaml.restoreContent', {
-        fileName,
-        defaultValue: 'Restore {{fileName}}? Unsaved edits will be discarded.',
-      }),
-      okText: t('sc.registry.yaml.restore', { defaultValue: 'Restore' }),
-      cancelText: t('common.cancel', { defaultValue: 'Cancel' }),
-      okButtonProps: { danger: true },
-      onOk: () => {
-        restoreMut.mutate(fileName)
-      },
-    })
+    setRestoreTarget(backup)
+    setRestoreReason('')
+  }
+
+  const handleLoadLocalDraft = () => {
+    if (!localDraft) return
+    setYamlText(localDraft)
+    yamlTextRef.current = localDraft
+    setValidationStatus('idle')
+    setValidatedText(null)
+    setYamlError(null)
+  }
+
+  const handleDiscardLocalDraft = () => {
+    try { localStorage.removeItem('ce:draft:registry-yaml') } catch { /* ignore */ }
+    setLocalDraft('')
+  }
+
+  const proposalIsOwn = (proposal: any) => {
+    const creator = String(proposal?.createdBy || '').trim().toLowerCase()
+    return Boolean(currentUser && creator && creator === currentUser)
+  }
+
+  const proposalStatusTone = (status: string): 'default' | 'success' | 'warning' | 'danger' | 'info' => {
+    switch (status) {
+      case 'APPROVED': return 'success'
+      case 'PUBLISHED': return 'success'
+      case 'REJECTED': return 'danger'
+      case 'PENDING_APPROVAL': return 'warning'
+      default: return 'default'
+    }
+  }
+
+  const submitProposal = () => {
+    if (proposalReason.trim().length < 3) {
+      setProposalError(t('sc.registry.yaml.reasonRequired', { defaultValue: 'Please provide a change reason (at least 3 characters).' }))
+      return
+    }
+    setProposalError(null)
+    setSaveError(null)
+    saveMut.mutate({ yaml: yamlText, reason: proposalReason.trim() })
+  }
+
+  const submitReview = () => {
+    if (!reviewProposal) return
+    if (reviewProposal.action === 'reject' && reviewComment.trim().length < 3) {
+      setReviewError(t('sc.registry.yaml.rejectReasonRequired', { defaultValue: 'A rejection reason is required.' }))
+      return
+    }
+    setReviewError(null)
+    reviewMut.mutate({ id: reviewProposal.id, action: reviewProposal.action, comment: reviewComment.trim() })
   }
 
   const readyForActions = hydrated && !showInitialLoading && !showInitialError
@@ -356,7 +468,7 @@ export default function YamlTab({ onDirtyChange }: YamlTabProps) {
             onClick={handleOpenSave}
           >
             <Save className="w-3.5 h-3.5" aria-hidden="true" />
-            {t('common.save', { defaultValue: 'Save' })}
+            {t('sc.registry.yaml.submitProposal', { defaultValue: 'Submit proposal' })}
           </Button>
         </>
       ) : (
@@ -453,6 +565,7 @@ export default function YamlTab({ onDirtyChange }: YamlTabProps) {
                 {t('sc.registry.yaml.source', { defaultValue: 'Source' })}:{' '}
                 <span className="font-mono text-surface-secondary">{sourceDisplay}</span>
               </span>
+              <span>{t('sc.registry.yaml.lineCount', { count: yamlText ? yamlText.split(/\r?\n/).length : 0, defaultValue: '{{count}} lines' })}</span>
               {dirty && (
                 <Badge tone="warning" size="sm">
                   {t('sc.registry.yaml.dirty', { defaultValue: 'Unsaved changes' })}
@@ -477,6 +590,14 @@ export default function YamlTab({ onDirtyChange }: YamlTabProps) {
                     defaultValue: 'Read-only: you do not have permission to edit the dependency registry.',
                   })}
                 </span>
+              </div>
+            )}
+
+            {localDraft && localDraft !== savedYaml && !dirty && canEdit && (
+              <div role="status" className="flex flex-wrap items-center gap-2 rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
+                <span>{t('sc.registry.yaml.localDraftFound', { defaultValue: 'A local draft is available for recovery.' })}</span>
+                <Button size="sm" variant="secondary" onClick={handleLoadLocalDraft}>{t('sc.registry.yaml.loadLocalDraft', { defaultValue: 'Load local draft' })}</Button>
+                <Button size="sm" variant="ghost" onClick={handleDiscardLocalDraft}>{t('sc.registry.yaml.discardLocalDraft', { defaultValue: 'Discard' })}</Button>
               </div>
             )}
 
@@ -509,9 +630,123 @@ export default function YamlTab({ onDirtyChange }: YamlTabProps) {
         )}
       </Card>
 
+      <Card
+        title={t('sc.registry.yaml.proposalsTitle', { defaultValue: 'Registry change proposals' })}
+        bodyClassName="p-0"
+        extra={(
+          <Button size="sm" variant="secondary" loading={proposalsQuery.isFetching} onClick={() => void proposalsQuery.refetch()}>
+            {t('common.refresh', { defaultValue: 'Refresh' })}
+          </Button>
+        )}
+      >
+        {proposalsQuery.isLoading ? (
+          <PageState state="loading" compact />
+        ) : proposalsQuery.isError ? (
+          <EmptyState
+            variant="error"
+            compact
+            description={apiErrorMessage(proposalsQuery.error, t, 'sc.loadFailed')}
+            onRetry={() => void proposalsQuery.refetch()}
+          />
+        ) : proposals.length === 0 ? (
+          <EmptyState
+            variant="empty"
+            compact
+            description={t('sc.registry.yaml.proposalsEmpty', { defaultValue: 'No registry proposals yet. Validate an edit and submit it for independent approval.' })}
+          />
+        ) : (
+          <ul className="divide-y divide-surface-border">
+            {proposals.map((proposal: any) => {
+              const status = String(proposal.status || 'PENDING_APPROVAL')
+              const own = proposalIsOwn(proposal)
+              const expanded = expandedProposal === proposal.id
+              const diffPreview = expanded && proposal.yaml
+                ? computeLineDiff(savedYaml, String(proposal.yaml)).lines.filter((line) => line.kind !== 'same').slice(0, 80)
+                : []
+              return (
+                <li key={proposal.id} className="p-4 space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge tone={proposalStatusTone(status)} size="sm">
+                      {t(`sc.registry.yaml.proposalStatuses.${status}`, { defaultValue: status })}
+                    </Badge>
+                    <span className="text-xs font-mono text-surface-muted">#{proposal.id}</span>
+                    <span className="text-sm text-surface-ink break-words">{proposal.reason || '—'}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-surface-muted">
+                    <span>{t('sc.registry.yaml.proposalMeta', {
+                      by: proposal.createdBy || '—',
+                      at: formatDateTime(proposal.createdAt),
+                      defaultValue: 'Created by {{by}} at {{at}}',
+                    })}</span>
+                    {proposal.reviewedBy && (
+                      <span>{t('sc.registry.yaml.proposalReviewed', {
+                        by: proposal.reviewedBy,
+                        at: formatDateTime(proposal.reviewedAt),
+                        defaultValue: 'Reviewed by {{by}} at {{at}}',
+                      })}</span>
+                    )}
+                    {proposal.publishedBy && (
+                      <span>{t('sc.registry.yaml.proposalPublishedMeta', {
+                        by: proposal.publishedBy,
+                        at: formatDateTime(proposal.publishedAt),
+                        defaultValue: 'Published by {{by}} at {{at}}',
+                      })}</span>
+                    )}
+                  </div>
+                  {proposal.reviewComment && (
+                    <div className="text-xs text-surface-secondary break-words">
+                      {t('sc.registry.yaml.reviewComment', { defaultValue: 'Review comment' })}: {proposal.reviewComment}
+                    </div>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button size="sm" variant="ghost" onClick={() => setExpandedProposal(expanded ? null : proposal.id)}>
+                      {expanded
+                        ? t('sc.registry.yaml.hideDiff', { defaultValue: 'Hide diff' })
+                        : t('sc.registry.yaml.viewDiff', { defaultValue: 'View diff' })}
+                    </Button>
+                    {status === 'PENDING_APPROVAL' && canApprove && !own && (
+                      <>
+                        <Button size="sm" variant="secondary" onClick={() => { setReviewProposal({ id: proposal.id, action: 'approve' }); setReviewComment(''); setReviewError(null) }}>
+                          {t('sc.registry.yaml.approve', { defaultValue: 'Approve' })}
+                        </Button>
+                        <Button size="sm" variant="ghost" className="text-status-error" onClick={() => { setReviewProposal({ id: proposal.id, action: 'reject' }); setReviewComment(''); setReviewError(null) }}>
+                          {t('sc.registry.yaml.reject', { defaultValue: 'Reject' })}
+                        </Button>
+                      </>
+                    )}
+                    {status === 'PENDING_APPROVAL' && canApprove && own && (
+                      <span className="text-xs text-surface-muted">{t('sc.registry.selfApprovalBlocked', { defaultValue: 'Independent approval required: you cannot approve your own proposal.' })}</span>
+                    )}
+                    {status === 'APPROVED' && canEdit && (
+                      <Button size="sm" loading={publishMut.isPending} onClick={() => publishMut.mutate(proposal.id)}>
+                        {t('sc.registry.yaml.publish', { defaultValue: 'Publish' })}
+                      </Button>
+                    )}
+                    {status !== 'PUBLISHED' && own && (
+                      <Button size="sm" variant="ghost" loading={discardMut.isPending} onClick={() => discardMut.mutate(proposal.id)}>
+                        {t('sc.registry.yaml.discardProposal', { defaultValue: 'Discard' })}
+                      </Button>
+                    )}
+                  </div>
+                  {expanded && (
+                    <pre className="max-h-64 overflow-auto rounded-md border border-surface-border bg-surface-subtle p-3 text-xs font-mono whitespace-pre-wrap break-all">
+                      {diffPreview.length > 0 ? diffPreview.map((line, index) => (
+                        <div key={`${proposal.id}-${index}`} className={line.kind === 'add' ? 'text-status-success' : 'text-status-error'}>
+                          {line.kind === 'add' ? '+ ' : '- '}{line.text || ' '}
+                        </div>
+                      )) : t('sc.registry.yaml.noDiff', { defaultValue: 'No differences against the current registry.' })}
+                    </pre>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </Card>
+
       <Modal
         open={saveModalOpen}
-        title={t('sc.registry.yaml.saveTitle', { defaultValue: 'Save dependency registry' })}
+        title={t('sc.registry.yaml.proposalTitle', { defaultValue: 'Submit registry change for approval' })}
         onClose={() => {
           if (saveMut.isPending) return
           setSaveModalOpen(false)
@@ -535,23 +770,30 @@ export default function YamlTab({ onDirtyChange }: YamlTabProps) {
             <Button
               size="sm"
               loading={saveMut.isPending}
-              onClick={() => {
-                setSaveError(null)
-                saveMut.mutate(yamlText)
-              }}
+              disabled={proposalReason.trim().length < 3}
+              onClick={submitProposal}
             >
               <Save className="w-3.5 h-3.5" aria-hidden="true" />
-              {t('common.save', { defaultValue: 'Save' })}
+              {t('sc.registry.yaml.submitProposal', { defaultValue: 'Submit proposal' })}
             </Button>
           </>
         }
       >
         <div className="space-y-3">
-          <div className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
-            {t('sc.registry.yaml.saveDesc', {
-              defaultValue: 'This overwrites the registry file. A backup is created automatically.',
+          <div className="rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info">
+            {t('sc.registry.yaml.proposalDesc', {
+              defaultValue: 'This creates a pending proposal. It does not modify dependencies.yaml until an independent approver approves it and an editor publishes it. A backup is created on publish.',
             })}
           </div>
+          <TextArea
+            label={t('sc.registry.yaml.changeReason', { defaultValue: 'Change reason' })}
+            value={proposalReason}
+            onChange={(event) => { setProposalReason(event.target.value); if (proposalError) setProposalError(null) }}
+            rows={2}
+            required
+            placeholder={t('sc.registry.yaml.changeReasonPlaceholder', { defaultValue: 'Describe what changed and why this registry update is needed' })}
+            error={proposalError || undefined}
+          />
           {diff && (
             <div className="text-xs text-surface-secondary">
               {t('sc.registry.yaml.changesSummary', {
@@ -667,6 +909,82 @@ export default function YamlTab({ onDirtyChange }: YamlTabProps) {
           </ul>
         )}
       </Drawer>
+
+      <Modal
+        open={Boolean(reviewProposal)}
+        title={reviewProposal?.action === 'approve'
+          ? t('sc.registry.yaml.approveProposalTitle', { defaultValue: 'Approve registry proposal' })
+          : t('sc.registry.yaml.rejectProposalTitle', { defaultValue: 'Reject registry proposal' })}
+        onClose={() => { if (!reviewMut.isPending) { setReviewProposal(null); setReviewComment(''); setReviewError(null) } }}
+        size="md"
+        busy={reviewMut.isPending}
+        footer={(
+          <>
+            <Button size="sm" variant="secondary" disabled={reviewMut.isPending} onClick={() => { setReviewProposal(null); setReviewComment(''); setReviewError(null) }}>
+              {t('common.cancel', { defaultValue: 'Cancel' })}
+            </Button>
+            <Button size="sm" variant={reviewProposal?.action === 'reject' ? 'danger' : 'primary'} loading={reviewMut.isPending} onClick={submitReview}>
+              {reviewProposal?.action === 'approve'
+                ? t('sc.registry.yaml.approve', { defaultValue: 'Approve' })
+                : t('sc.registry.yaml.reject', { defaultValue: 'Reject' })}
+            </Button>
+          </>
+        )}
+      >
+        <div className="space-y-3">
+          <p className="text-xs text-surface-secondary">
+            {t('sc.registry.yaml.reviewHint', { defaultValue: 'Approval is recorded with your identity and requires separation of duties from the proposal creator.' })}
+          </p>
+          <TextArea
+            label={t('sc.comment')}
+            value={reviewComment}
+            onChange={(event) => { setReviewComment(event.target.value); if (reviewError) setReviewError(null) }}
+            rows={3}
+            required={reviewProposal?.action === 'reject'}
+            error={reviewError || undefined}
+          />
+        </div>
+      </Modal>
+
+      <Modal
+        open={Boolean(restoreTarget)}
+        title={t('sc.registry.yaml.restoreTitle', { defaultValue: 'Restore backup' })}
+        onClose={() => { if (!restoreMut.isPending) { setRestoreTarget(null); setRestoreReason('') } }}
+        size="md"
+        busy={restoreMut.isPending}
+        footer={(
+          <>
+            <Button size="sm" variant="secondary" disabled={restoreMut.isPending} onClick={() => { setRestoreTarget(null); setRestoreReason('') }}>
+              {t('common.cancel', { defaultValue: 'Cancel' })}
+            </Button>
+            <Button
+              size="sm"
+              loading={restoreMut.isPending}
+              disabled={restoreReason.trim().length < 3}
+              onClick={() => restoreTarget && restoreMut.mutate({ fileName: String(restoreTarget.fileName || ''), reason: restoreReason.trim() })}
+            >
+              {t('sc.registry.yaml.restoreProposalAction', { defaultValue: 'Submit restore proposal' })}
+            </Button>
+          </>
+        )}
+      >
+        <div className="space-y-3">
+          <p className="text-xs text-surface-secondary break-all">
+            {t('sc.registry.yaml.restoreProposalDesc', {
+              fileName: restoreTarget?.fileName || '',
+              defaultValue: 'Submitting {{fileName}} creates a proposal for independent approval instead of overwriting the registry immediately.',
+            })}
+          </p>
+          <TextArea
+            label={t('sc.registry.yaml.changeReason', { defaultValue: 'Change reason' })}
+            value={restoreReason}
+            onChange={(event) => setRestoreReason(event.target.value)}
+            rows={2}
+            required
+            placeholder={t('sc.registry.yaml.restoreReasonPlaceholder', { defaultValue: 'Explain why this backup should be restored' })}
+          />
+        </div>
+      </Modal>
     </>
   )
 }

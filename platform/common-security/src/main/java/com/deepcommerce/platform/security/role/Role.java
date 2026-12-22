@@ -51,7 +51,8 @@ public enum Role {
             List.of("oc:inventory:view", "ic:adapter:view", "ic:adapter:config", "ic:adapter:switch",
                     "ic:mapping:view", "ic:mapping:edit", "ic:dlq:view", "ic:dlq:retry",
                     "ic:cert:manage", "ic:webhook:manage", "ic:rec:handle", "ic:rec:view",
-                    "sc:config:view", "sc:config:edit", "av:view",
+                    "sc:config:view", "sc:config:edit", "sc:config:approve", "av:view",
+                    "sc:saga:view", "sc:saga:edit", "sc:saga:approve", "sc:saga:activate",
                     "dp:api:view", "dp:api:playground", "dc:infra:view"))),
     SYS_ADMIN("sys_admin", "System Admin", Set.of("*")),
     SECURITY("security", "Security Officer", union(
@@ -60,7 +61,7 @@ public enum Role {
     AUDITOR("auditor", "Auditor", union(
             List.of("oc:order:view", "oc:payment:view", "oc:inventory:view", "oc:care:view", "oc:customer:view",
                     "ic:adapter:view", "ic:mapping:view", "ic:dlq:view", "av:view", "ic:rec:view",
-                    "sc:user:view", "sc:role:view", "sc:config:view", "sc:audit:view", "sc:audit:export",
+                    "sc:user:view", "sc:role:view", "sc:config:view", "sc:saga:view", "sc:audit:view", "sc:audit:export",
                     "sc:approval:view",
                     "dc:dashboard:view", "dc:infra:view", "dc:report:view", "dc:report:export"),
             policyRead())),
@@ -76,7 +77,7 @@ public enum Role {
     VIEWER("viewer", "Viewer", union(
             List.of("oc:order:view", "oc:payment:view", "oc:care:view", "oc:customer:view",
                     "ic:adapter:view", "ic:mapping:view", "av:view", "ic:rec:view", "dp:api:view",
-                    "sc:config:view", "sc:audit:view", "sc:approval:view",
+                    "sc:config:view", "sc:saga:view", "sc:audit:view", "sc:approval:view",
                     "dc:dashboard:view", "dc:infra:view", "dc:report:view"),
             policyRead()));
 

@@ -183,6 +183,8 @@ function hasInProgressWork(workspaceId: string | null): boolean {
     }
     const splitKey = localStorage.getItem(`ce:sales:split-key:${workspaceId}`)
     if (splitKey && splitKey.trim() !== '') return true
+    const registryDraft = localStorage.getItem('ce:draft:registry-yaml')
+    if (registryDraft && registryDraft.trim() !== '') return true
   } catch {
     return false
   }

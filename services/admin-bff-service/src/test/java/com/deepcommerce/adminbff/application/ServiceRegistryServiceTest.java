@@ -6,6 +6,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -15,6 +16,7 @@ class ServiceRegistryServiceTest {
     private static final String VALID_YAML = """
             services:
               - {name: order, displayName: 订单服务, category: core}
+              - {name: bff, displayName: BFF, category: bff}
             dependencies:
               - {type: sync-query, caller: bff, callee: order, interface: GET /orders}
             """;
@@ -42,7 +44,7 @@ class ServiceRegistryServiceTest {
         assertEquals("contracts/dependencies.yaml", service.getRegistryDisplayPath());
         assertFalse(service.getRegistryPath().startsWith("/"), "API must not expose absolute host path");
         assertEquals(1, service.listDependencies().size());
-        assertEquals(1, service.listServicesMeta().size());
+        assertEquals(2, service.listServicesMeta().size());
         assertTrue(service.listAllServices().contains("order"));
         assertEquals(VALID_YAML, service.getRawYaml());
     }
@@ -58,6 +60,7 @@ class ServiceRegistryServiceTest {
         assertEquals("contracts/dependencies.yaml", service.getRegistryDisplayPath());
         assertTrue(service.listAllServices().size() > 20);
         assertTrue(service.listDependencies().size() > 50);
+        assertEquals(List.of(), service.validateYamlReport(service.getRawYaml()));
     }
 
     @Test
@@ -90,6 +93,8 @@ class ServiceRegistryServiceTest {
         String updated = """
                 services:
                   - {name: order, displayName: 订单服务, category: core}
+                  - {name: bff, displayName: BFF, category: bff}
+                  - {name: payment, displayName: 支付服务, category: core}
                 dependencies:
                   - {type: sync-query, caller: bff, callee: order, interface: GET /orders}
                   - {type: sync-query, caller: bff, callee: payment, interface: POST /payments}
@@ -125,5 +130,75 @@ class ServiceRegistryServiceTest {
     void saveFailsReadableWhenFileMissing() {
         ServiceRegistryService service = serviceFor(tempDir, "contracts/missing.yaml");
         assertThrows(ServiceRegistryUnavailableException.class, () -> service.saveRawYaml(VALID_YAML));
+    }
+
+    @Test
+    void metadataResolutionIsExactOrServiceAliasNeverPrefixFuzzy() throws Exception {
+        Path contracts = Files.createDirectories(tempDir.resolve("contracts"));
+        Files.writeString(contracts.resolve("dependencies.yaml"), """
+                services:
+                  - {name: store, displayName: Store Service, category: core}
+                  - {name: store-consumer, displayName: Store Consumer, category: consumer}
+                dependencies: []
+                """);
+        Files.writeString(tempDir.resolve("pom.xml"), "<project/>");
+        ServiceRegistryService service = serviceFor(tempDir, "contracts/dependencies.yaml");
+
+        assertEquals("Store Consumer", service.getServiceMeta("store-consumer").get("displayName"));
+        assertEquals("Store Consumer", service.getServiceMeta("store-consumer-service").get("displayName"));
+        assertEquals("Store Service", service.getServiceMeta("store-service").get("displayName"));
+        assertNull(service.getServiceMeta("catalog-consumer"));
+    }
+
+    @Test
+    void validationRejectsCrossReferenceErrorsUnsafeYamlAndDuplicates() {
+        Path contracts;
+        try {
+            contracts = Files.createDirectories(tempDir.resolve("contracts"));
+            Files.writeString(contracts.resolve("dependencies.yaml"), VALID_YAML);
+            Files.writeString(tempDir.resolve("pom.xml"), "<project/>");
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+        ServiceRegistryService service = serviceFor(tempDir, "contracts/dependencies.yaml");
+
+        String unknownRef = """
+                services:
+                  - {name: order, displayName: Order, category: core}
+                dependencies:
+                  - {type: sync-query, caller: ghost, callee: order, interface: GET /x}
+                """;
+        assertFalse(service.validateYamlReport(unknownRef).isEmpty());
+
+        String duplicate = """
+                services:
+                  - {name: order, displayName: Order, category: core}
+                  - {name: order-service, displayName: Order Again, category: core}
+                dependencies:
+                  - {type: sync-query, caller: order, callee: order, interface: GET /x}
+                """;
+        assertTrue(service.validateYamlReport(duplicate).stream().anyMatch(e -> e.contains("duplicate service")));
+
+        String malicious = "a: &a [*a]\n";
+        assertFalse(service.validateYamlReport(malicious).isEmpty());
+    }
+
+    @Test
+    void detailResolvesServiceAliasAndDependencyRelations() throws Exception {
+        Path contracts = Files.createDirectories(tempDir.resolve("contracts"));
+        Files.writeString(contracts.resolve("dependencies.yaml"), """
+                services:
+                  - {name: order, displayName: Order, category: core}
+                  - {name: bff-web, displayName: Web BFF, category: bff}
+                dependencies:
+                  - {type: sync-query, caller: bff-web, callee: order, interface: GET /orders}
+                """);
+        Files.writeString(tempDir.resolve("pom.xml"), "<project/>");
+        ServiceRegistryService service = serviceFor(tempDir, "contracts/dependencies.yaml");
+
+        Map<String, Object> detail = service.getServiceDetail("order-service");
+        assertEquals(1, detail.get("incomingDependencies"));
+        assertEquals(List.of("GET /orders"), List.copyOf((java.util.Set<?>) detail.get("interfaces")));
+        assertEquals("Order", service.getServiceMeta("order-service").get("displayName"));
     }
 }

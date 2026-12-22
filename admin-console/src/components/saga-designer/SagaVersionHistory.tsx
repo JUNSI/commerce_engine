@@ -1,3 +1,4 @@
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { CheckCircle2, Clock, GitCommit, User } from 'lucide-react'
@@ -7,6 +8,8 @@ import { formatDateTime } from '@/utils/format'
 import Badge from '@/components/ui/Badge'
 import StatusBadge from '@/components/ui/StatusBadge'
 import PageState from '@/components/PageState'
+import Select from '@/components/ui/Select'
+import { computeLineDiff } from '@/pages/sc/service-registry/utils'
 import { formatSagaError, sagaStatusLabel, sagaStatusTone } from './sagaMeta'
 
 interface SagaVersionHistoryProps {
@@ -104,12 +107,24 @@ export default function SagaVersionHistory({
   className = '',
 }: SagaVersionHistoryProps) {
   const { t } = useTranslation()
+  const [baseVersion, setBaseVersion] = useState<number | null>(null)
+  const [targetVersion, setTargetVersion] = useState<number | null>(null)
   const versionsQuery = useQuery({
     queryKey: ['saga-definition-versions', sagaType],
     queryFn: () => sagaApi.definitionVersions(sagaType as string) as Promise<SagaDefinitionVersionRow[]>,
     enabled: Boolean(sagaType),
     retry: false,
   })
+
+  const versions = Array.isArray(versionsQuery.data) ? versionsQuery.data : []
+  const activeRow = versions.find((row) => String(row.status).toUpperCase() === 'ACTIVE') || versions[0]
+  const baseRow = versions.find((row) => row.version === (baseVersion ?? activeRow?.version))
+  const targetRow = versions.find((row) => row.version === (targetVersion ?? versions[0]?.version))
+  const versionDiff = useMemo(() => {
+    if (!baseRow || !targetRow || baseRow.version === targetRow.version) return null
+    return computeLineDiff(baseRow.yamlContent || '', targetRow.yamlContent || '')
+  }, [baseRow, targetRow])
+  const changedLines = versionDiff ? versionDiff.lines.filter((line) => line.kind !== 'same').slice(0, 80) : []
 
   if (!sagaType) {
     return (
@@ -143,11 +158,61 @@ export default function SagaVersionHistory({
     )
   }
 
-  const versions = Array.isArray(versionsQuery.data) ? versionsQuery.data : []
-
   return (
     <div className={`space-y-3 ${className}`}>
       {showImpact && <ImpactSummary sagaType={sagaType} />}
+
+      {versions.length > 1 && (
+        <details className="rounded-md border border-surface-border bg-surface-subtle/40 p-3">
+          <summary className="cursor-pointer text-xs font-medium text-surface-secondary">
+            {t('sd.compareVersions', { defaultValue: 'Compare versions' })}
+          </summary>
+          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <Select
+              label={t('sd.compareBase', { defaultValue: 'Base version' })}
+              value={String(baseRow?.version ?? '')}
+              onChange={(value) => setBaseVersion(Number(value))}
+              options={versions.map((row) => ({
+                value: String(row.version),
+                label: `v${row.version} · ${sagaStatusLabel(row.status, t)}`,
+              }))}
+            />
+            <Select
+              label={t('sd.compareTarget', { defaultValue: 'Target version' })}
+              value={String(targetRow?.version ?? '')}
+              onChange={(value) => setTargetVersion(Number(value))}
+              options={versions.map((row) => ({
+                value: String(row.version),
+                label: `v${row.version} · ${sagaStatusLabel(row.status, t)}`,
+              }))}
+            />
+          </div>
+          {versionDiff && (
+            <div className="mt-3 space-y-2">
+              <div className="text-xs text-surface-secondary">
+                {t('sd.compareSummary', {
+                  base: baseRow?.version ?? '',
+                  target: targetRow?.version ?? '',
+                  added: versionDiff.added,
+                  removed: versionDiff.removed,
+                  defaultValue: 'v{{base}} → v{{target}}: {{added}} line(s) added, {{removed}} line(s) removed',
+                })}
+              </div>
+              {changedLines.length > 0 ? (
+                <pre className="max-h-52 overflow-auto rounded-md border border-surface-border bg-surface-card p-2.5 text-xs font-mono whitespace-pre-wrap break-all">
+                  {changedLines.map((line, index) => (
+                    <div key={`${index}-${line.kind}`} className={line.kind === 'add' ? 'text-status-success' : 'text-status-error'}>
+                      {line.kind === 'add' ? '+ ' : '- '}{line.text || ' '}
+                    </div>
+                  ))}
+                </pre>
+              ) : (
+                <p className="text-xs text-surface-muted">{t('sd.compareNoChanges', { defaultValue: 'No YAML differences between these versions.' })}</p>
+              )}
+            </div>
+          )}
+        </details>
+      )}
 
       {versions.length === 0 ? (
         <p className="text-xs text-surface-muted" role="status">

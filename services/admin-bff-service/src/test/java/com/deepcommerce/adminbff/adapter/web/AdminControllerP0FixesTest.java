@@ -6,6 +6,7 @@ import com.deepcommerce.adminbff.domain.audit.AuditLog;
 import com.deepcommerce.adminbff.domain.audit.AuditLogRepository;
 import com.deepcommerce.adminbff.domain.entity.SagaInstanceRepository;
 import com.deepcommerce.adminbff.infrastructure.client.*;
+import com.deepcommerce.adminbff.infrastructure.client.ExternalDependencyUnavailableException;
 import com.deepcommerce.adminbff.infrastructure.security.UserContext;
 import com.deepcommerce.proto.care.ListCareTicketsResponse;
 import org.junit.jupiter.api.AfterEach;
@@ -404,5 +405,29 @@ class AdminControllerP0FixesTest {
             () -> controller.listCareTickets(0, 10, null, null)).getStatusCode().value());
         assertEquals(503, assertThrows(ResponseStatusException.class,
             () -> controller.listStores(0, 10, null)).getStatusCode().value());
+    }
+
+    @Test
+    void approvalListFailureIsPropagatedInsteadOfReturningFakeEmptyPage() {
+        when(approvalAdminClient.listApprovals(anyInt(), anyInt(), any()))
+                .thenThrow(new ExternalDependencyUnavailableException("Approval service", "connection refused"));
+        assertThrows(ExternalDependencyUnavailableException.class,
+                () -> controller.listApprovals(0, 10, null, null, null));
+        assertThrows(ExternalDependencyUnavailableException.class, () -> controller.approvalSummary());
+    }
+
+    @Test
+    void approvalSummaryAndTypeFilterWorkOnRealProjection() {
+        UserContext.set(UserContext.builder().userId("admin").roles(Set.of("sys_admin")).build());
+        when(approvalAdminClient.listApprovals(anyInt(), anyInt(), any())).thenReturn(List.of(
+                approval(1L, "PENDING", "alice"),
+                approval(2L, "OPS_REVIEW", "bob"),
+                approval(3L, "APPROVED", "carol")));
+        var summary = controller.approvalSummary().getData();
+        assertEquals(3L, ((Number) summary.get("total")).longValue());
+        assertEquals(2L, ((Number) summary.get("pendingTotal")).longValue());
+        var filtered = controller.listApprovals(0, 10, null, "ORDER_INTERCEPT", "AP-2").getData();
+        assertEquals(1, filtered.getTotal());
+        assertEquals("AP-2", filtered.getData().get(0).approvalNo());
     }
 }

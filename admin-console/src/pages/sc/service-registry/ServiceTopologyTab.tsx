@@ -6,6 +6,8 @@ import {
   GitBranch,
   Maximize2,
   Radio,
+  RefreshCw,
+  Search,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react'
@@ -13,10 +15,13 @@ import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import IconButton from '@/components/ui/IconButton'
 import Badge from '@/components/ui/Badge'
+import Input from '@/components/ui/Input'
+import Select from '@/components/ui/Select'
 import Modal from '@/components/ui/Modal'
 import PageState from '@/components/PageState'
 import EmptyState from '@/components/EmptyState'
 import { apiErrorMessage } from '@/utils/errors'
+import { serviceRegistryApi } from '@/services/api'
 import {
   CategoryBadge,
   HealthBadge,
@@ -581,6 +586,8 @@ export default function ServiceTopologyTab({ onOpenService }: ServiceTopologyTab
   const [subgraphService, setSubgraphService] = useState<string | null>(null)
   const [activeNodeId, setActiveNodeId] = useState<string | null>(null)
   const [zoom, setZoom] = useState(1)
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')
   const [visibleTypes, setVisibleTypes] = useState<Record<string, boolean>>({
     'saga-step': true,
     'sync-query': true,
@@ -595,8 +602,13 @@ export default function ServiceTopologyTab({ onOpenService }: ServiceTopologyTab
     queryKey: ['service-registry-all-dependencies'],
     queryFn: fetchAllDependencies,
   })
+  const driftQuery = useQuery({
+    queryKey: ['service-registry-drift'],
+    queryFn: () => serviceRegistryApi.drift(),
+    retry: false,
+  })
 
-  const { nodes, edges } = useMemo(() => {
+  const { nodes: allNodes, edges: allEdges } = useMemo(() => {
     const nodeMap = new Map<string, TopologyNode>()
     const services = servicesQuery.data?.data || []
     services.forEach((service) => {
@@ -690,6 +702,26 @@ export default function ServiceTopologyTab({ onOpenService }: ServiceTopologyTab
     return { nodes: Array.from(nodeMap.values()), edges: edgeList }
   }, [servicesQuery.data, depsQuery.data])
 
+  const nodes = useMemo(() => {
+    const query = search.trim().toLowerCase()
+    return allNodes.filter((node) => {
+      if (node.kind === 'service') {
+        if (statusFilter === 'up' && !isServiceUp(node.status)) return false
+        if (statusFilter === 'down' && !isServiceDown(node.status)) return false
+        if (statusFilter === 'unknown' && (isServiceUp(node.status) || isServiceDown(node.status))) return false
+      }
+      if (!query) return true
+      return [node.name, node.service?.displayName, node.service?.category, node.service?.ownerTeam, node.event]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(query))
+    })
+  }, [allNodes, search, statusFilter])
+
+  const edges = useMemo(() => {
+    const visibleIds = new Set(nodes.map((node) => node.id))
+    return allEdges.filter((edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target))
+  }, [allEdges, nodes])
+
   const nodeMap = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes])
 
   const layout = useMemo(() => {
@@ -771,7 +803,7 @@ export default function ServiceTopologyTab({ onOpenService }: ServiceTopologyTab
   const eventNodeCount = useMemo(() => nodes.filter((node) => node.kind === 'event').length, [nodes])
 
   const handleRefresh = () => {
-    void Promise.all([servicesQuery.refetch(), depsQuery.refetch()])
+    void Promise.all([servicesQuery.refetch(), depsQuery.refetch(), driftQuery.refetch()])
   }
 
   const handleToggleType = (type: string) => {
@@ -841,11 +873,71 @@ export default function ServiceTopologyTab({ onOpenService }: ServiceTopologyTab
   return (
     <Card title={cardTitle}>
       <div className="space-y-3">
-        <p className="text-xs text-surface-muted">
-          {t('sc.registry.topology.description', {
-            defaultValue: 'Calls and event subscriptions from the full registry.',
-          })}
-        </p>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <p className="text-xs text-surface-muted">
+            {t('sc.registry.topology.description', {
+              defaultValue: 'Calls and event subscriptions from the full registry.',
+            })}
+          </p>
+          <Button size="sm" variant="secondary" loading={servicesQuery.isFetching || depsQuery.isFetching} onClick={handleRefresh}>
+            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+            {t('common.refresh', { defaultValue: 'Refresh' })}
+          </Button>
+        </div>
+
+        {driftQuery.data && (
+          <div
+            role="status"
+            className={`rounded-md border px-3 py-2 text-xs ${
+              !driftQuery.data.consulAvailable
+                ? 'border-surface-border bg-surface-subtle text-surface-secondary'
+                : driftQuery.data.driftDetected
+                  ? 'border-status-warning-border bg-status-warning-bg text-status-warning'
+                  : 'border-status-success-border bg-status-success-bg text-status-success'
+            }`}
+          >
+            {!driftQuery.data.consulAvailable
+              ? t('sc.registry.drift.unavailable', {
+                  reason: driftQuery.data.consulReason || 'Consul unavailable',
+                  defaultValue: 'Consul discovery unavailable: {{reason}}',
+                })
+              : driftQuery.data.driftDetected
+                ? t('sc.registry.drift.detected', {
+                    registeredOnly: driftQuery.data.registeredOnly.length,
+                    consulOnly: driftQuery.data.consulOnly.length,
+                    defaultValue: 'Registry drift detected: {{registeredOnly}} only in YAML, {{consulOnly}} only in Consul',
+                  })
+                : t('sc.registry.drift.inSync', {
+                    matched: driftQuery.data.matched.length,
+                    defaultValue: 'Registry and Consul are in sync ({{matched}} services)',
+                  })}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_180px]">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-surface-muted" aria-hidden="true" />
+            <Input
+              type="search"
+              aria-label={t('sc.registry.topology.searchLabel', { defaultValue: 'Search services in topology' })}
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder={t('sc.registry.topology.searchPlaceholder', { defaultValue: 'Filter services or events...' })}
+              className="pl-9"
+            />
+          </div>
+          <Select
+            aria-label={t('sc.registry.topology.healthFilter', { defaultValue: 'Health filter' })}
+            value={statusFilter}
+            onChange={setStatusFilter}
+            options={[
+              { value: '', label: t('sc.registry.allHealth', { defaultValue: 'All statuses' }) },
+              { value: 'up', label: t('sc.registry.health.up', { defaultValue: 'UP' }) },
+              { value: 'down', label: t('sc.registry.health.down', { defaultValue: 'DOWN' }) },
+              { value: 'unknown', label: t('sc.registry.health.unknown', { defaultValue: 'UNKNOWN' }) },
+            ]}
+          />
+        </div>
 
         {truncated && (
           <div

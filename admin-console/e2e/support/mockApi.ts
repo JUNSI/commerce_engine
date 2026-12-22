@@ -518,6 +518,147 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
       await fulfill(route, { sagaType: 'place-order', status: 'DRAFT', version: 3 })
     }
   })
+  await page.route(/\/admin\/api\/v1\/services\/summary$/, async (route) => {
+    await fulfill(route, { total: 2, up: 1, down: 1, unknown: 0, healthSnapshotAvailable: true, generatedAt: '2026-12-22T10:00:00Z' })
+  })
+  await page.route(/\/admin\/api\/v1\/services\/drift$/, async (route) => {
+    await fulfill(route, {
+      consulAvailable: true, consulReason: null, checkedAt: '2026-12-22T10:00:00Z', source: 'consul:consul:8500',
+      registeredOnly: [], consulOnly: [], matched: ['order', 'payment'], driftDetected: false,
+    })
+  })
+  await page.route(/\/admin\/api\/v1\/services\/meta\/list$/, async (route) => {
+    await fulfill(route, [
+      { name: 'order', displayName: 'Order Service', category: 'core', ownerTeam: 'order-domain', version: '0.1.0' },
+      { name: 'payment', displayName: 'Payment Service', category: 'core', ownerTeam: 'payment-domain', version: '0.1.0' },
+      { name: 'compliance-service', displayName: 'Compliance Service', category: 'core', ownerTeam: 'compliance-domain', version: '0.1.0' },
+    ])
+  })
+  const MOCK_REGISTRY_YAML = 'services:\n  - {name: order, displayName: Order Service, category: core}\ndependencies:\n  - {type: sync-query, caller: bff-web, callee: order, interface: GET /orders}\n'
+  let mockProposals: any[] = [
+    { id: 10, status: 'PENDING_APPROVAL', reason: 'Add health endpoint dependency', yaml: MOCK_REGISTRY_YAML + '  # proposed\n', createdBy: 'alice', createdAt: '2026-12-22T08:00:00Z', contentHash: 'abc', baseHash: 'def' },
+  ]
+  await page.route(/\/admin\/api\/v1\/services\/dependencies$/, async (route) => {
+    if (route.request().method() === 'GET') {
+      await fulfill(route, { yaml: MOCK_REGISTRY_YAML, path: 'contracts/dependencies.yaml', contentHash: 'def', modifiedAt: Date.now() })
+    } else {
+      await fulfill(route, { status: 'saved' })
+    }
+  })
+  await page.route(/\/admin\/api\/v1\/services\/dependencies\/validate$/, async (route) => {
+    await fulfill(route, { valid: true, message: 'YAML is valid', errors: [] })
+  })
+  await page.route(/\/admin\/api\/v1\/services\/backups$/, async (route) => {
+    await fulfill(route, [{ fileName: 'dependencies.yaml.backup.1700000000000', timestamp: '1700000000000', size: 2048, modifiedAt: 1700000000000 }])
+  })
+  await page.route(/\/admin\/api\/v1\/services\/backups\/restore-proposal$/, async (route) => {
+    await fulfill(route, { id: 12, status: 'PENDING_APPROVAL' })
+  })
+  await page.route(/\/admin\/api\/v1\/services\/dependencies\/proposals$/, async (route) => {
+    if (route.request().method() === 'GET') {
+      await fulfill(route, mockProposals)
+      return
+    }
+    const body = route.request().postDataJSON?.() || {}
+    const created = { id: 11, status: 'PENDING_APPROVAL', reason: body.reason || '', yaml: body.yaml || '', createdBy: 'sys_admin', createdAt: '2026-12-22T10:00:00Z', contentHash: 'new', baseHash: 'def' }
+    mockProposals = [created, ...mockProposals]
+    await fulfill(route, created)
+  })
+  await page.route(/\/admin\/api\/v1\/services\/dependencies\/proposals\/(\d+)\/(approve|reject|publish|discard)$/, async (route) => {
+    const url = route.request().url()
+    const id = Number(url.match(/proposals\/(\d+)\//)?.[1] || 0)
+    const action = url.match(/\/(approve|reject|publish|discard)$/)?.[1] || 'approve'
+    const status = action === 'approve' ? 'APPROVED' : action === 'reject' ? 'REJECTED' : action === 'publish' ? 'PUBLISHED' : 'DISCARDED'
+    mockProposals = mockProposals.map((p) => p.id === id ? { ...p, status, reviewedBy: 'sys_admin', reviewedAt: '2026-12-22T10:05:00Z' } : p)
+    await fulfill(route, mockProposals.find((p) => p.id === id) || { id, status })
+  })
+  await page.route(/\/admin\/api\/v1\/services(?:\?.*)?$/, async (route) => {
+    await fulfill(route, {
+      data: [
+        { name: 'order-service', displayName: 'Order Service', category: 'core', ownerTeam: 'order-domain', version: '0.1.0', description: 'Order lifecycle', health: { status: 'UP', responseTimeMs: 42, source: 'http-actuator', reason: 'ACTUATOR_UP', checkedAt: '2026-12-22T10:00:00Z' } },
+        { name: 'payment-service', displayName: 'Payment Service', category: 'core', ownerTeam: 'payment-domain', version: '0.1.0', description: 'Payment processing', health: { status: 'DOWN', responseTimeMs: null, source: 'http-actuator', reason: 'CONNECTION_REFUSED', checkedAt: '2026-12-22T10:00:00Z' } },
+      ],
+      total: 2, page: 0, size: 20, hasNext: false,
+    })
+  })
+  await page.route(/\/admin\/api\/v1\/services\/dependencies\/list(?:\?.*)?$/, async (route) => {
+    await fulfill(route, {
+      data: [
+        { caller: 'bff-web', callerDisplayName: 'Web BFF', callee: 'order', calleeDisplayName: 'Order Service', type: 'sync-query', interface: 'GET /orders', timeout: '300ms' },
+      ],
+      total: 1, page: 0, size: 20, hasNext: false,
+    })
+  })
+  await page.route(/\/admin\/api\/v1\/compliance-rules(?:\?.*)?$/, async (route) => {
+    await fulfill(route, {
+      data: [
+        { id: 1, ruleType: 'AGE', name: 'AgeCheck', conditionExpr: 'age >= 18', action: 'BLOCK', active: true, grayScale: false, createdAt: '2026-12-18T10:00:00Z', updatedAt: '2026-12-20T10:00:00Z' },
+      ],
+      total: 1, page: 0, size: 20, hasNext: false,
+    })
+  })
+  await page.route(/\/admin\/api\/v1\/referentials\/categories$/, async (route) => {
+    await fulfill(route, ['COUNTRY', 'CURRENCY'])
+  })
+  await page.route(/\/admin\/api\/v1\/referentials(?:\?.*)?$/, async (route) => {
+    await fulfill(route, {
+      data: [{ id: 1, category: 'COUNTRY', code: 'CN', value: 'China', locale: 'en', sortOrder: 1, active: true, createdAt: '2026-12-18T10:00:00Z', updatedAt: '2026-12-20T10:00:00Z' }],
+      total: 1, page: 0, size: 20, hasNext: false,
+    })
+  })
+  await page.route(/\/admin\/api\/v1\/approvals\/summary$/, async (route) => {
+    await fulfill(route, { PENDING: 1, OPS_REVIEW: 1, FIN_REVIEW: 0, APPROVED: 2, REJECTED: 0, total: 4, pendingTotal: 2 })
+  })
+  await page.route(/\/admin\/api\/v1\/approvals\/export$/, async (route) => {
+    await fulfill(route, { filename: 'approvals.csv', contentType: 'text/csv', total: 1, csv: 'approvalNo,status\nAP-1,PENDING\n' })
+  })
+  await page.route(/\/admin\/api\/v1\/approvals(?:\?.*)?$/, async (route) => {
+    await fulfill(route, {
+      data: [
+        { id: 1, approvalNo: 'AP-1001', type: 'ORDER_INTERCEPT', targetType: 'ORDER', targetNo: 'ORD-1001', requester: 'alice', approver: '', status: 'OPS_REVIEW', requestedAt: '2026-12-21T09:00:00', comment: '' },
+        { id: 2, approvalNo: 'AP-1002', type: 'CONFIG_CHANGE', targetType: 'CONFIG', targetNo: 'payment.allowed_methods', requester: 'sys_admin', approver: '', status: 'FIN_REVIEW', requestedAt: '2026-12-21T10:00:00', comment: '' },
+      ],
+      total: 2, page: 0, size: 10, hasNext: false,
+    })
+  })
+  await page.route(/\/admin\/api\/v1\/audit-logs\/export$/, async (route) => {
+    await fulfill(route, { filename: 'audit-logs.csv', contentType: 'text/csv', total: 1, csv: 'id,action\n1,UPDATE\n' })
+  })
+  await page.route(/\/admin\/api\/v1\/audit-logs(?:\?.*)?$/, async (route) => {
+    await fulfill(route, {
+      data: [
+        { id: 1, createdAt: '2026-12-21T10:00:00', operator: 'admin', operatorId: 'admin', action: 'UPDATE', entityType: 'SERVICE_REGISTRY', entityId: 'registry', result: 'SUCCESS', traceId: 'trace-mock-001', requestPath: '/admin/api/v1/services/dependencies/proposals/1/publish', ipAddress: '127.0.0.1', userAgent: 'Mozilla/5.0', tenantId: 'group', workspaceId: 'group-richemont' },
+      ],
+      total: 1, page: 0, size: 20, hasNext: false,
+    })
+  })
+  await page.route(/\/admin\/api\/v1\/roles(?:\?.*)?$/, async (route) => {
+    await fulfill(route, {
+      data: [
+        { id: 1, roleCode: 'sys_admin', roleName: 'System Admin', description: 'Canonical role defined in platform Role.java (read-only)', permissions: ['*'] },
+        { id: 2, roleCode: 'ops_lead', roleName: 'OC Team Lead', description: 'Canonical role defined in platform Role.java (read-only)', permissions: ['oc:order:view', 'oc:order:handle', 'sc:approval:view', 'sc:approval:handle', 'dc:dashboard:view'] },
+        { id: 3, roleCode: 'integrator', roleName: 'Integrator', description: 'Canonical role defined in platform Role.java (read-only)', permissions: ['sc:config:view', 'sc:config:edit', 'sc:saga:view', 'sc:saga:edit', 'ic:adapter:view'] },
+        { id: 4, roleCode: 'auditor', roleName: 'Auditor', description: 'Canonical role defined in platform Role.java (read-only)', permissions: ['sc:config:view', 'sc:saga:view', 'sc:audit:view', 'sc:audit:export', 'sc:approval:view'] },
+      ],
+      total: 4, page: 0, size: 200, hasNext: false,
+    })
+  })
+  await page.route(/\/admin\/api\/v1\/permissions(?:\?.*)?$/, async (route) => {
+    await fulfill(route, {
+      data: [
+        { id: 1, permCode: 'oc:order:view', permName: 'View orders', module: 'oc' },
+        { id: 2, permCode: 'sc:approval:view', permName: 'View approvals', module: 'sc' },
+        { id: 3, permCode: 'sc:config:view', permName: 'View config', module: 'sc' },
+        { id: 4, permCode: 'sc:saga:view', permName: 'View saga definitions', module: 'sc' },
+        { id: 5, permCode: 'sc:audit:view', permName: 'View audit', module: 'sc' },
+        { id: 6, permCode: 'sc:audit:export', permName: 'Export audit', module: 'sc' },
+      ],
+      total: 6, page: 0, size: 300, hasNext: false,
+    })
+  })
+  await page.route(/\/admin\/api\/v1\/sagas\/definitions\/[^/]+\/discard$/, async (route) => {
+    await fulfill(route, { discarded: true, status: 'ARCHIVED' })
+  })
 }
 
 export async function loginAsMock(page: Page, role = 'sys_admin', workspaceId = 'maison-cartier') {

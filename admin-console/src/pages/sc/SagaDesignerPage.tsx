@@ -90,6 +90,7 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import Dialog from '@/components/ui/Dialog'
 import PageState from '@/components/PageState'
 import { useRegisterPageTitle } from '@/contexts/PageTitleContext'
+import { useDirtyHistoryGuard } from '@/hooks/useDirtyHistoryGuard'
 
 const INITIAL_DEFINITION = createDefaultSagaDefinition()
 const INITIAL_YAML = stringifySagaYaml(INITIAL_DEFINITION)
@@ -193,7 +194,9 @@ export default function SagaDesignerPage() {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const { showToast } = useToast()
-  const canEdit = usePermission('sc:config:edit')
+  const canEdit = usePermission('sc:saga:edit')
+  const canApprovePermission = usePermission('sc:saga:approve')
+  const canActivatePermission = usePermission('sc:saga:activate')
   const readOnly = !canEdit
   const [searchParams, setSearchParams] = useSearchParams()
   const routeType = (searchParams.get('type') || '').trim()
@@ -239,6 +242,10 @@ export default function SagaDesignerPage() {
 
   const dirty = yamlText !== baselineYaml
   dirtyRef.current = dirty
+  useDirtyHistoryGuard(dirty, (target) => {
+    bypassLeaveRef.current = true
+    navigate(target)
+  })
 
   const lockedType = routeType || (serverDetail?.sagaType ? String(serverDetail.sagaType) : undefined)
 
@@ -263,7 +270,7 @@ export default function SagaDesignerPage() {
 
   const servicesQuery = useQuery({
     queryKey: ['saga-designer-services'],
-    queryFn: () => serviceRegistryApi.listServices({ page: 0, size: 200 }),
+    queryFn: () => serviceRegistryApi.getServicesMeta(),
     enabled: canEdit,
     retry: false,
     staleTime: 60_000,
@@ -819,6 +826,22 @@ export default function SagaDesignerPage() {
     },
   })
 
+  const discardDraftMut = useMutation({
+    mutationFn: (payload: { type: string; version?: number; reason?: string }) =>
+      sagaApi.discardDefinition(payload.type, { version: payload.version, reason: payload.reason }) as Promise<Record<string, unknown>>,
+    onSuccess: (_result, variables) => {
+      invalidateSagaQueries(variables.type)
+      setActionError(null)
+      showToast(t('sd.discardDraftSuccess', { defaultValue: 'Draft version discarded' }), 'success')
+      navigate('/sc/saga-management')
+    },
+    onError: (mutationError) => {
+      const message = formatSagaError(mutationError, t, 'sd.discardDraftFailed')
+      setActionError(message)
+      showToast(message, 'error')
+    },
+  })
+
   const validateMut = useMutation({
     mutationFn: (payload: { type: string; mode: 'saved' | 'preview'; version?: number; yaml?: string }) =>
       sagaApi.validateDefinition(
@@ -973,6 +996,28 @@ export default function SagaDesignerPage() {
     },
     onError: (mutationError) => setLifecycleError(formatSagaError(mutationError, t, 'sd.activateFailed')),
   })
+
+  const handleDiscardDraft = () => {
+    if (!canEdit || !isPersisted || !lockedType || dirty) return
+    guardDiscard(() => {
+      setConfirmState({
+        title: t('sd.discardDraftTitle', { defaultValue: 'Discard draft version?' }),
+        message: t('sd.discardDraftDesc', {
+          version: serverDetail?.version ?? '',
+          defaultValue: 'Archive draft version v{{version}}? This keeps history but removes it from the active draft set.',
+        }),
+        danger: true,
+        confirmLabel: t('sd.discardDraftAction', { defaultValue: 'Discard draft' }),
+        onConfirm: () => {
+          discardDraftMut.mutate({
+            type: lockedType,
+            version: typeof serverDetail?.version === 'number' ? serverDetail.version : undefined,
+            reason: 'Discarded in Saga designer',
+          })
+        },
+      })
+    })
+  }
 
   const handleDryRun = () => {
     if (readOnly) return
@@ -1225,10 +1270,13 @@ export default function SagaDesignerPage() {
     issues.length === 0 &&
     (dirty || !serverDetail) &&
     definition.type.trim().length > 0
-  const canApprove = canEdit && isPersisted && lifecycleStatus === 'VALIDATED'
+  const canApprove = canApprovePermission && isPersisted && lifecycleStatus === 'VALIDATED'
   const canPrepare = canEdit && isPersisted && (lifecycleStatus === 'APPROVED' || lifecycleStatus === 'PREPARED')
-  const canActivate = canEdit && isPersisted && (lifecycleStatus === 'APPROVED' || lifecycleStatus === 'PREPARED')
-  const canRollback = canEdit && Boolean(serverDetail) && activeVersion != null
+  const canActivate = canActivatePermission && isPersisted && lifecycleStatus === 'PREPARED'
+  const canRollback = canActivatePermission && Boolean(serverDetail) && activeVersion != null
+  const canDiscardDraft = canEdit && isPersisted && (lifecycleStatus === 'DRAFT' || lifecycleStatus === 'VALIDATED')
+  const lifecycleFlow = ['DRAFT', 'VALIDATED', 'APPROVED', 'PREPARED', 'ACTIVE']
+  const lifecycleRank: Record<string, number> = { DRAFT: 0, VALIDATED: 1, APPROVED: 2, PREPARED: 3, ACTIVE: 4 }
   const dirtyHint = t('sd.saveDraftBeforeAction', {
     defaultValue: 'Save a draft first, then run this action on the saved version.',
   })
@@ -1441,6 +1489,19 @@ export default function SagaDesignerPage() {
               {t('sd.rollback', { defaultValue: 'Rollback' })}
             </Button>
           )}
+          {canDiscardDraft && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="text-status-error hover:text-status-error hover:bg-status-error-bg"
+              onClick={handleDiscardDraft}
+              disabled={dirty || discardDraftMut.isPending}
+              title={dirty ? dirtyHint : t('sd.discardDraftTitle', { defaultValue: 'Discard draft version?' })}
+            >
+              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+              {t('sd.discardDraftAction', { defaultValue: 'Discard draft' })}
+            </Button>
+          )}
         </>
       )}
       <Button size="sm" variant="ghost" onClick={handleExport}>
@@ -1453,7 +1514,7 @@ export default function SagaDesignerPage() {
             <Upload className="w-3.5 h-3.5" aria-hidden="true" />
             {t('sd.import')}
           </Button>
-          {isPersisted && (
+          {isPersisted && canActivatePermission && (
             <Button
               size="sm"
               variant="ghost"
@@ -1464,7 +1525,7 @@ export default function SagaDesignerPage() {
               }}
             >
               <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-              {t('sd.delete')}
+              {t('sm.deactivate', { defaultValue: 'Deactivate' })}
             </Button>
           )}
         </>
@@ -1597,6 +1658,31 @@ export default function SagaDesignerPage() {
               </Button>
             </div>
           </div>
+
+          {(isPersisted || lifecycleStatus) && (
+            <ol
+              aria-label={t('sd.lifecycleFlow', { defaultValue: 'Definition lifecycle' })}
+              className="flex flex-wrap items-center gap-1.5 text-xs"
+            >
+              {lifecycleFlow.map((step, index) => {
+                const currentRank = lifecycleRank[lifecycleStatus || ''] ?? -1
+                const stepRank = lifecycleRank[step] || 0
+                const done = currentRank >= stepRank && currentRank >= 0
+                const current = lifecycleStatus === step
+                return (
+                  <li key={step} className="flex items-center gap-1.5">
+                    {index > 0 && <ChevronRight className="w-3 h-3 text-surface-muted" aria-hidden="true" />}
+                    <StatusBadge
+                      tone={current ? sagaStatusTone(step) : done ? 'success' : 'default'}
+                      label={sagaStatusLabel(step, t)}
+                      size="sm"
+                      className={current ? 'ring-2 ring-status-info/30' : undefined}
+                    />
+                  </li>
+                )
+              })}
+            </ol>
+          )}
 
           {actionError && (
             <div

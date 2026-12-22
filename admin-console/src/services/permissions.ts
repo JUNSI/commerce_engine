@@ -75,7 +75,8 @@ export const ROLE_PERMISSIONS: Record<RoleKey, string[]> = {
   integrator: [
     'oc:inventory:view', 'ic:adapter:view', 'ic:adapter:config', 'ic:adapter:switch',
     'ic:mapping:view', 'ic:mapping:edit', 'ic:dlq:view', 'ic:dlq:retry',
-    'ic:cert:manage', 'ic:webhook:manage', 'ic:rec:handle', 'ic:rec:view', 'sc:config:view', 'sc:config:edit', 'av:view',
+    'ic:cert:manage', 'ic:webhook:manage', 'ic:rec:handle', 'ic:rec:view', 'sc:config:view', 'sc:config:edit', 'sc:config:approve', 'av:view',
+    'sc:saga:view', 'sc:saga:edit', 'sc:saga:approve', 'sc:saga:activate',
     'dp:api:view', 'dp:api:playground', 'dc:infra:view',
   ],
   sys_admin: ['*'],
@@ -86,7 +87,7 @@ export const ROLE_PERMISSIONS: Record<RoleKey, string[]> = {
   auditor: [
     'oc:order:view', 'oc:payment:view', 'oc:inventory:view', 'oc:care:view', 'oc:customer:view',
     'ic:adapter:view', 'ic:mapping:view', 'ic:dlq:view', 'av:view', 'ic:rec:view',
-    'sc:user:view', 'sc:role:view', 'sc:config:view', 'sc:audit:view', 'sc:audit:export',
+    'sc:user:view', 'sc:role:view', 'sc:config:view', 'sc:saga:view', 'sc:audit:view', 'sc:audit:export',
     ...APPROVAL_VIEW, ...POLICY_READ,
     'dc:dashboard:view', 'dc:infra:view', 'dc:report:view', 'dc:report:export',
   ],
@@ -105,7 +106,7 @@ export const ROLE_PERMISSIONS: Record<RoleKey, string[]> = {
   viewer: [
     'oc:order:view', 'oc:payment:view', 'oc:care:view', 'oc:customer:view',
     'ic:adapter:view', 'ic:mapping:view', 'av:view', 'ic:rec:view', 'dp:api:view',
-    'sc:config:view', 'sc:audit:view', ...APPROVAL_VIEW, ...POLICY_READ,
+    'sc:config:view', 'sc:saga:view', 'sc:audit:view', ...APPROVAL_VIEW, ...POLICY_READ,
     'dc:dashboard:view', 'dc:infra:view', 'dc:report:view',
   ],
 }

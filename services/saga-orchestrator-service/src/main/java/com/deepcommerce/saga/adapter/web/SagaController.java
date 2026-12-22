@@ -220,6 +220,18 @@ public class SagaController {
         return Result.ok(governanceService.rollback(type, targetVersion, actor), TraceContext.getOrCreate());
     }
 
+    @PostMapping("/definitions/{type}/discard")
+    public Result<Map<String, Object>> discardDraft(
+            @PathVariable String type,
+            @RequestBody(required = false) Map<String, Object> body,
+            HttpServletRequest request) {
+        Map<String, Object> payload = body == null ? Map.of() : body;
+        String actor = operatorResolver.resolve(request, payload);
+        Integer version = versionNumber(payload, "version");
+        String reason = firstString(payload, "reason", "comment");
+        return Result.ok(governanceService.discardDraft(type, version, actor, reason), TraceContext.getOrCreate());
+    }
+
     /**
      * Safely deactivate/delete a definition: refuses with 409 when active instances exist,
      * and restores the previous active version or classpath baseline instead of removing

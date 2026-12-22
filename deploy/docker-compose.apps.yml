@@ -91,6 +91,8 @@ services:
       - CE_ADMIN_TRUSTED_HEADERS=false
       - CE_ADMIN_REQUIRE_MFA=true
       - CE_AUTH_HMAC_SECRET=${CE_AUTH_HMAC_SECRET:-local-dev-hmac-secret-change-me-32bytes}
+      - CE_INTERNAL_SERVICE_TOKEN=${CE_INTERNAL_SERVICE_TOKEN:-local-dev-internal-service-token-change-me}
+      - CE_REGISTRY_DIRECT_SAVE_ENABLED=false
       - CE_AUTH_CONFIG_KEY=${CE_AUTH_CONFIG_KEY:-local-dev-adapter-config-key-change-me}
       - CE_GATEWAY_HMAC_SECRET=${CE_GATEWAY_HMAC_SECRET:-local-dev-gateway-hmac-secret-change-me}
       - CE_ADMIN_AUDIENCE=${CE_ADMIN_AUDIENCE:-admin-bff}
@@ -919,6 +921,10 @@ services:
       - COMPLIANCE_SERVICE_HOST=compliance-service
       - DETECTION_SERVICE_HOST=detection-service
       - CARE_SERVICE_HOST=care-service
+      - CE_AUTH_HMAC_SECRET=${CE_AUTH_HMAC_SECRET:-local-dev-hmac-secret-change-me-32bytes}
+      - CE_AUTH_ISSUER=${CE_AUTH_ISSUER:-ce-local-dev}
+      - CE_INTERNAL_SERVICE_TOKEN=${CE_INTERNAL_SERVICE_TOKEN:-local-dev-internal-service-token-change-me}
+      - ADAPTER_ADMIN_BFF_BASE_URL=http://admin-bff-service:8104
       # Consul service discovery
       - SPRING_CLOUD_CONSUL_ENABLED=true
       - SPRING_CLOUD_CONSUL_HOST=consul

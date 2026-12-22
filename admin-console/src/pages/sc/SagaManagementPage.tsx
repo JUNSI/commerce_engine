@@ -261,7 +261,7 @@ export default function SagaManagementPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const location = useLocation()
-  const canEdit = usePermission('sc:config:edit')
+  const canEdit = usePermission('sc:saga:edit')
   const standalone = location.pathname === '/sc/saga-management'
 
   const [page, setPage] = useState(0)
@@ -440,7 +440,7 @@ export default function SagaManagementPage() {
               <IconButton
                 size="sm"
                 tone="danger"
-                label={t('sm.delete')}
+                label={t('sm.deactivate', { defaultValue: 'Deactivate' })}
                 onClick={() => setDeleteTarget(row)}
               >
                 <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />

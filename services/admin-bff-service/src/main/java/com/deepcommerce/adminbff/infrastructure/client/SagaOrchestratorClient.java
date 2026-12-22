@@ -8,6 +8,8 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import com.deepcommerce.adminbff.infrastructure.security.UserContext;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import reactor.core.publisher.Mono;
 
 import java.util.Collections;
@@ -22,6 +24,9 @@ public class SagaOrchestratorClient {
 
     @Value("${service.saga-orchestrator.url:http://saga-orchestrator-service:8102}")
     private String sagaOrchestratorUrl;
+
+    @Value("${ce.admin.internal-service-token:${CE_INTERNAL_SERVICE_TOKEN:}}")
+    private String internalServiceToken;
 
     private WebClient getClient() {
         return webClientBuilder.baseUrl(sagaOrchestratorUrl).build();
@@ -40,9 +45,19 @@ public class SagaOrchestratorClient {
     }
 
     private WebClient.RequestHeadersSpec<?> withActor(WebClient.RequestHeadersSpec<?> spec) {
+        WebClient.RequestHeadersSpec<?> current = spec;
+        if (internalServiceToken != null && !internalServiceToken.isBlank()) {
+            current = current.header("X-Internal-Service-Token", internalServiceToken);
+        }
+        var attrs = RequestContextHolder.getRequestAttributes();
+        if (attrs instanceof ServletRequestAttributes servletAttrs) {
+            String authorization = servletAttrs.getRequest().getHeader("Authorization");
+            if (authorization != null && !authorization.isBlank()) {
+                current = current.header("Authorization", authorization);
+            }
+        }
         UserContext ctx = UserContext.get();
         if (ctx != null) {
-            WebClient.RequestHeadersSpec<?> current = spec;
             if (ctx.getUserId() != null && !ctx.getUserId().isBlank()) {
                 current = current.header("X-User-Id", ctx.getUserId());
             }
@@ -52,9 +67,11 @@ public class SagaOrchestratorClient {
                 current = current.header("X-Username", username);
                 current = current.header("X-Operator", username);
             }
-            return current;
+            if (ctx.getRoles() != null && !ctx.getRoles().isEmpty()) {
+                current = current.header("X-User-Roles", String.join(",", ctx.getRoles()));
+            }
         }
-        return spec;
+        return current;
     }
 
     public Mono<List<Map<String, Object>>> listDefinitions() {
@@ -111,6 +128,20 @@ public class SagaOrchestratorClient {
                 .map(result -> {
                     Map<String, Object> data = unwrapData(result);
                     if (data == null) throw new IllegalStateException("Saga orchestrator returned no save result");
+                    return data;
+                });
+    }
+
+    public Mono<Map<String, Object>> discardDefinition(String type, Map<String, Object> payload) {
+        return withActor(getClient().post()
+                .uri("/api/v1/sagas/definitions/{type}/discard", type)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(payload == null ? Map.of() : payload))
+                .retrieve()
+                .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {})
+                .map(result -> {
+                    Map<String, Object> data = unwrapData(result);
+                    if (data == null) throw new IllegalStateException("Saga orchestrator returned no discard result");
                     return data;
                 });
     }

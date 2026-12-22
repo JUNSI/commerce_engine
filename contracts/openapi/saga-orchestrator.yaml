@@ -62,6 +62,65 @@ paths:
                   canProceed: {type: boolean}
                   predictedSteps: {type: array, items: {type: object}}
                   risks: {type: array, items: {type: object}}
+  /api/v1/sagas/definitions:
+    get:
+      summary: List versioned Saga definitions (requires sc:saga:view / internal service token)
+      responses: {'200': {description: OK}}
+  /api/v1/sagas/definitions/{type}:
+    get:
+      summary: Get Saga definition detail
+      parameters: [{name: type, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+    post:
+      summary: Save a new immutable DRAFT version (requires sc:saga:edit)
+      parameters: [{name: type, in: path, required: true, schema: {type: string}}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [yaml], properties: {yaml: {type: string}}}}}}
+      responses: {'200': {description: OK}}
+  /api/v1/sagas/definitions/{type}/validate:
+    post:
+      summary: Validate a Saga draft or preview YAML
+      parameters: [{name: type, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/sagas/definitions/{type}/dry-run:
+    post:
+      summary: Dry-run a saved Saga version
+      parameters: [{name: type, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/sagas/definitions/{type}/approve:
+    post:
+      summary: Approve a VALIDATED version with separation of duties (requires sc:saga:approve)
+      parameters: [{name: type, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/sagas/definitions/{type}/prepare:
+    post:
+      summary: Prepare an APPROVED version with dry-run evidence (requires sc:saga:edit)
+      parameters: [{name: type, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/sagas/definitions/{type}/activate:
+    post:
+      summary: Atomically activate a PREPARED version (requires sc:saga:activate)
+      parameters: [{name: type, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/sagas/definitions/{type}/rollback:
+    post:
+      summary: Rollback to a previously published version as a new active version
+      parameters: [{name: type, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/sagas/definitions/{type}/discard:
+    post:
+      summary: Archive a DRAFT/VALIDATED version
+      parameters: [{name: type, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/sagas/definitions/{type}/versions:
+    get:
+      summary: List immutable version history
+      parameters: [{name: type, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/sagas/definitions/{type}/impact:
+    get:
+      summary: Runtime active instance impact for a Saga definition
+      parameters: [{name: type, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
 components:
   schemas:
     SagaInstance:

@@ -15,6 +15,7 @@ import PageState from '@/components/PageState'
 import EmptyState from '@/components/EmptyState'
 import { serviceRegistryApi } from '@/services/api'
 import { apiErrorMessage } from '@/utils/errors'
+import { formatDateTime } from '@/utils/format'
 import { CategoryBadge, HealthBadge, TypeBadge } from './RegistryBadges'
 import type { DepItem } from './utils'
 
@@ -77,6 +78,8 @@ export default function ServiceDetailDrawer({ serviceName, onClose, onSelectServ
   const docsUrl = pick('docsUrl')
   const description = pick('description')
   const health = detail?.health
+  const metaMissing = Boolean(detail?.metaMissing) || (!detail?.meta && Boolean(detail))
+  const responseTime = health?.responseTimeMs
 
   const incomingList = asRelationList(
     detail?.incoming ?? detail?.incomingRelations ?? detail?.dependencies,
@@ -196,6 +199,14 @@ export default function ServiceDetailDrawer({ serviceName, onClose, onSelectServ
         />
       ) : (
         <div className="space-y-5">
+          {metaMissing && (
+            <div role="alert" className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
+              {t('sc.registry.services.metadataMissingDesc', {
+                name: resolvedName,
+                defaultValue: 'No metadata entry was found for {{name}} in contracts/dependencies.yaml. Display name, category and owner are inferred from the registry name; add a metadata entry to complete governance.',
+              })}
+            </div>
+          )}
           <section aria-labelledby="service-detail-overview">
             <h3 id="service-detail-overview" className="text-sm font-semibold text-surface-ink mb-2">
               {t('sc.registry.services.overview', { defaultValue: 'Overview' })}
@@ -229,10 +240,20 @@ export default function ServiceDetailDrawer({ serviceName, onClose, onSelectServ
                 <dd className="mt-1 flex flex-wrap items-center gap-2">
                   <HealthBadge status={health?.status} />
                   <span className="text-surface-secondary">
-                    {t('sc.responseTime', { defaultValue: 'Response Time' })}: {Number(health?.responseTimeMs || 0)}ms
+                    {t('sc.responseTime', { defaultValue: 'Response Time' })}: {responseTime != null ? `${Number(responseTime)}ms` : '—'}
                   </span>
                 </dd>
               </div>
+              {(health?.reason || health?.checkedAt) && (
+                <div className="sm:col-span-2">
+                  <dt className="text-surface-muted">{t('sc.registry.services.healthEvidence', { defaultValue: 'Health evidence' })}</dt>
+                  <dd className="mt-0.5 text-xs text-surface-secondary break-words">
+                    {health?.source ? `${health.source} · ` : ''}
+                    {health?.reason || '—'}
+                    {health?.checkedAt ? ` · ${formatDateTime(health.checkedAt)}` : ''}
+                  </dd>
+                </div>
+              )}
               <div className="sm:col-span-2">
                 <dt className="text-surface-muted">{t('sc.registry.services.docsUrl', { defaultValue: 'Documentation' })}</dt>
                 <dd className="mt-0.5 break-all">

@@ -51,7 +51,7 @@ function maisonGovernanceChildren(): MenuChild[] {
 function groupGovernanceChildren(): MenuChild[] {
   return [
     { to: '/sc/services', labelKey: 'menu.serviceRegistry', permission: 'sc:config:view' },
-    { to: '/sc/saga-management', labelKey: 'menu.sagaManagement', permission: 'sc:config:view' },
+    { to: '/sc/saga-management', labelKey: 'menu.sagaManagement', permission: 'sc:saga:view' },
     { to: '/sc/configmgmt', labelKey: 'menu.configMgmt', permission: 'sc:config:view' },
     { to: '/sc/compliance', labelKey: 'menu.complianceRules', permission: 'sc:config:view' },
     { to: '/sc/referentials', labelKey: 'menu.referentialMgmt', permission: 'sc:config:view' },
@@ -86,10 +86,10 @@ const GROUP_MENU: MenuItem[] = [
     ],
   },
   {
-    to: '/sc/services',
+    to: '/sc',
     labelKey: 'menu.administration',
     icon: Settings,
-    permissions: ['sc:config:view', 'sc:audit:view', 'sc:role:view', 'sc:approval:view'],
+    permissions: ['sc:config:view', 'sc:saga:view', 'sc:audit:view', 'sc:role:view', 'sc:approval:view'],
     children: groupGovernanceChildren(),
   },
   {
@@ -148,10 +148,10 @@ const MAISON_MENU: MenuItem[] = [
     ],
   },
   {
-    to: '/sc/approvals',
+    to: '/sc',
     labelKey: 'menu.governance',
     icon: ShieldCheck,
-    permissions: ['sc:config:view', 'sc:audit:view', 'sc:role:view', 'sc:approval:view'],
+    permissions: ['sc:config:view', 'sc:saga:view', 'sc:audit:view', 'sc:role:view', 'sc:approval:view'],
     children: maisonGovernanceChildren(),
   },
   {
@@ -210,7 +210,7 @@ function pathActive(path: string, to: string): boolean {
   if (to === '/commerce') return path === '/commerce' || /^\/oc\/orders\/[^/]+\/?$/.test(path)
   if (to === '/ic/landscape') return path.startsWith('/ic')
   if (to === '/trace') return path === '/trace' || path === '/av' || path.startsWith('/av/')
-  if (to === '/sc/services') return path === '/sc/services' || path === '/sc'
+  if (to === '/sc') return path === '/sc' || path.startsWith('/sc/')
   return simpleActive(path, to)
 }
 

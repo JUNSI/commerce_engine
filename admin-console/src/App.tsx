@@ -22,6 +22,8 @@ import AVPage from './pages/av'
 import SagaManagementPage from './pages/sc/SagaManagementPage'
 import SagaDesignerPage from './pages/sc/SagaDesignerPage'
 import { useState, useEffect, Suspense, lazy } from 'react'
+import { useRoles } from './hooks/useRoles'
+import { hasPermission } from './services/permissions'
 import api from './services/api'
 import { isSessionTimedOut, clearAuth, updateLastActivity, getInactivityRemainingMs } from './services/auth'
 import { useQueryClient } from '@tanstack/react-query'
@@ -120,6 +122,49 @@ function NotFoundPage() {
   )
 }
 
+function SCRootRedirect() {
+  const { t } = useTranslation()
+  const { state } = useConsole()
+  const roles = useRoles()
+  if (!state.currentWorkspace && state.loadingWorkspace) {
+    return <PageState state="loading" />
+  }
+  const storedWorkspaceId = (() => {
+    try { return localStorage.getItem('current_workspace_id') || '' } catch { return '' }
+  })()
+  const isGroup = state.currentWorkspace
+    ? state.currentWorkspace.type === 'group'
+    : storedWorkspaceId.startsWith('group')
+  const candidates: Array<{ to: string; permission: string }> = isGroup
+    ? [
+        { to: '/sc/services', permission: 'sc:config:view' },
+        { to: '/sc/saga-management', permission: 'sc:saga:view' },
+        { to: '/sc/configmgmt', permission: 'sc:config:view' },
+        { to: '/sc/compliance', permission: 'sc:config:view' },
+        { to: '/sc/referentials', permission: 'sc:config:view' },
+        { to: '/sc/audit', permission: 'sc:audit:view' },
+        { to: '/sc/approvals', permission: 'sc:approval:view' },
+        { to: '/sc/permissions', permission: 'sc:role:view' },
+      ]
+    : [
+        { to: '/sc/approvals', permission: 'sc:approval:view' },
+        { to: '/sc/audit', permission: 'sc:audit:view' },
+        { to: '/sc/configmgmt', permission: 'sc:config:view' },
+        { to: '/sc/referentials', permission: 'sc:config:view' },
+      ]
+  const target = candidates.find((candidate) => hasPermission(roles, candidate.permission))
+  if (target) return <Navigate to={target.to} replace />
+  return (
+    <div className="bg-surface-card border border-surface-border rounded-md p-6">
+      <PageState
+        state="forbidden"
+        title={t('sc.noAccessiblePageTitle', { defaultValue: 'No accessible system management page' })}
+        description={t('sc.noAccessiblePageDesc', { defaultValue: 'Your role does not grant access to any page in this workspace. Contact an administrator or switch workspace.' })}
+      />
+    </div>
+  )
+}
+
 function AppLayout() {
   const { t } = useTranslation()
   const { state: consoleState, reloadWorkspace } = useConsole()
@@ -206,8 +251,8 @@ function AppLayout() {
         <Route path="/dc/services" element={<WorkspaceGuard allow="group" permission="dc:infra:view"><DCPage /></WorkspaceGuard>} />
         <Route path="/dc/overview" element={<WorkspaceGuard allow="group" permission="dc:dashboard:view"><DCPage /></WorkspaceGuard>} />
         <Route path="/dc/realtime" element={<WorkspaceGuard allow="group" permission="dc:report:view"><DCPage /></WorkspaceGuard>} />
-        <Route path="/sc/saga-management" element={<WorkspaceGuard allow="group" permission="sc:config:view"><SagaManagementPage /></WorkspaceGuard>} />
-        <Route path="/sc/saga-designer" element={<WorkspaceGuard allow="group" permission="sc:config:edit"><SagaDesignerPage /></WorkspaceGuard>} />
+        <Route path="/sc/saga-management" element={<WorkspaceGuard allow="group" permission="sc:saga:view"><SagaManagementPage /></WorkspaceGuard>} />
+        <Route path="/sc/saga-designer" element={<WorkspaceGuard allow="group" permission="sc:saga:edit"><SagaDesignerPage /></WorkspaceGuard>} />
         <Route path="/sc/approvals" element={<WorkspaceGuard allow="any" permission="sc:approval:view"><SCPage /></WorkspaceGuard>} />
         <Route path="/sc/audit" element={<WorkspaceGuard allow="any" permission="sc:audit:view"><SCPage /></WorkspaceGuard>} />
         <Route path="/sc/permissions" element={<WorkspaceGuard allow="group" permission="sc:role:view"><SCPage /></WorkspaceGuard>} />
@@ -215,7 +260,7 @@ function AppLayout() {
         <Route path="/sc/configmgmt" element={<WorkspaceGuard allow="any" permission="sc:config:view"><SCPage /></WorkspaceGuard>} />
         <Route path="/sc/compliance" element={<WorkspaceGuard allow="group" permission="sc:config:view"><SCPage /></WorkspaceGuard>} />
         <Route path="/sc/referentials" element={<WorkspaceGuard allow="any" permission="sc:config:view"><SCPage /></WorkspaceGuard>} />
-        <Route path="/sc" element={<Navigate to={consoleState.currentWorkspace?.type === 'group' ? '/sc/services' : '/sc/approvals'} replace />} />
+        <Route path="/sc" element={<SCRootRedirect />} />
         <Route path="/trace" element={<WorkspaceGuard allow="maison" permission="av:view"><TracePage /></WorkspaceGuard>} />
         <Route path="/devportal/playground" element={<WorkspaceGuard allow="any" permission="dp:api:playground"><DevPortalPage /></WorkspaceGuard>} />
         <Route path="/devportal/*" element={<WorkspaceGuard allow="any" permission="dp:api:view"><DevPortalPage /></WorkspaceGuard>} />

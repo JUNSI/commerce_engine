@@ -159,6 +159,127 @@ paths:
         - {name: page, in: query, schema: {type: integer, default: 0}}
         - {name: size, in: query, schema: {type: integer, default: 10}}
       responses: {'200': {description: OK}}
+  /admin/api/v1/services:
+    get:
+      summary: SC service registry list with server-side search/filter/pagination and cached health
+      parameters:
+        - {name: page, in: query, schema: {type: integer, default: 0}}
+        - {name: size, in: query, schema: {type: integer, default: 50}}
+        - {name: search, in: query, schema: {type: string}}
+        - {name: category, in: query, schema: {type: string}}
+        - {name: health, in: query, schema: {type: string, enum: [up, down, unknown]}}
+      responses: {'200': {description: OK}}
+  /admin/api/v1/services/summary:
+    get:
+      summary: SC service registry summary counts from cached health
+      responses: {'200': {description: OK}}
+  /admin/api/v1/services/drift:
+    get:
+      summary: SC service registry vs Consul registration drift
+      responses: {'200': {description: OK}}
+  /admin/api/v1/services/{name}:
+    get:
+      summary: SC service detail with exact/alias metadata resolution and relations
+      parameters: [{name: name, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /admin/api/v1/services/meta/list:
+    get:
+      summary: SC service metadata registry entries
+      responses: {'200': {description: OK}}
+  /admin/api/v1/services/dependencies:
+    get:
+      summary: SC dependency registry YAML content and content hash
+      responses: {'200': {description: OK}}
+  /admin/api/v1/services/dependencies/validate:
+    post:
+      summary: Validate dependency registry YAML including cross-service references
+      requestBody: {required: true, content: {application/json: {schema: {type: object, properties: {yaml: {type: string}}}}}}
+      responses: {'200': {description: OK}}
+  /admin/api/v1/services/dependencies/proposals:
+    get:
+      summary: List service registry change proposals
+      responses: {'200': {description: OK}}
+    post:
+      summary: Create a governed service registry proposal (independent approval required)
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [yaml, reason], properties: {yaml: {type: string}, reason: {type: string}}}}}}
+      responses: {'200': {description: OK}}
+  /admin/api/v1/services/dependencies/proposals/{id}/approve:
+    post:
+      summary: Approve a service registry proposal (SoD enforced)
+      parameters: [{name: id, in: path, required: true, schema: {type: integer}}]
+      responses: {'200': {description: OK}}
+  /admin/api/v1/services/dependencies/proposals/{id}/reject:
+    post:
+      summary: Reject a service registry proposal
+      parameters: [{name: id, in: path, required: true, schema: {type: integer}}]
+      responses: {'200': {description: OK}}
+  /admin/api/v1/services/dependencies/proposals/{id}/publish:
+    post:
+      summary: Publish an approved service registry proposal with backup
+      parameters: [{name: id, in: path, required: true, schema: {type: integer}}]
+      responses: {'200': {description: OK}}
+  /admin/api/v1/services/dependencies/proposals/{id}/discard:
+    post:
+      summary: Discard an unpublished service registry proposal
+      parameters: [{name: id, in: path, required: true, schema: {type: integer}}]
+      responses: {'200': {description: OK}}
+  /admin/api/v1/services/backups:
+    get:
+      summary: List dependency registry backups
+      responses: {'200': {description: OK}}
+  /admin/api/v1/services/backups/restore-proposal:
+    post:
+      summary: Create a restore proposal from a registry backup
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [fileName, reason], properties: {fileName: {type: string}, reason: {type: string}}}}}}
+      responses: {'200': {description: OK}}
+  /admin/api/v1/compliance-rules:
+    get:
+      summary: SC read-only compliance rule catalog with server-side search/filter
+      parameters:
+        - {name: page, in: query, schema: {type: integer, default: 0}}
+        - {name: size, in: query, schema: {type: integer, default: 20}}
+        - {name: search, in: query, schema: {type: string}}
+        - {name: ruleType, in: query, schema: {type: string}}
+        - {name: active, in: query, schema: {type: boolean}}
+      responses: {'200': {description: OK}}
+  /admin/api/v1/referentials:
+    get:
+      summary: SC read-only referential catalog with server-side search/filter
+      parameters:
+        - {name: page, in: query, schema: {type: integer, default: 0}}
+        - {name: size, in: query, schema: {type: integer, default: 20}}
+        - {name: category, in: query, schema: {type: string}}
+        - {name: search, in: query, schema: {type: string}}
+        - {name: active, in: query, schema: {type: boolean}}
+      responses: {'200': {description: OK}}
+  /admin/api/v1/referentials/categories:
+    get:
+      summary: SC referential categories from authoritative source
+      responses: {'200': {description: OK}}
+  /admin/api/v1/approvals/summary:
+    get:
+      summary: SC approval status counts (503 when approval service is unavailable)
+      responses: {'200': {description: OK}}
+  /admin/api/v1/approvals/export:
+    get:
+      summary: SC approval ticket export with server-side filters and export audit
+      parameters:
+        - {name: status, in: query, schema: {type: string}}
+        - {name: type, in: query, schema: {type: string}}
+        - {name: search, in: query, schema: {type: string}}
+      responses: {'200': {description: OK}}
+  /admin/api/v1/audit-logs/export:
+    get:
+      summary: SC audit log export with server-side filters, tenant scope and export audit
+      parameters:
+        - {name: entityType, in: query, schema: {type: string}}
+        - {name: entityId, in: query, schema: {type: string}}
+        - {name: operator, in: query, schema: {type: string}}
+        - {name: action, in: query, schema: {type: string}}
+        - {name: result, in: query, schema: {type: string}}
+        - {name: startDate, in: query, schema: {type: string}}
+        - {name: endDate, in: query, schema: {type: string}}
+      responses: {'200': {description: OK}}
 components:
   schemas:
     AuditLog:
