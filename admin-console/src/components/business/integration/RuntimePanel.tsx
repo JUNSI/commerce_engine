@@ -1,9 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router-dom'
 import {
   Activity,
-  AlertTriangle,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -13,7 +11,6 @@ import {
   RefreshCw,
   Server,
   Settings,
-  ShieldAlert,
   XCircle,
 } from 'lucide-react'
 import Badge from '@/components/ui/Badge'
@@ -52,18 +49,12 @@ interface RuntimePanelProps {
   probingKey?: string | null
 }
 
-type ConnectorFilter = 'all' | 'unprobed' | 'probed' | 'disabled'
+type ConnectorFilter = 'all' | 'attention' | 'unprobed' | 'probed' | 'disabled'
 
 const MAX_COMPACT_OPERATIONS = 5
 const MAX_COMPACT_PROBES = 5
 
-function SummaryLink({
-  children,
-  onClick,
-}: {
-  children: React.ReactNode
-  onClick: () => void
-}) {
+function SummaryLink({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {
   return (
     <button
       type="button"
@@ -103,6 +94,7 @@ export default function RuntimePanel({
   const [showAllOperations, setShowAllOperations] = useState(false)
   const [showAllProbeChecks, setShowAllProbeChecks] = useState(false)
   const [showMasterData, setShowMasterData] = useState(false)
+  const [showActivity, setShowActivity] = useState(false)
 
   const total = integrations.length
   const simulated = integrations.filter((item) => item.simulated === true).length
@@ -112,10 +104,7 @@ export default function RuntimePanel({
     (item) => item.status === 'disabled' || item.storedStatus === 'disabled',
   ).length
   const unauthorized = integrations.filter(
-    (item) =>
-      item.type === 'oms' &&
-      item.authorized === false &&
-      isAuthorizationApplicable(item),
+    (item) => item.type === 'oms' && item.authorized === false && isAuthorizationApplicable(item),
   ).length
   const probeEnabled = capabilities?.probeEnabled === true
   const canRunProbe = canProbe && probeEnabled && !isGroup
@@ -125,113 +114,138 @@ export default function RuntimePanel({
     [integrations],
   )
 
+  const isDisabled = (item: IntegrationConnector) =>
+    item.status === 'disabled' || item.storedStatus === 'disabled'
+
+  const isAttention = (item: IntegrationConnector) => {
+    if (isDisabled(item)) return true
+    if (item.type === 'oms' && item.authorized === false && isAuthorizationApplicable(item)) return true
+    if (item.probed === true && deriveHealth(item, t).tone === 'danger') return true
+    return item.simulated !== true && item.probed !== true
+  }
+
+  const attentionCount = useMemo(
+    () => integrations.filter(isAttention).length,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [integrations, t],
+  )
   const unhealthyProbed = useMemo(
     () => integrations.filter((item) => item.probed === true && deriveHealth(item, t).tone === 'danger').length,
     [integrations, t],
   )
+  const realUnprobed = useMemo(
+    () => integrations.filter((item) => item.simulated !== true && !isDisabled(item) && item.probed !== true).length,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [integrations],
+  )
+  const liveProbeable = useMemo(
+    () => integrations.filter((item) => item.simulated !== true && !isDisabled(item) && item.instanceConfigured !== false).length,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [integrations],
+  )
+
+  const sortedIntegrations = useMemo(() => {
+    const attentionIds = new Set(integrations.filter(isAttention).map((item) => item.id))
+    return [...integrations].sort((a, b) => Number(attentionIds.has(b.id)) - Number(attentionIds.has(a.id)))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [integrations, t])
 
   const summaryHeadline = isGroup
-    ? t('integration.runtimeSummaryGroup', {
-        defaultValue: 'Group governance overview',
-      })
+    ? t('integration.runtimeSummaryGroup', { defaultValue: 'Group governance overview' })
     : probed === 0
-      ? t('integration.runtimeSummaryNoLive', {
-          defaultValue: 'No live health evidence yet',
-        })
+      ? t('integration.runtimeSummaryNoLive', { defaultValue: 'No live health evidence yet' })
       : t('integration.runtimeSummaryProbed', {
           probed,
           total,
           defaultValue: '{{probed}} of {{total}} connectors have live probe results',
         })
 
-  const summaryCounts = t('integration.runtimeSummaryCounts', {
+  const summaryCounts = t('integration.runtimeSummaryCountsSimple', {
     total,
-    unprobed,
     simulated,
     disabled,
-    defaultValue: '{{total}} connectors · {{unprobed}} unprobed · {{simulated}} simulated · {{disabled}} disabled',
+    defaultValue: '{{total}} connectors · {{simulated}} simulated · {{disabled}} disabled',
   })
 
-  const attentionItems: Array<{ key: string; count: number; title: string; hint?: string }> = []
+  const attentionChips: Array<{ key: string; label: string; filter: ConnectorFilter }> = []
   if (!isGroup) {
     if (unhealthyProbed > 0) {
-      attentionItems.push({
+      attentionChips.push({
         key: 'unhealthy',
-        count: unhealthyProbed,
-        title: t('integration.runtimeAttentionUnhealthy', {
+        label: t('integration.runtimeChipUnhealthy', {
           count: unhealthyProbed,
-          defaultValue: '{{count}} connectors failed their live probe',
+          defaultValue: 'Probe failed {{count}}',
         }),
+        filter: 'attention',
       })
     }
     if (unauthorized > 0) {
-      attentionItems.push({
+      attentionChips.push({
         key: 'unauthorized',
-        count: unauthorized,
-        title: t('integration.runtimeAttentionUnauthorized', {
+        label: t('integration.runtimeChipUnauthorized', {
           count: unauthorized,
-          defaultValue: '{{count}} OMS connectors are unauthorized',
+          defaultValue: 'Unauthorized OMS {{count}}',
         }),
+        filter: 'attention',
+      })
+    }
+    if (realUnprobed > 0) {
+      attentionChips.push({
+        key: 'real-unprobed',
+        label: t('integration.runtimeChipRealUnprobed', {
+          count: realUnprobed,
+          defaultValue: 'Live unprobed {{count}}',
+        }),
+        filter: 'attention',
       })
     }
     if (disabled > 0) {
-      attentionItems.push({
+      attentionChips.push({
         key: 'disabled',
-        count: disabled,
-        title: t('integration.runtimeAttentionDisabled', {
+        label: t('integration.runtimeChipDisabled', {
           count: disabled,
-          defaultValue: '{{count}} connectors are disabled',
+          defaultValue: 'Disabled {{count}}',
         }),
+        filter: 'disabled',
       })
     }
-    if (unprobed > 0) {
-      attentionItems.push({
-        key: 'unprobed',
-        count: unprobed,
-        title: t('integration.runtimeAttentionUnprobed', {
-          count: unprobed,
-          defaultValue: '{{count}} connectors have no live probe result',
-        }),
-        hint: t('integration.runtimeAttentionUnprobedHint', {
-          defaultValue: 'Simulated connectors stay unprobed; live HTTP(S) connectors can be probed.',
-        }),
-      })
-    }
+  }
+
+  const focusConnectors = (filter: ConnectorFilter) => {
+    setConnectorFilter(filter)
+    document.getElementById('runtime-connector-health')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
   const filterOptions = useMemo(() => {
     const options: Array<{ value: ConnectorFilter; label: string }> = [
       { value: 'all', label: `${t('common.all')} (${total})` },
     ]
-    if (unprobed > 0) {
+    if (attentionCount > 0) {
       options.push({
-        value: 'unprobed',
-        label: `${t('integration.healthUnprobed')} (${unprobed})`,
+        value: 'attention',
+        label: `${t('integration.runtimeAttentionTitle', { defaultValue: 'Needs attention' })} (${attentionCount})`,
       })
+    }
+    if (unprobed > 0) {
+      options.push({ value: 'unprobed', label: `${t('integration.healthUnprobed')} (${unprobed})` })
     }
     if (probed > 0) {
-      options.push({
-        value: 'probed',
-        label: `${t('integration.probed')} (${probed})`,
-      })
+      options.push({ value: 'probed', label: `${t('integration.probed')} (${probed})` })
     }
     if (disabled > 0) {
-      options.push({
-        value: 'disabled',
-        label: `${t('integration.disabled')} (${disabled})`,
-      })
+      options.push({ value: 'disabled', label: `${t('integration.disabled')} (${disabled})` })
     }
     return options
-  }, [disabled, probed, t, total, unprobed])
+  }, [attentionCount, disabled, probed, t, total, unprobed])
 
   const filteredIntegrations = useMemo(() => {
-    if (connectorFilter === 'unprobed') return integrations.filter((item) => item.probed !== true)
-    if (connectorFilter === 'probed') return integrations.filter((item) => item.probed === true)
-    if (connectorFilter === 'disabled') {
-      return integrations.filter((item) => item.status === 'disabled' || item.storedStatus === 'disabled')
-    }
-    return integrations
-  }, [connectorFilter, integrations])
+    if (connectorFilter === 'attention') return sortedIntegrations.filter(isAttention)
+    if (connectorFilter === 'unprobed') return sortedIntegrations.filter((item) => item.probed !== true)
+    if (connectorFilter === 'probed') return sortedIntegrations.filter((item) => item.probed === true)
+    if (connectorFilter === 'disabled') return sortedIntegrations.filter(isDisabled)
+    return sortedIntegrations
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connectorFilter, sortedIntegrations, t])
 
   const selectedConnector = selectedConnectorId
     ? integrations.find((item) => item.id === selectedConnectorId) || null
@@ -246,8 +260,15 @@ export default function RuntimePanel({
       ? 'default'
       : 'warning'
 
+  const probeButtonLabel = liveProbeable > 0
+    ? t('integration.runtimeProbeLiveCount', {
+        count: liveProbeable,
+        defaultValue: 'Probe {{count}} live connectors',
+      })
+    : t('integration.probeAll', { defaultValue: 'Probe All Live Connectors' })
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <section
         aria-labelledby="runtime-summary-title"
         className="rounded-md border border-surface-border bg-surface-card p-4 text-surface-ink sm:p-5"
@@ -259,6 +280,20 @@ export default function RuntimePanel({
             </p>
             <p className="mt-1.5 text-base font-semibold text-surface-ink sm:text-lg">{summaryHeadline}</p>
             <p className="mt-1 text-xs leading-relaxed text-surface-secondary">{summaryCounts}</p>
+            {attentionChips.length > 0 && (
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                {attentionChips.map((chip) => (
+                  <button
+                    key={chip.key}
+                    type="button"
+                    onClick={() => focusConnectors(chip.filter)}
+                    className="rounded border border-status-warning-border bg-status-warning-bg px-2.5 py-1 text-xs font-medium text-status-warning transition-colors hover:bg-status-warning-bg/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
+                  >
+                    {chip.label}
+                  </button>
+                ))}
+              </div>
+            )}
             {!isGroup && !canRunProbe && (
               <p className="mt-2 text-xs text-surface-muted">
                 {!probeEnabled
@@ -266,6 +301,13 @@ export default function RuntimePanel({
                   : t('integration.probePermissionRequired', {
                       defaultValue: 'Your role does not have ic:adapter:probe permission.',
                     })}
+              </p>
+            )}
+            {!isGroup && canRunProbe && liveProbeable === 0 && (
+              <p className="mt-2 text-xs text-surface-muted">
+                {t('integration.runtimeNoLiveProbeable', {
+                  defaultValue: 'All connectors are simulated; live probes will be skipped.',
+                })}
               </p>
             )}
           </div>
@@ -280,7 +322,7 @@ export default function RuntimePanel({
                 onClick={onProbeAll}
               >
                 {probingKey !== '__all__' && <Radar className="h-4 w-4" aria-hidden="true" />}
-                {t('integration.probeAll', { defaultValue: 'Probe All Live Connectors' })}
+                {probeButtonLabel}
               </Button>
             )}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -292,280 +334,10 @@ export default function RuntimePanel({
                 <Settings className="h-3.5 w-3.5" aria-hidden="true" />
                 {t('integration.runtimeOpenAdapters', { defaultValue: 'Open Adapters' })}
               </SummaryLink>
-              <Link
-                to="/av/adapters"
-                className="inline-flex items-center gap-1 rounded text-xs font-medium text-status-info hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
-              >
-                <Activity className="h-3.5 w-3.5" aria-hidden="true" />
-                {t('integration.openObservability', { defaultValue: 'Adapter observability' })}
-              </Link>
-              <Link
-                to="/sc/audit"
-                className="inline-flex items-center gap-1 rounded text-xs font-medium text-status-info hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
-              >
-                <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
-                {t('integration.openAuditLog', { defaultValue: 'Governance audit log' })}
-              </Link>
             </div>
           </div>
         </div>
       </section>
-
-      {!isGroup && attentionItems.length > 0 && (
-        <section aria-labelledby="runtime-attention-title" className="space-y-3">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 text-status-warning" aria-hidden="true" />
-            <h2 id="runtime-attention-title" className="text-base font-semibold text-surface-ink">
-              {t('integration.runtimeAttentionTitle', { defaultValue: 'Needs attention' })}
-            </h2>
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {attentionItems.map((item) => (
-              <div key={item.key} className="min-w-0 rounded-md border border-surface-border bg-surface-card p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <p className="text-sm font-medium leading-snug text-surface-ink">{item.title}</p>
-                  <span className="shrink-0 text-xl font-semibold tabular-nums text-surface-ink">{item.count}</span>
-                </div>
-                {item.hint && <p className="mt-1.5 text-xs leading-relaxed text-surface-secondary">{item.hint}</p>}
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {!isGroup && (
-        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
-          <section
-            aria-labelledby="runtime-ops-title"
-            className="flex min-w-0 flex-col rounded-md border border-surface-border bg-surface-card p-4 text-surface-ink sm:p-5"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <Activity className="h-4 w-4 text-status-info" aria-hidden="true" />
-                <h2 id="runtime-ops-title" className="text-base font-semibold text-surface-ink">
-                  {t('integration.runtimeOperationTimeline', { defaultValue: 'Scoped Operation Timeline' })}
-                </h2>
-              </div>
-              {operationsError && onRetryOperations && (
-                <Button type="button" size="sm" variant="ghost" onClick={onRetryOperations}>
-                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                  {t('common.retry')}
-                </Button>
-              )}
-            </div>
-            {operationsError ? (
-              <div
-                role="alert"
-                className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-sm text-status-error"
-              >
-                <span>{operationsError}</span>
-                {onRetryOperations && (
-                  <Button type="button" size="sm" variant="secondary" onClick={onRetryOperations}>
-                    {t('common.retry')}
-                  </Button>
-                )}
-              </div>
-            ) : operationsLoading ? (
-              <div className="mt-3 space-y-2" role="status" aria-busy="true" aria-live="polite">
-                {[0, 1, 2].map((i) => (
-                  <div key={i} className="h-12 animate-pulse rounded-md bg-surface-subtle" />
-                ))}
-                <span className="sr-only">{t('common.loading')}</span>
-              </div>
-            ) : operations.length === 0 ? (
-              <p
-                role="status"
-                className="mt-3 rounded-md border border-dashed border-surface-border bg-surface-page px-3 py-3 text-xs text-surface-muted"
-              >
-                {t('integration.runtimeNoOperations', { defaultValue: 'No connector operations recorded yet' })}
-              </p>
-            ) : (
-              <>
-                <ul className="mt-3 space-y-2">
-                  {visibleOperations.map((op, index) => {
-                    const success = op.success === true
-                    return (
-                      <li
-                        key={op.id ?? `${op.connectorId}-${op.action}-${index}`}
-                        className="rounded-md border border-surface-border bg-surface-page px-3 py-2.5"
-                      >
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <span className="text-sm font-medium text-surface-ink">
-                            {connectorNameById.get(String(op.connectorId)) || op.connectorId}
-                          </span>
-                          <Badge tone="default" size="sm">
-                            {operationActionLabel(String(op.action || '-'), t)}
-                          </Badge>
-                          {success ? (
-                            <Badge tone="success" size="sm">
-                              <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                              {t('integration.operationSucceeded')}
-                            </Badge>
-                          ) : (
-                            <Badge tone="danger" size="sm">
-                              <XCircle className="h-3 w-3" aria-hidden="true" />
-                              {t('integration.operationFailed')}
-                            </Badge>
-                          )}
-                          {op.availabilityStatus && (
-                            <Badge
-                              tone={
-                                op.availabilityStatus === 'AVAILABLE'
-                                  ? 'success'
-                                  : op.availabilityStatus === 'OUT_OF_STOCK'
-                                    ? 'default'
-                                    : 'warning'
-                              }
-                              size="sm"
-                            >
-                              {t(`integration.availabilityStatus.${op.availabilityStatus}`, {
-                                defaultValue: op.availabilityStatus,
-                              })}
-                            </Badge>
-                          )}
-                          <span className="ml-auto text-xs tabular-nums text-surface-muted">
-                            {op.operatedAt ? formatDateTime(op.operatedAt) : '-'}
-                          </span>
-                        </div>
-                        {(op.actor || op.message || op.traceId || op.relatedConnectorId) && (
-                          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-surface-secondary">
-                            {op.actor && (
-                              <span>
-                                {t('integration.historyOperator', { defaultValue: 'Operated By' })}: {op.actor}
-                              </span>
-                            )}
-                            {op.relatedConnectorId && (
-                              <span>
-                                {t('integration.relatedConnector', { defaultValue: 'From' })}:{' '}
-                                {connectorNameById.get(String(op.relatedConnectorId)) || op.relatedConnectorId}
-                              </span>
-                            )}
-                            {op.message && <span className="break-words">{op.message}</span>}
-                            {op.traceId && <span className="break-all font-mono">trace: {op.traceId}</span>}
-                          </div>
-                        )}
-                      </li>
-                    )
-                  })}
-                </ul>
-                {operations.length > MAX_COMPACT_OPERATIONS && (
-                  <button
-                    type="button"
-                    onClick={() => setShowAllOperations((value) => !value)}
-                    className="mt-2 inline-flex items-center gap-1 self-start rounded text-xs font-medium text-status-info hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
-                  >
-                    {showAllOperations
-                      ? t('integration.runtimeShowLess', { defaultValue: 'Show less' })
-                      : t('integration.runtimeShowAll', {
-                          count: operations.length,
-                          defaultValue: 'Show all ({{count}})',
-                        })}
-                  </button>
-                )}
-              </>
-            )}
-          </section>
-
-          <section
-            aria-labelledby="runtime-health-checks-title"
-            className="flex min-w-0 flex-col rounded-md border border-surface-border bg-surface-card p-4 text-surface-ink sm:p-5"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <Radar className="h-4 w-4 text-status-info" aria-hidden="true" />
-                <h2 id="runtime-health-checks-title" className="text-base font-semibold text-surface-ink">
-                  {t('integration.runtimeProbeHistory', { defaultValue: 'Recent Live Probe Results' })}
-                </h2>
-              </div>
-              {healthChecksError && onRetryHealthChecks && (
-                <Button type="button" size="sm" variant="ghost" onClick={onRetryHealthChecks}>
-                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                  {t('common.retry')}
-                </Button>
-              )}
-            </div>
-            {healthChecksError ? (
-              <div
-                role="alert"
-                className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-sm text-status-error"
-              >
-                <span>{healthChecksError}</span>
-                {onRetryHealthChecks && (
-                  <Button type="button" size="sm" variant="secondary" onClick={onRetryHealthChecks}>
-                    {t('common.retry')}
-                  </Button>
-                )}
-              </div>
-            ) : healthChecksLoading ? (
-              <div className="mt-3 space-y-2" role="status" aria-busy="true" aria-live="polite">
-                {[0, 1].map((i) => (
-                  <div key={i} className="h-12 animate-pulse rounded-md bg-surface-subtle" />
-                ))}
-                <span className="sr-only">{t('common.loading')}</span>
-              </div>
-            ) : healthChecks.length === 0 ? (
-              <div
-                role="status"
-                className="mt-3 rounded-md border border-dashed border-surface-border bg-surface-page px-3 py-3 text-xs leading-relaxed text-surface-muted"
-              >
-                <p className="font-medium text-surface-secondary">
-                  {t('integration.runtimeNoProbes', { defaultValue: 'No live probe results recorded yet' })}
-                </p>
-                <p className="mt-0.5">
-                  {t('integration.runtimeNoProbesDesc', {
-                    defaultValue:
-                      'Simulated connectors are never persisted as live health results; run an explicit probe for HTTP(s) connectors when enabled.',
-                  })}
-                </p>
-              </div>
-            ) : (
-              <>
-                <ul className="mt-3 space-y-2">
-                  {visibleProbeChecks.map((check) => (
-                    <li
-                      key={check.id}
-                      className="rounded-md border border-surface-border bg-surface-page px-3 py-2.5 text-xs"
-                    >
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <span className="text-sm font-medium text-surface-ink">
-                          {connectorNameById.get(String(check.connectorId)) || check.connectorId}
-                        </span>
-                        <Badge tone={check.status === 'healthy' ? 'success' : 'danger'} size="sm">
-                          {check.status || 'unknown'}
-                        </Badge>
-                        <span className="text-surface-muted">{check.source || '-'}</span>
-                        <span className="tabular-nums text-surface-secondary">
-                          {typeof check.latencyMs === 'number' ? `${check.latencyMs} ms` : '-'}
-                        </span>
-                        <span className="ml-auto tabular-nums text-surface-muted">
-                          {check.checkedAt ? formatDateTime(check.checkedAt) : '-'}
-                        </span>
-                      </div>
-                      <div className="mt-1 break-words text-surface-secondary">
-                        {[check.reason, check.detail].filter(Boolean).join(' · ') || '-'}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-                {healthChecks.length > MAX_COMPACT_PROBES && (
-                  <button
-                    type="button"
-                    onClick={() => setShowAllProbeChecks((value) => !value)}
-                    className="mt-2 inline-flex items-center gap-1 self-start rounded text-xs font-medium text-status-info hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
-                  >
-                    {showAllProbeChecks
-                      ? t('integration.runtimeShowLess', { defaultValue: 'Show less' })
-                      : t('integration.runtimeShowAll', {
-                          count: healthChecks.length,
-                          defaultValue: 'Show all ({{count}})',
-                        })}
-                  </button>
-                )}
-              </>
-            )}
-          </section>
-        </div>
-      )}
 
       <section
         id="runtime-connector-health"
@@ -624,75 +396,57 @@ export default function RuntimePanel({
             {t('integration.noMatchingConnectors', { defaultValue: 'No matching connectors' })}
           </p>
         ) : (
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+          <div className="space-y-2">
             {filteredIntegrations.map((item) => {
               const health = deriveHealth(item, t)
-              const showProbe = canRunProbe && onProbe && item.simulated !== true
+              const showProbe = canRunProbe && onProbe && item.simulated !== true && !isDisabled(item)
               const typeLabel = t(`integration.types.${item.type}`, {
                 defaultValue: (item.type || 'unknown').toUpperCase(),
               })
+              const lastProbeText = item.simulated === true
+                ? t('integration.runtimeProbeNotApplicable', { defaultValue: 'Not applicable (simulated)' })
+                : item.lastCheckedAt
+                  ? formatDateTime(item.lastCheckedAt)
+                  : t('integration.neverProbed', { defaultValue: 'Never probed' })
               return (
                 <article
                   key={item.id}
-                  className="flex min-w-0 flex-col rounded-md border border-surface-border bg-surface-page p-3.5"
+                  className="flex flex-col gap-2 rounded-md border border-surface-border bg-surface-page px-3 py-2.5 sm:flex-row sm:items-center sm:gap-3"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-surface-border bg-surface-card text-surface-muted">
-                        <Server className="h-4 w-4" aria-hidden="true" />
-                      </div>
-                      <div className="min-w-0">
-                        <h3 className="truncate text-sm font-semibold text-surface-ink" title={item.name}>
-                          {item.name}
-                        </h3>
-                        <p className="truncate font-mono text-xs text-surface-muted" title={item.id}>
-                          {item.id}
-                        </p>
-                      </div>
+                  <div className="flex min-w-0 flex-1 items-center gap-2">
+                    <Server className="h-4 w-4 shrink-0 text-surface-muted" aria-hidden="true" />
+                    <div className="min-w-0">
+                      <h3 className="truncate text-sm font-medium text-surface-ink" title={item.name}>
+                        {item.name}
+                      </h3>
+                      <p className="truncate font-mono text-xs text-surface-muted" title={item.id}>
+                        {item.id}
+                      </p>
                     </div>
-                    <StatusBadge tone={health.tone} label={health.label} icon={health.icon} size="sm" />
                   </div>
-                  <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-surface-secondary">
-                    <span>{sourceLabel(item, t)}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{typeLabel}</span>
-                    {item.environment && (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <span className="font-mono">{item.environment}</span>
-                      </>
-                    )}
+                  <StatusBadge tone={health.tone} label={health.label} icon={health.icon} size="sm" />
+                  <div className="hidden min-w-0 flex-1 truncate text-xs text-surface-secondary lg:block">
+                    {sourceLabel(item, t)} · {typeLabel}
+                    {item.environment ? ` · ${item.environment}` : ''}
                   </div>
-                  <div className="mt-3 flex flex-col gap-2 border-t border-surface-border/70 pt-2.5 text-xs text-surface-muted sm:flex-row sm:items-center sm:justify-between">
-                    <span className="min-w-0 truncate">
-                      {t('integration.lastCheckedAt', { defaultValue: 'Last Checked At' })}:{' '}
-                      {item.lastCheckedAt
-                        ? formatDateTime(item.lastCheckedAt)
-                        : t('integration.neverProbed', { defaultValue: 'Never probed' })}
-                    </span>
-                    <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                      {showProbe && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="secondary"
-                          loading={probingKey === item.id}
-                          disabled={probingKey !== null && probingKey !== item.id}
-                          onClick={() => onProbe?.(item)}
-                        >
-                          {probingKey !== item.id && <Radar className="h-3.5 w-3.5" aria-hidden="true" />}
-                          {t('integration.probeNow', { defaultValue: 'Probe Health' })}
-                        </Button>
-                      )}
+                  <div className="text-xs tabular-nums text-surface-muted sm:w-36 sm:text-right">{lastProbeText}</div>
+                  <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                    {showProbe && (
                       <Button
                         type="button"
                         size="sm"
-                        variant="ghost"
-                        onClick={() => setSelectedConnectorId(item.id)}
+                        variant="secondary"
+                        loading={probingKey === item.id}
+                        disabled={probingKey !== null && probingKey !== item.id}
+                        onClick={() => onProbe?.(item)}
                       >
-                        {t('integration.viewDetails', { defaultValue: 'View Details' })}
+                        {probingKey !== item.id && <Radar className="h-3.5 w-3.5" aria-hidden="true" />}
+                        {t('integration.probeNow', { defaultValue: 'Probe Health' })}
                       </Button>
-                    </div>
+                    )}
+                    <Button type="button" size="sm" variant="ghost" onClick={() => setSelectedConnectorId(item.id)}>
+                      {t('integration.viewDetails', { defaultValue: 'View Details' })}
+                    </Button>
                   </div>
                 </article>
               )
@@ -700,6 +454,274 @@ export default function RuntimePanel({
           </div>
         )}
       </section>
+
+      {!isGroup && (
+        <section
+          aria-labelledby="runtime-activity-title"
+          className="rounded-md border border-surface-border bg-surface-card text-surface-ink"
+        >
+          <button
+            type="button"
+            id="runtime-activity-title"
+            aria-expanded={showActivity}
+            aria-controls="runtime-activity-panel"
+            onClick={() => setShowActivity((value) => !value)}
+            className="flex w-full flex-wrap items-center justify-between gap-2 rounded-md px-4 py-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 sm:px-5"
+          >
+            <span className="flex min-w-0 flex-wrap items-center gap-2">
+              <Activity className="h-4 w-4 text-status-info" aria-hidden="true" />
+              <span className="text-base font-semibold text-surface-ink">
+                {t('integration.runtimeRecentActivity', { defaultValue: 'Recent activity' })}
+              </span>
+              <Badge tone="default" size="sm">
+                {t('integration.runtimeActivityOperations', {
+                  count: operations.length,
+                  defaultValue: 'Operations {{count}}',
+                })}
+              </Badge>
+              <Badge tone="default" size="sm">
+                {t('integration.runtimeActivityProbes', {
+                  count: healthChecks.length,
+                  defaultValue: 'Probes {{count}}',
+                })}
+              </Badge>
+            </span>
+            <span className="inline-flex items-center gap-1 text-xs text-surface-muted">
+              {showActivity
+                ? t('common.collapse', { defaultValue: 'Collapse' })
+                : t('common.expand', { defaultValue: 'Expand' })}
+              {showActivity ? (
+                <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+            </span>
+          </button>
+          {showActivity && (
+            <div id="runtime-activity-panel" className="border-t border-surface-border px-4 py-4 sm:px-5">
+              <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
+                <section aria-labelledby="runtime-ops-title" className="min-w-0 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 id="runtime-ops-title" className="text-sm font-semibold text-surface-ink">
+                      {t('integration.runtimeOperationTimeline', { defaultValue: 'Scoped Operation Timeline' })}
+                    </h2>
+                    {operationsError && onRetryOperations && (
+                      <Button type="button" size="sm" variant="ghost" onClick={onRetryOperations}>
+                        <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                        {t('common.retry')}
+                      </Button>
+                    )}
+                  </div>
+                  {operationsError ? (
+                    <div
+                      role="alert"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-sm text-status-error"
+                    >
+                      <span>{operationsError}</span>
+                      {onRetryOperations && (
+                        <Button type="button" size="sm" variant="secondary" onClick={onRetryOperations}>
+                          {t('common.retry')}
+                        </Button>
+                      )}
+                    </div>
+                  ) : operationsLoading ? (
+                    <div className="space-y-2" role="status" aria-busy="true" aria-live="polite">
+                      {[0, 1, 2].map((i) => (
+                        <div key={i} className="h-12 animate-pulse rounded-md bg-surface-subtle" />
+                      ))}
+                      <span className="sr-only">{t('common.loading')}</span>
+                    </div>
+                  ) : operations.length === 0 ? (
+                    <p
+                      role="status"
+                      className="rounded-md border border-dashed border-surface-border bg-surface-page px-3 py-3 text-xs text-surface-muted"
+                    >
+                      {t('integration.runtimeNoOperations', { defaultValue: 'No connector operations recorded yet' })}
+                    </p>
+                  ) : (
+                    <>
+                      <ul className="space-y-2">
+                        {visibleOperations.map((op, index) => {
+                          const opStatus = String(op.operationStatus || op.status || '').toUpperCase()
+                          const skipped = opStatus === 'SKIPPED'
+                          const failed = opStatus === 'FAILED' || (!skipped && op.success !== true)
+                          const outcomeTone = skipped ? 'default' : failed ? 'danger' : 'success'
+                          const outcomeLabel = skipped
+                            ? t('integration.operationSkipped', { defaultValue: 'Skipped' })
+                            : failed
+                              ? t('integration.operationFailed')
+                              : t('integration.operationCompleted', { defaultValue: 'Completed' })
+                          const rawMessage = String(op.message || '')
+                          const message = skipped && /simulated|not been verified/i.test(rawMessage)
+                            ? t('integration.healthDetailSample', {
+                                defaultValue: 'Simulated connector status has not been verified by a live health probe.',
+                              })
+                            : rawMessage
+                          return (
+                            <li
+                              key={op.id ?? `${op.connectorId}-${op.action}-${index}`}
+                              className="rounded-md border border-surface-border bg-surface-page px-3 py-2.5"
+                            >
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                <span className="text-sm font-medium text-surface-ink">
+                                  {connectorNameById.get(String(op.connectorId)) || op.connectorId}
+                                </span>
+                                <Badge tone="default" size="sm">
+                                  {operationActionLabel(String(op.action || '-'), t)}
+                                </Badge>
+                                <Badge tone={outcomeTone} size="sm">
+                                  {!skipped && !failed && <CheckCircle2 className="h-3 w-3" aria-hidden="true" />}
+                                  {failed && <XCircle className="h-3 w-3" aria-hidden="true" />}
+                                  {outcomeLabel}
+                                </Badge>
+                                {op.availabilityStatus && (
+                                  <Badge
+                                    tone={
+                                      op.availabilityStatus === 'AVAILABLE'
+                                        ? 'success'
+                                        : op.availabilityStatus === 'OUT_OF_STOCK'
+                                          ? 'default'
+                                          : 'warning'
+                                    }
+                                    size="sm"
+                                  >
+                                    {t(`integration.availabilityStatus.${op.availabilityStatus}`, {
+                                      defaultValue: op.availabilityStatus,
+                                    })}
+                                  </Badge>
+                                )}
+                                <span className="ml-auto text-xs tabular-nums text-surface-muted">
+                                  {op.operatedAt ? formatDateTime(op.operatedAt) : '-'}
+                                </span>
+                              </div>
+                              {(op.actor || message) && (
+                                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-surface-secondary">
+                                  {op.actor && (
+                                    <span>
+                                      {t('integration.historyOperator', { defaultValue: 'Operated By' })}: {op.actor}
+                                    </span>
+                                  )}
+                                  {message && <span className="break-words">{message}</span>}
+                                </div>
+                              )}
+                            </li>
+                          )
+                        })}
+                      </ul>
+                      {operations.length > MAX_COMPACT_OPERATIONS && (
+                        <button
+                          type="button"
+                          onClick={() => setShowAllOperations((value) => !value)}
+                          className="inline-flex items-center gap-1 self-start rounded text-xs font-medium text-status-info hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
+                        >
+                          {showAllOperations
+                            ? t('integration.runtimeShowLess', { defaultValue: 'Show less' })
+                            : t('integration.runtimeShowAll', {
+                                count: operations.length,
+                                defaultValue: 'Show all ({{count}})',
+                              })}
+                        </button>
+                      )}
+                    </>
+                  )}
+                </section>
+
+                <section aria-labelledby="runtime-health-checks-title" className="min-w-0 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 id="runtime-health-checks-title" className="text-sm font-semibold text-surface-ink">
+                      {t('integration.runtimeProbeHistory', { defaultValue: 'Recent Live Probe Results' })}
+                    </h2>
+                    {healthChecksError && onRetryHealthChecks && (
+                      <Button type="button" size="sm" variant="ghost" onClick={onRetryHealthChecks}>
+                        <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                        {t('common.retry')}
+                      </Button>
+                    )}
+                  </div>
+                  {healthChecksError ? (
+                    <div
+                      role="alert"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-sm text-status-error"
+                    >
+                      <span>{healthChecksError}</span>
+                      {onRetryHealthChecks && (
+                        <Button type="button" size="sm" variant="secondary" onClick={onRetryHealthChecks}>
+                          {t('common.retry')}
+                        </Button>
+                      )}
+                    </div>
+                  ) : healthChecksLoading ? (
+                    <div className="space-y-2" role="status" aria-busy="true" aria-live="polite">
+                      {[0, 1].map((i) => (
+                        <div key={i} className="h-12 animate-pulse rounded-md bg-surface-subtle" />
+                      ))}
+                      <span className="sr-only">{t('common.loading')}</span>
+                    </div>
+                  ) : healthChecks.length === 0 ? (
+                    <div
+                      role="status"
+                      className="rounded-md border border-dashed border-surface-border bg-surface-page px-3 py-3 text-xs leading-relaxed text-surface-muted"
+                    >
+                      <p className="font-medium text-surface-secondary">
+                        {t('integration.runtimeNoProbes', { defaultValue: 'No live probe results recorded yet' })}
+                      </p>
+                      <p className="mt-0.5">
+                        {t('integration.runtimeNoProbesDesc', {
+                          defaultValue:
+                            'Simulated connectors are never persisted as live health results; run an explicit probe for HTTP(s) connectors when enabled.',
+                        })}
+                      </p>
+                    </div>
+                  ) : (
+                    <>
+                      <ul className="space-y-2">
+                        {visibleProbeChecks.map((check) => (
+                          <li
+                            key={check.id}
+                            className="rounded-md border border-surface-border bg-surface-page px-3 py-2.5 text-xs"
+                          >
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                              <span className="text-sm font-medium text-surface-ink">
+                                {connectorNameById.get(String(check.connectorId)) || check.connectorId}
+                              </span>
+                              <Badge tone={check.status === 'healthy' ? 'success' : 'danger'} size="sm">
+                                {check.status || 'unknown'}
+                              </Badge>
+                              <span className="tabular-nums text-surface-secondary">
+                                {typeof check.latencyMs === 'number' ? `${check.latencyMs} ms` : '-'}
+                              </span>
+                              <span className="ml-auto tabular-nums text-surface-muted">
+                                {check.checkedAt ? formatDateTime(check.checkedAt) : '-'}
+                              </span>
+                            </div>
+                            <div className="mt-1 break-words text-surface-secondary">
+                              {[check.reason, check.detail].filter(Boolean).join(' · ') || '-'}
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                      {healthChecks.length > MAX_COMPACT_PROBES && (
+                        <button
+                          type="button"
+                          onClick={() => setShowAllProbeChecks((value) => !value)}
+                          className="inline-flex items-center gap-1 self-start rounded text-xs font-medium text-status-info hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
+                        >
+                          {showAllProbeChecks
+                            ? t('integration.runtimeShowLess', { defaultValue: 'Show less' })
+                            : t('integration.runtimeShowAll', {
+                                count: healthChecks.length,
+                                defaultValue: 'Show all ({{count}})',
+                              })}
+                        </button>
+                      )}
+                    </>
+                  )}
+                </section>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
       {!isGroup && (
         <section
@@ -777,49 +799,40 @@ export default function RuntimePanel({
                     </span>
                   </div>
                   {Array.isArray(masterDataStatus.domains) && masterDataStatus.domains.length > 0 ? (
-                    <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    <ul className="divide-y divide-surface-border/60 rounded-md border border-surface-border bg-surface-page">
                       {masterDataStatus.domains.map((domain: any) => (
-                        <li
-                          key={domain.domain}
-                          className="rounded-md border border-surface-border bg-surface-page p-3 text-xs"
-                        >
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-medium text-surface-ink">{domain.domain}</span>
-                            <Badge tone={domain.status === 'SYNCED' ? 'success' : 'warning'} size="sm">
-                              {domain.status || 'UNKNOWN'}
+                        <li key={domain.domain} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-xs">
+                          <span className="w-28 shrink-0 font-medium text-surface-ink">{domain.domain}</span>
+                          <Badge tone={domain.status === 'SYNCED' ? 'success' : 'warning'} size="sm">
+                            {domain.status || 'UNKNOWN'}
+                          </Badge>
+                          {domain.synthetic && (
+                            <Badge tone="warning" size="sm">
+                              <FlaskConical className="h-3 w-3" aria-hidden="true" />
+                              {t('integration.simulated')}
                             </Badge>
-                            {domain.synthetic && (
-                              <Badge tone="warning" size="sm">
-                                <FlaskConical className="h-3 w-3" aria-hidden="true" />
-                                {t('integration.simulated')}
-                              </Badge>
-                            )}
-                          </div>
-                          <div className="mt-1 text-surface-secondary">
-                            {t('integration.masterDataRecords', { defaultValue: 'Records' })}: {domain.itemCount ?? 0} ·{' '}
+                          )}
+                          <span className="text-surface-secondary">
+                            {t('integration.masterDataRecords', { defaultValue: 'Records' })}: {domain.itemCount ?? 0}
+                          </span>
+                          <span className="min-w-0 truncate text-surface-muted">
                             {(domain.sources || []).join(', ') || '-'}
-                          </div>
-                          <div className="mt-0.5 text-surface-muted">
+                          </span>
+                          <span className="ml-auto tabular-nums text-surface-muted">
                             {domain.lastSyncedAt
                               ? formatDateTime(domain.lastSyncedAt)
                               : t('integration.neverProbed', { defaultValue: 'Never probed' })}
-                          </div>
+                          </span>
                         </li>
                       ))}
                     </ul>
                   ) : (
-                    <div
-                      role="note"
-                      className="flex items-start gap-2 rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning"
-                    >
-                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span>
-                        {t('integration.masterDataNotSynced', {
-                          defaultValue:
-                            'No external master-data projection has been synced for this Maison yet; no synthetic success is shown.',
-                        })}
-                      </span>
-                    </div>
+                    <p className="rounded-md border border-dashed border-surface-border bg-surface-page px-3 py-3 text-xs text-surface-muted">
+                      {t('integration.masterDataNotSynced', {
+                        defaultValue:
+                          'No external master-data projection has been synced for this Maison yet; no synthetic success is shown.',
+                      })}
+                    </p>
                   )}
                 </>
               )}

@@ -602,14 +602,8 @@ export default function IntegrationLandscapePage() {
         <span className="flex flex-wrap items-center gap-1.5">
           <span className="text-surface-muted">{t('integration.environment')}:</span>
           <span className="font-mono text-surface-ink">{state.environment}</span>
-          {capabilities?.defaultEnvironment && (
-            <span className="font-mono text-surface-muted">
-              · {t('integration.defaultConnectorEnvironment', { defaultValue: 'connector default' })}:{' '}
-              {capabilities.defaultEnvironment}
-            </span>
-          )}
         </span>
-        {boundOms && boundHealth ? (
+        {(activeTab === 'overview' || activeTab === 'oms') && (boundOms && boundHealth ? (
           <span className="flex min-w-0 flex-wrap items-center gap-1.5">
             <span className="text-surface-muted">
               {t('integration.currentOmsLabel', { defaultValue: 'Current OMS' })}:
@@ -634,27 +628,27 @@ export default function IntegrationLandscapePage() {
               ? t('integration.groupNoBoundScope', { defaultValue: 'Group view · OMS bindings are Maison-scoped' })
               : t('integration.noOmsBoundShort', { defaultValue: 'No OMS bound in this workspace' })}
           </span>
-        )}
-        <span className="flex items-center gap-2 sm:ml-auto">
+        ))}
+        <span className="flex flex-wrap items-center gap-3 sm:ml-auto">
+          <span className="tabular-nums text-surface-muted">
+            {t('integration.lastUpdated', { defaultValue: 'Last updated' })}:{' '}
+            {lastUpdated ? formatDateTime(lastUpdated) : '-'}
+          </span>
           <Switch
             id="ic-auto-refresh"
             checked={autoRefresh}
             onChange={setAutoRefresh}
             label={t('integration.autoRefresh', { defaultValue: 'Auto refresh (30s)' })}
           />
-          <span className="tabular-nums text-surface-muted">
-            {t('integration.lastUpdated', { defaultValue: 'Last updated' })}:{' '}
-            {lastUpdated ? formatDateTime(lastUpdated) : '-'}
-          </span>
           <Button
             type="button"
             size="sm"
-            variant="ghost"
+            variant="secondary"
             loading={loading}
             onClick={() => void loadLandscape()}
-            aria-label={t('common.refresh', { defaultValue: 'Refresh' })}
           >
             {!loading && <RefreshCw className="h-4 w-4" aria-hidden="true" />}
+            {t('common.refresh', { defaultValue: 'Refresh' })}
           </Button>
         </span>
       </div>

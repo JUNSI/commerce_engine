@@ -124,6 +124,7 @@ test.describe('Integration Landscape', () => {
     await expect(page.getByText('Connector health')).toBeVisible()
     await expect(page.locator('#runtime-connector-health article')).toHaveCount(3)
     await expect(page.getByText('SIMULATED_UNPROBED')).toHaveCount(0)
+    await page.getByRole('button', { name: /Recent activity/ }).click()
     await expect(page.getByText('Scoped Operation Timeline')).toBeVisible()
     await expect(page.getByText('Confirmed out of stock').first()).toBeVisible()
     const masterDataToggle = page.getByRole('button', { name: /External Master Data Projections/ })
@@ -158,6 +159,7 @@ test.describe('Integration Landscape', () => {
 
   test('simulated probe is honest and reports unprobed', async ({ page }) => {
     await page.goto('/ic/landscape?tab=runtime')
+    await page.getByRole('button', { name: /Recent activity/ }).click()
     await expect(page.getByText('Scoped Operation Timeline')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Probe All Live Connectors' })).toBeVisible()
     await page.getByRole('button', { name: 'Probe All Live Connectors' }).click()

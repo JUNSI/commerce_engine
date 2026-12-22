@@ -139,6 +139,7 @@ await step('integration landscape real data + availability timeout + OMS switch'
   await navLink('全景').click()
   await switchTo('OMS-Baison', 'Local H2 smoke switch back to primary')
   await navLink('运行与治理').click()
+  await page.getByRole('button', { name: '最近动态' }).click()
   await page.getByText('作用域操作时间线').waitFor({ timeout: 10000 })
   await page.getByText(/Local H2 smoke switch back to primary/).first().waitFor({ timeout: 10000 })
   await page.getByRole('button', { name: '探测全部实时连接器' }).click()
