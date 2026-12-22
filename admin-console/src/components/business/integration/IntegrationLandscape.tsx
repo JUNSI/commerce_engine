@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Layers, LayoutGrid, Search } from 'lucide-react'
 import Input from '@/components/ui/Input'
+import NativeSelect from '@/components/ui/NativeSelect'
 import Button from '@/components/ui/Button'
 import EmptyState from '@/components/EmptyState'
 import IntegrationCard from './IntegrationCard'
@@ -17,6 +18,7 @@ interface IntegrationLandscapeProps {
   allowSwitch?: boolean
   defaultView?: 'grid' | 'grouped'
   initialType?: string
+  showFilters?: boolean
 }
 
 const TYPE_ORDER = ['oms', 'payment', 'logistics', 'sap', 'crm', 'channel']
@@ -48,11 +50,18 @@ export default function IntegrationLandscape({
   allowSwitch = true,
   defaultView = 'grid',
   initialType,
+  showFilters = true,
 }: IntegrationLandscapeProps) {
   const { t } = useTranslation()
   const [viewMode, setViewMode] = useState<'grid' | 'grouped'>(defaultView)
   const [filterType, setFilterType] = useState<string>(() => normalizeTypeFilter(initialType))
   const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [boundFilter, setBoundFilter] = useState('all')
+  const [authorizationFilter, setAuthorizationFilter] = useState('all')
+  const [switchFilter, setSwitchFilter] = useState('all')
+  const [sourceFilter, setSourceFilter] = useState('all')
+  const [environmentFilter, setEnvironmentFilter] = useState('all')
 
   useEffect(() => {
     setFilterType(normalizeTypeFilter(initialType))
@@ -69,6 +78,11 @@ export default function IntegrationLandscape({
       .sort((a, b) => a.localeCompare(b))
     return [...known, ...extra]
   }, [integrations])
+
+  const environments = useMemo(
+    () => Array.from(new Set(integrations.map((item) => item.environment).filter(Boolean))) as string[],
+    [integrations],
+  )
 
   const counts = useMemo(() => {
     const map: Record<string, number> = { all: integrations.length }
@@ -89,8 +103,39 @@ export default function IntegrationLandscape({
       .filter((item) => {
         const matchesType = filterType === 'all' || item.type === filterType
         if (!matchesType) return false
+        if (statusFilter !== 'all') {
+          const status = String(item.status || '').toLowerCase()
+          if (statusFilter === 'healthy' && !(item.probed === true && status === 'healthy')) return false
+          if (statusFilter === 'unprobed' && (item.probed === true || status === 'disabled')) return false
+          if (statusFilter === 'unhealthy' && !(item.probed === true && ['unhealthy', 'down', 'error', 'degraded'].includes(status))) return false
+          if (['disabled', 'degraded'].includes(statusFilter) && status !== statusFilter) return false
+        }
+        if (boundFilter !== 'all' && Boolean(item.bound) !== (boundFilter === 'bound')) return false
+        if (authorizationFilter !== 'all' && !isGroup) {
+          const applicable = item.authorizationApplicable !== false
+          if (!applicable) return false
+          if (Boolean(item.authorized) !== (authorizationFilter === 'authorized')) return false
+        }
+        if (switchFilter !== 'all' && Boolean(item.switchable) !== (switchFilter === 'switchable')) return false
+        if (sourceFilter !== 'all') {
+          const simulated = item.simulated === true || String(item.source || '').toUpperCase().includes('SIMULATOR')
+          if (sourceFilter === 'simulated' && !simulated) return false
+          if (sourceFilter === 'live' && simulated) return false
+        }
+        if (environmentFilter !== 'all' && String(item.environment || '') !== environmentFilter) return false
         if (!query) return true
-        return [item.name, item.id, item.type, item.description, item.owner, item.source]
+        return [
+          item.name,
+          item.id,
+          item.type,
+          item.description,
+          item.owner,
+          item.source,
+          item.provider,
+          item.mappingProfile,
+          item.instanceId,
+          item.environment,
+        ]
           .filter(Boolean)
           .some((value) => String(value).toLowerCase().includes(query))
       })
@@ -99,7 +144,18 @@ export default function IntegrationLandscape({
         if (diff !== 0) return diff
         return a.name.localeCompare(b.name)
       })
-  }, [integrations, filterType, search])
+  }, [
+    integrations,
+    filterType,
+    search,
+    statusFilter,
+    boundFilter,
+    authorizationFilter,
+    switchFilter,
+    sourceFilter,
+    environmentFilter,
+    isGroup,
+  ])
 
   const grouped = useMemo(() => {
     const groups = new Map<string, IntegrationConnector[]>()
@@ -114,6 +170,12 @@ export default function IntegrationLandscape({
   const clearFilters = () => {
     setFilterType('all')
     setSearch('')
+    setStatusFilter('all')
+    setBoundFilter('all')
+    setAuthorizationFilter('all')
+    setSwitchFilter('all')
+    setSourceFilter('all')
+    setEnvironmentFilter('all')
   }
 
   const renderCard = (item: IntegrationConnector) => {
@@ -220,6 +282,87 @@ export default function IntegrationLandscape({
           </div>
         </div>
       </div>
+
+      {showFilters && (
+        <div
+          className="grid grid-cols-1 gap-2 rounded-md border border-surface-border bg-surface-card p-3 sm:grid-cols-2 lg:grid-cols-5"
+          aria-label={t('integration.advancedFilters', { defaultValue: 'Advanced connector filters' })}
+        >
+          <NativeSelect
+            id="ic-filter-health"
+            aria-label={t('integration.healthStatus')}
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="w-full"
+          >
+            <option value="all">{t('integration.filterAllHealth', { defaultValue: 'All health states' })}</option>
+            <option value="healthy">{t('integration.healthy')}</option>
+            <option value="unprobed">{t('integration.healthUnprobed')}</option>
+            <option value="unhealthy">{t('integration.unhealthy')}</option>
+            <option value="disabled">{t('integration.disabled')}</option>
+          </NativeSelect>
+          <NativeSelect
+            id="ic-filter-bound"
+            aria-label={t('integration.bound')}
+            value={boundFilter}
+            onChange={(e) => setBoundFilter(e.target.value)}
+            className="w-full"
+          >
+            <option value="all">{t('integration.filterAllBindings', { defaultValue: 'All binding states' })}</option>
+            <option value="bound">{t('integration.bound')}</option>
+            <option value="unbound">{t('integration.unbound', { defaultValue: 'Unbound' })}</option>
+          </NativeSelect>
+          {!isGroup && (
+            <NativeSelect
+              id="ic-filter-authorization"
+              aria-label={t('integration.authorization')}
+              value={authorizationFilter}
+              onChange={(e) => setAuthorizationFilter(e.target.value)}
+              className="w-full"
+            >
+              <option value="all">{t('integration.filterAllAuthorization', { defaultValue: 'All authorization states' })}</option>
+              <option value="authorized">{t('workspace.authorized')}</option>
+              <option value="unauthorized">{t('integration.unauthorized')}</option>
+            </NativeSelect>
+          )}
+          <NativeSelect
+            id="ic-filter-switchable"
+            aria-label={t('integration.switchable')}
+            value={switchFilter}
+            onChange={(e) => setSwitchFilter(e.target.value)}
+            className="w-full"
+          >
+            <option value="all">{t('integration.filterAllSwitchability', { defaultValue: 'All switchability' })}</option>
+            <option value="switchable">{t('integration.switchable')}</option>
+            <option value="fixed">{t('integration.notSwitchable', { defaultValue: 'Not switchable' })}</option>
+          </NativeSelect>
+          <NativeSelect
+            id="ic-filter-source"
+            aria-label={t('integration.source')}
+            value={sourceFilter}
+            onChange={(e) => setSourceFilter(e.target.value)}
+            className="w-full"
+          >
+            <option value="all">{t('integration.filterAllSources', { defaultValue: 'All sources' })}</option>
+            <option value="simulated">{t('integration.simulated')}</option>
+            <option value="live">{t('integration.live')}</option>
+          </NativeSelect>
+          {environments.length > 0 && (
+            <NativeSelect
+              id="ic-filter-environment"
+              aria-label={t('integration.environment')}
+              value={environmentFilter}
+              onChange={(e) => setEnvironmentFilter(e.target.value)}
+              className="w-full"
+            >
+              <option value="all">{t('integration.filterAllEnvironments', { defaultValue: 'All environments' })}</option>
+              {environments.map((env) => (
+                <option key={env} value={env}>{env}</option>
+              ))}
+            </NativeSelect>
+          )}
+        </div>
+      )}
 
       {integrations.length === 0 ? (
         <EmptyState variant="empty" title={t('integration.noIntegrations')} />

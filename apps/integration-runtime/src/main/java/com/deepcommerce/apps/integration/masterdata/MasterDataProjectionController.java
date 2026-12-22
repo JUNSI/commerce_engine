@@ -30,6 +30,19 @@ public class MasterDataProjectionController {
         }
     }
 
+    @RequirePermission("ic:adapter:view")
+    @GetMapping("/api/v1/integrations/master-data/status")
+    public ResponseEntity<?> status() {
+        try {
+            return ResponseEntity.ok(Result.ok(projectionService.status(), TraceContext.getOrCreate()));
+        } catch (DcException e) {
+            return errorResponse(e);
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(Result.error("TENANT_SCOPE_REQUIRED", e.getMessage(), TraceContext.getOrCreate()));
+        }
+    }
+
     @RequirePermission("oc:order:view|oc:customer:view|ic:adapter:view")
     @GetMapping("/api/v1/integrations/master-data/{domain}")
     public ResponseEntity<?> domain(@PathVariable String domain,

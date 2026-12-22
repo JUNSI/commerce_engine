@@ -9,14 +9,17 @@ import {
   Link2,
   Lock,
   Server,
+  ShieldAlert,
   Truck,
   Users,
 } from 'lucide-react'
 import Button from '@/components/ui/Button'
+import { formatDateTime } from '@/utils/format'
 import StatusInline from '@/components/ui/StatusInline'
 import Tag from '@/components/ui/Tag'
 import {
   deriveHealth,
+  isAuthorizationApplicable,
   isConnectorReadOnly,
   isPaymentOwned,
   operationActionLabel,
@@ -122,8 +125,14 @@ export default function IntegrationCard({
             {t('integration.bound')}
           </Tag>
         )}
-        {connector.authorized === false && type === 'oms' && (
+        {connector.authorized === false && type === 'oms' && isAuthorizationApplicable(connector) && (
           <StatusInline tone="danger" label={t('integration.unauthorized')} />
+        )}
+        {connector.scopeRestricted && type === 'oms' && (
+          <Tag>
+            <ShieldAlert className="h-3 w-3" aria-hidden="true" />
+            {t('integration.maisonScoped', { defaultValue: 'Maison-scoped' })}
+          </Tag>
         )}
       </div>
 
@@ -142,7 +151,7 @@ export default function IntegrationCard({
           {connector.lastOperation.timestamp && (
             <>
               <span aria-hidden="true">·</span>
-              <span className="tabular-nums">{connector.lastOperation.timestamp}</span>
+              <span className="tabular-nums">{connector.lastOperation.timestamp ? formatDateTime(connector.lastOperation.timestamp) : '-'}</span>
             </>
           )}
           <span className={connector.lastOperation.success ? 'text-status-success' : 'text-status-error'}>

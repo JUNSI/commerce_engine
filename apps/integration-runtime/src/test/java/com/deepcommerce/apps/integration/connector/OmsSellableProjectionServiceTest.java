@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.io.OutputStream;
@@ -282,6 +283,73 @@ class OmsSellableProjectionServiceTest {
             Map.of("sku", "RING-001", "simulateResult", "available")))
             .isInstanceOf(DcException.class)
             .hasMessageContaining("Simulator is disabled");
+    }
+
+    @Test
+    void configuredProviderProfileDrivesMappingAndAuthWithoutConnectorIdConvention() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        StringBuilder authHeader = new StringBuilder();
+        StringBuilder rawQuery = new StringBuilder();
+        server.createContext("/api/inventory/query", exchange -> {
+            authHeader.append(exchange.getRequestHeaders().getFirst("Authorization"));
+            rawQuery.append(exchange.getRequestURI().getRawQuery());
+            byte[] body = ("{\"success\":true,\"result\":{\"itemCode\":\"RING/001\","
+                + "\"availableQuantity\":7,\"nodeCode\":\"N1\",\"dataVersion\":\"v42\"}}")
+                .getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream out = exchange.getResponseBody()) { out.write(body); }
+        });
+        server.start();
+        try {
+            ReflectionTestUtils.setField(service, "simulatorAllowed", false);
+            MockEnvironment env = new MockEnvironment().withProperty("OMS_TEST_TOKEN", "s3cret-token");
+            ReflectionTestUtils.setField(service, "credentialResolver", new ConnectorCredentialResolver(env));
+            TransactionScope scope = TransactionScope.builder().tenantId("maison-a").maisonId("maison-a")
+                .marketId("cn").sellingEntityId("SE-1").build();
+            Connector connector = connector("oms-custom", "Custom OMS", "3.0.0");
+            connector.setSimulated(false);
+            ConnectorInstance instance = instance("oms-custom-prod");
+            instance.setSimulated(false);
+            instance.setEnvironment("prod");
+            instance.setEndpoint("http://127.0.0.1:" + server.getAddress().getPort());
+            instance.setProvider("CUSTOM");
+            instance.setMappingProfile("BAOZUN_V1");
+            instance.setAuthMode("BEARER");
+            instance.setCredentialRef("env:OMS_TEST_TOKEN");
+
+            Map<String, Object> result = service.query(scope, connector, instance,
+                Map.of("sku", "RING/001", "quantity", 7, "nodeCode", "N1"));
+
+            assertThat(result.get("status")).isEqualTo("AVAILABLE");
+            assertThat(result.get("mappedFrom")).isEqualTo("BAOZUN_V1");
+            assertThat(result.get("quantity")).isEqualTo(7);
+            assertThat(result.get("simulated")).isEqualTo(false);
+            assertThat(result.get("operationStatus")).isEqualTo("COMPLETED");
+            assertThat(result.get("operationSucceeded")).isEqualTo(true);
+            assertThat(authHeader.toString()).isEqualTo("Bearer s3cret-token");
+            assertThat(rawQuery.toString()).contains("itemCode=RING%2F001").contains("nodeCode=N1");
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void rejectsEmptyBodyAndUnknownSimulationModesAndMarksOutOfStockCompleted() {
+        TransactionScope scope = TransactionScope.builder().tenantId("maison-a").maisonId("maison-a").build();
+        Connector connector = connector("oms-baison", "OMS-Baison", "2.1.0");
+        ConnectorInstance instance = instance("oms-baison-nonprod");
+        assertThatThrownBy(() -> service.query(scope, connector, instance, null))
+            .isInstanceOf(DcException.class)
+            .hasMessageContaining("request body is required");
+        assertThatThrownBy(() -> service.query(scope, connector, instance,
+            Map.of("sku", "RING-001", "simulateResult", "bogus")))
+            .isInstanceOf(DcException.class)
+            .hasMessageContaining("Unsupported simulateResult");
+        Map<String, Object> out = service.query(scope, connector, instance,
+            Map.of("sku", "RING-001", "simulateResult", "out_of_stock"));
+        assertThat(out.get("status")).isEqualTo("OUT_OF_STOCK");
+        assertThat(out.get("operationStatus")).isEqualTo("COMPLETED");
+        assertThat(out.get("operationSucceeded")).isEqualTo(true);
     }
 
     @Test

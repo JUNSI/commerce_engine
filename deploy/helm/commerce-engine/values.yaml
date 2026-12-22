@@ -596,6 +596,11 @@ services:
       CE_INTEGRATION_CALLBACK_TENANT_ENFORCE: "true"
       CE_SYNTHETIC_ENABLED: "false"
       CE_INTEGRATION_SIMULATOR_ALLOWED: "false"
+      CE_INTEGRATION_HEALTH_PROBE_ENABLED: "false"
+      CE_INTEGRATION_CONFIG_APPLY_ENABLED: "false"
+      CE_INTEGRATION_DEFAULT_ENVIRONMENT: non-prod
+      CE_INTEGRATION_AUDIT_ADMIN_URL: http://admin-bff-service:8104
+      CE_INTERNAL_SERVICE_TOKEN: local-dev-internal-service-token-change-me
       KEYCLOAK_ISSUER: ""
       KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/cn-commerce/protocol/openid-connect/certs
 

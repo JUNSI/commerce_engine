@@ -123,6 +123,53 @@ public class MasterDataProjectionService {
         return false;
     }
 
+    /**
+     * Projection sync overview for the Integration Center (read-only). Reports only what
+     * exists in the projection table; empty/not-synced domains are explicit, never fabricated.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Object> status() {
+        Scope scope = requireMaisonScope();
+        List<MasterDataProjection> rows =
+            repository.findByTenantIdAndMaisonIdOrderByDomainAscSourceIdAsc(scope.tenantId(), scope.maisonId());
+        Map<String, List<MasterDataProjection>> byDomain = new LinkedHashMap<>();
+        for (MasterDataProjection row : rows) {
+            byDomain.computeIfAbsent(row.getDomain(), k -> new ArrayList<>()).add(row);
+        }
+        List<Map<String, Object>> domains = new ArrayList<>();
+        java.util.Set<String> allSources = new LinkedHashSet<>();
+        LocalDateTime lastSyncedAt = null;
+        for (Map.Entry<String, List<MasterDataProjection>> entry : byDomain.entrySet()) {
+            Map<String, Object> sync = syncSummary(entry.getValue());
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("domain", entry.getKey());
+            item.put("itemCount", entry.getValue().size());
+            item.put("status", sync.get("status"));
+            item.put("stale", sync.get("stale"));
+            item.put("sources", sync.get("sources"));
+            item.put("lastSyncedAt", sync.get("lastSyncedAt"));
+            item.put("synthetic", syntheticOnly(entry.getValue()));
+            domains.add(item);
+            for (MasterDataProjection row : entry.getValue()) {
+                if (row.getSourceSystem() != null && !row.getSourceSystem().isBlank()) {
+                    allSources.add(row.getSourceSystem());
+                }
+                if (row.getSyncedAt() != null && (lastSyncedAt == null || row.getSyncedAt().isAfter(lastSyncedAt))) {
+                    lastSyncedAt = row.getSyncedAt();
+                }
+            }
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("tenantId", scope.tenantId());
+        result.put("maisonId", scope.maisonId());
+        result.put("status", rows.isEmpty() ? "NOT_SYNCED" : (syntheticOnly(rows) ? "SYNTHETIC_ONLY" : "SYNCED"));
+        result.put("totalRecords", rows.size());
+        result.put("sources", new ArrayList<>(allSources));
+        result.put("lastSyncedAt", lastSyncedAt);
+        result.put("domains", domains);
+        return result;
+    }
+
     @Transactional(readOnly = true)
     public Map<String, Object> domain(String domain) {
         return domain(domain, null, null, 0, 0);

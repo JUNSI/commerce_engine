@@ -108,7 +108,8 @@ function pageTotal(result: any): number {
 }
 
 function connectorUnprobed(c: any): boolean {
-  return c?.probed === false || c?.healthSource === 'SEED' || (!c?.lastCheckedAt && c?.healthSource !== 'LIVE')
+  if (String(c?.status || '').toLowerCase() === 'disabled') return false
+  return c?.probed !== true
 }
 
 export default function PortalHomePage() {

@@ -17,6 +17,11 @@ export interface IntegrationOperation {
   action: string
   timestamp: string
   success: boolean
+  operationStatus?: string | null
+  availabilityStatus?: string | null
+  message?: string | null
+  actor?: string | null
+  traceId?: string | null
 }
 
 export interface IntegrationConnector {
@@ -29,6 +34,8 @@ export interface IntegrationConnector {
   healthSource?: string | null
   lastCheckedAt?: string | null
   healthDetail?: string | null
+  responseTimeMs?: number | null
+  probeReason?: string | null
   version: string
   simulated?: boolean
   source?: string | null
@@ -36,12 +43,25 @@ export interface IntegrationConnector {
   description?: string
   authorized?: boolean
   authorizationSource?: string | null
+  authorizationApplicable?: boolean
   bound?: boolean
   readOnly?: boolean
   readOnlyReason?: string | null
   switchable?: boolean
+  healthGate?: string | null
+  requiresHealthAck?: boolean
+  scopeRestricted?: boolean
   instanceId?: string | null
   environment?: string | null
+  instanceConfigured?: boolean
+  instanceVersion?: string | null
+  provider?: string | null
+  mappingProfile?: string | null
+  authMode?: string | null
+  credentialConfigured?: boolean
+  healthPath?: string | null
+  configSource?: string | null
+  configVersion?: string | null
   lastOperation?: IntegrationOperation
 }
 
@@ -66,6 +86,11 @@ export function parseIntegration(row: any): IntegrationConnector {
           action: String(last.action),
           timestamp: last.timestamp != null ? String(last.timestamp) : '',
           success: Boolean(last.success),
+          operationStatus: last.operationStatus != null ? String(last.operationStatus) : null,
+          availabilityStatus: last.availabilityStatus != null ? String(last.availabilityStatus) : null,
+          message: last.message != null ? String(last.message) : null,
+          actor: last.actor != null ? String(last.actor) : null,
+          traceId: last.traceId != null ? String(last.traceId) : null,
         }
       : undefined
 
@@ -79,6 +104,8 @@ export function parseIntegration(row: any): IntegrationConnector {
     healthSource: row?.healthSource != null ? String(row.healthSource) : null,
     lastCheckedAt: row?.lastCheckedAt != null ? String(row.lastCheckedAt) : null,
     healthDetail: row?.healthDetail != null ? String(row.healthDetail) : null,
+    responseTimeMs: typeof row?.responseTimeMs === 'number' ? row.responseTimeMs : null,
+    probeReason: row?.probeReason != null ? String(row.probeReason) : null,
     version: row?.version != null ? String(row.version) : 'unknown',
     simulated: typeof row?.simulated === 'boolean' ? row.simulated : undefined,
     source,
@@ -86,12 +113,25 @@ export function parseIntegration(row: any): IntegrationConnector {
     description: row?.description != null ? String(row.description) : undefined,
     authorized: typeof row?.authorized === 'boolean' ? row.authorized : undefined,
     authorizationSource: row?.authorizationSource != null ? String(row.authorizationSource) : null,
+    authorizationApplicable: typeof row?.authorizationApplicable === 'boolean' ? row.authorizationApplicable : undefined,
     bound: row?.bound === true,
     readOnly: row?.readOnly === true,
     readOnlyReason: row?.readOnlyReason != null ? String(row.readOnlyReason) : null,
     switchable: typeof row?.switchable === 'boolean' ? row.switchable : undefined,
+    healthGate: row?.healthGate != null ? String(row.healthGate) : null,
+    requiresHealthAck: typeof row?.requiresHealthAck === 'boolean' ? row.requiresHealthAck : undefined,
+    scopeRestricted: row?.scopeRestricted === true,
     instanceId: row?.instanceId != null ? String(row.instanceId) : null,
     environment: row?.environment != null ? String(row.environment) : null,
+    instanceConfigured: typeof row?.instanceConfigured === 'boolean' ? row.instanceConfigured : undefined,
+    instanceVersion: row?.instanceVersion != null ? String(row.instanceVersion) : null,
+    provider: row?.provider != null ? String(row.provider) : null,
+    mappingProfile: row?.mappingProfile != null ? String(row.mappingProfile) : null,
+    authMode: row?.authMode != null ? String(row.authMode) : null,
+    credentialConfigured: typeof row?.credentialConfigured === 'boolean' ? row.credentialConfigured : undefined,
+    healthPath: row?.healthPath != null ? String(row.healthPath) : null,
+    configSource: row?.configSource != null ? String(row.configSource) : null,
+    configVersion: row?.configVersion != null ? String(row.configVersion) : null,
     lastOperation,
   }
 }
@@ -133,7 +173,7 @@ export function deriveHealth(item: IntegrationConnector, t: TranslateFn): Health
   const status = String(item.status || '').toLowerCase()
   const stored = String(item.storedStatus || '').toLowerCase()
   const probed = item.probed === true
-  const healthSource = String(item.healthSource || (item.simulated === true ? 'SEED' : 'UNPROBED')).toUpperCase()
+  const healthSource = String(item.healthSource || (item.simulated === true ? 'SIMULATED_UNPROBED' : 'UNPROBED')).toUpperCase()
 
   if (status === 'disabled' || stored === 'disabled') {
     return {
@@ -147,7 +187,11 @@ export function deriveHealth(item: IntegrationConnector, t: TranslateFn): Health
   }
 
   if (!probed) {
-    if (healthSource === 'SEED' || (item.simulated === true && !item.healthSource)) {
+    if (
+      healthSource === 'SEED' ||
+      healthSource === 'SIMULATED_UNPROBED' ||
+      (item.simulated === true && !item.healthSource)
+    ) {
       return {
         tone: 'info',
         label: t('integration.healthSampleUnprobed', { defaultValue: 'Sample · Unprobed' }),
@@ -221,10 +265,33 @@ export function isSwitchEligible(
   const status = String(item.status || '').toLowerCase()
   const stored = String(item.storedStatus || '').toLowerCase()
   if (status === 'disabled' || stored === 'disabled') return false
+  if (item.scopeRestricted === true) return false
+  if (item.instanceConfigured === false) return false
   if (typeof item.switchable === 'boolean') return item.switchable
   // Older landscape payloads may not include switchable/readOnly; fall back to
   // the same authorization/ownership guards rather than enabling write actions.
   return true
+}
+
+export function isAuthorizationApplicable(item: IntegrationConnector): boolean {
+  return item.authorizationApplicable !== false
+}
+
+export function healthGateLabel(item: IntegrationConnector, t: TranslateFn): string {
+  switch (String(item.healthGate || '').toUpperCase()) {
+    case 'HEALTHY':
+      return t('integration.healthGateHealthy', { defaultValue: 'Live probe healthy' })
+    case 'UNPROBED_ACK_REQUIRED':
+      return t('integration.healthGateUnprobed', { defaultValue: 'Unprobed — explicit acknowledgement required' })
+    case 'UNHEALTHY':
+      return t('integration.healthGateUnhealthy', { defaultValue: 'Probe failed — switch blocked' })
+    case 'DISABLED':
+      return t('integration.disabled')
+    case 'NO_INSTANCE':
+      return t('integration.healthGateNoInstance', { defaultValue: 'No instance configured' })
+    default:
+      return '-'
+  }
 }
 
 export function isConnectorReadOnly(
@@ -329,7 +396,7 @@ export function operationActionLabel(action: string, t: TranslateFn): string {
 
 export function healthDetailLabel(item: IntegrationConnector, t: TranslateFn): string {
   const detail = item.healthDetail ? String(item.healthDetail).trim() : ''
-  if (detail && /simulated connector status has not been verified/i.test(detail)) {
+  if (detail && /simulated|not been verified/i.test(detail)) {
     return t('integration.healthDetailSample', {
       defaultValue: 'Simulated connector status has not been verified by a live health probe.',
     })
@@ -341,8 +408,10 @@ export function healthDetailLabel(item: IntegrationConnector, t: TranslateFn): s
   }
   if (item.probed === true) return detail || '-'
   if (!detail) {
-    const source = String(item.healthSource || (item.simulated === true ? 'SEED' : 'UNPROBED')).toUpperCase()
-    return source === 'SEED'
+    const source = String(
+      item.healthSource || (item.simulated === true ? 'SIMULATED_UNPROBED' : 'UNPROBED'),
+    ).toUpperCase()
+    return source === 'SEED' || source === 'SIMULATED_UNPROBED'
       ? t('integration.healthDetailSample', {
           defaultValue: 'Simulated connector status has not been verified by a live health probe.',
         })

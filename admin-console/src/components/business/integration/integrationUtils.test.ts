@@ -131,3 +131,54 @@ describe('integrationUtils', () => {
     expect(availabilityRetryable({ status: 'AVAILABLE' })).toBe(false)
   })
 })
+
+describe('integrationUtils hardening metadata', () => {
+  it('parses provider, config, health gate and operation metadata', () => {
+    const parsed = parseIntegration({
+      connectorId: 'oms-x',
+      type: 'oms',
+      status: 'unknown',
+      probed: false,
+      healthSource: 'SIMULATED_UNPROBED',
+      provider: 'BAOZUN',
+      mappingProfile: 'BAOZUN_V1',
+      authMode: 'BEARER',
+      credentialConfigured: true,
+      healthPath: '/healthz',
+      configSource: 'DECLARATIVE_API',
+      configVersion: 'v2',
+      instanceConfigured: true,
+      scopeRestricted: false,
+      healthGate: 'UNPROBED_ACK_REQUIRED',
+      requiresHealthAck: true,
+      authorizationApplicable: true,
+      switchable: true,
+      lastOperation: {
+        action: 'availability',
+        timestamp: '2026-12-22T11:00:00',
+        success: true,
+        operationStatus: 'COMPLETED',
+        availabilityStatus: 'OUT_OF_STOCK',
+        message: 'Confirmed out of stock',
+      },
+    })
+    expect(parsed.provider).toBe('BAOZUN')
+    expect(parsed.mappingProfile).toBe('BAOZUN_V1')
+    expect(parsed.authMode).toBe('BEARER')
+    expect(parsed.credentialConfigured).toBe(true)
+    expect(parsed.healthPath).toBe('/healthz')
+    expect(parsed.healthGate).toBe('UNPROBED_ACK_REQUIRED')
+    expect(parsed.requiresHealthAck).toBe(true)
+    expect(parsed.lastOperation?.operationStatus).toBe('COMPLETED')
+    expect(parsed.lastOperation?.availabilityStatus).toBe('OUT_OF_STOCK')
+    const health = deriveHealth(parsed, t)
+    expect(health.isHealthy).toBe(false)
+    expect(health.tone).toBe('info')
+  })
+
+  it('does not offer switches for group-scoped or instance-less connectors', () => {
+    expect(isSwitchEligible(connector({ switchable: true, scopeRestricted: true }), { canSwitchPermission: true })).toBe(false)
+    expect(isSwitchEligible(connector({ switchable: true, instanceConfigured: false }), { canSwitchPermission: true })).toBe(false)
+    expect(isSwitchEligible(connector({ switchable: true, instanceConfigured: true }), { canSwitchPermission: true })).toBe(true)
+  })
+})

@@ -52,6 +52,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
     "spring.cloud.consul.discovery.enabled=false",
     "ce.synthetic.enabled=false",
     "ce.integration.simulator.allowed=true",
+    "ce.integration.health-probe.enabled=true",
+    "ce.integration.config-apply.enabled=true",
     "ce.integration.auth.mode=jwt",
     "ce.integration.auth.hmac-secret=test-integration-hmac-secret-32-bytes!!",
     "ce.integration.auth.issuer=ce-test",
@@ -75,10 +77,14 @@ class IntegrationGovernanceControllerIntegrationTest {
     @Autowired OmsSwitchHistoryRepository switchHistoryRepository;
     @Autowired MessageAuditRepository messageAuditRepository;
     @Autowired InventorySellableProjectionRepository projectionRepository;
+    @Autowired ConnectorHealthCheckRepository healthCheckRepository;
+    @Autowired ConnectorOperationEventRepository operationEventRepository;
 
     @BeforeEach
     void seedData() {
         projectionRepository.deleteAll();
+        healthCheckRepository.deleteAll();
+        operationEventRepository.deleteAll();
         switchHistoryRepository.deleteAll();
         messageAuditRepository.deleteAll();
         authorizationRepository.deleteAll();
@@ -171,14 +177,26 @@ class IntegrationGovernanceControllerIntegrationTest {
     @Test
     void controllerEndpointsDeclareRequirePermission() throws Exception {
         assertPermission("landscape", "ic:adapter:view");
-        assertPermission("switchOms", "ic:adapter:switch", Map.class);
+        assertPermission("capabilities", "ic:adapter:view");
+        assertPermission("probeConnector", "ic:adapter:probe");
+        assertPermission("probeAll", "ic:adapter:probe");
+        assertPermission("healthChecks", "ic:adapter:view");
+        assertPermission("operations", "ic:adapter:view");
+        assertPermission("switchOms", "ic:adapter:switch");
         assertPermission("omsSwitchHistory", "ic:adapter:view");
-        assertPermission("cachedSellable", "ic:adapter:view", String.class, String.class, String.class, String.class);
-        assertPermission("availability", "ic:adapter:config", Map.class);
+        assertPermission("omsSwitchHistoryPage", "ic:adapter:view");
+        assertPermission("exportOmsSwitchHistory", "ic:adapter:view");
+        assertPermission("cachedSellable", "ic:adapter:view");
+        assertPermission("availability", "ic:adapter:availability");
+        assertPermission("validateConnectorConfig", "ic:adapter:config");
+        assertPermission("applyConnectorConfig", "ic:adapter:config");
     }
 
-    private void assertPermission(String methodName, String expected, Class<?>... parameterTypes) throws Exception {
-        Method method = IntegrationGovernanceController.class.getDeclaredMethod(methodName, parameterTypes);
+    private void assertPermission(String methodName, String expected) throws Exception {
+        Method method = java.util.Arrays.stream(IntegrationGovernanceController.class.getDeclaredMethods())
+            .filter(m -> m.getName().equals(methodName))
+            .findFirst()
+            .orElseThrow(() -> new AssertionError("Missing controller method " + methodName));
         RequirePermission annotation = method.getAnnotation(RequirePermission.class);
         assertNotNull(annotation, "Missing @RequirePermission on " + methodName);
         assertEquals(expected, annotation.value());
@@ -215,7 +233,7 @@ class IntegrationGovernanceControllerIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"sku\":\"RING-001\"}"))
             .andExpect(status().isForbidden())
-            .andExpect(jsonPath("$.message").value("Permission denied: ic:adapter:config"));
+            .andExpect(jsonPath("$.message").value("Permission denied: ic:adapter:availability"));
     }
 
     @Test
@@ -237,7 +255,7 @@ class IntegrationGovernanceControllerIntegrationTest {
         assertThat(bound.get("status")).isEqualTo("unknown");
         assertThat(bound.get("storedStatus")).isEqualTo("healthy");
         assertThat(bound.get("probed")).isEqualTo(false);
-        assertThat(bound.get("healthSource")).isEqualTo("SEED");
+        assertThat(bound.get("healthSource")).isEqualTo("SIMULATED_UNPROBED");
         assertThat(bound.get("lastCheckedAt")).isNull();
         assertThat(bound.get("source")).isEqualTo("OMS_SIMULATOR:oms-baison");
         assertThat(bound.get("simulated")).isEqualTo(true);
@@ -251,6 +269,8 @@ class IntegrationGovernanceControllerIntegrationTest {
         assertThat(canary.get("authorized")).isEqualTo(true);
         assertThat(canary.get("authorizationSource")).isEqualTo("ADMIN");
         assertThat(canary.get("switchable")).isEqualTo(true);
+        assertThat(canary.get("requiresHealthAck")).isEqualTo(true);
+        assertThat(canary.get("healthGate")).isEqualTo("UNPROBED_ACK_REQUIRED");
 
         Map<String, Object> payment = byId.get("payment-alipay");
         assertThat(payment.get("readOnly")).isEqualTo(true);
@@ -267,10 +287,12 @@ class IntegrationGovernanceControllerIntegrationTest {
         Map<String, Object> body = objectMapper.readValue(landscape.getResponse().getContentAsString(), Map.class);
         List<Map<String, Object>> rows = (List<Map<String, Object>>) body.get("data");
         for (Map<String, Object> row : rows) {
+            assertEquals(true, row.get("readOnly"));
+            assertEquals(true, row.get("scopeRestricted"));
             if ("oms".equals(row.get("type"))) {
                 assertEquals(false, row.get("authorized"));
                 assertEquals("GROUP_READ_ONLY", row.get("authorizationSource"));
-                assertEquals(true, row.get("readOnly"));
+                assertEquals(false, row.get("authorizationApplicable"));
                 assertEquals(false, row.get("switchable"));
             }
         }
@@ -353,7 +375,8 @@ class IntegrationGovernanceControllerIntegrationTest {
                 .header("X-CE-Tenant-Id", "maison-a")
                 .header("X-CE-Maison-Id", "maison-a")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"connectorId\":\"oms-baison-canary\",\"reason\":\"canary rollout\"}"))
+                .content("{\"connectorId\":\"oms-baison-canary\",\"reason\":\"canary rollout\","
+                    + "\"instanceId\":\"oms-baison-canary-nonprod\",\"acknowledgeUnprobed\":true}"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.data.connectorId").value("oms-baison-canary"))
             .andExpect(jsonPath("$.data.fromConnectorId").value("oms-baison"))
@@ -380,7 +403,8 @@ class IntegrationGovernanceControllerIntegrationTest {
                 .header("X-CE-Tenant-Id", "maison-a")
                 .header("X-CE-Maison-Id", "maison-a")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"connectorId\":\"oms-baison-canary\",\"reason\":\"retry\"}"))
+                .content("{\"connectorId\":\"oms-baison-canary\",\"reason\":\"retry\","
+                    + "\"instanceId\":\"oms-baison-canary-nonprod\",\"acknowledgeUnprobed\":true}"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.data.idempotent").value(true))
             .andExpect(jsonPath("$.data.historyId").value(org.hamcrest.Matchers.nullValue()));
@@ -396,6 +420,213 @@ class IntegrationGovernanceControllerIntegrationTest {
             .andExpect(jsonPath("$.data[0].toConnectorId").value("oms-baison-canary"))
             .andExpect(jsonPath("$.data[0].reason").value("canary rollout"))
             .andExpect(jsonPath("$.data[0].operatedBy").value("integrator-user"));
+
+        mockMvc.perform(get("/api/v1/integrations/oms/history/page")
+                .param("page", "0").param("size", "5")
+                .param("connectorId", "oms-baison-canary")
+                .header("Authorization", "Bearer " + integratorToken())
+                .header("X-CE-Tenant-Id", "maison-a")
+                .header("X-CE-Maison-Id", "maison-a"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.total").value(1))
+            .andExpect(jsonPath("$.data.items[0].toConnectorId").value("oms-baison-canary"))
+            .andExpect(jsonPath("$.data.hasNext").value(false));
+
+        mockMvc.perform(get("/api/v1/integrations/oms/history/export")
+                .header("Authorization", "Bearer " + integratorToken())
+                .header("X-CE-Tenant-Id", "maison-a")
+                .header("X-CE-Maison-Id", "maison-a"))
+            .andExpect(status().isOk())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                .string(org.hamcrest.Matchers.containsString("toConnectorId")))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                .string(org.hamcrest.Matchers.containsString("canary rollout")));
+    }
+
+    @Test
+    void simulatedProbeIsHonestAndDoesNotPersistLiveHealth() throws Exception {
+        mockMvc.perform(post("/api/v1/integrations/connectors/oms-baison/probe")
+                .header("Authorization", "Bearer " + integratorToken())
+                .header("X-CE-Tenant-Id", "maison-a")
+                .header("X-CE-Maison-Id", "maison-a"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.probed").value(false))
+            .andExpect(jsonPath("$.data.skipped").value(true))
+            .andExpect(jsonPath("$.data.healthSource").value("SIMULATED_UNPROBED"))
+            .andExpect(jsonPath("$.data.status").value("unknown"));
+        assertEquals(0, healthCheckRepository.count());
+        mockMvc.perform(get("/api/v1/integrations/landscape")
+                .header("Authorization", "Bearer " + integratorToken())
+                .header("X-CE-Tenant-Id", "maison-a")
+                .header("X-CE-Maison-Id", "maison-a"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data[0].probed").value(false));
+    }
+
+    @Test
+    void liveHealthProbePersistsAndSatisfiesSwitchHealthGate() throws Exception {
+        com.sun.net.httpserver.HttpServer server = com.sun.net.httpserver.HttpServer.create(
+            new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/health", exchange -> {
+            byte[] body = "ok".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, body.length);
+            try (var out = exchange.getResponseBody()) { out.write(body); }
+        });
+        server.start();
+        try {
+            String base = "http://127.0.0.1:" + server.getAddress().getPort();
+            Connector live = new Connector();
+            live.setId("oms-live");
+            live.setName("OMS Live");
+            live.setType("oms");
+            live.setVersion("9.0.0");
+            live.setStatus("unknown");
+            live.setSimulated(false);
+            live.setOwner("INTEGRATION");
+            connectorRepository.save(live);
+            ConnectorInstance inst = new ConnectorInstance();
+            inst.setId("oms-live-prod");
+            inst.setConnectorId("oms-live");
+            inst.setEnvironment("prod");
+            inst.setEndpoint(base);
+            inst.setStatus("unknown");
+            inst.setVersion("9.0.0");
+            inst.setSimulated(false);
+            inst.setProvider("GENERIC");
+            inst.setMappingProfile("BAISON_V1");
+            inst.setAuthMode("NONE");
+            inst.setHealthPath("/health");
+            instanceRepository.save(inst);
+            seedAuthorization("maison-a", "maison-a", "oms-live", "ADMIN");
+
+            mockMvc.perform(post("/api/v1/integrations/connectors/oms-live/probe")
+                    .param("instanceId", "oms-live-prod")
+                    .header("Authorization", "Bearer " + integratorToken())
+                    .header("X-CE-Tenant-Id", "maison-a")
+                    .header("X-CE-Maison-Id", "maison-a"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.probed").value(true))
+                .andExpect(jsonPath("$.data.status").value("healthy"))
+                .andExpect(jsonPath("$.data.healthSource").value("PROBE"));
+
+            mockMvc.perform(get("/api/v1/integrations/landscape")
+                    .header("Authorization", "Bearer " + integratorToken())
+                    .header("X-CE-Tenant-Id", "maison-a")
+                    .header("X-CE-Maison-Id", "maison-a"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.connectorId=='oms-live')].status").value("healthy"))
+                .andExpect(jsonPath("$.data[?(@.connectorId=='oms-live')].probed").value(true))
+                .andExpect(jsonPath("$.data[?(@.connectorId=='oms-live')].healthSource").value("PROBE"));
+
+            mockMvc.perform(post("/api/v1/integrations/oms/switch")
+                    .header("Authorization", "Bearer " + integratorToken())
+                    .header("X-CE-Tenant-Id", "maison-a")
+                    .header("X-CE-Maison-Id", "maison-a")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"connectorId\":\"oms-live\",\"reason\":\"promote live\","
+                        + "\"instanceId\":\"oms-live-prod\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.instanceId").value("oms-live-prod"));
+            assertThat(operationEventRepository.findAll()).anyMatch(e -> "probe".equals(e.getAction())
+                && "oms-live".equals(e.getConnectorId()) && "COMPLETED".equals(e.getStatus()));
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void multiEnvironmentInstanceSelectionAndSwitchBindingAreConsistent() throws Exception {
+        ConnectorInstance prod = new ConnectorInstance();
+        prod.setId("oms-baison-canary-prod");
+        prod.setConnectorId("oms-baison-canary");
+        prod.setEnvironment("prod");
+        prod.setEndpoint("sim://oms-baison-canary-prod");
+        prod.setStatus("healthy");
+        prod.setVersion("2.2.0");
+        prod.setSimulated(true);
+        instanceRepository.save(prod);
+
+        mockMvc.perform(get("/api/v1/integrations/landscape")
+                .param("environment", "prod")
+                .header("Authorization", "Bearer " + integratorToken())
+                .header("X-CE-Tenant-Id", "maison-a")
+                .header("X-CE-Maison-Id", "maison-a"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data[?(@.connectorId=='oms-baison-canary')].instanceId")
+                .value("oms-baison-canary-prod"))
+            .andExpect(jsonPath("$.data[?(@.connectorId=='oms-baison-canary')].environment").value("prod"));
+
+        mockMvc.perform(post("/api/v1/integrations/oms/switch")
+                .header("Authorization", "Bearer " + integratorToken())
+                .header("X-CE-Tenant-Id", "maison-a")
+                .header("X-CE-Maison-Id", "maison-a")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"connectorId\":\"oms-baison-canary\",\"reason\":\"prod switch\","
+                    + "\"instanceId\":\"oms-baison-canary-prod\",\"environment\":\"prod\","
+                    + "\"acknowledgeUnprobed\":true}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.instanceId").value("oms-baison-canary-prod"));
+
+        MaisonConnectorBinding binding = bindingRepository
+            .findByTenantIdAndMaisonIdAndConnectorType("maison-a", "maison-a", "oms").orElseThrow();
+        assertEquals("oms-baison-canary-prod", binding.getInstanceId());
+
+        mockMvc.perform(post("/api/v1/integrations/oms/switch")
+                .header("Authorization", "Bearer " + integratorToken())
+                .header("X-CE-Tenant-Id", "maison-a")
+                .header("X-CE-Maison-Id", "maison-a")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"connectorId\":\"oms-baison-canary\",\"reason\":\"wrong env\","
+                    + "\"instanceId\":\"oms-baison-canary-prod\",\"environment\":\"sit\","
+                    + "\"acknowledgeUnprobed\":true}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("environment does not match")));
+    }
+
+    @Test
+    void declarativeConfigValidateAndApplyAreGovernedAndRejectUnsafeInputs() throws Exception {
+        String valid = "{\"connectors\":[{\"id\":\"oms-new\",\"name\":\"OMS New\","
+            + "\"type\":\"oms\",\"version\":\"1.0.0\",\"instances\":[{\"id\":\"oms-new-prod\","
+            + "\"environment\":\"prod\",\"endpoint\":\"https://oms.example.test\","
+            + "\"provider\":\"GENERIC\",\"mappingProfile\":\"BAISON_V1\","
+            + "\"authMode\":\"BEARER\",\"credentialRef\":\"env:OMS_NEW_TOKEN\"}]}]}";
+        mockMvc.perform(post("/api/v1/integrations/connectors/config/validate")
+                .header("Authorization", "Bearer " + integratorToken())
+                .header("X-CE-Tenant-Id", "maison-a")
+                .header("X-CE-Maison-Id", "maison-a")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(valid))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.valid").value(true))
+            .andExpect(jsonPath("$.data.dryRun").value(true));
+        assertThat(connectorRepository.findById("oms-new")).isEmpty();
+
+        mockMvc.perform(post("/api/v1/integrations/connectors/config/apply")
+                .header("Authorization", "Bearer " + integratorToken())
+                .header("X-CE-Tenant-Id", "maison-a")
+                .header("X-CE-Maison-Id", "maison-a")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(valid))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.valid").value(true))
+            .andExpect(jsonPath("$.data.applied").value(true));
+        ConnectorInstance saved = instanceRepository.findById("oms-new-prod").orElseThrow();
+        assertEquals("env:OMS_NEW_TOKEN", saved.getCredentialRef());
+        assertEquals("DECLARATIVE_API", saved.getConfigSource());
+        assertEquals("BAISON_V1", saved.getMappingProfile());
+
+        String payment = "{\"connectors\":[{\"id\":\"pay-x\",\"name\":\"Pay X\","
+            + "\"type\":\"payment\",\"version\":\"1.0.0\",\"instances\":[{\"id\":\"pay-x-prod\","
+            + "\"environment\":\"prod\",\"endpoint\":\"https://pay.example.test\"}]}]}";
+        mockMvc.perform(post("/api/v1/integrations/connectors/config/validate")
+                .header("Authorization", "Bearer " + integratorToken())
+                .header("X-CE-Tenant-Id", "maison-a")
+                .header("X-CE-Maison-Id", "maison-a")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(payment))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.valid").value(false))
+            .andExpect(jsonPath("$.data.errors[0]").value(org.hamcrest.Matchers.containsString("Payment connectors")));
     }
 
     @Test

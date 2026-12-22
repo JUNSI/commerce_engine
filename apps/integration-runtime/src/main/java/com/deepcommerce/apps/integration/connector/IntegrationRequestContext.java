@@ -9,7 +9,7 @@ import java.util.Set;
  */
 public final class IntegrationRequestContext {
 
-    public record Identity(String userId, String username, Set<String> roles) {
+    public record Identity(String userId, String username, Set<String> roles, String workspaceId) {
         public String actor() {
             if (username != null && !username.isBlank()) return username;
             return userId;
@@ -32,6 +32,11 @@ public final class IntegrationRequestContext {
     public static String getActor() {
         Identity identity = CURRENT.get();
         return identity == null ? null : identity.actor();
+    }
+
+    public static String getWorkspaceId() {
+        Identity identity = CURRENT.get();
+        return identity == null ? null : identity.workspaceId();
     }
 
     static void clear() {

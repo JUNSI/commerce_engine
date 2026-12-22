@@ -108,6 +108,42 @@ await step('integration landscape real data + availability timeout + OMS switch'
   const availText = await avail.innerText()
   if (!/TIMEOUT/.test(availText) && !/技术超时/.test(availText)) throw new Error('availability not typed timeout: ' + availText)
   if (!/模拟来源/.test(availText)) throw new Error('simulated source not labeled: ' + availText)
+
+  // Available query writes a projection; the cached projection panel must read it back from Integration Runtime.
+  await page.locator('#availability-simulate').selectOption('available')
+  await page.getByRole('button', { name: '查询可售' }).click()
+  await avail.getByText(/AVAILABLE|可售/).first().waitFor({ timeout: 10000 })
+  await page.getByText('可售缓存投影').waitFor({ timeout: 10000 })
+  await page.getByText('Projection ID').first().waitFor({ timeout: 10000 })
+
+  // Switch to the second authorized OMS for maison-a with explicit unprobed acknowledgement, then switch back.
+  await page.getByRole('tab', { name: /全景/ }).click()
+  const switchTo = async (name, reason) => {
+    const card = page.getByTestId('integration-card').filter({ hasText: name }).first()
+    await card.waitFor({ timeout: 10000 })
+    await card.getByRole('button', { name: '切换', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.waitFor({ timeout: 5000 })
+    await dialog.locator('#oms-switch-ack').check()
+    await dialog.locator('#oms-switch-reason').fill(reason)
+    await dialog.getByRole('button', { name: '切换', exact: true }).click()
+    await page.getByText(new RegExp('OMS 已切换为 ' + name)).waitFor({ timeout: 15000 })
+  }
+  await switchTo('OMS-Baison Canary', 'Local H2 smoke switch to canary')
+  await page.getByRole('tab', { name: /OMS 与可售/ }).click()
+  await page.getByText('OMS-Baison Canary').first().waitFor({ timeout: 10000 })
+  await page.getByText('Local H2 smoke switch to canary').first().waitFor({ timeout: 10000 })
+  await page.getByRole('tab', { name: /全景/ }).click()
+  await switchTo('OMS-Baison', 'Local H2 smoke switch back to primary')
+  await page.getByRole('tab', { name: /运行与治理/ }).click()
+  await page.getByText('作用域操作时间线').waitFor({ timeout: 10000 })
+  await page.getByText(/Local H2 smoke switch back to primary/).first().waitFor({ timeout: 10000 })
+  await page.getByRole('button', { name: '探测全部实时连接器' }).click()
+  await page.getByText(/探测完成/).first().waitFor({ timeout: 15000 })
+  const probeText = await page.getByText(/探测完成/).first().innerText()
+  if (!/0 个健康/.test(probeText) || !/模拟跳过/.test(probeText)) throw new Error('simulated probes were not honestly skipped: ' + probeText)
+  await page.getByRole('tab', { name: /适配器目录/ }).click()
+  await page.getByText('BAISON_V1').first().waitFor({ timeout: 10000 })
 })
 
 let orderNo = ''

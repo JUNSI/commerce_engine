@@ -74,6 +74,7 @@ export const ROLE_PERMISSIONS: Record<RoleKey, string[]> = {
   risk_rev: ['oc:order:view', 'oc:risk:handle', 'oc:customer:view', 'oc:customer:mask'],
   integrator: [
     'oc:inventory:view', 'ic:adapter:view', 'ic:adapter:config', 'ic:adapter:switch',
+    'ic:adapter:probe', 'ic:adapter:availability',
     'ic:mapping:view', 'ic:mapping:edit', 'ic:dlq:view', 'ic:dlq:retry',
     'ic:cert:manage', 'ic:webhook:manage', 'ic:rec:handle', 'ic:rec:view', 'sc:config:view', 'sc:config:edit', 'sc:config:approve', 'av:view',
     'sc:saga:view', 'sc:saga:edit', 'sc:saga:approve', 'sc:saga:activate',

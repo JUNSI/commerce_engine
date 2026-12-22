@@ -57,7 +57,8 @@ public class AuditAspect {
 
     private boolean isAuthEndpoint(ProceedingJoinPoint joinPoint, HttpServletRequest request) {
         String path = request != null ? request.getRequestURI() : null;
-        if (path != null && (path.startsWith("/admin/api/v1/auth/"))) {
+        if (path != null && (path.startsWith("/admin/api/v1/auth/")
+                || path.equals("/internal/audit/events"))) {
             return true;
         }
         if (joinPoint.getSignature() instanceof MethodSignature signature) {

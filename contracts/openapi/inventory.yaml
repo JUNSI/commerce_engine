@@ -31,7 +31,7 @@ paths:
     post:
       operationId: queryOmsAvailability
       tags: [Integration Governance]
-      summary: OMS 标准可售查询（Integration Runtime；需 ic:adapter:config）
+      summary: OMS 标准可售查询（Integration Runtime；需 ic:adapter:availability）
       description: |
         通过当前 Maison 绑定且已授权的 OMS 查询标准可售结果，并写入最近操作记录/可售投影。
         仅 AVAILABLE 结果进入可售缓存；OUT_OF_STOCK（显式拒绝）、TIMEOUT/UNAVAILABLE/UNKNOWN
@@ -39,7 +39,7 @@ paths:
         作用域的旧 AVAILABLE 投影失效。Group 工作空间调用返回 403。simulateResult 仅在
         `ce.integration.simulator.allowed=true` 时可用；模拟/合成路径恒为 simulated=true 且
         source=OMS_SIMULATOR:<connectorId>，真实 HTTP 路径为 simulated=false 且 source=OMS_HTTP:<connectorId>。
-        请求需携带合法 JWT（角色需含 ic:adapter:config）及可信 X-CE-Tenant-Id/X-CE-Maison-Id（可选 X-CE-Market-Id/X-CE-Selling-Entity-Id）。
+        请求需携带合法 JWT（角色需含 ic:adapter:availability）及可信 X-CE-Tenant-Id/X-CE-Maison-Id（可选 X-CE-Market-Id/X-CE-Selling-Entity-Id）。
       parameters:
         - $ref: '_common.yaml#/components/parameters/XChannel'
         - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}, description: 当前租户/品牌作用域}
@@ -542,6 +542,158 @@ paths:
                 $ref: '#/components/schemas/OmsSwitchHistoryEnvelope'
         '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
         '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+  /api/v1/integrations/capabilities:
+    get:
+      operationId: getIntegrationRuntimeCapabilities
+      tags: [Integration Governance]
+      summary: Integration Runtime 功能开关能力（需 ic:adapter:view）
+      description: 返回 probeEnabled / simulatorAllowed / configApplyEnabled / defaultEnvironment，供前端诚实显示功能可用性而非展示死按钮。
+      parameters:
+        - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+  /api/v1/integrations/connectors/{connectorId}/probe:
+    post:
+      operationId: probeIntegrationConnector
+      tags: [Integration Governance]
+      summary: 执行实时健康探测（需 ic:adapter:probe；仅 Maison；受 feature flag 控制）
+      description: |
+        HTTP(S) 实例使用有界超时发起真实探测并持久化 connector_health_checks（source=LIVE）。
+        模拟/非 HTTP 实例返回 probed=false、healthSource=SIMULATED_UNPROBED、skipped=true，且不写入
+        LIVE 健康记录。ce.integration.health-probe.enabled=false 时返回 403。Group 返回 403。
+      parameters:
+        - {name: connectorId, in: path, required: true, schema: {type: string}}
+        - {name: instanceId, in: query, required: false, schema: {type: string}}
+        - {name: environment, in: query, required: false, schema: {type: string}}
+        - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
+        - {name: X-CE-Maison-Id, in: header, required: true, schema: {type: string}}
+      responses:
+        '200': {description: 探测结果或诚实跳过结果}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+        '404': {$ref: '_common.yaml#/components/responses/NotFound'}
+  /api/v1/integrations/connectors/probe:
+    post:
+      operationId: probeAllIntegrationConnectors
+      tags: [Integration Governance]
+      summary: 批量探测实时连接器（需 ic:adapter:probe；仅 Maison）
+      description: 逐个探测配置实例，模拟/非 HTTP 连接器计入 skipped，不伪造健康。
+      parameters:
+        - {name: environment, in: query, required: false, schema: {type: string}}
+        - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
+        - {name: X-CE-Maison-Id, in: header, required: true, schema: {type: string}}
+      responses:
+        '200': {description: 汇总 total/healthy/unhealthy/skipped/results}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+  /api/v1/integrations/health/checks:
+    get:
+      operationId: listConnectorHealthChecks
+      tags: [Integration Governance]
+      summary: 最近实时探测记录（需 ic:adapter:view）
+      parameters:
+        - {name: connectorId, in: query, required: false, schema: {type: string}}
+        - {name: limit, in: query, required: false, schema: {type: integer, maximum: 100}}
+        - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
+      responses:
+        '200': {description: LIVE probe history（仅真实探测记录）}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+  /api/v1/integrations/operations:
+    get:
+      operationId: listIntegrationOperations
+      tags: [Integration Governance]
+      summary: 当前 Maison 连接器操作时间线（需 ic:adapter:view）
+      description: 仅返回当前 tenant/Maison 的 connector_operation_events；Group 返回空列表；支持 connectorId/action/limit 过滤。
+      parameters:
+        - {name: connectorId, in: query, required: false, schema: {type: string}}
+        - {name: action, in: query, required: false, schema: {type: string}}
+        - {name: limit, in: query, required: false, schema: {type: integer, maximum: 100}}
+        - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
+        - {name: X-CE-Maison-Id, in: header, required: false, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+  /api/v1/integrations/oms/history/page:
+    get:
+      operationId: pageOmsSwitchHistory
+      tags: [Integration Governance]
+      summary: 分页筛选 OMS 切换历史（需 ic:adapter:view；仅 Maison）
+      parameters:
+        - {name: connectorId, in: query, required: false, schema: {type: string}}
+        - {name: operator, in: query, required: false, schema: {type: string}}
+        - {name: from, in: query, required: false, schema: {type: string, description: yyyy-MM-dd or ISO date-time}}
+        - {name: to, in: query, required: false, schema: {type: string}}
+        - {name: page, in: query, required: false, schema: {type: integer, default: 0}}
+        - {name: size, in: query, required: false, schema: {type: integer, default: 10, maximum: 100}}
+        - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
+        - {name: X-CE-Maison-Id, in: header, required: true, schema: {type: string}}
+      responses:
+        '200': {description: "{items,total,page,size,hasNext}"}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+  /api/v1/integrations/oms/history/export:
+    get:
+      operationId: exportOmsSwitchHistory
+      tags: [Integration Governance]
+      summary: 导出 OMS 切换历史 CSV（需 ic:adapter:view；仅 Maison）
+      parameters:
+        - {name: connectorId, in: query, required: false, schema: {type: string}}
+        - {name: operator, in: query, required: false, schema: {type: string}}
+        - {name: from, in: query, required: false, schema: {type: string}}
+        - {name: to, in: query, required: false, schema: {type: string}}
+        - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
+        - {name: X-CE-Maison-Id, in: header, required: true, schema: {type: string}}
+      responses:
+        '200': {description: CSV, content: {text/csv: {schema: {type: string}}}}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+  /api/v1/integrations/connectors/config/validate:
+    post:
+      operationId: validateDeclarativeConnectorConfig
+      tags: [Integration Governance]
+      summary: 校验收敛式连接器/实例配置（需 ic:adapter:config；dry-run 不写入）
+      description: |
+        声明式接入路径（替代种子数据/旧适配器写接口）：仅允许非 Payment 类型，凭据只接受
+        env:/config:/secret: 引用（禁止明文），校验 provider/mappingProfile/authMode/healthPath/timeoutMs。
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, additionalProperties: true}}}
+      responses:
+        '200': {description: "{valid, dryRun, errors|changes}"}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+  /api/v1/integrations/connectors/config/apply:
+    post:
+      operationId: applyDeclarativeConnectorConfig
+      tags: [Integration Governance]
+      summary: 应用声明式连接器/实例配置（需 ic:adapter:config；feature flag 默认关闭）
+      description: ce.integration.config-apply.enabled=false 时返回 403；应用时 upsert connector/instance 配置元数据并写入审计。
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, additionalProperties: true}}}
+      responses:
+        '200': {description: "{valid, dryRun:false, applied:true, changes}"}
+        '400': {$ref: '_common.yaml#/components/responses/BadRequest'}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
+  /api/v1/integrations/master-data/status:
+    get:
+      operationId: getMasterDataProjectionStatus
+      tags: [Integration Governance]
+      summary: 外部主数据投影同步状态（需 ic:adapter:view；仅 Maison）
+      description: 按域汇总投影记录数、来源、同步时间与状态；未同步/仅合成来源显式标记，不伪造成功。
+      parameters:
+        - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
+        - {name: X-CE-Maison-Id, in: header, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK}
+        '401': {$ref: '_common.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: '_common.yaml#/components/responses/Forbidden'}
 components:
   schemas:
     OmsAvailabilityRequest:
@@ -597,6 +749,8 @@ components:
           description: 实际执行路径来源前缀；模拟/合成路径恒为 OMS_SIMULATOR:<id>，真实 HTTP 为 OMS_HTTP:<id>
         mappedFrom: {type: string, enum: [BAISON_V1, BAOZUN_V1, NONE], example: BAISON_V1}
         projectionId: {type: integer, nullable: true, description: 仅 AVAILABLE/cacheable 结果写入投影后返回，否则为 null}
+        operationStatus: {type: string, enum: [COMPLETED, FAILED], description: COMPLETED 表示 OMS 调用完成（含 OUT_OF_STOCK 业务拒绝）；FAILED 表示调用失败/结果不确定}
+        operationSucceeded: {type: boolean, description: AVAILABLE/OUT_OF_STOCK 为 true；超时/鉴权/配置错误为 false}
     AvailabilityResultEnvelope:
       type: object
       properties:
@@ -654,9 +808,11 @@ components:
           description: 有效健康状态；未探测时非 disabled 一律 unknown，不伪装 healthy
         storedStatus: {type: string, description: 连接器/实例配置或种子中的原始状态}
         probed: {type: boolean, description: 是否经过真实健康探测；当前无探测记录时为 false}
-        healthSource: {type: string, enum: [PROBE, SEED, UNPROBED]}
+        healthSource: {type: string, enum: [PROBE, SIMULATED_UNPROBED, SEED, UNPROBED]}
         lastCheckedAt: {type: string, format: date-time, nullable: true}
         healthDetail: {type: string}
+        responseTimeMs: {type: integer, nullable: true}
+        probeReason: {type: string, nullable: true}
         version: {type: string}
         simulated: {type: boolean, description: 实际执行路径是否模拟/合成}
         source: {type: string, example: "OMS_SIMULATOR:oms-baison"}
@@ -668,18 +824,37 @@ components:
         authorizationSource:
           type: string
           enum: [BINDING, BINDING_UNAUTHORIZED, ADMIN, BRAND_CONTRACT, SEED, NONE, DENIED, GROUP_READ_ONLY, NOT_REQUIRED]
+        authorizationApplicable: {type: boolean, description: Group 或非 OMS 场景为 false，UI 不应显示“未授权”}
         bound: {type: boolean}
         readOnly: {type: boolean}
         readOnlyReason: {type: string, nullable: true}
-        switchable: {type: boolean, description: 后端判定可切换（OMS、非只读、非 Group、已授权、未绑定、非 disabled）}
+        scopeRestricted: {type: boolean, description: Group 工作空间为 true，全部连接器只读}
+        switchable: {type: boolean, description: 后端判定可切换（OMS、非只读、非 Group、已授权、未绑定、非 disabled、有实例、健康门槛通过）}
+        healthGate: {type: string, enum: [HEALTHY, UNPROBED_ACK_REQUIRED, UNHEALTHY, DISABLED, NO_INSTANCE, NOT_APPLICABLE]}
+        requiresHealthAck: {type: boolean}
         instanceId: {type: string, nullable: true}
         environment: {type: string, nullable: true}
+        instanceConfigured: {type: boolean}
+        instanceVersion: {type: string, nullable: true}
+        provider: {type: string, nullable: true}
+        mappingProfile: {type: string, nullable: true}
+        authMode: {type: string, enum: [NONE, BEARER, API_KEY]}
+        credentialConfigured: {type: boolean}
+        healthPath: {type: string, nullable: true}
+        configSource: {type: string, nullable: true}
+        configVersion: {type: string, nullable: true}
         lastOperation:
           type: object
+          description: 仅当前 tenant/Maison 的操作事件（Group 不返回跨 Maison 操作）
           properties:
             action: {type: string, example: switch}
-            timestamp: {type: string, example: "2026-12-20 00:31"}
+            timestamp: {type: string, format: date-time, example: "2026-12-20T00:31:02.955"}
             success: {type: boolean}
+            operationStatus: {type: string, enum: [COMPLETED, FAILED, SKIPPED]}
+            availabilityStatus: {type: string, nullable: true}
+            message: {type: string, nullable: true}
+            actor: {type: string, nullable: true}
+            traceId: {type: string, nullable: true}
     IntegrationLandscapeEnvelope:
       type: object
       properties:
@@ -696,6 +871,9 @@ components:
       properties:
         connectorId: {type: string, example: oms-baison-canary}
         reason: {type: string, minLength: 1, maxLength: 512, example: canary rollout}
+        instanceId: {type: string, nullable: true, description: 目标连接器实例 ID；绑定写入该实例并校验环境一致性}
+        environment: {type: string, nullable: true, description: 目标实例环境；提供时必须与实例环境一致}
+        acknowledgeUnprobed: {type: boolean, default: false, description: 目标 OMS 无实时健康探测结果时必须显式确认；live unhealthy 永远拒绝}
     OmsSwitchBinding:
       type: object
       properties:

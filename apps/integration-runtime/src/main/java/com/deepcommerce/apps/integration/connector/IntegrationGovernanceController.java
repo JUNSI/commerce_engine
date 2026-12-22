@@ -7,10 +7,14 @@ import com.deepcommerce.platform.security.permission.RequirePermission;
 import com.deepcommerce.platform.trace.TraceContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 @RestController
@@ -19,18 +23,119 @@ import java.util.Map;
 public class IntegrationGovernanceController {
 
     private final IntegrationGovernanceService governanceService;
+    private final IntegrationConfigService configService;
 
     @RequirePermission("ic:adapter:view")
     @GetMapping("/api/v1/integrations/landscape")
-    public ResponseEntity<?> landscape() {
+    public ResponseEntity<?> landscape(
+            @RequestParam(value = "environment", required = false) String environment,
+            @RequestParam(value = "q", required = false) String q,
+            @RequestParam(value = "type", required = false) String type,
+            @RequestParam(value = "status", required = false) String status,
+            @RequestParam(value = "probed", required = false) String probed,
+            @RequestParam(value = "bound", required = false) String bound,
+            @RequestParam(value = "authorized", required = false) String authorized,
+            @RequestParam(value = "switchable", required = false) String switchable,
+            @RequestParam(value = "source", required = false) String source,
+            @RequestParam(value = "page", required = false) Integer page,
+            @RequestParam(value = "size", required = false) Integer size) {
         try {
             TransactionScopeContext.require();
-            return ResponseEntity.ok(Result.ok(governanceService.landscape(), TraceContext.getOrCreate()));
+            Map<String, String> filters = new LinkedHashMap<>();
+            putIfPresent(filters, "q", q);
+            putIfPresent(filters, "type", type);
+            putIfPresent(filters, "status", status);
+            putIfPresent(filters, "probed", probed);
+            putIfPresent(filters, "bound", bound);
+            putIfPresent(filters, "authorized", authorized);
+            putIfPresent(filters, "switchable", switchable);
+            putIfPresent(filters, "source", source);
+            if (page != null || size != null) {
+                int safePage = page == null ? 0 : page;
+                int safeSize = size == null ? 20 : size;
+                return ResponseEntity.ok(Result.ok(
+                    governanceService.landscapePage(environment, filters, safePage, safeSize),
+                    TraceContext.getOrCreate()));
+            }
+            return ResponseEntity.ok(Result.ok(
+                governanceService.landscape(environment, filters), TraceContext.getOrCreate()));
         } catch (DcException e) {
             return errorResponse(e);
         } catch (IllegalStateException e) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                .body(Result.error("TENANT_SCOPE_REQUIRED", e.getMessage(), TraceContext.getOrCreate()));
+            return scopeOrInternalError(e);
+        }
+    }
+
+    @RequirePermission("ic:adapter:view")
+    @GetMapping("/api/v1/integrations/capabilities")
+    public ResponseEntity<?> capabilities() {
+        try {
+            TransactionScopeContext.require();
+            return ResponseEntity.ok(Result.ok(governanceService.runtimeCapabilities(), TraceContext.getOrCreate()));
+        } catch (DcException e) {
+            return errorResponse(e);
+        } catch (IllegalStateException e) {
+            return scopeOrInternalError(e);
+        }
+    }
+
+    @RequirePermission("ic:adapter:probe")
+    @PostMapping("/api/v1/integrations/connectors/{connectorId}/probe")
+    public ResponseEntity<?> probeConnector(
+            @PathVariable("connectorId") String connectorId,
+            @RequestParam(value = "instanceId", required = false) String instanceId,
+            @RequestParam(value = "environment", required = false) String environment) {
+        try {
+            return ResponseEntity.ok(Result.ok(
+                governanceService.probeConnector(connectorId, instanceId, environment),
+                TraceContext.getOrCreate()));
+        } catch (DcException e) {
+            return errorResponse(e);
+        } catch (IllegalStateException e) {
+            return scopeOrInternalError(e);
+        }
+    }
+
+    @RequirePermission("ic:adapter:probe")
+    @PostMapping("/api/v1/integrations/connectors/probe")
+    public ResponseEntity<?> probeAll(@RequestParam(value = "environment", required = false) String environment) {
+        try {
+            return ResponseEntity.ok(Result.ok(governanceService.probeAll(environment), TraceContext.getOrCreate()));
+        } catch (DcException e) {
+            return errorResponse(e);
+        } catch (IllegalStateException e) {
+            return scopeOrInternalError(e);
+        }
+    }
+
+    @RequirePermission("ic:adapter:view")
+    @GetMapping("/api/v1/integrations/health/checks")
+    public ResponseEntity<?> healthChecks(
+            @RequestParam(value = "connectorId", required = false) String connectorId,
+            @RequestParam(value = "limit", required = false) Integer limit) {
+        try {
+            return ResponseEntity.ok(Result.ok(
+                governanceService.recentHealthChecks(connectorId, limit), TraceContext.getOrCreate()));
+        } catch (DcException e) {
+            return errorResponse(e);
+        } catch (IllegalStateException e) {
+            return scopeOrInternalError(e);
+        }
+    }
+
+    @RequirePermission("ic:adapter:view")
+    @GetMapping("/api/v1/integrations/operations")
+    public ResponseEntity<?> operations(
+            @RequestParam(value = "connectorId", required = false) String connectorId,
+            @RequestParam(value = "action", required = false) String action,
+            @RequestParam(value = "limit", required = false) Integer limit) {
+        try {
+            return ResponseEntity.ok(Result.ok(
+                governanceService.operations(connectorId, action, limit), TraceContext.getOrCreate()));
+        } catch (DcException e) {
+            return errorResponse(e);
+        } catch (IllegalStateException e) {
+            return scopeOrInternalError(e);
         }
     }
 
@@ -40,14 +145,17 @@ public class IntegrationGovernanceController {
         try {
             String connectorId = body == null || body.get("connectorId") == null ? null : String.valueOf(body.get("connectorId"));
             String reason = body == null || body.get("reason") == null ? null : String.valueOf(body.get("reason"));
+            String instanceId = body == null || body.get("instanceId") == null ? null : String.valueOf(body.get("instanceId"));
+            String environment = body == null || body.get("environment") == null ? null : String.valueOf(body.get("environment"));
+            boolean acknowledgeUnprobed = body != null && parseBoolean(body.get("acknowledgeUnprobed"));
             return ResponseEntity.ok(Result.ok(
-                governanceService.switchOms(connectorId, reason, IntegrationRequestContext.getActor()),
+                governanceService.switchOms(connectorId, reason, IntegrationRequestContext.getActor(),
+                    instanceId, environment, acknowledgeUnprobed),
                 TraceContext.getOrCreate()));
         } catch (DcException e) {
             return errorResponse(e);
         } catch (IllegalStateException e) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                .body(Result.error("TENANT_SCOPE_REQUIRED", e.getMessage(), TraceContext.getOrCreate()));
+            return scopeOrInternalError(e);
         }
     }
 
@@ -60,8 +168,56 @@ public class IntegrationGovernanceController {
         } catch (DcException e) {
             return errorResponse(e);
         } catch (IllegalStateException e) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                .body(Result.error("TENANT_SCOPE_REQUIRED", e.getMessage(), TraceContext.getOrCreate()));
+            return scopeOrInternalError(e);
+        }
+    }
+
+    @RequirePermission("ic:adapter:view")
+    @GetMapping("/api/v1/integrations/oms/history/page")
+    public ResponseEntity<?> omsSwitchHistoryPage(
+            @RequestParam(value = "connectorId", required = false) String connectorId,
+            @RequestParam(value = "operator", required = false) String operator,
+            @RequestParam(value = "from", required = false) String from,
+            @RequestParam(value = "to", required = false) String to,
+            @RequestParam(value = "page", defaultValue = "0") int page,
+            @RequestParam(value = "size", defaultValue = "10") int size) {
+        try {
+            Map<String, String> filters = new LinkedHashMap<>();
+            putIfPresent(filters, "connectorId", connectorId);
+            putIfPresent(filters, "operator", operator);
+            putIfPresent(filters, "from", from);
+            putIfPresent(filters, "to", to);
+            return ResponseEntity.ok(Result.ok(
+                governanceService.omsSwitchHistoryPage(filters, page, size), TraceContext.getOrCreate()));
+        } catch (DcException e) {
+            return errorResponse(e);
+        } catch (IllegalStateException e) {
+            return scopeOrInternalError(e);
+        }
+    }
+
+    @RequirePermission("ic:adapter:view")
+    @GetMapping(value = "/api/v1/integrations/oms/history/export", produces = "text/csv")
+    public ResponseEntity<?> exportOmsSwitchHistory(
+            @RequestParam(value = "connectorId", required = false) String connectorId,
+            @RequestParam(value = "operator", required = false) String operator,
+            @RequestParam(value = "from", required = false) String from,
+            @RequestParam(value = "to", required = false) String to) {
+        try {
+            Map<String, String> filters = new LinkedHashMap<>();
+            putIfPresent(filters, "connectorId", connectorId);
+            putIfPresent(filters, "operator", operator);
+            putIfPresent(filters, "from", from);
+            putIfPresent(filters, "to", to);
+            byte[] csv = governanceService.exportOmsSwitchHistory(filters).getBytes(StandardCharsets.UTF_8);
+            return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"oms-switch-history.csv\"")
+                .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
+                .body(csv);
+        } catch (DcException e) {
+            return errorResponse(e);
+        } catch (IllegalStateException e) {
+            return scopeOrInternalError(e);
         }
     }
 
@@ -82,22 +238,60 @@ public class IntegrationGovernanceController {
         } catch (DcException e) {
             return errorResponse(e);
         } catch (IllegalStateException e) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                .body(Result.error("TENANT_SCOPE_REQUIRED", e.getMessage(), TraceContext.getOrCreate()));
+            return scopeOrInternalError(e);
         }
     }
 
-    @RequirePermission("ic:adapter:config")
+    @RequirePermission("ic:adapter:availability")
     @PostMapping("/api/v1/inventory/availability")
     public ResponseEntity<?> availability(@RequestBody(required = false) Map<String, Object> body) {
         try {
             TransactionScopeContext.require();
+            if (body == null) {
+                return ResponseEntity.badRequest()
+                    .body(Result.error("INVALID_REQUEST", "request body is required", TraceContext.getOrCreate()));
+            }
             return ResponseEntity.ok(Result.ok(governanceService.queryAvailability(body), TraceContext.getOrCreate()));
         } catch (DcException e) {
             return errorResponse(e);
         } catch (IllegalStateException e) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                .body(Result.error("TENANT_SCOPE_REQUIRED", e.getMessage(), TraceContext.getOrCreate()));
+            return scopeOrInternalError(e);
+        }
+    }
+
+    @RequirePermission("ic:adapter:config")
+    @PostMapping("/api/v1/integrations/connectors/config/validate")
+    public ResponseEntity<?> validateConnectorConfig(@RequestBody(required = false) Map<String, Object> body) {
+        try {
+            return ResponseEntity.ok(Result.ok(configService.validateConfig(body), TraceContext.getOrCreate()));
+        } catch (DcException e) {
+            return errorResponse(e);
+        } catch (IllegalStateException e) {
+            return scopeOrInternalError(e);
+        }
+    }
+
+    @RequirePermission("ic:adapter:config")
+    @PostMapping("/api/v1/integrations/connectors/config/apply")
+    public ResponseEntity<?> applyConnectorConfig(@RequestBody(required = false) Map<String, Object> body) {
+        try {
+            return ResponseEntity.ok(Result.ok(configService.applyConfig(body), TraceContext.getOrCreate()));
+        } catch (DcException e) {
+            return errorResponse(e);
+        } catch (IllegalStateException e) {
+            return scopeOrInternalError(e);
+        }
+    }
+
+    private static boolean parseBoolean(Object value) {
+        if (value instanceof Boolean b) return b;
+        if (value == null) return false;
+        return "true".equalsIgnoreCase(String.valueOf(value).trim());
+    }
+
+    private static void putIfPresent(Map<String, String> map, String key, String value) {
+        if (value != null && !value.isBlank()) {
+            map.put(key, value.trim());
         }
     }
 
@@ -107,9 +301,21 @@ public class IntegrationGovernanceController {
             case FORBIDDEN -> HttpStatus.FORBIDDEN;
             case NOT_FOUND -> HttpStatus.NOT_FOUND;
             case CONFLICT -> HttpStatus.CONFLICT;
+            case DEPENDENCY_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
+            case INTERNAL_ERROR -> HttpStatus.INTERNAL_SERVER_ERROR;
             default -> HttpStatus.BAD_REQUEST;
         };
         return ResponseEntity.status(status)
             .body(Result.error(e.getErrorCode().name(), e.getMessage(), TraceContext.getOrCreate()));
+    }
+
+    private ResponseEntity<?> scopeOrInternalError(IllegalStateException e) {
+        String message = e.getMessage() == null ? "" : e.getMessage();
+        if (message.toLowerCase().contains("scope")) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(Result.error("TENANT_SCOPE_REQUIRED", message, TraceContext.getOrCreate()));
+        }
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+            .body(Result.error("INTERNAL_ERROR", message, TraceContext.getOrCreate()));
     }
 }

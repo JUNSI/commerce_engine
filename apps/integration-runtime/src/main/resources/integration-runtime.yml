@@ -57,6 +57,15 @@ ce:
       require-mfa: ${CE_INTEGRATION_REQUIRE_MFA:false}
     simulator:
       allowed: ${CE_INTEGRATION_SIMULATOR_ALLOWED:false}
+    health-probe:
+      enabled: ${CE_INTEGRATION_HEALTH_PROBE_ENABLED:false}
+      interval-ms: ${CE_INTEGRATION_HEALTH_PROBE_INTERVAL_MS:60000}
+      initial-delay-ms: ${CE_INTEGRATION_HEALTH_PROBE_INITIAL_DELAY_MS:30000}
+    config-apply:
+      enabled: ${CE_INTEGRATION_CONFIG_APPLY_ENABLED:false}
+    default-environment: ${CE_INTEGRATION_DEFAULT_ENVIRONMENT:non-prod}
+    audit:
+      admin-bff-url: ${CE_INTEGRATION_AUDIT_ADMIN_URL:}
     callback:
       verify:
         enabled: ${CE_INTEGRATION_CALLBACK_VERIFY_ENABLED:true}
@@ -64,6 +73,8 @@ ce:
       timestamp-window-seconds: ${CE_INTEGRATION_CALLBACK_TIMESTAMP_WINDOW_SECONDS:300}
       tenant:
         enforce: ${CE_INTEGRATION_CALLBACK_TENANT_ENFORCE:true}
+  internal:
+    service-token: ${CE_INTERNAL_SERVICE_TOKEN:}
   synthetic:
     enabled: ${CE_SYNTHETIC_ENABLED:false}
   ownership:

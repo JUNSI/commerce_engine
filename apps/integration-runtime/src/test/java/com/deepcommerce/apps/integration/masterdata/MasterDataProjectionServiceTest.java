@@ -152,6 +152,24 @@ class MasterDataProjectionServiceTest {
     }
 
     @Test
+    void statusSummarizesDomainsAndExplicitlyMarksSyntheticSource() {
+        TransactionScopeContext.set(TransactionScope.builder().tenantId("maison-a").maisonId("maison-a").build());
+        MasterDataProjection synthetic = row("store", "S1", "{\"id\":\"S1\"}");
+        synthetic.setSourceSystem("SYNTHETIC_SEED");
+        MasterDataProjection customer = row("customer", "C1", "{\"customerId\":\"C1\"}");
+        when(repository.findByTenantIdAndMaisonIdOrderByDomainAscSourceIdAsc("maison-a", "maison-a"))
+            .thenReturn(List.of(customer, synthetic));
+        MasterDataProjectionService service = new MasterDataProjectionService(repository, new ObjectMapper());
+
+        Map<String, Object> status = service.status();
+        assertThat(status.get("totalRecords")).isEqualTo(2);
+        assertThat(status.get("status")).isEqualTo("SYNTHETIC_ONLY");
+        assertThat((List<?>) status.get("domains")).hasSize(2);
+        assertThat((List<String>) status.get("sources")).contains("SAP", "SYNTHETIC_SEED");
+        assertThat(status.get("lastSyncedAt")).isNotNull();
+    }
+
+    @Test
     void pagedDomainSearchWithoutFiltersKeepsNullPatterns() {
         TransactionScopeContext.set(TransactionScope.builder().tenantId("maison-a").maisonId("maison-a").build());
         when(repository.searchDomain(eq("maison-a"), eq("maison-a"), eq("customer"),

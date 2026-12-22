@@ -80,6 +80,11 @@ public class AdapterProxyController {
         return new PageResult<>(data, list.size(), page, size, (long) to < list.size());
     }
 
+    /**
+     * Legacy compatibility read only. Integration Runtime /api/v1/integrations/landscape is the
+     * authoritative connector directory; new UI surfaces must not read from this legacy store.
+     */
+    @Deprecated
     @RequirePermission("ic:adapter:view")
     @GetMapping("/adapters")
     public Result<PageResult<Map<String, Object>>> listAdapters(
@@ -141,6 +146,8 @@ public class AdapterProxyController {
         return Result.ok(TraceContext.getOrCreate());
     }
 
+    /** Legacy compatibility read only; use Integration Runtime landscape/detail APIs instead. */
+    @Deprecated
     @RequirePermission("ic:adapter:view")
     @GetMapping("/adapters/{vendor}")
     public Result<Map<String, Object>> getAdapter(@PathVariable String vendor) {

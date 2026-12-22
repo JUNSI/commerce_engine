@@ -34,6 +34,9 @@ class IntegrationGovernanceServiceTest {
     @Mock OmsSwitchHistoryRepository switchHistoryRepository;
     @Mock MessageAuditRepository messageAuditRepository;
     @Mock SiemAuditForwarder siemAuditForwarder;
+    @Mock OmsSellableProjectionService sellableProjectionService;
+    @Mock ConnectorOperationEventRepository operationEventRepository;
+    @Mock ConnectorHealthCheckRepository healthCheckRepository;
 
     IntegrationGovernanceService service;
     Connector connector;
@@ -48,6 +51,9 @@ class IntegrationGovernanceServiceTest {
         ReflectionTestUtils.setField(service, "switchHistoryRepository", switchHistoryRepository);
         ReflectionTestUtils.setField(service, "messageAuditRepository", messageAuditRepository);
         ReflectionTestUtils.setField(service, "siemAuditForwarder", siemAuditForwarder);
+        ReflectionTestUtils.setField(service, "sellableProjectionService", sellableProjectionService);
+        ReflectionTestUtils.setField(service, "operationEventRepository", operationEventRepository);
+        ReflectionTestUtils.setField(service, "healthCheckRepository", healthCheckRepository);
         TransactionScopeContext.set(TransactionScope.builder().tenantId("maison-a").maisonId("maison-a").build());
 
         lenient().when(bindingRepository.findByConnectorTypeAndConnectorId("oms", "oms-baison"))
@@ -106,6 +112,7 @@ class IntegrationGovernanceServiceTest {
     private ConnectorInstance omsInstance(String id) {
         ConnectorInstance i = new ConnectorInstance();
         i.setId(id);
+        i.setConnectorId(id.replace("-nonprod", ""));
         i.setEnvironment("non-prod");
         i.setEndpoint("sim://" + id);
         i.setStatus("healthy");
@@ -118,8 +125,7 @@ class IntegrationGovernanceServiceTest {
     void landscapeExposesAuthorizedBindingHonestHealthAndSimulatedSource() {
         when(bindingRepository.findByTenantIdAndMaisonId("maison-a", "maison-a")).thenReturn(List.of(binding));
         when(connectorRepository.findAllByOrderByTypeAscNameAsc()).thenReturn(List.of(connector));
-        when(instanceRepository.findFirstByConnectorIdOrderByEnvironmentAsc("oms-baison"))
-            .thenReturn(Optional.of(instance));
+        when(instanceRepository.findAll()).thenReturn(List.of(instance));
 
         List<Map<String, Object>> rows = service.landscape();
         assertEquals(1, rows.size());
@@ -134,7 +140,7 @@ class IntegrationGovernanceServiceTest {
         assertEquals("unknown", view.get("status"));
         assertEquals("healthy", view.get("storedStatus"));
         assertEquals(false, view.get("probed"));
-        assertEquals("SEED", view.get("healthSource"));
+        assertEquals("SIMULATED_UNPROBED", view.get("healthSource"));
         assertNull(view.get("lastCheckedAt"));
         assertNotNull(view.get("healthDetail"));
         assertEquals(false, view.get("readOnly"));
@@ -150,8 +156,7 @@ class IntegrationGovernanceServiceTest {
         unboundInstance.setSimulated(false);
         when(bindingRepository.findByTenantIdAndMaisonId("maison-a", "maison-a")).thenReturn(List.of(binding));
         when(connectorRepository.findAllByOrderByTypeAscNameAsc()).thenReturn(List.of(unbound));
-        when(instanceRepository.findFirstByConnectorIdOrderByEnvironmentAsc("oms-baozun"))
-            .thenReturn(Optional.of(unboundInstance));
+        when(instanceRepository.findAll()).thenReturn(List.of(unboundInstance));
 
         Map<String, Object> view = service.landscape().get(0);
         assertEquals(false, view.get("authorized"));
@@ -162,7 +167,7 @@ class IntegrationGovernanceServiceTest {
         assertEquals(false, view.get("switchable"));
         assertEquals("unknown", view.get("status"));
         assertEquals(false, view.get("probed"));
-        assertEquals("SEED", view.get("healthSource"));
+        assertEquals("SIMULATED_UNPROBED", view.get("healthSource"));
     }
 
     @Test
@@ -180,10 +185,7 @@ class IntegrationGovernanceServiceTest {
         when(authorizationRepository.findByTenantIdAndMaisonId("maison-a", "maison-a"))
             .thenReturn(List.of(authorization("maison-a", "maison-a", "oms-baozun", true, "ADMIN")));
         when(connectorRepository.findAllByOrderByTypeAscNameAsc()).thenReturn(List.of(target, payment));
-        when(instanceRepository.findFirstByConnectorIdOrderByEnvironmentAsc("oms-baozun"))
-            .thenReturn(Optional.of(omsInstance("oms-baozun-nonprod")));
-        when(instanceRepository.findFirstByConnectorIdOrderByEnvironmentAsc("payment-alipay"))
-            .thenReturn(Optional.empty());
+        when(instanceRepository.findAll()).thenReturn(List.of(omsInstance("oms-baozun-nonprod")));
 
         List<Map<String, Object>> rows = service.landscape();
         Map<String, Object> targetView = rows.stream()
@@ -202,8 +204,7 @@ class IntegrationGovernanceServiceTest {
     void landscapeMarksGroupWorkspaceReadOnlyWithNoAuthorizedOms() {
         TransactionScopeContext.set(TransactionScope.builder().tenantId("group").build());
         when(connectorRepository.findAllByOrderByTypeAscNameAsc()).thenReturn(List.of(connector));
-        when(instanceRepository.findFirstByConnectorIdOrderByEnvironmentAsc("oms-baison"))
-            .thenReturn(Optional.of(instance));
+        when(instanceRepository.findAll()).thenReturn(List.of(instance));
 
         Map<String, Object> view = service.landscape().get(0);
         assertEquals(false, view.get("authorized"));
@@ -219,31 +220,41 @@ class IntegrationGovernanceServiceTest {
             .thenReturn(Optional.of(binding));
         when(connectorRepository.findById("oms-baison")).thenReturn(Optional.of(connector));
         when(instanceRepository.findById("oms-baison-nonprod")).thenReturn(Optional.of(instance));
+        Map<String, Object> availability = new java.util.LinkedHashMap<>();
+        availability.put("status", "TIMEOUT");
+        availability.put("available", false);
+        availability.put("simulated", true);
+        availability.put("source", "OMS_SIMULATOR:oms-baison");
+        availability.put("mappedFrom", "BAISON_V1");
+        availability.put("retryable", true);
+        availability.put("explicitReject", false);
+        availability.put("cacheable", false);
+        availability.put("inventoryPromise", false);
+        availability.put("allocationImplemented", false);
+        availability.put("nodeCode", "DEFAULT");
+        availability.put("channel", "web");
+        availability.put("sellingEntityId", "DEFAULT");
+        availability.put("marketId", "cn");
+        availability.put("tenantId", "maison-a");
+        availability.put("maisonId", "maison-a");
+        availability.put("connectorName", "OMS-Baison");
+        availability.put("message", "OMS dependency timed out; outcome unknown");
+        when(sellableProjectionService.query(any(), any(), any(), any())).thenReturn(availability);
 
         Map<String, Object> result = service.queryAvailability(
             Map.of("sku", "RING-001", "simulateResult", "timeout"));
 
         assertEquals("TIMEOUT", result.get("status"));
         assertEquals(false, result.get("available"));
-        assertEquals(true, result.get("simulated"));
-        assertEquals("OMS_SIMULATOR:oms-baison", result.get("source"));
-        assertEquals("BAISON_V1", result.get("mappedFrom"));
-        assertEquals(true, result.get("retryable"));
-        assertEquals(false, result.get("explicitReject"));
-        assertEquals(false, result.get("cacheable"));
-        assertEquals(false, result.get("inventoryPromise"));
-        assertEquals(false, result.get("allocationImplemented"));
-        assertEquals("DEFAULT", result.get("nodeCode"));
-        assertEquals("web", result.get("channel"));
-        assertEquals("DEFAULT", result.get("sellingEntityId"));
-        assertEquals("cn", result.get("marketId"));
         assertEquals("maison-a", result.get("tenantId"));
-        assertEquals("maison-a", result.get("maisonId"));
-        assertEquals("OMS-Baison", result.get("connectorName"));
-        ArgumentCaptor<Connector> saved = ArgumentCaptor.forClass(Connector.class);
-        verify(connectorRepository).save(saved.capture());
-        assertEquals(false, saved.getValue().getLastOperationSuccess());
-        assertEquals("availability", saved.getValue().getLastOperationAction());
+        verify(connectorRepository, never()).save(any());
+        ArgumentCaptor<ConnectorOperationEvent> event = ArgumentCaptor.forClass(ConnectorOperationEvent.class);
+        verify(operationEventRepository).save(event.capture());
+        assertEquals("availability", event.getValue().getAction());
+        assertEquals("FAILED", event.getValue().getStatus());
+        assertEquals("TIMEOUT", event.getValue().getAvailabilityStatus());
+        assertEquals(false, event.getValue().getSuccess());
+        assertEquals("maison-a", event.getValue().getMaisonId());
     }
 
     @Test
@@ -291,8 +302,7 @@ class IntegrationGovernanceServiceTest {
     void switchOmsRejectsUnauthorizedTargetWithoutSideEffects() {
         Connector target = omsConnector("oms-baozun", "OMS-Baozun");
         when(connectorRepository.findById("oms-baozun")).thenReturn(Optional.of(target));
-        when(instanceRepository.findFirstByConnectorIdOrderByEnvironmentAsc("oms-baozun"))
-            .thenReturn(Optional.of(omsInstance("oms-baozun-nonprod")));
+        when(instanceRepository.findAll()).thenReturn(List.of(omsInstance("oms-baozun-nonprod")));
         when(bindingRepository.findByTenantIdAndMaisonIdAndConnectorType("maison-a", "maison-a", "oms"))
             .thenReturn(Optional.of(binding));
 
@@ -316,8 +326,7 @@ class IntegrationGovernanceServiceTest {
         otherMaison.setConnectorId("oms-baozun");
         otherMaison.setAuthorized(true);
         when(connectorRepository.findById("oms-baozun")).thenReturn(Optional.of(target));
-        when(instanceRepository.findFirstByConnectorIdOrderByEnvironmentAsc("oms-baozun"))
-            .thenReturn(Optional.of(omsInstance("oms-baozun-nonprod")));
+        when(instanceRepository.findAll()).thenReturn(List.of(omsInstance("oms-baozun-nonprod")));
         when(bindingRepository.findByConnectorTypeAndConnectorId("oms", "oms-baozun"))
             .thenReturn(List.of(otherMaison));
 
@@ -349,8 +358,7 @@ class IntegrationGovernanceServiceTest {
         Connector target = omsConnector("oms-baozun", "OMS-Baozun");
         ConnectorInstance targetInstance = omsInstance("oms-baozun-nonprod");
         when(connectorRepository.findById("oms-baozun")).thenReturn(Optional.of(target));
-        when(instanceRepository.findFirstByConnectorIdOrderByEnvironmentAsc("oms-baozun"))
-            .thenReturn(Optional.of(targetInstance));
+        when(instanceRepository.findById("oms-baozun-nonprod")).thenReturn(Optional.of(targetInstance));
         when(bindingRepository.findByTenantIdAndMaisonIdAndConnectorType("maison-a", "maison-a", "oms"))
             .thenReturn(Optional.of(binding));
         when(bindingRepository.findByConnectorTypeAndConnectorId("oms", "oms-baozun"))
@@ -368,7 +376,8 @@ class IntegrationGovernanceServiceTest {
             return audit;
         });
 
-        Map<String, Object> result = service.switchOms("oms-baozun", "planned failover", "alice");
+        Map<String, Object> result = service.switchOms(
+            "oms-baozun", "planned failover", "alice", "oms-baozun-nonprod", "non-prod", true);
 
         assertEquals("oms-baozun", result.get("connectorId"));
         assertEquals("oms-baison", result.get("fromConnectorId"));
@@ -381,8 +390,13 @@ class IntegrationGovernanceServiceTest {
         assertEquals("oms-baozun", binding.getConnectorId());
         assertEquals(true, binding.getAuthorized());
         verify(bindingRepository).save(binding);
-        verify(connectorRepository).save(target);
-        assertEquals("switch", target.getLastOperationAction());
+        assertEquals("oms-baozun-nonprod", binding.getInstanceId());
+        verify(connectorRepository, never()).save(any());
+        ArgumentCaptor<ConnectorOperationEvent> op = ArgumentCaptor.forClass(ConnectorOperationEvent.class);
+        verify(operationEventRepository).save(op.capture());
+        assertEquals("switch", op.getValue().getAction());
+        assertEquals("COMPLETED", op.getValue().getStatus());
+        assertEquals("oms-baison", op.getValue().getRelatedConnectorId());
         ArgumentCaptor<OmsSwitchHistory> history = ArgumentCaptor.forClass(OmsSwitchHistory.class);
         verify(switchHistoryRepository).save(history.capture());
         assertEquals("oms-baison", history.getValue().getFromConnectorId());
@@ -401,8 +415,7 @@ class IntegrationGovernanceServiceTest {
     @Test
     void switchOmsIsIdempotentForSameTargetWithoutDuplicateHistory() {
         when(connectorRepository.findById("oms-baison")).thenReturn(Optional.of(connector));
-        when(instanceRepository.findFirstByConnectorIdOrderByEnvironmentAsc("oms-baison"))
-            .thenReturn(Optional.of(instance));
+        when(instanceRepository.findAll()).thenReturn(List.of(instance));
         when(bindingRepository.findByTenantIdAndMaisonIdAndConnectorType("maison-a", "maison-a", "oms"))
             .thenReturn(Optional.of(binding));
         when(bindingRepository.findByConnectorTypeAndConnectorId("oms", "oms-baison"))
@@ -417,6 +430,115 @@ class IntegrationGovernanceServiceTest {
         verify(bindingRepository, never()).save(any());
         verify(connectorRepository, never()).save(any());
         verify(switchHistoryRepository, never()).save(any());
+    }
+
+
+    @Test
+    void switchOmsRequiresExplicitAcknowledgementWhenTargetHealthIsUnprobed() {
+        Connector target = omsConnector("oms-baozun", "OMS-Baozun");
+        when(connectorRepository.findById("oms-baozun")).thenReturn(Optional.of(target));
+        when(instanceRepository.findById("oms-baozun-nonprod"))
+            .thenReturn(Optional.of(omsInstance("oms-baozun-nonprod")));
+        when(bindingRepository.findByTenantIdAndMaisonIdAndConnectorType("maison-a", "maison-a", "oms"))
+            .thenReturn(Optional.of(binding));
+        when(bindingRepository.findByConnectorTypeAndConnectorId("oms", "oms-baozun"))
+            .thenReturn(List.of(binding));
+        when(authorizationRepository.findByTenantIdAndMaisonIdAndConnectorId("maison-a", "maison-a", "oms-baozun"))
+            .thenReturn(Optional.of(authorization("maison-a", "maison-a", "oms-baozun", true, "ADMIN")));
+
+        DcException error = assertThrows(DcException.class,
+            () -> service.switchOms("oms-baozun", "planned failover", "alice",
+                "oms-baozun-nonprod", "non-prod", false));
+        assertTrue(error.getMessage().contains("acknowledgeUnprobed"));
+        verify(bindingRepository, never()).save(any());
+        verify(switchHistoryRepository, never()).save(any());
+    }
+
+    @Test
+    void landscapeSelectsInstanceFromRequestedEnvironmentInsteadOfFirstAlphabetically() {
+        ConnectorInstance prod = omsInstance("oms-baozun-prod");
+        prod.setConnectorId("oms-baozun");
+        prod.setEnvironment("prod");
+        prod.setEndpoint("sim://oms-baozun-prod");
+        ConnectorInstance sit = omsInstance("oms-baozun-sit");
+        sit.setConnectorId("oms-baozun");
+        sit.setEnvironment("sit");
+        sit.setEndpoint("sim://oms-baozun-sit");
+        when(bindingRepository.findByTenantIdAndMaisonId("maison-a", "maison-a")).thenReturn(List.of(binding));
+        when(connectorRepository.findAllByOrderByTypeAscNameAsc()).thenReturn(List.of(omsConnector("oms-baozun", "OMS-Baozun")));
+        when(instanceRepository.findAll()).thenReturn(List.of(prod, sit));
+
+        Map<String, Object> view = service.landscape("prod", Map.of()).get(0);
+        assertEquals("oms-baozun-prod", view.get("instanceId"));
+        assertEquals("prod", view.get("environment"));
+        assertTrue(service.landscape("sit", Map.of()).stream()
+            .anyMatch(row -> "oms-baozun-sit".equals(row.get("instanceId"))));
+    }
+
+    @Test
+    void landscapeFiltersServerSideAndUsesScopedOperationEventsOnly() {
+        when(bindingRepository.findByTenantIdAndMaisonId("maison-a", "maison-a")).thenReturn(List.of(binding));
+        when(connectorRepository.findAllByOrderByTypeAscNameAsc()).thenReturn(List.of(connector));
+        when(instanceRepository.findAll()).thenReturn(List.of(instance));
+        ConnectorOperationEvent event = new ConnectorOperationEvent();
+        event.setTenantId("maison-a");
+        event.setMaisonId("maison-a");
+        event.setConnectorId("oms-baison");
+        event.setAction("availability");
+        event.setStatus("COMPLETED");
+        event.setAvailabilityStatus("OUT_OF_STOCK");
+        event.setSuccess(true);
+        event.setActor("alice");
+        when(operationEventRepository.findTop100ByTenantIdAndMaisonIdOrderByOperatedAtDescIdDesc("maison-a", "maison-a"))
+            .thenReturn(List.of(event));
+
+        List<Map<String, Object>> rows = service.landscape(null, Map.of("type", "oms", "status", "unprobed"));
+        assertEquals(1, rows.size());
+        @SuppressWarnings("unchecked")
+        Map<String, Object> last = (Map<String, Object>) rows.get(0).get("lastOperation");
+        assertEquals("availability", last.get("action"));
+        assertEquals("OUT_OF_STOCK", last.get("availabilityStatus"));
+        assertEquals(true, last.get("success"));
+
+        assertTrue(service.landscape(null, Map.of("type", "payment")).isEmpty());
+        verify(operationEventRepository, never())
+            .findTop100ByTenantIdAndMaisonIdOrderByOperatedAtDescIdDesc("maison-b", "maison-b");
+    }
+
+    @Test
+    void availabilityFailsClosedWhenProjectionServiceIsUnavailableAndValidatesSimulation() {
+        when(bindingRepository.findByTenantIdAndMaisonIdAndConnectorType("maison-a", "maison-a", "oms"))
+            .thenReturn(Optional.of(binding));
+        when(connectorRepository.findById("oms-baison")).thenReturn(Optional.of(connector));
+        when(instanceRepository.findById("oms-baison-nonprod")).thenReturn(Optional.of(instance));
+
+        DcException invalidSim = assertThrows(DcException.class,
+            () -> service.queryAvailability(Map.of("sku", "RING-001", "simulateResult", "not-a-mode")));
+        assertTrue(invalidSim.getMessage().contains("Unsupported simulateResult"));
+
+        ReflectionTestUtils.setField(service, "sellableProjectionService", null);
+        DcException unavailable = assertThrows(DcException.class,
+            () -> service.queryAvailability(Map.of("sku", "RING-001")));
+        assertEquals(com.deepcommerce.platform.error.DcErrorCode.DEPENDENCY_UNAVAILABLE, unavailable.getErrorCode());
+    }
+
+    @Test
+    void outOfStockIsCompletedBusinessAnswerNotOperationFailure() {
+        when(bindingRepository.findByTenantIdAndMaisonIdAndConnectorType("maison-a", "maison-a", "oms"))
+            .thenReturn(Optional.of(binding));
+        when(connectorRepository.findById("oms-baison")).thenReturn(Optional.of(connector));
+        when(instanceRepository.findById("oms-baison-nonprod")).thenReturn(Optional.of(instance));
+        when(sellableProjectionService.query(any(), any(), any(), any()))
+            .thenReturn(new java.util.LinkedHashMap<>(Map.of(
+                "status", "OUT_OF_STOCK", "available", false, "message", "Confirmed out of stock")));
+
+        Map<String, Object> result = service.queryAvailability(Map.of("sku", "RING-001"));
+        assertEquals("OUT_OF_STOCK", result.get("status"));
+        ArgumentCaptor<ConnectorOperationEvent> event = ArgumentCaptor.forClass(ConnectorOperationEvent.class);
+        verify(operationEventRepository).save(event.capture());
+        assertEquals("COMPLETED", event.getValue().getStatus());
+        assertEquals("OUT_OF_STOCK", event.getValue().getAvailabilityStatus());
+        assertEquals(true, event.getValue().getSuccess());
     }
 
     private OmsConnectorAuthorization authorization(String tenantId, String maisonId, String connectorId,

@@ -143,9 +143,42 @@ const RELEASES = [
 ]
 
 const INTEGRATIONS = [
-  { connectorId: 'oms-baison', name: 'OMS-Baison', type: 'oms', status: 'healthy', version: '2.1.0', simulated: true, owner: 'INTEGRATION', authorized: true, bound: true, instanceId: 'oms-baison-nonprod', environment: 'non-prod', lastOperation: { action: 'binding', timestamp: '2026-12-19 10:00', success: true } },
-  { connectorId: 'oms-baozun', name: 'OMS-Baozun', type: 'oms', status: 'healthy', version: '1.8.3', simulated: true, owner: 'INTEGRATION', authorized: true, bound: false, instanceId: 'oms-baozun-nonprod', environment: 'non-prod' },
-  { connectorId: 'payment-alipay', name: 'Alipay (Payment Runtime)', type: 'payment', status: 'healthy', version: '3.0.1', simulated: true, owner: 'PAYMENT', authorized: true, bound: false },
+  {
+    connectorId: 'oms-baison', name: 'OMS-Baison', type: 'oms', status: 'unknown', storedStatus: 'healthy',
+    probed: false, healthSource: 'SIMULATED_UNPROBED',
+    healthDetail: 'Simulated connector status has not been verified by a live health probe',
+    version: '2.1.0', simulated: true, source: 'OMS_SIMULATOR:oms-baison', owner: 'INTEGRATION',
+    authorized: true, authorizationSource: 'BINDING', authorizationApplicable: true, bound: true,
+    readOnly: false, switchable: false, healthGate: 'HEALTHY', requiresHealthAck: false,
+    scopeRestricted: false, instanceId: 'oms-baison-nonprod', environment: 'non-prod',
+    instanceConfigured: true, instanceVersion: '2.1.0', provider: 'BAISON', mappingProfile: 'BAISON_V1',
+    authMode: 'NONE', credentialConfigured: true, healthPath: '/health', configSource: 'SYNTHETIC_SEED',
+    configVersion: 'seed-v1',
+    lastOperation: { action: 'binding', timestamp: '2026-12-19T10:00:00', success: true, operationStatus: 'COMPLETED' },
+  },
+  {
+    connectorId: 'oms-baozun', name: 'OMS-Baozun', type: 'oms', status: 'unknown', storedStatus: 'healthy',
+    probed: false, healthSource: 'SIMULATED_UNPROBED',
+    healthDetail: 'Simulated connector status has not been verified by a live health probe',
+    version: '1.8.3', simulated: true, source: 'OMS_SIMULATOR:oms-baozun', owner: 'INTEGRATION',
+    authorized: true, authorizationSource: 'ADMIN', authorizationApplicable: true, bound: false,
+    readOnly: false, switchable: true, healthGate: 'UNPROBED_ACK_REQUIRED', requiresHealthAck: true,
+    scopeRestricted: false, instanceId: 'oms-baozun-nonprod', environment: 'non-prod',
+    instanceConfigured: true, instanceVersion: '1.8.3', provider: 'BAOZUN', mappingProfile: 'BAOZUN_V1',
+    authMode: 'NONE', credentialConfigured: true, healthPath: '/health', configSource: 'SYNTHETIC_SEED',
+    configVersion: 'seed-v1',
+  },
+  {
+    connectorId: 'payment-alipay', name: 'Alipay (Payment Runtime)', type: 'payment', status: 'unknown',
+    storedStatus: 'healthy', probed: false, healthSource: 'SIMULATED_UNPROBED',
+    healthDetail: 'Simulated connector status has not been verified by a live health probe',
+    version: '3.0.1', simulated: true, source: 'SIMULATOR:payment-alipay', owner: 'PAYMENT',
+    authorized: true, authorizationSource: 'NOT_REQUIRED', authorizationApplicable: false, bound: false,
+    readOnly: true, readOnlyReason: 'Managed by Payment Runtime; read-only in Integration landscape',
+    switchable: false, healthGate: 'NOT_APPLICABLE', requiresHealthAck: false, scopeRestricted: false,
+    provider: 'GENERIC', mappingProfile: 'GENERIC_V1', authMode: 'NONE', credentialConfigured: true,
+    healthPath: '/health', configSource: 'SYNTHETIC_SEED', configVersion: 'seed-v1',
+  },
 ]
 
 const DEFAULT_TRACE_EVENTS = [
@@ -350,32 +383,134 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
       simulation: true,
     })
   })
+  await page.route(/\/api\/v1\/integrations\/capabilities$/, async (route) => {
+    await fulfill(route, { probeEnabled: true, simulatorAllowed: true, configApplyEnabled: true, defaultEnvironment: 'non-prod' })
+  })
   await page.route(/\/api\/v1\/integrations\/landscape$/, async (route) => {
-    await fulfill(route, INTEGRATIONS)
+    const isGroup = route.request().headers()['x-ce-tenant-id'] === 'group'
+    await fulfill(route, isGroup
+      ? INTEGRATIONS.map((row) => ({
+          ...row,
+          bound: false,
+          switchable: false,
+          scopeRestricted: true,
+          readOnly: true,
+          readOnlyReason: 'Group workspace is read-only; switch to a Maison workspace to change OMS binding or query availability',
+          ...(row.type === 'oms'
+            ? {
+                authorized: false,
+                authorizationSource: 'GROUP_READ_ONLY',
+                authorizationApplicable: false,
+                healthGate: 'NOT_APPLICABLE',
+                requiresHealthAck: false,
+              }
+            : {}),
+        }))
+      : INTEGRATIONS)
   })
   await page.route(/\/api\/v1\/integrations\/oms\/switch$/, async (route) => {
-    await fulfill(route, { connectorId: 'oms-baozun', authorized: true })
+    await fulfill(route, {
+      connectorId: 'oms-baozun', authorized: true, fromConnectorId: 'oms-baison',
+      operatedBy: 'admin', maisonId: 'maison-a', updatedAt: '2026-12-19T10:00:00', idempotent: false,
+    })
+  })
+  await page.route(/\/api\/v1\/integrations\/oms\/history\/page/, async (route) => {
+    await fulfill(route, {
+      items: [{
+        id: 1, fromConnectorId: 'oms-baison', toConnectorId: 'oms-baozun',
+        reason: 'Planned failover', operatedBy: 'admin', operatedAt: '2026-12-19T10:00:00',
+        traceId: 'trace-mock-001', idempotent: false,
+      }],
+      total: 1, page: 0, size: 10, hasNext: false,
+    })
+  })
+  await page.route(/\/api\/v1\/integrations\/oms\/history\/export/, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'text/csv',
+      body: 'id,operatedAt,fromConnectorId,toConnectorId,reason,operatedBy,traceId,idempotent\n1,2026-12-19T10:00:00,oms-baison,oms-baozun,Planned failover,admin,trace-mock-001,false\n',
+    })
   })
   await page.route(/\/api\/v1\/integrations\/oms\/history$/, async (route) => {
     await fulfill(route, [])
   })
-  await page.route(/\/api\/v1\/inventory\/sellable/, async (route) => {
+  await page.route(/\/api\/v1\/integrations\/operations/, async (route) => {
+    await fulfill(route, [{
+      id: 1, connectorId: 'oms-baison', connectorType: 'oms', action: 'availability',
+      status: 'COMPLETED', availabilityStatus: 'OUT_OF_STOCK', success: true,
+      message: 'Confirmed out of stock', actor: 'admin', traceId: 'trace-mock-001',
+      operatedAt: '2026-12-19T10:00:00',
+    }])
+  })
+  await page.route(/\/api\/v1\/integrations\/health\/checks/, async (route) => {
     await fulfill(route, [])
+  })
+  await page.route(/\/api\/v1\/integrations\/master-data\/status/, async (route) => {
+    await fulfill(route, {
+      status: 'SYNTHETIC_ONLY', totalRecords: 8, sources: ['SYNTHETIC_SEED'],
+      lastSyncedAt: '2026-12-19T09:00:00',
+      domains: [{
+        domain: 'product', itemCount: 2, status: 'SYNCED', sources: ['SYNTHETIC_SEED'],
+        lastSyncedAt: '2026-12-19T09:00:00', synthetic: true,
+      }],
+    })
+  })
+  await page.route(/\/api\/v1\/integrations\/connectors\/probe$/, async (route) => {
+    await fulfill(route, { total: 0, healthy: 0, unhealthy: 0, skipped: 0, results: [] })
+  })
+  await page.route(/\/api\/v1\/integrations\/connectors\/[^/]+\/probe$/, async (route) => {
+    await fulfill(route, {
+      connectorId: 'oms-baozun', instanceId: 'oms-baozun-nonprod', environment: 'non-prod',
+      status: 'unknown', probed: false, healthSource: 'SIMULATED_UNPROBED',
+      healthDetail: 'Simulated connector status has not been verified by a live health probe',
+      reason: 'SIMULATED_UNPROBED', lastCheckedAt: null, latencyMs: null,
+      source: 'OMS_SIMULATOR:oms-baozun', skipped: true,
+    })
+  })
+  await page.route(/\/api\/v1\/inventory\/sellable/, async (route) => {
+    const sku = new URL(route.request().url()).searchParams.get('sku') || 'RING-001'
+    await fulfill(route, {
+      projectionId: 1, status: 'AVAILABLE', available: true, quantity: 1, sku,
+      source: 'OMS_SIMULATOR:oms-baison', mappedFrom: 'BAISON_V1', version: '2.1.0',
+      expiresAt: '2026-12-19T12:05:00Z', simulated: true,
+    })
   })
   await page.route(/\/api\/v1\/inventory\/availability$/, async (route) => {
     const body = route.request().postDataJSON?.() || {}
     const timeout = body.simulateResult === 'timeout'
+    const outOfStock = ['out_of_stock', 'stockout'].includes(body.simulateResult)
+    const available = !timeout && !outOfStock
     await fulfill(route, {
-      status: timeout ? 'TIMEOUT' : 'AVAILABLE',
-      available: !timeout,
+      status: timeout ? 'TIMEOUT' : outOfStock ? 'OUT_OF_STOCK' : 'AVAILABLE',
+      available,
+      operationStatus: timeout ? 'FAILED' : 'COMPLETED',
+      operationSucceeded: !timeout,
       simulated: true,
+      source: 'OMS_SIMULATOR:oms-baison',
+      mappedFrom: 'BAISON_V1',
       sku: body.sku || 'RING-001',
-      quantity: timeout ? 0 : Number(body.quantity || 1),
+      quantity: available ? Number(body.quantity || 1) : 0,
       connectorId: 'oms-baison',
       connectorName: 'OMS-Baison',
       version: '2.1.0',
       instanceId: 'oms-baison-nonprod',
-      message: timeout ? 'OMS dependency timed out; outcome unknown' : 'Availability returned by bound OMS',
+      tenantId: 'maison-a',
+      maisonId: 'maison-a',
+      marketId: 'cn',
+      sellingEntityId: body.sellingEntityId || 'SE-CARTIER-CN',
+      nodeCode: body.nodeCode || 'DEFAULT',
+      channel: body.channel || 'web',
+      retryable: timeout,
+      explicitReject: outOfStock,
+      cacheable: available,
+      inventoryPromise: false,
+      allocationImplemented: false,
+      projectionId: available ? 1 : null,
+      message: timeout
+        ? 'OMS dependency timed out; outcome unknown'
+        : outOfStock
+          ? 'Confirmed out of stock from OMS-Baison'
+          : 'Availability returned by bound OMS',
       observedAt: '2026-12-19T12:00:00Z',
       expiresAt: '2026-12-19T12:05:00Z',
     })

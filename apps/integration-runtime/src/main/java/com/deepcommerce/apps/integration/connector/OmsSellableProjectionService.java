@@ -17,15 +17,18 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * P0-24 standard OMS sellable query and projection. Baison and Baozun raw response shapes are
@@ -44,6 +47,14 @@ public class OmsSellableProjectionService {
 
     @Autowired(required = false)
     private PlatformTransactionManager transactionManager;
+
+    @Autowired(required = false)
+    private ConnectorCredentialResolver credentialResolver;
+
+    private static final Set<String> SIMULATE_MODES = Set.of(
+        "available", "out_of_stock", "stockout", "rejected", "timeout", "unavailable",
+        "auth_error", "authentication_error", "config_error", "configuration_error",
+        "unknown", "missing_field", "missing_fields");
 
     private final HttpClient httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
 
@@ -69,7 +80,10 @@ public class OmsSellableProjectionService {
             throw new DcException(DcErrorCode.FORBIDDEN,
                 "Group workspace cannot query commercial sellable inventory; switch to a Maison workspace");
         }
-        String sku = request == null || request.get("sku") == null ? null : String.valueOf(request.get("sku")).trim();
+        if (request == null) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "request body is required");
+        }
+        String sku = request.get("sku") == null ? null : String.valueOf(request.get("sku")).trim();
         if (sku == null || sku.isBlank()) {
             throw new DcException(DcErrorCode.INVALID_REQUEST, "sku is required");
         }
@@ -85,8 +99,14 @@ public class OmsSellableProjectionService {
         String marketId = firstNonBlank(scope.getMarketId(), "cn");
         String maisonId = firstNonBlank(scope.getMaisonId(), scope.getTenantId());
         String simulate = text(request.get("simulateResult"));
-        if (simulate != null && !simulate.isBlank() && !simulatorAllowed) {
-            throw new DcException(DcErrorCode.FORBIDDEN, "Simulator is disabled in this environment");
+        if (simulate != null && !simulate.isBlank()) {
+            if (!simulatorAllowed) {
+                throw new DcException(DcErrorCode.FORBIDDEN, "Simulator is disabled in this environment");
+            }
+            if (!SIMULATE_MODES.contains(simulate.trim().toLowerCase(Locale.ROOT))) {
+                throw new DcException(DcErrorCode.INVALID_REQUEST,
+                    "Unsupported simulateResult: " + simulate + ". Allowed: " + SIMULATE_MODES);
+            }
         }
         String mode = simulate == null || simulate.isBlank() ? "available" : simulate.trim().toLowerCase(Locale.ROOT);
         LocalDateTime observedAt = LocalDateTime.now();
@@ -106,6 +126,7 @@ public class OmsSellableProjectionService {
             throw new DcException(DcErrorCode.FORBIDDEN, "Simulator is disabled in this environment");
         }
 
+        OmsProviderProfile profile = OmsProviderProfile.resolve(connector, instance);
         MappedResult mapped;
         switch (mode) {
             case "timeout" -> mapped = new MappedResult("TIMEOUT", false, 0, nodeCode, "n/a",
@@ -119,19 +140,19 @@ public class OmsSellableProjectionService {
             case "unknown" -> mapped = new MappedResult("UNKNOWN", false, 0, nodeCode, "n/a",
                 "OMS response could not be determined", "NONE", false, false);
             case "missing_field", "missing_fields" -> mapped = new MappedResult("CONFIG_ERROR", false, 0,
-                nodeCode, "n/a", "OMS response is missing required fields", connectorMapping(connector), false, false);
+                nodeCode, "n/a", "OMS response is missing required fields", profile.mappingVersion(), false, false);
             case "rejected" -> mapped = new MappedResult("OUT_OF_STOCK", false, 0, nodeCode,
                 firstNonBlank(connector.getVersion(), "n/a"), "OMS explicitly rejected sellable request",
-                connectorMapping(connector), true, false);
+                profile.mappingVersion(), true, false);
             default -> {
                 int requestedQty = request.get("quantity") instanceof Number n ? Math.max(n.intValue(), 0) : 10;
                 boolean forceOutOfStock = List.of("out_of_stock", "stockout").contains(mode);
                 if (syntheticPath) {
-                    mapped = mapProviderRaw(connector.getId(), sku,
-                        syntheticRaw(connector.getId(), sku, nodeCode, connector.getVersion(), requestedQty,
+                    mapped = mapProviderRaw(profile, sku,
+                        syntheticRaw(profile, sku, nodeCode, connector.getVersion(), requestedQty,
                             forceOutOfStock, mode));
                 } else {
-                    mapped = queryLive(connector, instance, sku, nodeCode, requestedQty, forceOutOfStock);
+                    mapped = queryLive(connector, instance, profile, sku, nodeCode, requestedQty, forceOutOfStock);
                 }
             }
         }
@@ -194,6 +215,8 @@ public class OmsSellableProjectionService {
         result.put("instanceId", instance == null ? null : instance.getId());
         result.put("simulated", simulated);
         result.put("status", mapped.status());
+        result.put("operationStatus", operationStatusFor(mapped.status()));
+        result.put("operationSucceeded", operationSucceededFor(mapped.status()));
         result.put("available", mapped.available());
         result.put("quantity", mapped.available() ? mapped.quantity() : 0);
         result.put("retryable", List.of("TIMEOUT", "UNAVAILABLE", "UNKNOWN").contains(mapped.status()));
@@ -259,6 +282,8 @@ public class OmsSellableProjectionService {
         view.put("channel", projection.getChannel());
         view.put("sku", projection.getSku());
         view.put("status", projection.getStatus());
+        view.put("operationStatus", operationStatusFor(projection.getStatus()));
+        view.put("operationSucceeded", operationSucceededFor(projection.getStatus()));
         view.put("available", projection.getAvailable());
         view.put("quantity", projection.getQuantity());
         view.put("source", projection.getSource());
@@ -276,46 +301,74 @@ public class OmsSellableProjectionService {
         return view;
     }
 
-    private MappedResult queryLive(Connector connector, ConnectorInstance instance, String sku,
-                                   String nodeCode, int quantity, boolean forceOutOfStock) {
+    private MappedResult queryLive(Connector connector, ConnectorInstance instance, OmsProviderProfile profile,
+                                   String sku, String nodeCode, int quantity, boolean forceOutOfStock) {
         try {
+            Map<String, String> headers = new LinkedHashMap<>();
+            headers.put("Accept", "application/json");
+            if (credentialResolver != null) {
+                ConnectorCredentialResolver.ResolvedAuth auth = credentialResolver.resolve(instance);
+                if (!auth.ok()) {
+                    return new MappedResult(auth.errorCode(), false, 0, nodeCode, "n/a",
+                        auth.errorMessage(), profile.mappingVersion(), false, false);
+                }
+                headers.putAll(auth.headers());
+            }
             String base = instance.getEndpoint().replaceAll("/+$", "");
-            String path = connector.getId() != null && connector.getId().contains("baozun")
-                ? "/api/inventory/query?itemCode=" + sku + "&nodeCode=" + nodeCode
-                : "/api/inventory/stock?skuCode=" + sku + "&warehouseCode=" + nodeCode;
+            String encodedSku = URLEncoder.encode(sku, StandardCharsets.UTF_8);
+            String encodedNode = URLEncoder.encode(nodeCode == null ? "DEFAULT" : nodeCode, StandardCharsets.UTF_8);
+            String path;
+            if (profile.baozunShape()) {
+                path = "/api/inventory/query?itemCode=" + encodedSku + "&nodeCode=" + encodedNode;
+            } else {
+                path = "/api/inventory/stock?skuCode=" + encodedSku + "&warehouseCode=" + encodedNode;
+            }
+            long effectiveTimeout = timeoutMs;
+            if (instance.getTimeoutMs() != null && instance.getTimeoutMs() > 0) {
+                effectiveTimeout = Math.min(effectiveTimeout, instance.getTimeoutMs());
+            }
             InternalHttpClient.Response response = InternalHttpClient.get(
-                base + path, Map.of("Accept", "application/json"), Duration.ofMillis(Math.max(timeoutMs, 100)));
+                base + path, headers, Duration.ofMillis(Math.max(effectiveTimeout, 100)));
             if (response.status() == 401 || response.status() == 403) {
                 return new MappedResult("AUTH_ERROR", false, 0, nodeCode, "n/a",
-                    "OMS authentication/authorization failed", connectorMapping(connector), false, false);
+                    "OMS authentication/authorization failed", profile.mappingVersion(), false, false);
             }
             if (response.status() == 400 || response.status() == 404 || response.status() == 422) {
                 return new MappedResult("CONFIG_ERROR", false, 0, nodeCode, "n/a",
-                    "OMS request/configuration error (HTTP " + response.status() + ")", connectorMapping(connector), false, false);
+                    "OMS request/configuration error (HTTP " + response.status() + ")", profile.mappingVersion(), false, false);
             }
             if (response.status() < 200 || response.status() >= 300) {
                 return new MappedResult("UNAVAILABLE", false, 0, nodeCode, "n/a",
-                    "OMS unavailable (HTTP " + response.status() + ")", connectorMapping(connector), false, false);
+                    "OMS unavailable (HTTP " + response.status() + ")", profile.mappingVersion(), false, false);
             }
             JsonNode raw = objectMapper.readTree(response.body());
-            return mapProviderRaw(connector.getId(), sku, raw);
+            return mapProviderRaw(profile, sku, raw);
         } catch (InternalHttpClient.InternalHttpException e) {
             if (e.isTimeout()) {
                 return new MappedResult("TIMEOUT", false, 0, nodeCode, "n/a",
-                    "OMS dependency timed out; outcome unknown", connectorMapping(connector), false, false);
+                    "OMS dependency timed out; outcome unknown", profile.mappingVersion(), false, false);
             }
             return new MappedResult("UNAVAILABLE", false, 0, nodeCode, "n/a",
-                "OMS connection failed: " + e.getMessage(), connectorMapping(connector), false, false);
+                "OMS connection failed: " + e.getMessage(), profile.mappingVersion(), false, false);
         } catch (Exception e) {
             return new MappedResult("UNAVAILABLE", false, 0, nodeCode, "n/a",
-                "OMS connection failed: " + e.getClass().getSimpleName(), connectorMapping(connector), false, false);
+                "OMS connection failed: " + e.getClass().getSimpleName(), profile.mappingVersion(), false, false);
         }
     }
 
-    private JsonNode syntheticRaw(String connectorId, String sku, String nodeCode, String version,
+    private static String operationStatusFor(String status) {
+        return "AVAILABLE".equalsIgnoreCase(status) || "OUT_OF_STOCK".equalsIgnoreCase(status)
+            ? "COMPLETED" : "FAILED";
+    }
+
+    private static boolean operationSucceededFor(String status) {
+        return "COMPLETED".equals(operationStatusFor(status));
+    }
+
+    private JsonNode syntheticRaw(OmsProviderProfile profile, String sku, String nodeCode, String version,
                                   int quantity, boolean forceOutOfStock, String mode) {
         Map<String, Object> raw = new LinkedHashMap<>();
-        boolean baozun = connectorId != null && connectorId.contains("baozun");
+        boolean baozun = profile != null && profile.baozunShape();
         if (baozun) {
             if ("rejected".equals(mode)) {
                 raw.put("success", false);
@@ -343,25 +396,30 @@ public class OmsSellableProjectionService {
     }
 
     MappedResult mapProviderRaw(String connectorId, String expectedSku, JsonNode raw) {
+        return mapProviderRaw(OmsProviderProfile.resolveById(connectorId), expectedSku, raw);
+    }
+
+    MappedResult mapProviderRaw(OmsProviderProfile profile, String expectedSku, JsonNode raw) {
+        String mappingVersion = profile == null ? OmsProviderProfile.BAISON.mappingVersion() : profile.mappingVersion();
         if (raw == null || raw.isMissingNode() || raw.isNull()) {
             return new MappedResult("CONFIG_ERROR", false, 0, "n/a", "n/a",
-                "OMS response is empty", connectorMapping(connectorId), false, false);
+                "OMS response is empty", mappingVersion, false, false);
         }
-        boolean baozun = connectorId != null && connectorId.contains("baozun");
+        boolean baozun = profile != null && profile.baozunShape();
         if (baozun) {
             if (raw.has("success") && raw.path("success").isBoolean() && !raw.path("success").asBoolean()) {
                 String errorCode = raw.path("errorCode").asText("");
                 if ("ITEM_NOT_SELLABLE".equalsIgnoreCase(errorCode)) {
                     return new MappedResult("OUT_OF_STOCK", false, 0, "DEFAULT", "n/a",
-                        "OMS explicitly rejected item as not sellable", "BAOZUN_V1", true, false);
+                        "OMS explicitly rejected item as not sellable", mappingVersion, true, false);
                 }
                 return new MappedResult("CONFIG_ERROR", false, 0, "DEFAULT", "n/a",
-                    "OMS-Baozun returned failure: " + errorCode, "BAOZUN_V1", false, false);
+                    "OMS-Baozun returned failure: " + errorCode, mappingVersion, false, false);
             }
             JsonNode result = raw.path("result");
             if (!result.isObject()) {
                 return new MappedResult("CONFIG_ERROR", false, 0, "DEFAULT", "n/a",
-                    "OMS-Baozun result node missing", "BAOZUN_V1", false, false);
+                    "OMS-Baozun result node missing", mappingVersion, false, false);
             }
             String sku = result.path("itemCode").asText(null);
             JsonNode qtyNode = result.path("availableQuantity");
@@ -369,25 +427,25 @@ public class OmsSellableProjectionService {
             String node = result.path("nodeCode").asText("DEFAULT");
             if (sku == null || !sku.equals(expectedSku) || !qtyNode.isNumber() || version == null || version.isBlank()) {
                 return new MappedResult("CONFIG_ERROR", false, 0, node, version == null ? "n/a" : version,
-                    "OMS-Baozun response missing required fields or SKU mismatch", "BAOZUN_V1", false, false);
+                    "OMS-Baozun response missing required fields or SKU mismatch", mappingVersion, false, false);
             }
             int qty = Math.max(qtyNode.intValue(), 0);
             if (qty <= 0) {
                 return new MappedResult("OUT_OF_STOCK", false, 0, node, version,
-                    "Confirmed out of stock from OMS-Baozun", "BAOZUN_V1", true, false);
+                    "Confirmed out of stock from OMS-Baozun", mappingVersion, true, false);
             }
             return new MappedResult("AVAILABLE", true, qty, node, version,
-                "Availability returned by OMS-Baozun (no exclusive allocation promise)", "BAOZUN_V1", false, true);
+                "Availability returned by OMS-Baozun (no exclusive allocation promise)", mappingVersion, false, true);
         }
         String code = raw.path("code").asText("");
         JsonNode data = raw.path("data");
         if (!"0".equals(code) || !data.isObject()) {
             if ("REJECT".equalsIgnoreCase(code) || "ITEM_NOT_SELLABLE".equalsIgnoreCase(raw.path("message").asText(""))) {
                 return new MappedResult("OUT_OF_STOCK", false, 0, "DEFAULT", "n/a",
-                    "OMS explicitly rejected item as not sellable", "BAISON_V1", true, false);
+                    "OMS explicitly rejected item as not sellable", mappingVersion, true, false);
             }
             return new MappedResult("CONFIG_ERROR", false, 0, "DEFAULT", "n/a",
-                "OMS-Baison response code/data invalid", "BAISON_V1", false, false);
+                "OMS-Baison response code/data invalid", mappingVersion, false, false);
         }
         String sku = data.path("skuCode").asText(null);
         JsonNode qtyNode = data.path("stockQty");
@@ -395,15 +453,15 @@ public class OmsSellableProjectionService {
         String node = data.path("warehouseCode").asText("DEFAULT");
         if (sku == null || !sku.equals(expectedSku) || !qtyNode.isNumber() || version == null || version.isBlank()) {
             return new MappedResult("CONFIG_ERROR", false, 0, node, version == null ? "n/a" : version,
-                "OMS-Baison response missing required fields or SKU mismatch", "BAISON_V1", false, false);
+                "OMS-Baison response missing required fields or SKU mismatch", mappingVersion, false, false);
         }
         int qty = Math.max(qtyNode.intValue(), 0);
         if (qty <= 0) {
             return new MappedResult("OUT_OF_STOCK", false, 0, node, version,
-                "Confirmed out of stock from OMS-Baison", "BAISON_V1", true, false);
+                "Confirmed out of stock from OMS-Baison", mappingVersion, true, false);
         }
         return new MappedResult("AVAILABLE", true, qty, node, version,
-            "Availability returned by OMS-Baison (no exclusive allocation promise)", "BAISON_V1", false, true);
+            "Availability returned by OMS-Baison (no exclusive allocation promise)", mappingVersion, false, true);
     }
 
     private static boolean isGroupScope(TransactionScope scope) {
@@ -417,7 +475,7 @@ public class OmsSellableProjectionService {
     }
 
     private String connectorMapping(String connectorId) {
-        return connectorId != null && connectorId.contains("baozun") ? "BAOZUN_V1" : "BAISON_V1";
+        return OmsProviderProfile.resolveById(connectorId).mappingVersion();
     }
 
     private static String text(Object value) {

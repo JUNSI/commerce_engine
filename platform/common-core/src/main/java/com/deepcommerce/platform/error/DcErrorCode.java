@@ -12,6 +12,7 @@ public enum DcErrorCode {
     UNAUTHORIZED("DC-AUTH-001", "Authentication required"),
     FORBIDDEN("DC-AUTH-002", "Permission denied"),
     INTERNAL_ERROR("DC-COM-004", "Internal server error"),
+    DEPENDENCY_UNAVAILABLE("DC-COM-005", "Required dependency unavailable"),
     ORDER_NOT_FOUND("DC-ORD-001", "Order not found"),
     ORDER_STATUS_INVALID("DC-ORD-002", "Invalid order status transition"),
     INVALID_STATE_TRANSITION("DC-ORD-004", "Invalid state transition"),

@@ -30,6 +30,30 @@ public class ConnectorInstance {
 
     private Boolean simulated = true;
 
+    @Column(length = 64)
+    private String provider;
+
+    @Column(name = "mapping_profile", length = 64)
+    private String mappingProfile;
+
+    @Column(name = "auth_mode", length = 32)
+    private String authMode = "NONE";
+
+    @Column(name = "credential_ref", length = 256)
+    private String credentialRef;
+
+    @Column(name = "health_path", length = 256)
+    private String healthPath = "/health";
+
+    @Column(name = "timeout_ms")
+    private Integer timeoutMs;
+
+    @Column(name = "config_source", length = 32)
+    private String configSource = "LEGACY";
+
+    @Column(name = "config_version", length = 64)
+    private String configVersion;
+
     @Column(name = "last_operation_action", length = 64)
     private String lastOperationAction;
 

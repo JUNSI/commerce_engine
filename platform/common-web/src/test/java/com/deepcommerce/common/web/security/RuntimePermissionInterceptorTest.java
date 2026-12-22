@@ -47,8 +47,8 @@ class RuntimePermissionInterceptorTest {
     void rejectsMissingPermission() throws Exception {
         RuntimePermissionInterceptor interceptor = new RuntimePermissionInterceptor();
         MockHttpServletResponse response = new MockHttpServletResponse();
-        VerifiedIdentityContext.set(new VerifiedIdentity("u2", "int", "maison-a", "SERVICE",
-            Set.of("integrator"), Set.of(), Map.of()));
+        VerifiedIdentityContext.set(new VerifiedIdentity("u2", "guest", "maison-a", "SERVICE",
+            Set.of("guest"), Set.of(), Map.of()));
 
         boolean allowed = interceptor.preHandle(new MockHttpServletRequest("GET", "/api/v1/x"), response, handler());
         assertFalse(allowed);

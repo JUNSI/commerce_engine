@@ -277,6 +277,7 @@ public class OwnershipEnforcementFilter implements Filter {
         if (path.startsWith("/actuator") || path.equals("/health") || path.startsWith("/health/")
             || path.equals("/error") || path.startsWith("/v3/api-docs") || path.startsWith("/swagger-ui")
             || path.startsWith("/callbacks/")
+            || path.equals("/internal/audit/events")
             || path.equals("/admin/api/v1/health")
             || path.startsWith("/admin/api/v1/auth/")) {
             return false;

@@ -79,6 +79,7 @@ describe('permissions', () => {
     it('includes saga governance and config approval permissions', () => {
       expect(ROLE_PERMISSIONS.integrator).toEqual(expect.arrayContaining([
         'sc:saga:view', 'sc:saga:edit', 'sc:saga:approve', 'sc:saga:activate', 'sc:config:approve',
+        'ic:adapter:probe', 'ic:adapter:availability',
       ]))
       expect(ROLE_PERMISSIONS.auditor).toContain('sc:saga:view')
       expect(ROLE_PERMISSIONS.viewer).toContain('sc:saga:view')

@@ -15,12 +15,19 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -42,6 +49,11 @@ public class IntegrationGovernanceService {
         "Managed by Payment Runtime; read-only in Integration landscape";
     private static final String GROUP_READ_ONLY_REASON =
         "Group workspace is read-only; switch to a Maison workspace to change OMS binding or query availability";
+    private static final Set<String> CONNECTOR_TYPES = Set.of("oms", "payment", "logistics", "sap", "crm", "channel");
+    private static final Set<String> SIMULATE_MODES = Set.of(
+        "available", "out_of_stock", "stockout", "rejected", "timeout", "unavailable",
+        "auth_error", "authentication_error", "config_error", "configuration_error",
+        "unknown", "missing_field", "missing_fields");
 
     private final ConnectorRepository connectorRepository;
     private final ConnectorInstanceRepository instanceRepository;
@@ -52,6 +64,15 @@ public class IntegrationGovernanceService {
 
     @Value("${ce.integration.simulator.allowed:false}")
     private boolean simulatorAllowed;
+
+    @Value("${ce.integration.health-probe.enabled:false}")
+    private boolean healthProbeEnabled;
+
+    @Value("${ce.integration.config-apply.enabled:false}")
+    private boolean configApplyEnabled;
+
+    @Value("${ce.integration.default-environment:non-prod}")
+    private String defaultEnvironment;
 
     @Autowired(required = false)
     private OmsSellableProjectionService sellableProjectionService;
@@ -68,16 +89,40 @@ public class IntegrationGovernanceService {
     @Autowired(required = false)
     private SiemAuditForwarder siemAuditForwarder;
 
-    private static final Set<String> CONNECTOR_TYPES = Set.of("oms", "payment", "logistics", "sap", "crm", "channel");
+    @Autowired(required = false)
+    private ConnectorHealthCheckRepository healthCheckRepository;
+
+    @Autowired(required = false)
+    private ConnectorOperationEventRepository operationEventRepository;
+
+    @Autowired(required = false)
+    private ConnectorHealthProbeService healthProbeService;
+
+    @Autowired(required = false)
+    private IntegrationAuditBridge auditBridge;
 
     private record SourceInfo(boolean simulated, String source) {
     }
 
-    private record AuthorizationDecision(boolean authorized, String source) {
+    private record AuthorizationDecision(boolean authorized, String source, boolean applicable) {
+    }
+
+    public Map<String, Object> runtimeCapabilities() {
+        Map<String, Object> capabilities = new LinkedHashMap<>();
+        capabilities.put("probeEnabled", healthProbeEnabled);
+        capabilities.put("simulatorAllowed", simulatorAllowed);
+        capabilities.put("configApplyEnabled", configApplyEnabled);
+        capabilities.put("defaultEnvironment", defaultEnvironment);
+        return capabilities;
     }
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> landscape() {
+        return landscape(null, Map.of());
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> landscape(String requestedEnvironment, Map<String, String> filters) {
         TransactionScope scope = TransactionScopeContext.require();
         String tenantId = scope.getTenantId();
         String maisonId = firstNonBlank(scope.getMaisonId(), tenantId);
@@ -96,35 +141,62 @@ public class IntegrationGovernanceService {
                 explicitAuthorizationByConnector.put(authorization.getConnectorId(), authorization);
             }
         }
+        Map<String, List<ConnectorInstance>> instancesByConnector = new LinkedHashMap<>();
+        List<ConnectorInstance> allInstances = instanceRepository.findAll();
+        if (allInstances != null) {
+            List<ConnectorInstance> sorted = new ArrayList<>(allInstances);
+            sorted.sort(Comparator
+                .comparing((ConnectorInstance i) -> i.getEnvironment() == null ? "" : i.getEnvironment())
+                .thenComparing(i -> i.getId() == null ? "" : i.getId()));
+            for (ConnectorInstance instance : sorted) {
+                instancesByConnector.computeIfAbsent(instance.getConnectorId(), k -> new ArrayList<>()).add(instance);
+            }
+        }
+        Map<String, ConnectorHealthCheck> latestInstanceCheck = latestLiveCheckByInstance();
+        Map<String, ConnectorHealthCheck> latestConnectorCheck = latestLiveCheckByConnector();
+        List<ConnectorOperationEvent> recentEvents = List.of();
+        if (!groupWorkspace && operationEventRepository != null) {
+            recentEvents = operationEventRepository
+                .findTop100ByTenantIdAndMaisonIdOrderByOperatedAtDescIdDesc(tenantId, maisonId);
+        }
+        Map<String, ConnectorOperationEvent> latestEventByConnector = new LinkedHashMap<>();
+        for (ConnectorOperationEvent event : recentEvents) {
+            latestEventByConnector.putIfAbsent(event.getConnectorId(), event);
+        }
+
         List<Map<String, Object>> views = new ArrayList<>();
         for (Connector connector : connectorRepository.findAllByOrderByTypeAscNameAsc()) {
-            ConnectorInstance instance = instanceRepository.findFirstByConnectorIdOrderByEnvironmentAsc(connector.getId())
-                .orElse(null);
-            MaisonConnectorBinding binding = bindingByType.get(connector.getType());
             boolean isOms = OMS_CONNECTOR_TYPE.equalsIgnoreCase(connector.getType());
             boolean paymentOwned = isPaymentConnector(connector);
+            MaisonConnectorBinding binding = bindingByType.get(connector.getType());
             boolean bound = binding != null && connector.getId().equals(binding.getConnectorId());
+            List<ConnectorInstance> instances = instancesByConnector.getOrDefault(connector.getId(), List.of());
+            ConnectorInstance instance = selectInstance(connector.getId(), binding, bound, instances, requestedEnvironment);
+            boolean bindingInstanceMissing = bound && binding != null
+                && binding.getInstanceId() != null && !binding.getInstanceId().isBlank()
+                && instance == null;
+            boolean instanceConfigured = instance != null;
 
             AuthorizationDecision authorization;
             if (isOms) {
                 if (groupWorkspace) {
-                    authorization = new AuthorizationDecision(false, "GROUP_READ_ONLY");
+                    authorization = new AuthorizationDecision(false, "GROUP_READ_ONLY", false);
                 } else if (bound) {
                     boolean ok = Boolean.TRUE.equals(binding.getAuthorized());
-                    authorization = new AuthorizationDecision(ok, ok ? "BINDING" : "BINDING_UNAUTHORIZED");
+                    authorization = new AuthorizationDecision(ok, ok ? "BINDING" : "BINDING_UNAUTHORIZED", true);
                 } else {
                     OmsConnectorAuthorization explicit = explicitAuthorizationByConnector.get(connector.getId());
                     if (explicit == null) {
-                        authorization = new AuthorizationDecision(false, "NONE");
+                        authorization = new AuthorizationDecision(false, "NONE", true);
                     } else if (Boolean.TRUE.equals(explicit.getAuthorized())) {
                         authorization = new AuthorizationDecision(true,
-                            firstNonBlank(explicit.getAuthorizationSource(), "ADMIN"));
+                            firstNonBlank(explicit.getAuthorizationSource(), "ADMIN"), true);
                     } else {
-                        authorization = new AuthorizationDecision(false, "DENIED");
+                        authorization = new AuthorizationDecision(false, "DENIED", true);
                     }
                 }
             } else {
-                authorization = new AuthorizationDecision(true, "NOT_REQUIRED");
+                authorization = new AuthorizationDecision(true, "NOT_REQUIRED", false);
             }
 
             SourceInfo sourceInfo = resolveSource(connector, instance, isOms);
@@ -132,21 +204,48 @@ public class IntegrationGovernanceService {
                 instance == null ? null : instance.getStatus(),
                 connector.getStatus());
             boolean disabled = "disabled".equalsIgnoreCase(storedStatus);
-            // No health probe store exists yet: status values are seed/configuration metadata,
-            // never a confirmed live probe result. Expose this honestly instead of faking UP.
-            boolean probed = false;
-            String healthSource = sourceInfo.simulated() ? "SEED" : "UNPROBED";
-            String effectiveStatus = disabled ? "disabled" : (probed ? storedStatus : "unknown");
-            String healthDetail = disabled
-                ? "Connector is disabled in configuration"
-                : (sourceInfo.simulated() ? HEALTH_PROBE_MISSING_SIMULATED : HEALTH_PROBE_MISSING);
+            ConnectorHealthCheck latest = instance != null
+                ? latestInstanceCheck.get(instance.getId())
+                : latestConnectorCheck.get(connector.getId());
+            boolean liveProbe = latest != null && "LIVE".equalsIgnoreCase(latest.getSource())
+                && !sourceInfo.simulated() && !disabled;
+            boolean probed = liveProbe;
+            String healthSource;
+            String effectiveStatus;
+            String healthDetail;
+            String lastCheckedAt = null;
+            Integer responseTimeMs = null;
+            String probeReason = null;
+            if (disabled) {
+                healthSource = sourceInfo.simulated() ? "SIMULATED_UNPROBED" : "UNPROBED";
+                effectiveStatus = "disabled";
+                healthDetail = "Connector is disabled in configuration";
+            } else if (probed) {
+                healthSource = "PROBE";
+                effectiveStatus = latest.getStatus() == null ? "unknown" : latest.getStatus();
+                healthDetail = firstNonBlank(latest.getDetail(), latest.getReason());
+                lastCheckedAt = latest.getCheckedAt() == null ? null : latest.getCheckedAt().toString();
+                responseTimeMs = latest.getLatencyMs();
+                probeReason = latest.getReason();
+            } else {
+                healthSource = sourceInfo.simulated() ? "SIMULATED_UNPROBED" : "UNPROBED";
+                effectiveStatus = "unknown";
+                healthDetail = sourceInfo.simulated() ? HEALTH_PROBE_MISSING_SIMULATED : HEALTH_PROBE_MISSING;
+            }
 
-            boolean readOnly = paymentOwned || (groupWorkspace && isOms);
+            boolean readOnly = paymentOwned || groupWorkspace;
             String readOnlyReason = paymentOwned
                 ? PAYMENT_READ_ONLY_REASON
-                : (groupWorkspace && isOms ? GROUP_READ_ONLY_REASON : null);
+                : (groupWorkspace ? GROUP_READ_ONLY_REASON : null);
+            String healthGate = resolveHealthGate(isOms, disabled, instanceConfigured, probed, effectiveStatus,
+                bindingInstanceMissing);
+            if (isOms && bound && !groupWorkspace) {
+                healthGate = "NOT_APPLICABLE";
+            }
+            boolean requiresHealthAck = "UNPROBED_ACK_REQUIRED".equals(healthGate);
             boolean switchable = isOms && !paymentOwned && !groupWorkspace && authorization.authorized()
-                && !bound && !disabled;
+                && !bound && !disabled && instanceConfigured && !bindingInstanceMissing
+                && ("HEALTHY".equals(healthGate) || "UNPROBED_ACK_REQUIRED".equals(healthGate));
 
             Map<String, Object> view = new LinkedHashMap<>();
             view.put("id", connector.getId());
@@ -157,8 +256,10 @@ public class IntegrationGovernanceService {
             view.put("storedStatus", storedStatus);
             view.put("probed", probed);
             view.put("healthSource", healthSource);
-            view.put("lastCheckedAt", null);
+            view.put("lastCheckedAt", lastCheckedAt);
             view.put("healthDetail", healthDetail);
+            view.put("responseTimeMs", responseTimeMs);
+            view.put("probeReason", probeReason);
             view.put("version", connector.getVersion());
             view.put("simulated", sourceInfo.simulated());
             view.put("source", sourceInfo.source());
@@ -166,28 +267,158 @@ public class IntegrationGovernanceService {
             view.put("description", connector.getDescription());
             view.put("authorized", authorization.authorized());
             view.put("authorizationSource", authorization.source());
+            view.put("authorizationApplicable", authorization.applicable());
             view.put("bound", bound);
             view.put("readOnly", readOnly);
             view.put("readOnlyReason", readOnlyReason);
+            view.put("scopeRestricted", groupWorkspace);
             view.put("switchable", switchable);
-            view.put("instanceId", instance == null ? null : instance.getId());
+            view.put("healthGate", healthGate);
+            view.put("requiresHealthAck", requiresHealthAck);
+            view.put("instanceId", instance != null ? instance.getId()
+                : (bound && binding != null ? binding.getInstanceId() : null));
             view.put("environment", instance == null ? null : instance.getEnvironment());
-            String action = connector.getLastOperationAction() != null ? connector.getLastOperationAction()
-                : (binding != null && isOms && bound ? "binding" : null);
-            LocalDateTime at = connector.getLastOperationAt() != null ? connector.getLastOperationAt()
-                : (binding != null && isOms && bound ? binding.getUpdatedAt() : null);
-            Boolean success = connector.getLastOperationSuccess() != null ? connector.getLastOperationSuccess()
-                : (binding != null && isOms && bound ? Boolean.TRUE : null);
-            if (action != null) {
-                Map<String, Object> last = new LinkedHashMap<>();
-                last.put("action", action);
-                last.put("timestamp", at == null ? null : at.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")));
-                last.put("success", Boolean.TRUE.equals(success));
+            view.put("instanceConfigured", instanceConfigured);
+            view.put("instanceVersion", instance == null ? null : instance.getVersion());
+            view.put("provider", instance != null && instance.getProvider() != null
+                ? instance.getProvider() : defaultProvider(connector));
+            view.put("mappingProfile", instance != null && instance.getMappingProfile() != null
+                ? instance.getMappingProfile() : OmsProviderProfile.resolve(connector, instance).mappingVersion());
+            view.put("authMode", instance != null && instance.getAuthMode() != null ? instance.getAuthMode() : "NONE");
+            view.put("credentialConfigured", instance != null
+                && (instance.getAuthMode() == null || "NONE".equalsIgnoreCase(instance.getAuthMode())
+                    || (instance.getCredentialRef() != null && !instance.getCredentialRef().isBlank())));
+            view.put("healthPath", instance != null && instance.getHealthPath() != null
+                ? instance.getHealthPath() : "/health");
+            view.put("configSource", instance != null ? instance.getConfigSource() : null);
+            view.put("configVersion", instance != null ? instance.getConfigVersion() : null);
+
+            Map<String, Object> last = null;
+            if (!groupWorkspace) {
+                ConnectorOperationEvent lastEvent = latestEventByConnector.get(connector.getId());
+                if (lastEvent != null) {
+                    last = new LinkedHashMap<>();
+                    last.put("action", lastEvent.getAction());
+                    last.put("timestamp", lastEvent.getOperatedAt() == null ? null : lastEvent.getOperatedAt().toString());
+                    last.put("success", Boolean.TRUE.equals(lastEvent.getSuccess()));
+                    last.put("operationStatus", lastEvent.getStatus());
+                    last.put("availabilityStatus", lastEvent.getAvailabilityStatus());
+                    last.put("message", lastEvent.getMessage());
+                    last.put("actor", lastEvent.getActor());
+                    last.put("traceId", lastEvent.getTraceId());
+                } else if (bound && binding != null) {
+                    last = new LinkedHashMap<>();
+                    last.put("action", "binding");
+                    last.put("timestamp", binding.getUpdatedAt() == null ? null : binding.getUpdatedAt().toString());
+                    last.put("success", Boolean.TRUE.equals(binding.getAuthorized()));
+                    last.put("operationStatus", Boolean.TRUE.equals(binding.getAuthorized()) ? "COMPLETED" : "FAILED");
+                }
+            }
+            if (last != null) {
                 view.put("lastOperation", last);
             }
-            views.add(view);
+            if (matchesFilters(view, filters)) {
+                views.add(view);
+            }
         }
         return views;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> landscapePage(String requestedEnvironment, Map<String, String> filters,
+                                             int page, int size) {
+        List<Map<String, Object>> all = landscape(requestedEnvironment, filters);
+        int safePage = Math.max(page, 0);
+        int safeSize = Math.max(1, Math.min(size, 200));
+        int from = Math.min(safePage * safeSize, all.size());
+        int to = Math.min(from + safeSize, all.size());
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("items", new ArrayList<>(all.subList(from, to)));
+        result.put("total", all.size());
+        result.put("page", safePage);
+        result.put("size", safeSize);
+        result.put("hasNext", to < all.size());
+        return result;
+    }
+
+    /**
+     * Runs an explicit live health probe. Simulated connectors return SIMULATED_UNPROBED and are
+     * never persisted as healthy. Feature-flagged off by default (CE_INTEGRATION_HEALTH_PROBE_ENABLED).
+     */
+    @Transactional
+    public Map<String, Object> probeConnector(String connectorId, String instanceId, String environment) {
+        TransactionScope scope = TransactionScopeContext.require();
+        requireMaisonScope(scope, "probe connector health");
+        if (!healthProbeEnabled) {
+            throw new DcException(DcErrorCode.FORBIDDEN,
+                "Health probing is disabled in this environment (ce.integration.health-probe.enabled=false)");
+        }
+        if (healthProbeService == null) {
+            throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE, "Health probe service is unavailable");
+        }
+        if (connectorId == null || connectorId.isBlank()) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "connectorId is required");
+        }
+        Connector connector = connectorRepository.findById(connectorId.trim())
+            .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND, "Connector not found: " + connectorId));
+        ConnectorInstance instance = resolveProbeInstance(connector.getId(), instanceId, environment);
+        if (instance == null) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST,
+                "No connector instance configured for connector " + connector.getId()
+                    + (environment == null || environment.isBlank() ? "" : " in environment " + environment));
+        }
+        Map<String, Object> result = healthProbeService.probe(connector, instance);
+        boolean skipped = Boolean.TRUE.equals(result.get("skipped"));
+        boolean healthy = "healthy".equalsIgnoreCase(String.valueOf(result.get("status")));
+        String operationStatus = skipped ? "SKIPPED" : (healthy ? "COMPLETED" : "FAILED");
+        recordOperation(scope, scope.getTenantId(), scope.getMaisonId(), connector.getId(), connector.getType(),
+            "probe", operationStatus, null, skipped || healthy,
+            firstNonBlank(String.valueOf(result.get("healthDetail")), String.valueOf(result.get("reason"))),
+            IntegrationRequestContext.getActor(), null);
+        if (!skipped && !healthy && auditBridge != null) {
+            auditBridge.record(scope.getTenantId(), IntegrationRequestContext.getWorkspaceId(),
+                IntegrationRequestContext.getActor(), "CONNECTOR_PROBE", "CONNECTOR", connector.getId(), "FAIL",
+                TraceContext.getTraceId().orElse(null), null, String.valueOf(result.get("healthDetail")));
+        }
+        return result;
+    }
+
+    public Map<String, Object> probeAll(String environment) {
+        TransactionScope scope = TransactionScopeContext.require();
+        requireMaisonScope(scope, "probe connectors");
+        if (!healthProbeEnabled) {
+            throw new DcException(DcErrorCode.FORBIDDEN,
+                "Health probing is disabled in this environment (ce.integration.health-probe.enabled=false)");
+        }
+        List<Map<String, Object>> results = new ArrayList<>();
+        int healthy = 0;
+        int unhealthy = 0;
+        int skipped = 0;
+        for (Connector connector : connectorRepository.findAllByOrderByTypeAscNameAsc()) {
+            ConnectorInstance instance = resolveProbeInstance(connector.getId(), null, environment);
+            if (instance == null) continue;
+            Map<String, Object> result = probeConnector(connector.getId(), instance.getId(), environment);
+            results.add(result);
+            if (Boolean.TRUE.equals(result.get("skipped"))) skipped++;
+            else if ("healthy".equalsIgnoreCase(String.valueOf(result.get("status")))) healthy++;
+            else unhealthy++;
+        }
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("total", results.size());
+        summary.put("healthy", healthy);
+        summary.put("unhealthy", unhealthy);
+        summary.put("skipped", skipped);
+        summary.put("results", results);
+        return summary;
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> recentHealthChecks(String connectorId, Integer limit) {
+        TransactionScopeContext.require();
+        if (healthProbeService == null) {
+            throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE, "Health probe service is unavailable");
+        }
+        return healthProbeService.recentChecks(connectorId, limit);
     }
 
     /**
@@ -196,11 +427,17 @@ public class IntegrationGovernanceService {
      */
     @Transactional
     public Map<String, Object> switchOms(String connectorId) {
-        return switchOms(connectorId, null, IntegrationRequestContext.getActor());
+        return switchOms(connectorId, null, IntegrationRequestContext.getActor(), null, null, false);
     }
 
     @Transactional
     public Map<String, Object> switchOms(String connectorId, String reason, String actor) {
+        return switchOms(connectorId, reason, actor, null, null, false);
+    }
+
+    @Transactional
+    public Map<String, Object> switchOms(String connectorId, String reason, String actor,
+                                         String instanceId, String environment, boolean acknowledgeUnprobed) {
         TransactionScope scope = TransactionScopeContext.require();
         requireMaisonScope(scope, "switch the OMS binding");
         String tenantId = scope.getTenantId();
@@ -208,31 +445,41 @@ public class IntegrationGovernanceService {
         String trimmedReason = reason == null ? null : reason.trim();
         String effectiveActor = firstNonBlank(actor, IntegrationRequestContext.getActor(), "system");
         if (connectorId == null || connectorId.isBlank()) {
-            throw new DcException(DcErrorCode.INVALID_REQUEST, "connectorId is required");
+            throw rejectSwitch(scope, null, trimmedReason, effectiveActor,
+                "connectorId is required", DcErrorCode.INVALID_REQUEST);
         }
         if (trimmedReason == null || trimmedReason.isBlank()) {
-            throw new DcException(DcErrorCode.INVALID_REQUEST, "reason is required for OMS switch");
+            throw rejectSwitch(scope, connectorId, trimmedReason, effectiveActor,
+                "reason is required for OMS switch", DcErrorCode.INVALID_REQUEST);
         }
         if (trimmedReason.length() > 512) {
-            throw new DcException(DcErrorCode.INVALID_REQUEST, "reason must be 512 characters or fewer");
+            throw rejectSwitch(scope, connectorId, trimmedReason, effectiveActor,
+                "reason must be 512 characters or fewer", DcErrorCode.INVALID_REQUEST);
         }
         String targetConnectorId = connectorId.trim();
         Connector connector = connectorRepository.findById(targetConnectorId)
-            .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND, "Connector not found: " + targetConnectorId));
+            .orElseThrow(() -> rejectSwitch(scope, targetConnectorId, trimmedReason, effectiveActor,
+                "Connector not found: " + targetConnectorId, DcErrorCode.NOT_FOUND));
         if (isPaymentConnector(connector)) {
-            throw new DcException(DcErrorCode.FORBIDDEN, PAYMENT_READ_ONLY_REASON);
+            throw rejectSwitch(scope, targetConnectorId, trimmedReason, effectiveActor,
+                PAYMENT_READ_ONLY_REASON, DcErrorCode.FORBIDDEN);
         }
         if (!OMS_CONNECTOR_TYPE.equalsIgnoreCase(connector.getType())) {
-            throw new DcException(DcErrorCode.INVALID_REQUEST, "Only OMS connector binding can be switched here");
+            throw rejectSwitch(scope, targetConnectorId, trimmedReason, effectiveActor,
+                "Only OMS connector binding can be switched here", DcErrorCode.INVALID_REQUEST);
         }
-        if (!"healthy".equalsIgnoreCase(connector.getStatus())) {
-            throw new DcException(DcErrorCode.INVALID_REQUEST, "Connector is not healthy: " + connector.getStatus());
+        if ("disabled".equalsIgnoreCase(connector.getStatus())) {
+            throw rejectSwitch(scope, targetConnectorId, trimmedReason, effectiveActor,
+                "Connector is disabled: " + connector.getStatus(), DcErrorCode.INVALID_REQUEST);
         }
-        Optional<ConnectorInstance> instance = instanceRepository.findFirstByConnectorIdOrderByEnvironmentAsc(targetConnectorId);
-        if (instance.isPresent() && instance.get().getStatus() != null
-                && !"healthy".equalsIgnoreCase(instance.get().getStatus())) {
-            throw new DcException(DcErrorCode.INVALID_REQUEST,
-                "Connector instance is not healthy: " + instance.get().getStatus());
+        ConnectorInstance targetInstance = resolveTargetInstance(targetConnectorId, instanceId, environment);
+        if (targetInstance == null) {
+            throw rejectSwitch(scope, targetConnectorId, trimmedReason, effectiveActor,
+                "No target instance configured for connector " + targetConnectorId, DcErrorCode.INVALID_REQUEST);
+        }
+        if ("disabled".equalsIgnoreCase(targetInstance.getStatus())) {
+            throw rejectSwitch(scope, targetConnectorId, trimmedReason, effectiveActor,
+                "Connector instance is disabled: " + targetInstance.getStatus(), DcErrorCode.INVALID_REQUEST);
         }
 
         // A target OMS binding must never steal a connector actively bound to another Maison.
@@ -243,8 +490,8 @@ public class IntegrationGovernanceService {
                 if (existing == null) continue;
                 boolean sameScope = tenantId.equals(existing.getTenantId()) && maisonId.equals(existing.getMaisonId());
                 if (!sameScope) {
-                    throw new DcException(DcErrorCode.FORBIDDEN,
-                        "Target OMS connector is already bound to another Maison");
+                    throw rejectSwitch(scope, targetConnectorId, trimmedReason, effectiveActor,
+                        "Target OMS connector is already bound to another Maison", DcErrorCode.FORBIDDEN);
                 }
             }
         }
@@ -258,7 +505,8 @@ public class IntegrationGovernanceService {
 
         if (current != null && targetConnectorId.equals(current.getConnectorId())) {
             if (!Boolean.TRUE.equals(current.getAuthorized())) {
-                throw new DcException(DcErrorCode.FORBIDDEN, "Bound OMS connector is not authorized for this Maison");
+                throw rejectSwitch(scope, targetConnectorId, trimmedReason, effectiveActor,
+                    "Bound OMS connector is not authorized for this Maison", DcErrorCode.FORBIDDEN);
             }
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("tenantId", tenantId);
@@ -280,8 +528,29 @@ public class IntegrationGovernanceService {
 
         AuthorizationDecision targetAuthorization = resolveAuthorization(tenantId, maisonId, targetConnectorId, current);
         if (!targetAuthorization.authorized()) {
-            throw new DcException(DcErrorCode.FORBIDDEN,
-                "Target OMS connector is not authorized for this Maison");
+            throw rejectSwitch(scope, targetConnectorId, trimmedReason, effectiveActor,
+                "Target OMS connector is not authorized for this Maison", DcErrorCode.FORBIDDEN);
+        }
+
+        // Health gate: only a LIVE healthy probe passes without explicit acknowledgement.
+        ConnectorHealthCheck latest = latestCheckFor(targetConnectorId, targetInstance.getId());
+        boolean simulated = resolveSource(connector, targetInstance, true).simulated();
+        boolean liveHealthy = latest != null && "LIVE".equalsIgnoreCase(latest.getSource())
+            && "healthy".equalsIgnoreCase(latest.getStatus()) && !simulated;
+        if (!liveHealthy) {
+            String healthMessage;
+            if (latest != null && "LIVE".equalsIgnoreCase(latest.getSource()) && !simulated
+                    && !"healthy".equalsIgnoreCase(latest.getStatus())) {
+                healthMessage = "Target OMS connector health probe is unhealthy: "
+                    + firstNonBlank(latest.getReason(), latest.getDetail(), latest.getStatus());
+                throw rejectSwitch(scope, targetConnectorId, trimmedReason, effectiveActor,
+                    healthMessage, DcErrorCode.INVALID_REQUEST);
+            }
+            if (!acknowledgeUnprobed) {
+                throw rejectSwitch(scope, targetConnectorId, trimmedReason, effectiveActor,
+                    "Target OMS connector health has not been verified by a live probe; "
+                        + "explicit acknowledgeUnprobed is required", DcErrorCode.INVALID_REQUEST);
+            }
         }
 
         MaisonConnectorBinding binding = current == null ? new MaisonConnectorBinding() : current;
@@ -289,21 +558,10 @@ public class IntegrationGovernanceService {
         binding.setMaisonId(maisonId);
         binding.setConnectorType(OMS_CONNECTOR_TYPE);
         binding.setConnectorId(targetConnectorId);
-        binding.setInstanceId(instance.map(ConnectorInstance::getId).orElse(null));
+        binding.setInstanceId(targetInstance.getId());
         binding.setAuthorized(true);
         binding.setUpdatedAt(now);
         bindingRepository.save(binding);
-
-        connector.setLastOperationAction("switch");
-        connector.setLastOperationAt(now);
-        connector.setLastOperationSuccess(true);
-        connectorRepository.save(connector);
-        instance.ifPresent(inst -> {
-            inst.setLastOperationAction("switch");
-            inst.setLastOperationAt(now);
-            inst.setLastOperationSuccess(true);
-            instanceRepository.save(inst);
-        });
 
         OmsSwitchHistory history = new OmsSwitchHistory();
         history.setTenantId(tenantId);
@@ -323,6 +581,14 @@ public class IntegrationGovernanceService {
         }
         Long auditLogId = recordSwitchAudit(tenantId, maisonId, fromConnectorId, targetConnectorId,
             trimmedReason, effectiveActor, now, traceId, history.getId());
+        recordOperation(scope, tenantId, maisonId, targetConnectorId, OMS_CONNECTOR_TYPE,
+            "switch", "COMPLETED", null, true, trimmedReason, effectiveActor, fromConnectorId);
+        if (auditBridge != null) {
+            auditBridge.record(tenantId, IntegrationRequestContext.getWorkspaceId(), effectiveActor,
+                "OMS_SWITCH", "CONNECTOR_BINDING",
+                targetConnectorId, "SUCCESS", traceId, fromConnectorId,
+                "to=" + targetConnectorId + ";instance=" + targetInstance.getId() + ";reason=" + trimmedReason);
+        }
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("tenantId", tenantId);
@@ -353,23 +619,107 @@ public class IntegrationGovernanceService {
         List<Map<String, Object>> history = new ArrayList<>();
         for (OmsSwitchHistory entry : switchHistoryRepository.findTop20ByTenantIdAndMaisonIdOrderByOperatedAtDescIdDesc(
                 scope.getTenantId(), scope.getMaisonId().trim())) {
-            Map<String, Object> row = new LinkedHashMap<>();
-            row.put("id", entry.getId());
-            row.put("tenantId", entry.getTenantId());
-            row.put("maisonId", entry.getMaisonId());
-            row.put("fromConnectorId", entry.getFromConnectorId());
-            row.put("toConnectorId", entry.getToConnectorId());
-            row.put("reason", entry.getReason());
-            row.put("operatedBy", entry.getOperatedBy());
-            row.put("operatedAt", entry.getOperatedAt() == null ? null : entry.getOperatedAt().toString());
-            row.put("traceId", entry.getTraceId());
-            row.put("idempotent", Boolean.TRUE.equals(entry.getIdempotent()));
-            history.add(row);
+            history.add(historyRow(entry));
         }
         return history;
     }
 
-    @Transactional
+    @Transactional(readOnly = true)
+    public Map<String, Object> omsSwitchHistoryPage(Map<String, String> filters, int page, int size) {
+        TransactionScope scope = TransactionScopeContext.require();
+        requireMaisonScope(scope, "read OMS switch history");
+        if (switchHistoryRepository == null) {
+            Map<String, Object> empty = new LinkedHashMap<>();
+            empty.put("items", List.of());
+            empty.put("total", 0);
+            empty.put("page", 0);
+            empty.put("size", Math.max(1, Math.min(size, 100)));
+            empty.put("hasNext", false);
+            return empty;
+        }
+        int safePage = Math.max(0, page);
+        int safeSize = Math.max(1, Math.min(size, 100));
+        Specification<OmsSwitchHistory> spec = historySpec(scope.getTenantId(), scope.getMaisonId().trim(), filters);
+        Page<OmsSwitchHistory> result = switchHistoryRepository.findAll(spec,
+            PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "operatedAt", "id")));
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (OmsSwitchHistory row : result.getContent()) {
+            items.add(historyRow(row));
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("items", items);
+        out.put("total", result.getTotalElements());
+        out.put("page", safePage);
+        out.put("size", safeSize);
+        out.put("hasNext", result.hasNext());
+        return out;
+    }
+
+    @Transactional(readOnly = true)
+    public String exportOmsSwitchHistory(Map<String, String> filters) {
+        TransactionScope scope = TransactionScopeContext.require();
+        requireMaisonScope(scope, "export OMS switch history");
+        if (switchHistoryRepository == null) {
+            return "id,operatedAt,fromConnectorId,toConnectorId,reason,operatedBy,traceId,idempotent\n";
+        }
+        Specification<OmsSwitchHistory> spec = historySpec(scope.getTenantId(), scope.getMaisonId().trim(), filters);
+        List<OmsSwitchHistory> rows = switchHistoryRepository.findAll(spec,
+            PageRequest.of(0, 1000, Sort.by(Sort.Direction.DESC, "operatedAt", "id"))).getContent();
+        StringBuilder csv = new StringBuilder("id,operatedAt,fromConnectorId,toConnectorId,reason,operatedBy,traceId,idempotent\n");
+        for (OmsSwitchHistory row : rows) {
+            csv.append(csvCell(row.getId())).append(',')
+                .append(csvCell(row.getOperatedAt())).append(',')
+                .append(csvCell(row.getFromConnectorId())).append(',')
+                .append(csvCell(row.getToConnectorId())).append(',')
+                .append(csvCell(row.getReason())).append(',')
+                .append(csvCell(row.getOperatedBy())).append(',')
+                .append(csvCell(row.getTraceId())).append(',')
+                .append(csvCell(Boolean.TRUE.equals(row.getIdempotent()))).append('\n');
+        }
+        return csv.toString();
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> operations(String connectorId, String action, Integer limit) {
+        TransactionScope scope = TransactionScopeContext.require();
+        if (isGroupScope(scope) || operationEventRepository == null) {
+            return List.of();
+        }
+        String maisonId = firstNonBlank(scope.getMaisonId(), scope.getTenantId());
+        int safeLimit = limit == null ? 20 : Math.max(1, Math.min(limit, 100));
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (ConnectorOperationEvent event : operationEventRepository
+                .findTop100ByTenantIdAndMaisonIdOrderByOperatedAtDescIdDesc(scope.getTenantId(), maisonId)) {
+            if (connectorId != null && !connectorId.isBlank()
+                    && !connectorId.trim().equals(event.getConnectorId())) {
+                continue;
+            }
+            if (action != null && !action.isBlank() && !action.trim().equalsIgnoreCase(event.getAction())) {
+                continue;
+            }
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", event.getId());
+            row.put("connectorId", event.getConnectorId());
+            row.put("connectorType", event.getConnectorType());
+            row.put("action", event.getAction());
+            row.put("status", event.getStatus());
+            row.put("availabilityStatus", event.getAvailabilityStatus());
+            row.put("success", Boolean.TRUE.equals(event.getSuccess()));
+            row.put("message", event.getMessage());
+            row.put("relatedConnectorId", event.getRelatedConnectorId());
+            row.put("actor", event.getActor());
+            row.put("traceId", event.getTraceId());
+            row.put("operatedAt", event.getOperatedAt() == null ? null : event.getOperatedAt().toString());
+            out.add(row);
+            if (out.size() >= safeLimit) break;
+        }
+        return out;
+    }
+
+    /**
+     * Remote OMS call is intentionally outside any database transaction; only the short
+     * projection/operation write is transactional inside the projection service.
+     */
     public Map<String, Object> queryAvailability(Map<String, Object> request) {
         TransactionScope scope = TransactionScopeContext.require();
         if (isGroupScope(scope)) {
@@ -378,13 +728,22 @@ public class IntegrationGovernanceService {
         }
         String tenantId = scope.getTenantId();
         String maisonId = firstNonBlank(scope.getMaisonId(), tenantId);
-        String sku = request == null || request.get("sku") == null ? null : String.valueOf(request.get("sku")).trim();
+        if (request == null) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "request body is required");
+        }
+        String sku = request.get("sku") == null ? null : String.valueOf(request.get("sku")).trim();
         if (sku == null || sku.isBlank()) {
             throw new DcException(DcErrorCode.INVALID_REQUEST, "sku is required");
         }
         String simulate = request.get("simulateResult") == null ? null : String.valueOf(request.get("simulateResult")).trim();
-        if (simulate != null && !simulate.isBlank() && !simulatorAllowed) {
-            throw new DcException(DcErrorCode.FORBIDDEN, "Simulator is disabled in this environment");
+        if (simulate != null && !simulate.isBlank()) {
+            if (!simulatorAllowed) {
+                throw new DcException(DcErrorCode.FORBIDDEN, "Simulator is disabled in this environment");
+            }
+            if (!SIMULATE_MODES.contains(simulate.toLowerCase(Locale.ROOT))) {
+                throw new DcException(DcErrorCode.INVALID_REQUEST,
+                    "Unsupported simulateResult: " + simulate + ". Allowed: " + SIMULATE_MODES);
+            }
         }
         MaisonConnectorBinding binding = bindingRepository
             .findByTenantIdAndMaisonIdAndConnectorType(tenantId, maisonId, OMS_CONNECTOR_TYPE)
@@ -399,138 +758,22 @@ public class IntegrationGovernanceService {
         }
         ConnectorInstance instance = binding.getInstanceId() == null ? null
             : instanceRepository.findById(binding.getInstanceId()).orElse(null);
-        if (sellableProjectionService != null) {
-            Map<String, Object> result = sellableProjectionService.query(scope, connector, instance, request);
-            boolean success = "AVAILABLE".equals(String.valueOf(result.get("status")));
-            connector.setLastOperationAction("availability");
-            connector.setLastOperationAt(LocalDateTime.now());
-            connector.setLastOperationSuccess(success);
-            connectorRepository.save(connector);
-            if (instance != null) {
-                instance.setLastOperationAction("availability");
-                instance.setLastOperationAt(LocalDateTime.now());
-                instance.setLastOperationSuccess(success);
-                instanceRepository.save(instance);
-            }
-            return result;
+        if (instance == null) {
+            instance = resolveTargetInstance(binding.getConnectorId(), null, null);
         }
-        Map<String, Object> result = fallbackAvailability(scope, connector, instance, binding, request, sku, simulate,
-            tenantId, maisonId);
-        boolean success = "AVAILABLE".equals(String.valueOf(result.get("status")));
-        connector.setLastOperationAction("availability");
-        connector.setLastOperationAt(LocalDateTime.now());
-        connector.setLastOperationSuccess(success);
-        connectorRepository.save(connector);
-        if (instance != null) {
-            instance.setLastOperationAction("availability");
-            instance.setLastOperationAt(LocalDateTime.now());
-            instance.setLastOperationSuccess(success);
-            instanceRepository.save(instance);
+        if (sellableProjectionService == null) {
+            throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE,
+                "OMS sellable projection service is unavailable; refusing to synthesize availability");
         }
-        return result;
-    }
-
-    private Map<String, Object> fallbackAvailability(TransactionScope scope, Connector connector,
-                                                      ConnectorInstance instance, MaisonConnectorBinding binding,
-                                                      Map<String, Object> request, String sku, String simulate,
-                                                      String tenantId, String maisonId) {
-        String mode = simulate == null || simulate.isBlank() ? "available" : simulate.trim().toLowerCase(Locale.ROOT);
-        boolean explicitSimulation = simulate != null && !simulate.isBlank();
-        SourceInfo sourceInfo = resolveSource(connector, instance, true);
-        boolean simulated = explicitSimulation || sourceInfo.simulated();
-        if (simulated && !simulatorAllowed) {
-            throw new DcException(DcErrorCode.FORBIDDEN, "Simulator is disabled in this environment");
-        }
-        String source = (simulated ? "OMS_SIMULATOR:" : "OMS_HTTP:") + connector.getId();
-        String nodeCode = request != null && request.get("nodeCode") != null
-            && !String.valueOf(request.get("nodeCode")).isBlank()
-            ? String.valueOf(request.get("nodeCode")).trim() : "DEFAULT";
-        String channel = request != null && request.get("channel") != null
-            && !String.valueOf(request.get("channel")).isBlank()
-            ? String.valueOf(request.get("channel")).trim().toLowerCase(Locale.ROOT) : "web";
-        String sellingEntityId = firstNonBlank(scope.getSellingEntityId(),
-            request != null && request.get("sellingEntityId") != null ? String.valueOf(request.get("sellingEntityId")) : null,
-            "DEFAULT");
-        String marketId = firstNonBlank(scope.getMarketId(), "cn");
-        LocalDateTime observedAt = LocalDateTime.now();
-        LocalDateTime expiresAt = observedAt.plusMinutes(5);
-
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("tenantId", tenantId);
-        result.put("maisonId", maisonId);
-        result.put("marketId", marketId);
-        result.put("sellingEntityId", sellingEntityId);
-        result.put("nodeCode", nodeCode);
-        result.put("channel", channel);
-        result.put("sku", sku);
-        result.put("connectorId", connector.getId());
-        result.put("connectorName", connector.getName());
-        result.put("version", connector.getVersion() == null ? "unknown" : connector.getVersion());
-        result.put("instanceId", binding.getInstanceId());
-        result.put("simulated", simulated);
-        result.put("source", source);
-        result.put("mappedFrom", connector.getId() != null && connector.getId().contains("baozun") ? "BAOZUN_V1" : "BAISON_V1");
-        result.put("inventoryPromise", false);
-        result.put("allocationImplemented", false);
-        result.put("observedAt", observedAt.toString());
-        result.put("expiresAt", expiresAt.toString());
-        boolean explicitReject = false;
-        boolean retryable = false;
-        boolean cacheable = false;
-        switch (mode) {
-            case "out_of_stock", "stockout", "rejected" -> {
-                result.put("status", "OUT_OF_STOCK");
-                result.put("available", false);
-                result.put("quantity", 0);
-                result.put("message", "Confirmed out of stock from bound OMS");
-                explicitReject = true;
-            }
-            case "timeout" -> {
-                result.put("status", "TIMEOUT");
-                result.put("available", false);
-                result.put("quantity", 0);
-                result.put("message", "OMS dependency timed out; outcome unknown");
-                retryable = true;
-            }
-            case "unavailable" -> {
-                result.put("status", "UNAVAILABLE");
-                result.put("available", false);
-                result.put("quantity", 0);
-                result.put("message", "OMS is unavailable");
-                retryable = true;
-            }
-            case "auth_error", "authentication_error" -> {
-                result.put("status", "AUTH_ERROR");
-                result.put("available", false);
-                result.put("quantity", 0);
-                result.put("message", "OMS authentication/authorization failed");
-            }
-            case "config_error", "configuration_error", "missing_field", "missing_fields" -> {
-                result.put("status", "CONFIG_ERROR");
-                result.put("available", false);
-                result.put("quantity", 0);
-                result.put("message", "OMS connector configuration is invalid");
-            }
-            case "unknown" -> {
-                result.put("status", "UNKNOWN");
-                result.put("available", false);
-                result.put("quantity", 0);
-                result.put("message", "OMS response could not be determined");
-                retryable = true;
-            }
-            default -> {
-                int quantity = request != null && request.get("quantity") instanceof Number n
-                    ? Math.max(n.intValue(), 0) : 10;
-                result.put("status", "AVAILABLE");
-                result.put("available", true);
-                result.put("quantity", quantity);
-                result.put("message", "Availability returned by bound OMS (no exclusive allocation promise)");
-                cacheable = true;
-            }
-        }
-        result.put("retryable", retryable);
-        result.put("explicitReject", explicitReject);
-        result.put("cacheable", cacheable);
+        Map<String, Object> result = sellableProjectionService.query(scope, connector, instance, request);
+        String availabilityStatus = String.valueOf(result.get("status"));
+        boolean operationSucceeded = "AVAILABLE".equalsIgnoreCase(availabilityStatus)
+            || "OUT_OF_STOCK".equalsIgnoreCase(availabilityStatus);
+        String operationStatus = operationSucceeded ? "COMPLETED" : "FAILED";
+        recordOperation(scope, tenantId, maisonId, connector.getId(), connector.getType(),
+            "availability", operationStatus, availabilityStatus, operationSucceeded,
+            result.get("message") == null ? null : String.valueOf(result.get("message")),
+            IntegrationRequestContext.getActor(), null);
         return result;
     }
 
@@ -542,16 +785,317 @@ public class IntegrationGovernanceService {
                 "Group workspace cannot read sellable inventory; switch to a Maison workspace");
         }
         if (sellableProjectionService == null) {
-            throw new DcException(DcErrorCode.NOT_FOUND, "OMS sellable projection service is unavailable");
+            throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE,
+                "OMS sellable projection service is unavailable");
         }
         return sellableProjectionService.cached(scope, sku, channel, nodeCode, sellingEntityId);
+    }
+
+    private ConnectorInstance selectInstance(String connectorId, MaisonConnectorBinding binding, boolean bound,
+                                             List<ConnectorInstance> instances, String requestedEnvironment) {
+        if (instances == null || instances.isEmpty()) {
+            return null;
+        }
+        if (bound && binding != null && binding.getInstanceId() != null && !binding.getInstanceId().isBlank()) {
+            for (ConnectorInstance instance : instances) {
+                if (binding.getInstanceId().equals(instance.getId())) {
+                    return instance;
+                }
+            }
+            return null;
+        }
+        String requested = normalizeEnvironment(requestedEnvironment);
+        if (requested != null) {
+            for (ConnectorInstance instance : instances) {
+                if (requested.equalsIgnoreCase(instance.getEnvironment())) return instance;
+            }
+        }
+        String fallback = normalizeEnvironment(defaultEnvironment);
+        if (fallback != null) {
+            for (ConnectorInstance instance : instances) {
+                if (fallback.equalsIgnoreCase(instance.getEnvironment())) return instance;
+            }
+        }
+        return instances.get(0);
+    }
+
+    private ConnectorInstance resolveTargetInstance(String connectorId, String instanceId, String environment) {
+        if (instanceId != null && !instanceId.isBlank()) {
+            ConnectorInstance instance = instanceRepository.findById(instanceId.trim()).orElse(null);
+            if (instance == null || !connectorId.equals(instance.getConnectorId())) {
+                throw new DcException(DcErrorCode.INVALID_REQUEST,
+                    "Connector instance not found for connector " + connectorId + ": " + instanceId);
+            }
+            if (environment != null && !environment.isBlank()
+                    && !environment.trim().equalsIgnoreCase(instance.getEnvironment())) {
+                throw new DcException(DcErrorCode.INVALID_REQUEST,
+                    "Connector instance environment does not match requested environment: "
+                        + instance.getEnvironment() + " vs " + environment);
+            }
+            return instance;
+        }
+        List<ConnectorInstance> instances = new ArrayList<>(instanceRepository.findAll());
+        List<ConnectorInstance> matching = new ArrayList<>();
+        for (ConnectorInstance instance : instances) {
+            if (connectorId.equals(instance.getConnectorId())) matching.add(instance);
+        }
+        if (matching.isEmpty()) return null;
+        matching.sort(Comparator
+            .comparing((ConnectorInstance i) -> i.getEnvironment() == null ? "" : i.getEnvironment())
+            .thenComparing(i -> i.getId() == null ? "" : i.getId()));
+        String requested = normalizeEnvironment(environment);
+        if (requested != null) {
+            for (ConnectorInstance instance : matching) {
+                if (requested.equalsIgnoreCase(instance.getEnvironment())) return instance;
+            }
+            throw new DcException(DcErrorCode.INVALID_REQUEST,
+                "No connector instance configured for environment: " + environment);
+        }
+        String fallback = normalizeEnvironment(defaultEnvironment);
+        if (fallback != null) {
+            for (ConnectorInstance instance : matching) {
+                if (fallback.equalsIgnoreCase(instance.getEnvironment())) return instance;
+            }
+        }
+        if (matching.size() == 1) return matching.get(0);
+        throw new DcException(DcErrorCode.INVALID_REQUEST,
+            "environment is required for connector with multiple configured instances: " + connectorId);
+    }
+
+    private ConnectorInstance resolveProbeInstance(String connectorId, String instanceId, String environment) {
+        if (instanceId != null && !instanceId.isBlank()) {
+            ConnectorInstance instance = instanceRepository.findById(instanceId.trim()).orElse(null);
+            if (instance != null && connectorId.equals(instance.getConnectorId())) return instance;
+        }
+        List<ConnectorInstance> instances = new ArrayList<>(instanceRepository.findAll());
+        List<ConnectorInstance> matching = new ArrayList<>();
+        for (ConnectorInstance instance : instances) {
+            if (connectorId.equals(instance.getConnectorId())) matching.add(instance);
+        }
+        if (matching.isEmpty()) return null;
+        matching.sort(Comparator
+            .comparing((ConnectorInstance i) -> i.getEnvironment() == null ? "" : i.getEnvironment())
+            .thenComparing(i -> i.getId() == null ? "" : i.getId()));
+        String requested = normalizeEnvironment(environment);
+        if (requested != null) {
+            for (ConnectorInstance instance : matching) {
+                if (requested.equalsIgnoreCase(instance.getEnvironment())) return instance;
+            }
+            return null;
+        }
+        String fallback = normalizeEnvironment(defaultEnvironment);
+        if (fallback != null) {
+            for (ConnectorInstance instance : matching) {
+                if (fallback.equalsIgnoreCase(instance.getEnvironment())) return instance;
+            }
+        }
+        return matching.get(0);
+    }
+
+    private Map<String, ConnectorHealthCheck> latestLiveCheckByInstance() {
+        Map<String, ConnectorHealthCheck> out = new LinkedHashMap<>();
+        if (healthCheckRepository == null) return out;
+        List<ConnectorHealthCheck> all = healthCheckRepository.findAllByOrderByCheckedAtDescIdDesc();
+        for (ConnectorHealthCheck check : all) {
+            if (!"LIVE".equalsIgnoreCase(check.getSource())) continue;
+            if (check.getInstanceId() != null) out.putIfAbsent(check.getInstanceId(), check);
+        }
+        return out;
+    }
+
+    private Map<String, ConnectorHealthCheck> latestLiveCheckByConnector() {
+        Map<String, ConnectorHealthCheck> out = new LinkedHashMap<>();
+        if (healthCheckRepository == null) return out;
+        List<ConnectorHealthCheck> all = healthCheckRepository.findAllByOrderByCheckedAtDescIdDesc();
+        for (ConnectorHealthCheck check : all) {
+            if (!"LIVE".equalsIgnoreCase(check.getSource())) continue;
+            out.putIfAbsent(check.getConnectorId(), check);
+        }
+        return out;
+    }
+
+    private ConnectorHealthCheck latestCheckFor(String connectorId, String instanceId) {
+        if (healthCheckRepository == null) return null;
+        Optional<ConnectorHealthCheck> byInstance = instanceId == null ? Optional.empty()
+            : healthCheckRepository.findTopByConnectorIdAndInstanceIdOrderByCheckedAtDescIdDesc(connectorId, instanceId);
+        if (byInstance.isPresent() && "LIVE".equalsIgnoreCase(byInstance.get().getSource())) {
+            return byInstance.get();
+        }
+        List<ConnectorHealthCheck> recent = healthCheckRepository
+            .findByConnectorIdOrderByCheckedAtDescIdDesc(connectorId, PageRequest.of(0, 10));
+        for (ConnectorHealthCheck check : recent) {
+            if (!"LIVE".equalsIgnoreCase(check.getSource())) continue;
+            if (instanceId == null || check.getInstanceId() == null
+                    || instanceId.equals(check.getInstanceId())) {
+                return check;
+            }
+        }
+        return null;
+    }
+
+    private String resolveHealthGate(boolean oms, boolean disabled, boolean instanceConfigured,
+                                     boolean probed, String effectiveStatus, boolean bindingInstanceMissing) {
+        if (!oms) return "NOT_APPLICABLE";
+        if (disabled) return "DISABLED";
+        if (!instanceConfigured || bindingInstanceMissing) return "NO_INSTANCE";
+        if (probed) {
+            return "healthy".equalsIgnoreCase(effectiveStatus) ? "HEALTHY" : "UNHEALTHY";
+        }
+        return "UNPROBED_ACK_REQUIRED";
+    }
+
+    private DcException rejectSwitch(TransactionScope scope, String connectorId, String reason,
+                                     String actor, String message, DcErrorCode code) {
+        if (scope != null && !isGroupScope(scope) && scope.getMaisonId() != null
+                && !scope.getMaisonId().isBlank()) {
+            recordOperation(scope, scope.getTenantId(), scope.getMaisonId(), connectorId == null ? "unknown" : connectorId,
+                OMS_CONNECTOR_TYPE, "switch_rejected", "FAILED", null, false, message, actor, null);
+            if (auditBridge != null) {
+                auditBridge.record(scope.getTenantId(), IntegrationRequestContext.getWorkspaceId(), actor,
+                    "OMS_SWITCH", "CONNECTOR_BINDING", connectorId == null ? "unknown" : connectorId, "FAIL",
+                    TraceContext.getTraceId().orElse(null), null, message);
+            }
+        }
+        return new DcException(code, message);
+    }
+
+    private void recordOperation(TransactionScope scope, String tenantId, String maisonId,
+                                 String connectorId, String connectorType, String action,
+                                 String status, String availabilityStatus, boolean success,
+                                 String message, String actor, String relatedConnectorId) {
+        if (operationEventRepository == null || tenantId == null || maisonId == null) return;
+        try {
+            ConnectorOperationEvent event = new ConnectorOperationEvent();
+            event.setTenantId(tenantId);
+            event.setMaisonId(maisonId);
+            event.setConnectorId(connectorId == null || connectorId.isBlank() ? "unknown" : connectorId);
+            event.setConnectorType(connectorType);
+            event.setAction(action);
+            event.setStatus(status);
+            event.setAvailabilityStatus(availabilityStatus);
+            event.setSuccess(success);
+            event.setMessage(truncate(message, 512));
+            event.setRelatedConnectorId(relatedConnectorId);
+            event.setActor(actor);
+            event.setTraceId(TraceContext.getTraceId().orElse(null));
+            event.setOperatedAt(LocalDateTime.now());
+            operationEventRepository.save(event);
+        } catch (Exception e) {
+            log.warn("[IntegrationGovernance] Failed to record operation event {}: {}", action, e.getMessage());
+        }
+    }
+
+    private Specification<OmsSwitchHistory> historySpec(String tenantId, String maisonId, Map<String, String> filters) {
+        Map<String, String> safeFilters = filters == null ? Map.of() : filters;
+        String connectorId = trimToNull(safeFilters.get("connectorId"));
+        String operator = trimToNull(safeFilters.get("operator"));
+        LocalDateTime from = parseHistoryTime(safeFilters.get("from"), false);
+        LocalDateTime to = parseHistoryTime(safeFilters.get("to"), true);
+        return (root, query, cb) -> {
+            List<jakarta.persistence.criteria.Predicate> predicates = new ArrayList<>();
+            predicates.add(cb.equal(root.get("tenantId"), tenantId));
+            predicates.add(cb.equal(root.get("maisonId"), maisonId));
+            if (connectorId != null) {
+                predicates.add(cb.or(
+                    cb.equal(root.get("fromConnectorId"), connectorId),
+                    cb.equal(root.get("toConnectorId"), connectorId)));
+            }
+            if (operator != null) {
+                predicates.add(cb.like(cb.lower(root.get("operatedBy")), "%" + operator.toLowerCase(Locale.ROOT) + "%"));
+            }
+            if (from != null) predicates.add(cb.greaterThanOrEqualTo(root.get("operatedAt"), from));
+            if (to != null) predicates.add(cb.lessThanOrEqualTo(root.get("operatedAt"), to));
+            return cb.and(predicates.toArray(new jakarta.persistence.criteria.Predicate[0]));
+        };
+    }
+
+    private LocalDateTime parseHistoryTime(String raw, boolean endOfDay) {
+        if (raw == null || raw.isBlank()) return null;
+        String value = raw.trim();
+        try {
+            if (value.length() == 10) {
+                LocalDate date = LocalDate.parse(value);
+                return endOfDay ? date.atTime(23, 59, 59, 999_000_000) : date.atStartOfDay();
+            }
+            return LocalDateTime.parse(value);
+        } catch (DateTimeParseException e) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "Invalid date/time filter: " + raw);
+        }
+    }
+
+    private Map<String, Object> historyRow(OmsSwitchHistory entry) {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("id", entry.getId());
+        row.put("tenantId", entry.getTenantId());
+        row.put("maisonId", entry.getMaisonId());
+        row.put("fromConnectorId", entry.getFromConnectorId());
+        row.put("toConnectorId", entry.getToConnectorId());
+        row.put("reason", entry.getReason());
+        row.put("operatedBy", entry.getOperatedBy());
+        row.put("operatedAt", entry.getOperatedAt() == null ? null : entry.getOperatedAt().toString());
+        row.put("traceId", entry.getTraceId());
+        row.put("idempotent", Boolean.TRUE.equals(entry.getIdempotent()));
+        return row;
+    }
+
+    private boolean matchesFilters(Map<String, Object> view, Map<String, String> filters) {
+        if (filters == null || filters.isEmpty()) return true;
+        String q = trimToNull(filters.get("q"));
+        if (q != null) {
+            String needle = q.toLowerCase(Locale.ROOT);
+            boolean matched = false;
+            for (String key : List.of("id", "connectorId", "name", "type", "description", "owner", "source")) {
+                Object value = view.get(key);
+                if (value != null && String.valueOf(value).toLowerCase(Locale.ROOT).contains(needle)) {
+                    matched = true;
+                    break;
+                }
+            }
+            if (!matched) return false;
+        }
+        String type = trimToNull(filters.get("type"));
+        if (type != null && !type.equalsIgnoreCase(String.valueOf(view.get("type")))) return false;
+        String status = trimToNull(filters.get("status"));
+        if (status != null) {
+            String effectiveStatus = String.valueOf(view.get("status"));
+            if ("healthy".equalsIgnoreCase(status)) {
+                if (!(Boolean.TRUE.equals(view.get("probed"))
+                        && "healthy".equalsIgnoreCase(effectiveStatus))) return false;
+            } else if ("unprobed".equalsIgnoreCase(status)) {
+                if (Boolean.TRUE.equals(view.get("probed")) || "disabled".equalsIgnoreCase(effectiveStatus)) return false;
+            } else if (!status.equalsIgnoreCase(effectiveStatus)) {
+                return false;
+            }
+        }
+        if (!matchesBooleanFilter(view, filters.get("probed"), "probed", false)) return false;
+        if (!matchesBooleanFilter(view, filters.get("bound"), "bound", true)) return false;
+        if (!matchesBooleanFilter(view, filters.get("authorized"), "authorized", true)) return false;
+        if (!matchesBooleanFilter(view, filters.get("switchable"), "switchable", true)) return false;
+        String environment = trimToNull(filters.get("environment"));
+        if (environment != null && !environment.equalsIgnoreCase(String.valueOf(view.get("environment")))) return false;
+        String source = trimToNull(filters.get("source"));
+        if (source != null) {
+            String actual = String.valueOf(view.get("source"));
+            if ("simulated".equalsIgnoreCase(source) && !actual.toUpperCase(Locale.ROOT).contains("SIMULATOR")) return false;
+            if ("live".equalsIgnoreCase(source) && !actual.toUpperCase(Locale.ROOT).contains("_HTTP")) return false;
+        }
+        return true;
+    }
+
+    private boolean matchesBooleanFilter(Map<String, Object> view, String raw, String key, boolean allowMissing) {
+        String value = trimToNull(raw);
+        if (value == null) return true;
+        boolean expected = "true".equalsIgnoreCase(value) || "1".equals(value) || "yes".equalsIgnoreCase(value);
+        Object actual = view.get(key);
+        if (allowMissing && actual == null) return !expected;
+        return Boolean.TRUE.equals(actual) == expected;
     }
 
     private AuthorizationDecision resolveAuthorization(String tenantId, String maisonId, String connectorId,
                                                        MaisonConnectorBinding current) {
         if (current != null && connectorId.equals(current.getConnectorId())) {
             boolean ok = Boolean.TRUE.equals(current.getAuthorized());
-            return new AuthorizationDecision(ok, ok ? "BINDING" : "BINDING_UNAUTHORIZED");
+            return new AuthorizationDecision(ok, ok ? "BINDING" : "BINDING_UNAUTHORIZED", true);
         }
         if (authorizationRepository != null) {
             Optional<OmsConnectorAuthorization> explicit = authorizationRepository
@@ -560,10 +1104,10 @@ public class IntegrationGovernanceService {
                 OmsConnectorAuthorization authorization = explicit.get();
                 boolean ok = Boolean.TRUE.equals(authorization.getAuthorized());
                 return new AuthorizationDecision(ok,
-                    ok ? firstNonBlank(authorization.getAuthorizationSource(), "ADMIN") : "DENIED");
+                    ok ? firstNonBlank(authorization.getAuthorizationSource(), "ADMIN") : "DENIED", true);
             }
         }
-        return new AuthorizationDecision(false, "NONE");
+        return new AuthorizationDecision(false, "NONE", true);
     }
 
     private Long recordSwitchAudit(String tenantId, String maisonId, String fromConnectorId, String toConnectorId,
@@ -632,6 +1176,41 @@ public class IntegrationGovernanceService {
         return new SourceInfo(simulated, prefix + connector.getId());
     }
 
+    private static String defaultProvider(Connector connector) {
+        if (connector == null) return "GENERIC";
+        if ("oms".equalsIgnoreCase(connector.getType())) {
+            return OmsProviderProfile.resolve(connector, null).code();
+        }
+        return "GENERIC";
+    }
+
+    private static String normalizeEnvironment(String value) {
+        if (value == null || value.isBlank()) return null;
+        String normalized = value.trim().toLowerCase(Locale.ROOT);
+        if ("dev".equals(normalized) || "local".equals(normalized)) return "non-prod";
+        return normalized;
+    }
+
+    private static String trimToNull(String value) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private static String csvCell(Object value) {
+        if (value == null) return "";
+        String text = String.valueOf(value);
+        if (text.contains(",") || text.contains("\"") || text.contains("\n")) {
+            return "\"" + text.replace("\"", "\"\"") + "\"";
+        }
+        return text;
+    }
+
+    private static String truncate(String value, int max) {
+        if (value == null) return null;
+        return value.length() <= max ? value : value.substring(0, max);
+    }
+
     private static boolean isPaymentConnector(Connector connector) {
         if (connector == null) return false;
         return "payment".equalsIgnoreCase(connector.getType())
@@ -673,24 +1252,27 @@ public class IntegrationGovernanceService {
         }
         try {
             seedConnector("oms-baison", "OMS-Baison", "oms", "2.1.0", "healthy", true, "INTEGRATION",
-                "Synthetic OMS A connector for non-production simulation");
+                "Synthetic OMS A connector for non-production simulation", "BAISON", "BAISON_V1");
+            seedConnector("oms-baison-canary", "OMS-Baison Canary", "oms", "2.2.0", "healthy", true, "INTEGRATION",
+                "Synthetic OMS A canary connector for switch verification", "BAISON", "BAISON_V1");
             seedConnector("oms-baozun", "OMS-Baozun", "oms", "1.8.3", "healthy", true, "INTEGRATION",
-                "Synthetic OMS B connector for non-production simulation");
+                "Synthetic OMS B connector for non-production simulation", "BAOZUN", "BAOZUN_V1");
             seedConnector("sap-po", "SAP-PO", "sap", "4.0.0", "healthy", true, "INTEGRATION",
-                "Read-only enterprise master data reference connector");
+                "Read-only enterprise master data reference connector", "GENERIC", null);
             seedConnector("crm-webpower", "Webpower", "crm", "1.0.0", "disabled", true, "INTEGRATION",
-                "CRM connector disabled in local synthetic environment");
+                "CRM connector disabled in local synthetic environment", "GENERIC", null);
             seedConnector("logi-sf", "SF Express", "logistics", "1.2.0", "healthy", true, "INTEGRATION",
-                "Logistics connector (synthetic)");
+                "Logistics connector (synthetic)", "GENERIC", null);
             seedConnector("channel-tmall", "Tmall", "channel", "2.0.0", "healthy", true, "INTEGRATION",
-                "Channel adapter (synthetic)");
+                "Channel adapter (synthetic)", "GENERIC", null);
             seedConnector("payment-alipay", "Alipay (Payment Runtime)", "payment", "3.0.1", "healthy", true, "PAYMENT",
-                "Owned by Payment Runtime; read-only in Integration landscape");
+                "Owned by Payment Runtime; read-only in Integration landscape", "GENERIC", null);
             seedConnector("payment-wechat", "WeChat Pay (Payment Runtime)", "payment", "2.5.0", "healthy", true, "PAYMENT",
-                "Owned by Payment Runtime; read-only in Integration landscape");
+                "Owned by Payment Runtime; read-only in Integration landscape", "GENERIC", null);
             seedBinding("maison-a", "maison-a", "oms", "oms-baison");
             seedBinding("maison-b", "maison-b", "oms", "oms-baozun");
             seedAuthorization("maison-a", "maison-a", "oms-baison", "SEED");
+            seedAuthorization("maison-a", "maison-a", "oms-baison-canary", "SEED");
             seedAuthorization("maison-b", "maison-b", "oms-baozun", "SEED");
             log.info("[Synthetic] Integration connector landscape seed ready");
         } catch (Exception e) {
@@ -699,7 +1281,8 @@ public class IntegrationGovernanceService {
     }
 
     private void seedConnector(String id, String name, String type, String version, String status,
-                               boolean simulated, String owner, String description) {
+                               boolean simulated, String owner, String description,
+                               String provider, String mappingProfile) {
         if (connectorRepository.existsById(id)) return;
         Connector c = new Connector();
         c.setId(id);
@@ -719,6 +1302,12 @@ public class IntegrationGovernanceService {
         instance.setStatus(status);
         instance.setVersion(version);
         instance.setSimulated(simulated);
+        instance.setProvider(provider);
+        instance.setMappingProfile(mappingProfile);
+        instance.setAuthMode("NONE");
+        instance.setHealthPath("/health");
+        instance.setConfigSource("SYNTHETIC_SEED");
+        instance.setConfigVersion("seed-v1");
         instanceRepository.save(instance);
     }
 

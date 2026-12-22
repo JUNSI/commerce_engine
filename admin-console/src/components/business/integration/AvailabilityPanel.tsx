@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   AlertTriangle,
+  Database,
   FlaskConical,
   Info,
   Lock,
@@ -29,6 +30,7 @@ interface AvailabilityPanelProps {
   isGroup: boolean
   canQuery: boolean
   resetKey: string
+  simulatorAllowed?: boolean
   onAvailabilitySuccess?: () => void
 }
 
@@ -57,6 +59,7 @@ export default function AvailabilityPanel({
   isGroup,
   canQuery,
   resetKey,
+  simulatorAllowed = false,
   onAvailabilitySuccess,
 }: AvailabilityPanelProps) {
   const { t } = useTranslation()
@@ -69,10 +72,14 @@ export default function AvailabilityPanel({
   const [loading, setLoading] = useState(false)
   const [availability, setAvailability] = useState<any | null>(null)
   const [availabilityError, setAvailabilityError] = useState<string | null>(null)
+  const [cacheLoading, setCacheLoading] = useState(false)
+  const [cacheResult, setCacheResult] = useState<any | null>(null)
+  const [cacheError, setCacheError] = useState<string | null>(null)
   const lastQueryRef = useRef<any | null>(null)
   const [lastQuery, setLastQuery] = useState<any | null>(null)
   const mountedRef = useRef(true)
   const querySeqRef = useRef(0)
+  const cacheSeqRef = useRef(0)
 
   useEffect(() => {
     mountedRef.current = true
@@ -87,10 +94,45 @@ export default function AvailabilityPanel({
     setAvailability(null)
     setAvailabilityError(null)
     setLastQuery(null)
+    setCacheResult(null)
+    setCacheError(null)
+    setCacheLoading(false)
     lastQueryRef.current = null
   }, [resetKey])
 
   const disabled = isGroup || !canQuery
+
+  const checkCache = async (payload: any) => {
+    if (!payload?.sku) return
+    const seq = ++cacheSeqRef.current
+    setCacheLoading(true)
+    setCacheError(null)
+    try {
+      const cached = await integrationApi.cachedSellable({
+        sku: payload.sku,
+        channel: payload.channel,
+        nodeCode: payload.nodeCode,
+        ...(payload.sellingEntityId ? { sellingEntityId: payload.sellingEntityId } : {}),
+      })
+      if (!mountedRef.current || seq !== cacheSeqRef.current) return
+      setCacheResult(cached || null)
+    } catch (err: any) {
+      if (!mountedRef.current || seq !== cacheSeqRef.current) return
+      if (isStaleError(err)) return
+      setCacheResult(null)
+      if (err?.response?.status === 404) {
+        setCacheError(
+          t('integration.cacheNoActive', {
+            defaultValue: 'No active cached AVAILABLE projection for this scope (expired, absent, or invalidated by a non-available result).',
+          }),
+        )
+      } else {
+        setCacheError(apiErrorMessage(err, t, 'integration.cacheReadFailed'))
+      }
+    } finally {
+      if (mountedRef.current && seq === cacheSeqRef.current) setCacheLoading(false)
+    }
+  }
 
   const executeQuery = async (payload: any) => {
     if (disabled) return
@@ -103,6 +145,11 @@ export default function AvailabilityPanel({
       const result = await integrationApi.availability(payload)
       if (!mountedRef.current || seq !== querySeqRef.current) return
       setAvailability(result)
+      setCacheResult(null)
+      setCacheError(null)
+      if (result && String(result.status || '').toUpperCase() === 'AVAILABLE' && result.cacheable) {
+        void checkCache(payload)
+      }
       onAvailabilitySuccess?.()
     } catch (err: any) {
       if (isStaleError(err)) return
@@ -135,7 +182,7 @@ export default function AvailabilityPanel({
       channel: channel.trim() || 'web',
       nodeCode: nodeCode.trim() || 'DEFAULT',
       ...(trimmedSellingEntity ? { sellingEntityId: trimmedSellingEntity } : {}),
-      ...(simulateResult && simulateResult !== 'available' ? { simulateResult } : {}),
+      ...(simulatorAllowed && simulateResult && simulateResult !== 'available' ? { simulateResult } : {}),
     }
     void executeQuery(payload)
   }
@@ -186,10 +233,16 @@ export default function AvailabilityPanel({
           <h2 id="availability-title" className="text-base font-semibold text-surface-ink">
             {t('integration.availabilityTitle')}
           </h2>
-          <Badge tone="warning" size="sm">
-            <FlaskConical className="h-3 w-3" aria-hidden="true" />
-            {t('integration.toolNonProd')}
-          </Badge>
+          {simulatorAllowed ? (
+            <Badge tone="warning" size="sm">
+              <FlaskConical className="h-3 w-3" aria-hidden="true" />
+              {t('integration.toolNonProd')}
+            </Badge>
+          ) : (
+            <Badge tone="default" size="sm">
+              {t('integration.simulatorDisabled', { defaultValue: 'Simulator disabled' })}
+            </Badge>
+          )}
         </div>
         <span className="text-xs text-surface-muted">{t('integration.noExclusivePromiseShort')}</span>
       </div>
@@ -219,7 +272,7 @@ export default function AvailabilityPanel({
           <span>
             {t('integration.noAvailabilityPermission', {
               defaultValue:
-                'Your role does not have the ic:adapter:config permission required to run availability queries.',
+                'Your role does not have the ic:adapter:availability permission required to run availability queries.',
             })}
           </span>
         </div>
@@ -273,24 +326,38 @@ export default function AvailabilityPanel({
               defaultValue: 'Default from current scope',
             })}
           />
-          <Select
-            id="availability-simulate"
-            label={
-              t('integration.simulateResult') +
-              ` (${t('integration.toolNonProd')})`
-            }
-            value={simulateResult}
-            onChange={setSimulateResult}
-            disabled={disabled}
-            options={SIMULATE_OPTIONS.map((opt) => ({
-              value: opt,
-              label: t(`integration.simulate.${opt}`),
-            }))}
-            hint={t('integration.simulatorHint', {
-              defaultValue:
-                'Simulation overrides are non-production only; if the runtime simulator is disabled, the query will return a simulator-disabled error.',
-            })}
-          />
+          {simulatorAllowed ? (
+            <Select
+              id="availability-simulate"
+              label={
+                t('integration.simulateResult') +
+                ` (${t('integration.toolNonProd')})`
+              }
+              value={simulateResult}
+              onChange={setSimulateResult}
+              disabled={disabled}
+              options={SIMULATE_OPTIONS.map((opt) => ({
+                value: opt,
+                label: t(`integration.simulate.${opt}`),
+              }))}
+              hint={t('integration.simulatorHint', {
+                defaultValue:
+                  'Simulation overrides are non-production only; when disabled by runtime configuration this control is hidden and queries use the bound OMS source.',
+              })}
+            />
+          ) : (
+            <div className="rounded-md border border-surface-border bg-surface-page px-3 py-2 text-xs text-surface-secondary">
+              <div className="font-medium text-surface-ink">
+                {t('integration.simulateResult')}
+              </div>
+              <p className="mt-1">
+                {t('integration.simulatorUnavailable', {
+                  defaultValue:
+                    'Simulation overrides are disabled in this environment; the query always uses the bound OMS/simulated connector path returned by the runtime.',
+                })}
+              </p>
+            </div>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -371,6 +438,11 @@ export default function AvailabilityPanel({
             <dl className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
               <ResultField label={t('integration.sku')}>{result.sku || '-'}</ResultField>
               <ResultField label={t('integration.quantity')}>{intValue(result.quantity)}</ResultField>
+              {result.operationStatus && (
+                <ResultField label={t('integration.operationOutcome', { defaultValue: 'Operation Outcome' })}>
+                  {result.operationStatus} · {yesNo(result.operationSucceeded)}
+                </ResultField>
+              )}
               <ResultField label={t('integration.source')}>
                 <span className="break-all font-mono text-xs">{result.source || '-'}</span>
               </ResultField>
@@ -456,6 +528,57 @@ export default function AvailabilityPanel({
               </ResultField>
             </dl>
           </section>
+
+          {(result.cacheable || result.projectionId || cacheResult || cacheError) && (
+            <section className="space-y-2 rounded-md border border-surface-border bg-surface-card p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-surface-muted">
+                  <Database className="h-3.5 w-3.5" aria-hidden="true" />
+                  {t('integration.cacheProjectionTitle', { defaultValue: 'Cached Sellable Projection' })}
+                </h3>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  loading={cacheLoading}
+                  onClick={() => void checkCache(lastQueryRef.current)}
+                  disabled={!lastQueryRef.current?.sku}
+                >
+                  {!cacheLoading && <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
+                  {t('integration.readCache', { defaultValue: 'Read Cached Projection' })}
+                </Button>
+              </div>
+              {cacheError ? (
+                <p role="status" className="text-xs text-surface-muted">{cacheError}</p>
+              ) : cacheResult ? (
+                <dl className="grid grid-cols-1 gap-x-4 gap-y-2 text-xs sm:grid-cols-2 lg:grid-cols-3">
+                  <ResultField label="Projection ID">{cacheResult.projectionId ?? '-'}</ResultField>
+                  <ResultField label={t('integration.cacheStatus', { defaultValue: 'Cache Status' })}>
+                    {cacheResult.status || '-'}
+                  </ResultField>
+                  <ResultField label={t('integration.quantity')}>{intValue(cacheResult.quantity)}</ResultField>
+                  <ResultField label={t('integration.source')}>
+                    <span className="break-all font-mono">{cacheResult.source || '-'}</span>
+                  </ResultField>
+                  <ResultField label={t('integration.validUntil')}>
+                    {cacheResult.expiresAt ? formatDateTime(cacheResult.expiresAt) : '-'}
+                  </ResultField>
+                  <ResultField label={t('integration.cacheSimulated', { defaultValue: 'Simulated Cache Entry' })}>
+                    {yesNo(cacheResult.simulated)}
+                  </ResultField>
+                </dl>
+              ) : (
+                <p className="text-xs text-surface-muted">
+                  {result.projectionId
+                    ? t('integration.cacheProjectionIdOnly', {
+                        defaultValue: 'Projection {{id}} was written; read the cached projection to verify its TTL and source.',
+                        id: result.projectionId,
+                      })
+                    : t('integration.noResultYet', { defaultValue: 'No availability result yet.' })}
+                </p>
+              )}
+            </section>
+          )}
 
           {result.message && (
             <details className="rounded-md border border-surface-border bg-surface-card px-3 py-2 text-xs text-surface-secondary">

@@ -85,7 +85,7 @@ public class IntegrationPermissionInterceptor implements HandlerInterceptor {
             return false;
         }
         IntegrationRequestContext.set(new IntegrationRequestContext.Identity(
-            identity.subject(), identity.username(), roles));
+            identity.subject(), identity.username(), roles, request.getHeader("X-CE-Workspace-Id")));
         return true;
     }
 

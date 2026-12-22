@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Activity,
@@ -8,8 +8,8 @@ import {
   ArrowRightLeft,
   CheckCircle2,
   FlaskConical,
-  Lock,
   Plug,
+  RefreshCw,
   Settings,
   ShieldAlert,
   X,
@@ -22,16 +22,20 @@ import Tag from '@/components/ui/Tag'
 import Tabs from '@/components/ui/Tabs'
 import Dialog from '@/components/ui/Dialog'
 import StatusBadge from '@/components/ui/StatusBadge'
+import Switch from '@/components/ui/Switch'
 import TextArea from '@/components/ui/TextArea'
 import IntegrationLandscape from '@/components/business/integration/IntegrationLandscape'
+import AdapterDirectoryPanel from '@/components/business/integration/AdapterDirectoryPanel'
 import IntegrationDetailDrawer from '@/components/business/integration/IntegrationDetailDrawer'
 import OmsBindingPanel, {
+  type OmsHistoryFilters,
   type OmsHistoryRow,
 } from '@/components/business/integration/OmsBindingPanel'
 import AvailabilityPanel from '@/components/business/integration/AvailabilityPanel'
 import RuntimePanel from '@/components/business/integration/RuntimePanel'
 import {
   deriveHealth,
+  healthGateLabel,
   isSwitchEligible,
   parseIntegration,
   sourceBadgeTone,
@@ -41,7 +45,7 @@ import {
 } from '@/components/business/integration/integrationUtils'
 import { useConsole } from '@/contexts/ConsoleContext'
 import { usePermission } from '@/hooks/usePermission'
-import api, { integrationApi, isStaleError } from '@/services/api'
+import { integrationApi, isStaleError } from '@/services/api'
 import { apiErrorMessage } from '@/utils/errors'
 import { formatDateTime } from '@/utils/format'
 
@@ -67,14 +71,15 @@ function resolveTab(value: string | null): IntegrationTab {
 
 export default function IntegrationLandscapePage() {
   const { t } = useTranslation()
-  const { state } = useConsole()
+  const { state, setWorkspace } = useConsole()
   const workspace = state.currentWorkspace
   const workspaceId = state.workspaceId
   const generation = state.generation
   const isGroup = workspace?.type === 'group'
   const queryClient = useQueryClient()
   const canSwitchPermission = usePermission('ic:adapter:switch')
-  const canQueryPermission = usePermission('ic:adapter:config')
+  const canQueryPermission = usePermission('ic:adapter:availability')
+  const canProbePermission = usePermission('ic:adapter:probe')
 
   const [searchParams, setSearchParams] = useSearchParams()
   const activeTab = resolveTab(searchParams.get('tab'))
@@ -87,16 +92,37 @@ export default function IntegrationLandscapePage() {
   const [error, setError] = useState<string | null>(null)
   const [lastUpdated, setLastUpdated] = useState<string | null>(null)
   const [refreshEpoch, setRefreshEpoch] = useState(0)
+  const [autoRefresh, setAutoRefresh] = useState(true)
 
   const [pendingSwitch, setPendingSwitch] = useState<IntegrationConnector | null>(null)
   const [switchReason, setSwitchReason] = useState('')
   const [switchError, setSwitchError] = useState<string | null>(null)
   const [switchingId, setSwitchingId] = useState<string | null>(null)
+  const [acknowledgeUnprobed, setAcknowledgeUnprobed] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [actionMessage, setActionMessage] = useState<string | null>(null)
   const [lastSwitchResult, setLastSwitchResult] = useState<any | null>(null)
+  const [probingKey, setProbingKey] = useState<string | null>(null)
   const reasonRef = useRef<HTMLTextAreaElement>(null)
   const landscapeSeqRef = useRef(0)
+
+  const [historyPage, setHistoryPage] = useState(0)
+  const [historyFilters, setHistoryFilters] = useState<OmsHistoryFilters>({})
+  const [exportingHistory, setExportingHistory] = useState(false)
+  const historySize = 10
+
+  const capabilitiesQuery = useQuery({
+    queryKey: ['ic-capabilities', workspaceId, generation],
+    queryFn: () => integrationApi.capabilities(),
+    enabled: Boolean(workspaceId),
+    retry: false,
+  })
+  const capabilities = capabilitiesQuery.data || null
+
+  const maisonWorkspaces = useMemo(
+    () => state.workspaces.filter((item) => item.type === 'maison'),
+    [state.workspaces],
+  )
 
   const loadLandscape = useCallback(async () => {
     if (!workspaceId) return
@@ -135,6 +161,10 @@ export default function IntegrationLandscapePage() {
     setSwitchReason('')
     setSwitchError(null)
     setSwitchingId(null)
+    setAcknowledgeUnprobed(false)
+    setProbingKey(null)
+    setHistoryPage(0)
+    setHistoryFilters({})
   }, [workspaceId, generation])
 
   useEffect(() => {
@@ -142,9 +172,34 @@ export default function IntegrationLandscapePage() {
     void loadLandscape()
   }, [loadLandscape, workspaceId])
 
+  useEffect(() => {
+    if (!autoRefresh || !workspaceId) return
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void loadLandscape()
+      }
+    }, 30000)
+    return () => window.clearInterval(timer)
+  }, [autoRefresh, workspaceId, loadLandscape])
+
+  useEffect(() => {
+    if (!workspaceId) return
+    const onFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void loadLandscape()
+      }
+    }
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onFocus)
+    return () => {
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onFocus)
+    }
+  }, [workspaceId, loadLandscape])
+
   const boundOms = useMemo(
-    () => integrations.find((item) => item.type === 'oms' && item.bound === true) || null,
-    [integrations],
+    () => (isGroup ? null : integrations.find((item) => item.type === 'oms' && item.bound === true) || null),
+    [integrations, isGroup],
   )
 
   const scopeId = workspace?.maisonId || workspace?.tenantId || ''
@@ -157,14 +212,19 @@ export default function IntegrationLandscapePage() {
 
   const historyEnabled = activeTab === 'oms' && !isGroup && Boolean(workspaceId)
   const historyQuery = useQuery({
-    queryKey: ['ic-oms-history', workspaceId, generation],
-    queryFn: async () => {
-      const rows: any = await api.get('/api/v1/integrations/oms/history')
-      return Array.isArray(rows) ? (rows as OmsHistoryRow[]) : []
-    },
+    queryKey: ['ic-oms-history-page', workspaceId, generation, historyPage, historyFilters],
+    queryFn: () =>
+      integrationApi.omsHistoryPage({
+        ...historyFilters,
+        page: historyPage,
+        size: historySize,
+      }),
     enabled: historyEnabled,
     retry: false,
   })
+  const historyRows: OmsHistoryRow[] = Array.isArray(historyQuery.data?.items)
+    ? historyQuery.data.items
+    : []
 
   const historyError = historyQuery.isError
     ? (() => {
@@ -174,6 +234,26 @@ export default function IntegrationLandscapePage() {
           : mapped
       })()
     : null
+
+  const runtimeEnabled = activeTab === 'runtime' && Boolean(workspaceId)
+  const operationsQuery = useQuery({
+    queryKey: ['ic-operations', workspaceId, generation],
+    queryFn: () => integrationApi.operations({ limit: 30 }),
+    enabled: runtimeEnabled && !isGroup,
+    retry: false,
+  })
+  const healthChecksQuery = useQuery({
+    queryKey: ['ic-health-checks', workspaceId, generation],
+    queryFn: () => integrationApi.healthChecks({ limit: 20 }),
+    enabled: runtimeEnabled,
+    retry: false,
+  })
+  const masterDataQuery = useQuery({
+    queryKey: ['ic-master-data-status', workspaceId, generation],
+    queryFn: () => integrationApi.masterDataStatus(),
+    enabled: runtimeEnabled && !isGroup,
+    retry: false,
+  })
 
   const setTab = (nextTab: IntegrationTab) => {
     const next = new URLSearchParams(searchParams)
@@ -202,6 +282,7 @@ export default function IntegrationLandscapePage() {
     setPendingSwitch(connector)
     setSwitchReason('')
     setSwitchError(null)
+    setAcknowledgeUnprobed(false)
     setActionError(null)
     setActionMessage(null)
     setLastSwitchResult(null)
@@ -212,7 +293,14 @@ export default function IntegrationLandscapePage() {
     setPendingSwitch(null)
     setSwitchReason('')
     setSwitchError(null)
+    setAcknowledgeUnprobed(false)
   }
+
+  const needsHealthAck = Boolean(
+    pendingSwitch &&
+      (pendingSwitch.requiresHealthAck === true ||
+        (pendingSwitch.probed !== true && String(pendingSwitch.status || '').toLowerCase() !== 'disabled')),
+  )
 
   const executeSwitch = async () => {
     const target = pendingSwitch
@@ -230,23 +318,37 @@ export default function IntegrationLandscapePage() {
       )
       return
     }
+    if (needsHealthAck && !acknowledgeUnprobed) {
+      setSwitchError(
+        t('integration.switchAckRequired', {
+          defaultValue: 'You must acknowledge that the target OMS health has not been verified by a live probe.',
+        }),
+      )
+      return
+    }
     setSwitchingId(target.id)
     setSwitchError(null)
     setActionError(null)
     setActionMessage(null)
     setLastSwitchResult(null)
     try {
-      const result: any = await api.post('/api/v1/integrations/oms/switch', {
+      const result: any = await integrationApi.switchOms({
         connectorId: target.id,
         reason: trimmedReason,
+        acknowledgeUnprobed: needsHealthAck ? acknowledgeUnprobed : false,
+        instanceId: target.instanceId || undefined,
+        environment: target.environment || undefined,
       })
       setPendingSwitch(null)
       setSwitchReason('')
+      setAcknowledgeUnprobed(false)
       setActionMessage(t('integration.switchSuccess', { name: target.name }))
       setLastSwitchResult(result && typeof result === 'object' ? result : null)
       setRefreshEpoch((value) => value + 1)
       await loadLandscape()
-      await queryClient.invalidateQueries({ queryKey: ['ic-oms-history'] })
+      await queryClient.invalidateQueries({ queryKey: ['ic-oms-history-page'] })
+      await queryClient.invalidateQueries({ queryKey: ['ic-operations'] })
+      await queryClient.invalidateQueries({ queryKey: ['ic-health-checks'] })
     } catch (err: any) {
       if (!isStaleError(err)) {
         setSwitchError(apiErrorMessage(err, t, 'integration.switchFailed'))
@@ -256,9 +358,103 @@ export default function IntegrationLandscapePage() {
     }
   }
 
+  const exportHistory = async () => {
+    if (exportingHistory) return
+    setExportingHistory(true)
+    try {
+      const blob = await integrationApi.omsHistoryExport(historyFilters)
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = 'oms-switch-history.csv'
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      URL.revokeObjectURL(url)
+    } catch (err: any) {
+      if (!isStaleError(err)) {
+        setActionError(apiErrorMessage(err, t, 'integration.historyExportFailed'))
+      }
+    } finally {
+      setExportingHistory(false)
+    }
+  }
+
+  const probeSummary = (result: any, name: string) => {
+    if (result?.skipped || result?.probed === false) {
+      return t('integration.probeSkipped', {
+        name,
+        defaultValue: '{{name}}: simulated connector — live health was not verified (SIMULATED_UNPROBED).',
+      })
+    }
+    if (String(result?.status || '').toLowerCase() === 'healthy') {
+      return t('integration.probeHealthy', {
+        name,
+        defaultValue: '{{name}}: live health probe healthy{{latency}}.',
+        latency: typeof result?.latencyMs === 'number' ? ` (${result.latencyMs} ms)` : '',
+      })
+    }
+    return t('integration.probeUnhealthy', {
+      name,
+      defaultValue: '{{name}}: live health probe failed ({{detail}}).',
+      detail: result?.healthDetail || result?.reason || result?.status || 'unknown',
+    })
+  }
+
+  const handleProbe = async (connector: IntegrationConnector) => {
+    if (!canProbePermission || !capabilities?.probeEnabled || isGroup) return
+    setProbingKey(connector.id)
+    setActionError(null)
+    setActionMessage(null)
+    try {
+      const result = await integrationApi.probeConnector(connector.id, {
+        instanceId: connector.instanceId || undefined,
+        environment: connector.environment || undefined,
+      })
+      setActionMessage(probeSummary(result, connector.name))
+      await loadLandscape()
+      await queryClient.invalidateQueries({ queryKey: ['ic-health-checks'] })
+      await queryClient.invalidateQueries({ queryKey: ['ic-operations'] })
+    } catch (err: any) {
+      if (!isStaleError(err)) {
+        setActionError(apiErrorMessage(err, t, 'integration.probeFailed'))
+      }
+    } finally {
+      setProbingKey(null)
+    }
+  }
+
+  const handleProbeAll = async () => {
+    if (!canProbePermission || !capabilities?.probeEnabled || isGroup) return
+    setProbingKey('__all__')
+    setActionError(null)
+    setActionMessage(null)
+    try {
+      const result = await integrationApi.probeAll()
+      setActionMessage(
+        t('integration.probeAllResult', {
+          defaultValue: 'Probe complete: {{healthy}} healthy, {{unhealthy}} failed, {{skipped}} simulated skipped.',
+          healthy: result?.healthy ?? 0,
+          unhealthy: result?.unhealthy ?? 0,
+          skipped: result?.skipped ?? 0,
+        }),
+      )
+      await loadLandscape()
+      await queryClient.invalidateQueries({ queryKey: ['ic-health-checks'] })
+      await queryClient.invalidateQueries({ queryKey: ['ic-operations'] })
+    } catch (err: any) {
+      if (!isStaleError(err)) {
+        setActionError(apiErrorMessage(err, t, 'integration.probeFailed'))
+      }
+    } finally {
+      setProbingKey(null)
+    }
+  }
+
   const handleAvailabilitySuccess = useCallback(() => {
     void loadLandscape()
-  }, [loadLandscape])
+    void queryClient.invalidateQueries({ queryKey: ['ic-operations'] })
+  }, [loadLandscape, queryClient])
 
   const availabilityResetKey = `${workspaceId || 'none'}:${generation}:${refreshEpoch}:${boundOms?.id || 'none'}`
 
@@ -267,11 +463,16 @@ export default function IntegrationLandscapePage() {
   const pendingHealth = pendingSwitch ? deriveHealth(pendingSwitch, t) : null
   const pendingKind = pendingSwitch ? sourceKind(pendingSwitch) : 'unverified'
 
+  const queryErrorMessage = (query: any, key: string) => {
+    if (!query?.isError) return null
+    return apiErrorMessage(query.error, t, key)
+  }
+
   return (
     <div className="space-y-4">
       <PageHeader
         title={t('integration.title')}
-        breadcrumb={t('menu.integration')}
+        breadcrumb={isGroup ? t('menu.integrationHub') : t('menu.integration')}
       />
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-surface-border bg-surface-card px-4 py-3 text-xs text-surface-secondary">
@@ -283,6 +484,12 @@ export default function IntegrationLandscapePage() {
         <span className="flex flex-wrap items-center gap-1.5">
           <span className="text-surface-muted">{t('integration.environment')}:</span>
           <span className="font-mono text-surface-ink">{state.environment}</span>
+          {capabilities?.defaultEnvironment && (
+            <span className="font-mono text-surface-muted">
+              · {t('integration.defaultConnectorEnvironment', { defaultValue: 'connector default' })}:{' '}
+              {capabilities.defaultEnvironment}
+            </span>
+          )}
         </span>
         {boundOms && boundHealth ? (
           <span className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -305,12 +512,32 @@ export default function IntegrationLandscapePage() {
           </span>
         ) : (
           <span className="text-surface-muted">
-            {t('integration.noOmsBoundShort', { defaultValue: 'No OMS bound in this workspace' })}
+            {isGroup
+              ? t('integration.groupNoBoundScope', { defaultValue: 'Group view · OMS bindings are Maison-scoped' })
+              : t('integration.noOmsBoundShort', { defaultValue: 'No OMS bound in this workspace' })}
           </span>
         )}
-        <span className="tabular-nums text-surface-muted sm:ml-auto">
-          {t('integration.lastUpdated', { defaultValue: 'Last updated' })}:{' '}
-          {lastUpdated ? formatDateTime(lastUpdated) : '-'}
+        <span className="flex items-center gap-2 sm:ml-auto">
+          <Switch
+            id="ic-auto-refresh"
+            checked={autoRefresh}
+            onChange={setAutoRefresh}
+            label={t('integration.autoRefresh', { defaultValue: 'Auto refresh (30s)' })}
+          />
+          <span className="tabular-nums text-surface-muted">
+            {t('integration.lastUpdated', { defaultValue: 'Last updated' })}:{' '}
+            {lastUpdated ? formatDateTime(lastUpdated) : '-'}
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            loading={loading}
+            onClick={() => void loadLandscape()}
+            aria-label={t('common.refresh', { defaultValue: 'Refresh' })}
+          >
+            {!loading && <RefreshCw className="h-4 w-4" aria-hidden="true" />}
+          </Button>
         </span>
       </div>
 
@@ -333,12 +560,35 @@ export default function IntegrationLandscapePage() {
               </p>
             </div>
           </div>
-          <Link
-            to="/workspace"
-            className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-md border border-status-info-border bg-surface-card px-3 py-2 text-xs font-medium text-status-info hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
-          >
-            {t('integration.switchWorkspace', { defaultValue: 'Switch Workspace' })}
-          </Link>
+          <div className="flex shrink-0 flex-col gap-1 sm:items-end">
+            <label htmlFor="integration-workspace-switch" className="text-xs font-medium text-status-info">
+              {t('integration.switchWorkspace', { defaultValue: 'Switch Workspace' })}
+            </label>
+            {maisonWorkspaces.length > 0 ? (
+              <select
+                id="integration-workspace-switch"
+                value=""
+                onChange={(event) => {
+                  if (event.target.value) void setWorkspace(event.target.value)
+                }}
+                className="min-h-[40px] min-w-[220px] rounded-md border border-status-info-border bg-surface-card px-3 py-2 text-xs text-surface-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
+              >
+                <option value="">
+                  {t('integration.switchWorkspacePlaceholder', { defaultValue: 'Select a Maison workspace…' })}
+                </option>
+                {maisonWorkspaces.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                    {item.maisonId ? ` · ${item.maisonId}` : ''}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span className="text-xs text-status-info">
+                {t('integration.noMaisonWorkspace', { defaultValue: 'No Maison workspace is authorized for this user.' })}
+              </span>
+            )}
+          </div>
         </div>
       )}
 
@@ -490,16 +740,28 @@ export default function IntegrationLandscapePage() {
                   onSwitchOver={openSwitch}
                   onViewDetail={openDetail}
                   history={{
-                    rows: historyQuery.data || [],
+                    rows: historyRows,
                     loading: historyQuery.isLoading,
                     error: historyError,
                     onRetry: () => void historyQuery.refetch(),
                     enabled: historyEnabled,
+                    total: historyQuery.data?.total ?? 0,
+                    page: historyPage,
+                    size: historySize,
+                    filters: historyFilters,
+                    onApplyFilters: (nextFilters) => {
+                      setHistoryFilters(nextFilters)
+                      setHistoryPage(0)
+                    },
+                    onPageChange: setHistoryPage,
+                    onExport: exportHistory,
+                    exporting: exportingHistory,
                   }}
                 />
                 <AvailabilityPanel
                   isGroup={isGroup}
                   canQuery={!isGroup && canQueryPermission}
+                  simulatorAllowed={capabilities?.simulatorAllowed === true}
                   resetKey={availabilityResetKey}
                   onAvailabilitySuccess={handleAvailabilitySuccess}
                 />
@@ -507,33 +769,13 @@ export default function IntegrationLandscapePage() {
             )}
 
             {activeTab === 'adapters' && (
-              <div className="space-y-4">
-                <div
-                  role="note"
-                  className="flex items-start gap-2 rounded-md border border-status-info-border bg-status-info-bg p-4 text-xs text-status-info"
-                >
-                  <Lock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                  <div>
-                    <p className="text-sm font-medium">
-                      {t('integration.adaptersReadOnlyTitle', { defaultValue: 'Read-only adapter directory' })}
-                    </p>
-                    <p className="mt-0.5 leading-relaxed">
-                      {t('integration.adaptersReadOnlyDesc', {
-                        defaultValue:
-                          'Connectors are sourced from the Integration Runtime single source of truth. Legacy adapter create/edit/enable/delete, field mapping and interface test write actions are retired here; Payment Runtime connectors are always read-only.',
-                      })}
-                    </p>
-                  </div>
-                </div>
-                <IntegrationLandscape
-                  integrations={integrations}
-                  onViewDetail={openDetail}
-                  isGroup={isGroup}
-                  allowSwitch={false}
-                  defaultView="grouped"
-                  initialType={typeParam}
-                />
-              </div>
+              <AdapterDirectoryPanel
+                integrations={integrations}
+                onViewDetail={openDetail}
+                isGroup={isGroup}
+                initialType={typeParam}
+                probeEnabled={capabilities?.probeEnabled === true}
+              />
             )}
 
             {activeTab === 'runtime' && (
@@ -541,6 +783,22 @@ export default function IntegrationLandscapePage() {
                 integrations={integrations}
                 isGroup={isGroup}
                 onOpenTab={(tab) => setTab(tab)}
+                capabilities={capabilities}
+                operations={isGroup ? [] : operationsQuery.data || []}
+                operationsLoading={!isGroup && operationsQuery.isLoading}
+                operationsError={isGroup ? null : queryErrorMessage(operationsQuery, 'integration.operationsLoadFailed')}
+                onRetryOperations={() => void operationsQuery.refetch()}
+                healthChecks={healthChecksQuery.data || []}
+                healthChecksLoading={healthChecksQuery.isLoading}
+                onRetryHealthChecks={() => void healthChecksQuery.refetch()}
+                masterDataStatus={masterDataQuery.data || null}
+                masterDataLoading={masterDataQuery.isLoading}
+                masterDataError={queryErrorMessage(masterDataQuery, 'integration.masterDataLoadFailed')}
+                onRetryMasterData={() => void masterDataQuery.refetch()}
+                canProbe={canProbePermission}
+                onProbe={(connector) => void handleProbe(connector)}
+                onProbeAll={() => void handleProbeAll()}
+                probingKey={probingKey}
               />
             )}
           </div>
@@ -557,6 +815,10 @@ export default function IntegrationLandscapePage() {
             : false
         }
         isGroup={isGroup}
+        canProbe={canProbePermission}
+        probeEnabled={capabilities?.probeEnabled === true}
+        probing={Boolean(selectedConnector && probingKey === selectedConnector.id)}
+        onProbe={selectedConnector ? () => void handleProbe(selectedConnector) : undefined}
         onSwitchOver={
           selectedConnector
             ? () => {
@@ -613,7 +875,8 @@ export default function IntegrationLandscapePage() {
               disabled={
                 switchingId !== null ||
                 switchReason.trim().length === 0 ||
-                switchReason.trim().length > 512
+                switchReason.trim().length > 512 ||
+                (needsHealthAck && !acknowledgeUnprobed)
               }
               onClick={() => void executeSwitch()}
             >
@@ -702,6 +965,18 @@ export default function IntegrationLandscapePage() {
                   {pendingSwitch.source || '-'}
                 </dd>
               </div>
+              <div className="min-w-0">
+                <dt className="text-surface-muted">{t('integration.healthGate', { defaultValue: 'Switch Health Gate' })}</dt>
+                <dd className="mt-0.5 break-words font-medium text-surface-ink">
+                  {healthGateLabel(pendingSwitch, t)}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-surface-muted">{t('integration.requiresHealthAck', { defaultValue: 'Requires Health Acknowledgement' })}</dt>
+                <dd className="mt-0.5 font-medium text-surface-ink">
+                  {needsHealthAck ? t('common.yes') : t('common.no')}
+                </dd>
+              </div>
             </dl>
 
             <div
@@ -731,8 +1006,38 @@ export default function IntegrationLandscapePage() {
                       'The switch is recorded in OMS switch history and audit with operator, workspace, reason and timestamp.',
                   })}
                 </li>
+                {needsHealthAck && (
+                  <li>
+                    {t('integration.switchImpactUnprobed', {
+                      defaultValue:
+                        'Target OMS health has not been verified by a live probe; switching requires explicit acknowledgement.',
+                    })}
+                  </li>
+                )}
               </ul>
             </div>
+
+            {needsHealthAck && (
+              <label
+                htmlFor="oms-switch-ack"
+                className="flex cursor-pointer items-start gap-2 rounded-md border border-status-warning-border bg-surface-page p-3 text-xs text-surface-secondary"
+              >
+                <input
+                  id="oms-switch-ack"
+                  type="checkbox"
+                  checked={acknowledgeUnprobed}
+                  onChange={(event) => setAcknowledgeUnprobed(event.target.checked)}
+                  disabled={switchingId !== null}
+                  className="mt-0.5 h-4 w-4 rounded border-surface-border text-primary-700 focus:ring-status-info"
+                />
+                <span>
+                  {t('integration.switchAckUnprobed', {
+                    defaultValue:
+                      'I understand the target OMS health has not been verified by a live probe in this environment and want to proceed with explicit acknowledgement.',
+                  })}
+                </span>
+              </label>
+            )}
 
             {switchError && (
               <div

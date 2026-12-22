@@ -830,10 +830,44 @@ export const traceApi = {
 }
 
 export const integrationApi = {
-  landscape: (): Promise<any[]> => api.get('/api/v1/integrations/landscape'),
-  switchOms: (connectorId: string, reason?: string): Promise<any> =>
-    api.post('/api/v1/integrations/oms/switch', { connectorId, reason }),
+  capabilities: (): Promise<Record<string, any>> => api.get('/api/v1/integrations/capabilities'),
+  landscape: (params?: Record<string, any>): Promise<any[]> =>
+    api.get('/api/v1/integrations/landscape', { params: cleanParams(params) }),
+  switchOms: (payload: {
+    connectorId: string
+    reason: string
+    acknowledgeUnprobed?: boolean
+    instanceId?: string
+    environment?: string
+  }): Promise<any> => api.post('/api/v1/integrations/oms/switch', payload),
   omsHistory: (): Promise<any[]> => api.get('/api/v1/integrations/oms/history'),
+  omsHistoryPage: (params?: {
+    connectorId?: string
+    operator?: string
+    from?: string
+    to?: string
+    page?: number
+    size?: number
+  }): Promise<{ items: any[]; total: number; page: number; size: number; hasNext: boolean }> =>
+    api.get('/api/v1/integrations/oms/history/page', { params: cleanParams(params) }),
+  omsHistoryExport: (params?: {
+    connectorId?: string
+    operator?: string
+    from?: string
+    to?: string
+  }): Promise<Blob> =>
+    api.get('/api/v1/integrations/oms/history/export', { params: cleanParams(params), responseType: 'blob' }),
+  operations: (params?: { connectorId?: string; action?: string; limit?: number }): Promise<any[]> =>
+    api.get('/api/v1/integrations/operations', { params: cleanParams(params) }),
+  healthChecks: (params?: { connectorId?: string; limit?: number }): Promise<any[]> =>
+    api.get('/api/v1/integrations/health/checks', { params: cleanParams(params) }),
+  probeConnector: (connectorId: string, params?: { instanceId?: string; environment?: string }): Promise<any> =>
+    api.post(`/api/v1/integrations/connectors/${encodeURIComponent(connectorId)}/probe`, undefined, {
+      params: cleanParams(params),
+    }),
+  probeAll: (environment?: string): Promise<any> =>
+    api.post('/api/v1/integrations/connectors/probe', undefined, { params: cleanParams({ environment }) }),
+  masterDataStatus: (): Promise<any> => api.get('/api/v1/integrations/master-data/status'),
   availability: (body: {
     sku: string
     quantity?: number
@@ -843,7 +877,7 @@ export const integrationApi = {
     sellingEntityId?: string
     marketId?: string
   }): Promise<any> => api.post('/api/v1/inventory/availability', body),
-  cachedSellable: (params: { sku: string; channel?: string; nodeCode?: string; sellingEntityId?: string }): Promise<any[]> =>
+  cachedSellable: (params: { sku: string; channel?: string; nodeCode?: string; sellingEntityId?: string }): Promise<any> =>
     api.get('/api/v1/inventory/sellable', { params: cleanParams(params) }),
 }
 
