@@ -3,6 +3,7 @@ package com.deepcommerce.configuration.application.release;
 import com.deepcommerce.configuration.application.service.ApprovalAuthority.Publication;
 import com.deepcommerce.platform.release.ReleaseManifest;
 import com.deepcommerce.configuration.application.release.ReleaseAuthority.*;
+import com.deepcommerce.configuration.application.release.JdbcReleaseAuthority.*;
 import com.deepcommerce.platform.release.ReleaseManifest.*;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
@@ -148,6 +149,195 @@ class ReleaseActivationMySqlIT {
 
     private void rejected(DcErrorCode code, Runnable call) {
         assertEquals(code, assertThrows(DcException.class, call::run).getErrorCode());
+    }
+
+    private Workload workload(Application app) {
+        return new Workload("service/" + app, "assignment-" + app);
+    }
+
+    private JdbcReleaseAuthority deliveries(Workload caller) {
+        return new JdbcReleaseAuthority(db, new DataSourceTransactionManager(source), authority,
+                () -> Optional.ofNullable(caller));
+    }
+
+    private ReleaseActivationService durableService() {
+        return new ReleaseActivationService(db, new DataSourceTransactionManager(source), deliveries(null),
+                this::checkPublication);
+    }
+
+    private String provisionDeliveries() {
+        var migration = new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
+                new org.springframework.core.io.ClassPathResource("release/V9__release_deliveries.sql"));
+        migration.execute(source);
+        migration.execute(source);
+        for (var app : Application.values()) {
+            var binding = workload(app);
+            db.update("INSERT INTO config_release_workloads VALUES ('T1','Maison',?,?,?)",
+                    app.name(), binding.principal(), binding.bindingId());
+        }
+        return prepare(1, null, FIRST, null);
+    }
+
+    private Report report(String id, Application app, long sequence, Delivery state) {
+        long now = db.queryForObject("SELECT UNIX_TIMESTAMP()", Long.class);
+        return new Report(new Ready(SCOPE, app, id), sequence, FIRST, state, now, now + 600);
+    }
+
+    private void recordAll(String id) {
+        for (var app : Application.values()) {
+            assertEquals(Outcome.RECORDED, deliveries(workload(app)).receive(report(id, app, 1, Delivery.READY)));
+        }
+    }
+
+    @Test void deliveryRequiresCurrentTransportAssignmentAndAnExactPreparedRelease() {
+        String id = provisionDeliveries();
+        var payment = report(id, Application.PAYMENT, 1, Delivery.READY);
+        for (var caller : Arrays.asList(null, workload(Application.COMMERCE),
+                new Workload("service/payment", "assignment-PAYMENT"),
+                new Workload("service/PAYMENT", "retired-assignment"))) {
+            rejected(DcErrorCode.FORBIDDEN, () -> deliveries(caller).receive(payment));
+        }
+        var receiver = deliveries(workload(Application.PAYMENT));
+        rejected(DcErrorCode.FORBIDDEN, () -> receiver.receive(
+                report("0".repeat(64), Application.PAYMENT, 1, Delivery.READY)));
+        rejected(DcErrorCode.FORBIDDEN, () -> receiver.receive(new Report(
+                new Ready(OTHER, Application.PAYMENT, id), 1, FIRST, Delivery.READY, 1, 2)));
+        assertThrows(IllegalStateException.class, () -> receiver.lockReadiness(payment.target()));
+        assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM config_release_deliveries", Integer.class));
+    }
+
+    @Test void concurrentIdenticalReportsPersistOnceAndSurviveRestart() throws Exception {
+        String id = provisionDeliveries();
+        var payment = report(id, Application.PAYMENT, 1, Delivery.READY);
+        var start = new CyclicBarrier(2);
+        Callable<Outcome> submit = () -> {
+            start.await(10, TimeUnit.SECONDS);
+            return deliveries(workload(Application.PAYMENT)).receive(payment);
+        };
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            var first = pool.submit(submit);
+            var second = pool.submit(submit);
+            assertEquals(Set.of(Outcome.RECORDED, Outcome.DUPLICATE),
+                    Set.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS)));
+        } finally {
+            pool.shutdownNow();
+        }
+        rejected(DcErrorCode.CONFLICT, () -> durableService().activate("publisher", 1, id));
+        for (var app : List.of(Application.COMMERCE, Application.INTEGRATION)) {
+            deliveries(workload(app)).receive(report(id, app, 1, Delivery.READY));
+        }
+        assertEquals(3, db.queryForObject("SELECT COUNT(*) FROM config_release_deliveries", Integer.class));
+        assertEquals(id, durableService().activate("publisher", 1, id));
+        assertEquals(id, durableService().activate("publisher", 1, id));
+        assertEquals(1, receipts());
+    }
+
+    @Test void conflictingSequenceFailureAndRevocationCannotLeaveAUsableReadyReport() {
+        String id = provisionDeliveries();
+        recordAll(id);
+        var app = Application.PAYMENT;
+        var receiver = deliveries(workload(app));
+        assertEquals(Outcome.DISPUTED, receiver.receive(report(id, app, 1, Delivery.FAILED)));
+        rejected(DcErrorCode.CONFLICT, () -> durableService().activate("publisher", 1, id));
+        assertEquals(Outcome.RECORDED, receiver.receive(report(id, app, 3, Delivery.FAILED)));
+        assertEquals(Outcome.STALE, receiver.receive(report(id, app, 2, Delivery.READY)));
+        rejected(DcErrorCode.CONFLICT, () -> durableService().activate("publisher", 1, id));
+        assertEquals(Outcome.RECORDED, receiver.receive(report(id, app, 4, Delivery.READY)));
+        assertEquals(Outcome.RECORDED, receiver.receive(report(id, app, 5, Delivery.REVOKED)));
+        assertEquals(Outcome.STALE, receiver.receive(report(id, app, 6, Delivery.READY)));
+        rejected(DcErrorCode.CONFLICT, () -> durableService().activate("publisher", 1, id));
+        assertNull(head());
+        assertEquals(0, receipts());
+    }
+
+    @Test void delayedRevocationCannotBeOutrunByANewerReadySequence() {
+        String id = provisionDeliveries();
+        recordAll(id);
+        var app = Application.COMMERCE;
+        var receiver = deliveries(workload(app));
+        var revoked = report(id, app, 2, Delivery.REVOKED);
+        assertEquals(Outcome.RECORDED, receiver.receive(report(id, app, 3, Delivery.READY)));
+        assertEquals(Outcome.RECORDED, receiver.receive(revoked));
+        assertEquals(Outcome.DUPLICATE, receiver.receive(revoked));
+        assertEquals(Outcome.STALE, receiver.receive(report(id, app, 4, Delivery.READY)));
+        rejected(DcErrorCode.CONFLICT, () -> durableService().activate("publisher", 1, id));
+        assertNull(head());
+        assertEquals(0, receipts());
+    }
+
+    @Test void readinessHoldsTheAuthenticatedBindingUntilCommit() {
+        String id = provisionDeliveries();
+        recordAll(id);
+        var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
+        var pool = Executors.newSingleThreadExecutor();
+        try {
+            tx.executeWithoutResult(status -> {
+                var expected = new Ready(SCOPE, Application.PAYMENT, id);
+                assertEquals(1, deliveries(null).lockReadiness(expected).size());
+                var result = pool.submit(() -> tx.execute(other -> {
+                    var blocked = assertThrows(DataAccessException.class, () -> db.queryForList("""
+                            SELECT binding_id FROM config_release_workloads
+                            WHERE tenant_id='T1' AND maison_id='Maison' AND application='PAYMENT' FOR UPDATE NOWAIT
+                            """));
+                    return ((java.sql.SQLException) blocked.getMostSpecificCause()).getErrorCode();
+                }));
+                assertEquals(3572, assertDoesNotThrow(() -> result.get(10, TimeUnit.SECONDS)));
+            });
+            assertEquals(1, db.update("DELETE FROM config_release_workloads WHERE application='PAYMENT'"));
+            rejected(DcErrorCode.CONFLICT, () -> durableService().activate("publisher", 1, id));
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test void rotationRequiresFreshEvidenceEvenWhenTheWorkloadNameIsReused() {
+        String id = provisionDeliveries();
+        recordAll(id);
+        var app = Application.INTEGRATION;
+        var old = workload(app);
+        db.update("UPDATE config_release_workloads SET binding_id='new-binding' WHERE application='INTEGRATION'");
+        rejected(DcErrorCode.CONFLICT, () -> durableService().activate("publisher", 1, id));
+        rejected(DcErrorCode.FORBIDDEN, () -> deliveries(old).receive(report(id, app, 2, Delivery.READY)));
+        deliveries(new Workload(old.principal(), "new-binding")).receive(report(id, app, 1, Delivery.READY));
+        assertEquals(id, durableService().activate("publisher", 1, id));
+    }
+
+    @Test void durableReportsAreRecheckedForExpiryAndComponentMatchAtActivation() {
+        String id = provisionDeliveries();
+        recordAll(id);
+        var receiver = deliveries(workload(Application.COMMERCE));
+        var next = report(id, Application.COMMERCE, 2, Delivery.READY);
+        receiver.receive(new Report(next.target(), 2, SECOND, Delivery.READY,
+                next.issuedAtEpochSecond(), next.expiresAtEpochSecond()));
+        rejected(DcErrorCode.CONFLICT, () -> durableService().activate("publisher", 1, id));
+        receiver.receive(new Report(next.target(), 3, FIRST, Delivery.READY, 1, 2));
+        rejected(DcErrorCode.CONFLICT, () -> durableService().activate("publisher", 1, id));
+        assertNull(head());
+        assertEquals(0, receipts());
+    }
+
+    @Test void deliveryRevocationWinsWhenItOwnsTheHeadBeforeActivation() throws Exception {
+        String id = provisionDeliveries();
+        recordAll(id);
+        var entered = new CountDownLatch(1);
+        afterPublisher = entered::countDown;
+        var pool = Executors.newSingleThreadExecutor();
+        try {
+            var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
+            var result = tx.execute(status -> {
+                deliveries(workload(Application.PAYMENT)).receive(report(id, Application.PAYMENT, 2, Delivery.REVOKED));
+                var activation = pool.submit(() -> rejected(DcErrorCode.CONFLICT,
+                        () -> durableService().activate("publisher", 1, id)));
+                assertTrue(assertDoesNotThrow(() -> entered.await(10, TimeUnit.SECONDS)));
+                return activation;
+            });
+            result.get(15, TimeUnit.SECONDS);
+            assertNull(head());
+            assertEquals(0, receipts());
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     @Test void reviewRequiresExistingWritableTransactionAndProvisionedWorkspace() {
