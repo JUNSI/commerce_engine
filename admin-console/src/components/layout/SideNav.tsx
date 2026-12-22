@@ -70,11 +70,26 @@ function devPortalChildren(): MenuChild[] {
   ]
 }
 
+function integrationChildren(): MenuChild[] {
+  return [
+    { to: '/ic/landscape?tab=overview', labelKey: 'menu.integrationOverview', permission: 'ic:adapter:view' },
+    { to: '/ic/landscape?tab=oms', labelKey: 'menu.integrationOms', permission: 'ic:adapter:view' },
+    { to: '/ic/landscape?tab=adapters', labelKey: 'menu.integrationAdapters', permission: 'ic:adapter:view' },
+    { to: '/ic/landscape?tab=runtime', labelKey: 'menu.integrationRuntime', permission: 'ic:adapter:view' },
+  ]
+}
+
 const GROUP_MENU: MenuItem[] = [
   { to: '/dashboard', labelKey: 'menu.groupOverview', icon: LayoutDashboard },
   { to: '/maisons', labelKey: 'menu.maisons', icon: Building2, permission: 'dc:dashboard:view' },
   { to: '/capabilities', labelKey: 'menu.platformCapabilities', icon: Boxes, permission: 'dc:dashboard:view' },
-  { to: '/ic/landscape', labelKey: 'menu.integrationHub', icon: Plug, permission: 'ic:adapter:view' },
+  {
+    to: '/ic/landscape',
+    labelKey: 'menu.integrationHub',
+    icon: Plug,
+    permission: 'ic:adapter:view',
+    children: integrationChildren(),
+  },
   {
     to: '/dc/infra',
     labelKey: 'menu.platformOperations',
@@ -131,7 +146,13 @@ const MAISON_MENU: MenuItem[] = [
     ],
   },
   { to: '/policy', labelKey: 'menu.businessPolicies', icon: FlaskConical, permission: 'dc:dashboard:view' },
-  { to: '/ic/landscape', labelKey: 'menu.integration', icon: Plug, permission: 'ic:adapter:view' },
+  {
+    to: '/ic/landscape',
+    labelKey: 'menu.integration',
+    icon: Plug,
+    permission: 'ic:adapter:view',
+    children: integrationChildren(),
+  },
   {
     to: '/trace',
     labelKey: 'menu.operations',
@@ -187,6 +208,14 @@ function simpleActive(path: string, to: string): boolean {
 
 function childLinkActive(pathname: string, search: string, to: string): boolean {
   const [path, query] = to.split('?')
+  if (path === '/ic/landscape') {
+    if (pathname !== '/ic/landscape') return false
+    const linkParams = new URLSearchParams(query || '')
+    const linkTab = linkParams.get('tab') || 'overview'
+    const currentParams = new URLSearchParams(search)
+    const currentTab = currentParams.get('tab') || 'overview'
+    return currentTab === linkTab
+  }
   if (path === '/commerce') {
     const linkParams = new URLSearchParams(query || '')
     const linkTab = linkParams.get('tab')

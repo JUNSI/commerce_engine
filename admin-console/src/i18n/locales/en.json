@@ -107,7 +107,11 @@
     "noAccess": "No menu items are available for your role",
     "theme": "Theme",
     "themeSystem": "Follow system",
-    "businessServices": "Business Services"
+    "businessServices": "Business Services",
+    "integrationOverview": "Integration Overview",
+    "integrationOms": "OMS & Availability",
+    "integrationAdapters": "Adapter Directory",
+    "integrationRuntime": "Runtime & Governance"
   },
   "dashboard": {
     "title": "Dashboard",

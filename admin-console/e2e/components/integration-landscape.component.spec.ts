@@ -28,7 +28,9 @@ test.describe('Integration Landscape', () => {
     await dialog.getByRole('button', { name: 'Switch Over' }).click()
     await expect(page.getByText(/OMS switched to OMS-Baozun/)).toBeVisible()
 
-    await page.getByRole('tab', { name: /OMS/ }).click()
+    const nav = page.locator('nav[aria-label="Navigation"]')
+    await nav.getByRole('link', { name: 'OMS & Availability', exact: true }).click()
+    await expect(page).toHaveURL(/tab=oms/)
     await page.locator('#availability-sku').fill('RING-001')
     await page.locator('#availability-simulate').selectOption('timeout')
     await page.getByRole('button', { name: 'Query Availability' }).click()
@@ -36,6 +38,33 @@ test.describe('Integration Landscape', () => {
     await expect(result).toBeVisible()
     await expect(result).toContainText('Timeout')
     await expect(result).toContainText('Simulated')
+  })
+
+  test('integration navigation is split into four sidebar submenus that switch sections', async ({ page }) => {
+    await page.goto('/ic/landscape')
+    const nav = page.locator('nav[aria-label="Navigation"]')
+    for (const label of ['Integration Overview', 'OMS & Availability', 'Adapter Directory', 'Runtime & Governance']) {
+      await expect(nav.getByRole('link', { name: label, exact: true })).toBeVisible()
+    }
+    await expect(page.getByRole('tablist')).toHaveCount(0)
+    await expect(nav.getByRole('link', { name: 'Integration Overview', exact: true })).toHaveAttribute('aria-current', 'page')
+
+    await nav.getByRole('link', { name: 'OMS & Availability', exact: true }).click()
+    await expect(page).toHaveURL(/tab=oms/)
+    await expect(nav.getByRole('link', { name: 'OMS & Availability', exact: true })).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('heading', { name: 'OMS & Availability', level: 1 })).toBeVisible()
+
+    await nav.getByRole('link', { name: 'Adapter Directory', exact: true }).click()
+    await expect(page).toHaveURL(/tab=adapters/)
+    await expect(nav.getByRole('link', { name: 'Adapter Directory', exact: true })).toHaveAttribute('aria-current', 'page')
+
+    await nav.getByRole('link', { name: 'Runtime & Governance', exact: true }).click()
+    await expect(page).toHaveURL(/tab=runtime/)
+    await expect(nav.getByRole('link', { name: 'Runtime & Governance', exact: true })).toHaveAttribute('aria-current', 'page')
+
+    await nav.getByRole('link', { name: 'Integration Overview', exact: true }).click()
+    await expect(page).toHaveURL(/tab=overview/)
+    await expect(page.getByRole('heading', { name: 'Integration Landscape', level: 1 })).toBeVisible()
   })
 
   test('group workspace is read-only, hides unauthorized OMS semantics and provides a working workspace switcher', async ({ page }) => {
@@ -56,7 +85,9 @@ test.describe('Integration Landscape', () => {
     await expect(page.getByText('Read-only adapter directory')).toBeVisible()
     await expect(page.getByText('BAISON_V1').first()).toBeVisible()
     await expect(page.getByText('SYNTHETIC_SEED').first()).toBeVisible()
-    await page.getByRole('tab', { name: /Runtime/ }).click()
+    const nav = page.locator('nav[aria-label="Navigation"]')
+    await nav.getByRole('link', { name: 'Runtime & Governance', exact: true }).click()
+    await expect(page).toHaveURL(/tab=runtime/)
     await expect(page.getByText('Scoped Operation Timeline')).toBeVisible()
     await expect(page.getByText('Confirmed out of stock').first()).toBeVisible()
     await expect(page.getByText('External Master Data Projections')).toBeVisible()

@@ -149,7 +149,7 @@ test.describe('Commerce Hub portal home', () => {
     await expect(drawer.getByRole('button', { name: 'Close' })).toBeFocused()
     await expect(drawer.getByText('Business Operations', { exact: true })).toBeVisible()
     await expect(drawer.getByRole('link', { name: 'Sales Workspace' })).toBeVisible()
-    await expect(drawer.getByRole('link', { name: 'Overview' })).toBeVisible()
+    await expect(drawer.getByRole('link', { name: 'Overview', exact: true })).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(drawer).toHaveCount(0)
     await expect(page.getByTestId('mobile-menu-button')).toBeFocused()

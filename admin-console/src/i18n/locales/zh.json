@@ -107,7 +107,11 @@
     "noAccess": "当前角色没有可用菜单项",
     "theme": "主题",
     "themeSystem": "跟随系统",
-    "businessServices": "业务服务"
+    "businessServices": "业务服务",
+    "integrationOverview": "全景",
+    "integrationOms": "OMS 与可售",
+    "integrationAdapters": "适配器目录",
+    "integrationRuntime": "运行与治理"
   },
   "dashboard": {
     "title": "Dashboard",

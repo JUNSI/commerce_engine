@@ -19,7 +19,6 @@ import Badge from '@/components/ui/Badge'
 import Button from '@/components/ui/Button'
 import StatusInline from '@/components/ui/StatusInline'
 import Tag from '@/components/ui/Tag'
-import Tabs from '@/components/ui/Tabs'
 import Dialog from '@/components/ui/Dialog'
 import StatusBadge from '@/components/ui/StatusBadge'
 import Switch from '@/components/ui/Switch'
@@ -471,7 +470,14 @@ export default function IntegrationLandscapePage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title={t('integration.title')}
+        title={
+          activeTab === 'overview'
+            ? t('integration.title')
+            : (() => {
+                const meta = TABS.find((tab) => tab.key === activeTab)
+                return meta ? t(meta.labelKey, { defaultValue: meta.defaultLabel }) : t('integration.title')
+              })()
+        }
         breadcrumb={isGroup ? t('menu.integrationHub') : t('menu.integration')}
       />
 
@@ -691,28 +697,7 @@ export default function IntegrationLandscapePage() {
 
       {hasLoaded && (!error || integrations.length > 0) && (
         <div>
-          <Tabs
-            items={TABS.map((tab) => {
-              const Icon = tab.icon
-              return {
-                key: tab.key,
-                label: t(tab.labelKey, { defaultValue: tab.defaultLabel }),
-                icon: <Icon className="h-4 w-4" aria-hidden="true" />,
-              }
-            })}
-            value={activeTab}
-            onChange={setTab}
-            ariaLabel={t('integration.tabsLabel', { defaultValue: 'Integration sections' })}
-            idPrefix="ic-tab"
-            controlsPrefix="ic-panel"
-          />
-
-          <div
-            role="tabpanel"
-            id={`ic-panel-${activeTab}`}
-            aria-labelledby={`ic-tab-${activeTab}`}
-            className="mt-4"
-          >
+          <div id={`ic-panel-${activeTab}`}>
             {activeTab === 'overview' && (
               <IntegrationLandscape
                 integrations={integrations}
