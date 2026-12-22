@@ -87,6 +87,14 @@ ce:
   admin:
     legacy-local-domain-writes:
       enabled: ${CE_ADMIN_LEGACY_LOCAL_WRITES_ENABLED:false}
+    modules:
+      approvals-enabled: ${CE_ADMIN_MODULES_APPROVALS_ENABLED:false}
+      compliance-enabled: ${CE_ADMIN_MODULES_COMPLIANCE_ENABLED:false}
+      referentials-enabled: ${CE_ADMIN_MODULES_REFERENTIALS_ENABLED:false}
+      saga-enabled: ${CE_ADMIN_MODULES_SAGA_ENABLED:false}
+    integration-audit:
+      pull-enabled: ${CE_ADMIN_INTEGRATION_AUDIT_PULL_ENABLED:true}
+      timeout-ms: ${CE_ADMIN_INTEGRATION_AUDIT_TIMEOUT_MS:800}
     auth:
       mode: ${CE_ADMIN_AUTH_MODE:jwt}
       trusted-headers: ${CE_ADMIN_TRUSTED_HEADERS:false}
@@ -119,9 +127,23 @@ management:
   endpoint:
     health:
       show-details: always
+      probes:
+        enabled: true
+  health:
+    livenessstate:
+      enabled: true
+    readinessstate:
+      enabled: true
+    grpcChannel:
+      enabled: ${CE_HEALTH_GRPC_CHANNEL_ENABLED:false}
   metrics:
     tags:
       application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+      slo:
+        http.server.requests: 100ms,250ms,500ms,1s,2s,5s
   tracing:
     sampling:
       probability: 1.0

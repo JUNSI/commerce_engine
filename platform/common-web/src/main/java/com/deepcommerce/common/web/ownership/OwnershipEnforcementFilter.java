@@ -278,6 +278,7 @@ public class OwnershipEnforcementFilter implements Filter {
             || path.equals("/error") || path.startsWith("/v3/api-docs") || path.startsWith("/swagger-ui")
             || path.startsWith("/callbacks/")
             || path.equals("/internal/audit/events")
+            || path.equals("/internal/integrations/audit-events")
             || path.equals("/admin/api/v1/health")
             || path.startsWith("/admin/api/v1/auth/")) {
             return false;

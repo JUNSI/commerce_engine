@@ -1,0 +1,151 @@
+openapi: 3.0.3
+x-ce-lifecycle: legacy
+x-ce-owner-runtime: legacy
+x-ce-contract-version: "0.1.0"
+info:
+  title: Saga Orchestrator API
+  version: 0.1.0
+  description: Saga 编排器北向契约（下单编排、状态查询、补偿触发、DryRun）
+paths:
+  /api/v1/sagas:
+    post:
+      summary: 启动 Saga（下单 6 步编排）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, payload]
+              properties:
+                type: {type: string, enum: [place_order, cancel_order, return_order, exchange_order]}
+                payload: {type: object}
+                dryRun: {type: boolean, default: false}
+      responses: {'202': {description: Accepted, content: {application/json: {schema: {$ref: '#/components/schemas/SagaInstanceEnvelope'}}}}}
+  /api/v1/sagas/{id}:
+    get:
+      summary: 查询 Saga 状态
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/SagaInstanceEnvelope'}}}}}
+  /api/v1/sagas/{id}/compensate:
+    post:
+      summary: 手动触发补偿
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, properties: {reason: {type: string}, stepIndex: {type: integer}}}
+      responses: {'202': {description: Accepted}}
+  /api/v1/sagas/{id}/pause:
+    post:
+      summary: 暂停 Saga
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/sagas/{id}/resume:
+    post:
+      summary: 恢复 Saga
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/sagas/dry-run:
+    post:
+      summary: DryRun 预演（不执行实际副作用）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [type, payload], properties: {type: {type: string}, payload: {type: object}}}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  canProceed: {type: boolean}
+                  predictedSteps: {type: array, items: {type: object}}
+                  risks: {type: array, items: {type: object}}
+  /api/v1/sagas/definitions:
+    get:
+      summary: List versioned Saga definitions (requires sc:saga:view / internal service token)
+      responses: {'200': {description: OK}}
+  /api/v1/sagas/definitions/{type}:
+    get:
+      summary: Get Saga definition detail
+      parameters: [{name: type, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+    post:
+      summary: Save a new immutable DRAFT version (requires sc:saga:edit)
+      parameters: [{name: type, in: path, required: true, schema: {type: string}}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [yaml], properties: {yaml: {type: string}}}}}}
+      responses: {'200': {description: OK}}
+  /api/v1/sagas/definitions/{type}/validate:
+    post:
+      summary: Validate a Saga draft or preview YAML
+      parameters: [{name: type, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/sagas/definitions/{type}/dry-run:
+    post:
+      summary: Dry-run a saved Saga version
+      parameters: [{name: type, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/sagas/definitions/{type}/approve:
+    post:
+      summary: Approve a VALIDATED version with separation of duties (requires sc:saga:approve)
+      parameters: [{name: type, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/sagas/definitions/{type}/prepare:
+    post:
+      summary: Prepare an APPROVED version with dry-run evidence (requires sc:saga:edit)
+      parameters: [{name: type, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/sagas/definitions/{type}/activate:
+    post:
+      summary: Atomically activate a PREPARED version (requires sc:saga:activate)
+      parameters: [{name: type, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/sagas/definitions/{type}/rollback:
+    post:
+      summary: Rollback to a previously published version as a new active version
+      parameters: [{name: type, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/sagas/definitions/{type}/discard:
+    post:
+      summary: Archive a DRAFT/VALIDATED version
+      parameters: [{name: type, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/sagas/definitions/{type}/versions:
+    get:
+      summary: List immutable version history
+      parameters: [{name: type, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+  /api/v1/sagas/definitions/{type}/impact:
+    get:
+      summary: Runtime active instance impact for a Saga definition
+      parameters: [{name: type, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: OK}}
+components:
+  schemas:
+    SagaInstance:
+      type: object
+      properties:
+        sagaId: {type: string}
+        type: {type: string}
+        status: {type: string, enum: [pending, running, paused, compensating, completed, failed]}
+        currentStep: {type: integer}
+        totalSteps: {type: integer}
+        steps:
+          type: array
+          items:
+            type: object
+            properties:
+              stepIndex: {type: integer}
+              service: {type: string}
+              action: {type: string}
+              status: {type: string}
+              startedAt: {type: string}
+              endedAt: {type: string}
+              error: {type: string}
+        createdAt: {type: string, format: date-time}
+        completedAt: {type: string, format: date-time}
+    SagaInstanceEnvelope: {type: object, properties: {data: {$ref: '#/components/schemas/SagaInstance'}, traceId: {type: string}}}

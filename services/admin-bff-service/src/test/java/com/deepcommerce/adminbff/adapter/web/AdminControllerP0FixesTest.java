@@ -69,6 +69,21 @@ class AdminControllerP0FixesTest {
     }
 
     @Test
+    void optionalGovernanceModulesAreDisabledByDefault() {
+        Map<String, Object> body = controller.moduleAvailability().getData();
+        assertEquals(false, body.get("approvals"));
+        assertEquals(false, body.get("compliance"));
+        assertEquals(false, body.get("referentials"));
+        assertEquals(false, body.get("saga"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> modules = (Map<String, Object>) body.get("modules");
+        assertEquals(false, modules.get("approvals"));
+        assertEquals(false, modules.get("compliance"));
+        assertEquals(false, modules.get("referentials"));
+        assertEquals(false, modules.get("saga"));
+    }
+
+    @Test
     void dashboardKpiUsesCommerceRuntimeOrdersInsteadOfLegacyZeroSource() {
         UserContext.set(UserContext.builder().userId("admin").roles(Set.of("sys_admin")).build());
         when(orderServiceClient.orderSummary()).thenReturn(Map.of("data", Map.of(

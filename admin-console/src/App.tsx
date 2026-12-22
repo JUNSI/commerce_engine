@@ -29,6 +29,8 @@ import { isSessionTimedOut, clearAuth, updateLastActivity, getInactivityRemainin
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import Dialog from './components/ui/Dialog'
+import ModuleGate from './components/ModuleGate'
+import { useModuleAvailability, type ModuleKey } from './hooks/useModuleAvailability'
 
 const isTestRouteEnabled = (import.meta as any).env?.DEV === true
 const ApprovalChainTestPage = isTestRouteEnabled
@@ -135,24 +137,27 @@ function SCRootRedirect() {
   const isGroup = state.currentWorkspace
     ? state.currentWorkspace.type === 'group'
     : storedWorkspaceId.startsWith('group')
-  const candidates: Array<{ to: string; permission: string }> = isGroup
+  const moduleAvailability = useModuleAvailability()
+  const candidates: Array<{ to: string; permission: string; module?: ModuleKey }> = isGroup
     ? [
         { to: '/sc/services', permission: 'sc:config:view' },
-        { to: '/sc/saga-management', permission: 'sc:saga:view' },
+        { to: '/sc/saga-management', permission: 'sc:saga:view', module: 'saga' },
         { to: '/sc/configmgmt', permission: 'sc:config:view' },
-        { to: '/sc/compliance', permission: 'sc:config:view' },
-        { to: '/sc/referentials', permission: 'sc:config:view' },
+        { to: '/sc/compliance', permission: 'sc:config:view', module: 'compliance' },
+        { to: '/sc/referentials', permission: 'sc:config:view', module: 'referentials' },
         { to: '/sc/audit', permission: 'sc:audit:view' },
-        { to: '/sc/approvals', permission: 'sc:approval:view' },
+        { to: '/sc/approvals', permission: 'sc:approval:view', module: 'approvals' },
         { to: '/sc/permissions', permission: 'sc:role:view' },
       ]
     : [
-        { to: '/sc/approvals', permission: 'sc:approval:view' },
+        { to: '/sc/approvals', permission: 'sc:approval:view', module: 'approvals' },
         { to: '/sc/audit', permission: 'sc:audit:view' },
         { to: '/sc/configmgmt', permission: 'sc:config:view' },
-        { to: '/sc/referentials', permission: 'sc:config:view' },
+        { to: '/sc/referentials', permission: 'sc:config:view', module: 'referentials' },
       ]
-  const target = candidates.find((candidate) => hasPermission(roles, candidate.permission))
+  const target = candidates.find(
+    (candidate) => hasPermission(roles, candidate.permission) && moduleAvailability.isModuleEnabled(candidate.module ?? null),
+  )
   if (target) return <Navigate to={target.to} replace />
   return (
     <div className="bg-surface-card border border-surface-border rounded-md p-6">
@@ -251,15 +256,15 @@ function AppLayout() {
         <Route path="/dc/services" element={<WorkspaceGuard allow="group" permission="dc:infra:view"><DCPage /></WorkspaceGuard>} />
         <Route path="/dc/overview" element={<WorkspaceGuard allow="group" permission="dc:dashboard:view"><DCPage /></WorkspaceGuard>} />
         <Route path="/dc/realtime" element={<WorkspaceGuard allow="group" permission="dc:report:view"><DCPage /></WorkspaceGuard>} />
-        <Route path="/sc/saga-management" element={<WorkspaceGuard allow="group" permission="sc:saga:view"><SagaManagementPage /></WorkspaceGuard>} />
-        <Route path="/sc/saga-designer" element={<WorkspaceGuard allow="group" permission="sc:saga:edit"><SagaDesignerPage /></WorkspaceGuard>} />
-        <Route path="/sc/approvals" element={<WorkspaceGuard allow="any" permission="sc:approval:view"><SCPage /></WorkspaceGuard>} />
+        <Route path="/sc/saga-management" element={<WorkspaceGuard allow="group" permission="sc:saga:view"><ModuleGate module="saga" titleKey="menu.sagaManagement" breadcrumbKey="menu.administration"><SagaManagementPage /></ModuleGate></WorkspaceGuard>} />
+        <Route path="/sc/saga-designer" element={<WorkspaceGuard allow="group" permission="sc:saga:edit"><ModuleGate module="saga" titleKey="menu.sagaManagement" breadcrumbKey="menu.administration"><SagaDesignerPage /></ModuleGate></WorkspaceGuard>} />
+        <Route path="/sc/approvals" element={<WorkspaceGuard allow="any" permission="sc:approval:view"><ModuleGate module="approvals" titleKey="menu.approvalMgmt" breadcrumbKey="menu.administration"><SCPage /></ModuleGate></WorkspaceGuard>} />
         <Route path="/sc/audit" element={<WorkspaceGuard allow="any" permission="sc:audit:view"><SCPage /></WorkspaceGuard>} />
         <Route path="/sc/permissions" element={<WorkspaceGuard allow="group" permission="sc:role:view"><SCPage /></WorkspaceGuard>} />
         <Route path="/sc/services" element={<WorkspaceGuard allow="group" permission="sc:config:view"><SCPage /></WorkspaceGuard>} />
         <Route path="/sc/configmgmt" element={<WorkspaceGuard allow="any" permission="sc:config:view"><SCPage /></WorkspaceGuard>} />
-        <Route path="/sc/compliance" element={<WorkspaceGuard allow="group" permission="sc:config:view"><SCPage /></WorkspaceGuard>} />
-        <Route path="/sc/referentials" element={<WorkspaceGuard allow="any" permission="sc:config:view"><SCPage /></WorkspaceGuard>} />
+        <Route path="/sc/compliance" element={<WorkspaceGuard allow="group" permission="sc:config:view"><ModuleGate module="compliance" titleKey="menu.complianceRules" breadcrumbKey="menu.administration"><SCPage /></ModuleGate></WorkspaceGuard>} />
+        <Route path="/sc/referentials" element={<WorkspaceGuard allow="any" permission="sc:config:view"><ModuleGate module="referentials" titleKey="menu.referentialMgmt" breadcrumbKey="menu.administration"><SCPage /></ModuleGate></WorkspaceGuard>} />
         <Route path="/sc" element={<SCRootRedirect />} />
         <Route path="/trace" element={<WorkspaceGuard allow="maison" permission="av:view"><TracePage /></WorkspaceGuard>} />
         <Route path="/devportal/playground" element={<WorkspaceGuard allow="any" permission="dp:api:playground"><DevPortalPage /></WorkspaceGuard>} />

@@ -1,0 +1,36 @@
+global:
+  namespace: commerce-engine-staging
+  existingSecret: commerce-engine-staging-secrets
+services:
+  admin-bff-service:
+    replicas: 2
+    tag: "0.1.0-SNAPSHOT"
+  commerce-runtime-api:
+    replicas: 2
+  commerce-runtime-worker:
+    replicas: 2
+  payment-runtime-api:
+    replicas: 2
+  payment-runtime-worker:
+    replicas: 2
+  integration-runtime-api:
+    replicas: 2
+  integration-runtime-worker:
+    replicas: 2
+  management-runtime-api:
+    replicas: 2
+  management-runtime-worker:
+    replicas: 2
+hpa:
+  minReplicas: 2
+  maxReplicas: 6
+podDisruptionBudget:
+  enabled: true
+keda:
+  enabled: true
+  prometheusAddress: http://ce-prometheus.observability.svc.cluster.local:9090
+istio:
+  canary:
+    enabled: false
+    canaryWeight: 10
+    stableWeight: 90

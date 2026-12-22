@@ -1,0 +1,29 @@
+{{- if and .Values.keda.enabled .Values.keda.prometheusAddress }}
+{{- range $target := .Values.keda.targets }}
+{{- $svc := index $.Values.services $target.name }}
+{{- if and $svc $svc.enabled }}
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ $target.name }}-keda
+  namespace: {{ $.Values.global.namespace }}
+  labels:
+    app: {{ $target.name }}
+    {{- include "commerce-engine.labels" $ | nindent 4 }}
+spec:
+  scaleTargetRef:
+    name: {{ $target.name }}
+  minReplicaCount: {{ $target.minReplicas | default $svc.replicas | default 2 }}
+  maxReplicaCount: {{ $target.maxReplicas | default 10 }}
+  pollingInterval: {{ $.Values.keda.pollingInterval | default 30 }}
+  cooldownPeriod: {{ $.Values.keda.cooldownPeriod | default 300 }}
+  triggers:
+    - type: prometheus
+      metadata:
+        serverAddress: {{ $.Values.keda.prometheusAddress | quote }}
+        threshold: {{ $target.threshold | default 100 | quote }}
+        query: sum(ce_outbox_pending_events{application="{{ $target.application }}"})
+{{- end }}
+{{- end }}
+{{- end }}

@@ -22,6 +22,7 @@ import { hasPermission, hasAnyPermission } from '@/services/permissions'
 import { useRoles } from '@/hooks/useRoles'
 import { AV_MTTR_ENABLED } from '@/config/featureFlags'
 import { useConsole } from '@/contexts/ConsoleContext'
+import { moduleKeyForRoute, useModuleAvailability } from '@/hooks/useModuleAvailability'
 
 interface MenuChild {
   to: string
@@ -271,6 +272,7 @@ export default function SideNav({
   const isGroup = state.currentWorkspace?.type === 'group'
   const workspace = state.currentWorkspace
   const rolesKey = roles.join('|')
+  const moduleAvailability = useModuleAvailability()
 
   const menuData: MenuItem[] = useMemo(() => {
     if (!roles.length) return []
@@ -279,11 +281,13 @@ export default function SideNav({
       .filter((item) => canAccess(item, roles))
       .flatMap((item) => {
         if (!item.children) return [item]
-        const children = item.children.filter((child) => canAccess(child, roles))
+        const children = item.children.filter(
+          (child) => canAccess(child, roles) && moduleAvailability.isModuleEnabled(moduleKeyForRoute(child.to)),
+        )
         return children.length > 0 ? [{ ...item, children }] : []
       })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isSA, isGroup, rolesKey])
+  }, [isSA, isGroup, rolesKey, moduleAvailability.isModuleEnabled])
 
   useEffect(() => {
     setOpenSections((prev) => {

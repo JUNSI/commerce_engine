@@ -620,7 +620,6 @@ services:
       CE_INTEGRATION_HEALTH_PROBE_ENABLED: "false"
       CE_INTEGRATION_CONFIG_APPLY_ENABLED: "false"
       CE_INTEGRATION_DEFAULT_ENVIRONMENT: non-prod
-      CE_INTEGRATION_AUDIT_ADMIN_URL: http://admin-bff-service:8104
       CE_INTERNAL_SERVICE_TOKEN: local-dev-internal-service-token-change-me
       KEYCLOAK_ISSUER: ""
       KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/cn-commerce/protocol/openid-connect/certs
@@ -761,6 +760,17 @@ istio:
   # Admin APIs must never be routed through the public gateway. Keep false in
   # production; set true only for an isolated local/demo cluster.
   adminPublicEnabled: false
+  # Opt-in canary traffic split for active Runtime APIs. Requires canary pods
+  # labelled app=<service>, version=canary in the same namespace.
+  canary:
+    enabled: false
+    stableWeight: 95
+    canaryWeight: 5
+    services:
+      - commerce-runtime-api
+      - payment-runtime-api
+      - integration-runtime-api
+      - management-runtime-api
 
 # NetworkPolicy: default-deny ingress/egress for the namespace, then allow
 # same-namespace traffic, ingress from the Istio ingress gateway, and DNS.
@@ -788,6 +798,30 @@ hpa:
   maxReplicas: 10
   targetCPUUtilizationPercentage: 70
   targetMemoryUtilizationPercentage: 80
+
+# Optional KEDA queue/outbox autoscaling for runtime workers; requires KEDA CRDs
+# and a Prometheus reachable from the cluster. Disabled by default.
+keda:
+  enabled: false
+  prometheusAddress: http://ce-prometheus:9090
+  pollingInterval: 30
+  cooldownPeriod: 300
+  targets:
+    - name: commerce-runtime-worker
+      application: commerce-runtime
+      minReplicas: 2
+      maxReplicas: 10
+      threshold: 100
+    - name: payment-runtime-worker
+      application: payment-runtime
+      minReplicas: 2
+      maxReplicas: 10
+      threshold: 100
+    - name: integration-runtime-worker
+      application: integration-runtime
+      minReplicas: 2
+      maxReplicas: 10
+      threshold: 100
 
 # Spread replicas across nodes where possible (soft constraint so single-node local clusters still schedule).
 topologySpread:

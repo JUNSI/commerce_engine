@@ -21,6 +21,37 @@ test.describe('System management remediation', () => {
     await expect.poll(() => serviceRequests.some((url) => /[?&]size=20/.test(url))).toBe(true)
   })
 
+  test('disabled optional module is hidden from navigation and renders a polished unavailable state', async ({ page }) => {
+    await installMockPlatform(page)
+    await page.route(/\/admin\/api\/v1\/platform\/module-availability$/, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          code: '200', message: 'success', traceId: 'test',
+          data: { modules: { approvals: false, compliance: false, referentials: false, saga: false } },
+        }),
+      })
+    })
+    await loginAsMock(page, 'sys_admin', 'group-richemont')
+    await page.goto('/dashboard')
+    await page.waitForLoadState('networkidle')
+    const nav = page.locator('nav[aria-label="Navigation"]')
+    await expect(nav.locator('a[href="/sc/approvals"]')).toHaveCount(0)
+    await expect(nav.locator('a[href="/sc/compliance"]')).toHaveCount(0)
+    await expect(nav.locator('a[href="/sc/referentials"]')).toHaveCount(0)
+    await page.goto('/sc/approvals')
+    await expect(page.getByText('This governance module is not enabled in this deployment')).toBeVisible()
+    await expect(page.getByText('CE_ADMIN_MODULES_APPROVALS_ENABLED')).toBeVisible()
+    await expect(page.getByText(/503|Service Unavailable/)).toHaveCount(0)
+    for (const width of [1440, 768, 390]) {
+      await page.setViewportSize({ width, height: 844 })
+      await page.waitForTimeout(120)
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+      expect(overflow).toBeLessThanOrEqual(4)
+    }
+  })
+
   test('dependency YAML submits a governed proposal instead of overwriting', async ({ page }) => {
     await installMockPlatform(page)
     await loginAsMock(page, 'sys_admin', 'group-richemont')

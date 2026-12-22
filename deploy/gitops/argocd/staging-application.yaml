@@ -1,0 +1,36 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: commerce-engine-staging
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: commerce-engine
+    environment: staging
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: commerce-engine
+  source:
+    repoURL: https://git.example.com/deepcommerce/commerce-engine.git
+    targetRevision: main
+    path: deploy/helm/commerce-engine
+    helm:
+      releaseName: commerce-engine-staging
+      valueFiles:
+        - ../../gitops/values/staging.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: commerce-engine-staging
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - RespectIgnoreDifferences=true
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      jsonPointers:
+        - /spec/replicas
+  revisionHistoryLimit: 10

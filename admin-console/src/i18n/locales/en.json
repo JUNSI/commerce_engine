@@ -1957,6 +1957,13 @@
       "sc_saga_edit": "Edit Saga definitions",
       "sc_saga_view": "View Saga definitions",
       "sc_user_view": "View users"
+    },
+    "moduleDisabled": {
+      "eyebrow": "Optional governance module",
+      "title": "This governance module is not enabled in this deployment",
+      "description": "The default Runtime architecture does not deploy the legacy service that backs this page. The entry is hidden from navigation instead of exposing a failing error page. Enable the module explicitly only when its service is deployed and operated.",
+      "readOnlySafe": "Fail-closed · no synthetic data",
+      "flagHint": "Deployment flag: {{flag}} (default false). See Runtime architecture remediation checklist P1-3."
     }
   },
   "sd": {

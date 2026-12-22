@@ -208,6 +208,12 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
       : []),
   }))
 
+  await page.route(/\/admin\/api\/v1\/platform\/module-availability$/, async (route) => {
+    await fulfill(route, {
+      modules: { approvals: true, compliance: true, referentials: true, saga: true },
+      approvals: true, compliance: true, referentials: true, saga: true,
+    })
+  })
   await page.route(/\/api\/v1\/workspaces$/, async (route) => {
     if (route.request().method() === 'GET') {
       await fulfill(route, [GROUP_WORKSPACE, MAISON_WORKSPACE])

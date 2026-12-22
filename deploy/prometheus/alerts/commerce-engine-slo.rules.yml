@@ -1,0 +1,215 @@
+groups:
+  - name: commerce-engine-runtime-slo
+    interval: 30s
+    rules:
+      - alert: RuntimeTargetDown
+        expr: up{job="commerce-engine-active-runtimes"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          service: "{{ $labels.instance }}"
+        annotations:
+          summary: "Active runtime scrape target is down"
+          description: "Prometheus cannot scrape {{ $labels.instance }} ({{ $labels.application }}) for 2 minutes. Check pod readiness, actuator exposure and network policy."
+
+      - alert: ApiHighP95LatencyWarning
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le, application) (
+              rate(http_server_requests_seconds_bucket{application=~"commerce-runtime|payment-runtime|integration-runtime|management-runtime|admin-bff-service",uri!~"/actuator.*"}[5m])
+            )
+          ) > 0.5
+        for: 10m
+        labels:
+          severity: warning
+          slo: api-p95
+        annotations:
+          summary: "API P95 latency above 500ms (warning)"
+          description: "{{ $labels.application }} API P95 is {{ $value | humanizeDuration }} over the last 5m (SLO target: P95 <= 500ms)."
+
+      - alert: ApiHighP95LatencyCritical
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le, application) (
+              rate(http_server_requests_seconds_bucket{application=~"commerce-runtime|payment-runtime|integration-runtime|management-runtime|admin-bff-service",uri!~"/actuator.*"}[5m])
+            )
+          ) > 1.0
+        for: 5m
+        labels:
+          severity: critical
+          slo: api-p95
+        annotations:
+          summary: "API P95 latency above 1s (critical)"
+          description: "{{ $labels.application }} API P95 is {{ $value | humanizeDuration }} over the last 5m (critical threshold: 1s)."
+
+      - alert: Api5xxRateWarning
+        expr: |
+          sum by (application) (
+            rate(http_server_requests_seconds_count{status=~"5..",application=~"commerce-runtime|payment-runtime|integration-runtime|management-runtime|admin-bff-service"}[5m])
+          )
+          /
+          clamp_min(
+            sum by (application) (
+              rate(http_server_requests_seconds_count{application=~"commerce-runtime|payment-runtime|integration-runtime|management-runtime|admin-bff-service"}[5m])
+            ), 0.000001
+          ) > 0.01
+        for: 10m
+        labels:
+          severity: warning
+          slo: api-5xx
+        annotations:
+          summary: "API 5xx error ratio above 1% (warning)"
+          description: "{{ $labels.application }} 5xx ratio is {{ $value | humanizePercentage }} over 5m (SLO error budget burn: > 1%)."
+
+      - alert: Api5xxRateCritical
+        expr: |
+          sum by (application) (
+            rate(http_server_requests_seconds_count{status=~"5..",application=~"commerce-runtime|payment-runtime|integration-runtime|management-runtime|admin-bff-service"}[5m])
+          )
+          /
+          clamp_min(
+            sum by (application) (
+              rate(http_server_requests_seconds_count{application=~"commerce-runtime|payment-runtime|integration-runtime|management-runtime|admin-bff-service"}[5m])
+            ), 0.000001
+          ) > 0.05
+        for: 5m
+        labels:
+          severity: critical
+          slo: api-5xx
+        annotations:
+          summary: "API 5xx error ratio above 5% (critical)"
+          description: "{{ $labels.application }} 5xx ratio is {{ $value | humanizePercentage }} over 5m (critical threshold: 5%)."
+
+      - alert: OutboxBacklogWarning
+        expr: ce_outbox_pending_events > 100
+        for: 10m
+        labels:
+          severity: warning
+          slo: outbox
+        annotations:
+          summary: "Outbox pending events above 100"
+          description: "{{ $labels.application }} has {{ $value }} unprocessed outbox events for 10m. Check relay worker health, RabbitMQ/publisher confirms and database connectivity."
+
+      - alert: OutboxBacklogCritical
+        expr: ce_outbox_pending_events > 1000
+        for: 5m
+        labels:
+          severity: critical
+          slo: outbox
+        annotations:
+          summary: "Outbox pending events above 1000"
+          description: "{{ $labels.application }} has {{ $value }} unprocessed outbox events (critical). Outbox relay may be stalled."
+
+      - alert: OutboxOldestPendingAgeWarning
+        expr: ce_outbox_oldest_pending_age_seconds > 120
+        for: 5m
+        labels:
+          severity: warning
+          slo: outbox
+        annotations:
+          summary: "Oldest pending outbox event is older than 2 minutes"
+          description: "{{ $labels.application }} oldest pending outbox event age is {{ $value | humanizeDuration }}."
+
+      - alert: OutboxOldestPendingAgeCritical
+        expr: ce_outbox_oldest_pending_age_seconds > 600
+        for: 5m
+        labels:
+          severity: critical
+          slo: outbox
+        annotations:
+          summary: "Oldest pending outbox event is older than 10 minutes"
+          description: "{{ $labels.application }} oldest pending outbox event age is {{ $value | humanizeDuration }} (critical)."
+
+      - alert: DlqUnresolvedWarning
+        expr: ce_dlq_unresolved_events > 0
+        for: 5m
+        labels:
+          severity: warning
+          slo: dlq
+        annotations:
+          summary: "Unresolved dead-letter events detected"
+          description: "{{ $labels.application }} has {{ $value }} unresolved dead-letter events. Triage and replay from Admin Console."
+
+      - alert: DlqUnresolvedCritical
+        expr: ce_dlq_unresolved_events > 10
+        for: 5m
+        labels:
+          severity: critical
+          slo: dlq
+        annotations:
+          summary: "Unresolved dead-letter backlog above 10"
+          description: "{{ $labels.application }} has {{ $value }} unresolved dead-letter events (critical)."
+
+      - alert: InboxPendingLagWarning
+        expr: ce_inbox_oldest_pending_age_seconds > 60
+        for: 5m
+        labels:
+          severity: warning
+          slo: queue-latency
+        annotations:
+          summary: "Inbox oldest pending message older than 60s"
+          description: "{{ $labels.application }} inbox processing lag is {{ $value | humanizeDuration }} (queue latency SLO: <= 60s)."
+
+      - alert: InboxPendingLagCritical
+        expr: ce_inbox_oldest_pending_age_seconds > 300
+        for: 5m
+        labels:
+          severity: critical
+          slo: queue-latency
+        annotations:
+          summary: "Inbox oldest pending message older than 5m"
+          description: "{{ $labels.application }} inbox processing lag is {{ $value | humanizeDuration }} (critical)."
+
+      - alert: RabbitQueueBacklogWarning
+        expr: ce_rabbitmq_queue_messages > 500
+        for: 10m
+        labels:
+          severity: warning
+          slo: queue-depth
+        annotations:
+          summary: "RabbitMQ queue depth above 500"
+          description: "Queue {{ $labels.queue }} has {{ $value }} messages for 10m."
+
+      - alert: RabbitDlqNotEmpty
+        expr: ce_rabbitmq_dlq_messages > 0
+        for: 5m
+        labels:
+          severity: warning
+          slo: dlq
+        annotations:
+          summary: "RabbitMQ dead-letter queue is not empty"
+          description: "DLQ {{ $labels.queue }} has {{ $value }} messages."
+
+      - alert: DbPoolSaturationWarning
+        expr: |
+          hikaricp_connections_active
+          /
+          clamp_min(hikaricp_connections_max, 1) > 0.85
+        for: 10m
+        labels:
+          severity: warning
+          slo: db-pool
+        annotations:
+          summary: "DB connection pool utilization above 85%"
+          description: "{{ $labels.application }} HikariCP pool is {{ $value | humanizePercentage }} utilized for 10m."
+
+      - alert: DbPoolPendingWarning
+        expr: hikaricp_connections_pending > 0
+        for: 5m
+        labels:
+          severity: warning
+          slo: db-pool
+        annotations:
+          summary: "Requests waiting for a DB connection"
+          description: "{{ $labels.application }} has {{ $value }} pending HikariCP connection requests."
+
+      - alert: DbPoolTimeoutCritical
+        expr: increase(hikaricp_connections_timeout_total[5m]) > 0
+        labels:
+          severity: critical
+          slo: db-pool
+        annotations:
+          summary: "HikariCP connection acquisition timeout detected"
+          description: "{{ $labels.application }} observed {{ $value }} connection timeouts in the last 5m."

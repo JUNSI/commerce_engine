@@ -1,0 +1,33 @@
+global:
+  namespace: commerce-engine-dev
+  existingSecret: commerce-engine-dev-secrets
+  imagePullPolicy: Always
+services:
+  admin-bff-service:
+    replicas: 1
+  commerce-runtime-api:
+    replicas: 1
+  commerce-runtime-worker:
+    replicas: 1
+  payment-runtime-api:
+    replicas: 1
+  payment-runtime-worker:
+    replicas: 1
+  integration-runtime-api:
+    replicas: 1
+  integration-runtime-worker:
+    replicas: 1
+  management-runtime-api:
+    replicas: 1
+  management-runtime-worker:
+    replicas: 1
+hpa:
+  minReplicas: 1
+  maxReplicas: 4
+podDisruptionBudget:
+  enabled: false
+keda:
+  enabled: false
+istio:
+  canary:
+    enabled: false

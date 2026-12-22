@@ -9,8 +9,11 @@ const localesDir = path.join(root, 'i18n/locales')
 function walk(dir, out = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name)
-    if (entry.isDirectory()) walk(full, out)
-    else if (/\.(ts|tsx)$/.test(entry.name)) out.push(full)
+    if (entry.isDirectory()) {
+      // Generated OpenAPI contract artifacts are derived from contracts/openapi and checked by check:contracts.
+      if (entry.name === 'generated') continue
+      walk(full, out)
+    } else if (/\.(ts|tsx)$/.test(entry.name)) out.push(full)
   }
   return out
 }

@@ -1,0 +1,24 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: network-delay-integration-to-payment
+  namespace: commerce-engine
+spec:
+  action: delay
+  mode: all
+  duration: "60s"
+  direction: to
+  selector:
+    namespaces: [commerce-engine]
+    labelSelectors:
+      app: integration-runtime-api
+  target:
+    mode: all
+    selector:
+      namespaces: [commerce-engine]
+      labelSelectors:
+        app: payment-runtime-api
+  delay:
+    latency: "300ms"
+    correlation: "100"
+    jitter: "50ms"

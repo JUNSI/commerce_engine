@@ -1,0 +1,45 @@
+global:
+  namespace: commerce-engine-prod
+  existingSecret: commerce-engine-prod-secrets
+  imagePullPolicy: IfNotPresent
+services:
+  admin-bff-service:
+    replicas: 3
+    tag: "0.1.0"
+  commerce-runtime-api:
+    replicas: 3
+    tag: "0.1.0"
+  commerce-runtime-worker:
+    replicas: 3
+    tag: "0.1.0"
+  payment-runtime-api:
+    replicas: 3
+    tag: "0.1.0"
+  payment-runtime-worker:
+    replicas: 3
+    tag: "0.1.0"
+  integration-runtime-api:
+    replicas: 3
+    tag: "0.1.0"
+  integration-runtime-worker:
+    replicas: 3
+    tag: "0.1.0"
+  management-runtime-api:
+    replicas: 3
+    tag: "0.1.0"
+  management-runtime-worker:
+    replicas: 3
+    tag: "0.1.0"
+hpa:
+  minReplicas: 3
+  maxReplicas: 12
+podDisruptionBudget:
+  enabled: true
+keda:
+  enabled: true
+  prometheusAddress: http://ce-prometheus.observability.svc.cluster.local:9090
+istio:
+  canary:
+    enabled: false
+    canaryWeight: 5
+    stableWeight: 95

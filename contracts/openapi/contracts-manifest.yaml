@@ -1,0 +1,82 @@
+# OpenAPI contract partition manifest — single source of truth for active vs legacy schemas.
+manifestVersion: "1.0.0"
+partition:
+  activeDir: active
+  legacyDir: legacy
+  sharedFiles:
+    - _common.yaml
+errorModel:
+  resultEnvelope: _common.yaml#/components/schemas/Result
+  errorEnvelope: _common.yaml#/components/schemas/Error
+  fieldError: _common.yaml#/components/schemas/FieldError
+  httpStatusMapping:
+    "400": INVALID_REQUEST
+    "401": UNAUTHORIZED
+    "403": FORBIDDEN
+    "404": NOT_FOUND
+    "409": CONFLICT
+    "429": RATE_LIMITED
+    "502": DOWNSTREAM_ERROR
+    "503": DEPENDENCY_UNAVAILABLE
+compatibility:
+  policy: additive-within-major
+  breakingChangeRule: require-new-major-or-new-path
+  deprecationWindow: 2-minor-releases
+  matrix: COMPATIBILITY_MATRIX.md
+contracts:
+  active:
+    - file: active/admin-bff.yaml
+      ownerRuntime: admin-bff
+      runtimes: [admin-bff]
+      version: "1.0.0"
+    - file: active/cart.yaml
+      ownerRuntime: commerce-runtime
+      runtimes: [commerce-runtime]
+      version: "1.0.0"
+    - file: active/configuration.yaml
+      ownerRuntime: management-runtime
+      runtimes: [management-runtime]
+      version: "1.0.0"
+    - file: active/inventory.yaml
+      ownerRuntime: integration-runtime
+      runtimes: [integration-runtime]
+      version: "1.0.0"
+    - file: active/order.yaml
+      ownerRuntime: commerce-runtime
+      runtimes: [commerce-runtime]
+      version: "1.0.0"
+    - file: active/payment.yaml
+      ownerRuntime: payment-runtime
+      runtimes: [payment-runtime]
+      version: "1.0.0"
+    - file: active/runtime-s0.yaml
+      ownerRuntime: commerce-runtime
+      runtimes: [commerce-runtime, payment-runtime]
+      version: "1.0.0"
+  legacy:
+    - file: legacy/address.yaml
+    - file: legacy/auth-forwarder.yaml
+    - file: legacy/bff-crc.yaml
+    - file: legacy/bff-pos.yaml
+    - file: legacy/bff-tmall.yaml
+    - file: legacy/bff-web.yaml
+    - file: legacy/bff-wechat.yaml
+    - file: legacy/campaign.yaml
+    - file: legacy/care.yaml
+    - file: legacy/catalog.yaml
+    - file: legacy/compliance.yaml
+    - file: legacy/customer.yaml
+    - file: legacy/delivery.yaml
+    - file: legacy/detection.yaml
+    - file: legacy/fapiao.yaml
+    - file: legacy/import-export.yaml
+    - file: legacy/notification.yaml
+    - file: legacy/referential.yaml
+    - file: legacy/retail-document.yaml
+    - file: legacy/saga-orchestrator.yaml
+    - file: legacy/scheduler.yaml
+    - file: legacy/shunfeng.yaml
+    - file: legacy/store.yaml
+    - file: legacy/subscription.yaml
+    - file: legacy/swse-adapter.yaml
+    - file: legacy/tmall.yaml

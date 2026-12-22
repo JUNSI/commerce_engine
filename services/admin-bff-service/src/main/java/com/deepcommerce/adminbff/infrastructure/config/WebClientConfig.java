@@ -3,6 +3,8 @@ package com.deepcommerce.adminbff.infrastructure.config;
 import org.springframework.context.annotation.Bean;
 import com.deepcommerce.platform.trace.TraceContext;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Scope;
+import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.reactive.function.client.ClientRequest;
@@ -27,6 +29,7 @@ public class WebClientConfig {
     };
 
     @Bean
+    @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
     public WebClient.Builder webClientBuilder() {
         return WebClient.builder().filter((request, next) -> {
             ServletRequestAttributes attrs = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();

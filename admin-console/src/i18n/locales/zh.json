@@ -1957,6 +1957,13 @@
       "sc_saga_edit": "编辑 Saga 定义",
       "sc_saga_view": "查看 Saga 定义",
       "sc_user_view": "查看用户"
+    },
+    "moduleDisabled": {
+      "eyebrow": "可选治理模块",
+      "title": "当前部署未启用该治理模块",
+      "description": "默认 Runtime 架构不再部署支撑该页面的旧服务。该入口会从导航中隐藏，而不是直接展示失败页面；仅在该服务已部署并具备运维能力时才显式启用。",
+      "readOnlySafe": "失败即关闭 · 不生成合成数据",
+      "flagHint": "部署开关：{{flag}}（默认 false）。详见 Runtime 架构改造清单 P1-3。"
     }
   },
   "sd": {

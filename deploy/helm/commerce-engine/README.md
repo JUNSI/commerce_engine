@@ -20,5 +20,12 @@
    is injected into runtime pods).
 4. Provide external managed MySQL/RabbitMQ/Redis HA endpoints (chart does not
    bundle production HA databases).
-5. Confirm `admin-bff-service` port `8104` matches `SERVICE_*` URLs and the
-   integration audit URL `CE_INTEGRATION_AUDIT_ADMIN_URL`.
+5. Confirm `admin-bff-service` port `8104` matches `SERVICE_*` URLs. Integration Runtime appends
+   governance audit events locally; Admin BFF pulls them over the internal token-protected
+   `/internal/integrations/audit-events` endpoint.
+
+## Observability / SLO
+
+- Every Runtime API exposes `/actuator/health/liveness`, `/actuator/health/readiness` and `/actuator/prometheus`; pod annotations enable Prometheus scraping.
+- Prometheus alert rules live in `deploy/prometheus/alerts/commerce-engine-slo.rules.yml`; the Grafana dashboard is provisioned from `deploy/grafana/dashboards/commerce-engine-runtime-slo.json`.
+- SLI definitions, thresholds and triage steps are documented in `docs/operations/RUNTIME_SLO_OBSERVABILITY.md`.

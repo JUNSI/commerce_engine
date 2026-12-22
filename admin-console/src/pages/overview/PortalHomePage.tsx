@@ -22,6 +22,7 @@ import {
   ShoppingBag,
 } from 'lucide-react'
 import { useConsole } from '@/contexts/ConsoleContext'
+import { useModuleAvailability, type ModuleKey } from '@/hooks/useModuleAvailability'
 import { useRoles } from '@/hooks/useRoles'
 import { useFavorites } from '@/hooks/useFavorites'
 import { hasPermission } from '@/services/permissions'
@@ -67,6 +68,7 @@ interface TopicDef {
   icon: React.ElementType
   permission: string
   scope: PortalScope
+  module?: ModuleKey
 }
 
 const QUICK_LINKS: QuickLinkDef[] = [
@@ -88,7 +90,7 @@ const TOPICS: TopicDef[] = [
   { id: 'devportal', to: '/devportal/apis', labelKey: 'menu.apiCatalog', descKey: 'portal.topics.devportalDesc', icon: Code2, permission: 'dp:api:view', scope: 'any' },
   { id: 'sales', to: '/commerce?tab=sales', labelKey: 'menu.tradeSales', descKey: 'portal.topics.salesDesc', icon: ShoppingBag, permission: 'oc:order:view', scope: 'maison' },
   { id: 'services', to: '/sc/services', labelKey: 'menu.serviceRegistry', descKey: 'portal.topics.servicesDesc', icon: Server, permission: 'sc:config:view', scope: 'group' },
-  { id: 'approvals', to: '/sc/approvals', labelKey: 'menu.approvalMgmt', descKey: 'portal.topics.approvalsDesc', icon: ClipboardCheck, permission: 'sc:approval:view', scope: 'group' },
+  { id: 'approvals', to: '/sc/approvals', labelKey: 'menu.approvalMgmt', descKey: 'portal.topics.approvalsDesc', icon: ClipboardCheck, permission: 'sc:approval:view', scope: 'group', module: 'approvals' },
   { id: 'audit', to: '/sc/audit', labelKey: 'menu.auditLogs', descKey: 'portal.topics.auditDesc', icon: FileText, permission: 'sc:audit:view', scope: 'group' },
   { id: 'permissions', to: '/sc/permissions', labelKey: 'menu.permissionMgmt', descKey: 'portal.topics.permissionsDesc', icon: Lock, permission: 'sc:role:view', scope: 'group' },
   { id: 'capabilities', to: '/capabilities', labelKey: 'menu.platformCapabilities', descKey: 'portal.topics.capabilitiesDesc', icon: Boxes, permission: 'dc:dashboard:view', scope: 'group' },
@@ -127,6 +129,7 @@ export default function PortalHomePage() {
   const userId = payload?.sub || localStorage.getItem('user_id') || ''
   const displayName = userId || ''
   const can = (permission: string) => hasPermission(roles, permission)
+  const moduleAvailability = useModuleAvailability()
   const isSa = roles.includes('sa')
 
   const { ids: favoriteIds, toggle: toggleFavorite, remove: removeFavorite, isFavorite } = useFavorites({
@@ -163,10 +166,11 @@ export default function PortalHomePage() {
     retry: false,
   })
 
+  const approvalsEnabled = moduleAvailability.isModuleEnabled('approvals')
   const approvalsQuery = useQuery({
     queryKey: ['portal', 'approvals', workspaceId, generation],
     queryFn: () => approvalApi.summary(),
-    enabled: Boolean(workspace && can('sc:approval:view')),
+    enabled: Boolean(workspace && can('sc:approval:view') && approvalsEnabled),
     retry: false,
   })
 
@@ -211,21 +215,23 @@ export default function PortalHomePage() {
   const availableTopics = useMemo(
     () =>
       TOPICS.filter((item) => {
+        if (!moduleAvailability.isModuleEnabled(item.module ?? null)) return false
         if (item.scope !== 'any' && item.scope !== (isGroup ? 'group' : 'maison')) return false
         return can(item.permission)
       }).slice(0, 4),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [isGroup, roles],
+    [isGroup, roles, moduleAvailability.isModuleEnabled],
   )
 
   const favoriteTopics = useMemo(
     () => {
       const all = TOPICS.filter((item) => item.scope === 'any' || item.scope === (isGroup ? 'group' : 'maison'))
+        .filter((item) => moduleAvailability.isModuleEnabled(item.module ?? null))
         .filter((item) => can(item.permission))
       return all.filter((item) => favoriteIds.includes(item.id))
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [favoriteIds, isGroup, roles],
+    [favoriteIds, isGroup, roles, moduleAvailability.isModuleEnabled],
   )
 
   const recentTraces = useMemo(() => {
@@ -279,12 +285,12 @@ export default function PortalHomePage() {
         { key: 'maisons', label: t('portal.tasks.maisons'), to: '/maisons', count: maisonCount, loading: false, error: false, retry: () => undefined, show: can('dc:dashboard:view') },
         { key: 'services', label: t('portal.tasks.services'), to: '/sc/services', count: servicesTotal, loading: servicesQuery.isLoading, error: servicesQuery.isError, retry: () => void servicesQuery.refetch(), show: can('sc:config:view') },
         { key: 'connectors', label: t('portal.tasks.unprobedConnectors'), to: '/ic/landscape', count: unprobedConnectors, loading: landscapeQuery.isLoading, error: landscapeQuery.isError, retry: () => void landscapeQuery.refetch(), show: can('ic:adapter:view') },
-        { key: 'approvals', label: t('portal.tasks.pendingApprovals'), to: '/sc/approvals', count: pendingApprovals, loading: approvalsQuery.isLoading, error: approvalsQuery.isError, retry: () => void approvalsQuery.refetch(), show: can('sc:approval:view') },
+        { key: 'approvals', label: t('portal.tasks.pendingApprovals'), to: '/sc/approvals', count: pendingApprovals, loading: approvalsQuery.isLoading, error: approvalsQuery.isError, retry: () => void approvalsQuery.refetch(), show: can('sc:approval:view') && approvalsEnabled },
       ].filter((row) => row.show)
     : [
         { key: 'risk', label: t('portal.tasks.riskReview'), to: '/commerce?tab=risk-review', count: riskTotal, loading: riskQuery.isLoading, error: riskQuery.isError, retry: () => void riskQuery.refetch(), show: can('oc:order:view') },
         { key: 'continuity', label: t('portal.tasks.pendingRequests'), to: isSa ? '/commerce?tab=sales' : '/commerce?tab=continuity', count: pendingConfirmations, loading: continuityQuery.isLoading, error: continuityQuery.isError, retry: () => void continuityQuery.refetch(), show: can('oc:order:view') },
-        { key: 'approvals', label: t('portal.tasks.pendingApprovals'), to: '/sc/approvals', count: pendingApprovals, loading: approvalsQuery.isLoading, error: approvalsQuery.isError, retry: () => void approvalsQuery.refetch(), show: can('sc:approval:view') },
+        { key: 'approvals', label: t('portal.tasks.pendingApprovals'), to: '/sc/approvals', count: pendingApprovals, loading: approvalsQuery.isLoading, error: approvalsQuery.isError, retry: () => void approvalsQuery.refetch(), show: can('sc:approval:view') && approvalsEnabled },
         { key: 'care', label: t('portal.tasks.careTickets'), to: '/commerce?tab=aftersales', count: careTotal, loading: careQuery.isLoading, error: careQuery.isError, retry: () => void careQuery.refetch(), show: can('oc:care:view') },
       ].filter((row) => row.show)
 

@@ -97,7 +97,7 @@ import java.util.Map;
 @EnableScheduling
 @Import({DatabaseInitializationDependencyConfigurer.class, RabbitDlxTopology.class, RetryDlxTopology.class,
         com.deepcommerce.platform.config.RabbitEventConfig.class, SiemAuditForwarder.class, OwnershipEnforcementFilter.class,
-        TenantQuotaFilter.class, SecurityHeadersFilter.class, RuntimeBeanConflictDetector.class, GlobalExceptionHandler.class, CorsConfig.class, WorkerHeartbeat.class})
+        TenantQuotaFilter.class, SecurityHeadersFilter.class, RuntimeBeanConflictDetector.class, GlobalExceptionHandler.class, CorsConfig.class, WorkerHeartbeat.class, com.deepcommerce.platform.metrics.PlatformMessagingMetrics.class})
 public class IntegrationRuntimeApplication {
     private static final String CONFIG_NAME = "integration-runtime";
     private static final String OWNER = "integration";

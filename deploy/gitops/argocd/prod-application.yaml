@@ -1,0 +1,33 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: commerce-engine-prod
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: commerce-engine
+    environment: prod
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: commerce-engine
+  source:
+    repoURL: https://git.example.com/deepcommerce/commerce-engine.git
+    targetRevision: main
+    path: deploy/helm/commerce-engine
+    helm:
+      releaseName: commerce-engine-prod
+      valueFiles:
+        - ../../gitops/values/prod.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: commerce-engine-prod
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+      - RespectIgnoreDifferences=true
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      jsonPointers:
+        - /spec/replicas
+  revisionHistoryLimit: 10

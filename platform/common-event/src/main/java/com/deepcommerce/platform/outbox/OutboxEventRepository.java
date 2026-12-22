@@ -15,6 +15,11 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> 
 
     List<OutboxEvent> findTop100ByProcessedAtIsNullOrderByCreatedAtAsc();
 
+    long countByProcessedAtIsNull();
+
+    @Query("SELECT MIN(e.createdAt) FROM OutboxEvent e WHERE e.processedAt IS NULL")
+    Instant findOldestPendingCreatedAt();
+
     @Query("SELECT e FROM OutboxEvent e WHERE e.processedAt IS NULL "
         + "AND (e.leaseToken IS NULL OR e.leaseUntil IS NULL OR e.leaseUntil < :now) "
         + "ORDER BY e.createdAt ASC")

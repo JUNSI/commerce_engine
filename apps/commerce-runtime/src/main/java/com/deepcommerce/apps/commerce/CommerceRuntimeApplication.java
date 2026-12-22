@@ -98,7 +98,7 @@ import java.util.Map;
 @Import({DatabaseInitializationDependencyConfigurer.class, RabbitDlxTopology.class, RetryDlxTopology.class,
         com.deepcommerce.platform.config.RabbitEventConfig.class,
         SiemAuditForwarder.class, OwnershipEnforcementFilter.class, TenantQuotaFilter.class, SecurityHeadersFilter.class, RuntimeBeanConflictDetector.class, GlobalExceptionHandler.class, CorsConfig.class, WebCommonConfig.class, OutboxWriter.class, DomainOutboxPublisher.class, CommerceInboxConfiguration.class, CommerceOutboxRelayConfiguration.class,
-        com.deepcommerce.common.web.idempotency.IdempotentAspect.class, WorkerHeartbeat.class})
+        com.deepcommerce.common.web.idempotency.IdempotentAspect.class, WorkerHeartbeat.class, com.deepcommerce.platform.metrics.PlatformMessagingMetrics.class})
 public class CommerceRuntimeApplication {
     private static final String CONFIG_NAME = "commerce-runtime";
     private static final String OWNER = "commerce";

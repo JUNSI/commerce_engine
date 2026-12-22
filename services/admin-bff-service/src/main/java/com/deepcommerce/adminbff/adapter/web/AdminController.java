@@ -6,6 +6,7 @@ import com.deepcommerce.adminbff.application.DataPermissionService;
 import com.deepcommerce.adminbff.application.DetectionService;
 import com.deepcommerce.adminbff.application.DockerManagementService;
 import com.deepcommerce.adminbff.application.InfrastructureHealthService;
+import com.deepcommerce.adminbff.application.IntegrationAuditPullService;
 import com.deepcommerce.adminbff.application.RabbitMqMonitorService;
 import com.deepcommerce.adminbff.application.SagaService;
 import com.deepcommerce.adminbff.application.ServiceRegistryService;
@@ -168,6 +169,7 @@ public class AdminController {
     private final CustomerServiceClient customerServiceClient;
     private final CampaignServiceClient campaignServiceClient;
     private final AuditService auditService;
+    private final IntegrationAuditPullService integrationAuditPullService;
     private final DataPermissionService dataPermissionService;
     private final InfrastructureHealthService infrastructureHealthService;
     private final ServiceRegistryService serviceRegistryService;
@@ -210,6 +212,18 @@ public class AdminController {
 
     @Value("${admin.bff.legacy.payment-callback.enabled:false}")
     private boolean legacyPaymentCallbackEnabled;
+
+    @Value("${ce.admin.modules.approvals-enabled:false}")
+    private boolean moduleApprovalsEnabled;
+
+    @Value("${ce.admin.modules.compliance-enabled:false}")
+    private boolean moduleComplianceEnabled;
+
+    @Value("${ce.admin.modules.referentials-enabled:false}")
+    private boolean moduleReferentialsEnabled;
+
+    @Value("${ce.admin.modules.saga-enabled:false}")
+    private boolean moduleSagaEnabled;
 
     @Value("${ce.admin.ops-control.enabled:false}")
     private boolean opsControlEnabled;
@@ -287,6 +301,23 @@ public class AdminController {
             if (ServiceRegistryService.sameService(yamlName, consulName)) return consulName;
         }
         return yamlName;
+    }
+
+    @RequirePermission("sc:config:view|sc:approval:view|sc:saga:view|dc:dashboard:view|oc:order:view|av:view|ic:adapter:view")
+    @GetMapping("/platform/module-availability")
+    public Result<Map<String, Object>> moduleAvailability() {
+        Map<String, Object> modules = new LinkedHashMap<>();
+        modules.put("approvals", moduleApprovalsEnabled);
+        modules.put("compliance", moduleComplianceEnabled);
+        modules.put("referentials", moduleReferentialsEnabled);
+        modules.put("saga", moduleSagaEnabled);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("modules", modules);
+        body.put("approvals", moduleApprovalsEnabled);
+        body.put("compliance", moduleComplianceEnabled);
+        body.put("referentials", moduleReferentialsEnabled);
+        body.put("saga", moduleSagaEnabled);
+        return Result.ok(body, TraceContext.getOrCreate());
     }
 
     @RequirePermission("sc:config:view")
@@ -1918,6 +1949,7 @@ public class AdminController {
             @RequestParam(name = "endDate", required = false) String endDate,
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "20") int size) {
+        integrationAuditPullService.pullNow();
         int safePage = Math.max(page, 0);
         int safeSize = Math.min(Math.max(size, 1), 500);
         PageRequest pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "createdAt"));
@@ -1940,6 +1972,7 @@ public class AdminController {
             @RequestParam(name = "result", required = false) String result,
             @RequestParam(name = "startDate", required = false) String startDate,
             @RequestParam(name = "endDate", required = false) String endDate) {
+        integrationAuditPullService.pullNow();
         LocalDateTime start = parseAuditDate(startDate, false);
         LocalDateTime end = parseAuditDate(endDate, true);
         UserContext auditCtx = UserContext.get();

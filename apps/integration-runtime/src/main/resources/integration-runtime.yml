@@ -6,6 +6,30 @@ spring:
   profiles:
     active: ${CE_INTEGRATION_ROLE:integration-api}
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+  health:
+    livenessstate:
+      enabled: true
+    readinessstate:
+      enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+      slo:
+        http.server.requests: 100ms,250ms,500ms,1s,2s,5s
+
 ---
 spring:
   config:
@@ -68,8 +92,6 @@ ce:
     config-apply:
       enabled: ${CE_INTEGRATION_CONFIG_APPLY_ENABLED:false}
     default-environment: ${CE_INTEGRATION_DEFAULT_ENVIRONMENT:non-prod}
-    audit:
-      admin-bff-url: ${CE_INTEGRATION_AUDIT_ADMIN_URL:}
     callback:
       verify:
         enabled: ${CE_INTEGRATION_CALLBACK_VERIFY_ENABLED:true}

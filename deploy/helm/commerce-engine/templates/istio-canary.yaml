@@ -1,0 +1,63 @@
+{{- if and .Values.istio.enabled .Values.istio.canary.enabled }}
+{{- range $name := .Values.istio.canary.services }}
+{{- $svc := index $.Values.services $name }}
+{{- if and $svc $svc.enabled (not (default false $svc.worker)) $svc.port }}
+---
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: {{ $name }}-canary
+  namespace: {{ $.Values.global.namespace }}
+  labels:
+    app: {{ $name }}
+    {{- include "commerce-engine.labels" $ | nindent 4 }}
+spec:
+  host: {{ $name }}
+  subsets:
+    - name: stable
+      labels:
+        app: {{ $name }}
+        version: stable
+    - name: canary
+      labels:
+        app: {{ $name }}
+        version: canary
+---
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: {{ $name }}-canary
+  namespace: {{ $.Values.global.namespace }}
+  labels:
+    app: {{ $name }}
+    {{- include "commerce-engine.labels" $ | nindent 4 }}
+spec:
+  hosts:
+    - {{ $name }}
+  http:
+    - match:
+        - headers:
+            x-canary:
+              exact: "true"
+      route:
+        - destination:
+            host: {{ $name }}
+            subset: canary
+            port:
+              number: {{ $svc.port }}
+    - route:
+        - destination:
+            host: {{ $name }}
+            subset: stable
+            port:
+              number: {{ $svc.port }}
+          weight: {{ $.Values.istio.canary.stableWeight | default 95 }}
+        - destination:
+            host: {{ $name }}
+            subset: canary
+            port:
+              number: {{ $svc.port }}
+          weight: {{ $.Values.istio.canary.canaryWeight | default 5 }}
+{{- end }}
+{{- end }}
+{{- end }}

@@ -9,4 +9,6 @@ import java.util.List;
 public interface DeadLetterRepository extends JpaRepository<DeadLetterEvent, Long> {
 
     List<DeadLetterEvent> findTop50ByResolvedAtIsNullOrderByCreatedAtAsc();
+
+    long countByResolvedAtIsNull();
 }

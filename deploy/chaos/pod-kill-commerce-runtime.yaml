@@ -1,0 +1,15 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: PodChaos
+metadata:
+  name: pod-kill-commerce-runtime
+  namespace: commerce-engine
+spec:
+  action: pod-kill
+  mode: one
+  duration: "60s"
+  selector:
+    namespaces: [commerce-engine]
+    labelSelectors:
+      app: commerce-runtime-api
+  scheduler:
+    cron: "@every 10m"

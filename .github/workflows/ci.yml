@@ -96,17 +96,28 @@ jobs:
     if: ${{ needs.changes.outputs.openapi == 'true' }}
     steps:
       - uses: actions/checkout@v4
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: Install Spectral
-        run: npm install -g @stoplight/spectral-cli
-      - name: Check active runtime endpoint coverage
-        run: python3 scripts/check_openapi_coverage.py
-      - name: Lint OpenAPI contracts
+      - name: Install validators
         run: |
-          spectral lint contracts/openapi/*.yaml --fail-severity=error --ruleset .spectral.yaml
+          python -m pip install pyyaml==6.0.3
+          npm install -g @stoplight/spectral-cli
+      - name: Check active runtime endpoint coverage and contract partition
+        run: python3 scripts/check_openapi_coverage.py
+      - name: Lint active OpenAPI contracts
+        run: |
+          spectral lint contracts/openapi/active/*.yaml contracts/openapi/_common.yaml --fail-severity=error --ruleset .spectral.yaml
+      - name: Check generated Admin Console contract client
+        run: |
+          cd admin-console
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run check:contracts
 
   lint-proto:
     name: buf Lint

@@ -54,6 +54,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
     "ce.integration.simulator.allowed=true",
     "ce.integration.health-probe.enabled=true",
     "ce.integration.config-apply.enabled=true",
+    "ce.internal.service-token=test-internal-token",
     "ce.integration.auth.mode=jwt",
     "ce.integration.auth.hmac-secret=test-integration-hmac-secret-32-bytes!!",
     "ce.integration.auth.issuer=ce-test",
@@ -79,12 +80,14 @@ class IntegrationGovernanceControllerIntegrationTest {
     @Autowired InventorySellableProjectionRepository projectionRepository;
     @Autowired ConnectorHealthCheckRepository healthCheckRepository;
     @Autowired ConnectorOperationEventRepository operationEventRepository;
+    @Autowired IntegrationAuditEventRepository auditEventRepository;
 
     @BeforeEach
     void seedData() {
         projectionRepository.deleteAll();
         healthCheckRepository.deleteAll();
         operationEventRepository.deleteAll();
+        auditEventRepository.deleteAll();
         switchHistoryRepository.deleteAll();
         messageAuditRepository.deleteAll();
         authorizationRepository.deleteAll();
@@ -441,6 +444,32 @@ class IntegrationGovernanceControllerIntegrationTest {
                 .string(org.hamcrest.Matchers.containsString("toConnectorId")))
             .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
                 .string(org.hamcrest.Matchers.containsString("canary rollout")));
+    }
+
+    @Test
+    void governanceAuditEventsAreStoredLocallyAndReadableByInternalTokenOnly() throws Exception {
+        mockMvc.perform(post("/api/v1/integrations/oms/switch")
+                .header("Authorization", "Bearer " + integratorToken())
+                .header("X-CE-Tenant-Id", "maison-a")
+                .header("X-CE-Maison-Id", "maison-a")
+                .header("X-CE-Workspace-Id", "maison-cartier")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"connectorId\":\"oms-baison-canary\",\"reason\":\"audit pull test\","
+                    + "\"instanceId\":\"oms-baison-canary-nonprod\",\"acknowledgeUnprobed\":true}"))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(get("/internal/integrations/audit-events")
+                .header("X-Internal-Service-Token", "wrong-token"))
+            .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/internal/integrations/audit-events")
+                .header("X-Internal-Service-Token", "test-internal-token")
+                .param("limit", "20"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data[0].action").value("OMS_SWITCH"))
+            .andExpect(jsonPath("$.data[0].entityType").value("CONNECTOR_BINDING"))
+            .andExpect(jsonPath("$.data[0].tenantId").value("maison-a"))
+            .andExpect(jsonPath("$.data[0].workspaceId").value("maison-cartier"));
     }
 
     @Test

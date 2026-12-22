@@ -45,6 +45,14 @@ public class RabbitMqMonitorService {
         this.rabbitTemplate = rabbitTemplateProvider.getIfAvailable();
     }
 
+    public List<String> coreQueueNames() {
+        return CORE_QUEUES;
+    }
+
+    public List<String> dlqQueueNames() {
+        return DLQ_PATTERNS;
+    }
+
     public List<QueueInfo> probeQueues() {
         List<QueueInfo> result = new ArrayList<>();
         if (rabbitTemplate == null) {
