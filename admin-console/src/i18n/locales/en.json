@@ -3390,7 +3390,8 @@
     "lifecycleApplied": "Connector lifecycle updated and audited",
     "lifecycleBulkResult": "Bulk lifecycle: {{succeeded}} succeeded, {{failed}} failed",
     "lifecycleFailed": "Lifecycle change failed",
-    "omsBindingSwitchTitle": "OMS Binding & Switching"
+    "omsBindingSwitchTitle": "OMS Binding & Switching",
+    "lastProbeLabel": "Last probe"
   },
   "policy": {
     "title": "Policy Simulator",

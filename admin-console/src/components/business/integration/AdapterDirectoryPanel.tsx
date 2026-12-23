@@ -364,46 +364,50 @@ export default function AdapterDirectoryPanel({
                     </Button>
                   </>
                 }
+                details={
+                  <>
+                    <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+                      <div className="min-w-0">
+                        <dt className="text-surface-muted">{t('integration.provider', { defaultValue: 'Provider' })}</dt>
+                        <dd className="mt-0.5 font-medium text-surface-ink">{item.provider || '-'}</dd>
+                        <dd className="mt-0.5 break-all font-mono text-surface-muted">{item.mappingProfile || '-'}</dd>
+                      </div>
+                      <div className="min-w-0">
+                        <dt className="text-surface-muted">{t('integration.instance', { defaultValue: 'Instance' })}</dt>
+                        <dd className="mt-0.5 break-all font-mono text-surface-ink">{item.instanceId || '-'}</dd>
+                        <dd className="mt-0.5 text-surface-muted">
+                          {item.environment || '-'} · {item.instanceVersion || item.version || '-'}
+                        </dd>
+                      </div>
+                      <div className="min-w-0">
+                        <dt className="text-surface-muted">{t('integration.authMode', { defaultValue: 'Auth Mode' })}</dt>
+                        <dd className="mt-0.5 font-medium text-surface-ink">{item.authMode || 'NONE'}</dd>
+                        {item.authMode && item.authMode.toUpperCase() !== 'NONE' && (
+                          <dd className="mt-0.5 text-surface-muted">
+                            {item.credentialConfigured
+                              ? t('integration.credentialConfigured', { defaultValue: 'Secret reference configured' })
+                              : t('integration.credentialMissing', { defaultValue: 'Credential reference missing' })}
+                          </dd>
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <dt className="text-surface-muted">{t('integration.configSource', { defaultValue: 'Config Source' })}</dt>
+                        <dd className="mt-0.5 text-surface-ink">{item.configSource || '-'}</dd>
+                        <dd className="mt-0.5 break-all font-mono text-surface-muted">{item.configVersion || '-'}</dd>
+                      </div>
+                    </dl>
+                    <div className="mb-2 mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-surface-muted">
+                      <span className="font-mono">{item.healthPath || '/health'}</span>
+                      <span className="min-w-0 break-words">{healthDetailLabel(item, t)}</span>
+                    </div>
+                  </>
+                }
               >
                 {item.description && (
                   <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-surface-secondary">
                     {item.description}
                   </p>
                 )}
-                <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-surface-border/60 pt-3 text-xs">
-                  <div className="min-w-0">
-                    <dt className="text-surface-muted">{t('integration.provider', { defaultValue: 'Provider' })}</dt>
-                    <dd className="mt-0.5 font-medium text-surface-ink">{item.provider || '-'}</dd>
-                    <dd className="mt-0.5 break-all font-mono text-surface-muted">{item.mappingProfile || '-'}</dd>
-                  </div>
-                  <div className="min-w-0">
-                    <dt className="text-surface-muted">{t('integration.instance', { defaultValue: 'Instance' })}</dt>
-                    <dd className="mt-0.5 break-all font-mono text-surface-ink">{item.instanceId || '-'}</dd>
-                    <dd className="mt-0.5 text-surface-muted">
-                      {item.environment || '-'} · {item.instanceVersion || item.version || '-'}
-                    </dd>
-                  </div>
-                  <div className="min-w-0">
-                    <dt className="text-surface-muted">{t('integration.authMode', { defaultValue: 'Auth Mode' })}</dt>
-                    <dd className="mt-0.5 font-medium text-surface-ink">{item.authMode || 'NONE'}</dd>
-                    {item.authMode && item.authMode.toUpperCase() !== 'NONE' && (
-                      <dd className="mt-0.5 text-surface-muted">
-                        {item.credentialConfigured
-                          ? t('integration.credentialConfigured', { defaultValue: 'Secret reference configured' })
-                          : t('integration.credentialMissing', { defaultValue: 'Credential reference missing' })}
-                      </dd>
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <dt className="text-surface-muted">{t('integration.configSource', { defaultValue: 'Config Source' })}</dt>
-                    <dd className="mt-0.5 text-surface-ink">{item.configSource || '-'}</dd>
-                    <dd className="mt-0.5 break-all font-mono text-surface-muted">{item.configVersion || '-'}</dd>
-                  </div>
-                </dl>
-                <div className="mb-2 mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-surface-muted">
-                  <span className="font-mono">{item.healthPath || '/health'}</span>
-                  <span className="min-w-0 break-words">{healthDetailLabel(item, t)}</span>
-                </div>
               </ConnectorBlock>
             )
           })}

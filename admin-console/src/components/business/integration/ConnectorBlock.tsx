@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
+import { ChevronDown, ChevronUp } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import StatusBadge from '@/components/ui/StatusBadge'
 import { formatDateTime } from '@/utils/format'
@@ -8,8 +9,10 @@ interface ConnectorBlockProps {
   connector: IntegrationConnector
   /** Right-aligned action buttons (probe / view details). */
   actions?: ReactNode
-  /** Extra per-view content (e.g. configuration metadata grid in the directory). */
+  /** Extra per-view content (e.g. description in the directory card). */
   children?: ReactNode
+  /** Collapsible detail panel for the card variant (metadata grid, health path, …). Collapsed by default. */
+  details?: ReactNode
   /** Badge slot rendered next to the health badge (directory type/source/read-only badges). */
   badges?: ReactNode
   /** 'row' = runtime horizontal row; 'card' = catalog-style equal-height grid card. */
@@ -21,8 +24,10 @@ interface ConnectorBlockProps {
  * One entity, one status grammar (deriveHealth); two layouts: horizontal row for
  * triage (runtime) and catalog-style grid card for configuration browsing (directory).
  */
-export default function ConnectorBlock({ connector, actions, children, badges, variant = 'row' }: ConnectorBlockProps) {
+export default function ConnectorBlock({ connector, actions, children, badges, details, variant = 'row' }: ConnectorBlockProps) {
   const { t } = useTranslation()
+  const [expanded, setExpanded] = useState(false)
+  const detailsId = useId()
   const health = deriveHealth(connector, t)
   const TypeIcon = connectorTypeIcon(connector.type)
   const typeLabel = t(`integration.types.${connector.type}`, {
@@ -62,8 +67,34 @@ export default function ConnectorBlock({ connector, actions, children, badges, v
           {badges}
         </div>
         {children}
-        <div className="mt-auto flex items-center justify-between gap-2 border-t border-surface-border/60 pt-2">
-          <span className="min-w-0 truncate text-xs text-surface-muted" title={lastProbe}>{lastProbe}</span>
+        {details && expanded && (
+          <div
+            id={detailsId}
+            className="mt-2 space-y-2 rounded-md border border-surface-border/60 bg-surface-page p-2.5"
+          >
+            <div className="text-xs text-surface-muted" title={lastProbe}>
+              {t('integration.lastProbeLabel', { defaultValue: 'Last probe' })}: {lastProbe}
+            </div>
+            {details}
+          </div>
+        )}
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-surface-border/60 pt-2">
+          {details ? (
+            <button
+              type="button"
+              aria-expanded={expanded}
+              aria-controls={detailsId}
+              onClick={() => setExpanded((value) => !value)}
+              className="inline-flex min-h-[32px] items-center gap-1 text-xs text-status-info focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
+            >
+              {expanded ? <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" /> : <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />}
+              {expanded
+                ? t('common.collapse', { defaultValue: 'Collapse' })
+                : t('common.expand', { defaultValue: 'Expand' })}
+            </button>
+          ) : (
+            <span className="min-w-0 truncate text-xs text-surface-muted" title={lastProbe}>{lastProbe}</span>
+          )}
           {actions && <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">{actions}</div>}
         </div>
       </article>

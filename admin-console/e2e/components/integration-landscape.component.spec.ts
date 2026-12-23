@@ -73,6 +73,16 @@ test.describe('Integration Landscape', () => {
     await expect(nav.getByRole('link', { name: 'OMS Adapters', exact: true })).toHaveAttribute('aria-current', 'page')
     await expect(page.getByRole('heading', { name: 'OMS Adapters', level: 1 })).toBeVisible()
     await expect(page.getByText('OMS-Baison').first()).toBeVisible()
+    // Card details are collapsed by default and expand on demand.
+    await expect(page.getByText('BAISON_V1')).toHaveCount(0)
+    const omsCard = page
+      .locator('[data-testid="connector-block"]')
+      .filter({ has: page.getByRole('heading', { name: 'OMS-Baison', exact: true }) })
+      .first()
+    const expandToggle = omsCard.locator('button[aria-expanded]').first()
+    await expect(expandToggle).toHaveAttribute('aria-expanded', 'false')
+    await expandToggle.click()
+    await expect(expandToggle).toHaveAttribute('aria-expanded', 'true')
     await expect(page.getByText('BAISON_V1').first()).toBeVisible()
     await expect(page.locator('#adapter-type-filter')).toHaveCount(0)
 
@@ -142,6 +152,9 @@ test.describe('Integration Landscape', () => {
     await dirHint.click()
     await expect(page.getByRole('dialog', { name: 'Read-only adapter directory' })).toBeVisible()
     await page.keyboard.press('Escape')
+    await expect(page.getByText('BAISON_V1')).toHaveCount(0)
+    const firstCard = page.locator('[data-testid="connector-block"]').first()
+    await firstCard.locator('button[aria-expanded]').first().click()
     await expect(page.getByText('BAISON_V1').first()).toBeVisible()
     await expect(page.getByText('SYNTHETIC_SEED').first()).toBeVisible()
     const nav = page.locator('nav[aria-label="Navigation"]')
