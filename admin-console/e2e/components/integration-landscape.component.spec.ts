@@ -13,7 +13,7 @@ test.describe('Integration Landscape', () => {
     await expect(page.getByText('OMS-Baison').first()).toBeVisible()
     await expect(page.getByText('Alipay (Payment Runtime)').first()).toBeVisible()
     await expect(page.getByText('Simulated').first()).toBeVisible()
-    await expect(page.getByText('Payment Runtime owned').first()).toBeVisible()
+    await expect(page.getByText('Payment Service owned').first()).toBeVisible()
   })
 
   test('OMS switch uses confirmation dialog and availability returns typed timeout', async ({ page }) => {

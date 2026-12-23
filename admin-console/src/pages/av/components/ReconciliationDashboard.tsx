@@ -18,6 +18,7 @@ import Badge, { type BadgeTone } from '@/components/ui/Badge'
 import StatusInline from '@/components/ui/StatusInline'
 import PageState from '@/components/PageState'
 import EmptyState from '@/components/EmptyState'
+import { serviceDomainLabel } from '@/utils/serviceLabel'
 import Pagination from '@/components/ui/Pagination'
 import { avApi } from '@/services/api'
 import { apiErrorMessage } from '@/utils/errors'
@@ -183,7 +184,7 @@ export default function ReconciliationDashboard() {
             })}
           </p>
         </div>
-        <Badge tone="info" size="sm">{source}</Badge>
+        <Badge tone="info" size="sm" title={source}>{serviceDomainLabel(source, t)}</Badge>
       </div>
 
       {runtimeEnabled === false && (

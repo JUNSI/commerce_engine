@@ -13,6 +13,7 @@ import TraceCopyButton from '@/components/business/trace/CopyButton'
 import { localizeTraceMessage } from '@/components/business/trace/traceLocalization'
 import { traceApi } from '@/services/api'
 import { apiErrorMessage } from '@/utils/errors'
+import { serviceDomainLabel } from '@/utils/serviceLabel'
 
 type SpanStatus = 'ok' | 'error' | 'retry' | 'unknown'
 
@@ -339,7 +340,7 @@ export default function OtelWaterfallView() {
                       onClick={() => scrollToSpan(span.id)}
                       className="block text-left w-full rounded px-1 py-0.5 hover:bg-surface-card/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 break-words"
                     >
-                      <span className="font-mono">{span.service}</span> · {stageLabel(span)}
+                      <span className="font-mono" title={span.service}>{serviceDomainLabel(span.service, t)}</span> · {stageLabel(span)}
                       {span.errorMessage ? ` — ${localizeTraceMessage({ message: span.errorMessage }, t)}` : ` — ${t('av.waterfallErrorGeneric', { defaultValue: 'Span reported error status' })}`}
                     </button>
                   ))}
@@ -395,7 +396,7 @@ export default function OtelWaterfallView() {
                     type="button"
                     aria-pressed={isSelected}
                     onClick={() => setSelectedSpanId(isSelected ? null : span.id)}
-                    aria-label={`${stageLabel(span)}, ${span.service}, ${statusLabel}, ${toMs(span.durationMs)}`}
+                    aria-label={`${stageLabel(span)}, ${serviceDomainLabel(span.service, t)}, ${statusLabel}, ${toMs(span.durationMs)}`}
                     className={rowClass}
                   >
                     <span className="md:hidden flex flex-col gap-1">
@@ -407,7 +408,7 @@ export default function OtelWaterfallView() {
                         <StatusInline tone={meta.tone} label={statusLabel} />
                       </span>
                       <span className="text-xs text-surface-secondary break-all">
-                        {span.service} · <span className="font-mono">{toMs(span.durationMs)}</span>
+                        {serviceDomainLabel(span.service, t)} · <span className="font-mono">{toMs(span.durationMs)}</span>
                       </span>
                       {bar}
                     </span>
@@ -416,7 +417,7 @@ export default function OtelWaterfallView() {
                         <span className="font-mono text-xs text-surface-muted">{index + 1}</span>
                         <span className="text-sm font-medium text-surface-ink break-all">{stageLabel(span)}</span>
                       </span>
-                      <span className="text-surface-secondary truncate" title={span.service}>{span.service}</span>
+                      <span className="text-surface-secondary truncate" title={span.service}>{serviceDomainLabel(span.service, t)}</span>
                       <span><StatusInline tone={meta.tone} label={statusLabel} /></span>
                       {bar}
                       <span className="text-right font-mono text-surface-secondary">{toMs(span.durationMs)}</span>
@@ -436,7 +437,7 @@ export default function OtelWaterfallView() {
                 </div>
                 <div className="min-w-0">
                   <dt className="text-xs text-surface-muted">{t('av.waterfallService', { defaultValue: 'Service' })}</dt>
-                  <dd className="mt-0.5 font-medium text-surface-ink break-all">{selectedSpan.service}</dd>
+                  <dd className="mt-0.5 font-medium text-surface-ink break-all" title={selectedSpan.service}>{serviceDomainLabel(selectedSpan.service, t)}</dd>
                 </div>
                 <div>
                   <dt className="text-xs text-surface-muted">{t('av.waterfallStatus', { defaultValue: 'Status' })}</dt>

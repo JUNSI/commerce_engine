@@ -3,6 +3,7 @@ import { ShieldAlert, ShieldCheck, ShieldOff } from 'lucide-react'
 import Card from '@/components/ui/Card'
 import Badge, { type BadgeTone } from '@/components/ui/Badge'
 import { LabNotice, SampleDataBadge } from './SampleData'
+import { serviceDomainLabel } from '@/utils/serviceLabel'
 
 interface DegradationRule {
   id: string
@@ -75,7 +76,7 @@ export default function DegradationMatrixView() {
                         <SampleDataBadge />
                       </div>
                     </td>
-                    <td className="px-3 py-3 font-mono text-xs text-surface-secondary break-all">{rule.scope}</td>
+                    <td className="px-3 py-3 text-xs text-surface-secondary break-all" title={rule.scope}>{serviceDomainLabel(rule.scope, t)}</td>
                     <td className="px-3 py-3 text-surface-secondary break-all">{rule.trigger}</td>
                     <td className="px-3 py-3 font-mono text-xs text-surface-secondary break-all">{rule.action}</td>
                     <td className="px-3 py-3">

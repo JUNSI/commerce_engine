@@ -3,6 +3,7 @@ import { CheckCircle, Clock, Play } from 'lucide-react'
 import Card from '@/components/ui/Card'
 import Badge, { type BadgeTone } from '@/components/ui/Badge'
 import { LabNotice, SampleDataBadge } from './SampleData'
+import { serviceDomainLabel } from '@/utils/serviceLabel'
 
 interface Drill {
   id: string
@@ -64,7 +65,7 @@ export default function ChaosDrillView() {
                     <SampleDataBadge />
                   </div>
                   <p className="text-xs text-surface-secondary break-all">
-                    {t('av.lab.target', { defaultValue: 'Target' })}: <span className="font-mono">{drill.target}</span>
+                    {t('av.lab.target', { defaultValue: 'Target' })}: <span title={drill.target}>{serviceDomainLabel(drill.target, t)}</span>
                     {' · '}
                     {t('av.lab.fault', { defaultValue: 'Fault' })}: <span className="font-mono">{drill.fault}</span>
                     {' · '}

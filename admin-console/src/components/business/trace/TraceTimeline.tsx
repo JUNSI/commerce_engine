@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { CheckCircle2, XCircle, Clock, AlertTriangle, HelpCircle } from 'lucide-react'
 import type { TraceStatus } from './traceLocalization'
+import { serviceDomainLabel } from '@/utils/serviceLabel'
 
 export type { TraceStatus } from './traceLocalization'
 
@@ -116,8 +117,8 @@ export default function TraceTimeline({ events, currentEventId }: TraceTimelineP
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     {event.source && (
-                      <span className="text-xs text-surface-muted font-mono break-all" title={t('trace.source', { defaultValue: 'Source' })}>
-                        {event.source}
+                      <span className="text-xs text-surface-muted break-all" title={event.source}>
+                        {serviceDomainLabel(event.source, t)}
                       </span>
                     )}
                     <span className="text-xs text-surface-muted font-mono break-words">{event.timestamp}</span>

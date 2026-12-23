@@ -62,7 +62,7 @@ test.describe('AV observability views', () => {
     await expect(page.getByRole('heading', { name: 'Trace Waterfall' })).toBeVisible()
     await expect(page.getByText('3 events', { exact: true })).toBeVisible()
     await expect(page.getByRole('link', { name: /View transaction details/ })).toBeVisible()
-    await page.getByRole('button', { name: /Payment Attempt, payment-runtime/ }).first().click()
+    await page.getByRole('button', { name: /Payment Attempt, Payments/ }).first().click()
     await expect(page.getByRole('link', { name: 'ORD-1001' })).toBeVisible()
 
     await page.goto('/av/reconciliation')
@@ -93,7 +93,7 @@ test.describe('AV observability views', () => {
       },
     ])
     await page.goto('/av/adapters')
-    await expect(page.getByRole('heading', { name: 'Integration Runtime Connectors' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Integration Service Connectors' })).toBeVisible()
     await expect(page.getByText('OMS-Baison').first()).toBeVisible()
     await expect(page.getByText('CONNECTION_REFUSED')).toBeVisible()
     await expect(page.getByText('812 ms')).toBeVisible()
