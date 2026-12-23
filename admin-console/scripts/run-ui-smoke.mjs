@@ -119,9 +119,21 @@ await step('integration landscape real data + OMS switch', async () => {
   // OMS adapter cards are fused into the OMS binding submenu with a locked type view.
   await page.locator('[data-testid="connector-block"]').first().waitFor({ timeout: 10000 })
   if (await page.locator('#adapter-type-filter').count()) throw new Error('merged OMS view should lock the type filter')
-
-  // Switch to the second authorized OMS for maison-a with explicit unprobed acknowledgement, then switch back.
-  await openNavSection('运维监控')
+  // Declarative connector configuration: the local stack enables apply, so validate → apply works end to end.
+  if (!(await page.getByRole('button', { name: '新建连接器' }).count())) throw new Error('new connector action missing while config apply flag is on')
+  await page.locator('[data-testid="connector-block"]').first().getByRole('button', { name: '查看详情' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '配置', exact: true }).click()
+  const configEditor = page.getByRole('dialog').filter({ hasText: '声明式连接器配置' })
+  await configEditor.waitFor({ timeout: 10000 })
+  const configEndpoint = await configEditor.getByLabel('端点').inputValue()
+  if (!/^(https?:\/\/|sim:\/\/)/.test(configEndpoint)) throw new Error('connector config endpoint not prefilled: ' + configEndpoint)
+  await configEditor.getByRole('button', { name: '校验', exact: true }).click()
+  await configEditor.getByText(/校验通过/).waitFor({ timeout: 15000 })
+  const applyConfigBtn = configEditor.getByRole('button', { name: '应用', exact: true })
+  if (await applyConfigBtn.isDisabled()) throw new Error('apply should be enabled when config apply flag is on')
+  await applyConfigBtn.click()
+  await page.getByRole('dialog').filter({ hasText: '应用连接器配置' }).getByRole('button', { name: '确认应用', exact: true }).click()
+  await page.getByText('连接器配置已应用并写入审计').waitFor({ timeout: 15000 })
   await navLink('运行与治理').click()
   const switchTo = async (name, reason) => {
     const card = page.getByTestId('connector-block').filter({ hasText: name }).first()
@@ -182,6 +194,7 @@ await step('operations monitoring detail pages + back navigation', async () => {
   await page.getByRole('heading', { name: '运行与治理', level: 1 }).waitFor({ timeout: 10000 })
   await page.locator('#workspace-switcher').selectOption('maison-cartier')
   await page.waitForFunction(() => localStorage.getItem('current_workspace_id') === 'maison-cartier', null, { timeout: 10000 })
+  await page.getByText('交易管理').first().waitFor({ timeout: 10000 })
 })
 
 let orderNo = ''

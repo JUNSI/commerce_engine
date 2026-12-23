@@ -508,6 +508,51 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
   await page.route(/\/api\/v1\/integrations\/health\/checks/, async (route) => {
     await fulfill(route, [])
   })
+  await page.route(/\/api\/v1\/integrations\/connectors\/[^/]+\/config$/, async (route) => {
+    const url = route.request().url()
+    const id = decodeURIComponent(url.split('/connectors/')[1].split('/config')[0])
+    const isBaozun = id.includes('baozun')
+    await fulfill(route, {
+      id, name: id === 'oms-baison' ? 'OMS-Baison' : id, type: 'oms', version: '2.1.0', status: 'unknown',
+      owner: 'INTEGRATION', simulated: true, description: 'Synthetic OMS connector',
+      instances: [{
+        id: `${id}-nonprod`, environment: 'non-prod', endpoint: `sim://${id}`, authMode: 'NONE', credentialRef: null,
+        provider: isBaozun ? 'BAOZUN' : 'BAISON', mappingProfile: isBaozun ? 'BAOZUN_V1' : 'BAISON_V1',
+        healthPath: '/health', timeoutMs: 1500, status: 'unknown', version: '2.1.0', simulated: true,
+        configSource: 'SYNTHETIC_SEED', configVersion: 'seed-v1',
+      }],
+    })
+  })
+  await page.route(/\/api\/v1\/integrations\/connectors\/config\/validate$/, async (route) => {
+    const body = route.request().postDataJSON() || {}
+    const connectors = Array.isArray(body.connectors) ? body.connectors : []
+    const errors: string[] = []
+    const changes: string[] = []
+    for (const c of connectors) {
+      if (!c || typeof c !== 'object') continue
+      if (!c.id || !/^[a-z0-9][a-z0-9._-]{1,63}$/.test(String(c.id))) errors.push(`connector[${c.id || ''}].id must match ^[a-z0-9][a-z0-9._-]{1,63}$`)
+      if (!c.name) errors.push(`connector[${c.id || ''}].name is required`)
+      if (c.type === 'payment') errors.push(`connector[${c.id || ''}].type must be one of [oms, logistics, sap, crm, channel] (Payment connectors are owned by Payment Runtime)`)
+      for (const i of (c.instances || [])) {
+        if (!/^(https?:\/\/|sim:\/\/)/.test(String(i.endpoint || ''))) errors.push(`connector[${c.id}].instance[${i.id}].endpoint must be http(s):// or sim://`)
+        if (i.authMode && i.authMode !== 'NONE' && !/^(env:|config:|secret:)/.test(String(i.credentialRef || ''))) errors.push(`connector[${c.id}].instance[${i.id}].credentialRef must be a non-secret reference (env:/config:/secret:)`)
+      }
+      if (!errors.length) changes.push(`UPDATE connector ${c.id}`)
+    }
+    await fulfill(route, errors.length
+      ? { valid: false, dryRun: true, errors }
+      : { valid: true, dryRun: true, connectorCount: connectors.length, instanceCount: connectors.reduce((n: number, c: any) => n + ((c.instances || []).length), 0), changes })
+  })
+  await page.route(/\/api\/v1\/integrations\/connectors\/config\/apply$/, async (route) => {
+    const body = route.request().postDataJSON() || {}
+    const connectors = Array.isArray(body.connectors) ? body.connectors : []
+    await fulfill(route, {
+      valid: true, dryRun: false, applied: true,
+      connectorCount: connectors.length,
+      instanceCount: connectors.reduce((n: number, c: any) => n + ((c.instances || []).length), 0),
+      changes: connectors.map((c: any) => `UPDATE connector ${c.id}`),
+    })
+  })
   await page.route(/\/api\/v1\/integrations\/master-data\/status/, async (route) => {
     await fulfill(route, {
       status: 'SYNTHETIC_ONLY', totalRecords: 8, sources: ['SYNTHETIC_SEED'],

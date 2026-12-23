@@ -56,7 +56,9 @@ interface RuntimePanelProps {
   onRetryMasterData?: () => void
   canProbe?: boolean
   canSwitch?: boolean
+  canConfig?: boolean
   onSwitchOver?: (connector: IntegrationConnector) => void
+  onConfigure?: (connector: IntegrationConnector) => void
   onProbe?: (connector: IntegrationConnector) => void
   onProbeAll?: () => void
   probingKey?: string | null
@@ -117,7 +119,9 @@ export default function RuntimePanel({
   onRetryMasterData,
   canProbe = false,
   canSwitch = false,
+  canConfig = false,
   onSwitchOver,
+  onConfigure,
   onProbe,
   onProbeAll,
   probingKey = null,
@@ -1090,6 +1094,12 @@ export default function RuntimePanel({
         probeEnabled={probeEnabled}
         probing={Boolean(selectedConnector && probingKey === selectedConnector.id)}
         onProbe={selectedConnector && onProbe ? () => onProbe(selectedConnector) : undefined}
+        canConfig={canConfig}
+        onConfigure={selectedConnector && onConfigure ? () => {
+          const target = selectedConnector
+          setSelectedConnectorId(null)
+          onConfigure(target)
+        } : undefined}
         onOpenAdapters={() => onOpenTab('adapters')}
       />
     </div>

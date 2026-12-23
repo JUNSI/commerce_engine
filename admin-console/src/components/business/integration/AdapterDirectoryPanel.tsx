@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
-import { Activity, Eye, FileCode2, Lock, Search, ShieldCheck } from 'lucide-react'
+import { Activity, Eye, FileCode2, Lock, Plus, Search, ShieldCheck } from 'lucide-react'
 import Input from '@/components/ui/Input'
 import NativeSelect from '@/components/ui/NativeSelect'
 import Button from '@/components/ui/Button'
@@ -28,6 +28,9 @@ interface AdapterDirectoryPanelProps {
   /** Locks the directory to one connector type (per-type submenu / merged OMS view); hides the type selector. */
   fixedType?: string
   probeEnabled?: boolean
+  /** Shows the declarative "New connector" action (permission + Maison + feature flag gated by the page). */
+  canCreate?: boolean
+  onCreate?: (type?: string) => void
 }
 
 
@@ -38,6 +41,8 @@ export default function AdapterDirectoryPanel({
   initialType,
   fixedType,
   probeEnabled = false,
+  canCreate = false,
+  onCreate,
 }: AdapterDirectoryPanelProps) {
   const { t } = useTranslation()
   const [typeFilter, setTypeFilter] = useState(fixedType || initialType || 'all')
@@ -142,6 +147,12 @@ export default function AdapterDirectoryPanel({
           </HintPopover>
         </div>
         <div className="flex flex-wrap gap-2">
+          {canCreate && onCreate && (
+            <Button type="button" size="sm" variant="primary" onClick={() => onCreate(fixedType)}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              {t('integration.configNew', { defaultValue: 'New connector' })}
+            </Button>
+          )}
           <Link
             to="/ic/landscape?tab=runtime"
             className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md border border-surface-border bg-surface-card px-3 py-2 text-xs font-medium text-surface-secondary hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"

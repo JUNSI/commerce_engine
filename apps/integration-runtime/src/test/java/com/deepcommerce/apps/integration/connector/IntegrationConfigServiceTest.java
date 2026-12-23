@@ -118,4 +118,60 @@ class IntegrationConfigServiceTest {
         assertTrue(error.getMessage().contains("disabled"));
         verify(connectorRepository, never()).save(any());
     }
+
+    @Test
+    void getConnectorConfigReturnsEditableDefinitionAndRejectsPaymentOrMissing() {
+        Connector connector = new Connector();
+        connector.setId("oms-live");
+        connector.setName("OMS Live");
+        connector.setType("oms");
+        connector.setVersion("1.0.0");
+        connector.setStatus("unknown");
+        connector.setOwner("INTEGRATION");
+        connector.setSimulated(false);
+        connector.setDescription("Live OMS");
+        ConnectorInstance instance = new ConnectorInstance();
+        instance.setId("oms-live-nonprod");
+        instance.setConnectorId("oms-live");
+        instance.setEnvironment("non-prod");
+        instance.setEndpoint("https://oms.example.test");
+        instance.setAuthMode("BEARER");
+        instance.setCredentialRef("env:OMS_TOKEN");
+        instance.setProvider("BAISON");
+        instance.setMappingProfile("BAISON_V1");
+        instance.setHealthPath("/health");
+        instance.setTimeoutMs(1500);
+        instance.setStatus("unknown");
+        instance.setVersion("1.0.0");
+        instance.setSimulated(false);
+        instance.setConfigSource("DECLARATIVE_API");
+        instance.setConfigVersion("v1");
+        ConnectorInstance other = new ConnectorInstance();
+        other.setId("other-instance");
+        other.setConnectorId("other-connector");
+        when(connectorRepository.findById("oms-live")).thenReturn(Optional.of(connector));
+        when(instanceRepository.findAll()).thenReturn(List.of(other, instance));
+
+        Map<String, Object> config = service.getConnectorConfig("oms-live");
+        assertEquals("oms-live", config.get("id"));
+        assertEquals("oms", config.get("type"));
+        assertEquals(false, config.get("simulated"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> instances = (List<Map<String, Object>>) config.get("instances");
+        assertEquals(1, instances.size());
+        assertEquals("https://oms.example.test", instances.get(0).get("endpoint"));
+        assertEquals("env:OMS_TOKEN", instances.get(0).get("credentialRef"));
+        assertEquals("BAISON", instances.get(0).get("provider"));
+        assertEquals(1500, instances.get(0).get("timeoutMs"));
+
+        Connector payment = new Connector();
+        payment.setId("pay");
+        payment.setType("payment");
+        when(connectorRepository.findById("pay")).thenReturn(Optional.of(payment));
+        DcException forbidden = assertThrows(DcException.class, () -> service.getConnectorConfig("pay"));
+        assertTrue(forbidden.getMessage().contains("Payment Runtime"));
+
+        when(connectorRepository.findById("missing")).thenReturn(Optional.empty());
+        assertThrows(DcException.class, () -> service.getConnectorConfig("missing"));
+    }
 }

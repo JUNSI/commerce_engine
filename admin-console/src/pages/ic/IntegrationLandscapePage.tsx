@@ -30,6 +30,7 @@ import OmsBindingPanel, {
   type OmsHistoryRow,
 } from '@/components/business/integration/OmsBindingPanel'
 import RuntimePanel from '@/components/business/integration/RuntimePanel'
+import ConnectorConfigEditor, { type ConnectorConfigTarget } from '@/components/business/integration/ConnectorConfigEditor'
 import {
   deriveHealth,
   healthGateLabel,
@@ -85,6 +86,7 @@ export default function IntegrationLandscapePage() {
   const queryClient = useQueryClient()
   const canSwitchPermission = usePermission('ic:adapter:switch')
   const canProbePermission = usePermission('ic:adapter:probe')
+  const canConfigPermission = usePermission('ic:adapter:config')
 
   const [searchParams, setSearchParams] = useSearchParams()
   const rawTab = searchParams.get('tab')
@@ -115,6 +117,7 @@ export default function IntegrationLandscapePage() {
   const [switchingId, setSwitchingId] = useState<string | null>(null)
   const [acknowledgeUnprobed, setAcknowledgeUnprobed] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [configTarget, setConfigTarget] = useState<ConnectorConfigTarget | null>(null)
   const [actionMessage, setActionMessage] = useState<string | null>(null)
   const [lastSwitchResult, setLastSwitchResult] = useState<any | null>(null)
   const [probingKey, setProbingKey] = useState<string | null>(null)
@@ -849,6 +852,8 @@ export default function IntegrationLandscapePage() {
                   initialType="oms"
                   fixedType="oms"
                   probeEnabled={capabilities?.probeEnabled === true}
+                  canCreate={canConfigPermission && !isGroup && capabilities?.configApplyEnabled === true}
+                  onCreate={() => setConfigTarget({ mode: 'create', type: 'oms' })}
                 />
               </div>
             )}
@@ -861,6 +866,8 @@ export default function IntegrationLandscapePage() {
                 initialType={activeType}
                 fixedType={activeType}
                 probeEnabled={capabilities?.probeEnabled === true}
+                canCreate={canConfigPermission && !isGroup && capabilities?.configApplyEnabled === true && activeType !== 'payment'}
+                onCreate={() => setConfigTarget({ mode: 'create', type: activeType })}
               />
             )}
 
@@ -884,6 +891,8 @@ export default function IntegrationLandscapePage() {
                 onRetryMasterData={() => void masterDataQuery.refetch()}
                 canProbe={canProbePermission}
                 canSwitch={!isGroup && canSwitchPermission}
+                canConfig={canConfigPermission}
+                onConfigure={(connector) => setConfigTarget({ mode: 'edit', connectorId: connector.id, connectorName: connector.name })}
                 onSwitchOver={openSwitch}
                 onProbe={(connector) => void handleProbe(connector)}
                 onProbeAll={() => void handleProbeAll()}
@@ -924,7 +933,33 @@ export default function IntegrationLandscapePage() {
                 setTab('adapters')
               }
         }
+        canConfig={canConfigPermission}
+        onConfigure={selectedConnector
+          ? () => {
+              const target = selectedConnector
+              closeDetail()
+              setConfigTarget({ mode: 'edit', connectorId: target.id, connectorName: target.name })
+            }
+          : undefined}
       />
+
+      {configTarget && (
+        <ConnectorConfigEditor
+          key={`${configTarget.mode}-${configTarget.connectorId || configTarget.type || 'new'}`}
+          target={configTarget}
+          defaultEnvironment={capabilities?.defaultEnvironment || 'non-prod'}
+          configApplyEnabled={capabilities?.configApplyEnabled === true}
+          scope={requestScope}
+          onClose={() => setConfigTarget(null)}
+          onApplied={() => {
+            setConfigTarget(null)
+            setActionError(null)
+            setActionMessage(t('integration.configApplied', { defaultValue: 'Connector configuration applied and audited' }))
+            void loadLandscape()
+            void queryClient.invalidateQueries({ queryKey: ['ic-operations'] })
+          }}
+        />
+      )}
 
       <Dialog
         open={Boolean(pendingSwitch)}

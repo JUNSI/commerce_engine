@@ -275,6 +275,18 @@ public class IntegrationGovernanceController {
     }
 
     @RequirePermission("ic:adapter:config")
+    @GetMapping("/api/v1/integrations/connectors/{connectorId}/config")
+    public ResponseEntity<?> getConnectorConfig(@PathVariable String connectorId) {
+        try {
+            return ResponseEntity.ok(Result.ok(configService.getConnectorConfig(connectorId), TraceContext.getOrCreate()));
+        } catch (DcException e) {
+            return errorResponse(e);
+        } catch (IllegalStateException e) {
+            return scopeOrInternalError(e);
+        }
+    }
+
+    @RequirePermission("ic:adapter:config")
     @PostMapping("/api/v1/integrations/connectors/config/validate")
     public ResponseEntity<?> validateConnectorConfig(@RequestBody(required = false) Map<String, Object> body) {
         try {

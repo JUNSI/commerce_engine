@@ -126,3 +126,10 @@
 - **集成子菜单按类型**：OMS 适配器与绑定（`?tab=oms` 融合视图）/ 支付适配器 / 渠道适配器 / 物流适配器 / SAP 适配器 / CRM 适配器；移除侧边栏聚合「适配器目录」入口（直链仍可用）。`AdapterDirectoryPanel` 新增 `fixedType`：锁定类型、隐藏类型下拉、URL type 变化同步；类型视图标题 `{{type}}适配器`。OMS Tab=绑定治理（当前绑定/授权矩阵/切换历史）+ OMS 适配器卡（`fixedType="oms"`），标签更名「OMS 适配器与绑定」。
 - **运行与治理移入运维监控**：集团菜单=基础设施/业务服务/运行与治理；Maison 菜单新增运维监控区（仅运行与治理，DC 页保持仅集团）；区块权限 `['dc:infra:view','ic:adapter:view']`，路由守卫不变。SideNav 高亮同时比较 tab 与 type，`/ic/connectors/:id` 高亮运行与治理；TopBar 面包屑运行态与连接器监控页改为运维监控；`setTab` 清除 type 参数。i18n 新增适配器类型菜单键并删除废弃 menu.integrationAdapters。
 - **验证**：tsc / i18n 4265 parity / hygiene / verify 全绿；Playwright 244 passed（新 IA 测试覆盖六子菜单、支付锁定视图、OMS 融合页 BAISON_V1、运维监控下运行与治理；既有分组/只读/监控测试同步更新）；H2 smoke 13 步 PASS（含折叠区打开辅助、OMS 融合卡+锁定过滤、支付适配器子菜单）；截图确认双空间侧边栏与无 console error。决策 D-141。
+
+## 17. 适配器声明式配置编辑器（validate → apply，开关门控）（2026-12-23）
+
+- **后端**：`IntegrationConfigService.getConnectorConfig` + `GET /api/v1/integrations/connectors/{connectorId}/config`（ic:adapter:config；返回连接器+实例声明式定义用于预填；支付连接器 403，缺失 404）；validate/apply 端点不变（apply 受 `CE_INTEGRATION_CONFIG_APPLY_ENABLED` 默认 false fail-closed，成功写审计）。
+- **前端**：`ConnectorConfigEditor` 弹窗（连接器字段 id/name/type/version/owner/simulated/description + 可增删实例：id/environment/endpoint/authMode/credentialRef/provider/mappingProfile/healthPath/timeoutMs；凭证仅非秘密引用 env:/config:/secret:）；客户端+后端校验错误展示；「校验」dry-run 结果（errors / planned changes）；「应用」需当前未改动载荷已校验通过 + `configApplyEnabled` + 二次确认；开关关闭显示 CE_INTEGRATION_CONFIG_APPLY_ENABLED 提示并禁用应用（仍可校验）；应用成功关闭弹窗、刷新 landscape、显示"已应用并写入审计"。入口：详情抽屉「配置」（集团/支付只读/无 ic:adapter:config 权限隐藏，页面级与 RuntimePanel 内部抽屉均接线）；目录工具栏「新建连接器」（权限+Maison+开关门控；支付类型子菜单隐藏；类型随子菜单预设并锁定）。
+- **测试**：mock 路由 + 新 `adapter-config` Playwright spec 5 例（编辑校验应用载荷、开关关闭仅校验+支付只读、新建流程、auditor 无权限隐藏、集团只读）；smoke 增加真栈校验→应用（本地验证脚本开启开关）与工作空间切换等待；44 个 i18n 键。
+- **验证**：integration-runtime 85 tests 通过；i18n 4309 parity / hygiene / verify 全绿；Playwright 254 passed；H2 smoke 13 步 PASS（真栈预填/校验/应用+审计横幅；仅故意 mock 的 landscape 403）；zh 截图确认预填表单；无 console error。决策 D-142。

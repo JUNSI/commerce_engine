@@ -1017,6 +1017,12 @@ export const integrationApi = {
     api.get('/api/v1/integrations/operations', { params: cleanParams(params), ...withWorkspaceScope(scope) }),
   healthChecks: (params?: { connectorId?: string; limit?: number }, scope?: ApiWorkspaceScope): Promise<any[]> =>
     api.get('/api/v1/integrations/health/checks', { params: cleanParams(params), ...withWorkspaceScope(scope) }),
+  connectorConfig: (connectorId: string, scope?: ApiWorkspaceScope): Promise<any> =>
+    api.get(`/api/v1/integrations/connectors/${encodeURIComponent(connectorId)}/config`, withWorkspaceScope(scope)),
+  validateConnectorConfig: (body: Record<string, any>, scope?: ApiWorkspaceScope): Promise<any> =>
+    api.post('/api/v1/integrations/connectors/config/validate', body, withWorkspaceScope(scope)),
+  applyConnectorConfig: (body: Record<string, any>, scope?: ApiWorkspaceScope): Promise<any> =>
+    api.post('/api/v1/integrations/connectors/config/apply', body, withWorkspaceScope(scope)),
   probeConnector: (connectorId: string, params?: { instanceId?: string; environment?: string }, scope?: ApiWorkspaceScope): Promise<any> =>
     api.post(`/api/v1/integrations/connectors/${encodeURIComponent(connectorId)}/probe`, undefined, {
       params: cleanParams(params),

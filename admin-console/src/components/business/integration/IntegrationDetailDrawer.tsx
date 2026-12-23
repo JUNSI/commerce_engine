@@ -41,6 +41,8 @@ interface IntegrationDetailDrawerProps {
   probeEnabled?: boolean
   probing?: boolean
   onProbe?: () => void
+  canConfig?: boolean
+  onConfigure?: () => void
 }
 
 function DetailRow({ label, children }: { label: string; children: React.ReactNode }) {
@@ -64,6 +66,8 @@ export default function IntegrationDetailDrawer({
   probeEnabled = false,
   probing = false,
   onProbe,
+  canConfig = false,
+  onConfigure,
 }: IntegrationDetailDrawerProps) {
   const { t } = useTranslation()
 
@@ -78,6 +82,7 @@ export default function IntegrationDetailDrawer({
   })
   const showSwitch = canSwitch && !!onSwitchOver
   const showProbe = canProbe && probeEnabled && !!onProbe && !isGroup && integration.type === 'oms' && integration.simulated !== true
+  const showConfig = canConfig && !!onConfigure && !isGroup && !paymentOwned && integration.readOnly !== true
 
   const footer = (
     <>
@@ -85,6 +90,12 @@ export default function IntegrationDetailDrawer({
         <Button type="button" size="md" variant="ghost" onClick={onOpenAdapters}>
           <Settings className="h-4 w-4" aria-hidden="true" />
           {t('integration.openAdapters', { defaultValue: 'Open Adapters' })}
+        </Button>
+      )}
+      {showConfig && (
+        <Button type="button" size="md" variant="secondary" onClick={onConfigure}>
+          <Settings className="h-4 w-4" aria-hidden="true" />
+          {t('integration.configConfigure', { defaultValue: 'Configure' })}
         </Button>
       )}
       {showProbe && (

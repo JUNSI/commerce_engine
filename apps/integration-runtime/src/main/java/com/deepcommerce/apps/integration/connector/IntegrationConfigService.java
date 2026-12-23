@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -43,6 +44,62 @@ public class IntegrationConfigService {
 
     @Value("${ce.integration.config-apply.enabled:false}")
     private boolean configApplyEnabled;
+
+    /**
+     * Returns the declarative editable definition of one connector (connector fields +
+     * instances) for the configuration editor. Requires the config permission; payment
+     * connectors are owned by Payment Runtime and are rejected.
+     */
+    public Map<String, Object> getConnectorConfig(String connectorId) {
+        TransactionScopeContext.require();
+        String id = text(connectorId);
+        if (id == null) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "connectorId is required");
+        }
+        Connector connector = connectorRepository.findById(id)
+            .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND, "Connector not found: " + id));
+        if ("payment".equalsIgnoreCase(connector.getType())) {
+            throw new DcException(DcErrorCode.FORBIDDEN, "Payment connectors are owned by Payment Runtime");
+        }
+        Map<String, Object> config = new LinkedHashMap<>();
+        config.put("id", connector.getId());
+        config.put("name", connector.getName());
+        config.put("type", connector.getType());
+        config.put("version", connector.getVersion());
+        config.put("status", connector.getStatus());
+        config.put("owner", connector.getOwner());
+        config.put("simulated", connector.getSimulated());
+        config.put("description", connector.getDescription());
+
+        List<ConnectorInstance> instances = new ArrayList<>();
+        for (ConnectorInstance instance : instanceRepository.findAll()) {
+            if (instance != null && id.equals(instance.getConnectorId())) {
+                instances.add(instance);
+            }
+        }
+        instances.sort(Comparator.comparing(instance -> instance.getId() == null ? "" : instance.getId()));
+        List<Map<String, Object>> instanceViews = new ArrayList<>();
+        for (ConnectorInstance instance : instances) {
+            Map<String, Object> view = new LinkedHashMap<>();
+            view.put("id", instance.getId());
+            view.put("environment", instance.getEnvironment());
+            view.put("endpoint", instance.getEndpoint());
+            view.put("authMode", instance.getAuthMode());
+            view.put("credentialRef", instance.getCredentialRef());
+            view.put("provider", instance.getProvider());
+            view.put("mappingProfile", instance.getMappingProfile());
+            view.put("healthPath", instance.getHealthPath());
+            view.put("timeoutMs", instance.getTimeoutMs());
+            view.put("status", instance.getStatus());
+            view.put("version", instance.getVersion());
+            view.put("simulated", instance.getSimulated());
+            view.put("configSource", instance.getConfigSource());
+            view.put("configVersion", instance.getConfigVersion());
+            instanceViews.add(view);
+        }
+        config.put("instances", instanceViews);
+        return config;
+    }
 
     public Map<String, Object> validateConfig(Map<String, Object> body) {
         return process(body, false);
