@@ -626,6 +626,86 @@ export const dcApi = {
     api.get('/admin/api/v1/health/infrastructure'),
 }
 
+export interface RuntimeMetricResources {
+  cpuUsage?: number | null
+  systemCpuUsage?: number | null
+  heapUsedBytes?: number | null
+  heapMaxBytes?: number | null
+  heapUsageRatio?: number | null
+  threadsLive?: number | null
+  uptimeSeconds?: number | null
+  diskFreeBytes?: number | null
+  diskTotalBytes?: number | null
+}
+
+export interface RuntimeMetricTraffic {
+  totalRequests?: number | null
+  successCount?: number | null
+  clientErrorCount?: number | null
+  serverErrorCount?: number | null
+  activeRequests?: number | null
+  avgLatencyMs?: number | null
+  maxLatencyMs?: number | null
+  serverErrorRate?: number | null
+}
+
+export interface RuntimeMetricDatabase {
+  active?: number | null
+  idle?: number | null
+  pending?: number | null
+  max?: number | null
+  timeoutCount?: number | null
+}
+
+export interface RuntimeMetricMessaging {
+  inboxPending?: number | null
+  inboxOldestAgeSeconds?: number | null
+  outboxPending?: number | null
+  outboxOldestAgeSeconds?: number | null
+  dlqUnresolved?: number | null
+}
+
+export interface RuntimeMetricLogs {
+  errorCount?: number | null
+  warnCount?: number | null
+}
+
+export interface RuntimeMetricsTarget {
+  service: string
+  available: boolean
+  error?: string | null
+  partial?: boolean
+  failedMetrics?: string[] | null
+  fetchedAt?: string
+  resources?: RuntimeMetricResources | null
+  traffic?: RuntimeMetricTraffic | null
+  database?: RuntimeMetricDatabase | null
+  messaging?: RuntimeMetricMessaging | null
+  logs?: RuntimeMetricLogs | null
+}
+
+export interface MonitoringDomainSection<T = Record<string, any>> {
+  available: boolean
+  error?: string
+  data?: T
+}
+
+export interface MonitoringDomainSummary {
+  generatedAt?: string
+  orders?: MonitoringDomainSection
+  payments?: MonitoringDomainSection
+  reconciliation?: MonitoringDomainSection
+  returns?: MonitoringDomainSection
+  pendingEvents?: MonitoringDomainSection
+}
+
+export const monitoringApi = {
+  runtimeMetrics: (): Promise<{ generatedAt: string; targets: RuntimeMetricsTarget[] }> =>
+    api.get('/admin/api/v1/monitoring/runtime-metrics'),
+  domainSummary: (): Promise<MonitoringDomainSummary> =>
+    api.get('/admin/api/v1/monitoring/domain-summary'),
+}
+
 export interface ServiceRegistrySummary {
   total: number
   up: number

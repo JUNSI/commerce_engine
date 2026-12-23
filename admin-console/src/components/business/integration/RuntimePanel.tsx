@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
   Activity,
@@ -471,6 +472,13 @@ export default function RuntimePanel({
                           {t('integration.probeNow', { defaultValue: 'Probe Health' })}
                         </Button>
                       )}
+                      <Link
+                        to={`/ic/connectors/${encodeURIComponent(item.id)}`}
+                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-surface-border bg-surface-card px-3 py-1.5 text-xs font-medium text-surface-secondary hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
+                      >
+                        <Activity className="h-3.5 w-3.5" aria-hidden="true" />
+                        {t('monitoring.connector.monitorLink', { defaultValue: 'Monitor' })}
+                      </Link>
                       <Button type="button" size="sm" variant="ghost" onClick={() => setSelectedConnectorId(item.id)}>
                         {t('integration.viewDetails', { defaultValue: 'View Details' })}
                       </Button>

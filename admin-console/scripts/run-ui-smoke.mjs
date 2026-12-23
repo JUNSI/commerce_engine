@@ -139,6 +139,33 @@ await step('integration landscape real data + OMS switch', async () => {
   await page.getByText('BAISON_V1').first().waitFor({ timeout: 10000 })
 })
 
+await step('operations monitoring detail pages + back navigation', async () => {
+  await page.locator('#workspace-switcher').selectOption('group-richemont')
+  await page.waitForFunction(() => localStorage.getItem('current_workspace_id') === 'group-richemont', null, { timeout: 10000 })
+  await page.goto(`${base}/dc/services`)
+  await page.getByRole('heading', { name: '业务服务', level: 1 }).waitFor({ timeout: 10000 })
+  await page.getByText('Commerce Runtime').first().waitFor({ timeout: 15000 })
+  await page.locator('a[href="/dc/services/commerce-runtime"]').first().click()
+  await page.getByRole('heading', { name: 'Commerce Runtime', level: 1 }).waitFor({ timeout: 10000 })
+  await page.getByRole('heading', { name: '资源', level: 2 }).waitFor({ timeout: 10000 })
+  await page.getByRole('heading', { name: '流量与错误', level: 2 }).waitFor({ timeout: 10000 })
+  await page.getByRole('heading', { name: '数据库连接池', level: 2 }).waitFor({ timeout: 10000 })
+  await page.getByRole('heading', { name: '消息积压与失败', level: 2 }).waitFor({ timeout: 10000 })
+  await page.getByRole('heading', { name: '业务量与失败情况', level: 2 }).waitFor({ timeout: 20000 })
+  await page.getByRole('button', { name: '返回列表' }).click()
+  await page.getByRole('heading', { name: '业务服务', level: 1 }).waitFor({ timeout: 10000 })
+  await page.goto(`${base}/ic/landscape?tab=runtime`)
+  await page.locator('[data-testid="connector-block"] a[href^="/ic/connectors/"]').first().waitFor({ timeout: 15000 })
+  await page.locator('[data-testid="connector-block"] a[href^="/ic/connectors/"]').first().click()
+  await page.getByRole('heading', { name: '实时探测历史', level: 2 }).waitFor({ timeout: 10000 })
+  await page.getByRole('heading', { name: '连接器操作历史', level: 2 }).waitFor({ timeout: 10000 })
+  await page.getByRole('heading', { name: /宿主 Runtime/ }).waitFor({ timeout: 15000 })
+  await page.getByRole('button', { name: '返回运行与治理' }).click()
+  await page.getByRole('heading', { name: '运行与治理', level: 1 }).waitFor({ timeout: 10000 })
+  await page.locator('#workspace-switcher').selectOption('maison-cartier')
+  await page.waitForFunction(() => localStorage.getItem('current_workspace_id') === 'maison-cartier', null, { timeout: 10000 })
+})
+
 let orderNo = ''
 await step('sales basket partial checkout -> quote -> order -> payment unknown -> query -> continuity pending', async () => {
   await page.goto(`${base}/commerce`)

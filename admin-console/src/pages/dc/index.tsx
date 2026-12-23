@@ -1,113 +1,60 @@
 import NativeSelect from '@/components/ui/NativeSelect'
 import { useMemo, useState } from 'react'
-import { Navigate, useLocation } from 'react-router-dom'
+import { Link, Navigate, useLocation, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { useQuery } from '@tanstack/react-query'
-import { ChevronDown, ChevronUp, Clock, Database, Layers, Search, Server, Truck } from 'lucide-react'
+import { Activity, ChevronDown, ChevronUp, Clock, Database, Layers, Search, Server, Truck } from 'lucide-react'
 import PageHeader from '@/components/PageHeader'
 import PageState from '@/components/PageState'
 import EmptyState from '@/components/EmptyState'
 import Card from '@/components/ui/Card'
+import Badge from '@/components/ui/Badge'
 import StatusBadge from '@/components/ui/StatusBadge'
-import { dcApi } from '@/services/api'
+import type { RuntimeMetricsTarget } from '@/services/api'
 import { apiErrorMessage } from '@/utils/errors'
 import { formatDateTime } from '@/utils/format'
+import { formatInteger, formatPercent, isNum } from '@/components/business/monitoring/monitoringFormat'
+import ServiceMonitorDetail from './ServiceMonitorDetail'
+import {
+  categorizeService,
+  formatServiceName,
+  getStatusType,
+  healthLabelKey,
+  healthTone,
+  humanizeDetail,
+  normalizeResponse,
+  useInfrastructureHealth,
+  useRuntimeMetrics,
+} from './dcUtils'
 
-interface HealthEntry {
-  status: string
-  detail?: string
-  responseTimeMs?: number
-  checkedAt?: string
-  source?: string
-  healthSource?: string
-  reasonCode?: string
-  category?: string
-}
-
-type HealthResponse = Record<string, HealthEntry>
-
-function normalizeResponse(raw: any): { entries: HealthResponse; checkedAt?: string; source?: string; partial?: boolean } {
-  if (!raw || typeof raw !== 'object') return { entries: {} }
-  const container = raw.services || raw.entries || raw.data || raw
-  const entries: HealthResponse = {}
-  if (container && typeof container === 'object' && !Array.isArray(container)) {
-    for (const [key, value] of Object.entries(container as Record<string, any>)) {
-      if (value && typeof value === 'object') {
-        entries[key] = {
-          status: String(value.status || 'UNKNOWN'),
-          detail: value.detail ?? value.message,
-          responseTimeMs: value.responseTimeMs ?? value.latencyMs,
-          checkedAt: value.checkedAt,
-          source: value.source || value.healthSource,
-          healthSource: value.healthSource,
-          reasonCode: value.reasonCode || value.reason,
-          category: value.category,
-        }
-      }
-    }
-  }
-  return {
-    entries,
-    checkedAt: raw.checkedAt,
-    source: raw.source || raw.healthSource,
-    partial: raw.partial,
-  }
-}
-
-function categorizeService(name: string, entry?: HealthEntry): 'infra' | 'core' | 'adapter' | 'bff' {
-  const cat = String(entry?.category || '').toLowerCase()
-  if (['infra', 'core', 'adapter', 'bff'].includes(cat)) return cat as any
-  const n = name.toLowerCase()
-  if (/(^|[-_])(mysql|redis|rabbitmq|elasticsearch|mongodb|minio|vault|keycloak|prometheus|grafana)([-_]|$)/.test(n)) return 'infra'
-  if (n.startsWith('bff-') || n === 'admin-bff-service' || n === 'auth-forwarder-service') return 'bff'
-  if (n.includes('-adapter') || /^(oms|pay|logi|fapiao|addr|map|sap|rwf|swse|tmall|crm)-/.test(n)) return 'adapter'
-  return 'core'
-}
-
-function getStatusType(status: string, detail = ''): 'up' | 'down' | 'disabled' | 'unknown' {
-  const upper = String(status || '').toUpperCase()
-  if (upper.startsWith('UP')) return 'up'
-  if (upper.startsWith('DOWN')) {
-    if (detail.includes('Failed to resolve')) return 'down'
-    return 'down'
-  }
-  if (upper.startsWith('DISABLED')) return 'disabled'
-  return 'unknown'
-}
-
-function healthTone(type: 'up' | 'down' | 'disabled' | 'unknown') {
-  if (type === 'up') return 'success'
-  if (type === 'down') return 'danger'
-  if (type === 'disabled') return 'default'
-  return 'warning'
-}
-
-function healthLabelKey(type: 'up' | 'down' | 'disabled' | 'unknown') {
-  if (type === 'up') return 'dc.healthUp'
-  if (type === 'down') return 'dc.healthDown'
-  if (type === 'disabled') return 'dc.healthDisabled'
-  return 'dc.healthUnknown'
-}
-
-function humanizeDetail(detail?: string): string {
-  if (!detail) return '—'
-  if (detail.includes('Failed to resolve')) return '—'
-  return detail
-}
-
-function formatServiceName(key: string): string {
-  return key.replace(/-service$/, '').replace(/-adapter$/, '').split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
-}
-
-function HealthCard({ name, entry }: { name: string; entry: HealthEntry }) {
+function HealthCard({
+  name,
+  entry,
+  target,
+  monitorHref,
+}: {
+  name: string
+  entry: import('./dcUtils').HealthEntry
+  target?: RuntimeMetricsTarget
+  monitorHref: string
+}) {
   const { t } = useTranslation()
   const [expanded, setExpanded] = useState(false)
   const type = getStatusType(entry.status, entry.detail)
   const iconColor = type === 'up' ? 'text-status-success bg-status-success-bg' : type === 'down' ? 'text-status-error bg-status-error-bg' : 'text-status-warning bg-status-warning-bg'
   const detail = humanizeDetail(entry.detail)
   const hasDetail = detail !== '—' || entry.checkedAt || entry.source || entry.reasonCode
+  const metricsAvailable = target?.available === true
+  const res = target?.resources
+  const traf = target?.traffic
+  const msg = target?.messaging
+  const logs = target?.logs
+  const serverErrors = traf?.serverErrorCount
+  const dlq = msg?.dlqUnresolved
+  const logErrors = logs?.errorCount
+  const pendingBacklog = (isNum(msg?.inboxPending) ? msg.inboxPending : 0) + (isNum(msg?.outboxPending) ? msg.outboxPending : 0)
+
   return (
-    <div className="rounded-md border border-surface-border bg-surface-card p-4">
+    <div className="flex h-full flex-col rounded-md border border-surface-border bg-surface-card p-4">
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <div className={`p-2 rounded-md shrink-0 ${iconColor}`}>
@@ -127,6 +74,45 @@ function HealthCard({ name, entry }: { name: string; entry: HealthEntry }) {
         {entry.checkedAt && <span>{formatDateTime(entry.checkedAt)}</span>}
         {entry.source && <span>{entry.source}</span>}
       </div>
+      {metricsAvailable && (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          {isNum(res?.cpuUsage) && (
+            <Badge tone="default" size="sm">
+              {t('monitoring.cpuUsage', { defaultValue: 'CPU usage' })} {formatPercent(res.cpuUsage)}
+            </Badge>
+          )}
+          {isNum(res?.heapUsageRatio) && (
+            <Badge tone="default" size="sm">
+              {t('monitoring.heapUsage', { defaultValue: 'Heap usage' })} {formatPercent(res.heapUsageRatio)}
+            </Badge>
+          )}
+          {isNum(traf?.totalRequests) && (
+            <Badge tone="default" size="sm">
+              {t('monitoring.totalRequests', { defaultValue: 'Total requests' })} {formatInteger(traf.totalRequests)}
+            </Badge>
+          )}
+          {isNum(serverErrors) && (
+            <Badge tone={serverErrors > 0 ? 'danger' : 'default'} size="sm">
+              {t('monitoring.serverErrors', { defaultValue: '5xx responses' })} {formatInteger(serverErrors)}
+            </Badge>
+          )}
+          {pendingBacklog > 0 && (
+            <Badge tone="warning" size="sm">
+              {t('monitoring.domainPendingEvents', { defaultValue: 'Pending events' })} {formatInteger(pendingBacklog)}
+            </Badge>
+          )}
+          {isNum(dlq) && dlq > 0 && (
+            <Badge tone="danger" size="sm">
+              {t('monitoring.dlqUnresolved', { defaultValue: 'Unresolved DLQ' })} {formatInteger(dlq)}
+            </Badge>
+          )}
+          {isNum(logErrors) && logErrors > 0 && (
+            <Badge tone="warning" size="sm">
+              {t('monitoring.logErrors', { defaultValue: 'Error logs' })} {formatInteger(logErrors)}
+            </Badge>
+          )}
+        </div>
+      )}
       {hasDetail && (
         <div className="mt-2">
           <button
@@ -148,30 +134,34 @@ function HealthCard({ name, entry }: { name: string; entry: HealthEntry }) {
           )}
         </div>
       )}
+      <div className="mt-auto pt-3">
+        <Link
+          to={monitorHref}
+          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-surface-border bg-surface-card px-3 py-1.5 text-xs font-medium text-status-info hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
+        >
+          <Activity className="w-3.5 h-3.5" aria-hidden="true" />
+          {t('monitoring.viewMonitor', { defaultValue: 'View monitor' })}
+        </Link>
+      </div>
     </div>
   )
-}
-
-function useInfrastructureHealth() {
-  return useQuery({
-    queryKey: ['dc', 'infrastructure'],
-    queryFn: () => dcApi.infrastructure(),
-    refetchInterval: 30000,
-    refetchIntervalInBackground: false,
-    staleTime: 10000,
-    retry: 1,
-  })
 }
 
 function HealthPanel({ mode }: { mode: 'infra' | 'services' }) {
   const { t } = useTranslation()
   const { data, isLoading, isError, error, refetch, dataUpdatedAt } = useInfrastructureHealth()
+  const metricsQuery = useRuntimeMetrics()
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [categoryFilter, setCategoryFilter] = useState<string>('all')
 
   const normalized = useMemo(() => normalizeResponse(data), [data])
   const allEntries = useMemo(() => Object.entries(normalized.entries), [normalized])
+  const targetByService = useMemo(() => {
+    const map = new Map<string, RuntimeMetricsTarget>()
+    for (const target of metricsQuery.data?.targets || []) map.set(target.service, target)
+    return map
+  }, [metricsQuery.data])
   const entries = useMemo(() => allEntries.filter(([name, entry]) => {
     const cat = categorizeService(name, entry)
     return mode === 'infra' ? cat === 'infra' : cat !== 'infra'
@@ -284,7 +274,15 @@ function HealthPanel({ mode }: { mode: 'infra' | 'services' }) {
                   <span className="text-xs text-surface-muted">{group.items.length}</span>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
-                  {group.items.map(([name, entry]) => <HealthCard key={name} name={name} entry={entry} />)}
+                  {group.items.map(([name, entry]) => (
+                    <HealthCard
+                      key={name}
+                      name={name}
+                      entry={entry}
+                      target={targetByService.get(name)}
+                      monitorHref={`/dc/${mode}/${encodeURIComponent(name)}`}
+                    />
+                  ))}
                 </div>
               </section>
             )
@@ -298,20 +296,26 @@ function HealthPanel({ mode }: { mode: 'infra' | 'services' }) {
 export default function DCPage() {
   const { t } = useTranslation()
   const location = useLocation()
-  const activeTab = location.pathname.split('/').pop() || 'infra'
+  const params = useParams<{ serviceName?: string }>()
+  const segments = location.pathname.split('/').filter(Boolean)
+  const modeSegment = segments[1] || 'infra'
 
-  if (activeTab === 'overview' || activeTab === 'realtime' || !['infra', 'services'].includes(activeTab)) {
+  if (modeSegment === 'overview' || modeSegment === 'realtime' || !['infra', 'services'].includes(modeSegment)) {
     return <Navigate to="/dc/infra" replace />
+  }
+  const mode = modeSegment as 'infra' | 'services'
+
+  if (params.serviceName) {
+    return <ServiceMonitorDetail mode={mode} serviceName={decodeURIComponent(params.serviceName)} />
   }
 
   return (
     <div className="space-y-6">
       <PageHeader
         eyebrow={t('menu.platformOperations')}
-        title={activeTab === 'services' ? t('menu.businessServices') : t('menu.infrastructure')}
+        title={mode === 'services' ? t('menu.businessServices') : t('menu.infrastructure')}
       />
-      {activeTab === 'infra' && <HealthPanel mode="infra" />}
-      {activeTab === 'services' && <HealthPanel mode="services" />}
+      <HealthPanel mode={mode} />
     </div>
   )
 }

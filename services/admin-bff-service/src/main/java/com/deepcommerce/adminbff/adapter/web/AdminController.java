@@ -4,6 +4,7 @@ import com.deepcommerce.adminbff.application.AuditService;
 import com.deepcommerce.adminbff.application.DataPermissionService;
 import com.deepcommerce.adminbff.application.DetectionService;
 import com.deepcommerce.adminbff.application.InfrastructureHealthService;
+import com.deepcommerce.adminbff.application.RuntimeMetricsService;
 import com.deepcommerce.adminbff.application.IntegrationAuditPullService;
 import com.deepcommerce.adminbff.application.RabbitMqMonitorService;
 import com.deepcommerce.adminbff.application.SagaService;
@@ -170,6 +171,7 @@ public class AdminController {
     private final IntegrationAuditPullService integrationAuditPullService;
     private final DataPermissionService dataPermissionService;
     private final InfrastructureHealthService infrastructureHealthService;
+    private final RuntimeMetricsService runtimeMetricsService;
     private final ServiceRegistryService serviceRegistryService;
     private final RabbitMqMonitorService rabbitMqMonitorService;
     private final CallLogRepository callLogRepository;
@@ -270,6 +272,21 @@ public class AdminController {
         // Read-only health snapshot: never create work items or mutate state from a polled GET.
         Map<String, Object> result = infrastructureHealthService.probeAll();
         return Result.ok(result, TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("dc:infra:view|ic:adapter:view|av:view")
+    @GetMapping("/monitoring/runtime-metrics")
+    public Result<Map<String, Object>> monitoringRuntimeMetrics() {
+        // Real actuator-derived ops metrics (resources/traffic/db/messaging/logs); absent metrics
+        // stay null and unreachable targets report available=false — never fabricated.
+        return Result.ok(runtimeMetricsService.snapshot(), TraceContext.getOrCreate());
+    }
+
+    @RequirePermission("dc:infra:view|ic:adapter:view|av:view")
+    @GetMapping("/monitoring/domain-summary")
+    public Result<Map<String, Object>> monitoringDomainSummary() {
+        // Tenant-scoped volume/failure summary from owning runtimes + local pending events.
+        return Result.ok(runtimeMetricsService.domainSummary(), TraceContext.getOrCreate());
     }
 
     // ========== Service Registry (dependencies.yaml) ==========

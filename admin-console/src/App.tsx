@@ -8,6 +8,7 @@ import PortalHomePage from './pages/overview/PortalHomePage'
 import Login from './pages/Login'
 import OCPage from './pages/oc'
 import IntegrationLandscapePage from './pages/ic/IntegrationLandscapePage'
+import ConnectorMonitorPage from './pages/ic/ConnectorMonitorPage'
 import LegacyICPage from './pages/ic'
 import LegacyAdapterGovernancePage from './pages/ic/AdapterGovernancePage'
 import LegacyAdapterTypePage from './pages/ic/AdapterTypePage'
@@ -253,6 +254,7 @@ function AppLayout() {
         <Route path="/oc/*" element={<WorkspaceGuard allow="maison" permission="oc:order:view"><OCPage /></WorkspaceGuard>} />
         <Route path="/oc" element={<Navigate to="/commerce" replace />} />
         <Route path="/ic/landscape" element={<WorkspaceGuard allow="any" permission="ic:adapter:view"><IntegrationLandscapePage /></WorkspaceGuard>} />
+        <Route path="/ic/connectors/:connectorId" element={<WorkspaceGuard allow="any" permission="ic:adapter:view"><ConnectorMonitorPage /></WorkspaceGuard>} />
         <Route path="/ic/oms" element={<LegacyICPage />} />
         <Route path="/ic/adapters" element={<LegacyAdapterGovernancePage />} />
         <Route path="/ic/adapters/:type" element={<LegacyAdapterTypePage />} />
@@ -260,6 +262,8 @@ function AppLayout() {
         <Route path="/dc" element={<Navigate to="/dc/infra" replace />} />
         <Route path="/dc/infra" element={<WorkspaceGuard allow="group" permission="dc:infra:view"><DCPage /></WorkspaceGuard>} />
         <Route path="/dc/services" element={<WorkspaceGuard allow="group" permission="dc:infra:view"><DCPage /></WorkspaceGuard>} />
+        <Route path="/dc/infra/:serviceName" element={<WorkspaceGuard allow="group" permission="dc:infra:view"><DCPage /></WorkspaceGuard>} />
+        <Route path="/dc/services/:serviceName" element={<WorkspaceGuard allow="group" permission="dc:infra:view"><DCPage /></WorkspaceGuard>} />
         <Route path="/dc/overview" element={<WorkspaceGuard allow="group" permission="dc:dashboard:view"><DCPage /></WorkspaceGuard>} />
         <Route path="/dc/realtime" element={<WorkspaceGuard allow="group" permission="dc:report:view"><DCPage /></WorkspaceGuard>} />
         <Route path="/sc/saga-management" element={<WorkspaceGuard allow="group" permission="sc:saga:view"><ModuleGate module="saga" titleKey="menu.sagaManagement" breadcrumbKey="menu.administration"><SagaManagementPage /></ModuleGate></WorkspaceGuard>} />

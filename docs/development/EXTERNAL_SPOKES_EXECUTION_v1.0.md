@@ -114,3 +114,9 @@
 - 移除两处常驻横幅：页级「集团工作空间 — 集成只读视图」（全 tab）与目录「只读适配器目录」note（含探测芯片）。改由新共享 `HintPopover`（components/ui）承载：Info 小按钮（aria-label=政策标题、aria-expanded/controls/haspopup）→ 非模态白色弹层（role=dialog，标题+描述+探测徽标）；Escape/外部 mousedown 关闭并回焦触发器。集团提示置于作用域条身份旁（仅 isGroup）；目录提示置于工具栏搜索后（双工作空间）。默认零内联政策文本。
 - e2e 改为开合弹层断言+跨页面作用域切换的触发器存在/缺席断言。
 - 验证：tsc / i18n 4147 parity / hygiene 全绿；Playwright 234 passed；H2 smoke 12 步 PASS；browser 探针零内联 note/status 横幅、两触发器、弹层全文+芯片、Escape/外部点击关闭且 aria-expanded 翻转；1440 zh 开/合截图确认；无 console error。决策 D-139。
+
+## 15. 运维监控关键点扩展 + 服务监控详情页（2026-12-23）
+
+- **后端**：新增 `RuntimeMetricsService` 并行抓取 5 个 Runtime 的真实 `/actuator/metrics`（10s TTL 缓存）：资源（CPU/堆/线程/运行时长/磁盘）、HTTP 流量与错误（总请求/成功/4xx/5xx/5xx 率/平均与最大延迟/进行中）、HikariCP 连接池（活跃/空闲/等待/上限/获取超时）、消息（Inbox/Outbox 待处理与最久滞留、未解决 DLQ）与日志错误/告警计数；缺失指标保持 null、目标不可达 `available=false`+原因（零伪造）；新增租户域汇总 `domainSummary()`（订单/退货、支付意图/对账、待处理事件，逐段 fail-soft）。端点 `GET /admin/api/v1/monitoring/runtime-metrics`、`/monitoring/domain-summary`（权限 dc:infra:view|ic:adapter:view|av:view）。
+- **前端**：`monitoringApi` + 共享 `RuntimeMetricsSections`/`DomainSummarySections`/`useMonitoringQueries`；`/dc/infra`、`/dc/services` 卡片显示实时指标芯片 + 「监控详情」链接；新路由 `/dc/infra/:serviceName`、`/dc/services/:serviceName` → `ServiceMonitorDetail`（健康探测+资源/流量错误/连接池/消息失败+租户业务量与失败，返回列表/刷新）；`database` 归类为 infra。运行与治理连接器行新增「监控」链接 → `/ic/connectors/:connectorId`（`ConnectorMonitorPage`：健康概览+探针/操作计数+失败列表+实时探测历史+操作历史+宿主 Runtime 指标，返回运行与治理）。i18n `monitoring.*`、mock、a11y 路由、Playwright 新 spec、真栈 smoke 新步骤。
+- **验证**：admin-bff 105 tests 通过（含 RuntimeMetricsServiceTest）；i18n 4260 parity / hygiene / verify 全绿；Playwright 244 passed；H2 smoke 13 步 PASS（新监控详情/回退步骤真栈通过）；实调端点返回 5 Runtime 真实指标与域汇总；zh 截图确认列表芯片、详情分区与连接器监控页；无 console error。决策 D-140。

@@ -697,6 +697,67 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
       await fulfill(route, { data: [], total: 0, page: 0, size: 10, hasNext: false })
     })
   }
+  await page.route(/\/admin\/api\/v1\/health\/infrastructure$/, async (route) => {
+    await fulfill(route, {
+      'admin-bff-service': { status: 'UP', reason: 'ACTUATOR_UP', detail: 'Actuator reported UP', responseTimeMs: 2, latencyMs: 2, source: 'http-actuator', checkedAt: '2026-12-23T10:00:00Z' },
+      'commerce-runtime': { status: 'UP', reason: 'ACTUATOR_UP', detail: 'Actuator reported UP', responseTimeMs: 3, latencyMs: 3, source: 'http-actuator', checkedAt: '2026-12-23T10:00:00Z' },
+      'payment-runtime': { status: 'UP', reason: 'ACTUATOR_UP', detail: 'Actuator reported UP', responseTimeMs: 4, latencyMs: 4, source: 'http-actuator', checkedAt: '2026-12-23T10:00:00Z' },
+      'integration-runtime': { status: 'UP', reason: 'ACTUATOR_UP', detail: 'Actuator reported UP', responseTimeMs: 2, latencyMs: 2, source: 'http-actuator', checkedAt: '2026-12-23T10:00:00Z' },
+      'management-runtime': { status: 'DOWN', reason: 'CONNECTION_REFUSED', detail: 'Health probe failed', responseTimeMs: 800, latencyMs: 800, source: 'http-actuator', checkedAt: '2026-12-23T10:00:00Z' },
+      database: { status: 'UP', reason: 'CONNECTED', detail: 'Connected', responseTimeMs: 0, latencyMs: 0, source: 'jdbc', checkedAt: '2026-12-23T10:00:00Z' },
+      rabbitmq: { status: 'UP', reason: 'AMQP_OPEN', detail: 'RabbitMQ healthy', responseTimeMs: 1, latencyMs: 1, source: 'amqp', checkedAt: '2026-12-23T10:00:00Z' },
+      redis: { status: 'UP', reason: 'PONG', detail: 'PONG', responseTimeMs: 0, latencyMs: 0, source: 'redis', checkedAt: '2026-12-23T10:00:00Z' },
+    })
+  })
+  await page.route(/\/admin\/api\/v1\/monitoring\/runtime-metrics$/, async (route) => {
+    await fulfill(route, {
+      generatedAt: '2026-12-23T10:00:00Z',
+      targets: [
+        {
+          service: 'admin-bff-service', available: true, partial: false, error: null, fetchedAt: '2026-12-23T10:00:00Z',
+          resources: { cpuUsage: 0.08, systemCpuUsage: 0.21, heapUsedBytes: 220200960, heapMaxBytes: 1073741824, heapUsageRatio: 0.205, threadsLive: 38, uptimeSeconds: 7260, diskFreeBytes: 60000000000, diskTotalBytes: 100000000000 },
+          traffic: { totalRequests: 1200, successCount: 1150, clientErrorCount: 45, serverErrorCount: 5, activeRequests: 1, avgLatencyMs: 18.4, maxLatencyMs: 412, serverErrorRate: 0.00417 },
+          database: { active: 2, idle: 8, pending: 0, max: 10, timeoutCount: 0 },
+          messaging: { inboxPending: 0, inboxOldestAgeSeconds: 0, outboxPending: 1, outboxOldestAgeSeconds: 12, dlqUnresolved: 0 },
+          logs: { errorCount: 2, warnCount: 7 },
+        },
+        {
+          service: 'commerce-runtime', available: true, partial: false, error: null, fetchedAt: '2026-12-23T10:00:00Z',
+          resources: { cpuUsage: 0.31, systemCpuUsage: 0.55, heapUsedBytes: 536870912, heapMaxBytes: 1073741824, heapUsageRatio: 0.5, threadsLive: 64, uptimeSeconds: 86400, diskFreeBytes: 50000000000, diskTotalBytes: 100000000000 },
+          traffic: { totalRequests: 1542, successCount: 1403, clientErrorCount: 139, serverErrorCount: 0, activeRequests: 2, avgLatencyMs: 2.9, maxLatencyMs: 12.6, serverErrorRate: 0 },
+          database: { active: 4, idle: 6, pending: 1, max: 10, timeoutCount: 0 },
+          messaging: { inboxPending: 3, inboxOldestAgeSeconds: 25, outboxPending: 2, outboxOldestAgeSeconds: 48, dlqUnresolved: 1 },
+          logs: { errorCount: 4, warnCount: 11 },
+        },
+        {
+          service: 'payment-runtime', available: false, error: 'CONNECTION_REFUSED', fetchedAt: '2026-12-23T10:00:00Z',
+          resources: null, traffic: null, database: null, messaging: null, logs: null,
+        },
+        {
+          service: 'integration-runtime', available: true, partial: false, error: null, fetchedAt: '2026-12-23T10:00:00Z',
+          resources: { cpuUsage: 0.05, systemCpuUsage: 0.3, heapUsedBytes: 268435456, heapMaxBytes: 1073741824, heapUsageRatio: 0.25, threadsLive: 44, uptimeSeconds: 43200, diskFreeBytes: 70000000000, diskTotalBytes: 100000000000 },
+          traffic: { totalRequests: 640, successCount: 610, clientErrorCount: 25, serverErrorCount: 5, activeRequests: 0, avgLatencyMs: 12.5, maxLatencyMs: 220, serverErrorRate: 0.0078 },
+          database: { active: 1, idle: 9, pending: 0, max: 10, timeoutCount: 0 },
+          messaging: { inboxPending: null, inboxOldestAgeSeconds: null, outboxPending: 0, outboxOldestAgeSeconds: 0, dlqUnresolved: 0 },
+          logs: { errorCount: 0, warnCount: 3 },
+        },
+        {
+          service: 'management-runtime', available: false, error: 'ACTUATOR_HTTP_404', fetchedAt: '2026-12-23T10:00:00Z',
+          resources: null, traffic: null, database: null, messaging: null, logs: null,
+        },
+      ],
+    })
+  })
+  await page.route(/\/admin\/api\/v1\/monitoring\/domain-summary$/, async (route) => {
+    await fulfill(route, {
+      generatedAt: '2026-12-23T10:00:00Z',
+      orders: { available: true, data: { totalOrders: 12, pendingPaymentOrders: 2, highRiskOrders: 1 } },
+      payments: { available: true, data: { total: 9, created: 1, processing: 2, succeeded: 5, unknown: 1, failed: 2, succeededAmount: 5000 } },
+      reconciliation: { available: false, error: 'HTTP_403' },
+      returns: { available: true, data: { pending: 1, refundPending: 1, refundFailed: 2, refunded: 3 } },
+      pendingEvents: { available: true, data: { pending: 3, retrying: 1, failed: 2, cancelled: 0 } },
+    })
+  })
   await page.route(/\/admin\/api\/v1\/sagas\/definitions\?/, async (route) => {
     await fulfill(route, {
       data: [

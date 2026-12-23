@@ -29,6 +29,8 @@ const GROUP_ROUTES = [
   '/sc/permissions',
   '/sc/audit',
   '/dc/infra',
+  '/dc/services/commerce-runtime',
+  '/ic/connectors/oms-baison',
   '/devportal/apis',
 ]
 
