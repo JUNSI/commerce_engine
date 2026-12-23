@@ -49,7 +49,7 @@ class SpokeGateTest {
 
     private void stubOms(String mode, String endpoint, String credentialRef) {
         when(readinessService.settings("oms"))
-            .thenReturn(new SpokeReadinessService.SpokeSettings("oms", mode, endpoint, credentialRef));
+            .thenReturn(new SpokeReadinessService.SpokeSettings("oms", mode, endpoint, credentialRef, true));
     }
 
     @Test
@@ -149,6 +149,28 @@ class SpokeGateTest {
             () -> service.queryAvailability(Map.of("sku", "SKU-1")));
         assertEquals(DcErrorCode.DEPENDENCY_UNAVAILABLE, error.getErrorCode());
         verifyNoInteractions(connectorRepository, instanceRepository, bindingRepository);
+    }
+
+    @Test
+    void liveConfiguredButTransportNotWiredFailsClosed() {
+        SpokeReadinessService readiness = new SpokeReadinessService();
+        ReflectionTestUtils.setField(readiness, "omsMode", "live");
+        ReflectionTestUtils.setField(readiness, "omsEndpoint", "https://oms.example.com/api");
+        ReflectionTestUtils.setField(readiness, "omsCredentialRef", "env:OMS_TOKEN");
+        ReflectionTestUtils.setField(readiness, "omsTransportWired", false);
+        DcException error = assertThrows(DcException.class, () -> new SpokeGate(readiness).requireLive("oms"));
+        assertEquals(DcErrorCode.DEPENDENCY_UNAVAILABLE, error.getErrorCode());
+        assertTrue(error.getMessage().contains("transport-wired"));
+    }
+
+    @Test
+    void liveConfiguredAndTransportWiredPassesGate() {
+        SpokeReadinessService readiness = new SpokeReadinessService();
+        ReflectionTestUtils.setField(readiness, "omsMode", "live");
+        ReflectionTestUtils.setField(readiness, "omsEndpoint", "https://oms.example.com/api");
+        ReflectionTestUtils.setField(readiness, "omsCredentialRef", "env:OMS_TOKEN");
+        ReflectionTestUtils.setField(readiness, "omsTransportWired", true);
+        assertDoesNotThrow(() -> new SpokeGate(readiness).requireLive("oms"));
     }
 
     @Test

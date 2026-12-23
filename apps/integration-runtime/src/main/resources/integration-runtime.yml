@@ -121,23 +121,29 @@ ce:
       mode: ${CE_SPOKES_OMS_MODE:simulated}
       endpoint: ${CE_SPOKES_OMS_ENDPOINT:}
       credential-ref: ${CE_SPOKES_OMS_CREDENTIAL_REF:}
+      transport-wired: ${CE_SPOKES_OMS_TRANSPORT_WIRED:false}
     crm:
       mode: ${CE_SPOKES_CRM_MODE:simulated}
       endpoint: ${CE_SPOKES_CRM_ENDPOINT:}
       credential-ref: ${CE_SPOKES_CRM_CREDENTIAL_REF:}
+      transport-wired: ${CE_SPOKES_CRM_TRANSPORT_WIRED:false}
     ocp:
       mode: ${CE_SPOKES_OCP_MODE:disabled}
       endpoint: ${CE_SPOKES_OCP_ENDPOINT:}
       credential-ref: ${CE_SPOKES_OCP_CREDENTIAL_REF:}
+      transport-wired: ${CE_SPOKES_OCP_TRANSPORT_WIRED:false}
     carrier:
       mode: ${CE_SPOKES_CARRIER_MODE:simulated}
       endpoint: ${CE_SPOKES_CARRIER_ENDPOINT:}
       credential-ref: ${CE_SPOKES_CARRIER_CREDENTIAL_REF:}
+      transport-wired: ${CE_SPOKES_CARRIER_TRANSPORT_WIRED:false}
     fapiao:
       mode: ${CE_SPOKES_FAPIAO_MODE:disabled}
       endpoint: ${CE_SPOKES_FAPIAO_ENDPOINT:}
       credential-ref: ${CE_SPOKES_FAPIAO_CREDENTIAL_REF:}
+      transport-wired: ${CE_SPOKES_FAPIAO_TRANSPORT_WIRED:false}
     marketplace2:
       mode: ${CE_SPOKES_MARKETPLACE2_MODE:disabled}
       endpoint: ${CE_SPOKES_MARKETPLACE2_ENDPOINT:}
       credential-ref: ${CE_SPOKES_MARKETPLACE2_CREDENTIAL_REF:}
+      transport-wired: ${CE_SPOKES_MARKETPLACE2_TRANSPORT_WIRED:false}

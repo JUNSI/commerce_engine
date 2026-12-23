@@ -11,7 +11,7 @@
 |---|---|---|---|
 | R0.1 | spokes 去留决策：notification 嵌入 management；fapiao/反欺诈/carrier/OCP/第二市场/social/MyAccess 条件接入；customization 嵌入 commerce | `contracts/dependencies.yaml` lifecycle | 决策冻结 |
 | R0.2 | 接入就绪可视化：`GET /api/v1/integrations/spokes`（6 spoke：mode/enabled/endpoint/credential/failClosed）+ Admin「接入就绪」面板 + 模块开关 chips | 只读治理视图 | 默认模拟/关闭，fail-closed 显式红警 |
-| R1.1 | OMS live gate：`ce.spokes.oms.mode`；live 未配置 → 503 fail-closed，接线 switchOms/probeConnector/probeAll/queryAvailability | gate + readiness | simulated |
+| R1.1 | OMS live gate：`ce.spokes.oms.mode`；live 未配置 **或 transport 未接线**（`transport-wired=false`）→ 503 fail-closed，接线 switchOms/probeConnector/probeAll/queryAvailability | gate + readiness | simulated |
 | R1.2 | PSP live gate（AOP 入口拦截 createIntent/createAttempt/createPayment/initiate）；live 即使配置齐全也 fail-closed（transport 未接线，绝不伪造支付） | gate | simulated |
 | R1.3 | OCP/BTQ readiness + `ce.spokes.ocp.mode`；真实增量 feed 待接入 | readiness + gate 预留 | disabled |
 | R1.4 | CRM readiness + `ce.spokes.crm.mode`；真实身份校验 transport 待接入 | readiness | simulated |
@@ -46,3 +46,16 @@
 ## 4. 回滚
 
 所有新能力默认关/模拟；逐项 flag 关闭或 revert 对应提交即可回到现状；迁移均幂等加表/加列，回滚不需要删数据；dependencies.yaml 为元数据变更。
+
+## 5. 两轮功能自检（2026-12-23）
+
+### Round 1 — 启用态实测 + 缺陷发现
+以启用开关重启本地栈（OMS live+endpoint+credential、OCP live 未配置、notification/myaccess/customization/channelsExtended 开启）实测：
+- **发现缺陷 #1（已修）**：OMS `mode=live` 且 endpoint/credential 齐全时，gate 放行后仍走模拟路径返回 `SIMULATED_UNPROBED`（HTTP 200）——**模拟冒充 live**。修复：新增 `ce.spokes.<key>.transport-wired`（默认 false）；live 且 transport 未接线一律 503 fail-closed；readiness `failClosed` 纳入该条件；Helm values 补默认 false；新增/更新单测（integration 84/84）。
+- 启用态验证通过：OMS live 未接线 probe/switch/availability → 503；readiness oms/ocp failClosed=true；notification send → 200 且仅 `PENDING`（不伪造 SENT），list 可见；MyAccess sync CREATED→UPDATED 幂等、未知 role 400；customization quote 级+行级回显、订单 GET 回显（`engraving`/`size`）；module-availability 新键按开关返回；前端能力矩阵/销售下拉 6 渠道、就绪面板 live+fail-closed 红警、无 console error。
+
+### Round 2 — 默认态回归 + 全量复验
+恢复默认开关重启栈：
+- 默认 spokes simulated/disabled 且 failClosed=false；OMS 模拟 probe 200（现状不变）；notification disabled→403；customization disabled 传入→400；module 门全 false；前端能力矩阵/销售下拉回到 3 渠道、就绪面板 simulated 无红警、无 console error。
+- 后端五模块全量 272 tests 全绿（integration 84 / commerce 61 / payment 12 / management 13 / admin-bff 102）；`npm run verify` 全绿；全量 Playwright **232 passed**；`run-ui-smoke.mjs` 12 步 PASS（403 仅为步骤内故意 mock 的 landscape，已加 403 URL 日志便于诊断）。
+- 结论：Batch 1 功能在启用/默认两态均真实可用；live 真实 transport 仍待凭证接入（fail-closed 保持）。

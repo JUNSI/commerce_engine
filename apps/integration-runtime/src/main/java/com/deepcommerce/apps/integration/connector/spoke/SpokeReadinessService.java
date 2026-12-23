@@ -37,6 +37,9 @@ public class SpokeReadinessService {
     @Value("${ce.spokes.oms.credential-ref:}")
     private String omsCredentialRef;
 
+    @Value("${ce.spokes.oms.transport-wired:false}")
+    private boolean omsTransportWired;
+
     @Value("${ce.spokes.crm.mode:simulated}")
     private String crmMode;
 
@@ -45,6 +48,9 @@ public class SpokeReadinessService {
 
     @Value("${ce.spokes.crm.credential-ref:}")
     private String crmCredentialRef;
+
+    @Value("${ce.spokes.crm.transport-wired:false}")
+    private boolean crmTransportWired;
 
     @Value("${ce.spokes.ocp.mode:disabled}")
     private String ocpMode;
@@ -55,6 +61,9 @@ public class SpokeReadinessService {
     @Value("${ce.spokes.ocp.credential-ref:}")
     private String ocpCredentialRef;
 
+    @Value("${ce.spokes.ocp.transport-wired:false}")
+    private boolean ocpTransportWired;
+
     @Value("${ce.spokes.carrier.mode:simulated}")
     private String carrierMode;
 
@@ -63,6 +72,9 @@ public class SpokeReadinessService {
 
     @Value("${ce.spokes.carrier.credential-ref:}")
     private String carrierCredentialRef;
+
+    @Value("${ce.spokes.carrier.transport-wired:false}")
+    private boolean carrierTransportWired;
 
     @Value("${ce.spokes.fapiao.mode:disabled}")
     private String fapiaoMode;
@@ -73,6 +85,9 @@ public class SpokeReadinessService {
     @Value("${ce.spokes.fapiao.credential-ref:}")
     private String fapiaoCredentialRef;
 
+    @Value("${ce.spokes.fapiao.transport-wired:false}")
+    private boolean fapiaoTransportWired;
+
     @Value("${ce.spokes.marketplace2.mode:disabled}")
     private String marketplace2Mode;
 
@@ -81,6 +96,9 @@ public class SpokeReadinessService {
 
     @Value("${ce.spokes.marketplace2.credential-ref:}")
     private String marketplace2CredentialRef;
+
+    @Value("${ce.spokes.marketplace2.transport-wired:false}")
+    private boolean marketplace2TransportWired;
 
     /**
      * Per-spoke readiness rows: key, mode, enabled, endpointConfigured,
@@ -115,15 +133,15 @@ public class SpokeReadinessService {
 
     private List<SpokeSettings> allSettings() {
         return List.of(
-            spoke("oms", omsMode, omsEndpoint, omsCredentialRef),
-            spoke("crm", crmMode, crmEndpoint, crmCredentialRef),
-            spoke("ocp", ocpMode, ocpEndpoint, ocpCredentialRef),
-            spoke("carrier", carrierMode, carrierEndpoint, carrierCredentialRef),
-            spoke("fapiao", fapiaoMode, fapiaoEndpoint, fapiaoCredentialRef),
-            spoke("marketplace2", marketplace2Mode, marketplace2Endpoint, marketplace2CredentialRef));
+            spoke("oms", omsMode, omsEndpoint, omsCredentialRef, omsTransportWired),
+            spoke("crm", crmMode, crmEndpoint, crmCredentialRef, crmTransportWired),
+            spoke("ocp", ocpMode, ocpEndpoint, ocpCredentialRef, ocpTransportWired),
+            spoke("carrier", carrierMode, carrierEndpoint, carrierCredentialRef, carrierTransportWired),
+            spoke("fapiao", fapiaoMode, fapiaoEndpoint, fapiaoCredentialRef, fapiaoTransportWired),
+            spoke("marketplace2", marketplace2Mode, marketplace2Endpoint, marketplace2CredentialRef, marketplace2TransportWired));
     }
 
-    private SpokeSettings spoke(String key, String rawMode, String endpoint, String credentialRef) {
+    private SpokeSettings spoke(String key, String rawMode, String endpoint, String credentialRef, boolean transportWired) {
         String mode = rawMode == null ? "" : rawMode.trim().toLowerCase(Locale.ROOT);
         if (!MODES.contains(mode)) {
             if (!mode.isEmpty()) {
@@ -132,7 +150,7 @@ public class SpokeReadinessService {
             }
             mode = "disabled";
         }
-        return new SpokeSettings(key, mode, trimToNull(endpoint), trimToNull(credentialRef));
+        return new SpokeSettings(key, mode, trimToNull(endpoint), trimToNull(credentialRef), transportWired);
     }
 
     private static String trimToNull(String value) {
@@ -142,7 +160,7 @@ public class SpokeReadinessService {
     }
 
     /** Normalized, non-secret spoke configuration snapshot. */
-    public record SpokeSettings(String key, String mode, String endpoint, String credentialRef) {
+    public record SpokeSettings(String key, String mode, String endpoint, String credentialRef, boolean transportWired) {
 
         public boolean enabled() {
             return !"disabled".equals(mode);
@@ -161,7 +179,7 @@ public class SpokeReadinessService {
         }
 
         public boolean failClosed() {
-            return "live".equals(mode) && (!endpointConfigured() || !credentialConfigured());
+            return "live".equals(mode) && (!endpointConfigured() || !credentialConfigured() || !transportWired);
         }
     }
 }

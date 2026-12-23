@@ -25,6 +25,7 @@ class SpokeReadinessServiceTest {
         ReflectionTestUtils.setField(service, "omsMode", mode);
         ReflectionTestUtils.setField(service, "omsEndpoint", endpoint);
         ReflectionTestUtils.setField(service, "omsCredentialRef", credentialRef);
+        ReflectionTestUtils.setField(service, "omsTransportWired", true);
         return service;
     }
 
@@ -118,6 +119,17 @@ class SpokeReadinessServiceTest {
         assertEquals(true, row.get("endpointConfigured"));
         assertEquals(true, row.get("credentialConfigured"));
         assertEquals(false, row.get("failClosed"));
+    }
+
+    @Test
+    void liveFullyConfiguredButTransportNotWiredIsFailClosed() {
+        SpokeReadinessService service = serviceWithOms("live", "https://oms.example.com/api", "env:OMS_TOKEN");
+        ReflectionTestUtils.setField(service, "omsTransportWired", false);
+        Map<String, Object> row = omsRow(service);
+        assertEquals("live", row.get("mode"));
+        assertEquals(true, row.get("endpointConfigured"));
+        assertEquals(true, row.get("credentialConfigured"));
+        assertEquals(true, row.get("failClosed"));
     }
 
     @Test

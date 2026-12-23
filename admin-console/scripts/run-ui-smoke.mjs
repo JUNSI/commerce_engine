@@ -10,6 +10,8 @@ const context = await browser.newContext({ locale: 'zh-CN', viewport: { width: 1
 const page = await context.newPage()
 const consoleErrors = []
 page.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push(msg.text()) })
+const forbiddenUrls = []
+page.on('response', (res) => { if (res.status() === 403) forbiddenUrls.push(res.url()) })
 page.on('pageerror', (err) => consoleErrors.push(String(err)))
 page.on('dialog', (d) => d.accept())
 
@@ -327,6 +329,9 @@ await step('logout', async () => {
   if (token) throw new Error('token not cleared on logout')
 })
 
+if (forbiddenUrls.length) {
+  log('403 URLS:', JSON.stringify([...new Set(forbiddenUrls)]))
+}
 if (consoleErrors.length) {
   log('CONSOLE ERRORS:', JSON.stringify(consoleErrors.slice(0, 10)))
 } else {

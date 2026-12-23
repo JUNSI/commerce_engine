@@ -34,6 +34,10 @@ public class SpokeGate {
             missing.add("credential-ref (ce.spokes." + settings.key()
                 + ".credential-ref, expected a non-empty env:/config:/secret: reference)");
         }
+        if (!settings.transportWired()) {
+            missing.add("live transport (ce.spokes." + settings.key()
+                + ".transport-wired=false; no live transport is wired yet, simulated results must not impersonate live)");
+        }
         if (!missing.isEmpty()) {
             throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE,
                 "Spoke '" + settings.key() + "' is configured for live mode but is not ready: missing "
