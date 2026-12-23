@@ -64,7 +64,7 @@ export default function ConnectorBlock({ connector, actions, children, badges, v
         {children}
         <div className="mt-auto flex items-center justify-between gap-2 border-t border-surface-border/60 pt-2">
           <span className="min-w-0 truncate text-xs text-surface-muted" title={lastProbe}>{lastProbe}</span>
-          {actions && <div className="flex shrink-0 flex-wrap items-center gap-1.5">{actions}</div>}
+          {actions && <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">{actions}</div>}
         </div>
       </article>
     )
@@ -83,7 +83,7 @@ export default function ConnectorBlock({ connector, actions, children, badges, v
           {connector.environment ? ` · ${connector.environment}` : ''}
         </div>
         <div className="text-xs tabular-nums text-surface-muted sm:w-36 sm:text-right">{lastProbe}</div>
-        {actions && <div className="flex shrink-0 flex-wrap items-center gap-1.5">{actions}</div>}
+        {actions && <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">{actions}</div>}
       </div>
       {children}
     </article>

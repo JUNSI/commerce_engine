@@ -863,6 +863,23 @@ export default function IntegrationLandscapePage() {
           <div id={`ic-panel-${activeTab}`}>
             {activeTab === 'oms' && (
               <div className="space-y-5">
+                <AdapterDirectoryPanel
+                  integrations={integrations}
+                  onViewDetail={openDetail}
+                  isGroup={isGroup}
+                  initialType="oms"
+                  fixedType="oms"
+                  probeEnabled={capabilities?.probeEnabled === true}
+                  canCreate={canConfigPermission && !isGroup && capabilities?.configApplyEnabled === true}
+                  onCreate={() => setConfigTarget({ mode: 'create', type: 'oms' })}
+                  canConfigure={canConfigPermission}
+                  onConfigure={(connector) => setConfigTarget({ mode: 'edit', connectorId: connector.id, connectorName: connector.name })}
+                  canLifecycle={canLifecyclePermission}
+                  lifecycleEnabled={capabilities?.lifecycleEnabled === true}
+                  onLifecycle={(connector, action) => setLifecyclePrompt({ action, connector })}
+                  onRetire={(connector, retired) => setLifecyclePrompt({ action: retired ? 'retire' : 'restore', connector })}
+                  onBulk={(action, connectorIds) => setLifecyclePrompt({ action, connectorIds })}
+                />
                 <OmsBindingPanel
                   integrations={integrations}
                   boundOms={boundOms}
@@ -890,23 +907,6 @@ export default function IntegrationLandscapePage() {
                     onExport: exportHistory,
                     exporting: exportingHistory,
                   }}
-                />
-                <AdapterDirectoryPanel
-                  integrations={integrations}
-                  onViewDetail={openDetail}
-                  isGroup={isGroup}
-                  initialType="oms"
-                  fixedType="oms"
-                  probeEnabled={capabilities?.probeEnabled === true}
-                  canCreate={canConfigPermission && !isGroup && capabilities?.configApplyEnabled === true}
-                  onCreate={() => setConfigTarget({ mode: 'create', type: 'oms' })}
-                  canConfigure={canConfigPermission}
-                  onConfigure={(connector) => setConfigTarget({ mode: 'edit', connectorId: connector.id, connectorName: connector.name })}
-                  canLifecycle={canLifecyclePermission}
-                  lifecycleEnabled={capabilities?.lifecycleEnabled === true}
-                  onLifecycle={(connector, action) => setLifecyclePrompt({ action, connector })}
-                  onRetire={(connector, retired) => setLifecyclePrompt({ action: retired ? 'retire' : 'restore', connector })}
-                  onBulk={(action, connectorIds) => setLifecyclePrompt({ action, connectorIds })}
                 />
               </div>
             )}
@@ -953,9 +953,6 @@ export default function IntegrationLandscapePage() {
                 canSwitch={!isGroup && canSwitchPermission}
                 canConfig={canConfigPermission}
                 onConfigure={(connector) => setConfigTarget({ mode: 'edit', connectorId: connector.id, connectorName: connector.name })}
-                canLifecycle={canLifecyclePermission}
-                lifecycleEnabled={capabilities?.lifecycleEnabled === true}
-                onLifecycle={(connector, action) => setLifecyclePrompt({ action, connector })}
                 onSwitchOver={openSwitch}
                 onProbe={(connector) => void handleProbe(connector)}
                 onProbeAll={() => void handleProbeAll()}

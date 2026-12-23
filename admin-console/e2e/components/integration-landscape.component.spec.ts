@@ -177,7 +177,14 @@ test.describe('Integration Landscape', () => {
     await page.goto('/ic/landscape?tab=oms')
     await expect(page.locator('#availability-sku')).toHaveCount(0)
     await expect(page.getByText('Cached Sellable Projection')).toHaveCount(0)
-    await expect(page.getByText('OMS Switch History')).toBeVisible()
+    // Adapter grid is the primary surface; binding/switching is a single compact table.
+    await expect(page.getByRole('heading', { name: 'OMS Binding & Switching', level: 2 })).toBeVisible()
+    await expect(page.locator('[data-testid="connector-block"]').first()).toBeVisible()
+    // Switch history is collapsed by default and expands on demand.
+    const historyToggle = page.getByRole('button', { name: /OMS Switch History/ })
+    await expect(historyToggle).toHaveAttribute('aria-expanded', 'false')
+    await historyToggle.click()
+    await expect(historyToggle).toHaveAttribute('aria-expanded', 'true')
     await expect(page.getByText('Planned failover').first()).toBeVisible()
     await expect(page.locator('#oms-history-operator')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Export' })).toBeVisible()

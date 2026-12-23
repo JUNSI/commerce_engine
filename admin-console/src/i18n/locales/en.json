@@ -3389,7 +3389,8 @@
     "lifecycleConfirmRestore": "Restore",
     "lifecycleApplied": "Connector lifecycle updated and audited",
     "lifecycleBulkResult": "Bulk lifecycle: {{succeeded}} succeeded, {{failed}} failed",
-    "lifecycleFailed": "Lifecycle change failed"
+    "lifecycleFailed": "Lifecycle change failed",
+    "omsBindingSwitchTitle": "OMS Binding & Switching"
   },
   "policy": {
     "title": "Policy Simulator",

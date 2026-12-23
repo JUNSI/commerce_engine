@@ -112,6 +112,17 @@ await step('integration landscape real data + OMS switch', async () => {
   if (await otherOmsCard.getByRole('button', { name: '切换', exact: true }).count()) {
     throw new Error('cross-Maison/unauthorized OMS connector exposed a switch action')
   }
+  // Normalize binding to primary so the switch loop is idempotent across interrupted runs.
+  const primaryCard = page.locator('[data-testid="connector-block"]').filter({ has: page.getByRole('heading', { name: 'OMS-Baison', exact: true }) }).first()
+  if (await primaryCard.getByRole('button', { name: '切换', exact: true }).count()) {
+    await primaryCard.getByRole('button', { name: '切换', exact: true }).click()
+    const normalizeDialog = page.getByRole('dialog')
+    await normalizeDialog.waitFor({ timeout: 5000 })
+    await normalizeDialog.locator('#oms-switch-ack').check()
+    await normalizeDialog.locator('#oms-switch-reason').fill('normalize binding to primary')
+    await normalizeDialog.getByRole('button', { name: '切换', exact: true }).click()
+    await page.getByText(/OMS 已切换为 OMS-Baison/).waitFor({ timeout: 15000 })
+  }
   await openNavSection('集成')
   await navLink('OMS适配器').click()
   // The non-production availability query tool was retired from the console.
@@ -151,6 +162,8 @@ await step('integration landscape real data + OMS switch', async () => {
   await openNavSection('集成')
   await navLink('OMS适配器').click()
   await page.getByText('OMS-Baison Canary').first().waitFor({ timeout: 10000 })
+  const omsHistoryToggle = page.getByRole('button', { name: /OMS 切换历史/ })
+  if ((await omsHistoryToggle.getAttribute('aria-expanded')) !== 'true') await omsHistoryToggle.click()
   await page.getByText('Local H2 smoke switch to canary').first().waitFor({ timeout: 10000 })
   await openNavSection('运维监控')
   await navLink('运行与治理').click()

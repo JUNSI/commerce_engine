@@ -144,3 +144,8 @@
 - **后端**：V13 幂等迁移（connector_instances.enabled/lifecycle_changed_*；connectors.retired/retired_*），生命周期与健康状态分离；IntegrationLifecycleService + 端点 lifecycle/retire/restore/bulk/history；权限 ic:adapter:lifecycle；开关 ce.integration.lifecycle.enabled 默认 false（Helm false，本地验证脚本 true）。安全门：reason 必填、启用健康门+ack、在用 OMS 绑定禁止下线、retired 只读、幂等、审计+操作事件。landscape 暴露 enabled/retired；config apply 同步 enabled 并拒绝 retired。
 - **前端**：parseIntegration 携带生命周期字段；deriveHealth/isSwitchEligible/isConnectorConfigurable 尊重 retired/enabled；目录卡片+运行行「上线/下线」「退役/恢复」（集团禁用+tooltip、开关关闭禁用、支付排除）；生命周期过滤；批量上线/下线（作用于过滤集）；ConnectorLifecycleDialog（原因+未健康 ack+警告）；连接器监控页生命周期历史。
 - **验证**：integration-runtime 91 tests 通过；i18n 4342 parity / hygiene / verify 全绿；Playwright 256 passed（含 6 例生命周期 spec）；H2 smoke 13 步 PASS（真栈下线→上线+审计横幅）；zh 截图确认徽标/操作/过滤/批量/确认弹窗；无 console error。决策 D-145；Phase 3（Payment 域）另立项。
+
+## 20. OMS 页面布局重构（适配器网格置顶 + 紧凑绑定/切换表 + 历史折叠）（2026-12-24）
+
+- 移除大「当前 OMS 绑定」详情卡与宽授权矩阵卡；合并为单张紧凑「OMS 绑定与切换」表（连接器/健康/已绑定/已授权/操作；细行；切换+查看详情；表头当前绑定徽标）。切换历史改默认折叠（筛选/导出/分页收进折叠区）。OMS 分支重排：适配器网格+单一工具栏置顶（主体），绑定表次之，历史置底。运行行瘦身（Configure/lifecycle 移至目录卡/抽屉），ConnectorBlock 行操作可换行修复中宽溢出。作用域条保留唯一当前 OMS 摘要。smoke 幂等（步骤起始归一绑定到 primary；断言原因前展开历史）。
+- 验证：tsc/hygiene/i18n 4343 全绿；Playwright 266 passed；H2 smoke 13 步 PASS；zh 整页截图主区高度 ~2000→~1070，无三重元数据重复；无 console error。决策 D-147。
