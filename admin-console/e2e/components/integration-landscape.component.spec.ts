@@ -42,7 +42,7 @@ test.describe('Integration Landscape', () => {
 
     const nav = page.locator('nav[aria-label="Navigation"]')
     await openNavSection(page, 'Integration')
-    await nav.getByRole('link', { name: 'OMS Adapters & Binding', exact: true }).click()
+    await nav.getByRole('link', { name: 'OMS Adapters', exact: true }).click()
     await expect(page).toHaveURL(/tab=oms/)
     await expect(page.locator('#availability-sku')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Query Availability' })).toHaveCount(0)
@@ -55,7 +55,7 @@ test.describe('Integration Landscape', () => {
     await expect(page.getByRole('tablist')).toHaveCount(0)
 
     await openNavSection(page, 'Integration')
-    for (const label of ['OMS Adapters & Binding', 'Payment Adapters', 'Channel Adapters', 'Logistics Adapters', 'SAP Adapters', 'CRM Adapters']) {
+    for (const label of ['OMS Adapters', 'Payment Adapters', 'Channel Adapters', 'Logistics Adapters', 'SAP Adapters', 'CRM Adapters']) {
       await expect(nav.getByRole('link', { name: label, exact: true })).toBeVisible()
     }
     await expect(nav.getByRole('link', { name: 'Adapter Directory', exact: true })).toHaveCount(0)
@@ -68,10 +68,10 @@ test.describe('Integration Landscape', () => {
     await expect(page.getByText('OMS-Baison')).toHaveCount(0)
     await expect(page.locator('#adapter-type-filter')).toHaveCount(0)
 
-    await nav.getByRole('link', { name: 'OMS Adapters & Binding', exact: true }).click()
+    await nav.getByRole('link', { name: 'OMS Adapters', exact: true }).click()
     await expect(page).toHaveURL(/tab=oms/)
-    await expect(nav.getByRole('link', { name: 'OMS Adapters & Binding', exact: true })).toHaveAttribute('aria-current', 'page')
-    await expect(page.getByRole('heading', { name: 'OMS Adapters & Binding', level: 1 })).toBeVisible()
+    await expect(nav.getByRole('link', { name: 'OMS Adapters', exact: true })).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('heading', { name: 'OMS Adapters', level: 1 })).toBeVisible()
     await expect(page.getByText('OMS-Baison').first()).toBeVisible()
     await expect(page.getByText('BAISON_V1').first()).toBeVisible()
     await expect(page.locator('#adapter-type-filter')).toHaveCount(0)

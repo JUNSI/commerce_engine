@@ -107,7 +107,7 @@
     "theme": "Theme",
     "themeSystem": "Follow system",
     "businessServices": "Business Services",
-    "integrationOms": "OMS Adapters & Binding",
+    "integrationOms": "OMS Adapters",
     "integrationRuntime": "Runtime & Governance",
     "adapterPayment": "Payment Adapters",
     "adapterChannel": "Channel Adapters",
@@ -3068,7 +3068,7 @@
     "tabsLabel": "Integration sections",
     "tabs": {
       "overview": "Overview",
-      "oms": "OMS Adapters & Binding",
+      "oms": "OMS Adapters",
       "adapters": "Adapter Directory",
       "runtime": "Runtime & Governance"
     },

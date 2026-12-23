@@ -113,7 +113,7 @@ await step('integration landscape real data + OMS switch', async () => {
     throw new Error('cross-Maison/unauthorized OMS connector exposed a switch action')
   }
   await openNavSection('集成')
-  await navLink('OMS 适配器与绑定').click()
+  await navLink('OMS适配器').click()
   // The non-production availability query tool was retired from the console.
   if (await page.locator('#availability-sku').count()) throw new Error('retired availability query tool still rendered')
   // OMS adapter cards are fused into the OMS binding submenu with a locked type view.
@@ -149,7 +149,7 @@ await step('integration landscape real data + OMS switch', async () => {
   }
   await switchTo('OMS-Baison Canary', 'Local H2 smoke switch to canary')
   await openNavSection('集成')
-  await navLink('OMS 适配器与绑定').click()
+  await navLink('OMS适配器').click()
   await page.getByText('OMS-Baison Canary').first().waitFor({ timeout: 10000 })
   await page.getByText('Local H2 smoke switch to canary').first().waitFor({ timeout: 10000 })
   await openNavSection('运维监控')

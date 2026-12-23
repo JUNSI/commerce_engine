@@ -66,7 +66,7 @@ const TABS: {
   defaultLabel: string
   icon: React.ElementType
 }[] = [
-  { key: 'oms', labelKey: 'integration.tabs.oms', defaultLabel: 'OMS Adapters & Binding', icon: ArrowRightLeft },
+  { key: 'oms', labelKey: 'integration.tabs.oms', defaultLabel: 'OMS Adapters', icon: ArrowRightLeft },
   { key: 'adapters', labelKey: 'integration.tabs.adapters', defaultLabel: 'Adapter Directory', icon: Settings },
   { key: 'runtime', labelKey: 'integration.tabs.runtime', defaultLabel: 'Runtime & Governance', icon: Activity },
 ]

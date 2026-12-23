@@ -107,7 +107,7 @@
     "theme": "主题",
     "themeSystem": "跟随系统",
     "businessServices": "业务服务",
-    "integrationOms": "OMS 适配器与绑定",
+    "integrationOms": "OMS适配器",
     "integrationRuntime": "运行与治理",
     "adapterPayment": "支付适配器",
     "adapterChannel": "渠道适配器",
@@ -3068,7 +3068,7 @@
     "tabsLabel": "集成分区",
     "tabs": {
       "overview": "全景",
-      "oms": "OMS 适配器与绑定",
+      "oms": "OMS适配器",
       "adapters": "适配器目录",
       "runtime": "运行与治理"
     },
