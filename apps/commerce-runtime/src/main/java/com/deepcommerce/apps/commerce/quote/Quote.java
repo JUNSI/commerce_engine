@@ -101,6 +101,9 @@ public class Quote {
     @Column(name = "policy_source", length = 32)
     private String policySource;
 
+    @Column(name = "customization_json", columnDefinition = "LONGTEXT")
+    private String customizationJson;
+
     @Version
     private Long version = 0L;
 

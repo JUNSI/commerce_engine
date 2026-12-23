@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useQuery } from '@tanstack/react-query'
 import {
   Activity,
+  AlertTriangle,
   ArrowRightLeft,
   CheckCircle2,
   ChevronDown,
@@ -10,6 +12,7 @@ import {
   Database,
   FlaskConical,
   Globe,
+  Network,
   Radar,
   RefreshCw,
   Server,
@@ -18,9 +21,13 @@ import {
   Users,
   XCircle,
 } from 'lucide-react'
-import Badge from '@/components/ui/Badge'
+import Badge, { type BadgeTone } from '@/components/ui/Badge'
 import Button from '@/components/ui/Button'
 import StatusBadge from '@/components/ui/StatusBadge'
+import StatusInline from '@/components/ui/StatusInline'
+import { useModuleAvailability } from '@/hooks/useModuleAvailability'
+import { integrationApi, type SpokeReadiness } from '@/services/api'
+import { apiErrorMessage } from '@/utils/errors'
 import { formatDateTime } from '@/utils/format'
 import IntegrationDetailDrawer from './IntegrationDetailDrawer'
 import {
@@ -58,6 +65,24 @@ type ConnectorFilter = 'all' | 'attention' | 'unprobed' | 'probed' | 'disabled'
 
 const MAX_COMPACT_OPERATIONS = 5
 const MAX_COMPACT_PROBES = 5
+
+// R0.2 spoke readiness: mode badge grammar (disabled=default, simulated=warning, live=info).
+const SPOKE_MODE_TONE: Record<SpokeReadiness['mode'], BadgeTone> = {
+  disabled: 'default',
+  simulated: 'warning',
+  live: 'info',
+}
+
+// Platform module flags surfaced as chips; states come only from module-availability.
+const MODULE_FLAG_KEYS = [
+  'notification',
+  'myaccess',
+  'customization',
+  'pspLive',
+  'riskLive',
+  'socialLogin',
+  'channelsExtended',
+] as const
 
 const TYPE_META: Record<string, { icon: React.ElementType; order: number }> = {
   oms: { icon: ArrowRightLeft, order: 0 },
@@ -113,6 +138,24 @@ export default function RuntimePanel({
   const [showAllProbeChecks, setShowAllProbeChecks] = useState(false)
   const [showMasterData, setShowMasterData] = useState(false)
   const [showActivity, setShowActivity] = useState(false)
+  const [showSpokeReadiness, setShowSpokeReadiness] = useState(false)
+
+  // R0.2: authoritative spoke readiness from Integration Service; never inferred or synthesized.
+  const spokeQuery = useQuery({
+    queryKey: ['ic-spoke-readiness'],
+    queryFn: () => integrationApi.spokes(),
+    retry: false,
+    staleTime: 30_000,
+  })
+  const { data: moduleAvailability } = useModuleAvailability()
+  const spokes = useMemo(
+    () => (Array.isArray(spokeQuery.data?.spokes) ? spokeQuery.data.spokes : []),
+    [spokeQuery.data],
+  )
+  const failClosedCount = spokes.filter((spoke) => spoke.failClosed).length
+  const spokeError = spokeQuery.isError
+    ? apiErrorMessage(spokeQuery.error, t, 'integration.spokeReadinessLoadFailed')
+    : null
 
   const total = integrations.length
   const simulated = integrations.filter((item) => item.simulated === true).length
@@ -515,6 +558,198 @@ export default function RuntimePanel({
                 </section>
               )
             })}
+          </div>
+        )}
+      </section>
+
+      <section
+        aria-labelledby="runtime-spoke-readiness-title"
+        className="rounded-md border border-surface-border bg-surface-card text-surface-ink"
+      >
+        <button
+          type="button"
+          id="runtime-spoke-readiness-title"
+          aria-expanded={showSpokeReadiness}
+          aria-controls="runtime-spoke-readiness-panel"
+          onClick={() => setShowSpokeReadiness((value) => !value)}
+          className="flex w-full flex-wrap items-center justify-between gap-2 rounded-md px-4 py-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 sm:px-5"
+        >
+          <span className="flex min-w-0 flex-wrap items-center gap-2">
+            <Network className="h-4 w-4 text-status-info" aria-hidden="true" />
+            <span className="text-base font-semibold text-surface-ink">
+              {t('integration.spokeReadinessTitle', { defaultValue: 'Spoke readiness' })}
+            </span>
+            {!spokeQuery.isLoading && !spokeError && failClosedCount > 0 && (
+              <Badge tone="danger" size="sm">
+                <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                {t('integration.spokeFailClosedCount', {
+                  count: failClosedCount,
+                  defaultValue: 'Fail-closed {{count}}',
+                })}
+              </Badge>
+            )}
+            {spokeError && (
+              <Badge tone="danger" size="sm">
+                {t('common.failed')}
+              </Badge>
+            )}
+          </span>
+          <span className="inline-flex items-center gap-1 text-xs text-surface-muted">
+            {showSpokeReadiness
+              ? t('common.collapse', { defaultValue: 'Collapse' })
+              : t('common.expand', { defaultValue: 'Expand' })}
+            {showSpokeReadiness ? (
+              <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+          </span>
+        </button>
+        {showSpokeReadiness && (
+          <div id="runtime-spoke-readiness-panel" className="space-y-4 border-t border-surface-border px-4 py-4 sm:px-5">
+            <p className="text-xs leading-relaxed text-surface-muted">
+              {t('integration.spokeReadinessHint', {
+                defaultValue:
+                  'Modes and configuration readiness reported by Integration Service for each external spoke. Nothing is inferred or synthesized.',
+              })}
+            </p>
+            {spokeError ? (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-sm text-status-error"
+              >
+                <span>{spokeError}</span>
+                <Button type="button" size="sm" variant="secondary" onClick={() => void spokeQuery.refetch()}>
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  {t('common.retry')}
+                </Button>
+              </div>
+            ) : spokeQuery.isLoading ? (
+              <div className="space-y-2" role="status" aria-busy="true" aria-live="polite">
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="h-10 animate-pulse rounded-md bg-surface-subtle" />
+                ))}
+                <span className="sr-only">{t('common.loading')}</span>
+              </div>
+            ) : spokes.length === 0 ? (
+              <p
+                role="status"
+                className="rounded-md border border-dashed border-surface-border bg-surface-page px-3 py-3 text-xs text-surface-muted"
+              >
+                {t('integration.spokeReadinessEmpty', { defaultValue: 'No spoke readiness reported by Integration Service' })}
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[720px] text-left text-sm">
+                  <caption className="sr-only">
+                    {t('integration.spokeReadinessTitle', { defaultValue: 'Spoke readiness' })}
+                  </caption>
+                  <thead className="bg-surface-subtle/60 text-xs font-semibold tracking-[0.04em] text-surface-muted">
+                    <tr>
+                      <th scope="col" className="border-b border-surface-border px-3 py-2.5 text-left font-semibold">
+                        {t('integration.spokeKey', { defaultValue: 'Spoke' })}
+                      </th>
+                      <th scope="col" className="border-b border-surface-border px-3 py-2.5 text-left font-semibold">
+                        {t('integration.spokeEnabled', { defaultValue: 'Enabled' })}
+                      </th>
+                      <th scope="col" className="border-b border-surface-border px-3 py-2.5 text-left font-semibold">
+                        {t('integration.spokeMode', { defaultValue: 'Mode' })}
+                      </th>
+                      <th scope="col" className="border-b border-surface-border px-3 py-2.5 text-left font-semibold">
+                        {t('integration.spokeEndpoint', { defaultValue: 'Endpoint' })}
+                      </th>
+                      <th scope="col" className="border-b border-surface-border px-3 py-2.5 text-left font-semibold">
+                        {t('integration.spokeCredential', { defaultValue: 'Credential' })}
+                      </th>
+                      <th scope="col" className="border-b border-surface-border px-3 py-2.5 text-left font-semibold">
+                        {t('integration.spokeFailClosedLabel', { defaultValue: 'Fail-closed' })}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {spokes.map((spoke) => (
+                      <tr
+                        key={spoke.key}
+                        data-testid={`spoke-row-${spoke.key}`}
+                        className="border-b border-surface-border/60 last:border-b-0 hover:bg-surface-subtle/40"
+                      >
+                        <th scope="row" className="break-all px-3 py-2.5 text-left font-mono text-[13px] font-medium text-surface-ink">
+                          {spoke.key}
+                        </th>
+                        <td className="px-3 py-2.5">
+                          <StatusInline
+                            tone={spoke.enabled ? 'success' : 'default'}
+                            label={spoke.enabled ? t('common.yes') : t('common.no')}
+                          />
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <Badge tone={SPOKE_MODE_TONE[spoke.mode] || 'default'} size="sm">
+                            {spoke.mode === 'simulated' && <FlaskConical className="h-3 w-3" aria-hidden="true" />}
+                            {t(`integration.spokeModes.${spoke.mode}`, { defaultValue: spoke.mode })}
+                          </Badge>
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <StatusInline
+                            tone={spoke.endpointConfigured ? 'success' : 'default'}
+                            label={spoke.endpointConfigured
+                              ? t('integration.spokeConfigured', { defaultValue: 'Configured' })
+                              : t('integration.spokeNotConfigured', { defaultValue: 'Not configured' })}
+                          />
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <StatusInline
+                            tone={spoke.credentialConfigured ? 'success' : 'default'}
+                            label={spoke.credentialConfigured
+                              ? t('integration.spokeConfigured', { defaultValue: 'Configured' })
+                              : t('integration.spokeNotConfigured', { defaultValue: 'Not configured' })}
+                          />
+                        </td>
+                        <td className="px-3 py-2.5">
+                          {spoke.failClosed ? (
+                            <span className="inline-flex items-start gap-1.5 text-[13px] font-medium text-status-error">
+                              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              {t('integration.spokeFailClosed', { defaultValue: 'Live not configured — fail-closed' })}
+                            </span>
+                          ) : (
+                            <span className="text-xs text-surface-muted">{t('common.no')}</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <section aria-labelledby="runtime-module-flags-title" className="space-y-2">
+              <h3 id="runtime-module-flags-title" className="text-xs font-semibold uppercase tracking-wide text-surface-muted">
+                {t('integration.moduleFlagsTitle', { defaultValue: 'Module flags' })}
+              </h3>
+              {moduleAvailability ? (
+                <ul className="flex flex-wrap gap-1.5">
+                  {MODULE_FLAG_KEYS.map((key) => {
+                    const on = moduleAvailability[key] === true
+                    return (
+                      <li key={key}>
+                        <Badge tone={on ? 'success' : 'default'} size="sm">
+                          {t(`integration.moduleFlags.${key}`, { defaultValue: key })}
+                          {' · '}
+                          {on
+                            ? t('integration.moduleOn', { defaultValue: 'On' })
+                            : t('integration.moduleOff', { defaultValue: 'Off' })}
+                        </Badge>
+                      </li>
+                    )
+                  })}
+                </ul>
+              ) : (
+                <p className="text-xs text-surface-muted">
+                  {t('integration.moduleFlagsUnavailable', {
+                    defaultValue: 'Module availability not loaded; flag states are not inferred.',
+                  })}
+                </p>
+              )}
+            </section>
           </div>
         )}
       </section>

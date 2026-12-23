@@ -109,3 +109,9 @@ ce:
   policy:
     signing-secret: ${CE_POLICY_SIGNING_SECRET:}
     release-ttl-hours: ${CE_POLICY_RELEASE_TTL_HOURS:720}
+  notification:
+    enabled: ${CE_NOTIFICATION_ENABLED:false}
+    endpoint: ${CE_NOTIFICATION_ENDPOINT:}
+  identity:
+    myaccess:
+      enabled: ${CE_IDENTITY_MYACCESS_ENABLED:false}

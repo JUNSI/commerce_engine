@@ -1,0 +1,48 @@
+# External Spokes & Capability Execution Status v1.0
+
+- **Date**: 2026-12-23
+- **Status**: Batch 1 landed（平台侧治理/门控/就绪/最小能力）；真实 transport 与凭证接入待 sandbox→staging→prod
+- **Baseline / commit**: 见 git log（roadmap `72a1440e` 之后的一批落地提交）
+- **关联**: `EXTERNAL_SPOKES_AND_CAPABILITY_ROADMAP_v1.0.md`、`DECISIONS.md` D-127/D-128/D-129、`EVENT_BUS_DR_SLO_DRILL_ADDENDUM_v1.0.md`
+
+## 1. 已落地（Batch 1）
+
+| Roadmap ID | 落地内容 | 形态 | 默认状态 |
+|---|---|---|---|
+| R0.1 | spokes 去留决策：notification 嵌入 management；fapiao/反欺诈/carrier/OCP/第二市场/social/MyAccess 条件接入；customization 嵌入 commerce | `contracts/dependencies.yaml` lifecycle | 决策冻结 |
+| R0.2 | 接入就绪可视化：`GET /api/v1/integrations/spokes`（6 spoke：mode/enabled/endpoint/credential/failClosed）+ Admin「接入就绪」面板 + 模块开关 chips | 只读治理视图 | 默认模拟/关闭，fail-closed 显式红警 |
+| R1.1 | OMS live gate：`ce.spokes.oms.mode`；live 未配置 → 503 fail-closed，接线 switchOms/probeConnector/probeAll/queryAvailability | gate + readiness | simulated |
+| R1.2 | PSP live gate（AOP 入口拦截 createIntent/createAttempt/createPayment/initiate）；live 即使配置齐全也 fail-closed（transport 未接线，绝不伪造支付） | gate | simulated |
+| R1.3 | OCP/BTQ readiness + `ce.spokes.ocp.mode`；真实增量 feed 待接入 | readiness + gate 预留 | disabled |
+| R1.4 | CRM readiness + `ce.spokes.crm.mode`；真实身份校验 transport 待接入 | readiness | simulated |
+| R1.5 | 反欺诈 live gate：live 未配置 → 503；live 已配置走真实 HTTP risk 调用，失败保持 RPC_ERROR 不 PASS；simulated 现状保留 | gate | simulated |
+| R2.1 | 渠道扩展 mini_program/popup/family：能力矩阵/可售/政策/销售工作区，受 `channelsExtended` 门控；关闭时行为与现状完全一致（政策 JSON 不注入扩展键） | 模型+UI 门控 | 关 |
+| R2.2 | 第二 Marketplace / social login：readiness + 模块门（`marketplace2`、`socialLogin`）；连接器/IdP broker 实现待接入 | 门控+就绪 | 关/disabled |
+| R2.3 | MyAccess staff-sync：`POST /api/v1/identity/staff-sync` 幂等 upsert + 角色全量替换；disabled → 403；未知 role/缺字段 → 400 无部分写入 | 嵌入 management + 幂等迁移 V9 | 关 |
+| R2.4 | Notification 嵌入 management：`GET /api/v1/notifications`、`POST /send`；disabled → 403；enabled 未配置 → 503；配置齐全仅落 PENDING（不伪造 SENT）；幂等迁移 V8 | 嵌入 + 迁移 | 关 |
+| R2.5 | fapiao/Documents：readiness + `ce.spokes.fapiao.mode` + fapiao-xforce 适配器 conditional；provider transport 待接入 | readiness | disabled |
+| R2.6 | 定制旅程最小落地：quote/quote-line `customization` 持久化（V40 幂等加列）+ 快照/contentHash + 报价/订单 GET 回显；disabled 传入 → 400 | 嵌入 commerce + 迁移 | 关 |
+| R2.7 | Carrier readiness + `ce.spokes.carrier.mode`；真实 booking/tracking transport 待接入 | readiness | simulated |
+| R3.2/R3.3 | 演练 addendum 文档（checklist + 出口标准）；本地不出演练结论 | 文档 | 待 staging 窗口 |
+| 横切 | Helm values 全量新开关默认关/模拟；admin-bff module-availability 扩展 7 键；i18n parity；E2E 覆盖门控开/关与 fail-closed | 治理 | 默认关 |
+
+## 2. 验证（Batch 1 出口）
+
+- 后端：integration 81/81、management 13/13、payment 12/12、commerce 61/61、admin-bff 102/102（含启动/ArchUnit/迁移/新增 gate 测试）；`make harness-check` 全绿。
+- 前端：`npm run verify` 全绿（i18n 4210 键 parity）；全量 Playwright **232 passed**（含就绪面板/fail-closed/渠道门控开关两态）。
+- 本地 H2 真栈重启后：`run-ui-smoke.mjs` 12 步 PASS（仅预期 403）；live 抽查：spokes 默认 simulated/disabled 且 failClosed=false；module-availability 新键全 false；notification/send 与 staff-sync disabled → 403。
+- 红线核查：live/enabled 未配置一律 fail-closed（403/503/400 语义明确）；无模拟冒充 live/SENT/支付成功；租户隔离与权限注解保持。
+
+## 3. 待后续批次（需真实环境/凭证，不得伪造）
+
+1. **真实 transport**：OMS/PSP/CRM/OCP-BTQ/carrier/fapiao/marketplace2 的 production 端点 + `secret:` 凭证引用 + 映射版本化 + 对账；按 sandbox→staging→prod 渐进开 flag。
+2. **PSP transport 接线**：当前 live 即使配置齐全也 fail-closed（payment-service 渠道仍为 mock）；接真实渠道后解除。
+3. **定制下探**：cart_items/order_items 列与 OMS 传递（本批仅在 quote/quote-line + 订单回显）。
+4. **Notification provider transport**：真实短信/邮件/微信发送与重试/DLQ（本批仅 PENDING 落库）。
+5. **Social IdP broker / MyAccess SCIM 生产对接 / 第二市场连接器实现**。
+6. **Phase 3 演练**：事件总线/DR/密钥轮换/SLO 闭环需 staging 窗口（addendum checklist）。
+7. **retired 域归档执行**（R3.1）按 `LEGACY_SERVICE_ARCHIVAL_PLAN.md` 推进。
+
+## 4. 回滚
+
+所有新能力默认关/模拟；逐项 flag 关闭或 revert 对应提交即可回到现状；迁移均幂等加表/加列，回滚不需要删数据；dependencies.yaml 为元数据变更。

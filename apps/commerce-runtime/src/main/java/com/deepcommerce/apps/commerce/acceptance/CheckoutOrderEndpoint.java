@@ -74,6 +74,7 @@ public class CheckoutOrderEndpoint {
                 case INVALID_REQUEST -> HttpStatus.BAD_REQUEST;
                 case CONFLICT, INVALID_STATE_TRANSITION, CONCURRENT_UPDATE -> HttpStatus.CONFLICT;
                 case DETECTION_RISK_REJECT -> HttpStatus.UNPROCESSABLE_ENTITY;
+                case DEPENDENCY_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
                 default -> HttpStatus.INTERNAL_SERVER_ERROR;
             };
             return ResponseEntity.status(status).body(Map.of("code", e.getErrorCode().name(), "message", e.getMessage()));
@@ -106,6 +107,7 @@ public class CheckoutOrderEndpoint {
                 case FORBIDDEN -> HttpStatus.FORBIDDEN;
                 case NOT_FOUND, ORDER_NOT_FOUND -> HttpStatus.NOT_FOUND;
                 case INVALID_REQUEST -> HttpStatus.BAD_REQUEST;
+                case DEPENDENCY_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
                 default -> HttpStatus.INTERNAL_SERVER_ERROR;
             };
             return ResponseEntity.status(status).body(Map.of("code", e.getErrorCode().name(), "message", e.getMessage()));

@@ -24,6 +24,7 @@ import {
   Plus,
 } from 'lucide-react'
 import { useConsole } from '@/contexts/ConsoleContext'
+import { useModuleAvailability } from '@/hooks/useModuleAvailability'
 import {
   cartApi,
   commerceOrderApi,
@@ -45,6 +46,9 @@ import Tag from '@/components/ui/Tag'
 import PageHeader from '@/components/PageHeader'
 
 type Tone = 'success' | 'warning' | 'danger' | 'info' | 'default'
+
+// R2.1 extended channels; only exposed when platform module channelsExtended is enabled.
+const EXTENDED_CHANNELS = ['mini_program', 'popup', 'family']
 
 function statusTone(status: string): Tone {
   switch (status) {
@@ -208,6 +212,16 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
   const [selection, setSelection] = useState<SalesSelection>({
     customerId: '', storeId: '', channel: 'web', sessionId: newKey(),
   })
+
+  const { data: moduleAvailability } = useModuleAvailability()
+  const channelsExtended = moduleAvailability?.channelsExtended === true
+
+  // If the gate closes while an extended channel is selected, fall back to the base default.
+  useEffect(() => {
+    if (!channelsExtended && EXTENDED_CHANNELS.includes(selection.channel)) {
+      setSelection((prev) => ({ ...prev, channel: 'web' }))
+    }
+  }, [channelsExtended, selection.channel])
 
   const [priceBook, setPriceBook] = useState<any[]>([])
   const [priceError, setPriceError] = useState<string | null>(null)
@@ -1582,6 +1596,9 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
                   <option value="web">{t('policy.channels.web')}</option>
                   <option value="crc">{t('policy.channels.crc')}</option>
                   <option value="retail">{t('policy.channels.retail')}</option>
+                  {channelsExtended && EXTENDED_CHANNELS.map((ch) => (
+                    <option key={ch} value={ch}>{t(`policy.channels.${ch}`)}</option>
+                  ))}
                 </NativeSelect>
               </div>
               <div>

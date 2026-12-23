@@ -113,3 +113,31 @@ ce:
     siem-url: ${CE_AUDIT_SIEM_URL:}
     siem-token: ${CE_AUDIT_SIEM_TOKEN:}
     siem-secret: ${CE_AUDIT_SIEM_SECRET:}
+  # External spoke readiness: mode = disabled | simulated | live (default non-live).
+  # A live spoke requires endpoint + non-secret credential-ref (env:/config:/secret:);
+  # otherwise it is fail-closed (503) and never falls back to simulation.
+  spokes:
+    oms:
+      mode: ${CE_SPOKES_OMS_MODE:simulated}
+      endpoint: ${CE_SPOKES_OMS_ENDPOINT:}
+      credential-ref: ${CE_SPOKES_OMS_CREDENTIAL_REF:}
+    crm:
+      mode: ${CE_SPOKES_CRM_MODE:simulated}
+      endpoint: ${CE_SPOKES_CRM_ENDPOINT:}
+      credential-ref: ${CE_SPOKES_CRM_CREDENTIAL_REF:}
+    ocp:
+      mode: ${CE_SPOKES_OCP_MODE:disabled}
+      endpoint: ${CE_SPOKES_OCP_ENDPOINT:}
+      credential-ref: ${CE_SPOKES_OCP_CREDENTIAL_REF:}
+    carrier:
+      mode: ${CE_SPOKES_CARRIER_MODE:simulated}
+      endpoint: ${CE_SPOKES_CARRIER_ENDPOINT:}
+      credential-ref: ${CE_SPOKES_CARRIER_CREDENTIAL_REF:}
+    fapiao:
+      mode: ${CE_SPOKES_FAPIAO_MODE:disabled}
+      endpoint: ${CE_SPOKES_FAPIAO_ENDPOINT:}
+      credential-ref: ${CE_SPOKES_FAPIAO_CREDENTIAL_REF:}
+    marketplace2:
+      mode: ${CE_SPOKES_MARKETPLACE2_MODE:disabled}
+      endpoint: ${CE_SPOKES_MARKETPLACE2_ENDPOINT:}
+      credential-ref: ${CE_SPOKES_MARKETPLACE2_CREDENTIAL_REF:}

@@ -1,5 +1,6 @@
 package com.deepcommerce.apps.integration.connector;
 
+import com.deepcommerce.apps.integration.connector.spoke.SpokeReadinessService;
 import com.deepcommerce.common.web.dto.Result;
 import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.ownership.TransactionScopeContext;
@@ -24,6 +25,7 @@ public class IntegrationGovernanceController {
 
     private final IntegrationGovernanceService governanceService;
     private final IntegrationConfigService configService;
+    private final SpokeReadinessService spokeReadinessService;
 
     @RequirePermission("ic:adapter:view")
     @GetMapping("/api/v1/integrations/landscape")
@@ -72,6 +74,19 @@ public class IntegrationGovernanceController {
         try {
             TransactionScopeContext.require();
             return ResponseEntity.ok(Result.ok(governanceService.runtimeCapabilities(), TraceContext.getOrCreate()));
+        } catch (DcException e) {
+            return errorResponse(e);
+        } catch (IllegalStateException e) {
+            return scopeOrInternalError(e);
+        }
+    }
+
+    @RequirePermission("ic:adapter:view")
+    @GetMapping("/api/v1/integrations/spokes")
+    public ResponseEntity<?> spokes() {
+        try {
+            return ResponseEntity.ok(Result.ok(
+                Map.of("spokes", spokeReadinessService.readiness()), TraceContext.getOrCreate()));
         } catch (DcException e) {
             return errorResponse(e);
         } catch (IllegalStateException e) {

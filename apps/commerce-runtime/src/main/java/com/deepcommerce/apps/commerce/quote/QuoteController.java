@@ -51,6 +51,7 @@ public class QuoteController {
                 case UNAUTHORIZED -> HttpStatus.UNAUTHORIZED;
                 case NOT_FOUND -> HttpStatus.NOT_FOUND;
                 case CONFLICT -> HttpStatus.CONFLICT;
+                case DEPENDENCY_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
                 default -> HttpStatus.BAD_REQUEST;
             };
             return ResponseEntity.status(status).body(Result.error(e.getErrorCode().name(), e.getMessage(), TraceContext.getOrCreate()));
@@ -97,6 +98,7 @@ public class QuoteController {
                 case NOT_FOUND -> HttpStatus.NOT_FOUND;
                 case FORBIDDEN -> HttpStatus.FORBIDDEN;
                 case UNAUTHORIZED -> HttpStatus.UNAUTHORIZED;
+                case DEPENDENCY_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
                 default -> HttpStatus.BAD_REQUEST;
             };
             return ResponseEntity.status(status).body(Result.error(e.getErrorCode().name(), e.getMessage(), TraceContext.getOrCreate()));

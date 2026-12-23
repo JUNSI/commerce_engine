@@ -13,11 +13,14 @@ import StatusInline from '@/components/ui/StatusInline'
 import Tag from '@/components/ui/Tag'
 import NativeSelect from '@/components/ui/NativeSelect'
 import { useConsole } from '@/contexts/ConsoleContext'
+import { useModuleAvailability } from '@/hooks/useModuleAvailability'
 import { configApi, isStaleError, workspaceApi } from '@/services/api'
 import { apiErrorMessage } from '@/utils/errors'
 import { workspaceDescription } from '@/utils/workspace'
 
 const CHANNELS = ['web', 'crc', 'retail']
+// R2.1 extended channels; only exposed when platform module channelsExtended is enabled.
+const EXTENDED_CHANNELS = ['mini_program', 'popup', 'family']
 
 interface Props {
   section?: 'overview' | 'maisons' | 'capabilities'
@@ -79,6 +82,18 @@ export default function WorkspacePage({ section = 'overview', embedded = false }
   const workspaceId = state.workspaceId
   const isGroup = workspace?.type === 'group'
   const generation = state.generation
+
+  const { data: moduleAvailability } = useModuleAvailability()
+  const channelsExtended = moduleAvailability?.channelsExtended === true
+  const channels = useMemo(
+    () => (channelsExtended ? [...CHANNELS, ...EXTENDED_CHANNELS] : CHANNELS),
+    [channelsExtended],
+  )
+
+  // If the gate closes while an extended channel is selected, fall back to the base default.
+  useEffect(() => {
+    if (!channels.includes(channel)) setChannel('web')
+  }, [channels, channel])
 
   const brands = useMemo(() => (isGroup ? [] : (state.brands || [])), [isGroup, state.brands])
   const visibleCapabilities = useMemo(
@@ -357,7 +372,7 @@ export default function WorkspacePage({ section = 'overview', embedded = false }
                 <EmptyState variant="empty" compact description={isGroup ? t('workspace.noTechnicalCapabilities', { defaultValue: 'No technical capabilities are exposed in the Group workspace.' }) : undefined} />
               </div>
             ) : (
-              <CapabilityMatrix rows={visibleCapabilities as any} channels={CHANNELS} />
+              <CapabilityMatrix rows={visibleCapabilities as any} channels={channels} />
             )
           )}
         </SectionPanel>
@@ -387,7 +402,7 @@ export default function WorkspacePage({ section = 'overview', embedded = false }
                 onChange={(e) => setChannel(e.target.value)}
                 className={controlSelectClass}
               >
-                {CHANNELS.map((ch) => <option key={ch} value={ch}>{t(`policy.channels.${ch}`)}</option>)}
+                {channels.map((ch) => <option key={ch} value={ch}>{t(`policy.channels.${ch}`)}</option>)}
               </NativeSelect>
             </div>
           )}

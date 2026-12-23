@@ -54,4 +54,7 @@ public class QuoteLine {
 
     @Column(name = "breakdown_json", columnDefinition = "TEXT")
     private String breakdownJson;
+
+    @Column(name = "customization_json", columnDefinition = "TEXT")
+    private String customizationJson;
 }

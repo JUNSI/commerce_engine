@@ -63,6 +63,8 @@ public class QuoteService {
         private String checkoutCartId;
         private List<String> checkoutLineIds;
         private List<QuoteItemRequest> items;
+        /** R2.6 optional customization attributes (string key/value); rejected when the module is disabled. */
+        private Map<String, String> customization;
     }
 
     @Data
@@ -72,6 +74,8 @@ public class QuoteService {
         private BigDecimal price;
         private String checkoutLineId;
         private String masterLineId;
+        /** R2.6 optional line-level customization attributes (string key/value). */
+        private Map<String, String> customization;
     }
 
     private final PriceBookRepository priceBookRepository;
@@ -86,6 +90,9 @@ public class QuoteService {
 
     @Autowired(required = false)
     private PlatformTransactionManager transactionManager;
+
+    @Autowired(required = false)
+    private com.deepcommerce.apps.commerce.customization.CustomizationService customizationService;
 
     private final HttpClient httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
 
@@ -113,10 +120,48 @@ public class QuoteService {
         if (request == null) {
             throw new DcException(DcErrorCode.INVALID_REQUEST, "Quote request is required");
         }
+        Map<String, String> quoteCustomization = gateCustomization("quote", request.getCustomization());
         PreparedQuote prepared = inTransaction(() -> prepareQuote(scope, request));
         // Remote policy lookup happens outside the database transaction.
         RuntimePolicyService.Snapshot policy = runtimePolicyService.requireActiveSnapshot(scope, authorization);
-        return inTransaction(() -> persistQuote(scope, request, prepared, policy));
+        return inTransaction(() -> persistQuote(scope, request, prepared, policy, quoteCustomization));
+    }
+
+    /**
+     * R2.6 fail-closed customization gate. When the customization module bean is absent
+     * (e.g. plain unit construction) any supplied customization is rejected as disabled.
+     */
+    private Map<String, String> gateCustomization(String context, Map<String, String> customization) {
+        if (customizationService != null) {
+            return customizationService.requireAllowed(context, customization);
+        }
+        if (customization != null && !customization.isEmpty()) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "customization module disabled");
+        }
+        return null;
+    }
+
+    private String customizationJson(Map<String, String> customization) {
+        if (customization == null || customization.isEmpty()) {
+            return null;
+        }
+        try {
+            return objectMapper.writeValueAsString(customization);
+        } catch (Exception e) {
+            throw new IllegalStateException("Failed to serialize customization", e);
+        }
+    }
+
+    private Map<String, String> readCustomization(String json) {
+        if (json == null || json.isBlank()) {
+            return null;
+        }
+        try {
+            return objectMapper.readValue(json,
+                new com.fasterxml.jackson.core.type.TypeReference<LinkedHashMap<String, String>>() {});
+        } catch (Exception e) {
+            throw new IllegalStateException("Failed to read customization", e);
+        }
     }
 
     private <T> T inTransaction(java.util.function.Supplier<T> action) {
@@ -148,6 +193,8 @@ public class QuoteService {
             if (item == null || item.getSku() == null || item.getSku().isBlank()) {
                 throw new DcException(DcErrorCode.INVALID_REQUEST, "Quote line SKU is required");
             }
+            Map<String, String> itemCustomization =
+                gateCustomization("quote line " + item.getSku(), item.getCustomization());
             if (item.getQuantity() == null || item.getQuantity() <= 0) {
                 throw new DcException(DcErrorCode.INVALID_REQUEST, "Quote line quantity must be positive");
             }
@@ -214,6 +261,7 @@ public class QuoteService {
             line.setCheckoutLineId(checkoutLineId);
             line.setMasterLineId(masterLineId);
             line.setBreakdownJson(breakdownJson);
+            line.setCustomizationJson(customizationJson(itemCustomization));
             lines.add(line);
             total = total.add(lineTotal);
         }
@@ -226,7 +274,8 @@ public class QuoteService {
     }
 
     private Map<String, Object> persistQuote(TransactionScope scope, QuoteRequest request,
-                                             PreparedQuote prepared, RuntimePolicyService.Snapshot policy) {
+                                             PreparedQuote prepared, RuntimePolicyService.Snapshot policy,
+                                             Map<String, String> quoteCustomization) {
                 LocalDateTime expiresAt = LocalDateTime.now().plusMinutes(Math.max(expiryMinutes, 1));
         String quoteNo = "QTE-" + UUID.randomUUID().toString().replace("-", "").substring(0, 20).toUpperCase();
 
@@ -264,6 +313,7 @@ public class QuoteService {
         quote.setPolicyExpiresAt(policy.expiresAt());
         quote.setPolicyVerifiedAt(policy.verifiedAt());
         quote.setPolicySource(policy.source());
+        quote.setCustomizationJson(customizationJson(quoteCustomization));
 
         Map<String, Object> snapshot = new LinkedHashMap<>();
         snapshot.put("quoteNo", quoteNo);
@@ -289,6 +339,9 @@ public class QuoteService {
         snapshot.put("policyExpiresAt", quote.getPolicyExpiresAt() == null ? null : quote.getPolicyExpiresAt().toString());
         snapshot.put("policyVerifiedAt", quote.getPolicyVerifiedAt() == null ? null : quote.getPolicyVerifiedAt().toString());
         snapshot.put("policySource", quote.getPolicySource());
+        if (quoteCustomization != null) {
+            snapshot.put("customization", quoteCustomization);
+        }
         List<Map<String, Object>> lineViews = lines.stream().map(line -> {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("lineId", line.getLineId());
@@ -304,6 +357,9 @@ public class QuoteService {
             m.put("checkoutLineId", line.getCheckoutLineId());
             m.put("masterLineId", line.getMasterLineId());
             m.put("breakdown", line.getBreakdownJson());
+            if (line.getCustomizationJson() != null) {
+                m.put("customization", readCustomization(line.getCustomizationJson()));
+            }
             return m;
         }).toList();
         snapshot.put("lines", lineViews);
@@ -403,6 +459,9 @@ public class QuoteService {
         view.put("policySource", quote.getPolicySource());
         view.put("contentHash", quote.getContentHash());
         view.put("createdAt", quote.getCreatedAt());
+        if (quote.getCustomizationJson() != null) {
+            view.put("customization", readCustomization(quote.getCustomizationJson()));
+        }
         List<Map<String, Object>> lineViews = new ArrayList<>();
         for (QuoteLine line : lines) {
             Map<String, Object> m = new LinkedHashMap<>();
@@ -419,6 +478,9 @@ public class QuoteService {
             m.put("checkoutLineId", line.getCheckoutLineId());
             m.put("masterLineId", line.getMasterLineId());
             m.put("breakdown", line.getBreakdownJson());
+            if (line.getCustomizationJson() != null) {
+                m.put("customization", readCustomization(line.getCustomizationJson()));
+            }
             lineViews.add(m);
         }
         view.put("lines", lineViews);

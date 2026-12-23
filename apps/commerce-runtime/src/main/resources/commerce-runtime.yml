@@ -84,6 +84,13 @@ ce:
   quote:
     enforce: ${CE_QUOTE_ENFORCE:false}
     expiry-minutes: ${CE_QUOTE_EXPIRY_MINUTES:15}
+  spokes:
+    antifraud:
+      mode: ${CE_SPOKES_ANTIFRAUD_MODE:simulated}
+      endpoint: ${CE_SPOKES_ANTIFRAUD_ENDPOINT:}
+      credential-ref: ${CE_SPOKES_ANTIFRAUD_CREDENTIAL_REF:}
+  customization:
+    enabled: ${CE_CUSTOMIZATION_ENABLED:false}
   synthetic:
     enabled: ${CE_SYNTHETIC_ENABLED:false}
   management:

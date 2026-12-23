@@ -65,10 +65,12 @@ import java.util.Map;
             com.deepcommerce.configuration.application.service.ConfigurationService.class
         }))
 @EntityScan(basePackages = {
-    "com.deepcommerce.configuration.domain.entity"
+    "com.deepcommerce.configuration.domain.entity",
+    "com.deepcommerce.apps.management"
 })
 @EnableJpaRepositories(basePackages = {
-    "com.deepcommerce.configuration.domain.repository"
+    "com.deepcommerce.configuration.domain.repository",
+    "com.deepcommerce.apps.management"
 }, excludeFilters = @ComponentScan.Filter(
     type = FilterType.ASSIGNABLE_TYPE,
     classes = {

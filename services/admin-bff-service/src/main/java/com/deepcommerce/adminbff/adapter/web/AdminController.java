@@ -221,6 +221,27 @@ public class AdminController {
     @Value("${ce.admin.modules.saga-enabled:false}")
     private boolean moduleSagaEnabled;
 
+    @Value("${ce.admin.modules.channels-extended-enabled:false}")
+    private boolean moduleChannelsExtendedEnabled;
+
+    @Value("${ce.admin.modules.notification-enabled:false}")
+    private boolean moduleNotificationEnabled;
+
+    @Value("${ce.admin.modules.myaccess-enabled:false}")
+    private boolean moduleMyaccessEnabled;
+
+    @Value("${ce.admin.modules.social-login-enabled:false}")
+    private boolean moduleSocialLoginEnabled;
+
+    @Value("${ce.admin.modules.customization-enabled:false}")
+    private boolean moduleCustomizationEnabled;
+
+    @Value("${ce.admin.modules.psp-live-enabled:false}")
+    private boolean modulePspLiveEnabled;
+
+    @Value("${ce.admin.modules.risk-live-enabled:false}")
+    private boolean moduleRiskLiveEnabled;
+
     @Value("${ce.admin.service-registry.direct-save-enabled:false}")
     private boolean serviceRegistryDirectSaveEnabled;
 
@@ -277,12 +298,26 @@ public class AdminController {
         modules.put("compliance", moduleComplianceEnabled);
         modules.put("referentials", moduleReferentialsEnabled);
         modules.put("saga", moduleSagaEnabled);
+        modules.put("channelsExtended", moduleChannelsExtendedEnabled);
+        modules.put("notification", moduleNotificationEnabled);
+        modules.put("myaccess", moduleMyaccessEnabled);
+        modules.put("socialLogin", moduleSocialLoginEnabled);
+        modules.put("customization", moduleCustomizationEnabled);
+        modules.put("pspLive", modulePspLiveEnabled);
+        modules.put("riskLive", moduleRiskLiveEnabled);
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("modules", modules);
         body.put("approvals", moduleApprovalsEnabled);
         body.put("compliance", moduleComplianceEnabled);
         body.put("referentials", moduleReferentialsEnabled);
         body.put("saga", moduleSagaEnabled);
+        body.put("channelsExtended", moduleChannelsExtendedEnabled);
+        body.put("notification", moduleNotificationEnabled);
+        body.put("myaccess", moduleMyaccessEnabled);
+        body.put("socialLogin", moduleSocialLoginEnabled);
+        body.put("customization", moduleCustomizationEnabled);
+        body.put("pspLive", modulePspLiveEnabled);
+        body.put("riskLive", moduleRiskLiveEnabled);
         return Result.ok(body, TraceContext.getOrCreate());
     }
 

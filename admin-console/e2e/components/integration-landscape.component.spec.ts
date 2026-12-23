@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { installMockPlatform, loginAsMock } from '../support/mockApi'
+import { expectNoA11yIssues, expectNoHorizontalOverflow } from '../support/a11y'
 
 test.describe('Integration Landscape', () => {
   test.beforeEach(async ({ page }) => {
@@ -177,5 +178,80 @@ test.describe('Integration Landscape', () => {
     await expect(dialog.getByText('OMS-Baison').first()).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(dialog).toHaveCount(0)
+  })
+
+  test('runtime tab shows spoke readiness with mode badges and fail-closed warning', async ({ page }) => {
+    await page.goto('/ic/landscape?tab=runtime')
+    const toggle = page.getByRole('button', { name: /Spoke readiness/ })
+    await expect(toggle).toBeVisible()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(toggle).toContainText('Fail-closed 1')
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    const panel = page.locator('#runtime-spoke-readiness-panel')
+    await expect(panel).toBeVisible()
+    // All six contract spokes are rendered from the API payload.
+    for (const key of ['oms', 'crm', 'ocp', 'carrier', 'fapiao', 'marketplace2']) {
+      await expect(panel.locator(`[data-testid="spoke-row-${key}"]`)).toBeVisible()
+    }
+    await expect(panel.locator('[data-testid="spoke-row-oms"]')).toContainText('Simulated')
+    await expect(panel.locator('[data-testid="spoke-row-crm"]')).toContainText('Disabled')
+    const ocpRow = panel.locator('[data-testid="spoke-row-ocp"]')
+    await expect(ocpRow).toContainText('Live')
+    await expect(ocpRow).toContainText('Not configured')
+    await expect(ocpRow).toContainText('Live not configured — fail-closed')
+    await expect(panel.locator('[data-testid="spoke-row-marketplace2"]')).toContainText('Configured')
+    // Module flag chips come from module-availability and default to closed.
+    await expect(panel.getByText('Notifications · Off')).toBeVisible()
+    await expect(panel.getByText('Extended channels · Off')).toBeVisible()
+    await expect(panel.getByText('PSP live · Off')).toBeVisible()
+    await expect(panel.getByText('Social login · Off')).toBeVisible()
+  })
+
+  test('spoke readiness failure shows error and retry without fabricated rows', async ({ page }) => {
+    let spokesDown = true
+    await page.route(/\/api\/v1\/integrations\/spokes$/, async (route) => {
+      if (spokesDown) {
+        await route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          body: JSON.stringify({ code: 'IC-500', message: 'spoke readiness unavailable' }),
+        })
+      } else {
+        await route.fallback()
+      }
+    })
+    await page.goto('/ic/landscape?tab=runtime')
+    await page.getByRole('button', { name: /Spoke readiness/ }).click()
+    const panel = page.locator('#runtime-spoke-readiness-panel')
+    await expect(panel.getByRole('alert')).toBeVisible()
+    await expect(panel.locator('table')).toHaveCount(0)
+    spokesDown = false
+    await panel.getByRole('button', { name: 'Retry' }).click()
+    await expect(panel.locator('[data-testid="spoke-row-ocp"]')).toBeVisible()
+    await expect(panel.getByRole('alert')).toHaveCount(0)
+  })
+
+  test('module flag chips reflect enabled platform modules', async ({ page }) => {
+    await installMockPlatform(page, { moduleOverrides: { notification: true, channelsExtended: true, pspLive: true } })
+    await page.goto('/ic/landscape?tab=runtime')
+    await page.getByRole('button', { name: /Spoke readiness/ }).click()
+    const panel = page.locator('#runtime-spoke-readiness-panel')
+    await expect(panel.getByText('Notifications · On')).toBeVisible()
+    await expect(panel.getByText('Extended channels · On')).toBeVisible()
+    await expect(panel.getByText('PSP live · On')).toBeVisible()
+    await expect(panel.getByText('Social login · Off')).toBeVisible()
+  })
+
+  test('spoke readiness panel is accessible and does not overflow on mobile', async ({ page }) => {
+    await page.goto('/ic/landscape?tab=runtime')
+    await page.getByRole('button', { name: /Spoke readiness/ }).click()
+    await expect(page.locator('#runtime-spoke-readiness-panel table')).toBeVisible()
+    await expectNoA11yIssues(page, 'runtime spoke readiness')
+    for (const width of [360, 390, 768, 1280]) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.waitForTimeout(80)
+      await expectNoHorizontalOverflow(page, `runtime spoke readiness @${width}`)
+    }
   })
 })

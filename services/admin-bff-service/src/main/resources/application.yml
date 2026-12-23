@@ -78,6 +78,13 @@ ce:
       compliance-enabled: ${CE_ADMIN_MODULES_COMPLIANCE_ENABLED:false}
       referentials-enabled: ${CE_ADMIN_MODULES_REFERENTIALS_ENABLED:false}
       saga-enabled: ${CE_ADMIN_MODULES_SAGA_ENABLED:false}
+      channels-extended-enabled: ${CE_ADMIN_MODULES_CHANNELS_EXTENDED_ENABLED:false}
+      notification-enabled: ${CE_ADMIN_MODULES_NOTIFICATION_ENABLED:false}
+      myaccess-enabled: ${CE_ADMIN_MODULES_MYACCESS_ENABLED:false}
+      social-login-enabled: ${CE_ADMIN_MODULES_SOCIAL_LOGIN_ENABLED:false}
+      customization-enabled: ${CE_ADMIN_MODULES_CUSTOMIZATION_ENABLED:false}
+      psp-live-enabled: ${CE_ADMIN_MODULES_PSP_LIVE_ENABLED:false}
+      risk-live-enabled: ${CE_ADMIN_MODULES_RISK_LIVE_ENABLED:false}
     integration-audit:
       pull-enabled: ${CE_ADMIN_INTEGRATION_AUDIT_PULL_ENABLED:true}
       timeout-ms: ${CE_ADMIN_INTEGRATION_AUDIT_TIMEOUT_MS:800}

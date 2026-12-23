@@ -38,7 +38,7 @@ export interface Brand {
   name: string
   logo?: string
   authorized: boolean
-  channels: { channel: 'web' | 'crc' | 'retail'; status: 'active' | 'inactive' | 'restricted' }[]
+  channels: { channel: 'web' | 'crc' | 'retail' | 'mini_program' | 'popup' | 'family'; status: 'active' | 'inactive' | 'restricted' }[]
 }
 
 interface ConsoleState {

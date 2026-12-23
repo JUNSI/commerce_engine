@@ -794,7 +794,7 @@ public class CommerceLegacyOrderController {
             case NOT_FOUND, ORDER_NOT_FOUND -> HttpStatus.NOT_FOUND;
             case INVALID_REQUEST -> HttpStatus.BAD_REQUEST;
             case CONFLICT, INVALID_STATE_TRANSITION, CONCURRENT_UPDATE -> HttpStatus.CONFLICT;
-            case DOWNSTREAM_ERROR -> HttpStatus.SERVICE_UNAVAILABLE;
+            case DOWNSTREAM_ERROR, DEPENDENCY_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
             default -> HttpStatus.INTERNAL_SERVER_ERROR;
         };
         return ResponseEntity.status(status).body(Map.of(

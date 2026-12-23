@@ -389,6 +389,13 @@ services:
       CE_ADMIN_RUNTIME_RMA_ENABLED: "false"
       CE_ADMIN_CARE_TICKET_WRITES_ENABLED: "false"
       CE_ADMIN_CAMPAIGN_WRITES_ENABLED: "false"
+      CE_ADMIN_MODULES_CHANNELS_EXTENDED_ENABLED: "false"
+      CE_ADMIN_MODULES_NOTIFICATION_ENABLED: "false"
+      CE_ADMIN_MODULES_MYACCESS_ENABLED: "false"
+      CE_ADMIN_MODULES_SOCIAL_LOGIN_ENABLED: "false"
+      CE_ADMIN_MODULES_CUSTOMIZATION_ENABLED: "false"
+      CE_ADMIN_MODULES_PSP_LIVE_ENABLED: "false"
+      CE_ADMIN_MODULES_RISK_LIVE_ENABLED: "false"
       RABBIT_HOST: ce-rabbitmq
       REDIS_HOST: ce-redis-master
 
@@ -444,6 +451,8 @@ services:
       SPRING_MAIN_WEB_APPLICATION_TYPE: servlet
       CE_COMMERCE_PORT: "8080"
       CE_COMMERCE_DIALECT: org.hibernate.dialect.MySQLDialect
+      CE_SPOKES_ANTIFRAUD_MODE: simulated
+      CE_CUSTOMIZATION_ENABLED: "false"
       SPRING_RABBITMQ_HOST: ce-rabbitmq
       SPRING_RABBITMQ_PORT: "5672"
       SPRING_RABBITMQ_USERNAME: commerce
@@ -522,6 +531,7 @@ services:
       CE_AUTH_HMAC_SECRET: local-dev-hmac-secret-change-me-32bytes
       SPRING_PROFILES_ACTIVE: payment-api
       CE_PAYMENT_ROLE: payment-api
+      CE_SPOKES_PSP_MODE: simulated
       SPRING_MAIN_WEB_APPLICATION_TYPE: servlet
       SPRING_RABBITMQ_HOST: ce-rabbitmq
       SPRING_RABBITMQ_PORT: "5672"
@@ -614,6 +624,12 @@ services:
       CE_INTEGRATION_CALLBACK_VERIFY_ENABLED: "true"
       CE_INTEGRATION_CALLBACK_SECRET: local-dev-integration-callback-secret-change-me
       CE_INTEGRATION_CALLBACK_TENANT_ENFORCE: "true"
+      CE_SPOKES_OMS_MODE: simulated
+      CE_SPOKES_CRM_MODE: simulated
+      CE_SPOKES_OCP_MODE: disabled
+      CE_SPOKES_CARRIER_MODE: simulated
+      CE_SPOKES_FAPIO_MODE: disabled
+      CE_SPOKES_MARKETPLACE2_MODE: disabled
       CE_SYNTHETIC_ENABLED: "false"
       CE_INTEGRATION_SIMULATOR_ALLOWED: "false"
       CE_INTEGRATION_HEALTH_PROBE_ENABLED: "false"
@@ -682,6 +698,8 @@ services:
       CE_POLICY_SIGNING_PUBLIC_KEY: "MCowBQYDK2VwAyEAQDQmBXINsPj8Z9i6QB8vF3j3FBtdZNNE2kJz/nppI/M="
       SPRING_PROFILES_ACTIVE: management-api
       CE_MANAGEMENT_ROLE: management-api
+      CE_NOTIFICATION_ENABLED: "false"
+      CE_IDENTITY_MYACCESS_ENABLED: "false"
       SPRING_MAIN_WEB_APPLICATION_TYPE: servlet
       SPRING_RABBITMQ_HOST: ce-rabbitmq
       SPRING_RABBITMQ_PORT: "5672"

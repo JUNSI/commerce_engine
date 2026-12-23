@@ -22,6 +22,8 @@ interface PolicyInputFormProps {
   disabled?: boolean
   currency?: string
   disabledReason?: string
+  /** Selectable simulation channels; extended channels are passed only when the platform gate is on. */
+  channels?: string[]
 }
 
 export default function PolicyInputForm({
@@ -32,6 +34,7 @@ export default function PolicyInputForm({
   disabled = false,
   currency = 'CNY',
   disabledReason,
+  channels = ['web', 'crc', 'retail'],
 }: PolicyInputFormProps) {
   const { t } = useTranslation()
   const [input, setInput] = useState<PolicyInput>({
@@ -119,11 +122,10 @@ export default function PolicyInputForm({
           disabled={disabled}
           value={input.channel}
           onChange={(value) => handleChange('channel', value)}
-          options={[
-            { value: 'web', label: t('policy.channels.web') },
-            { value: 'crc', label: t('policy.channels.crc') },
-            { value: 'retail', label: t('policy.channels.retail') },
-          ]}
+          options={channels.map((value) => ({
+            value,
+            label: t(`policy.channels.${value}`, { defaultValue: value }),
+          }))}
         />
         <Input
           label={t('policy.sku')}

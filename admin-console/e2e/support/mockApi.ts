@@ -4,6 +4,12 @@ export interface MockPlatformOptions {
   policyEligible?: boolean
   traceEvents?: any[]
   legacyAdminMock?: boolean
+  /**
+   * Overrides for GET /admin/api/v1/platform/module-availability.
+   * New roadmap modules default to false (feature gates closed); pass e.g.
+   * { channelsExtended: true } to exercise the enabled scenario.
+   */
+  moduleOverrides?: Record<string, boolean>
 }
 
 const GROUP_WORKSPACE = {
@@ -35,6 +41,23 @@ const CAPABILITIES = [
   { featureKey: 'order-create', feature: 'Order Creation', channels: { web: 'enabled', crc: 'enabled', retail: 'restricted' }, reasons: { web: 'Synthetic seed', crc: 'Synthetic seed', retail: 'Retail assisted sale requires store scope' } },
   { featureKey: 'payment', feature: 'Payment Processing', channels: { web: 'enabled', crc: 'enabled', retail: 'disabled' }, reasons: {} },
   { featureKey: 'campaign', feature: 'Campaign Discount', channels: { web: 'enabled', crc: 'disabled', retail: 'unavailable' }, reasons: {} },
+]
+
+// R2.1: extended channel columns only carry data when channelsExtended is enabled.
+const CAPABILITIES_EXTENDED = CAPABILITIES.map((row) => ({
+  ...row,
+  channels: { ...row.channels, mini_program: 'enabled', popup: 'restricted', family: 'disabled' },
+}))
+
+// R0.2: GET /api/v1/integrations/spokes contract shape. Includes one live spoke
+// that is fail-closed because endpoint/credential are not configured.
+const SPOKES = [
+  { key: 'oms', mode: 'simulated', enabled: true, endpointConfigured: true, credentialConfigured: true, failClosed: false },
+  { key: 'crm', mode: 'disabled', enabled: false, endpointConfigured: false, credentialConfigured: false, failClosed: false },
+  { key: 'ocp', mode: 'live', enabled: true, endpointConfigured: false, credentialConfigured: false, failClosed: true },
+  { key: 'carrier', mode: 'simulated', enabled: true, endpointConfigured: true, credentialConfigured: false, failClosed: false },
+  { key: 'fapiao', mode: 'disabled', enabled: false, endpointConfigured: false, credentialConfigured: false, failClosed: false },
+  { key: 'marketplace2', mode: 'live', enabled: true, endpointConfigured: true, credentialConfigured: true, failClosed: false },
 ]
 
 const BRANDS = [
@@ -199,6 +222,22 @@ async function fulfill(route: Route, data: any, status = 200) {
 export async function installMockPlatform(page: Page, options: MockPlatformOptions = {}) {
   const traceEvents = options.traceEvents || DEFAULT_TRACE_EVENTS
   const policyEligible = options.policyEligible ?? true
+  const modules = {
+    approvals: true,
+    compliance: true,
+    referentials: true,
+    saga: true,
+    // Roadmap module gates default to closed.
+    channelsExtended: false,
+    notification: false,
+    myaccess: false,
+    socialLogin: false,
+    customization: false,
+    pspLive: false,
+    riskLive: false,
+    ...(options.moduleOverrides || {}),
+  }
+  const capabilities = modules.channelsExtended ? CAPABILITIES_EXTENDED : CAPABILITIES
   let policyReleases = RELEASES.map((release: any) => ({
     ...release,
     requiredApprovals: release.requiredApprovals ?? 2,
@@ -209,10 +248,7 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
   }))
 
   await page.route(/\/admin\/api\/v1\/platform\/module-availability$/, async (route) => {
-    await fulfill(route, {
-      modules: { approvals: true, compliance: true, referentials: true, saga: true },
-      approvals: true, compliance: true, referentials: true, saga: true,
-    })
+    await fulfill(route, { modules, ...modules })
   })
   await page.route(/\/api\/v1\/workspaces$/, async (route) => {
     if (route.request().method() === 'GET') {
@@ -249,12 +285,12 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
     await fulfill(route, {
       token,
       workspace,
-      capabilities: CAPABILITIES,
+      capabilities,
       brands: isGroup ? BRANDS : BRANDS,
     })
   })
   await page.route(/\/api\/v1\/workspaces\/[^/]+\/capabilities/, async (route) => {
-    await fulfill(route, CAPABILITIES)
+    await fulfill(route, capabilities)
   })
   await page.route(/\/api\/v1\/workspaces\/[^/]+\/brands/, async (route) => {
     await fulfill(route, BRANDS)
@@ -409,6 +445,9 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
   })
   await page.route(/\/api\/v1\/integrations\/capabilities$/, async (route) => {
     await fulfill(route, { probeEnabled: true, simulatorAllowed: true, configApplyEnabled: true, defaultEnvironment: 'non-prod' })
+  })
+  await page.route(/\/api\/v1\/integrations\/spokes$/, async (route) => {
+    await fulfill(route, { spokes: SPOKES })
   })
   await page.route(/\/api\/v1\/integrations\/landscape$/, async (route) => {
     const isGroup = route.request().headers()['x-ce-tenant-id'] === 'group'
@@ -647,6 +686,12 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
     await page.route(/\/admin\/api\//, async (route) => {
       if (route.request().url().includes('/auth/login')) {
         await fulfill(route, { success: true, token: 'mock', userId: 'admin', roles: ['sys_admin'], expiresIn: 3600 })
+        return
+      }
+      // Defer to the dedicated module-availability route (registered earlier) so module
+      // gates, including moduleOverrides, are honored instead of being shadowed.
+      if (route.request().url().includes('/platform/module-availability')) {
+        await route.fallback()
         return
       }
       await fulfill(route, { data: [], total: 0, page: 0, size: 10, hasNext: false })

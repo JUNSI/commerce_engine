@@ -55,6 +55,11 @@ management:
 ce:
   runtime:
     enabled: true
+  spokes:
+    psp:
+      mode: ${CE_SPOKES_PSP_MODE:simulated}
+      endpoint: ${CE_SPOKES_PSP_ENDPOINT:}
+      credential-ref: ${CE_SPOKES_PSP_CREDENTIAL_REF:}
   worker:
     heartbeat-file: ${CE_WORKER_HEARTBEAT_FILE:}
     heartbeat-interval-ms: ${CE_WORKER_HEARTBEAT_INTERVAL_MS:15000}

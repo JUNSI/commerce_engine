@@ -2,12 +2,16 @@ package com.deepcommerce.apps.commerce.acceptance;
 
 import com.deepcommerce.order.domain.entity.Order;
 import com.deepcommerce.order.domain.entity.OrderItem;
+import com.deepcommerce.platform.error.DcErrorCode;
+import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.ownership.TransactionScope;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 
 import java.net.URI;
@@ -59,9 +63,24 @@ public class RiskGateService {
     @Value("${ce.risk.token:}")
     private String riskToken;
 
+    @Value("${ce.spokes.antifraud.mode:simulated}")
+    private String antifraudMode;
+
+    @Value("${ce.spokes.antifraud.endpoint:}")
+    private String antifraudEndpoint;
+
+    @Value("${ce.spokes.antifraud.credential-ref:}")
+    private String antifraudCredentialRef;
+
+    @Autowired(required = false)
+    private Environment environment;
+
     public Assessment assess(TransactionScope scope, Order order, String quoteNo, List<OrderItem> items) {
+        if (antifraudMode != null && "live".equalsIgnoreCase(antifraudMode.trim())) {
+            return assessLive(scope, order, quoteNo, items);
+        }
         if (riskUrl != null && !riskUrl.isBlank()) {
-            return callRiskProvider(scope, order, quoteNo, items);
+            return callRiskProvider(scope, order, quoteNo, items, riskUrl, riskToken);
         }
         if (simulatorAllowed) {
             String decision = simulatedDecision == null ? PASS
@@ -77,7 +96,48 @@ public class RiskGateService {
             "Risk provider is not configured and simulator is disabled", false);
     }
 
-    private Assessment callRiskProvider(TransactionScope scope, Order order, String quoteNo, List<OrderItem> items) {
+    /**
+     * R1.5 anti-fraud live mode: fail closed when the spoke endpoint or credential
+     * reference is missing; never fall back to the simulator. When configured, the
+     * real provider is called and any failure stays RPC_ERROR (never PASS).
+     */
+    private Assessment assessLive(TransactionScope scope, Order order, String quoteNo, List<OrderItem> items) {
+        if (antifraudEndpoint == null || antifraudEndpoint.isBlank()
+            || antifraudCredentialRef == null || antifraudCredentialRef.isBlank()) {
+            throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE,
+                "Anti-fraud live mode is not configured: ce.spokes.antifraud.endpoint and "
+                    + "ce.spokes.antifraud.credential-ref are required (fail-closed)");
+        }
+        String token = resolveCredential(antifraudCredentialRef.trim());
+        if (token == null || token.isBlank()) {
+            throw new DcException(DcErrorCode.DEPENDENCY_UNAVAILABLE,
+                "Anti-fraud credential reference could not be resolved: " + antifraudCredentialRef.trim()
+                    + " (fail-closed)");
+        }
+        return callRiskProvider(scope, order, quoteNo, items, antifraudEndpoint.trim(), token);
+    }
+
+    /** Resolves non-secret credential references (env:/config:/secret:); never persists values. */
+    private String resolveCredential(String ref) {
+        if (ref.startsWith("env:")) {
+            String name = ref.substring(4).trim();
+            if (name.isEmpty()) return null;
+            String value = System.getenv(name);
+            if ((value == null || value.isBlank()) && environment != null) {
+                value = environment.getProperty(name);
+            }
+            return value;
+        }
+        if (ref.startsWith("config:") || ref.startsWith("secret:")) {
+            String name = ref.substring(ref.indexOf(':') + 1).trim();
+            if (name.isEmpty() || environment == null) return null;
+            return environment.getProperty(name);
+        }
+        return null;
+    }
+
+    private Assessment callRiskProvider(TransactionScope scope, Order order, String quoteNo, List<OrderItem> items,
+                                        String riskUrl, String riskToken) {
         try {
             Map<String, Object> payload = new LinkedHashMap<>();
             payload.put("tenantId", scope.getTenantId());

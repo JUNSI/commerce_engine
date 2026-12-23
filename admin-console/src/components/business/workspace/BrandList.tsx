@@ -13,7 +13,7 @@ export interface Brand {
 }
 
 interface ChannelSummary {
-  channel: 'web' | 'crc' | 'retail'
+  channel: 'web' | 'crc' | 'retail' | 'mini_program' | 'popup' | 'family'
   status: 'active' | 'inactive' | 'restricted'
 }
 

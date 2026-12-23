@@ -3175,7 +3175,10 @@
     "channels": {
       "web": "网页",
       "crc": "客服中心（CRC）",
-      "retail": "门店"
+      "retail": "门店",
+      "mini_program": "小程序",
+      "popup": "快闪店",
+      "family": "亲友特卖"
     },
     "nodeCode": "节点编码",
     "sellingEntityId": "销售主体",
@@ -3335,7 +3338,39 @@
     "runtimeActivityProbes": "探测 {{count}}",
     "operationSkipped": "已跳过",
     "operationCompleted": "操作完成",
-    "runtimeProbeNotApplicable": "不适用（模拟）"
+    "runtimeProbeNotApplicable": "不适用（模拟）",
+    "spokeReadinessTitle": "接入就绪",
+    "spokeReadinessHint": "各外部接入方的模式与配置就绪状态均由集成服务报告，不做任何推断或伪造。",
+    "spokeKey": "接入方",
+    "spokeEnabled": "启用",
+    "spokeMode": "模式",
+    "spokeModes": {
+      "disabled": "禁用",
+      "simulated": "模拟",
+      "live": "真实"
+    },
+    "spokeEndpoint": "端点",
+    "spokeCredential": "凭据",
+    "spokeConfigured": "已配置",
+    "spokeNotConfigured": "未配置",
+    "spokeFailClosedLabel": "失败关闭",
+    "spokeFailClosed": "live 未配置，fail-closed",
+    "spokeFailClosedCount": "失败关闭 {{count}}",
+    "spokeReadinessLoadFailed": "加载接入就绪状态失败",
+    "spokeReadinessEmpty": "集成服务未报告接入就绪数据",
+    "moduleFlagsTitle": "模块开关",
+    "moduleFlags": {
+      "notification": "通知",
+      "myaccess": "MyAccess",
+      "customization": "定制化",
+      "pspLive": "PSP 真实支付",
+      "riskLive": "实时风控",
+      "socialLogin": "社交登录",
+      "channelsExtended": "扩展渠道"
+    },
+    "moduleOn": "开",
+    "moduleOff": "关",
+    "moduleFlagsUnavailable": "模块可用性未加载，不推断开关状态。"
   },
   "policy": {
     "title": "政策模拟",
@@ -3374,7 +3409,10 @@
     "channels": {
       "web": "官网 (Web)",
       "crc": "客服中心 (CRC)",
-      "retail": "门店 (Retail)"
+      "retail": "门店 (Retail)",
+      "mini_program": "小程序 (Mini Program)",
+      "popup": "快闪店 (Pop-up)",
+      "family": "亲友特卖 (Family)"
     },
     "channelsLabel": "渠道",
     "discount": "折扣",

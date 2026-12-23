@@ -75,12 +75,26 @@ class AdminControllerP0FixesTest {
         assertEquals(false, body.get("compliance"));
         assertEquals(false, body.get("referentials"));
         assertEquals(false, body.get("saga"));
+        assertEquals(false, body.get("channelsExtended"));
+        assertEquals(false, body.get("notification"));
+        assertEquals(false, body.get("myaccess"));
+        assertEquals(false, body.get("socialLogin"));
+        assertEquals(false, body.get("customization"));
+        assertEquals(false, body.get("pspLive"));
+        assertEquals(false, body.get("riskLive"));
         @SuppressWarnings("unchecked")
         Map<String, Object> modules = (Map<String, Object>) body.get("modules");
         assertEquals(false, modules.get("approvals"));
         assertEquals(false, modules.get("compliance"));
         assertEquals(false, modules.get("referentials"));
         assertEquals(false, modules.get("saga"));
+        assertEquals(false, modules.get("channelsExtended"));
+        assertEquals(false, modules.get("notification"));
+        assertEquals(false, modules.get("myaccess"));
+        assertEquals(false, modules.get("socialLogin"));
+        assertEquals(false, modules.get("customization"));
+        assertEquals(false, modules.get("pspLive"));
+        assertEquals(false, modules.get("riskLive"));
     }
 
     @Test

@@ -2,6 +2,8 @@ package com.deepcommerce.apps.integration.connector;
 
 import com.deepcommerce.adapterframework.audit.domain.entity.MessageAudit;
 import com.deepcommerce.adapterframework.audit.domain.repository.MessageAuditRepository;
+import com.deepcommerce.apps.integration.connector.spoke.SpokeGate;
+import com.deepcommerce.apps.integration.connector.spoke.SpokeReadinessService;
 import com.deepcommerce.common.web.audit.SiemAuditForwarder;
 import com.deepcommerce.platform.error.DcException;
 import com.deepcommerce.platform.ownership.TransactionScope;
@@ -45,7 +47,9 @@ class IntegrationGovernanceServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new IntegrationGovernanceService(connectorRepository, instanceRepository, bindingRepository);
+        // Default spoke settings are non-live, so the fail-closed live gate passes through.
+        service = new IntegrationGovernanceService(connectorRepository, instanceRepository, bindingRepository,
+            new SpokeGate(new SpokeReadinessService()));
         ReflectionTestUtils.setField(service, "simulatorAllowed", true);
         ReflectionTestUtils.setField(service, "authorizationRepository", authorizationRepository);
         ReflectionTestUtils.setField(service, "switchHistoryRepository", switchHistoryRepository);

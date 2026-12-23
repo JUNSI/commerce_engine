@@ -16,6 +16,7 @@ import Button from '@/components/ui/Button'
 import StatusBadge from '@/components/ui/StatusBadge'
 import Badge from '@/components/ui/Badge'
 import { integrationApi, isStaleError, type ApiWorkspaceScope } from '@/services/api'
+import { useModuleAvailability } from '@/hooks/useModuleAvailability'
 import { apiErrorMessage } from '@/utils/errors'
 import { formatDateTime } from '@/utils/format'
 import {
@@ -46,6 +47,8 @@ const SIMULATE_OPTIONS = [
 ]
 
 const CHANNEL_OPTIONS = ['web', 'crc', 'retail']
+// R2.1 extended channels; only exposed when platform module channelsExtended is enabled.
+const EXTENDED_CHANNEL_OPTIONS = ['mini_program', 'popup', 'family']
 
 function ResultField({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -82,6 +85,18 @@ export default function AvailabilityPanel({
   const mountedRef = useRef(true)
   const querySeqRef = useRef(0)
   const cacheSeqRef = useRef(0)
+
+  const { data: moduleAvailability } = useModuleAvailability()
+  const channelsExtended = moduleAvailability?.channelsExtended === true
+  const channelOptions = channelsExtended
+    ? [...CHANNEL_OPTIONS, ...EXTENDED_CHANNEL_OPTIONS]
+    : CHANNEL_OPTIONS
+
+  // If the gate closes while an extended channel is selected, fall back to the base default.
+  useEffect(() => {
+    if (!channelOptions.includes(channel)) setChannel('web')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [channelsExtended, channel])
 
   useEffect(() => {
     mountedRef.current = true
@@ -305,7 +320,7 @@ export default function AvailabilityPanel({
             value={channel}
             onChange={setChannel}
             disabled={disabled}
-            options={CHANNEL_OPTIONS.map((value) => ({
+            options={channelOptions.map((value) => ({
               value,
               label: t(`integration.channels.${value}`, { defaultValue: value }),
             }))}

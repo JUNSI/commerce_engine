@@ -2,6 +2,7 @@ package com.deepcommerce.apps.integration.connector;
 
 import com.deepcommerce.adapterframework.audit.domain.entity.MessageAudit;
 import com.deepcommerce.adapterframework.audit.domain.repository.MessageAuditRepository;
+import com.deepcommerce.apps.integration.connector.spoke.SpokeGate;
 import com.deepcommerce.common.web.audit.SiemAuditForwarder;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
@@ -58,6 +59,7 @@ public class IntegrationGovernanceService {
     private final ConnectorRepository connectorRepository;
     private final ConnectorInstanceRepository instanceRepository;
     private final MaisonConnectorBindingRepository bindingRepository;
+    private final SpokeGate spokeGate;
 
     @Value("${ce.synthetic.enabled:false}")
     private boolean syntheticEnabled;
@@ -347,6 +349,7 @@ public class IntegrationGovernanceService {
      */
     @Transactional
     public Map<String, Object> probeConnector(String connectorId, String instanceId, String environment) {
+        spokeGate.requireLive("oms");
         TransactionScope scope = TransactionScopeContext.require();
         requireMaisonScope(scope, "probe connector health");
         if (!healthProbeEnabled) {
@@ -384,6 +387,7 @@ public class IntegrationGovernanceService {
     }
 
     public Map<String, Object> probeAll(String environment) {
+        spokeGate.requireLive("oms");
         TransactionScope scope = TransactionScopeContext.require();
         requireMaisonScope(scope, "probe connectors");
         if (!healthProbeEnabled) {
@@ -438,6 +442,7 @@ public class IntegrationGovernanceService {
     @Transactional
     public Map<String, Object> switchOms(String connectorId, String reason, String actor,
                                          String instanceId, String environment, boolean acknowledgeUnprobed) {
+        spokeGate.requireLive("oms");
         TransactionScope scope = TransactionScopeContext.require();
         requireMaisonScope(scope, "switch the OMS binding");
         String tenantId = scope.getTenantId();
@@ -721,6 +726,7 @@ public class IntegrationGovernanceService {
      * projection/operation write is transactional inside the projection service.
      */
     public Map<String, Object> queryAvailability(Map<String, Object> request) {
+        spokeGate.requireLive("oms");
         TransactionScope scope = TransactionScopeContext.require();
         if (isGroupScope(scope)) {
             throw new DcException(DcErrorCode.FORBIDDEN,

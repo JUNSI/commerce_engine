@@ -729,4 +729,49 @@ class IntegrationGovernanceControllerIntegrationTest {
                 .header("X-CE-Selling-Entity-Id", "SE-1"))
             .andExpect(status().isNotFound());
     }
+
+    @Test
+    void spokesReadinessIsPermissionGatedAndReportsHonestNonLiveDefaults() throws Exception {
+        assertPermission("spokes", "ic:adapter:view");
+
+        mockMvc.perform(get("/api/v1/integrations/spokes")
+                .header("X-CE-Tenant-Id", "maison-a")
+                .header("X-CE-Maison-Id", "maison-a"))
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+
+        mockMvc.perform(get("/api/v1/integrations/spokes")
+                .header("Authorization", "Bearer " + token("u-ops", "ops-user", "ops"))
+                .header("X-CE-Tenant-Id", "maison-a")
+                .header("X-CE-Maison-Id", "maison-a"))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.message").value("Permission denied: ic:adapter:view"));
+
+        mockMvc.perform(get("/api/v1/integrations/spokes")
+                .header("Authorization", "Bearer " + integratorToken())
+                .header("X-CE-Tenant-Id", "maison-a")
+                .header("X-CE-Maison-Id", "maison-a"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.code").value("200"))
+            .andExpect(jsonPath("$.traceId").exists())
+            .andExpect(jsonPath("$.data.spokes.length()").value(6))
+            .andExpect(jsonPath("$.data.spokes[0].key").value("oms"))
+            .andExpect(jsonPath("$.data.spokes[0].mode").value("simulated"))
+            .andExpect(jsonPath("$.data.spokes[0].enabled").value(true))
+            .andExpect(jsonPath("$.data.spokes[0].endpointConfigured").value(false))
+            .andExpect(jsonPath("$.data.spokes[0].credentialConfigured").value(false))
+            .andExpect(jsonPath("$.data.spokes[0].failClosed").value(false))
+            .andExpect(jsonPath("$.data.spokes[1].key").value("crm"))
+            .andExpect(jsonPath("$.data.spokes[1].mode").value("simulated"))
+            .andExpect(jsonPath("$.data.spokes[2].key").value("ocp"))
+            .andExpect(jsonPath("$.data.spokes[2].mode").value("disabled"))
+            .andExpect(jsonPath("$.data.spokes[2].enabled").value(false))
+            .andExpect(jsonPath("$.data.spokes[3].key").value("carrier"))
+            .andExpect(jsonPath("$.data.spokes[3].mode").value("simulated"))
+            .andExpect(jsonPath("$.data.spokes[4].key").value("fapiao"))
+            .andExpect(jsonPath("$.data.spokes[4].mode").value("disabled"))
+            .andExpect(jsonPath("$.data.spokes[5].key").value("marketplace2"))
+            .andExpect(jsonPath("$.data.spokes[5].mode").value("disabled"))
+            .andExpect(jsonPath("$.data.spokes[?(@.failClosed==true)]").isEmpty());
+    }
 }

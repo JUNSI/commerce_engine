@@ -883,9 +883,24 @@ export const traceApi = {
   record: (body: any): Promise<any> => api.post('/api/v1/traces/events', body),
 }
 
+/**
+ * Readiness of an external integration spoke as reported by Integration Service.
+ * Values are authoritative backend facts; the console never infers or synthesizes them.
+ */
+export interface SpokeReadiness {
+  key: string
+  mode: 'disabled' | 'simulated' | 'live'
+  enabled: boolean
+  endpointConfigured: boolean
+  credentialConfigured: boolean
+  failClosed: boolean
+}
+
 export const integrationApi = {
   capabilities: (scope?: ApiWorkspaceScope): Promise<Record<string, any>> =>
     api.get('/api/v1/integrations/capabilities', withWorkspaceScope(scope)),
+  spokes: (): Promise<{ spokes: SpokeReadiness[] }> =>
+    api.get('/api/v1/integrations/spokes'),
   landscape: (params?: Record<string, any>, scope?: ApiWorkspaceScope): Promise<any[]> =>
     api.get('/api/v1/integrations/landscape', { params: cleanParams(params), ...withWorkspaceScope(scope) }),
   switchOms: (payload: {

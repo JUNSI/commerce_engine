@@ -356,6 +356,14 @@ public class CommerceOrderAcceptanceService {
             .orElse(null);
         Quote quote = link == null ? null
             : quoteRepository.findByTenantIdAndQuoteNo(scope.getTenantId(), link.getQuoteNo()).orElse(null);
+        Map<String, String> lineCustomizationByQuoteLineId = new LinkedHashMap<>();
+        if (quote != null) {
+            for (QuoteLine quoteLine : quoteLineRepository.findByQuoteId(quote.getId())) {
+                if (quoteLine.getLineId() != null && quoteLine.getCustomizationJson() != null) {
+                    lineCustomizationByQuoteLineId.put(quoteLine.getLineId(), quoteLine.getCustomizationJson());
+                }
+            }
+        }
         OrderRiskDecision riskDecision = riskDecisionRepository
             .findFirstByTenantIdAndOrderNoOrderByIdDesc(scope.getTenantId(), order.getOrderNo()).orElse(null);
         List<OrderItem> items = orderItemRepository.findByOrderId(order.getId());
@@ -385,6 +393,10 @@ public class CommerceOrderAcceptanceService {
         view.put("riskReason", riskDecision == null ? null : riskDecision.getReason());
         view.put("riskSimulated", riskDecision == null ? null : riskDecision.getSimulated());
         view.put("createdAt", order.getCreatedAt());
+        Map<String, String> quoteCustomization = readCustomization(quote == null ? null : quote.getCustomizationJson());
+        if (quoteCustomization != null) {
+            view.put("customization", quoteCustomization);
+        }
         BigDecimal itemsTotal = BigDecimal.ZERO;
         List<Map<String, Object>> itemViews = new java.util.ArrayList<>();
         for (OrderItem item : items) {
@@ -403,6 +415,11 @@ public class CommerceOrderAcceptanceService {
             line.put("checkoutLineId", item.getCheckoutLineId());
             line.put("masterLineId", item.getMasterLineId());
             line.put("breakdown", item.getBreakdownJson());
+            String lineCustomizationJson = item.getQuoteLineId() == null
+                ? null : lineCustomizationByQuoteLineId.get(item.getQuoteLineId());
+            if (lineCustomizationJson != null) {
+                line.put("customization", readCustomization(lineCustomizationJson));
+            }
             if (item.getLineTotal() != null) {
                 itemsTotal = itemsTotal.add(item.getLineTotal());
             }
@@ -513,6 +530,19 @@ public class CommerceOrderAcceptanceService {
         if (value == null) return null;
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    /** R2.6 reads persisted quote customization attributes for order-response echo. */
+    private Map<String, String> readCustomization(String json) {
+        if (json == null || json.isBlank()) {
+            return null;
+        }
+        try {
+            return objectMapper.readValue(json,
+                new com.fasterxml.jackson.core.type.TypeReference<LinkedHashMap<String, String>>() {});
+        } catch (Exception e) {
+            throw new IllegalStateException("Failed to read customization", e);
+        }
     }
 
     private static String sha256(String value) {

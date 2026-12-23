@@ -3175,7 +3175,10 @@
     "channels": {
       "web": "Web",
       "crc": "CRC",
-      "retail": "Retail"
+      "retail": "Retail",
+      "mini_program": "Mini Program",
+      "popup": "Pop-up Store",
+      "family": "Family Sale"
     },
     "nodeCode": "Node Code",
     "sellingEntityId": "Selling Entity",
@@ -3335,7 +3338,39 @@
     "runtimeActivityProbes": "Probes {{count}}",
     "operationSkipped": "Skipped",
     "operationCompleted": "Completed",
-    "runtimeProbeNotApplicable": "Not applicable (simulated)"
+    "runtimeProbeNotApplicable": "Not applicable (simulated)",
+    "spokeReadinessTitle": "Spoke readiness",
+    "spokeReadinessHint": "Modes and configuration readiness reported by Integration Service for each external spoke. Nothing is inferred or synthesized.",
+    "spokeKey": "Spoke",
+    "spokeEnabled": "Enabled",
+    "spokeMode": "Mode",
+    "spokeModes": {
+      "disabled": "Disabled",
+      "simulated": "Simulated",
+      "live": "Live"
+    },
+    "spokeEndpoint": "Endpoint",
+    "spokeCredential": "Credential",
+    "spokeConfigured": "Configured",
+    "spokeNotConfigured": "Not configured",
+    "spokeFailClosedLabel": "Fail-closed",
+    "spokeFailClosed": "Live not configured — fail-closed",
+    "spokeFailClosedCount": "Fail-closed {{count}}",
+    "spokeReadinessLoadFailed": "Failed to load spoke readiness",
+    "spokeReadinessEmpty": "No spoke readiness reported by Integration Service",
+    "moduleFlagsTitle": "Module flags",
+    "moduleFlags": {
+      "notification": "Notifications",
+      "myaccess": "MyAccess",
+      "customization": "Customization",
+      "pspLive": "PSP live",
+      "riskLive": "Risk live",
+      "socialLogin": "Social login",
+      "channelsExtended": "Extended channels"
+    },
+    "moduleOn": "On",
+    "moduleOff": "Off",
+    "moduleFlagsUnavailable": "Module availability not loaded; flag states are not inferred."
   },
   "policy": {
     "title": "Policy Simulator",
@@ -3374,7 +3409,10 @@
     "channels": {
       "web": "Web",
       "crc": "CRC",
-      "retail": "Retail"
+      "retail": "Retail",
+      "mini_program": "Mini Program",
+      "popup": "Pop-up Store",
+      "family": "Family Sale"
     },
     "channelsLabel": "Channels",
     "discount": "Discount",

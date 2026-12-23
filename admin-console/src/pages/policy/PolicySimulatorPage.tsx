@@ -27,6 +27,7 @@ import Badge from '@/components/ui/Badge'
 import PageHeader from '@/components/PageHeader'
 import EmptyState from '@/components/EmptyState'
 import { useConsole } from '@/contexts/ConsoleContext'
+import { useModuleAvailability } from '@/hooks/useModuleAvailability'
 import { configApi, isStaleError, policyDecisionApi, policyReleaseApi } from '@/services/api'
 import { apiErrorMessage } from '@/utils/errors'
 import { formatDateTime, formatMoney, formatPercent } from '@/utils/format'
@@ -34,11 +35,13 @@ import { useRoles } from '@/hooks/useRoles'
 import { hasPermission } from '@/services/permissions'
 import { getToken, parseToken } from '@/services/auth'
 
+type PolicyChannel = 'web' | 'crc' | 'retail' | 'mini_program' | 'popup' | 'family'
+
 interface PolicyFormState {
   allowedMethods: string[]
   maxAmount: string
   currency: string
-  paymentChannels: { web: boolean; crc: boolean; retail: boolean }
+  paymentChannels: Record<PolicyChannel, boolean>
   goldRate: string
   platinumRate: string
   discountChannels: string[]
@@ -50,7 +53,7 @@ const DEFAULT_FORM: PolicyFormState = {
   allowedMethods: ['ALIPAY', 'WECHAT_PAY', 'UNIONPAY'],
   maxAmount: '100000',
   currency: 'CNY',
-  paymentChannels: { web: true, crc: true, retail: false },
+  paymentChannels: { web: true, crc: true, retail: false, mini_program: false, popup: false, family: false },
   goldRate: '10',
   platinumRate: '15',
   discountChannels: ['web', 'crc'],
@@ -61,6 +64,8 @@ const DEFAULT_FORM: PolicyFormState = {
 const ALL_PAYMENT_METHODS = ['ALIPAY', 'WECHAT_PAY', 'UNIONPAY', 'COD']
 const FALLBACK_CURRENCIES = ['CNY', 'USD', 'EUR', 'HKD']
 const CHANNELS = ['web', 'crc', 'retail']
+// R2.1 extended channels; only exposed when platform module channelsExtended is enabled.
+const EXTENDED_CHANNELS = ['mini_program', 'popup', 'family']
 
 interface PolicyConstraints {
   allowedMethods: string[]
@@ -112,7 +117,7 @@ function toPercentString(value: any): string {
   return String(Number((numeric * 100).toFixed(6)))
 }
 
-function formToJson(form: PolicyFormState, baseJson = ''): string {
+function formToJson(form: PolicyFormState, baseJson = '', includeExtendedChannels = false): string {
   let parsed: any = {}
   if (baseJson.trim()) {
     try {
@@ -124,6 +129,11 @@ function formToJson(form: PolicyFormState, baseJson = ''): string {
   }
   const payment = parsed.payment && typeof parsed.payment === 'object' ? parsed.payment : {}
   const discount = parsed.discount && typeof parsed.discount === 'object' ? parsed.discount : {}
+  // With the gate closed, never introduce extended channel keys into the policy JSON;
+  // keys already present in the base content are preserved untouched.
+  const channelFlags: Record<string, boolean> = includeExtendedChannels
+    ? { ...form.paymentChannels }
+    : { web: form.paymentChannels.web, crc: form.paymentChannels.crc, retail: form.paymentChannels.retail }
   const next = {
     ...parsed,
     payment: {
@@ -131,7 +141,7 @@ function formToJson(form: PolicyFormState, baseJson = ''): string {
       allowedMethods: [...form.allowedMethods],
       maxAmount: Number(form.maxAmount),
       currency: form.currency || payment.currency || 'CNY',
-      channels: { ...(payment.channels || {}), ...form.paymentChannels },
+      channels: { ...(payment.channels || {}), ...channelFlags },
     },
     discount: {
       ...discount,
@@ -162,6 +172,9 @@ function jsonToForm(json: string): PolicyFormState | null {
         web: payment.channels?.web ?? DEFAULT_FORM.paymentChannels.web,
         crc: payment.channels?.crc ?? DEFAULT_FORM.paymentChannels.crc,
         retail: payment.channels?.retail ?? DEFAULT_FORM.paymentChannels.retail,
+        mini_program: payment.channels?.mini_program ?? DEFAULT_FORM.paymentChannels.mini_program,
+        popup: payment.channels?.popup ?? DEFAULT_FORM.paymentChannels.popup,
+        family: payment.channels?.family ?? DEFAULT_FORM.paymentChannels.family,
       },
       goldRate: toPercentString(discount.tiers?.gold),
       platinumRate: toPercentString(discount.tiers?.platinum),
@@ -265,6 +278,13 @@ export default function PolicySimulatorPage() {
   const generation = state.generation
   const can = useCallback((permission: string) => hasPermission(roles, permission), [roles])
   const currentUser = parseToken(getToken())?.sub || localStorage.getItem('user_id') || ''
+
+  const { data: moduleAvailability } = useModuleAvailability()
+  const channelsExtended = moduleAvailability?.channelsExtended === true
+  const channels = useMemo(
+    () => (channelsExtended ? [...CHANNELS, ...EXTENDED_CHANNELS] : CHANNELS),
+    [channelsExtended],
+  )
 
   const [activeTab, setActiveTab] = useState<'simulate' | 'edit' | 'releases'>('simulate')
   const [result, setResult] = useState<PolicyResult | null>(null)
@@ -385,7 +405,7 @@ export default function PolicySimulatorPage() {
     setReleaseSearch('')
     setReleaseStatusFilter('')
     setForm(DEFAULT_FORM)
-    setDraftContent(formToJson(DEFAULT_FORM))
+    setDraftContent(formToJson(DEFAULT_FORM, '', channelsExtended))
     setEditorBaselineContent('')
     setEditorSourceReleaseNo('')
     setDetailRelease(null)
@@ -433,7 +453,7 @@ export default function PolicySimulatorPage() {
     setFormErrors(nextErrors)
     if (Object.keys(nextErrors).length === 0) {
       try {
-        const serialized = formToJson(next, draftContent)
+        const serialized = formToJson(next, draftContent, channelsExtended)
         validatePolicyJson(serialized)
         setDraftContent(serialized)
         setPreviewReleaseNo(EDITOR_PREVIEW)
@@ -474,7 +494,7 @@ export default function PolicySimulatorPage() {
       setDirty(false)
     } else {
       setForm(DEFAULT_FORM)
-      setDraftContent(formToJson(DEFAULT_FORM))
+      setDraftContent(formToJson(DEFAULT_FORM, '', channelsExtended))
       setEditorBaselineContent('')
       setEditorSourceReleaseNo('')
       setFormErrors({})
@@ -542,7 +562,7 @@ export default function PolicySimulatorPage() {
         : previewReleaseNo
           ? policyDecisionApi.compare({ ...baseRequest, channel: input.channel, previewReleaseNo })
           : policyDecisionApi.evaluate({ ...baseRequest, channel: input.channel })
-      const otherChannels = CHANNELS.filter((ch) => ch !== input.channel)
+      const otherChannels = channels.filter((ch) => ch !== input.channel)
       const [selectedSettled, ...otherSettled] = await Promise.allSettled([
         selectedRequest,
         ...otherChannels.map((channel) => policyDecisionApi.evaluate({
@@ -1013,6 +1033,7 @@ export default function PolicySimulatorPage() {
           onChange={() => { if (result && !dirty) setDirty(true) }}
           loading={loading}
           disabled={!canSimulate}
+          channels={channels}
           disabledReason={!canSimulate
             ? (editorSimulationBlocked
                 ? t('policy.invalidDraftCannotSimulate', { defaultValue: 'Fix JSON or form validation errors before simulating the editor draft.' })
@@ -1068,7 +1089,7 @@ export default function PolicySimulatorPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {CHANNELS.map((channel) => {
+                  {channels.map((channel) => {
                     const found = channelResults.find((item) => item.channel === channel)
                     if (!found) return null
                     const channelResult = found.result
@@ -1191,12 +1212,12 @@ export default function PolicySimulatorPage() {
               <div>
                 <span className="block text-xs text-surface-muted mb-1.5">{t('policy.paymentChannels')}</span>
                 <div className="flex flex-wrap gap-3">
-                  {CHANNELS.map((ch) => (
+                  {channels.map((ch) => (
                     <label key={ch} className="inline-flex items-center gap-1.5 text-xs text-surface-ink">
                       <input
                         type="checkbox"
                         className="accent-primary-600"
-                        checked={form.paymentChannels[ch as 'web' | 'crc' | 'retail']}
+                        checked={form.paymentChannels[ch as PolicyChannel]}
                         onChange={(e) => updateForm({ paymentChannels: { ...form.paymentChannels, [ch]: e.target.checked } })}
                       />
                       {t(`policy.channels.${ch}`)}
@@ -1256,7 +1277,7 @@ export default function PolicySimulatorPage() {
               <div>
                 <span className="block text-xs text-surface-muted mb-1.5">{t('policy.discountChannels')}</span>
                 <div className="flex flex-wrap gap-2">
-                  {CHANNELS.map((ch) => {
+                  {channels.map((ch) => {
                     const checked = form.discountChannels.includes(ch)
                     return (
                       <label key={ch} className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs cursor-pointer ${checked ? 'border-primary-300 bg-status-info-bg text-status-info' : 'border-surface-border text-surface-muted'}`}>
