@@ -8,6 +8,7 @@ import {
   Eye,
   EyeOff,
   History,
+  Info,
   Loader2,
   Search,
   Trash2,
@@ -307,6 +308,7 @@ export default function TracePage() {
   const errorMessage = error ? localizeTraceError(error.error, t) : ''
   const errorReference = error?.reference || ''
   const inputChanged = searched && reference.trim() !== submittedReference && reference.trim().length > 0
+  const looksLikeTraceId = /^[0-9a-fA-F]{32}$/.test(reference.trim())
   const visibleEvents = mappedEvents.map((event) => ({
     ...event,
     details: showDetails ? event.details : undefined,
@@ -350,6 +352,16 @@ export default function TracePage() {
               </button>
             </div>
           </form>
+
+          {looksLikeTraceId && (
+            <div
+              role="note"
+              className="rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info flex items-start gap-2"
+            >
+              <Info className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <span>{t('trace.traceIdInputHint')}</span>
+            </div>
+          )}
 
           {inputChanged && (
             <div
@@ -482,7 +494,7 @@ export default function TracePage() {
             />
           )}
 
-          {result && outcome && (
+          {result && outcome && mappedEvents.length > 0 && (
             <section className="min-w-0">
               <h2 className="text-sm font-medium text-surface-ink mb-3">{t('trace.outcome')}</h2>
               <OutcomePanel outcome={outcome} />

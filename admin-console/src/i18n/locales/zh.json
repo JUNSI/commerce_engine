@@ -3715,7 +3715,8 @@
       "retryLater": "追踪视图暂无可立即执行的操作，请稍后重试。",
       "unavailable": "该动作在只读追踪视图中不可用。"
     },
-    "source": "来源"
+    "source": "来源",
+    "traceIdInputHint": "该输入看起来是 traceId。本页按交易引用（订单/报价/支付/意图/待确认编号）查询交易追踪事件；其他服务的 traceId 请到对应观测/审计页查询。"
   },
   "common": {
     "search": "搜索",

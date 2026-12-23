@@ -3715,7 +3715,8 @@
       "retryLater": "No immediate action is available from the trace view; retry later.",
       "unavailable": "This action is not available from the read-only trace view."
     },
-    "source": "Source"
+    "source": "Source",
+    "traceIdInputHint": "This looks like a traceId. This page queries transaction trace events by business reference (order, quote, payment, intent or pending request); traceIds from other services belong to their own observability/audit pages."
   },
   "common": {
     "search": "Search",

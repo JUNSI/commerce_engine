@@ -55,4 +55,33 @@ test.describe('Trace Page & Timeline', () => {
     await expect(page.getByTestId('lang-link-en')).toHaveCount(0)
     await expect(page.getByTestId('lang-link-zh')).toHaveCount(0)
   })
+
+test('not-found reference shows a single honest empty state, not a pending outcome', async ({ page }) => {
+  await page.route(/\/api\/v1\/traces\?/, async (route) => {
+    const ref = new URL(route.request().url()).searchParams.get('reference') || ''
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        code: '200',
+        message: 'success',
+        traceId: 'trace-mock-empty',
+        data: {
+          reference: ref,
+          tenantId: 'maison-a',
+          traceId: 'trace-mock-empty',
+          found: false,
+          events: [],
+          outcome: { type: 'unknown', message: 'No trace events found for reference', allowedActions: [], found: false },
+          details: {},
+        },
+      }),
+    })
+  })
+  await page.goto('/trace?reference=65a4ab6ac0864803a88fd9b93154543a')
+  await expect(page.getByText('Reference not found')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Outcome' })).toHaveCount(0)
+  await expect(page.getByText('Pending', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('This looks like a traceId.')).toBeVisible()
+})
 })

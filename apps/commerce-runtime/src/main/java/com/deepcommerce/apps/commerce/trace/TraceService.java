@@ -219,7 +219,8 @@ public class TraceService {
         String outcomeType;
         List<String> allowedActions = List.of();
         if (events.isEmpty()) {
-            outcomeType = "pending";
+            // No recorded events is absence of evidence, not an in-flight transaction.
+            outcomeType = "unknown";
         } else {
             switch (latestStatus == null ? "" : latestStatus) {
                 case "failure", "failed", "rejected", "declined", "risk_unavailable" -> outcomeType = "failure";
