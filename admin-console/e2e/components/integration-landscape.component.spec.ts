@@ -17,7 +17,7 @@ test.describe('Integration Landscape', () => {
     await expect(page.getByText('Simulated').first()).toBeVisible()
   })
 
-  test('OMS switch uses confirmation dialog and availability returns typed timeout', async ({ page }) => {
+  test('OMS switch uses confirmation dialog and retired availability tool stays absent', async ({ page }) => {
     await page.goto('/ic/landscape')
     await expect(page.getByText('OMS-Baozun').first()).toBeVisible()
     const targetCard = page.locator('#runtime-connector-health article').filter({ hasText: 'OMS-Baozun' }).first()
@@ -30,31 +30,26 @@ test.describe('Integration Landscape', () => {
     await expect(page.getByText(/OMS switched to OMS-Baozun/)).toBeVisible()
 
     const nav = page.locator('nav[aria-label="Navigation"]')
-    await nav.getByRole('link', { name: 'OMS & Availability', exact: true }).click()
+    await nav.getByRole('link', { name: 'OMS Binding', exact: true }).click()
     await expect(page).toHaveURL(/tab=oms/)
-    await page.locator('#availability-sku').fill('RING-001')
-    await page.locator('#availability-simulate').selectOption('timeout')
-    await page.getByRole('button', { name: 'Query Availability' }).click()
-    const result = page.getByTestId('availability-result')
-    await expect(result).toBeVisible()
-    await expect(result).toContainText('Timeout')
-    await expect(result).toContainText('Simulated')
+    await expect(page.locator('#availability-sku')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Query Availability' })).toHaveCount(0)
   })
 
   test('integration navigation is split into three sidebar submenus that switch sections', async ({ page }) => {
     await page.goto('/ic/landscape')
     const nav = page.locator('nav[aria-label="Navigation"]')
-    for (const label of ['OMS & Availability', 'Adapter Directory', 'Runtime & Governance']) {
+    for (const label of ['OMS Binding', 'Adapter Directory', 'Runtime & Governance']) {
       await expect(nav.getByRole('link', { name: label, exact: true })).toBeVisible()
     }
     await expect(nav.getByRole('link', { name: 'Integration Overview', exact: true })).toHaveCount(0)
     await expect(page.getByRole('tablist')).toHaveCount(0)
     await expect(nav.getByRole('link', { name: 'Runtime & Governance', exact: true })).toHaveAttribute('aria-current', 'page')
 
-    await nav.getByRole('link', { name: 'OMS & Availability', exact: true }).click()
+    await nav.getByRole('link', { name: 'OMS Binding', exact: true }).click()
     await expect(page).toHaveURL(/tab=oms/)
-    await expect(nav.getByRole('link', { name: 'OMS & Availability', exact: true })).toHaveAttribute('aria-current', 'page')
-    await expect(page.getByRole('heading', { name: 'OMS & Availability', level: 1 })).toBeVisible()
+    await expect(nav.getByRole('link', { name: 'OMS Binding', exact: true })).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('heading', { name: 'OMS Binding', level: 1 })).toBeVisible()
 
     await nav.getByRole('link', { name: 'Adapter Directory', exact: true }).click()
     await expect(page).toHaveURL(/tab=adapters/)
@@ -146,14 +141,10 @@ test.describe('Integration Landscape', () => {
     await expect(drawer).toHaveCount(0)
   })
 
-  test('availability query shows cached projection and history exposes filters and export', async ({ page }) => {
+  test('OMS binding history exposes filters and export; availability tool retired', async ({ page }) => {
     await page.goto('/ic/landscape?tab=oms')
-    await page.locator('#availability-sku').fill('RING-001')
-    await page.getByRole('button', { name: 'Query Availability' }).click()
-    const result = page.getByTestId('availability-result')
-    await expect(result).toBeVisible()
-    await expect(result).toContainText('Available')
-    await expect(page.getByText('Cached Sellable Projection')).toBeVisible()
+    await expect(page.locator('#availability-sku')).toHaveCount(0)
+    await expect(page.getByText('Cached Sellable Projection')).toHaveCount(0)
     await expect(page.getByText('OMS Switch History')).toBeVisible()
     await expect(page.getByText('Planned failover').first()).toBeVisible()
     await expect(page.locator('#oms-history-operator')).toBeVisible()

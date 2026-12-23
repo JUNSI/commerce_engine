@@ -220,7 +220,7 @@ export default function OmsBindingPanel({
             compact
             title={t('integration.noOmsBound', { defaultValue: 'No OMS connector is bound' })}
             description={t('integration.noOmsBoundDesc', {
-              defaultValue: 'An authorized OMS connector must be bound in a Maison workspace before availability queries can run.',
+              defaultValue: 'An authorized OMS connector must be bound in a Maison workspace before binding operations can run.',
             })}
           />
         )}

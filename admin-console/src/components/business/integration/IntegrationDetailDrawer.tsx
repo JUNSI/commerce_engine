@@ -5,7 +5,6 @@ import {
   FlaskConical,
   Info,
   Lock,
-  PackageSearch,
   Radar,
   Settings,
 } from 'lucide-react'
@@ -37,7 +36,6 @@ interface IntegrationDetailDrawerProps {
   canSwitch?: boolean
   isGroup?: boolean
   onSwitchOver?: () => void
-  onQueryAvailability?: () => void
   onOpenAdapters?: () => void
   canProbe?: boolean
   probeEnabled?: boolean
@@ -61,7 +59,6 @@ export default function IntegrationDetailDrawer({
   canSwitch = false,
   isGroup = false,
   onSwitchOver,
-  onQueryAvailability,
   onOpenAdapters,
   canProbe = false,
   probeEnabled = false,
@@ -79,8 +76,6 @@ export default function IntegrationDetailDrawer({
   const typeLabel = t(`integration.types.${integration.type}`, {
     defaultValue: (integration.type || 'unknown').toUpperCase(),
   })
-  const showQueryAvailability =
-    integration.type === 'oms' && integration.bound === true && !!onQueryAvailability && !isGroup
   const showSwitch = canSwitch && !!onSwitchOver
   const showProbe = canProbe && probeEnabled && !!onProbe && !isGroup && integration.type === 'oms' && integration.simulated !== true
 
@@ -96,12 +91,6 @@ export default function IntegrationDetailDrawer({
         <Button type="button" size="md" variant="secondary" loading={probing} onClick={onProbe}>
           {!probing && <Radar className="h-4 w-4" aria-hidden="true" />}
           {t('integration.probeNow', { defaultValue: 'Probe Health' })}
-        </Button>
-      )}
-      {showQueryAvailability && (
-        <Button type="button" size="md" variant="secondary" onClick={onQueryAvailability}>
-          <PackageSearch className="h-4 w-4" aria-hidden="true" />
-          {t('integration.queryAvailability')}
         </Button>
       )}
       {showSwitch && (

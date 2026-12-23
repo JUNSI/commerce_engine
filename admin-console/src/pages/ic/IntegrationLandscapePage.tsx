@@ -29,7 +29,6 @@ import OmsBindingPanel, {
   type OmsHistoryFilters,
   type OmsHistoryRow,
 } from '@/components/business/integration/OmsBindingPanel'
-import AvailabilityPanel from '@/components/business/integration/AvailabilityPanel'
 import RuntimePanel from '@/components/business/integration/RuntimePanel'
 import {
   deriveHealth,
@@ -64,7 +63,7 @@ const TABS: {
   defaultLabel: string
   icon: React.ElementType
 }[] = [
-  { key: 'oms', labelKey: 'integration.tabs.oms', defaultLabel: 'OMS & Availability', icon: ArrowRightLeft },
+  { key: 'oms', labelKey: 'integration.tabs.oms', defaultLabel: 'OMS Binding', icon: ArrowRightLeft },
   { key: 'adapters', labelKey: 'integration.tabs.adapters', defaultLabel: 'Adapter Directory', icon: Settings },
   { key: 'runtime', labelKey: 'integration.tabs.runtime', defaultLabel: 'Runtime & Governance', icon: Activity },
 ]
@@ -84,7 +83,6 @@ export default function IntegrationLandscapePage() {
   const platformIsGroup = workspace?.type === 'group'
   const queryClient = useQueryClient()
   const canSwitchPermission = usePermission('ic:adapter:switch')
-  const canQueryPermission = usePermission('ic:adapter:availability')
   const canProbePermission = usePermission('ic:adapter:probe')
 
   const [searchParams, setSearchParams] = useSearchParams()
@@ -107,7 +105,6 @@ export default function IntegrationLandscapePage() {
   const [hasLoaded, setHasLoaded] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [lastUpdated, setLastUpdated] = useState<string | null>(null)
-  const [refreshEpoch, setRefreshEpoch] = useState(0)
   const [autoRefresh, setAutoRefresh] = useState(true)
 
   const [pendingSwitch, setPendingSwitch] = useState<IntegrationConnector | null>(null)
@@ -423,7 +420,6 @@ export default function IntegrationLandscapePage() {
       setAcknowledgeUnprobed(false)
       setActionMessage(t('integration.switchSuccess', { name: target.name }))
       setLastSwitchResult(result && typeof result === 'object' ? result : null)
-      setRefreshEpoch((value) => value + 1)
       await loadLandscape()
       await queryClient.invalidateQueries({ queryKey: ['ic-oms-history-page'] })
       await queryClient.invalidateQueries({ queryKey: ['ic-operations'] })
@@ -529,13 +525,6 @@ export default function IntegrationLandscapePage() {
       setProbingKey(null)
     }
   }
-
-  const handleAvailabilitySuccess = useCallback(() => {
-    void loadLandscape()
-    void queryClient.invalidateQueries({ queryKey: ['ic-operations'] })
-  }, [loadLandscape, queryClient])
-
-  const availabilityResetKey = `${effectiveWorkspaceId || 'none'}:${generation}:${refreshEpoch}:${boundOms?.id || 'none'}`
 
   const boundHealth = boundOms ? deriveHealth(boundOms, t) : null
   const boundKind = boundOms ? sourceKind(boundOms) : 'unverified'
@@ -715,7 +704,7 @@ export default function IntegrationLandscapePage() {
             <p className="mt-0.5 text-xs leading-relaxed">
               {t('integration.groupReadOnlyDesc', {
                 defaultValue:
-                  'OMS binding switches and sellable availability queries require a Maison workspace. Connector data shown here is read-only. Use Page data source to view a Maison without switching the platform workspace.',
+                  'OMS binding switches require a Maison workspace. Connector data shown here is read-only. Use Page data source to view a Maison without switching the platform workspace.',
               })}
             </p>
           </div>
@@ -852,14 +841,6 @@ export default function IntegrationLandscapePage() {
                     exporting: exportingHistory,
                   }}
                 />
-                <AvailabilityPanel
-                  isGroup={isGroup}
-                  canQuery={!isGroup && canQueryPermission}
-                  simulatorAllowed={capabilities?.simulatorAllowed === true}
-                  resetKey={availabilityResetKey}
-                  workspaceScope={requestScope}
-                  onAvailabilitySuccess={handleAvailabilitySuccess}
-                />
               </div>
             )}
 
@@ -926,9 +907,6 @@ export default function IntegrationLandscapePage() {
               }
             : undefined
         }
-        onQueryAvailability={() => {
-          setTab('oms')
-        }}
         onOpenAdapters={
           activeTab === 'adapters'
             ? undefined

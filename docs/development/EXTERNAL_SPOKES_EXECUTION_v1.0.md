@@ -91,3 +91,9 @@
 - **4 宿主抽屉内嵌反查**：ServiceDetailDrawer 新增"内嵌模块"区（embeddedIn==宿主，共享 `service-registry-all` 缓存，新 `useAllServices` hook；点击跳子抽屉）；adapter-framework/oms-sap-adapter 等内嵌库经 integration-runtime 抽屉可达（实测 6 子：内嵌 2+条件 4）。
 - **5 目录不再复述 spoke 治理**：ServiceBlock 移除 mode chip/fail-closed 徽标/就绪链接；ServicesTab 移除 spokeQuery/SERVICE_SPOKE_KEY/权限门；权威 mode/fail-closed 仅在运行与治理就绪面板。
 - **验证**：tsc / i18n 4192 parity / hygiene 全绿；Playwright 234 passed（含抽屉内嵌列表新断言）；H2 smoke 12 步 PASS；browser 探针目录无适配器分区/carrier 行、抽屉反查与跳转正确；1440 zh 截图确认；无 console error。决策 D-135。
+
+## 11. 退役非生产可售查询工具（2026-12-23）
+
+- 删除「库存可售查询」非生产工具卡（AvailabilityPanel 623 行）：SKU/数量/渠道/节点/销售主体表单、模拟结果覆盖、查询按钮、集团只读横幅、依赖查询的缓存投影回读（无查询即不可达）。连带删除抽屉 Query Availability 动作、页面 canQueryPermission/handleAvailabilitySuccess/availabilityResetKey/refreshEpoch、barrel export。
+- OMS Tab 更名 OMS 绑定 / OMS Binding（tab+侧边栏）；仅余当前绑定摘要、授权与可切换矩阵（切换动作）、切换历史。集团横幅与未绑定空态改述为绑定治理。44 个废弃 i18n 键清理；e2e 改为断言工具缺席+保留切换/历史/过滤/导出；smoke 步骤更名并以缺席守卫替换可售断言（切换流保留）。
+- 验证：tsc / i18n 4148 parity / hygiene 全绿；Playwright 234 passed；H2 smoke 12 步 PASS（切换流 intact）；browser 探针无 #availability-sku/库存可售查询、OMS 页=绑定+矩阵+历史、标题匹配、零溢出；maison zh 截图确认；无 console error。决策 D-136。

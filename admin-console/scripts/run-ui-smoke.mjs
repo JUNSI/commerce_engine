@@ -95,7 +95,7 @@ await step('policy simulator real evaluate + draft create + self-approval blocke
   log('policy result visible hint:', resultText)
 })
 
-await step('integration landscape real data + availability timeout + OMS switch', async () => {
+await step('integration landscape real data + OMS switch', async () => {
   await page.goto(`${base}/ic/landscape`)
   await page.getByText('OMS-Baison').first().waitFor({ timeout: 10000 })
   // OMS-Baozun is bound to another Maison in the synthetic seed; cross-Maison switch must not be offered.
@@ -104,22 +104,9 @@ await step('integration landscape real data + availability timeout + OMS switch'
   if (await otherOmsCard.getByRole('button', { name: '切换', exact: true }).count()) {
     throw new Error('cross-Maison/unauthorized OMS connector exposed a switch action')
   }
-  await navLink('OMS 与可售').click()
-  await page.locator('#availability-sku').fill('RING-001')
-  await page.locator('#availability-simulate').selectOption('timeout')
-  await page.getByRole('button', { name: '查询可售' }).click()
-  const avail = page.getByTestId('availability-result')
-  await avail.waitFor({ timeout: 10000 })
-  const availText = await avail.innerText()
-  if (!/TIMEOUT/.test(availText) && !/技术超时/.test(availText)) throw new Error('availability not typed timeout: ' + availText)
-  if (!/模拟来源/.test(availText)) throw new Error('simulated source not labeled: ' + availText)
-
-  // Available query writes a projection; the cached projection panel must read it back from Integration Runtime.
-  await page.locator('#availability-simulate').selectOption('available')
-  await page.getByRole('button', { name: '查询可售' }).click()
-  await avail.getByText(/AVAILABLE|可售/).first().waitFor({ timeout: 10000 })
-  await page.getByText('可售缓存投影').waitFor({ timeout: 10000 })
-  await page.getByText('Projection ID').first().waitFor({ timeout: 10000 })
+  await navLink('OMS 绑定').click()
+  // The non-production availability query tool was retired from the console.
+  if (await page.locator('#availability-sku').count()) throw new Error('retired availability query tool still rendered')
 
   // Switch to the second authorized OMS for maison-a with explicit unprobed acknowledgement, then switch back.
   await navLink('运行与治理').click()
@@ -135,7 +122,7 @@ await step('integration landscape real data + availability timeout + OMS switch'
     await page.getByText(new RegExp('OMS 已切换为 ' + name)).waitFor({ timeout: 15000 })
   }
   await switchTo('OMS-Baison Canary', 'Local H2 smoke switch to canary')
-  await navLink('OMS 与可售').click()
+  await navLink('OMS 绑定').click()
   await page.getByText('OMS-Baison Canary').first().waitFor({ timeout: 10000 })
   await page.getByText('Local H2 smoke switch to canary').first().waitFor({ timeout: 10000 })
   await navLink('运行与治理').click()
