@@ -1,15 +1,14 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
-import { Activity, ArrowRightLeft, CreditCard, Database, Eye, FileCode2, Globe, Lock, Search, Server, ShieldCheck, Truck, Users } from 'lucide-react'
+import { Activity, Eye, FileCode2, Lock, Search, ShieldCheck } from 'lucide-react'
 import Input from '@/components/ui/Input'
 import NativeSelect from '@/components/ui/NativeSelect'
 import Button from '@/components/ui/Button'
 import Badge from '@/components/ui/Badge'
-import StatusBadge from '@/components/ui/StatusBadge'
 import EmptyState from '@/components/EmptyState'
+import ConnectorBlock from './ConnectorBlock'
 import {
-  deriveHealth,
   healthDetailLabel,
   isAuthorizationApplicable,
   isConnectorReadOnly,
@@ -27,18 +26,6 @@ interface AdapterDirectoryPanelProps {
   probeEnabled?: boolean
 }
 
-const TYPE_ICONS: Record<string, React.ElementType> = {
-  oms: ArrowRightLeft,
-  payment: CreditCard,
-  channel: Globe,
-  logistics: Truck,
-  sap: Database,
-  crm: Users,
-}
-
-function typeIcon(type: string) {
-  return TYPE_ICONS[type] || Server
-}
 
 export default function AdapterDirectoryPanel({
   integrations,
@@ -135,11 +122,11 @@ export default function AdapterDirectoryPanel({
         </div>
         <div className="flex flex-wrap gap-2">
           <Link
-            to="/av/adapters"
+            to="/ic/landscape?tab=runtime"
             className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md border border-surface-border bg-surface-card px-3 py-2 text-xs font-medium text-surface-secondary hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
           >
             <Activity className="h-4 w-4" aria-hidden="true" />
-            {t('integration.openObservability', { defaultValue: 'Adapter observability' })}
+            {t('integration.openRuntimeGovernance', { defaultValue: 'Open Runtime & Governance' })}
           </Link>
           <Link
             to="/sc/audit"
@@ -162,51 +149,40 @@ export default function AdapterDirectoryPanel({
       ) : (
         <div className="space-y-3">
           {filtered.map((item) => {
-            const health = deriveHealth(item, t)
             const kind = sourceKind(item)
             const readOnly = isConnectorReadOnly(item, { isGroup })
-            const TypeIcon = typeIcon(item.type)
             const typeLabel = t(`integration.types.${item.type}`, { defaultValue: item.type.toUpperCase() })
             return (
-              <article key={item.id} className="rounded-md border border-surface-border bg-surface-card p-4">
-                <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-                  <div className="flex min-w-0 items-start gap-3">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-surface-border bg-surface-page text-status-info">
-                      <TypeIcon className="h-4 w-4" aria-hidden="true" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <h3 className="text-sm font-semibold text-surface-ink">{item.name}</h3>
-                        <Badge tone="default" size="sm">{typeLabel}</Badge>
-                        <Badge tone={sourceBadgeTone(kind)} size="sm">{sourceLabel(item, t)}</Badge>
-                        {readOnly && (
-                          <Badge tone="default" size="sm">
-                            <Lock className="h-3 w-3" aria-hidden="true" />
-                            {t('integration.readOnly', { defaultValue: 'Read-only' })}
-                          </Badge>
-                        )}
-                        {!isAuthorizationApplicable(item) && item.type === 'oms' && (
-                          <Badge tone="default" size="sm">
-                            {t('integration.maisonScoped', { defaultValue: 'Maison-scoped' })}
-                          </Badge>
-                        )}
-                      </div>
-                      <p className="mt-0.5 break-all font-mono text-xs text-surface-muted">{item.id}</p>
-                      {item.description && (
-                        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-surface-secondary">
-                          {item.description}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 flex-col items-start gap-2 sm:flex-row sm:items-center lg:flex-col lg:items-end">
-                    <StatusBadge tone={health.tone} label={health.label} icon={health.icon} size="sm" />
-                    <Button type="button" size="sm" variant="secondary" onClick={() => onViewDetail(item.id)}>
-                      <Eye className="h-4 w-4" aria-hidden="true" />
-                      {t('integration.viewDetails', { defaultValue: 'View Details' })}
-                    </Button>
-                  </div>
+              <ConnectorBlock
+                key={item.id}
+                connector={item}
+                actions={
+                  <Button type="button" size="sm" variant="secondary" onClick={() => onViewDetail(item.id)}>
+                    <Eye className="h-4 w-4" aria-hidden="true" />
+                    {t('integration.viewDetails', { defaultValue: 'View Details' })}
+                  </Button>
+                }
+              >
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  <Badge tone="default" size="sm">{typeLabel}</Badge>
+                  <Badge tone={sourceBadgeTone(kind)} size="sm">{sourceLabel(item, t)}</Badge>
+                  {readOnly && (
+                    <Badge tone="default" size="sm">
+                      <Lock className="h-3 w-3" aria-hidden="true" />
+                      {t('integration.readOnly', { defaultValue: 'Read-only' })}
+                    </Badge>
+                  )}
+                  {!isAuthorizationApplicable(item) && item.type === 'oms' && (
+                    <Badge tone="default" size="sm">
+                      {t('integration.maisonScoped', { defaultValue: 'Maison-scoped' })}
+                    </Badge>
+                  )}
                 </div>
+                {item.description && (
+                  <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-surface-secondary">
+                    {item.description}
+                  </p>
+                )}
                 <dl className="mt-3 grid grid-cols-1 gap-x-4 gap-y-2 border-t border-surface-border/60 pt-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
                   <div className="min-w-0">
                     <dt className="text-surface-muted">{t('integration.provider', { defaultValue: 'Provider' })}</dt>
@@ -241,7 +217,7 @@ export default function AdapterDirectoryPanel({
                   <span className="font-mono">{item.healthPath || '/health'}</span>
                   <span className="min-w-0 break-words">{healthDetailLabel(item, t)}</span>
                 </div>
-              </article>
+              </ConnectorBlock>
             )
           })}
         </div>

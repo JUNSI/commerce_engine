@@ -75,7 +75,7 @@ test.describe('AV observability views', () => {
     await expect(page.getByRole('link', { name: /Open order/ })).toHaveAttribute('href', '/oc/orders?search=ORD-1001')
   })
 
-  test('adapter observability shows Integration Runtime connectors and real probe fields', async ({ page }) => {
+  test('adapter observability redirects to runtime governance and keeps legacy probes folded', async ({ page }) => {
     await installMockPlatform(page)
     await loginAsMock(page, 'sys_admin', 'maison-cartier')
     await json(page, /\/api\/v1\/integrations\/landscape$/, [
@@ -93,11 +93,15 @@ test.describe('AV observability views', () => {
       },
     ])
     await page.goto('/av/adapters')
-    await expect(page.getByRole('heading', { name: 'Integration Service Connectors' })).toBeVisible()
+    await expect(page).toHaveURL(/\/ic\/landscape\?tab=runtime/)
+    await expect(page.getByRole('heading', { name: 'Integration Service Connectors' })).toHaveCount(0)
     await expect(page.getByText('OMS-Baison').first()).toBeVisible()
+    const legacyToggle = page.getByRole('button', { name: /Legacy adapter service probes/ })
+    await expect(legacyToggle).toHaveAttribute('aria-expanded', 'false')
+    await legacyToggle.click()
+    await expect(legacyToggle).toHaveAttribute('aria-expanded', 'true')
     await expect(page.getByText('CONNECTION_REFUSED')).toBeVisible()
     await expect(page.getByText('812 ms')).toBeVisible()
-    await expect(page.getByText('1.0.0')).toHaveCount(0)
   })
 
   test('topology renders metadata, warnings and filters without overlapping SVG nodes', async ({ page }) => {

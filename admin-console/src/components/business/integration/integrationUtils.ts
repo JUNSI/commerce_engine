@@ -1,11 +1,18 @@
 import {
   AlertTriangle,
+  ArrowRightLeft,
   Ban,
   CheckCircle2,
   Clock,
+  CreditCard,
+  Database,
   FlaskConical,
+  Globe,
   HelpCircle,
+  Server,
   ShieldAlert,
+  Truck,
+  Users,
   XCircle,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -456,4 +463,18 @@ export function connectorDescription(item: Pick<IntegrationConnector, 'id' | 'de
     return t(key, { defaultValue: item.description || '' })
   }
   return item.description || ''
+}
+
+/** Shared connector type icon so every connector list renders the same visual grammar. */
+const CONNECTOR_TYPE_ICONS: Record<string, LucideIcon> = {
+  oms: ArrowRightLeft,
+  payment: CreditCard,
+  channel: Globe,
+  logistics: Truck,
+  sap: Database,
+  crm: Users,
+}
+
+export function connectorTypeIcon(type: string): LucideIcon {
+  return CONNECTOR_TYPE_ICONS[String(type || '').toLowerCase()] || Server
 }

@@ -59,3 +59,9 @@
 - 默认 spokes simulated/disabled 且 failClosed=false；OMS 模拟 probe 200（现状不变）；notification disabled→403；customization disabled 传入→400；module 门全 false；前端能力矩阵/销售下拉回到 3 渠道、就绪面板 simulated 无红警、无 console error。
 - 后端五模块全量 272 tests 全绿（integration 84 / commerce 61 / payment 12 / management 13 / admin-bff 102）；`npm run verify` 全绿；全量 Playwright **232 passed**；`run-ui-smoke.mjs` 12 步 PASS（403 仅为步骤内故意 mock 的 landscape，已加 403 URL 日志便于诊断）。
 - 结论：Batch 1 功能在启用/默认两态均真实可用；live 真实 transport 仍待凭证接入（fail-closed 保持）。
+
+## 6. 页面融合（适配器目录 / 适配器观测 / 运行与治理，2026-12-23）
+
+- **Step 1 统一列表语法**：新增共享 `ConnectorBlock`（类型图标 + 名称/ID + deriveHealth 状态徽标 + 来源/类型/环境 + 最近探测 + 动作），适配器目录与运行与治理复用；目录保留配置元数据网格，运行保留探测/详情动作；运行列表扁平化（移除类型分组头），两页行语法完全一致；`connectorTypeIcon` 共享。
+- **Step 2 观测并入运行**：`/av/adapters` 重定向到 `/ic/landscape?tab=runtime`；侧边栏"适配器观测"移除；`AdapterGalleryView` 删除；其唯一独有内容（退役 legacy 适配器探测）成为运行页默认折叠、明确 Legacy 标记的 `LegacyAdapterProbesPanel`（av:view 门控）；重复的连接器上表移除（每页单次 landscape fetching）。
+- **验证**：verify 全绿（4191 i18n 键）、Playwright 234 passed（含跨页状态标签一致性断言、重定向断言、legacy 折叠断言）、H2 smoke 12 步 PASS、真栈截图两页行语法一致、无 console error。决策 D-131。

@@ -10,7 +10,6 @@ import MttrReportView from './components/MttrReportView'
 import DegradationMatrixView from './components/DegradationMatrixView'
 import ChaosDrillView from './components/ChaosDrillView'
 import SagaCompensationView from './components/SagaCompensationView'
-import AdapterGalleryView from './components/AdapterGalleryView'
 import ScriptLibraryView from './components/ScriptLibraryView'
 import TheaterView from './components/TheaterView'
 import { AV_LAB_ENABLED, AV_MTTR_ENABLED } from '@/config/featureFlags'
@@ -42,7 +41,6 @@ const BASE_GROUPS: ViewGroup[] = [
     key: 'posture',
     tabs: [
       { key: 'graph', labelKey: 'menu.avGraph', defaultLabel: 'Topology', titleKey: 'av.graphTitle' },
-      { key: 'adapters', labelKey: 'menu.avAdapters', defaultLabel: 'Adapter Observability', titleKey: 'av.adaptersTitle' },
       { key: 'mttr', labelKey: 'menu.avMttr', defaultLabel: 'MTTR', titleKey: 'av.mttrTitle' },
     ],
   },
@@ -83,6 +81,11 @@ export default function AVPage() {
   // Legacy /av/trace is retired; /trace is the single transaction trace entry.
   if (!activeTab || activeTab === 'trace') {
     return <Navigate to="/trace" replace />
+  }
+
+  // Step 2 fusion: adapter observability merged into Runtime & Governance.
+  if (activeTab === 'adapters') {
+    return <Navigate to="/ic/landscape?tab=runtime" replace />
   }
 
   const knownView = VIEW_KEYS.has(activeTab)
@@ -141,7 +144,6 @@ export default function AVPage() {
           {activeTab === 'degradation' && <DegradationMatrixView />}
           {activeTab === 'chaos' && <ChaosDrillView />}
           {activeTab === 'saga' && <SagaCompensationView />}
-          {activeTab === 'adapters' && <AdapterGalleryView />}
           {activeTab === 'scripts' && <ScriptLibraryView />}
           {activeTab === 'theater' && <TheaterView />}
         </div>

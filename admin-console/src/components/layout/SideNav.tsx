@@ -164,7 +164,6 @@ const MAISON_MENU: MenuItem[] = [
       { to: '/trace', labelKey: 'menu.trace', permission: 'av:view' },
       { to: '/av/waterfall', labelKey: 'menu.avWaterfall', permission: 'av:view' },
       { to: '/av/graph', labelKey: 'menu.avGraph', permission: 'av:view' },
-      { to: '/av/adapters', labelKey: 'menu.avAdapters', permission: 'av:view' },
       { to: '/av/reconciliation', labelKey: 'menu.avReconciliation', permission: 'av:view' },
       { to: '/av/replay', labelKey: 'menu.avReplay', permission: 'av:view' },
       ...(AV_MTTR_ENABLED ? [{ to: '/av/mttr', labelKey: 'menu.avMttr', permission: 'av:view' }] : []),

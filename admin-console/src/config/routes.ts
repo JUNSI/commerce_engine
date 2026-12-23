@@ -33,7 +33,7 @@ export const ROUTE_META: RouteMeta[] = [
   { path: '/av/reconciliation', titleKey: 'av.reconciliationTitle', breadcrumbKey: 'menu.avReconciliation', permissions: ['av:view'], workspaceTypes: ['maison'] },
   { path: '/av/graph', titleKey: 'av.graphTitle', breadcrumbKey: 'menu.avGraph', permissions: ['av:view'], workspaceTypes: ['maison'] },
   { path: '/av/mttr', titleKey: 'av.mttrTitle', breadcrumbKey: 'menu.avMttr', permissions: ['av:view'], workspaceTypes: ['maison'] },
-  { path: '/av/adapters', titleKey: 'av.adaptersTitle', breadcrumbKey: 'menu.avAdapters', permissions: ['av:view'], workspaceTypes: ['maison'] },
+  { path: '/av/adapters', titleKey: 'menu.integrationRuntime', breadcrumbKey: 'menu.integration', permissions: ['av:view'], workspaceTypes: ['maison'] },
   { path: '/av/degradation', titleKey: 'av.degradationTitle', breadcrumbKey: 'menu.avDegradation', permissions: ['av:view'], workspaceTypes: ['maison'] },
   { path: '/av/chaos', titleKey: 'av.chaosTitle', breadcrumbKey: 'menu.avChaos', permissions: ['av:view'], workspaceTypes: ['maison'] },
   { path: '/av/saga', titleKey: 'av.sagaTitle', breadcrumbKey: 'menu.avSaga', permissions: ['av:view'], workspaceTypes: ['maison'] },
