@@ -31,7 +31,7 @@ export default function ConnectorBlock({ connector, actions, children }: Connect
       : t('integration.neverProbed', { defaultValue: 'Never probed' })
 
   return (
-    <article className="rounded-md border border-surface-border bg-surface-page p-3.5">
+    <article data-testid="connector-block" className="rounded-md border border-surface-border bg-surface-page p-3.5">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-surface-border bg-surface-card text-status-info">

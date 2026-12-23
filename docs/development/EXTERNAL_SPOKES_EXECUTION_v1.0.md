@@ -65,3 +65,9 @@
 - **Step 1 统一列表语法**：新增共享 `ConnectorBlock`（类型图标 + 名称/ID + deriveHealth 状态徽标 + 来源/类型/环境 + 最近探测 + 动作），适配器目录与运行与治理复用；目录保留配置元数据网格，运行保留探测/详情动作；运行列表扁平化（移除类型分组头），两页行语法完全一致；`connectorTypeIcon` 共享。
 - **Step 2 观测并入运行**：`/av/adapters` 重定向到 `/ic/landscape?tab=runtime`；侧边栏"适配器观测"移除；`AdapterGalleryView` 删除；其唯一独有内容（退役 legacy 适配器探测）成为运行页默认折叠、明确 Legacy 标记的 `LegacyAdapterProbesPanel`（av:view 门控）；重复的连接器上表移除（每页单次 landscape fetching）。
 - **验证**：verify 全绿（4191 i18n 键）、Playwright 234 passed（含跨页状态标签一致性断言、重定向断言、legacy 折叠断言）、H2 smoke 12 步 PASS、真栈截图两页行语法一致、无 console error。决策 D-131。
+
+## 7. 全景退役与浏览器复检优化（2026-12-23）
+
+- **全景（Overview）退役**：融合后全景成为连接器实体的第四份重复渲染（自有卡片/网格语法+5 过滤器）。其独有能力已吸收：OMS 切换移入运行与治理行（同 `isSwitchEligible` 门+确认对话框）；连接器事实源已在目录+运行。`/ic/landscape` 默认 `tab=runtime`，`?tab=overview`/缺省 tab 经 replace 导航规范化；侧边栏全景入口移除；`IntegrationLandscape.tsx` 删除；命名退役（integration.title / menu.integrationLandscape → Integration Connectors / 集成连接器）。集成区仅余三视图：OMS 与可售 / 适配器目录 / 运行与治理。
+- **浏览器复检优化**：标题层级修正（运行摘要/接入就绪/主数据/遗留探测头与新增目录列表头均为真 h2；目录列表新增"连接器配置 n/n"节头）；目录只读提示紧凑化；运行无匹配态改用共享 EmptyState；集团作用域下运行 OMS 行显示与目录一致的 Maison 专属徽标；共享 `data-testid="connector-block"` 取代旧 overview testid。两页基础排序一致；运行仅将"需要关注"置顶（过滤芯片明示）。
+- **验证**：tsc / i18n 4185 parity / hygiene 全绿；Playwright 234 passed；H2 smoke 12 步 PASS；in-app browser 探针确认 URL 规范化、标题随视图、零横向溢出、遗留探测默认折叠、无"全景"残留；真栈 zh 截图两入口行语法一致。决策 D-132。

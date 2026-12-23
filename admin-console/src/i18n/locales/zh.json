@@ -99,7 +99,7 @@
     "governance": "系统治理",
     "salesWorkspace": "销售工作区",
     "toggleMenu": "切换菜单",
-    "integrationLandscape": "集成全景",
+    "integrationLandscape": "集成连接器",
     "expandNavigation": "展开导航",
     "collapseNavigation": "收起导航",
     "adapterManagement": "适配器管理",
@@ -107,7 +107,6 @@
     "theme": "主题",
     "themeSystem": "跟随系统",
     "businessServices": "业务服务",
-    "integrationOverview": "全景",
     "integrationOms": "OMS 与可售",
     "integrationAdapters": "适配器目录",
     "integrationRuntime": "运行与治理"
@@ -2992,7 +2991,7 @@
     }
   },
   "integration": {
-    "title": "集成全景",
+    "title": "集成连接器",
     "connection": "连接",
     "operation": "操作",
     "source": "来源",
@@ -3051,8 +3050,6 @@
     "operationSucceeded": "最近操作成功",
     "operationFailed": "最近操作失败",
     "noIntegrations": "暂无连接器",
-    "gridView": "网格视图",
-    "topologyView": "拓扑视图",
     "type": "类型",
     "types": {
       "payment": "支付",
@@ -3111,9 +3108,6 @@
     "lastOperation": "最近操作",
     "typeFilter": "按类型筛选",
     "searchPlaceholder": "搜索名称、ID、类型、描述…",
-    "viewMode": "视图模式",
-    "groupedView": "按类型分组",
-    "groupedDirectoryHint": "按连接器类型分组的目录（并非实时依赖拓扑）",
     "noMatchingConnectors": "无匹配的连接器",
     "noMatchingConnectorsDesc": "请调整类型筛选或搜索关键词以查看可用连接器。",
     "clearFilters": "清除筛选",
@@ -3210,7 +3204,6 @@
       "paymentWechat": "由 支付服务 托管；在集成全景中只读"
     },
     "actions": "操作",
-    "advancedFilters": "高级连接器筛选",
     "applyFilters": "应用",
     "authMode": "认证方式",
     "autoRefresh": "自动刷新（30 秒）",
@@ -3351,7 +3344,8 @@
     "legacyProbesNote": "已退役遗留适配器服务的探测记录。上方集成服务连接器健康为权威来源；本区仅作历史参考。",
     "legacyProbesLoadFailed": "加载遗留适配器探测失败",
     "legacyProbesEmpty": "暂无遗留适配器探测",
-    "openRuntimeGovernance": "打开运行与治理"
+    "openRuntimeGovernance": "打开运行与治理",
+    "directoryListTitle": "连接器配置"
   },
   "policy": {
     "title": "政策模拟",

@@ -99,7 +99,7 @@ await step('integration landscape real data + availability timeout + OMS switch'
   await page.goto(`${base}/ic/landscape`)
   await page.getByText('OMS-Baison').first().waitFor({ timeout: 10000 })
   // OMS-Baozun is bound to another Maison in the synthetic seed; cross-Maison switch must not be offered.
-  const otherOmsCard = page.getByTestId('integration-card').filter({ hasText: 'OMS-Baozun' }).first()
+  const otherOmsCard = page.getByTestId('connector-block').filter({ hasText: 'OMS-Baozun' }).first()
   await otherOmsCard.waitFor({ timeout: 10000 })
   if (await otherOmsCard.getByRole('button', { name: '切换', exact: true }).count()) {
     throw new Error('cross-Maison/unauthorized OMS connector exposed a switch action')
@@ -122,9 +122,9 @@ await step('integration landscape real data + availability timeout + OMS switch'
   await page.getByText('Projection ID').first().waitFor({ timeout: 10000 })
 
   // Switch to the second authorized OMS for maison-a with explicit unprobed acknowledgement, then switch back.
-  await navLink('全景').click()
+  await navLink('运行与治理').click()
   const switchTo = async (name, reason) => {
-    const card = page.getByTestId('integration-card').filter({ hasText: name }).first()
+    const card = page.getByTestId('connector-block').filter({ hasText: name }).first()
     await card.waitFor({ timeout: 10000 })
     await card.getByRole('button', { name: '切换', exact: true }).click()
     const dialog = page.getByRole('dialog')
@@ -138,7 +138,7 @@ await step('integration landscape real data + availability timeout + OMS switch'
   await navLink('OMS 与可售').click()
   await page.getByText('OMS-Baison Canary').first().waitFor({ timeout: 10000 })
   await page.getByText('Local H2 smoke switch to canary').first().waitFor({ timeout: 10000 })
-  await navLink('全景').click()
+  await navLink('运行与治理').click()
   await switchTo('OMS-Baison', 'Local H2 smoke switch back to primary')
   await navLink('运行与治理').click()
   await page.getByRole('button', { name: '最近动态' }).click()

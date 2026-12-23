@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import {
   Activity,
   AlertTriangle,
+  ArrowRightLeft,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -19,6 +20,7 @@ import {
 import Badge, { type BadgeTone } from '@/components/ui/Badge'
 import Button from '@/components/ui/Button'
 import StatusInline from '@/components/ui/StatusInline'
+import EmptyState from '@/components/EmptyState'
 import { useModuleAvailability } from '@/hooks/useModuleAvailability'
 import { integrationApi, type SpokeReadiness } from '@/services/api'
 import { apiErrorMessage } from '@/utils/errors'
@@ -29,6 +31,7 @@ import LegacyAdapterProbesPanel from './LegacyAdapterProbesPanel'
 import {
   deriveHealth,
   isAuthorizationApplicable,
+  isSwitchEligible,
   operationActionLabel,
   type IntegrationConnector,
 } from './integrationUtils'
@@ -51,6 +54,8 @@ interface RuntimePanelProps {
   masterDataError?: string | null
   onRetryMasterData?: () => void
   canProbe?: boolean
+  canSwitch?: boolean
+  onSwitchOver?: (connector: IntegrationConnector) => void
   onProbe?: (connector: IntegrationConnector) => void
   onProbeAll?: () => void
   probingKey?: string | null
@@ -110,6 +115,8 @@ export default function RuntimePanel({
   masterDataError = null,
   onRetryMasterData,
   canProbe = false,
+  canSwitch = false,
+  onSwitchOver,
   onProbe,
   onProbeAll,
   probingKey = null,
@@ -320,9 +327,9 @@ export default function RuntimePanel({
       >
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0">
-            <p id="runtime-summary-title" className="text-xs font-medium uppercase tracking-wider text-surface-muted">
+            <h2 id="runtime-summary-title" className="text-xs font-medium uppercase tracking-wider text-surface-muted">
               {t('integration.runtimeSummaryTitle', { defaultValue: 'Runtime health summary' })}
-            </p>
+            </h2>
             <p className="mt-1.5 text-base font-semibold text-surface-ink sm:text-lg">{summaryHeadline}</p>
             <p className="mt-1 text-xs leading-relaxed text-surface-secondary">{summaryCounts}</p>
             {attentionChips.length > 0 && (
@@ -434,12 +441,7 @@ export default function RuntimePanel({
             {t('integration.noIntegrations')}
           </p>
         ) : filteredIntegrations.length === 0 ? (
-          <p
-            role="status"
-            className="rounded-md border border-dashed border-surface-border bg-surface-page px-3 py-3 text-xs text-surface-muted"
-          >
-            {t('integration.noMatchingConnectors', { defaultValue: 'No matching connectors' })}
-          </p>
+          <EmptyState variant="empty" compact title={t('integration.noMatchingConnectors', { defaultValue: 'No matching connectors' })} />
         ) : (
           <div className="space-y-2">
             {filteredIntegrations.map((item) => {
@@ -450,6 +452,12 @@ export default function RuntimePanel({
                   connector={item}
                   actions={
                     <>
+                      {canSwitch && onSwitchOver && isSwitchEligible(item, { isGroup, canSwitchPermission: canSwitch }) && (
+                        <Button type="button" size="sm" variant="secondary" onClick={() => onSwitchOver(item)}>
+                          <ArrowRightLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                          {t('integration.switchOver', { defaultValue: 'Switch Over' })}
+                        </Button>
+                      )}
                       {showProbe && (
                         <Button
                           type="button"
@@ -468,7 +476,15 @@ export default function RuntimePanel({
                       </Button>
                     </>
                   }
-                />
+                >
+                  {item.type === 'oms' && !isAuthorizationApplicable(item) && (
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <Badge tone="default" size="sm">
+                        {t('integration.maisonScoped', { defaultValue: 'Maison-scoped' })}
+                      </Badge>
+                    </div>
+                  )}
+                </ConnectorBlock>
               )
             })}
           </div>
@@ -479,9 +495,9 @@ export default function RuntimePanel({
         aria-labelledby="runtime-spoke-readiness-title"
         className="rounded-md border border-surface-border bg-surface-card text-surface-ink"
       >
+        <h2 id="runtime-spoke-readiness-title" className="text-base font-semibold text-surface-ink">
         <button
           type="button"
-          id="runtime-spoke-readiness-title"
           aria-expanded={showSpokeReadiness}
           aria-controls="runtime-spoke-readiness-panel"
           onClick={() => setShowSpokeReadiness((value) => !value)}
@@ -518,6 +534,7 @@ export default function RuntimePanel({
             )}
           </span>
         </button>
+        </h2>
         {showSpokeReadiness && (
           <div id="runtime-spoke-readiness-panel" className="space-y-4 border-t border-surface-border px-4 py-4 sm:px-5">
             <p className="text-xs leading-relaxed text-surface-muted">
@@ -940,9 +957,9 @@ export default function RuntimePanel({
           aria-labelledby="runtime-master-data-title"
           className="rounded-md border border-surface-border bg-surface-card text-surface-ink"
         >
+          <h2 id="runtime-master-data-title" className="text-base font-semibold text-surface-ink">
           <button
             type="button"
-            id="runtime-master-data-title"
             aria-expanded={showMasterData}
             aria-controls="runtime-master-data-panel"
             onClick={() => setShowMasterData((value) => !value)}
@@ -970,6 +987,7 @@ export default function RuntimePanel({
               )}
             </span>
           </button>
+          </h2>
           {showMasterData && (
             <div id="runtime-master-data-panel" className="space-y-3 border-t border-surface-border px-4 py-4 sm:px-5">
               {masterDataLoading ? (

@@ -8,19 +8,19 @@ test.describe('Integration Landscape', () => {
     await loginAsMock(page, 'sys_admin', 'maison-cartier')
   })
 
-  test('renders real connector cards with health and simulated labels', async ({ page }) => {
+  test('default landing is runtime governance with unified connector rows', async ({ page }) => {
     await page.goto('/ic/landscape')
-    await expect(page.getByRole('heading', { name: 'Integration Landscape', level: 1 })).toBeVisible()
+    await expect(page).toHaveURL(/tab=runtime/)
+    await expect(page.getByRole('heading', { name: 'Runtime & Governance', level: 1 })).toBeVisible()
     await expect(page.getByText('OMS-Baison').first()).toBeVisible()
     await expect(page.getByText('Alipay (Payment Runtime)').first()).toBeVisible()
     await expect(page.getByText('Simulated').first()).toBeVisible()
-    await expect(page.getByText('Payment Service owned').first()).toBeVisible()
   })
 
   test('OMS switch uses confirmation dialog and availability returns typed timeout', async ({ page }) => {
     await page.goto('/ic/landscape')
     await expect(page.getByText('OMS-Baozun').first()).toBeVisible()
-    const targetCard = page.getByTestId('integration-card').filter({ hasText: 'OMS-Baozun' }).first()
+    const targetCard = page.locator('#runtime-connector-health article').filter({ hasText: 'OMS-Baozun' }).first()
     await targetCard.getByRole('button', { name: 'Switch Over' }).click()
     const dialog = page.getByRole('dialog')
     await expect(dialog).toBeVisible()
@@ -41,14 +41,15 @@ test.describe('Integration Landscape', () => {
     await expect(result).toContainText('Simulated')
   })
 
-  test('integration navigation is split into four sidebar submenus that switch sections', async ({ page }) => {
+  test('integration navigation is split into three sidebar submenus that switch sections', async ({ page }) => {
     await page.goto('/ic/landscape')
     const nav = page.locator('nav[aria-label="Navigation"]')
-    for (const label of ['Integration Overview', 'OMS & Availability', 'Adapter Directory', 'Runtime & Governance']) {
+    for (const label of ['OMS & Availability', 'Adapter Directory', 'Runtime & Governance']) {
       await expect(nav.getByRole('link', { name: label, exact: true })).toBeVisible()
     }
+    await expect(nav.getByRole('link', { name: 'Integration Overview', exact: true })).toHaveCount(0)
     await expect(page.getByRole('tablist')).toHaveCount(0)
-    await expect(nav.getByRole('link', { name: 'Integration Overview', exact: true })).toHaveAttribute('aria-current', 'page')
+    await expect(nav.getByRole('link', { name: 'Runtime & Governance', exact: true })).toHaveAttribute('aria-current', 'page')
 
     await nav.getByRole('link', { name: 'OMS & Availability', exact: true }).click()
     await expect(page).toHaveURL(/tab=oms/)
@@ -63,16 +64,15 @@ test.describe('Integration Landscape', () => {
     await expect(page).toHaveURL(/tab=runtime/)
     await expect(nav.getByRole('link', { name: 'Runtime & Governance', exact: true })).toHaveAttribute('aria-current', 'page')
 
-    await nav.getByRole('link', { name: 'Integration Overview', exact: true }).click()
-    await expect(page).toHaveURL(/tab=overview/)
-    await expect(page.getByRole('heading', { name: 'Integration Landscape', level: 1 })).toBeVisible()
+    await page.goto('/ic/landscape?tab=overview')
+    await expect(page).toHaveURL(/tab=runtime/)
   })
 
   test('group workspace is read-only and page data source switches only this page', async ({ page }) => {
     await installMockPlatform(page)
     await loginAsMock(page, 'sys_admin', 'group-richemont')
     await page.goto('/ic/landscape')
-    await expect(page.getByRole('heading', { name: 'Integration Landscape', level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Runtime & Governance', level: 1 })).toBeVisible()
     await expect(page.locator('#integration-workspace-switch')).toBeVisible()
     await expect(page.getByText('Group workspace — read-only integration view')).toBeVisible()
     await expect(page.getByText('Maison-scoped').first()).toBeVisible()
@@ -88,7 +88,7 @@ test.describe('Integration Landscape', () => {
     await expect(page.locator('span.font-medium.text-surface-ink').filter({ hasText: 'Cartier Maison' }).first()).toBeVisible()
     await expect(page.getByText('Group workspace — read-only integration view')).toHaveCount(0)
     await expect(
-      page.getByTestId('integration-card').filter({ hasText: 'OMS-Baozun' }).first()
+      page.getByTestId('connector-block').filter({ hasText: 'OMS-Baozun' }).first()
         .getByRole('button', { name: 'Switch Over' }),
     ).toBeVisible()
     // Page-local data source must not switch the platform workspace session.
@@ -171,7 +171,7 @@ test.describe('Integration Landscape', () => {
 
   test('connector detail drawer closes with Escape and restores focus', async ({ page }) => {
     await page.goto('/ic/landscape')
-    const card = page.getByTestId('integration-card').filter({ hasText: 'OMS-Baison' }).first()
+    const card = page.locator('#runtime-connector-health article').filter({ hasText: 'OMS-Baison' }).first()
     await card.getByRole('button', { name: 'View Details' }).click()
     const dialog = page.getByRole('dialog')
     await expect(dialog).toBeVisible()

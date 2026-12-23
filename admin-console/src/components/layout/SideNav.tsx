@@ -73,7 +73,6 @@ function devPortalChildren(): MenuChild[] {
 
 function integrationChildren(): MenuChild[] {
   return [
-    { to: '/ic/landscape?tab=overview', labelKey: 'menu.integrationOverview', permission: 'ic:adapter:view' },
     { to: '/ic/landscape?tab=oms', labelKey: 'menu.integrationOms', permission: 'ic:adapter:view' },
     { to: '/ic/landscape?tab=adapters', labelKey: 'menu.integrationAdapters', permission: 'ic:adapter:view' },
     { to: '/ic/landscape?tab=runtime', labelKey: 'menu.integrationRuntime', permission: 'ic:adapter:view' },
@@ -212,9 +211,9 @@ function childLinkActive(pathname: string, search: string, to: string): boolean 
   if (path === '/ic/landscape') {
     if (pathname !== '/ic/landscape') return false
     const linkParams = new URLSearchParams(query || '')
-    const linkTab = linkParams.get('tab') || 'overview'
+    const linkTab = linkParams.get('tab') || 'runtime'
     const currentParams = new URLSearchParams(search)
-    const currentTab = currentParams.get('tab') || 'overview'
+    const currentTab = currentParams.get('tab') || 'runtime'
     return currentTab === linkTab
   }
   if (path === '/commerce') {

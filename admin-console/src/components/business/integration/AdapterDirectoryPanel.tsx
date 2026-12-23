@@ -68,11 +68,11 @@ export default function AdapterDirectoryPanel({
     <div className="space-y-4">
       <div
         role="note"
-        className="flex items-start gap-2 rounded-md border border-status-info-border bg-status-info-bg p-4 text-xs text-status-info"
+        className="flex items-start gap-2 rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info"
       >
         <Lock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
         <div>
-          <p className="text-sm font-medium">
+          <p className="text-xs font-medium">
             {t('integration.adaptersReadOnlyTitle', { defaultValue: 'Read-only adapter directory' })}
           </p>
           <p className="mt-0.5 leading-relaxed">
@@ -147,7 +147,14 @@ export default function AdapterDirectoryPanel({
           title={t('integration.noMatchingConnectors', { defaultValue: 'No matching connectors' })}
         />
       ) : (
-        <div className="space-y-3">
+        <section aria-labelledby="adapter-directory-list-title" className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <FileCode2 className="h-4 w-4 text-status-info" aria-hidden="true" />
+            <h2 id="adapter-directory-list-title" className="text-base font-semibold text-surface-ink">
+              {t('integration.directoryListTitle', { defaultValue: 'Connector configurations' })}
+            </h2>
+            <span className="text-xs tabular-nums text-surface-muted">{filtered.length}/{integrations.length}</span>
+          </div>
           {filtered.map((item) => {
             const kind = sourceKind(item)
             const readOnly = isConnectorReadOnly(item, { isGroup })
@@ -220,7 +227,7 @@ export default function AdapterDirectoryPanel({
               </ConnectorBlock>
             )
           })}
-        </div>
+        </section>
       )}
     </div>
   )

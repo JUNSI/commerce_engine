@@ -56,6 +56,7 @@ export default function LegacyAdapterProbesPanel() {
 
   return (
     <section className="rounded-md border border-surface-border bg-surface-card text-surface-ink">
+      <h2 className="text-base font-semibold text-surface-ink">
       <button
         type="button"
         aria-expanded={open}
@@ -75,6 +76,7 @@ export default function LegacyAdapterProbesPanel() {
           {open ? <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" /> : <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />}
         </span>
       </button>
+      </h2>
       {open && (
         <div id="legacy-adapter-probes-panel" className="space-y-3 border-t border-surface-border px-4 py-4 sm:px-5">
           <p className="text-xs leading-relaxed text-surface-muted">

@@ -9,7 +9,6 @@ import {
   CheckCircle2,
   FlaskConical,
   Info,
-  Plug,
   RefreshCw,
   Settings,
   ShieldAlert,
@@ -24,7 +23,6 @@ import Dialog from '@/components/ui/Dialog'
 import StatusBadge from '@/components/ui/StatusBadge'
 import Switch from '@/components/ui/Switch'
 import TextArea from '@/components/ui/TextArea'
-import IntegrationLandscape from '@/components/business/integration/IntegrationLandscape'
 import AdapterDirectoryPanel from '@/components/business/integration/AdapterDirectoryPanel'
 import IntegrationDetailDrawer from '@/components/business/integration/IntegrationDetailDrawer'
 import OmsBindingPanel, {
@@ -49,7 +47,7 @@ import { integrationApi, isStaleError, workspaceApi, type ApiWorkspaceScope } fr
 import { apiErrorMessage } from '@/utils/errors'
 import { formatDateTime } from '@/utils/format'
 
-type IntegrationTab = 'overview' | 'oms' | 'adapters' | 'runtime'
+type IntegrationTab = 'oms' | 'adapters' | 'runtime'
 
 interface PageWorkspaceScope {
   workspace: Workspace
@@ -58,7 +56,7 @@ interface PageWorkspaceScope {
 
 const FOLLOW_PLATFORM_WORKSPACE = '__platform__'
 
-const TAB_KEYS: IntegrationTab[] = ['overview', 'oms', 'adapters', 'runtime']
+const TAB_KEYS: IntegrationTab[] = ['oms', 'adapters', 'runtime']
 
 const TABS: {
   key: IntegrationTab
@@ -66,14 +64,15 @@ const TABS: {
   defaultLabel: string
   icon: React.ElementType
 }[] = [
-  { key: 'overview', labelKey: 'integration.tabs.overview', defaultLabel: 'Overview', icon: Plug },
   { key: 'oms', labelKey: 'integration.tabs.oms', defaultLabel: 'OMS & Availability', icon: ArrowRightLeft },
   { key: 'adapters', labelKey: 'integration.tabs.adapters', defaultLabel: 'Adapter Directory', icon: Settings },
   { key: 'runtime', labelKey: 'integration.tabs.runtime', defaultLabel: 'Runtime & Governance', icon: Activity },
 ]
 
 function resolveTab(value: string | null): IntegrationTab {
-  return value && (TAB_KEYS as string[]).includes(value) ? (value as IntegrationTab) : 'overview'
+  // Legacy ?tab=overview (全景) retired: connector truth lives in directory + runtime.
+  if (value === 'overview') return 'runtime'
+  return value && (TAB_KEYS as string[]).includes(value) ? (value as IntegrationTab) : 'runtime'
 }
 
 export default function IntegrationLandscapePage() {
@@ -89,7 +88,17 @@ export default function IntegrationLandscapePage() {
   const canProbePermission = usePermission('ic:adapter:probe')
 
   const [searchParams, setSearchParams] = useSearchParams()
-  const activeTab = resolveTab(searchParams.get('tab'))
+  const rawTab = searchParams.get('tab')
+  const activeTab = resolveTab(rawTab)
+  // Canonicalise legacy/missing tab so the URL always reflects the rendered view.
+  useEffect(() => {
+    if (rawTab !== activeTab) {
+      const next = new URLSearchParams(searchParams)
+      next.set('tab', activeTab)
+      setSearchParams(next, { replace: true })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rawTab, activeTab])
   const detailId = searchParams.get('detail')
   const typeParam = searchParams.get('type') || undefined
 
@@ -541,14 +550,10 @@ export default function IntegrationLandscapePage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title={
-          activeTab === 'overview'
-            ? t('integration.title')
-            : (() => {
-                const meta = TABS.find((tab) => tab.key === activeTab)
-                return meta ? t(meta.labelKey, { defaultValue: meta.defaultLabel }) : t('integration.title')
-              })()
-        }
+        title={(() => {
+          const meta = TABS.find((tab) => tab.key === activeTab)
+          return meta ? t(meta.labelKey, { defaultValue: meta.defaultLabel }) : t('integration.title')
+        })()}
         breadcrumb={platformIsGroup ? t('menu.integrationHub') : t('menu.integration')}
       />
 
@@ -603,7 +608,7 @@ export default function IntegrationLandscapePage() {
           <span className="text-surface-muted">{t('integration.environment')}:</span>
           <span className="font-mono text-surface-ink">{state.environment}</span>
         </span>
-        {(activeTab === 'overview' || activeTab === 'oms') && (boundOms && boundHealth ? (
+        {activeTab === 'oms' && (boundOms && boundHealth ? (
           <span className="flex min-w-0 flex-wrap items-center gap-1.5">
             <span className="text-surface-muted">
               {t('integration.currentOmsLabel', { defaultValue: 'Current OMS' })}:
@@ -817,21 +822,6 @@ export default function IntegrationLandscapePage() {
       {hasLoaded && (!error || integrations.length > 0) && (
         <div>
           <div id={`ic-panel-${activeTab}`}>
-            {activeTab === 'overview' && (
-              <IntegrationLandscape
-                integrations={integrations}
-                onViewDetail={openDetail}
-                onSwitchOver={(connectorId) => {
-                  const target = integrations.find((item) => item.id === connectorId)
-                  if (target) openSwitch(target)
-                }}
-                switchingId={switchingId}
-                canSwitchPermission={canSwitchPermission}
-                isGroup={isGroup}
-                allowSwitch={!isGroup && canSwitchPermission}
-              />
-            )}
-
             {activeTab === 'oms' && (
               <div className="space-y-5">
                 <OmsBindingPanel
@@ -902,6 +892,8 @@ export default function IntegrationLandscapePage() {
                 masterDataError={queryErrorMessage(masterDataQuery, 'integration.masterDataLoadFailed')}
                 onRetryMasterData={() => void masterDataQuery.refetch()}
                 canProbe={canProbePermission}
+                canSwitch={!isGroup && canSwitchPermission}
+                onSwitchOver={openSwitch}
                 onProbe={(connector) => void handleProbe(connector)}
                 onProbeAll={() => void handleProbeAll()}
                 probingKey={probingKey}
