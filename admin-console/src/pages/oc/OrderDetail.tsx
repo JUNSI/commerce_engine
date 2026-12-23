@@ -30,6 +30,7 @@ import { orderApi, sagaApi, commerceOrderApi, paymentIntentApi } from '@/service
 import { usePermission } from '@/hooks/usePermission'
 import { apiErrorMessage } from '@/utils/errors'
 import { formatDateTime, formatMoney } from '@/utils/format'
+import { serviceDomainLabel } from '@/utils/serviceLabel'
 import { toast } from '@/utils/toast'
 import Card from '@/components/ui/Card'
 import Badge from '@/components/ui/Badge'
@@ -706,6 +707,12 @@ export default function OrderDetail() {
         title={t('oc.orderDetailTitle', { orderNo: orderData.orderNo })}
         breadcrumb={`${t('menu.tradeManagement')} / ${t('menu.orderMgmt')}`}
         meta={
+          <Button size="sm" variant="ghost" onClick={handleBack}>
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+            {t('common.back')}
+          </Button>
+        }
+        actions={
           <>
             <StatusPill category="order" status={status} />
             {riskDecision && <StatusPill category="risk" status={riskDecision} />}
@@ -715,14 +722,6 @@ export default function OrderDetail() {
                 {tx('oc.omsAssigned')}
               </Badge>
             )}
-          </>
-        }
-        actions={
-          <>
-            <Button size="sm" variant="ghost" onClick={handleBack}>
-              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-              {t('common.back')}
-            </Button>
           </>
         }
       />
@@ -773,7 +772,7 @@ export default function OrderDetail() {
                   <div>
                     {refRow(tx('oc.policyRelease'), runtime?.policyReleaseId)}
                     {refRow(tx('oc.policyVersion'), runtime?.policyVersion)}
-                    {refRow(tx('oc.policySource'), runtime?.policySource)}
+                    {refRow(tx('oc.policySource'), serviceDomainLabel(runtime?.policySource, t))}
                     {refRow(tx('oc.policyVerifiedAt'), formatDateTime(runtime?.policyVerifiedAt))}
                     {refRow(tx('oc.quoteHash'), runtime?.quoteContentHash)}
                   </div>
@@ -879,7 +878,7 @@ export default function OrderDetail() {
                 <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.channel')}</span><span className="text-surface-ink">{orderData.channel || '—'}</span></div>
                 <div className="flex justify-between items-center gap-3"><span className="text-surface-muted">{t('oc.status')}</span><StatusPill category="order" status={status} size="sm" /></div>
                 {orderData.paymentStatus && <div className="flex justify-between items-center gap-3"><span className="text-surface-muted">{tx('oc.legacyPaymentStatus')}</span><StatusPill category="payment" status={orderData.paymentStatus} size="sm" /></div>}
-                <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.sourceSystem')}</span><span className="text-surface-ink">{orderData.sourceSystem || '—'}</span></div>
+                <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.sourceSystem')}</span><span className="text-surface-ink" title={orderData.sourceSystem || undefined}>{serviceDomainLabel(orderData.sourceSystem, t)}</span></div>
                 <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.totalAmount')}</span><span className="font-medium text-surface-ink">{formatMoney(orderData.totalAmount, orderData.currency)}</span></div>
                 <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.createdAtLabel')}</span><span className="text-surface-ink text-xs">{formatDateTime(orderData.createdAt)}</span></div>
                 {orderData.payExpireAt && <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.payExpireAt')}</span><span className="text-status-warning text-xs">{formatDateTime(orderData.payExpireAt)}</span></div>}
