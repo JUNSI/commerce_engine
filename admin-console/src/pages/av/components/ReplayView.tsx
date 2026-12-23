@@ -730,23 +730,6 @@ export default function ReplayView() {
         )}
         </>)}
       </section>
-
-      <section className="border-t border-surface-border pt-5 sm:pt-6 min-w-0">
-        <div className="flex flex-col gap-2 rounded-md border border-surface-border bg-surface-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-xs leading-relaxed text-surface-secondary">
-            {t('av.replayTraceLinkHint', {
-              defaultValue: 'Transaction event replay is available in Transaction Trace; this page focuses on approval chains and audit snapshots.',
-            })}
-          </p>
-          <Link
-            to="/trace"
-            className="inline-flex shrink-0 items-center gap-1 min-h-[36px] rounded-md border border-surface-border bg-surface-card px-2.5 py-1 text-xs font-medium text-status-info hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
-          >
-            {t('menu.trace', { defaultValue: 'Transaction Trace' })}
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </Link>
-        </div>
-      </section>
     </div>
   )
 }

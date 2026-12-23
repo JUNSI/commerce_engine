@@ -2650,8 +2650,7 @@
     "reconciliationAmounts": "金额",
     "reconciliationPlatformShort": "平台",
     "reconciliationChannelShort": "渠道",
-    "reconciliationDiffShort": "差异",
-    "replayTraceLinkHint": "交易事件回放请使用“交易追踪”；本页聚焦审批链与审计快照。"
+    "reconciliationDiffShort": "差异"
   },
   "devportal": {
     "title": "Developer Portal",

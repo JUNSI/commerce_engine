@@ -2650,8 +2650,7 @@
     "reconciliationAmounts": "Amounts",
     "reconciliationPlatformShort": "Platform",
     "reconciliationChannelShort": "Channel",
-    "reconciliationDiffShort": "Diff",
-    "replayTraceLinkHint": "Transaction event replay is available in Transaction Trace; this page focuses on approval chains and audit snapshots."
+    "reconciliationDiffShort": "Diff"
   },
   "devportal": {
     "title": "Developer Portal",

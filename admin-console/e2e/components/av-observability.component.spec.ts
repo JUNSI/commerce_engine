@@ -130,7 +130,7 @@ test.describe('AV observability views', () => {
     await expect(page.locator('button[aria-pressed]').filter({ hasText: 'Inventory' })).toBeVisible()
   })
 
-  test('replay is renamed, gates sections by permission and links event replay to Transaction Trace', async ({ page }) => {
+  test('replay is renamed and gates sections by permission', async ({ page }) => {
     await installMockPlatform(page)
     await loginAsMock(page, 'ops', 'maison-cartier')
     await page.goto('/av/replay')
@@ -138,6 +138,6 @@ test.describe('AV observability views', () => {
     await expect(page.getByText('Approval view permission required')).toBeVisible()
     await expect(page.getByText('Audit view permission required')).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Transaction Event Replay' })).toHaveCount(0)
-    await expect(page.locator('#main-content').getByRole('link', { name: /Transaction Trace/ })).toBeVisible()
+    await expect(page.getByText('Transaction event replay is available in Transaction Trace')).toHaveCount(0)
   })
 })
