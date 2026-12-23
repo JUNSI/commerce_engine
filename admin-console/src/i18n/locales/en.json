@@ -3309,8 +3309,7 @@
     "legacyProbesNote": "Probes of retired legacy adapter services. Integration Runtime connector health above is the authoritative source; this section is historical reference only.",
     "legacyProbesLoadFailed": "Failed to load legacy adapter probes",
     "legacyProbesEmpty": "No legacy adapter probes",
-    "openRuntimeGovernance": "Open Runtime & Governance",
-    "directoryListTitle": "Connector configurations"
+    "openRuntimeGovernance": "Open Runtime & Governance"
   },
   "policy": {
     "title": "Policy Simulator",

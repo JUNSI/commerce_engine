@@ -9,6 +9,7 @@ import Badge from '@/components/ui/Badge'
 import EmptyState from '@/components/EmptyState'
 import ConnectorBlock from './ConnectorBlock'
 import {
+  connectorTypeIcon,
   healthDetailLabel,
   isAuthorizationApplicable,
   isConnectorReadOnly,
@@ -63,6 +64,25 @@ export default function AdapterDirectoryPanel({
         .some((value) => String(value).toLowerCase().includes(q))
     })
   }, [integrations, typeFilter, search])
+
+  const typeGroups = useMemo(() => {
+    const order = ['oms', 'payment', 'channel', 'logistics', 'sap', 'crm']
+    const map = new Map<string, IntegrationConnector[]>()
+    for (const item of filtered) {
+      const key = String(item.type || 'other').toLowerCase()
+      const list = map.get(key) || []
+      list.push(item)
+      map.set(key, list)
+    }
+    return Array.from(map.keys())
+      .sort((a, b) => {
+        const ia = order.indexOf(a)
+        const ib = order.indexOf(b)
+        return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib) || a.localeCompare(b)
+      })
+      .map((key) => [key, map.get(key) as IntegrationConnector[]] as [string, IntegrationConnector[]])
+  }, [filtered])
+
 
   return (
     <div className="space-y-4">
@@ -147,16 +167,23 @@ export default function AdapterDirectoryPanel({
           title={t('integration.noMatchingConnectors', { defaultValue: 'No matching connectors' })}
         />
       ) : (
-        <section aria-labelledby="adapter-directory-list-title" className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <FileCode2 className="h-4 w-4 text-status-info" aria-hidden="true" />
-            <h2 id="adapter-directory-list-title" className="text-base font-semibold text-surface-ink">
-              {t('integration.directoryListTitle', { defaultValue: 'Connector configurations' })}
-            </h2>
-            <span className="text-xs tabular-nums text-surface-muted">{filtered.length}/{integrations.length}</span>
-          </div>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {filtered.map((item) => {
+        typeGroups.map(([type, items]) => {
+          const TypeIcon = connectorTypeIcon(type)
+          return (
+          <section
+            key={type}
+            aria-labelledby={`adapter-type-${type}`}
+            className="space-y-3 rounded-md border border-surface-border bg-surface-card p-4 text-surface-ink sm:p-5"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <TypeIcon className="h-4 w-4 text-status-info" aria-hidden="true" />
+              <h2 id={`adapter-type-${type}`} className="text-base font-semibold text-surface-ink">
+                {t(`integration.types.${type}`, { defaultValue: type.toUpperCase() })}
+              </h2>
+              <span className="text-xs tabular-nums text-surface-muted">{items.length}</span>
+            </div>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {items.map((item) => {
             const kind = sourceKind(item)
             const readOnly = isConnectorReadOnly(item, { isGroup })
             const typeLabel = t(`integration.types.${item.type}`, { defaultValue: item.type.toUpperCase() })
@@ -231,8 +258,10 @@ export default function AdapterDirectoryPanel({
               </ConnectorBlock>
             )
           })}
-          </div>
-        </section>
+            </div>
+          </section>
+          )
+        })
       )}
     </div>
   )

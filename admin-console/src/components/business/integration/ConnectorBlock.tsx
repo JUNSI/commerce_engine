@@ -45,14 +45,14 @@ export default function ConnectorBlock({ connector, actions, children, badges, v
     </div>
   )
   const icon = (
-    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-surface-border bg-surface-card text-status-info">
+    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-surface-border bg-surface-page text-status-info">
       <TypeIcon className="h-4 w-4" aria-hidden="true" />
     </div>
   )
 
   if (variant === 'card') {
     return (
-      <article data-testid="connector-block" className="flex h-full flex-col rounded-md border border-surface-border bg-surface-page p-3.5">
+      <article data-testid="connector-block" className="flex h-full flex-col rounded-md border border-surface-border bg-surface-card p-3.5">
         <div className="flex items-start gap-2">
           {icon}
           <div className="min-w-0 flex-1">{identity}</div>
@@ -71,7 +71,7 @@ export default function ConnectorBlock({ connector, actions, children, badges, v
   }
 
   return (
-    <article data-testid="connector-block" className="rounded-md border border-surface-border bg-surface-page p-3.5">
+    <article data-testid="connector-block" className="rounded-md border border-surface-border bg-surface-card p-3.5">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           {icon}

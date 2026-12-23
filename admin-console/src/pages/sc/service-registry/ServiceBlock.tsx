@@ -49,10 +49,10 @@ export default function ServiceBlock({ service, kind, onOpenService, onJumpHost 
     <article
       id={`service-row-${service.name}`}
       data-testid="service-block"
-      className="flex h-full flex-col rounded-md border border-surface-border bg-surface-page p-3.5"
+      className="flex h-full flex-col rounded-md border border-surface-border bg-surface-card p-3.5"
     >
       <div className="flex items-start gap-2">
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-surface-border bg-surface-card text-status-info">
+        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-surface-border bg-surface-page text-status-info">
           <Icon className="h-4 w-4" aria-hidden="true" />
         </div>
         <div className="min-w-0 flex-1">
@@ -139,7 +139,7 @@ export default function ServiceBlock({ service, kind, onOpenService, onJumpHost 
           <button
             type="button"
             onClick={() => onJumpHost?.(String(service.embeddedIn))}
-            className="inline-flex items-center gap-1 rounded-md border border-surface-border bg-surface-card px-2 py-0.5 font-mono text-xs text-status-info hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
+            className="inline-flex items-center gap-1 rounded-md border border-surface-border bg-surface-page px-2 py-0.5 font-mono text-xs text-status-info hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
             title={t('sc.registry.hostRuntime', { defaultValue: 'Host runtime' })}
           >
             <Layers className="h-3 w-3" aria-hidden="true" />

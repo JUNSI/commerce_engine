@@ -102,3 +102,9 @@
 
 - 目录列表改响应式等高卡片网格（1/2/3 列 @ base/md/xl），与服务目录同语法。共享 `ConnectorBlock` 增 `variant`（row/card）与 `badges` 槽：卡=身份头（类型图标+名称/ID）→健康徽标+类型/来源/只读/Maison 专属徽标→描述→两列配置元数据（提供方/映射、实例/环境/版本、认证/凭证、配置来源/版本）→健康路径/详情→固定脚栏（最近探测+查看详情）。运行与治理保持行变体，D-131 单语法不变量跨布局成立。
 - 验证：tsc / i18n 4148 parity / hygiene 全绿；Playwright 234 passed（含跨页状态标签一致性）；H2 smoke 12 步 PASS；browser 探针 9 卡等高 330px、脚栏动作、md/390 零溢出；1440 zh 截图三列网格与目录语法一致；无 console error。决策 D-137。
+
+## 13. 块面改白底 + 适配器目录按类型分组（2026-12-23）
+
+- **白底**：ConnectorBlock（row+card）与 ServiceBlock 块面 `bg-surface-page`→`bg-surface-card`（白），图标盒反转为 `bg-surface-page` 保持对比；目录卡/运行行/目录卡统一（暗色主题 token 自动跟随）。
+- **类型分组**：目录网格按连接器类型分区（h2+类型图标+标签+计数），序 oms→payment→channel→logistics→sap→crm→其余字母序；组由过滤后列表派生（搜索/类型过滤隐藏空组）；聚合"连接器配置"头退役（i18n 键删除）。运行保持扁平 triage 行+健康过滤芯片；服务目录保持角色分组。
+- 验证：tsc / i18n 4147 parity / hygiene 全绿；Playwright 234 passed；H2 smoke 12 步 PASS；browser 探针两页卡面 rgb(255,255,255)、六类型区（OMS 3/支付 2/渠道 1/物流 1/SAP 1/CRM 1）、零溢出；1440 zh 截图白卡+类型组头；无 console error。决策 D-138。

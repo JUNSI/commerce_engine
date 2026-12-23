@@ -3309,8 +3309,7 @@
     "legacyProbesNote": "已退役遗留适配器服务的探测记录。上方集成服务连接器健康为权威来源；本区仅作历史参考。",
     "legacyProbesLoadFailed": "加载遗留适配器探测失败",
     "legacyProbesEmpty": "暂无遗留适配器探测",
-    "openRuntimeGovernance": "打开运行与治理",
-    "directoryListTitle": "连接器配置"
+    "openRuntimeGovernance": "打开运行与治理"
   },
   "policy": {
     "title": "政策模拟",
