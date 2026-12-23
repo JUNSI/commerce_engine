@@ -7,7 +7,6 @@ import {
   Boxes,
   ChevronDown,
   ChevronUp,
-  Plug,
   RefreshCw,
   Search,
   Server,
@@ -21,14 +20,14 @@ import Select from '@/components/ui/Select'
 import Switch from '@/components/ui/Switch'
 import PageState from '@/components/PageState'
 import EmptyState from '@/components/EmptyState'
-import { integrationApi, serviceRegistryApi } from '@/services/api'
-import { usePermission } from '@/hooks/usePermission'
+import { serviceRegistryApi } from '@/services/api'
 import { apiErrorMessage } from '@/utils/errors'
 import { formatDateTime } from '@/utils/format'
 import { DiscoverySourceBadge, isServiceDegraded, isServiceDown, isServiceUp, normalizeHealthStatus } from './RegistryBadges'
 import ServiceBlock, { type ServiceKind } from './ServiceBlock'
 import { useDebouncedValue } from './useDebouncedValue'
-import { normalizePage, serviceKind, serviceLifecycle, type ServiceItem } from './utils'
+import { serviceKind, serviceLifecycle, type ServiceItem } from './utils'
+import { useAllServices } from './useAllServices'
 
 interface ServicesTabProps {
   onOpenService: (name: string) => void
@@ -44,18 +43,7 @@ const HEALTH_OPTIONS = [
   { value: 'unknown', key: 'sc.registry.health.unknown', label: 'UNKNOWN' },
 ] as const
 
-/** Conditional services that map to an Integration Runtime spoke readiness key. */
-const SERVICE_SPOKE_KEY: Record<string, string> = {
-  carrier: 'carrier',
-  fapiao: 'fapiao',
-  'fapiao-xforce-adapter': 'fapiao',
-  ocp: 'ocp',
-  marketplace2: 'marketplace2',
-  'sap-oms-adapter': 'oms',
-  'oms-sap-adapter': 'oms',
-}
-
-const GROUP_ORDER: ServiceKind[] = ['running', 'business', 'adapters', 'retired']
+const GROUP_ORDER: ServiceKind[] = ['running', 'business', 'retired']
 
 const GROUP_META: Record<ServiceKind, { icon: typeof Server; titleKey: string; title: string; hintKey: string; hint: string }> = {
   running: {
@@ -71,13 +59,6 @@ const GROUP_META: Record<ServiceKind, { icon: typeof Server; titleKey: string; t
     title: 'Business services & modules',
     hintKey: 'sc.registry.groups.businessHint',
     hint: 'Embedded modules and conditional business capabilities; each card states its own health grammar.',
-  },
-  adapters: {
-    icon: Plug,
-    titleKey: 'sc.registry.groups.adapters',
-    title: 'Adapters & connectors',
-    hintKey: 'sc.registry.groups.adaptersHint',
-    hint: 'Integration adapters and spokes; embedded ones follow host, conditional ones fail-closed.',
   },
   retired: {
     icon: Archive,
@@ -107,19 +88,10 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
   const [autoRefresh, setAutoRefresh] = useState(true)
   const [showArchive, setShowArchive] = useState(false)
   const isFiltering = debouncedSearch.length > 0 || category.length > 0 || health.length > 0
-  const canLinkRuntime = usePermission('ic:adapter:view')
 
   // One full fetch (catalog is contract-sized); grouping/filtering happen client-side
   // so semantic groups are never split by pagination.
-  const servicesQuery = useQuery({
-    queryKey: ['service-registry-all'],
-    queryFn: async () => {
-      const res = await serviceRegistryApi.listServices({ page: 0, size: 200, includeLegacy: true })
-      return normalizePage<ServiceItem>(res, 0, 200)
-    },
-    placeholderData: (previousData) => previousData,
-    refetchInterval: autoRefresh ? 30_000 : false,
-  })
+  const servicesQuery = useAllServices(autoRefresh)
 
   const summaryQuery = useQuery({
     queryKey: ['service-registry-summary'],
@@ -136,22 +108,6 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
   })
 
   const allServices = useMemo(() => servicesQuery.data?.data ?? [], [servicesQuery.data])
-  const hasConditional = allServices.some((service) => serviceLifecycle(service) === 'conditional')
-
-  // Authoritative spoke readiness (shared cache key with Runtime & Governance); never inferred.
-  const spokeQuery = useQuery({
-    queryKey: ['ic-spoke-readiness'],
-    queryFn: () => integrationApi.spokes(),
-    enabled: canLinkRuntime && hasConditional,
-    retry: false,
-    staleTime: 30_000,
-  })
-  const spokeByKey = useMemo(() => {
-    const map = new Map<string, { mode?: string; failClosed?: boolean }>()
-    const spokes = Array.isArray(spokeQuery.data?.spokes) ? spokeQuery.data.spokes : []
-    for (const spoke of spokes) map.set(String(spoke.key), spoke)
-    return map
-  }, [spokeQuery.data])
 
   const groups = useMemo(() => {
     const q = debouncedSearch.toLowerCase()
@@ -162,9 +118,12 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(q))
     }
-    const byGroup: Record<ServiceKind, ServiceItem[]> = { running: [], business: [], adapters: [], retired: [] }
+    const byGroup: Record<ServiceKind, ServiceItem[]> = { running: [], business: [], retired: [] }
     for (const service of allServices) {
       const kind = serviceKind(service)
+      // Adapters belong to the Integration Center (directory + runtime governance);
+      // the catalog keeps only retired adapter units as historical archive.
+      if (kind === 'adapters') continue
       if (!matches(service)) continue
       // Health grammar only exists for running services; other groups cannot match it.
       if (health && kind !== 'running') continue
@@ -173,7 +132,7 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
     }
     for (const kind of GROUP_ORDER) {
       byGroup[kind].sort((a, b) => {
-        if (kind === 'business' || kind === 'adapters') {
+        if (kind === 'business') {
           const rank = LIFECYCLE_RANK[serviceLifecycle(a)] - LIFECYCLE_RANK[serviceLifecycle(b)]
           if (rank !== 0) return rank
         } else {
@@ -241,8 +200,6 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
           kind={kind}
           onOpenService={onOpenService}
           onJumpHost={jumpToHost}
-          spoke={serviceLifecycle(service) === 'conditional' ? spokeByKey.get(SERVICE_SPOKE_KEY[service.name] || '') ?? null : null}
-          canLinkRuntime={canLinkRuntime}
         />
       ))}
     </div>
@@ -520,7 +477,7 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
                       )}
                     </>
                   )}
-                  {(kind === 'business' || kind === 'adapters') && (
+                  {kind === 'business' && (
                     <>
                       {composition.embedded > 0 && (
                         <Badge tone="info" size="sm">

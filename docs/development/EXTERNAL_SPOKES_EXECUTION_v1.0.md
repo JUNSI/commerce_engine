@@ -83,3 +83,11 @@
 - **修正 D-133**：lifecycle 主轴把适配器撕进内嵌/条件两区并与核心服务混排。新主轴=实体角色（`serviceKind`）：运行服务（active 非 adapter）/ 业务服务与模块（非 adapter 内嵌+条件）/ 适配器与连接器（category=adapter 全生命周期聚拢）/ 历史归档（折叠）。lifecycle 降为卡片内状态语法（`serviceLifecycle`）+ 组内排序（内嵌先于条件）+ 节头构成 chips（内嵌 n / 条件 n），组内混合显式可见。
 - **网格布局**：响应式等高卡片网格（1/2/3 列 @ base/md/xl）；卡片=身份+状态语法徽标+category+描述+meta（宿主芯片/discovery/replicas/mode/就绪链接/文档）+版本/详情脚栏。
 - **验证**：tsc / i18n 4193 parity / hygiene 全绿；Playwright 234 passed；H2 smoke 12 步 PASS；browser 探针 5/11/8 卡+归档 30 折叠、适配器完全独立（内嵌 2+条件 6）、等高行、零溢出；1440 zh 截图三列网格、卡片语法与权威 mode chip 正确、无 console error。决策 D-134。
+
+## 10. 服务目录退出适配器陈列（2026-12-23，执行 1/2/4/5，3 不做）
+
+- **1 移除适配器分区**：非退役 adapter 单元不再进目录；适配器单一入口=集成中心（目录=配置、运行=健康/就绪）。目录=运行服务 5 + 业务服务与模块 11 + 历史归档 30（折叠）。
+- **2 退役适配器留归档**：历史事实，折叠区不变。
+- **4 宿主抽屉内嵌反查**：ServiceDetailDrawer 新增"内嵌模块"区（embeddedIn==宿主，共享 `service-registry-all` 缓存，新 `useAllServices` hook；点击跳子抽屉）；adapter-framework/oms-sap-adapter 等内嵌库经 integration-runtime 抽屉可达（实测 6 子：内嵌 2+条件 4）。
+- **5 目录不再复述 spoke 治理**：ServiceBlock 移除 mode chip/fail-closed 徽标/就绪链接；ServicesTab 移除 spokeQuery/SERVICE_SPOKE_KEY/权限门；权威 mode/fail-closed 仅在运行与治理就绪面板。
+- **验证**：tsc / i18n 4192 parity / hygiene 全绿；Playwright 234 passed（含抽屉内嵌列表新断言）；H2 smoke 12 步 PASS；browser 探针目录无适配器分区/carrier 行、抽屉反查与跳转正确；1440 zh 截图确认；无 console error。决策 D-135。

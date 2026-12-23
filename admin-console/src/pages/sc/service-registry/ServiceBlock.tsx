@@ -1,6 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router-dom'
-import { Activity, Archive, Boxes, Clock, ExternalLink, Layers, Plug, Server } from 'lucide-react'
+import { Activity, Archive, Boxes, Clock, ExternalLink, Layers, Server } from 'lucide-react'
 import Badge from '@/components/ui/Badge'
 import Button from '@/components/ui/Button'
 import {
@@ -12,12 +11,11 @@ import {
 } from './RegistryBadges'
 import { serviceLifecycle, type ServiceItem } from './utils'
 
-export type ServiceKind = 'running' | 'business' | 'adapters' | 'retired'
+export type ServiceKind = 'running' | 'business' | 'retired'
 
 const KIND_ICONS = {
   running: Server,
   business: Boxes,
-  adapters: Plug,
   retired: Archive,
 } as const
 
@@ -27,9 +25,6 @@ interface ServiceBlockProps {
   onOpenService: (name: string) => void
   /** Scroll to the host runtime row (embedded modules); falls back to the drawer. */
   onJumpHost?: (name: string) => void
-  /** Authoritative spoke readiness entry, when this service maps to a spoke key. */
-  spoke?: { mode?: string; failClosed?: boolean } | null
-  canLinkRuntime?: boolean
 }
 
 /**
@@ -38,7 +33,7 @@ interface ServiceBlockProps {
  * live probe health: active = real probe, embedded = follows host,
  * conditional = not monitored / fail-closed, retired = archive reference.
  */
-export default function ServiceBlock({ service, kind, onOpenService, onJumpHost, spoke, canLinkRuntime }: ServiceBlockProps) {
+export default function ServiceBlock({ service, kind, onOpenService, onJumpHost }: ServiceBlockProps) {
   const { t } = useTranslation()
   const Icon = KIND_ICONS[kind]
   const lifecycle = serviceLifecycle(service)
@@ -49,8 +44,6 @@ export default function ServiceBlock({ service, kind, onOpenService, onJumpHost,
   const ready = service.kubernetes?.readyReplicas ?? service.readyReplicas
   const hasReplicas = typeof desired === 'number' && desired > 0
   const deployment = normalizeHealthStatus(service.deploymentStatus)
-  const mode = String(spoke?.mode || '').toLowerCase()
-  const modeTone = mode === 'live' ? (spoke?.failClosed ? 'warning' : 'success') : mode === 'simulated' ? 'warning' : 'default'
 
   return (
     <article
@@ -111,16 +104,6 @@ export default function ServiceBlock({ service, kind, onOpenService, onJumpHost,
           </Badge>
         )}
         <CategoryBadge category={service.category} />
-        {lifecycle === 'conditional' && mode && (
-          <Badge tone={modeTone} size="sm">
-            {t(`integration.spokeModes.${mode}`, { defaultValue: mode })}
-          </Badge>
-        )}
-        {lifecycle === 'conditional' && spoke?.failClosed && (
-          <Badge tone="warning" size="sm">
-            {t('integration.spokeFailClosed', { defaultValue: 'Live not configured — fail-closed' })}
-          </Badge>
-        )}
         {service.registryMissing && (
           <Badge tone="warning" size="sm">
             {t('sc.registry.services.registryMissing', { defaultValue: 'Unregistered workload' })}
@@ -162,15 +145,6 @@ export default function ServiceBlock({ service, kind, onOpenService, onJumpHost,
             <Layers className="h-3 w-3" aria-hidden="true" />
             {t('sc.registry.hostRuntime', { defaultValue: 'Host' })}: {service.embeddedIn}
           </button>
-        )}
-        {lifecycle === 'conditional' && canLinkRuntime && (
-          <Link
-            to="/ic/landscape?tab=runtime"
-            className="inline-flex items-center gap-1 text-xs text-status-info hover:underline"
-          >
-            <ExternalLink className="h-3 w-3" aria-hidden="true" />
-            {t('sc.registry.openReadiness', { defaultValue: 'Open readiness' })}
-          </Link>
         )}
         {!service.displayName && !service.registryMissing && (
           <span className="text-xs text-status-warning">

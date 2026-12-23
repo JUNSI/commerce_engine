@@ -1706,7 +1706,9 @@
         "staticDiscoveryNote": "Static discovery mode: health comes from configured actuator endpoints, not Kubernetes workload metadata.",
         "embeddedRuntimeStatus": "service {{status}}",
         "includeLegacyLabel": "Legacy archive ({{count}})",
-        "noDescription": "No description"
+        "noDescription": "No description",
+        "embeddedModules": "Embedded modules",
+        "embeddedModulesHint": "Modules embedded in this service; their workload status follows the host."
       },
       "topology": {
         "actionDetails": "open service details",
@@ -1857,14 +1859,11 @@
         "retired": "Retired archive",
         "retiredHint": "Retired services kept for historical reference only.",
         "business": "Business services & modules",
-        "businessHint": "Embedded modules and conditional business capabilities; each card states its own health grammar.",
-        "adapters": "Adapters & connectors",
-        "adaptersHint": "Integration adapters and spokes; embedded ones follow host, conditional ones fail-closed."
+        "businessHint": "Embedded modules and conditional business capabilities; each card states its own health grammar."
       },
       "embeddedFollowsHost": "Embedded · follows host",
       "conditionalNotMonitored": "Not monitored · fail-closed",
       "hostRuntime": "Host",
-      "openReadiness": "Open readiness",
       "healthFilterActiveOnly": "Health filter (running services only)",
       "lifecycleShort": {
         "embedded": "Embedded",

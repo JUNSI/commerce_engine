@@ -148,6 +148,9 @@ test.describe('System management remediation', () => {
     await expect(drawer.getByText('commerce-runtime-api').first()).toBeVisible()
     await expect(drawer.getByText('2/2 ready · 2 available · 2 updated')).toBeVisible()
     await expect(drawer.getByText('deepcommerce/commerce-runtime-api:0.1.0')).toBeVisible()
+    // Embedded-module reverse lookup keeps embedded units (incl. adapter libraries) reachable via host.
+    await expect(drawer.getByText('Embedded modules')).toBeVisible()
+    await expect(drawer.getByRole('button', { name: /Order/ }).first()).toBeVisible()
   })
 
   test('service catalog shows static fallback banner when kubernetes discovery is unavailable', async ({ page }) => {

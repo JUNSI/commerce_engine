@@ -1706,7 +1706,9 @@
         "staticDiscoveryNote": "静态发现模式：健康状态来自已配置的 Actuator 端点，而非 Kubernetes 工作负载元数据。",
         "embeddedRuntimeStatus": "所属服务 {{status}}",
         "includeLegacyLabel": "历史归档（{{count}}）",
-        "noDescription": "暂无描述"
+        "noDescription": "暂无描述",
+        "embeddedModules": "内嵌模块",
+        "embeddedModulesHint": "嵌入本服务的模块；其工作负载状态随宿主。"
       },
       "topology": {
         "actionDetails": "打开服务详情",
@@ -1857,14 +1859,11 @@
         "retired": "历史归档",
         "retiredHint": "已退役服务，仅作历史参考。",
         "business": "业务服务与模块",
-        "businessHint": "内嵌模块与条件业务能力；每张卡片自述健康语法。",
-        "adapters": "适配器与连接器",
-        "adaptersHint": "集成适配器与 spoke；内嵌者随宿主，条件者 fail-closed。"
+        "businessHint": "内嵌模块与条件业务能力；每张卡片自述健康语法。"
       },
       "embeddedFollowsHost": "内嵌 · 随宿主",
       "conditionalNotMonitored": "未监控 · fail-closed",
       "hostRuntime": "宿主",
-      "openReadiness": "打开接入就绪",
       "healthFilterActiveOnly": "健康过滤（仅运行服务）",
       "lifecycleShort": {
         "embedded": "内嵌",

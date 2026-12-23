@@ -18,7 +18,8 @@ import { serviceRegistryApi } from '@/services/api'
 import { apiErrorMessage } from '@/utils/errors'
 import { formatDateTime } from '@/utils/format'
 import { CategoryBadge, DeploymentStatusBadge, DiscoverySourceBadge, HealthBadge, TypeBadge } from './RegistryBadges'
-import type { DepItem } from './utils'
+import { serviceLifecycle, type DepItem } from './utils'
+import { useAllServices } from './useAllServices'
 
 interface ServiceDetailDrawerProps {
   serviceName: string | null
@@ -100,6 +101,13 @@ export default function ServiceDetailDrawer({ serviceName, onClose, onSelectServ
   const conditions = Array.isArray(kubernetes?.conditions) ? kubernetes.conditions as string[] : []
   const embeddedIn = pick('embeddedIn')
   const runtimeStatus = health?.runtimeStatus
+
+  // Reverse lookup of embedded modules (shared full-catalog cache): keeps embedded
+  // adapter libraries discoverable via their host runtime after adapters left the catalog grid.
+  const allServicesQuery = useAllServices(false, open)
+  const embeddedChildren = (allServicesQuery.data?.data ?? [])
+    .filter((child) => child.name !== resolvedName && String(child.embeddedIn || '') === resolvedName)
+    .sort((a, b) => a.name.localeCompare(b.name))
 
   const incomingList = asRelationList(
     detail?.incoming ?? detail?.incomingRelations ?? detail?.dependencies,
@@ -327,6 +335,48 @@ export default function ServiceDetailDrawer({ serviceName, onClose, onSelectServ
               </div>
             </dl>
           </section>
+
+          {embeddedChildren.length > 0 && (
+            <section aria-labelledby="service-detail-embedded" className="rounded-md border border-surface-border bg-surface-subtle p-3">
+              <h3 id="service-detail-embedded" className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-surface-ink">
+                <Layers className="w-4 h-4 text-surface-muted" aria-hidden="true" />
+                {t('sc.registry.services.embeddedModules', { defaultValue: 'Embedded modules' })}
+                <span className="text-xs tabular-nums text-surface-muted">{embeddedChildren.length}</span>
+              </h3>
+              <p className="mb-2 text-xs leading-relaxed text-surface-muted">
+                {t('sc.registry.services.embeddedModulesHint', {
+                  defaultValue: 'Modules embedded in this service; their workload status follows the host.',
+                })}
+              </p>
+              <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                {embeddedChildren.map((child) => {
+                  const childLifecycle = serviceLifecycle(child)
+                  return (
+                    <li key={child.name}>
+                      <button
+                        type="button"
+                        onClick={() => onSelectService(child.name)}
+                        className="flex w-full items-center justify-between gap-2 rounded-md border border-surface-border bg-surface-card px-2.5 py-1.5 text-left hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
+                      >
+                        <span className="min-w-0">
+                          <span className="block truncate text-xs font-medium text-status-info">{child.displayName || child.name}</span>
+                          <span className="block truncate font-mono text-xs text-surface-muted">{child.name}</span>
+                        </span>
+                        <span className="flex shrink-0 items-center gap-1.5">
+                          <Badge tone={childLifecycle === 'conditional' ? 'default' : 'info'} size="sm">
+                            {t(`sc.registry.lifecycleShort.${childLifecycle === 'conditional' ? 'conditional' : 'embedded'}`, {
+                              defaultValue: childLifecycle === 'conditional' ? 'Conditional' : 'Embedded',
+                            })}
+                          </Badge>
+                          <ArrowRight className="w-3.5 h-3.5 text-surface-muted" aria-hidden="true" />
+                        </span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            </section>
+          )}
 
           <section aria-labelledby="service-detail-kubernetes" className="rounded-md border border-surface-border bg-surface-subtle p-3">
             <h3 id="service-detail-kubernetes" className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-surface-ink">
