@@ -854,6 +854,8 @@ export default function IntegrationLandscapePage() {
                   probeEnabled={capabilities?.probeEnabled === true}
                   canCreate={canConfigPermission && !isGroup && capabilities?.configApplyEnabled === true}
                   onCreate={() => setConfigTarget({ mode: 'create', type: 'oms' })}
+                  canConfigure={canConfigPermission}
+                  onConfigure={(connector) => setConfigTarget({ mode: 'edit', connectorId: connector.id, connectorName: connector.name })}
                 />
               </div>
             )}
@@ -868,6 +870,8 @@ export default function IntegrationLandscapePage() {
                 probeEnabled={capabilities?.probeEnabled === true}
                 canCreate={canConfigPermission && !isGroup && capabilities?.configApplyEnabled === true && activeType !== 'payment'}
                 onCreate={() => setConfigTarget({ mode: 'create', type: activeType })}
+                canConfigure={canConfigPermission}
+                onConfigure={(connector) => setConfigTarget({ mode: 'edit', connectorId: connector.id, connectorName: connector.name })}
               />
             )}
 

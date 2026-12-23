@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
-import { Activity, Eye, FileCode2, Lock, Plus, Search, ShieldCheck } from 'lucide-react'
+import { Activity, Eye, FileCode2, Lock, Plus, Search, Settings, ShieldCheck } from 'lucide-react'
 import Input from '@/components/ui/Input'
 import NativeSelect from '@/components/ui/NativeSelect'
 import Button from '@/components/ui/Button'
@@ -13,6 +13,7 @@ import {
   connectorTypeIcon,
   healthDetailLabel,
   isAuthorizationApplicable,
+  isConnectorConfigurable,
   isConnectorReadOnly,
   sourceBadgeTone,
   sourceKind,
@@ -31,6 +32,9 @@ interface AdapterDirectoryPanelProps {
   /** Shows the declarative "New connector" action (permission + Maison + feature flag gated by the page). */
   canCreate?: boolean
   onCreate?: (type?: string) => void
+  /** `ic:adapter:config` permission; group workspace renders a disabled Configure with hint. */
+  canConfigure?: boolean
+  onConfigure?: (connector: IntegrationConnector) => void
 }
 
 
@@ -43,6 +47,8 @@ export default function AdapterDirectoryPanel({
   probeEnabled = false,
   canCreate = false,
   onCreate,
+  canConfigure = false,
+  onConfigure,
 }: AdapterDirectoryPanelProps) {
   const { t } = useTranslation()
   const [typeFilter, setTypeFilter] = useState(fixedType || initialType || 'all')
@@ -222,10 +228,33 @@ export default function AdapterDirectoryPanel({
                   </>
                 }
                 actions={
-                  <Button type="button" size="sm" variant="secondary" onClick={() => onViewDetail(item.id)}>
-                    <Eye className="h-4 w-4" aria-hidden="true" />
-                    {t('integration.viewDetails', { defaultValue: 'View Details' })}
-                  </Button>
+                  <>
+                    {canConfigure && onConfigure && isConnectorConfigurable(item) && (
+                      isGroup ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          disabled
+                          title={t('integration.configGroupReadOnlyHint', {
+                            defaultValue: 'Read-only in the group workspace — switch to a Maison workspace to configure connectors',
+                          })}
+                        >
+                          <Settings className="h-4 w-4" aria-hidden="true" />
+                          {t('integration.configConfigure', { defaultValue: 'Configure' })}
+                        </Button>
+                      ) : (
+                        <Button type="button" size="sm" variant="secondary" onClick={() => onConfigure(item)}>
+                          <Settings className="h-4 w-4" aria-hidden="true" />
+                          {t('integration.configConfigure', { defaultValue: 'Configure' })}
+                        </Button>
+                      )
+                    )}
+                    <Button type="button" size="sm" variant="secondary" onClick={() => onViewDetail(item.id)}>
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                      {t('integration.viewDetails', { defaultValue: 'View Details' })}
+                    </Button>
+                  </>
                 }
               >
                 {item.description && (

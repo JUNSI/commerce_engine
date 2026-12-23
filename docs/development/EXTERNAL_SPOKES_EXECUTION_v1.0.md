@@ -133,3 +133,8 @@
 - **前端**：`ConnectorConfigEditor` 弹窗（连接器字段 id/name/type/version/owner/simulated/description + 可增删实例：id/environment/endpoint/authMode/credentialRef/provider/mappingProfile/healthPath/timeoutMs；凭证仅非秘密引用 env:/config:/secret:）；客户端+后端校验错误展示；「校验」dry-run 结果（errors / planned changes）；「应用」需当前未改动载荷已校验通过 + `configApplyEnabled` + 二次确认；开关关闭显示 CE_INTEGRATION_CONFIG_APPLY_ENABLED 提示并禁用应用（仍可校验）；应用成功关闭弹窗、刷新 landscape、显示"已应用并写入审计"。入口：详情抽屉「配置」（集团/支付只读/无 ic:adapter:config 权限隐藏，页面级与 RuntimePanel 内部抽屉均接线）；目录工具栏「新建连接器」（权限+Maison+开关门控；支付类型子菜单隐藏；类型随子菜单预设并锁定）。
 - **测试**：mock 路由 + 新 `adapter-config` Playwright spec 5 例（编辑校验应用载荷、开关关闭仅校验+支付只读、新建流程、auditor 无权限隐藏、集团只读）；smoke 增加真栈校验→应用（本地验证脚本开启开关）与工作空间切换等待；44 个 i18n 键。
 - **验证**：integration-runtime 85 tests 通过；i18n 4309 parity / hygiene / verify 全绿；Playwright 254 passed；H2 smoke 13 步 PASS（真栈预填/校验/应用+审计横幅；仅故意 mock 的 landscape 403）；zh 截图确认预填表单；无 console error。决策 D-142。
+
+## 18. 编辑入口显性化：卡片级「配置」+ 集团只读提示（2026-12-23）
+
+- 用户反馈看不到编辑能力：编辑器原只在详情抽屉内且集团工作空间完全隐藏。新增 `isConnectorConfigurable`（oms/logistics/sap/crm/channel，排除支付），在适配器目录卡片（OMS 融合视图与各类型子菜单）与运行与治理连接器行直接提供「配置」按钮；Maison 直接打开 `ConnectorConfigEditor`；集团工作空间显示**带提示的禁用态按钮**（tooltip 说明切换 Maison 后可配置）；详情抽屉保留；集团只读提示弹层文案补充连接器配置需 Maison；新 i18n 键 configGroupReadOnlyHint。
+- 验证：tsc / i18n 4310 parity / hygiene / verify 全绿；Playwright 254 passed（adapter-config spec：卡片按钮直开编辑器、集团禁用态+tooltip、auditor 不可见）；H2 smoke 13 步 PASS（含卡片级配置断言）；双空间 zh 截图确认；无 console error。决策 D-143。

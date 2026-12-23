@@ -21,8 +21,8 @@ test.describe('Adapter connector configuration editor', () => {
       .locator('[data-testid="connector-block"]')
       .filter({ has: page.getByRole('heading', { name: 'OMS-Baison', exact: true }) })
       .first()
-    await card.getByRole('button', { name: 'View Details' }).click()
-    await page.getByRole('button', { name: 'Configure' }).click()
+    await expect(card.getByRole('button', { name: 'Configure' })).toBeVisible()
+    await card.getByRole('button', { name: 'Configure' }).click()
 
     await expect(page.getByText('Configure OMS-Baison')).toBeVisible()
     await expect(page.getByLabel('Connector ID')).toHaveValue('oms-baison')
@@ -79,7 +79,7 @@ test.describe('Adapter connector configuration editor', () => {
       .filter({ has: page.getByRole('heading', { name: 'OMS-Baison', exact: true }) })
       .first()
     await card.getByRole('button', { name: 'View Details' }).click()
-    await page.getByRole('button', { name: 'Configure' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Configure' }).click()
     await expect(page.getByText(/CE_INTEGRATION_CONFIG_APPLY_ENABLED/)).toBeVisible()
     await page.getByRole('button', { name: 'Validate' }).click()
     await expect(page.getByText(/Validation passed/)).toBeVisible()
@@ -141,6 +141,10 @@ test.describe('Adapter connector configuration editor', () => {
     await page.goto('/ic/landscape?tab=adapters&type=oms')
     await expect(page.locator('[data-testid="connector-block"]').first()).toBeVisible()
     await expect(page.getByRole('button', { name: 'New connector' })).toHaveCount(0)
+    // Card-level Configure is visible but disabled with an explanatory hint in the read-only group workspace.
+    const configureButton = page.getByRole('button', { name: 'Configure' }).first()
+    await expect(configureButton).toBeDisabled()
+    await expect(configureButton).toHaveAttribute('title', /switch to a Maison workspace/)
     const card = page
       .locator('[data-testid="connector-block"]')
       .filter({ hasText: 'OMS-Baison' })

@@ -3081,7 +3081,7 @@
     "noOmsBoundShort": "No OMS bound in this workspace",
     "noOmsConnectors": "No OMS connectors configured",
     "groupReadOnlyTitle": "Group workspace — read-only integration view",
-    "groupReadOnlyDesc": "OMS binding switches require a Maison workspace. Connector data shown here is read-only. Use Page data source to view a Maison without switching the platform workspace.",
+    "groupReadOnlyDesc": "OMS binding switches and connector configuration require a Maison workspace. Connector data shown here is read-only. Use Page data source to view a Maison without switching the platform workspace.",
     "groupReadOnlyShort": "Group workspace is read-only; switch to a Maison workspace to change bindings.",
     "switchPermissionRequired": "Your role can view OMS bindings but does not have the ic:adapter:switch permission.",
     "readOnly": "Read-only",
@@ -3358,7 +3358,8 @@
     "configConfirmApply": "Apply configuration",
     "configApplied": "Connector configuration applied and audited",
     "configErrRequired": "{{field}} is required",
-    "configErrTimeout": "Timeout must be an integer between 100 and 60000"
+    "configErrTimeout": "Timeout must be an integer between 100 and 60000",
+    "configGroupReadOnlyHint": "Read-only in the group workspace — switch to a Maison workspace to configure connectors"
   },
   "policy": {
     "title": "Policy Simulator",

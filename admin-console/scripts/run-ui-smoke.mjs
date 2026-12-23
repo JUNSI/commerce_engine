@@ -121,6 +121,7 @@ await step('integration landscape real data + OMS switch', async () => {
   if (await page.locator('#adapter-type-filter').count()) throw new Error('merged OMS view should lock the type filter')
   // Declarative connector configuration: the local stack enables apply, so validate → apply works end to end.
   if (!(await page.getByRole('button', { name: '新建连接器' }).count())) throw new Error('new connector action missing while config apply flag is on')
+  if (!(await page.locator('[data-testid="connector-block"]').first().getByRole('button', { name: '配置', exact: true }).count())) throw new Error('card-level configure action missing')
   await page.locator('[data-testid="connector-block"]').first().getByRole('button', { name: '查看详情' }).click()
   await page.getByRole('dialog').getByRole('button', { name: '配置', exact: true }).click()
   const configEditor = page.getByRole('dialog').filter({ hasText: '声明式连接器配置' })

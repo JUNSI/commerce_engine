@@ -301,6 +301,13 @@ export function healthGateLabel(item: IntegrationConnector, t: TranslateFn): str
   }
 }
 
+/** Declarative connector configuration applies to integration-owned connector types only (never Payment Runtime). */
+export function isConnectorConfigurable(item: IntegrationConnector): boolean {
+  const type = String(item.type || '').toLowerCase()
+  if (type === 'payment' || isPaymentOwned(item)) return false
+  return ['oms', 'logistics', 'sap', 'crm', 'channel'].includes(type)
+}
+
 export function isConnectorReadOnly(
   item: IntegrationConnector,
   options: { isGroup?: boolean } = {},

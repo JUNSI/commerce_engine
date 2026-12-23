@@ -3081,7 +3081,7 @@
     "noOmsBoundShort": "当前工作空间未绑定 OMS",
     "noOmsConnectors": "暂无 OMS 连接器配置",
     "groupReadOnlyTitle": "集团工作空间 — 集成只读视图",
-    "groupReadOnlyDesc": "OMS 绑定切换需要在 Maison 工作空间操作。此处连接器数据只读。可用页面数据源查看 Maison 而不切换平台工作空间。",
+    "groupReadOnlyDesc": "OMS 绑定切换与连接器配置需要在 Maison 工作空间操作。此处连接器数据只读。可用页面数据源查看 Maison 而不切换平台工作空间。",
     "groupReadOnlyShort": "集团工作空间只读；请切换到 Maison 工作空间以变更绑定。",
     "switchPermissionRequired": "当前角色可查看 OMS 绑定，但没有 ic:adapter:switch 权限。",
     "readOnly": "只读",
@@ -3358,7 +3358,8 @@
     "configConfirmApply": "确认应用",
     "configApplied": "连接器配置已应用并写入审计",
     "configErrRequired": "{{field}} 为必填项",
-    "configErrTimeout": "超时必须为 100–60000 的整数"
+    "configErrTimeout": "超时必须为 100–60000 的整数",
+    "configGroupReadOnlyHint": "集团工作空间只读 — 切换到品牌部（Maison）工作空间后可配置连接器"
   },
   "policy": {
     "title": "政策模拟",

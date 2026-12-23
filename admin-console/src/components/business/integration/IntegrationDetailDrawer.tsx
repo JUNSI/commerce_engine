@@ -18,6 +18,7 @@ import {
   healthDetailLabel,
   healthGateLabel,
   isAuthorizationApplicable,
+  isConnectorConfigurable,
   isConnectorReadOnly,
   isPaymentOwned,
   operationActionLabel,
@@ -82,7 +83,7 @@ export default function IntegrationDetailDrawer({
   })
   const showSwitch = canSwitch && !!onSwitchOver
   const showProbe = canProbe && probeEnabled && !!onProbe && !isGroup && integration.type === 'oms' && integration.simulated !== true
-  const showConfig = canConfig && !!onConfigure && !isGroup && !paymentOwned && integration.readOnly !== true
+  const showConfig = canConfig && !!onConfigure && !isGroup && isConnectorConfigurable(integration)
 
   const footer = (
     <>

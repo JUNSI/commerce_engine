@@ -32,6 +32,7 @@ import LegacyAdapterProbesPanel from './LegacyAdapterProbesPanel'
 import {
   deriveHealth,
   isAuthorizationApplicable,
+  isConnectorConfigurable,
   isSwitchEligible,
   operationActionLabel,
   type IntegrationConnector,
@@ -474,6 +475,12 @@ export default function RuntimePanel({
                         >
                           {probingKey !== item.id && <Radar className="h-3.5 w-3.5" aria-hidden="true" />}
                           {t('integration.probeNow', { defaultValue: 'Probe Health' })}
+                        </Button>
+                      )}
+                      {canConfig && !isGroup && onConfigure && isConnectorConfigurable(item) && (
+                        <Button type="button" size="sm" variant="secondary" onClick={() => onConfigure(item)}>
+                          <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+                          {t('integration.configConfigure', { defaultValue: 'Configure' })}
                         </Button>
                       )}
                       <Link
