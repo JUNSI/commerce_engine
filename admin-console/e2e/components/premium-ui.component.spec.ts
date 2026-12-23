@@ -131,8 +131,9 @@ test.describe('Premium quiet-luxury UI grammar', () => {
 
   test('login page uses editorial Display Serif h1 and shared control styling', async ({ page }) => {
     await installMockPlatform(page)
-    await page.goto('/login')
-    await page.evaluate(() => localStorage.clear())
+    // Clear auth storage before app boot on every navigation so an authenticated
+    // storageState (chromium project) cannot race a pending session write back in.
+    await page.addInitScript(() => localStorage.clear())
     await page.goto('/login')
     const h1 = page.getByRole('heading', { level: 1 })
     await expect(h1).toBeVisible()

@@ -1,9 +1,6 @@
-import type { KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, Link, useLocation } from 'react-router-dom'
-import { Activity, Gauge, ArrowUpRight } from 'lucide-react'
 import PageHeader from '@/components/PageHeader'
-import Tag from '@/components/ui/Tag'
 import EmptyState from '@/components/EmptyState'
 import WaterfallView from './components/OtelWaterfallView'
 import ReplayView from './components/ReplayView'
@@ -24,46 +21,39 @@ interface ViewTab {
   key: string
   labelKey: string
   defaultLabel: string
+  titleKey: string
 }
 
 interface ViewGroup {
   key: ViewGroupKey
-  labelKey: string
-  defaultLabel: string
   tabs: ViewTab[]
 }
 
 const BASE_GROUPS: ViewGroup[] = [
   {
     key: 'troubleshooting',
-    labelKey: 'av.groups.troubleshooting',
-    defaultLabel: 'Transaction troubleshooting',
     tabs: [
-      { key: 'waterfall', labelKey: 'menu.avWaterfall', defaultLabel: 'Trace Waterfall' },
-      { key: 'replay', labelKey: 'menu.avReplay', defaultLabel: 'Transaction Replay' },
-      { key: 'reconciliation', labelKey: 'menu.avReconciliation', defaultLabel: 'Reconciliation' },
+      { key: 'waterfall', labelKey: 'menu.avWaterfall', defaultLabel: 'Trace Waterfall', titleKey: 'av.waterfallTitle' },
+      { key: 'replay', labelKey: 'menu.avReplay', defaultLabel: 'Transaction Replay', titleKey: 'av.replayTitle' },
+      { key: 'reconciliation', labelKey: 'menu.avReconciliation', defaultLabel: 'Reconciliation', titleKey: 'av.reconciliationTitle' },
     ],
   },
   {
     key: 'posture',
-    labelKey: 'av.groups.posture',
-    defaultLabel: 'Runtime posture',
     tabs: [
-      { key: 'graph', labelKey: 'menu.avGraph', defaultLabel: 'Topology' },
-      { key: 'adapters', labelKey: 'menu.avAdapters', defaultLabel: 'Adapter Observability' },
-      { key: 'mttr', labelKey: 'menu.avMttr', defaultLabel: 'MTTR' },
+      { key: 'graph', labelKey: 'menu.avGraph', defaultLabel: 'Topology', titleKey: 'av.graphTitle' },
+      { key: 'adapters', labelKey: 'menu.avAdapters', defaultLabel: 'Adapter Observability', titleKey: 'av.adaptersTitle' },
+      { key: 'mttr', labelKey: 'menu.avMttr', defaultLabel: 'MTTR', titleKey: 'av.mttrTitle' },
     ],
   },
   {
     key: 'lab',
-    labelKey: 'av.groups.lab',
-    defaultLabel: 'Drills & Lab',
     tabs: [
-      { key: 'degradation', labelKey: 'menu.avDegradation', defaultLabel: 'Degradation' },
-      { key: 'chaos', labelKey: 'menu.avChaos', defaultLabel: 'Chaos' },
-      { key: 'saga', labelKey: 'menu.avSaga', defaultLabel: 'Saga' },
-      { key: 'scripts', labelKey: 'menu.avScripts', defaultLabel: 'Scripts' },
-      { key: 'theater', labelKey: 'menu.avTheater', defaultLabel: 'Theater' },
+      { key: 'degradation', labelKey: 'menu.avDegradation', defaultLabel: 'Degradation', titleKey: 'av.degradationTitle' },
+      { key: 'chaos', labelKey: 'menu.avChaos', defaultLabel: 'Chaos', titleKey: 'av.chaosTitle' },
+      { key: 'saga', labelKey: 'menu.avSaga', defaultLabel: 'Saga', titleKey: 'av.sagaTitle' },
+      { key: 'scripts', labelKey: 'menu.avScripts', defaultLabel: 'Scripts', titleKey: 'av.scriptsTitle' },
+      { key: 'theater', labelKey: 'menu.avTheater', defaultLabel: 'Theater', titleKey: 'av.theaterTitle' },
     ],
   },
 ]
@@ -81,23 +71,7 @@ const GROUPS: ViewGroup[] = BASE_GROUPS
 
 const VIEW_KEYS = new Set(GROUPS.flatMap((group) => group.tabs.map((tab) => tab.key)))
 const LAB_VIEW_KEYS = new Set(['degradation', 'chaos', 'saga', 'scripts', 'theater'])
-
-function handleTabKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-  if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return
-  const links = Array.from(event.currentTarget.querySelectorAll<HTMLAnchorElement>('a[data-av-tab]'))
-  if (links.length === 0) return
-  const currentIndex = links.indexOf(document.activeElement as HTMLAnchorElement)
-  if (currentIndex < 0) return
-  event.preventDefault()
-  let nextIndex = currentIndex
-  if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % links.length
-  else if (event.key === 'ArrowLeft') nextIndex = (currentIndex - 1 + links.length) % links.length
-  else if (event.key === 'Home') nextIndex = 0
-  else if (event.key === 'End') nextIndex = links.length - 1
-  const next = links[nextIndex]
-  next.focus()
-  next.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-}
+const VIEW_TABS = GROUPS.flatMap((group) => group.tabs)
 
 export default function AVPage() {
   const { t } = useTranslation()
@@ -113,68 +87,17 @@ export default function AVPage() {
 
   const knownView = VIEW_KEYS.has(activeTab)
   const disabledByFlag = !knownView && ((activeTab === 'mttr' && !AV_MTTR_ENABLED) || (LAB_VIEW_KEYS.has(activeTab) && !AV_LAB_ENABLED))
-  const activeGroup = GROUPS.find((group) => group.tabs.some((tab) => tab.key === activeTab))
+  const activeView = VIEW_TABS.find((tab) => tab.key === activeTab)
+  const pageTitle = activeView
+    ? t(activeView.titleKey, { defaultValue: activeView.defaultLabel })
+    : t('menu.avCenter', { defaultValue: 'Observability' })
 
   return (
     <div className="space-y-5 sm:space-y-6 min-w-0">
       <PageHeader
-        icon={<Gauge className="w-5 h-5" aria-hidden="true" />}
         eyebrow={t('menu.operations')}
-        title={t('menu.avCenter', { defaultValue: 'Observability' })}
-        actions={
-          <Link
-            to="/trace"
-            className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-md border border-surface-border bg-surface-card text-sm font-medium text-surface-ink hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
-          >
-            <Activity className="w-4 h-4" aria-hidden="true" />
-            {t('av.openTrace', { defaultValue: 'Open Transaction Trace' })}
-            <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
-          </Link>
-        }
+        title={pageTitle}
       />
-
-      <nav
-        aria-label={t('av.tabsLabel', { defaultValue: 'Observability views' })}
-        className="rounded-md border border-surface-border bg-surface-card p-2 sm:p-3 space-y-2 min-w-0"
-      >
-        {GROUPS.map((group) => (
-          <div key={group.key} className="flex flex-col gap-1 md:flex-row md:items-center md:gap-3 min-w-0">
-            <div className="flex items-center gap-2 px-1 md:w-28 md:shrink-0">
-              <span className="text-xs font-semibold uppercase tracking-wide text-surface-muted">
-                {t(group.labelKey, { defaultValue: group.defaultLabel })}
-              </span>
-              {group.key === 'lab' && (
-                <Tag tone="gold">{t('av.lab.badgeShort', { defaultValue: 'Sample' })}</Tag>
-              )}
-            </div>
-            <div
-              role="group"
-              aria-label={t(group.labelKey, { defaultValue: group.defaultLabel })}
-              onKeyDown={handleTabKeyDown}
-              className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto pb-1 md:flex-wrap md:overflow-visible md:pb-0"
-            >
-              {group.tabs.map((tab) => {
-                const active = activeTab === tab.key
-                return (
-                  <Link
-                    key={tab.key}
-                    to={`/av/${tab.key}`}
-                    data-av-tab={tab.key}
-                    aria-current={active ? 'page' : undefined}
-                    className={`inline-flex shrink-0 items-center whitespace-nowrap min-h-[40px] border-b-2 px-3 py-1.5 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 ${
-                      active
-                        ? 'border-primary-700 font-semibold text-surface-ink'
-                        : 'border-transparent text-surface-secondary hover:text-surface-ink'
-                    }`}
-                  >
-                    {t(tab.labelKey, { defaultValue: tab.defaultLabel })}
-                  </Link>
-                )
-              })}
-            </div>
-          </div>
-        ))}
-      </nav>
 
       {!knownView ? (
         <div className="rounded-md border border-surface-border bg-surface-card">
@@ -186,11 +109,11 @@ export default function AVPage() {
             description={disabledByFlag
               ? t('av.viewDisabledDesc', {
                   view: activeTab,
-                  defaultValue: 'View "{{view}}" is currently disabled by feature flag. Choose an enabled view above or open Transaction Trace.',
+                  defaultValue: 'View "{{view}}" is currently disabled by feature flag. Choose an enabled view from the navigation or open Transaction Trace.',
                 })
               : t('av.unknownViewDesc', {
                   view: activeTab,
-                  defaultValue: 'No observability view exists for "{{view}}". Choose a view above or open Transaction Trace.',
+                  defaultValue: 'No observability view exists for "{{view}}". Choose a view from the navigation or open Transaction Trace.',
                 })}
           />
           <div className="flex flex-wrap items-center justify-center gap-3 pb-6">
@@ -209,7 +132,7 @@ export default function AVPage() {
           </div>
         </div>
       ) : (
-        <div className="min-w-0" data-av-active-group={activeGroup?.key || ''}>
+        <div className="min-w-0">
           {activeTab === 'waterfall' && <WaterfallView />}
           {activeTab === 'replay' && <ReplayView />}
           {activeTab === 'reconciliation' && <ReconciliationDashboard />}

@@ -212,10 +212,7 @@ export default function OtelWaterfallView() {
     <div className="space-y-4 sm:space-y-6 min-w-0">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-          <h2 className="text-lg font-semibold text-surface-ink">
-            {t('av.waterfallTitle', { defaultValue: 'Trace Waterfall' })}
-          </h2>
-          <p className="text-sm text-surface-muted mt-1 break-words">
+          <p className="text-sm text-surface-muted break-words">
             {t('av.waterfallSourceNote', {
               defaultValue: 'Event timeline derived from real Commerce Runtime transaction trace events (occurredAt). Span duration is the interval to the next event; no synthetic spans are generated.',
             })}
