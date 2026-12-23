@@ -4392,8 +4392,7 @@
       "auditLoadFailed": "加载最近审计记录失败",
       "ordersLoadFailed": "加载最近订单失败"
     },
-    "searchGroupUnavailable": "Group 工作空间不提供商业全局搜索，请通过导航进入治理模块。",
-    "channelsDesc": "当前 Maison 工作空间的品牌授权、渠道能力边界与最终生效配置。"
+    "searchGroupUnavailable": "Group 工作空间不提供商业全局搜索，请通过导航进入治理模块。"
   },
   "sidebar": {
     "collapse": "收起导航",

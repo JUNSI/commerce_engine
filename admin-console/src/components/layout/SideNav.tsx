@@ -144,6 +144,7 @@ const MAISON_MENU: MenuItem[] = [
       { to: '/oc/customers', labelKey: 'menu.customerMgmt', permission: 'oc:customer:view' },
       { to: '/oc/campaigns', labelKey: 'menu.campaignMgmt', permission: 'oc:order:view' },
       { to: '/oc/stores', labelKey: 'menu.storeMgmt', permission: 'oc:order:view' },
+      { to: '/workspace', labelKey: 'menu.channelsBoutiques', permission: 'dc:dashboard:view' },
     ],
   },
   { to: '/policy', labelKey: 'menu.businessPolicies', icon: FlaskConical, permission: 'dc:dashboard:view' },

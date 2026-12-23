@@ -53,7 +53,7 @@ await step('login and workspace switch to maison', async () => {
 })
 
 await step('workspace capability matrix and effective config', async () => {
-  await page.goto(`${base}/dashboard#workspace`)
+  await page.goto(`${base}/workspace`)
   await page.getByText('生效配置').first().waitFor({ timeout: 10000 })
   await page.getByText('payment.allowed_methods').first().waitFor({ timeout: 10000 })
   await page.getByText(/订单创建|Order Creation/).first().waitFor({ timeout: 10000 })
@@ -268,7 +268,7 @@ await step('403 permission error does not log out', async () => {
 })
 
 await step('language switch EN and zh keys render', async () => {
-  await page.goto(`${base}/dashboard#workspace`)
+  await page.goto(`${base}/workspace`)
   await page.getByRole('heading', { name: '生效配置' }).waitFor({ timeout: 10000 })
   await page.getByRole('button', { name: '切换语言' }).click()
   await page.getByRole('heading', { name: 'Effective configuration' }).waitFor({ timeout: 10000 })
@@ -279,7 +279,7 @@ await step('language switch EN and zh keys render', async () => {
 await step('responsive viewports render two-space navigation', async () => {
   for (const width of [1440, 1366, 1280, 1024]) {
     await page.setViewportSize({ width, height: 900 })
-    await page.goto(`${base}/dashboard#workspace`)
+    await page.goto(`${base}/workspace`)
     await page.locator('#workspace-switcher').waitFor({ timeout: 10000 })
     await page.getByText('业务政策').first().waitFor({ timeout: 10000 })
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)

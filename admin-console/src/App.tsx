@@ -240,8 +240,8 @@ function AppLayout() {
         <Route path="/" element={<PortalHomePage />} />
         <Route path="/dashboard" element={<PortalHomePage />} />
         <Route path="/maisons" element={<WorkspaceGuard allow="group" permission="dc:dashboard:view"><WorkspacePage section="maisons" /></WorkspaceGuard>} />
-        <Route path="/capabilities" element={<WorkspaceGuard allow="group" redirectTo="/dashboard#capabilities" permission="dc:dashboard:view"><WorkspacePage section="capabilities" /></WorkspaceGuard>} />
-        <Route path="/workspace" element={<WorkspaceGuard allow="maison" redirectTo="/capabilities" permission="dc:dashboard:view"><Navigate to="/dashboard#workspace" replace /></WorkspaceGuard>} />
+        <Route path="/capabilities" element={<WorkspaceGuard allow="group" redirectTo="/workspace#capabilities" permission="dc:dashboard:view"><WorkspacePage section="capabilities" /></WorkspaceGuard>} />
+        <Route path="/workspace" element={<WorkspaceGuard allow="maison" redirectTo="/capabilities" permission="dc:dashboard:view"><WorkspacePage section="overview" /></WorkspaceGuard>} />
         <Route path="/commerce" element={<WorkspaceGuard allow="maison" permission="oc:order:view"><TradeManagementPage /></WorkspaceGuard>} />
         <Route path="/policy" element={<WorkspaceGuard allow="maison" permission="dc:dashboard:view"><PolicySimulatorPage /></WorkspaceGuard>} />
         <Route path="/oc/*" element={<WorkspaceGuard allow="maison" permission="oc:order:view"><OCPage /></WorkspaceGuard>} />

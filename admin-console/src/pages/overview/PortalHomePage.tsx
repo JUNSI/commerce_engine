@@ -43,7 +43,6 @@ import { formatDateTime, formatMoney } from '@/utils/format'
 import { workspaceDescription } from '@/utils/workspace'
 import { loadRecent, recentBucketKey } from '@/pages/trace/recentReferences'
 import PortalPanel from '@/components/portal/PortalPanel'
-import WorkspacePage from '@/pages/workspace/WorkspacePage'
 import GlobalSearch from '@/components/GlobalSearch'
 import PageState from '@/components/PageState'
 import EmptyState from '@/components/EmptyState'
@@ -758,17 +757,6 @@ export default function PortalHomePage() {
           )}
         </div>
       </div>
-
-      {!isGroup && can('dc:dashboard:view') && (
-        <PortalPanel
-          id="workspace"
-          title={t('menu.channelsBoutiques')}
-          description={t('portal.channelsDesc')}
-          bodyClassName="p-0"
-        >
-          <WorkspacePage section="overview" embedded />
-        </PortalPanel>
-      )}
     </div>
   )
 }

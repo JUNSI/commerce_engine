@@ -318,7 +318,7 @@ export default function WorkspacePage({ section = 'overview', embedded = false }
         <SectionPanel
           id="capabilities"
           className={embeddedSectionClass}
-          title={section === 'capabilities' ? t('menu.platformCapabilities') : embedded ? t('workspace.capabilitiesTitle') : t('workspace.capability')}
+          title={section === 'capabilities' ? t('menu.platformCapabilities') : t('workspace.capabilitiesTitle')}
           description={(
             <>
               {isGroup
@@ -366,8 +366,8 @@ export default function WorkspacePage({ section = 'overview', embedded = false }
       {showBrands && (
         <SectionPanel
           className={embeddedSectionClass}
-          title={embedded ? t('workspace.brandAuthTitle') : t('workspace.brandWithCount', { count: brands.length, defaultValue: `${t('workspace.brand')} (${brands.length})` })}
-          description={embedded ? t('workspace.brandAuthHint') : undefined}
+          title={t('workspace.brandAuthTitle')}
+          description={t('workspace.brandAuthHint')}
         >
           <BrandList brands={brands as any} onSelectBrand={(id) => setSelectedBrandId(id)} />
         </SectionPanel>
