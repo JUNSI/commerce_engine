@@ -2584,15 +2584,6 @@
     "replayStatusSubmitted": "已提交",
     "replayResultSuccess": "成功",
     "replayResultFail": "失败",
-    "replayEventsTitle": "交易事件回放",
-    "replayEventsHint": "输入真实交易引用（订单号/报价号/支付单号/意图号/待确认申请号），按时间顺序回放已记录的追踪事件。",
-    "replayEventsReference": "交易引用",
-    "replayEventsRun": "回放事件",
-    "replayEventsLoading": "正在加载交易事件…",
-    "replayEventsError": "加载交易事件失败",
-    "replayEventsEmpty": "该引用暂无追踪事件",
-    "replayEventsEmptyHint": "请确认引用及工作空间范围，或打开完整交易追踪页面。",
-    "replayEventsOpenTrace": "打开完整追踪",
     "reconStatusUnmatched": "未匹配",
     "reconStatusClosed": "已关闭",
     "reconStatusConfirmed": "已确认",
@@ -2660,7 +2651,8 @@
     "reconciliationAmounts": "金额",
     "reconciliationPlatformShort": "平台",
     "reconciliationChannelShort": "渠道",
-    "reconciliationDiffShort": "差异"
+    "reconciliationDiffShort": "差异",
+    "replayTraceLinkHint": "交易事件回放请使用“交易追踪”；本页聚焦审批链与审计快照。"
   },
   "devportal": {
     "title": "Developer Portal",

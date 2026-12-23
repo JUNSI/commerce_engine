@@ -2584,15 +2584,6 @@
     "replayStatusSubmitted": "Submitted",
     "replayResultSuccess": "Success",
     "replayResultFail": "Failed",
-    "replayEventsTitle": "Transaction Event Replay",
-    "replayEventsHint": "Query a real transaction reference (order, quote, payment, intent or pending request) and replay its recorded trace events in order.",
-    "replayEventsReference": "Transaction reference",
-    "replayEventsRun": "Replay events",
-    "replayEventsLoading": "Loading transaction events…",
-    "replayEventsError": "Failed to load transaction events",
-    "replayEventsEmpty": "No trace events found for this reference",
-    "replayEventsEmptyHint": "Check the reference and workspace scope, or open the full trace page.",
-    "replayEventsOpenTrace": "Open full trace",
     "reconStatusUnmatched": "Unmatched",
     "reconStatusClosed": "Closed",
     "reconStatusConfirmed": "Confirmed",
@@ -2660,7 +2651,8 @@
     "reconciliationAmounts": "Amounts",
     "reconciliationPlatformShort": "Platform",
     "reconciliationChannelShort": "Channel",
-    "reconciliationDiffShort": "Diff"
+    "reconciliationDiffShort": "Diff",
+    "replayTraceLinkHint": "Transaction event replay is available in Transaction Trace; this page focuses on approval chains and audit snapshots."
   },
   "devportal": {
     "title": "Developer Portal",

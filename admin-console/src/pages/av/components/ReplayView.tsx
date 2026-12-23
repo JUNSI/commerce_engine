@@ -9,12 +9,9 @@ import Badge, { type BadgeTone } from '@/components/ui/Badge'
 import PageState from '@/components/PageState'
 import EmptyState from '@/components/EmptyState'
 import Pagination from '@/components/ui/Pagination'
-import { approvalApi, auditApi, traceApi } from '@/services/api'
+import { approvalApi, auditApi } from '@/services/api'
 import { usePermission } from '@/hooks/usePermission'
 import TraceCopyButton from '@/components/business/trace/CopyButton'
-import TraceTimeline, { type TraceEvent } from '@/components/business/trace/TraceTimeline'
-import { localizeTraceMessage, normalizeTraceStatus } from '@/components/business/trace/traceLocalization'
-import { formatDateTime } from '@/utils/format'
 import { apiErrorMessage } from '@/utils/errors'
 
 function normalizeStatus(value: unknown): string {
@@ -734,139 +731,22 @@ export default function ReplayView() {
         </>)}
       </section>
 
-      <TransactionEventReplayPanel />
+      <section className="border-t border-surface-border pt-5 sm:pt-6 min-w-0">
+        <div className="flex flex-col gap-2 rounded-md border border-surface-border bg-surface-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs leading-relaxed text-surface-secondary">
+            {t('av.replayTraceLinkHint', {
+              defaultValue: 'Transaction event replay is available in Transaction Trace; this page focuses on approval chains and audit snapshots.',
+            })}
+          </p>
+          <Link
+            to="/trace"
+            className="inline-flex shrink-0 items-center gap-1 min-h-[36px] rounded-md border border-surface-border bg-surface-card px-2.5 py-1 text-xs font-medium text-status-info hover:bg-surface-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
+          >
+            {t('menu.trace', { defaultValue: 'Transaction Trace' })}
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
+        </div>
+      </section>
     </div>
-  )
-}
-
-const OUTCOME_LABEL_KEYS: Record<string, string> = {
-  success: 'trace.success',
-  failure: 'trace.failure',
-  timeout: 'trace.timeout',
-  pending: 'trace.pending',
-  pendingConfirmation: 'trace.pendingConfirmation',
-  paymentUnknown: 'trace.paymentUnknown',
-  unknown: 'trace.unknown',
-}
-
-function TransactionEventReplayPanel() {
-  const { t } = useTranslation()
-  const [referenceInput, setReferenceInput] = useState('')
-  const [reference, setReference] = useState('')
-  const [showDetails, setShowDetails] = useState(false)
-  const traceQuery = useQuery({
-    queryKey: ['replayTraceEvents', reference],
-    queryFn: () => traceApi.query(reference),
-    enabled: Boolean(reference),
-  })
-  const events: TraceEvent[] = ((traceQuery.data as any)?.events || []).map((ev: any, index: number) => {
-    const rawDetails = ev?.details && typeof ev.details === 'object' ? ev.details : undefined
-    const details = rawDetails
-      ? Object.fromEntries(Object.entries(rawDetails).map(([key, value]) => [key, value === null || value === undefined ? '' : String(value)]))
-      : undefined
-    return {
-      id: typeof ev?.id === 'string' && ev.id ? ev.id : `event-${index}`,
-      stage: typeof ev?.stage === 'string' && ev.stage ? ev.stage : '—',
-      stageKey: typeof ev?.stageKey === 'string' && ev.stageKey ? ev.stageKey : 'custom',
-      status: normalizeTraceStatus(ev?.status),
-      timestamp: formatDateTime(ev?.timestamp),
-      message: localizeTraceMessage(ev, t),
-      source: typeof ev?.source === 'string' ? ev.source : undefined,
-      referenceId: typeof ev?.referenceId === 'string' ? ev.referenceId : undefined,
-      details: showDetails ? details : undefined,
-    }
-  })
-  const outcome = (traceQuery.data as any)?.outcome
-  const outcomeLabel = outcome?.type
-    ? t(OUTCOME_LABEL_KEYS[outcome.type] || 'trace.unknown', { defaultValue: String(outcome.type) })
-    : t('trace.unknown')
-  const applyReference = (event: React.FormEvent) => {
-    event.preventDefault()
-    setReference(referenceInput.trim())
-  }
-  return (
-    <section className="space-y-3 border-t border-surface-border pt-5 sm:pt-6 min-w-0" aria-labelledby="replay-events-heading">
-      <div className="min-w-0">
-        <h3 id="replay-events-heading" className="text-base font-semibold text-surface-ink">
-          {t('av.replayEventsTitle', { defaultValue: 'Transaction Event Replay' })}
-        </h3>
-        <p className="text-xs text-surface-muted mt-0.5">
-          {t('av.replayEventsHint', {
-            defaultValue: 'Query a real transaction reference (order, quote, payment, intent or pending request) and replay its recorded trace events in order.',
-          })}
-        </p>
-      </div>
-      <form onSubmit={applyReference} className="flex flex-col sm:flex-row gap-2">
-        <div className="relative flex-1 min-w-0">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-surface-muted pointer-events-none" aria-hidden="true" />
-          <input
-            type="text"
-            value={referenceInput}
-            onChange={(e) => setReferenceInput(e.target.value)}
-            placeholder={t('trace.searchPlaceholder', { defaultValue: 'Enter order, quote, payment or intent reference' })}
-            aria-label={t('av.replayEventsReference', { defaultValue: 'Transaction reference' })}
-            className="w-full min-h-[40px] rounded-md border border-surface-border-strong bg-surface-card pl-9 pr-3 py-2 text-sm text-surface-ink placeholder:text-surface-muted focus:outline-none focus:ring-2 focus:ring-status-info/30"
-          />
-        </div>
-        <button
-          type="submit"
-          disabled={!referenceInput.trim()}
-          className="inline-flex items-center justify-center min-h-[40px] px-4 py-2 rounded-md bg-primary-700 text-white text-sm font-medium hover:bg-primary-800 disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-surface-muted disabled:opacity-100"
-        >
-          {t('av.replayEventsRun', { defaultValue: 'Replay events' })}
-        </button>
-      </form>
-      {traceQuery.isLoading && <LoadingSkeleton label={t('av.replayEventsLoading', { defaultValue: 'Loading transaction events…' })} />}
-      {!traceQuery.isLoading && traceQuery.isError && (
-        <Card>
-          <PageState
-            state="error"
-            title={t('av.replayEventsError', { defaultValue: 'Failed to load transaction events' })}
-            description={apiErrorMessage(traceQuery.error, t, 'av.replayEventsError')}
-            onRetry={() => void traceQuery.refetch()}
-            compact
-          />
-        </Card>
-      )}
-      {!traceQuery.isLoading && !traceQuery.isError && reference && events.length === 0 && (
-        <Card bodyClassName="p-0">
-          <EmptyState
-            variant="empty"
-            compact
-            title={t('av.replayEventsEmpty', { defaultValue: 'No trace events found for this reference' })}
-            description={t('av.replayEventsEmptyHint', { defaultValue: 'Check the reference and workspace scope, or open the full trace page.' })}
-          />
-        </Card>
-      )}
-      {!traceQuery.isLoading && !traceQuery.isError && events.length > 0 && (
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <Badge tone={outcome?.type === 'success' ? 'success' : outcome?.type === 'failure' ? 'danger' : 'warning'}>
-              {outcomeLabel}
-            </Badge>
-            {outcome?.orderNo && <span className="font-mono text-surface-secondary break-all">order: {outcome.orderNo}</span>}
-            {outcome?.quoteNo && <span className="font-mono text-surface-secondary break-all">quote: {outcome.quoteNo}</span>}
-            {outcome?.paymentNo && <span className="font-mono text-surface-secondary break-all">payment: {outcome.paymentNo}</span>}
-            {outcome?.intentNo && <span className="font-mono text-surface-secondary break-all">intent: {outcome.intentNo}</span>}
-            <button
-              type="button"
-              onClick={() => setShowDetails((v) => !v)}
-              aria-expanded={showDetails}
-              className="ml-auto inline-flex items-center gap-1 min-h-[36px] rounded-md border border-surface-border bg-surface-card px-2.5 py-1 font-medium text-surface-ink hover:bg-surface-subtle"
-            >
-              {showDetails ? t('trace.hideTechnicalDetails') : t('trace.showTechnicalDetails')}
-            </button>
-            <Link
-              to={`/trace?reference=${encodeURIComponent(reference)}`}
-              className="inline-flex items-center gap-1 min-h-[36px] rounded-md border border-surface-border bg-surface-card px-2.5 py-1 font-medium text-status-info hover:bg-surface-subtle"
-            >
-              {t('av.replayEventsOpenTrace', { defaultValue: 'Open full trace' })}
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
-          </div>
-          <TraceTimeline events={events} currentEventId={events[events.length - 1]?.id} />
-        </div>
-      )}
-    </section>
   )
 }
