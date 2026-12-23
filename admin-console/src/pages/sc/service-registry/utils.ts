@@ -231,3 +231,21 @@ export function computeLineDiff(before: string, after: string): LineDiff {
   }
   return { lines, added, removed }
 }
+
+/** How a service runs: determines the per-card health grammar. */
+export function serviceLifecycle(service: ServiceItem): 'active' | 'embedded' | 'conditional' | 'retired' {
+  const lifecycle = String(service.lifecycle || '').toLowerCase()
+  if (lifecycle === 'embedded') return 'embedded'
+  if (lifecycle === 'conditional') return 'conditional'
+  if (lifecycle === 'legacy-retired') return 'retired'
+  return 'active'
+}
+
+/** What a service is: primary catalog grouping (role), independent of lifecycle. */
+export function serviceKind(service: ServiceItem): 'running' | 'business' | 'adapters' | 'retired' {
+  const lifecycle = serviceLifecycle(service)
+  if (lifecycle === 'retired') return 'retired'
+  if (String(service.category || '').toLowerCase() === 'adapter') return 'adapters'
+  if (lifecycle === 'active') return 'running'
+  return 'business'
+}

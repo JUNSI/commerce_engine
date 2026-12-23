@@ -4,9 +4,9 @@ import { useQuery } from '@tanstack/react-query'
 import {
   AlertTriangle,
   Archive,
+  Boxes,
   ChevronDown,
   ChevronUp,
-  Layers,
   Plug,
   RefreshCw,
   Search,
@@ -26,9 +26,9 @@ import { usePermission } from '@/hooks/usePermission'
 import { apiErrorMessage } from '@/utils/errors'
 import { formatDateTime } from '@/utils/format'
 import { DiscoverySourceBadge, isServiceDegraded, isServiceDown, isServiceUp, normalizeHealthStatus } from './RegistryBadges'
-import ServiceBlock, { type ServiceGroup } from './ServiceBlock'
+import ServiceBlock, { type ServiceKind } from './ServiceBlock'
 import { useDebouncedValue } from './useDebouncedValue'
-import { normalizePage, type ServiceItem } from './utils'
+import { normalizePage, serviceKind, serviceLifecycle, type ServiceItem } from './utils'
 
 interface ServicesTabProps {
   onOpenService: (name: string) => void
@@ -55,29 +55,29 @@ const SERVICE_SPOKE_KEY: Record<string, string> = {
   'oms-sap-adapter': 'oms',
 }
 
-const GROUP_ORDER: ServiceGroup[] = ['active', 'embedded', 'conditional', 'retired']
+const GROUP_ORDER: ServiceKind[] = ['running', 'business', 'adapters', 'retired']
 
-const GROUP_META: Record<ServiceGroup, { icon: typeof Server; titleKey: string; title: string; hintKey: string; hint: string }> = {
-  active: {
+const GROUP_META: Record<ServiceKind, { icon: typeof Server; titleKey: string; title: string; hintKey: string; hint: string }> = {
+  running: {
     icon: Server,
     titleKey: 'sc.registry.groups.active',
     title: 'Running services',
     hintKey: 'sc.registry.groups.activeHint',
     hint: 'Deployable workloads; health comes from live probes.',
   },
-  embedded: {
-    icon: Layers,
-    titleKey: 'sc.registry.groups.embedded',
-    title: 'Embedded modules',
-    hintKey: 'sc.registry.groups.embeddedHint',
-    hint: 'No independent process; health follows the host runtime.',
+  business: {
+    icon: Boxes,
+    titleKey: 'sc.registry.groups.business',
+    title: 'Business services & modules',
+    hintKey: 'sc.registry.groups.businessHint',
+    hint: 'Embedded modules and conditional business capabilities; each card states its own health grammar.',
   },
-  conditional: {
+  adapters: {
     icon: Plug,
-    titleKey: 'sc.registry.groups.conditional',
-    title: 'Conditional spokes',
-    hintKey: 'sc.registry.groups.conditionalHint',
-    hint: 'Fail-closed until enabled and wired; not monitored by default.',
+    titleKey: 'sc.registry.groups.adapters',
+    title: 'Adapters & connectors',
+    hintKey: 'sc.registry.groups.adaptersHint',
+    hint: 'Integration adapters and spokes; embedded ones follow host, conditional ones fail-closed.',
   },
   retired: {
     icon: Archive,
@@ -88,14 +88,7 @@ const GROUP_META: Record<ServiceGroup, { icon: typeof Server; titleKey: string; 
   },
 }
 
-function lifecycleGroup(service: ServiceItem): ServiceGroup {
-  const lifecycle = String(service.lifecycle || '').toLowerCase()
-  if (lifecycle === 'embedded') return 'embedded'
-  if (lifecycle === 'conditional') return 'conditional'
-  if (lifecycle === 'legacy-retired') return 'retired'
-  // Active deployable workloads, plus unregistered/unknown workloads that still run.
-  return 'active'
-}
+const LIFECYCLE_RANK: Record<string, number> = { embedded: 0, conditional: 1, active: 2, retired: 3 }
 
 function matchesHealth(service: ServiceItem, health: string): boolean {
   const status = normalizeHealthStatus(service.health?.status)
@@ -143,7 +136,7 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
   })
 
   const allServices = useMemo(() => servicesQuery.data?.data ?? [], [servicesQuery.data])
-  const hasConditional = allServices.some((service) => lifecycleGroup(service) === 'conditional')
+  const hasConditional = allServices.some((service) => serviceLifecycle(service) === 'conditional')
 
   // Authoritative spoke readiness (shared cache key with Runtime & Governance); never inferred.
   const spokeQuery = useQuery({
@@ -169,23 +162,32 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(q))
     }
-    const byGroup: Record<ServiceGroup, ServiceItem[]> = { active: [], embedded: [], conditional: [], retired: [] }
+    const byGroup: Record<ServiceKind, ServiceItem[]> = { running: [], business: [], adapters: [], retired: [] }
     for (const service of allServices) {
-      const group = lifecycleGroup(service)
+      const kind = serviceKind(service)
       if (!matches(service)) continue
       // Health grammar only exists for running services; other groups cannot match it.
-      if (health && group !== 'active') continue
-      if (group === 'active' && health && !matchesHealth(service, health)) continue
-      byGroup[group].push(service)
+      if (health && kind !== 'running') continue
+      if (kind === 'running' && health && !matchesHealth(service, health)) continue
+      byGroup[kind].push(service)
     }
-    for (const group of GROUP_ORDER) {
-      byGroup[group].sort((a, b) => String(a.category || '').localeCompare(String(b.category || '')) || a.name.localeCompare(b.name))
+    for (const kind of GROUP_ORDER) {
+      byGroup[kind].sort((a, b) => {
+        if (kind === 'business' || kind === 'adapters') {
+          const rank = LIFECYCLE_RANK[serviceLifecycle(a)] - LIFECYCLE_RANK[serviceLifecycle(b)]
+          if (rank !== 0) return rank
+        } else {
+          const byCategory = String(a.category || '').localeCompare(String(b.category || ''))
+          if (byCategory !== 0) return byCategory
+        }
+        return a.name.localeCompare(b.name)
+      })
     }
     return byGroup
   }, [allServices, debouncedSearch, category, health])
 
   const activeCounts = useMemo(() => {
-    const rows = groups.active
+    const rows = groups.running
     return {
       up: rows.filter((service) => isServiceUp(service.health?.status)).length,
       down: rows.filter((service) => isServiceDown(service.health?.status)).length,
@@ -195,7 +197,15 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
         return !isServiceUp(status) && !isServiceDown(status) && !isServiceDegraded(status)
       }).length,
     }
-  }, [groups.active])
+  }, [groups.running])
+
+  const lifecycleCounts = (kind: ServiceKind) => {
+    const rows = groups[kind]
+    return {
+      embedded: rows.filter((service) => serviceLifecycle(service) === 'embedded').length,
+      conditional: rows.filter((service) => serviceLifecycle(service) === 'conditional').length,
+    }
+  }
 
   const handleRefresh = () => {
     void servicesQuery.refetch()
@@ -220,20 +230,23 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
     ? formatDateTime(new Date(servicesQuery.dataUpdatedAt).toISOString())
     : '—'
   const showDiscoveryChips = Boolean(summary && (summary.discoverySource || summary.deployed != null))
-  const visibleTotal = groups.active.length + groups.embedded.length + groups.conditional.length + groups.retired.length
+  const visibleTotal = GROUP_ORDER.reduce((sum, kind) => sum + groups[kind].length, 0)
 
-  const renderRows = (group: ServiceGroup) =>
-    groups[group].map((service) => (
-      <ServiceBlock
-        key={service.name}
-        service={service}
-        group={group}
-        onOpenService={onOpenService}
-        onJumpHost={jumpToHost}
-        spoke={group === 'conditional' ? spokeByKey.get(SERVICE_SPOKE_KEY[service.name] || '') ?? null : null}
-        canLinkRuntime={canLinkRuntime}
-      />
-    ))
+  const renderRows = (kind: ServiceKind) => (
+    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+      {groups[kind].map((service) => (
+        <ServiceBlock
+          key={service.name}
+          service={service}
+          kind={kind}
+          onOpenService={onOpenService}
+          onJumpHost={jumpToHost}
+          spoke={serviceLifecycle(service) === 'conditional' ? spokeByKey.get(SERVICE_SPOKE_KEY[service.name] || '') ?? null : null}
+          canLinkRuntime={canLinkRuntime}
+        />
+      ))}
+    </div>
+  )
 
   return (
     <div className="min-w-0 space-y-4">
@@ -387,7 +400,7 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
                 label={t('sc.registry.autoRefresh', { defaultValue: 'Auto refresh' })}
               />
               <Button size="sm" variant="secondary" loading={servicesQuery.isFetching} onClick={handleRefresh}>
-                <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                <RefreshCw className="w-3.5 w-3.5" aria-hidden="true" />
                 {t('common.refresh', { defaultValue: 'Refresh' })}
               </Button>
             </div>
@@ -425,16 +438,17 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
           />
         </div>
       ) : (
-        GROUP_ORDER.map((group) => {
-          const rows = groups[group]
+        GROUP_ORDER.map((kind) => {
+          const rows = groups[kind]
           if (rows.length === 0) return null
-          const meta = GROUP_META[group]
+          const meta = GROUP_META[kind]
           const Icon = meta.icon
           const title = t(meta.titleKey, { defaultValue: meta.title })
-          if (group === 'retired') {
+          const composition = lifecycleCounts(kind)
+          if (kind === 'retired') {
             return (
               <section
-                key={group}
+                key={kind}
                 aria-labelledby="service-group-retired-title"
                 className="rounded-md border border-surface-border bg-surface-card text-surface-ink"
               >
@@ -463,7 +477,7 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
                     <p className="text-xs leading-relaxed text-surface-muted">
                       {t(meta.hintKey, { defaultValue: meta.hint })}
                     </p>
-                    <div className="space-y-2">{renderRows(group)}</div>
+                    {renderRows(kind)}
                   </div>
                 )}
               </section>
@@ -471,45 +485,61 @@ export default function ServicesTab({ onOpenService }: ServicesTabProps) {
           }
           return (
             <section
-              key={group}
-              aria-labelledby={`service-group-${group}-title`}
+              key={kind}
+              aria-labelledby={`service-group-${kind}-title`}
               className="space-y-3 rounded-md border border-surface-border bg-surface-card p-4 text-surface-ink sm:p-5"
             >
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <Icon className="h-4 w-4 text-status-info" aria-hidden="true" />
-                  <h2 id={`service-group-${group}-title`} className="text-base font-semibold text-surface-ink">
+                  <h2 id={`service-group-${kind}-title`} className="text-base font-semibold text-surface-ink">
                     {title}
                   </h2>
                   <span className="text-xs tabular-nums text-surface-muted">{rows.length}</span>
                 </div>
-                {group === 'active' && (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Badge tone="success" size="sm">
-                      {t('sc.registry.health.up', { defaultValue: 'UP' })} {activeCounts.up}
-                    </Badge>
-                    {activeCounts.degraded > 0 && (
-                      <Badge tone="warning" size="sm">
-                        {t('sc.registry.health.degraded', { defaultValue: 'DEGRADED' })} {activeCounts.degraded}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {kind === 'running' && (
+                    <>
+                      <Badge tone="success" size="sm">
+                        {t('sc.registry.health.up', { defaultValue: 'UP' })} {activeCounts.up}
                       </Badge>
-                    )}
-                    {activeCounts.down > 0 && (
-                      <Badge tone="danger" size="sm">
-                        {t('sc.registry.health.down', { defaultValue: 'DOWN' })} {activeCounts.down}
-                      </Badge>
-                    )}
-                    {activeCounts.unknown > 0 && (
-                      <Badge tone="default" size="sm">
-                        {t('sc.registry.health.unknown', { defaultValue: 'UNKNOWN' })} {activeCounts.unknown}
-                      </Badge>
-                    )}
-                  </div>
-                )}
+                      {activeCounts.degraded > 0 && (
+                        <Badge tone="warning" size="sm">
+                          {t('sc.registry.health.degraded', { defaultValue: 'DEGRADED' })} {activeCounts.degraded}
+                        </Badge>
+                      )}
+                      {activeCounts.down > 0 && (
+                        <Badge tone="danger" size="sm">
+                          {t('sc.registry.health.down', { defaultValue: 'DOWN' })} {activeCounts.down}
+                        </Badge>
+                      )}
+                      {activeCounts.unknown > 0 && (
+                        <Badge tone="default" size="sm">
+                          {t('sc.registry.health.unknown', { defaultValue: 'UNKNOWN' })} {activeCounts.unknown}
+                        </Badge>
+                      )}
+                    </>
+                  )}
+                  {(kind === 'business' || kind === 'adapters') && (
+                    <>
+                      {composition.embedded > 0 && (
+                        <Badge tone="info" size="sm">
+                          {t('sc.registry.lifecycleShort.embedded', { defaultValue: 'Embedded' })} {composition.embedded}
+                        </Badge>
+                      )}
+                      {composition.conditional > 0 && (
+                        <Badge tone="default" size="sm">
+                          {t('sc.registry.lifecycleShort.conditional', { defaultValue: 'Conditional' })} {composition.conditional}
+                        </Badge>
+                      )}
+                    </>
+                  )}
+                </div>
               </div>
               <p className="text-xs leading-relaxed text-surface-muted">
                 {t(meta.hintKey, { defaultValue: meta.hint })}
               </p>
-              <div className="space-y-2">{renderRows(group)}</div>
+              {renderRows(kind)}
             </section>
           )
         })

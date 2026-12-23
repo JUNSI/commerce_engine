@@ -1705,7 +1705,8 @@
         "notDeployedNote": "Expected in the active registry but no Kubernetes Deployment/Service was found.",
         "staticDiscoveryNote": "Static discovery mode: health comes from configured actuator endpoints, not Kubernetes workload metadata.",
         "embeddedRuntimeStatus": "service {{status}}",
-        "includeLegacyLabel": "Legacy archive ({{count}})"
+        "includeLegacyLabel": "Legacy archive ({{count}})",
+        "noDescription": "No description"
       },
       "topology": {
         "actionDetails": "open service details",
@@ -1853,18 +1854,22 @@
       "groups": {
         "active": "Running services",
         "activeHint": "Deployable workloads; health comes from live probes.",
-        "embedded": "Embedded modules",
-        "embeddedHint": "No independent process; health follows the host runtime.",
-        "conditional": "Conditional spokes",
-        "conditionalHint": "Fail-closed until enabled and wired; not monitored by default.",
         "retired": "Retired archive",
-        "retiredHint": "Retired services kept for historical reference only."
+        "retiredHint": "Retired services kept for historical reference only.",
+        "business": "Business services & modules",
+        "businessHint": "Embedded modules and conditional business capabilities; each card states its own health grammar.",
+        "adapters": "Adapters & connectors",
+        "adaptersHint": "Integration adapters and spokes; embedded ones follow host, conditional ones fail-closed."
       },
       "embeddedFollowsHost": "Embedded · follows host",
       "conditionalNotMonitored": "Not monitored · fail-closed",
       "hostRuntime": "Host",
       "openReadiness": "Open readiness",
-      "healthFilterActiveOnly": "Health filter (running services only)"
+      "healthFilterActiveOnly": "Health filter (running services only)",
+      "lifecycleShort": {
+        "embedded": "Embedded",
+        "conditional": "Conditional"
+      }
     },
     "actionPlaceholder": "e.g. UPDATE, APPROVE, EXPORT",
     "activeOnly": "Active only",

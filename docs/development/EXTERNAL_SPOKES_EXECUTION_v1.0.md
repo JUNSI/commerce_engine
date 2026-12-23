@@ -77,3 +77,9 @@
 - **问题**：旧 `/sc/services` 将四种实体（active 可部署 / embedded 内嵌 / conditional 条件 spoke / legacy-retired 归档）混排单表；健康列四种语义等权；lifecycle/deployment/health 三列重复同一事实；分页切断语义组。
 - **改造**：共享 `ServiceBlock` 块状行 + 四个 lifecycle 分区，每区一套状态语法：运行服务=真实探针（UP/DOWN/DEGRADED/UNKNOWN+延迟+replicas+discovery）；内嵌模块=中性"内嵌 · 随宿主"+宿主芯片（点击定位宿主行）；条件接入=中性"未监控 · fail-closed"+共享 `ic-spoke-readiness` 缓存的权威 mode chip+fail-closed 徽标+权限门控就绪链接；历史归档=默认折叠区（取代 includeLegacy 开关）。删除冗余 deployment 列；单次全量 fetch（size=200/includeLegacy=true）客户端分组过滤，取消分页；health 过滤仅作用于运行服务；组内 category→name 排序；组计数+运行健康 chips。
 - **验证**：tsc / i18n 4190 parity / hygiene 全绿；Playwright 234 passed；H2 smoke 12 步 PASS；browser 探针 5/8/11 行+归档 30 行折叠、宿主跳转定位、aria-expanded 翻转、零溢出；真栈 zh 截图每区语法正确、spoke mode chip 权威（模拟/禁用）、无 console error。决策 D-133。
+
+## 9. 服务目录主轴修正为实体角色 + 网格布局（2026-12-23）
+
+- **修正 D-133**：lifecycle 主轴把适配器撕进内嵌/条件两区并与核心服务混排。新主轴=实体角色（`serviceKind`）：运行服务（active 非 adapter）/ 业务服务与模块（非 adapter 内嵌+条件）/ 适配器与连接器（category=adapter 全生命周期聚拢）/ 历史归档（折叠）。lifecycle 降为卡片内状态语法（`serviceLifecycle`）+ 组内排序（内嵌先于条件）+ 节头构成 chips（内嵌 n / 条件 n），组内混合显式可见。
+- **网格布局**：响应式等高卡片网格（1/2/3 列 @ base/md/xl）；卡片=身份+状态语法徽标+category+描述+meta（宿主芯片/discovery/replicas/mode/就绪链接/文档）+版本/详情脚栏。
+- **验证**：tsc / i18n 4193 parity / hygiene 全绿；Playwright 234 passed；H2 smoke 12 步 PASS；browser 探针 5/11/8 卡+归档 30 折叠、适配器完全独立（内嵌 2+条件 6）、等高行、零溢出；1440 zh 截图三列网格、卡片语法与权威 mode chip 正确、无 console error。决策 D-134。

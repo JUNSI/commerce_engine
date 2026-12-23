@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
-import { Activity, Archive, Clock, ExternalLink, Layers, Plug, Server } from 'lucide-react'
+import { Activity, Archive, Boxes, Clock, ExternalLink, Layers, Plug, Server } from 'lucide-react'
 import Badge from '@/components/ui/Badge'
 import Button from '@/components/ui/Button'
 import {
@@ -10,20 +10,20 @@ import {
   HealthBadge,
   normalizeHealthStatus,
 } from './RegistryBadges'
-import type { ServiceItem } from './utils'
+import { serviceLifecycle, type ServiceItem } from './utils'
 
-export type ServiceGroup = 'active' | 'embedded' | 'conditional' | 'retired'
+export type ServiceKind = 'running' | 'business' | 'adapters' | 'retired'
 
-const GROUP_ICONS = {
-  active: Server,
-  embedded: Layers,
-  conditional: Plug,
+const KIND_ICONS = {
+  running: Server,
+  business: Boxes,
+  adapters: Plug,
   retired: Archive,
 } as const
 
 interface ServiceBlockProps {
   service: ServiceItem
-  group: ServiceGroup
+  kind: ServiceKind
   onOpenService: (name: string) => void
   /** Scroll to the host runtime row (embedded modules); falls back to the drawer. */
   onJumpHost?: (name: string) => void
@@ -33,14 +33,15 @@ interface ServiceBlockProps {
 }
 
 /**
- * One shared service row grammar for every lifecycle group. The status zone uses
- * a per-group grammar so embedded/conditional/retired entries never impersonate
+ * Grid card for one service. Grouping is by role (kind); the status zone uses a
+ * per-lifecycle grammar so embedded/conditional/retired cards never impersonate
  * live probe health: active = real probe, embedded = follows host,
  * conditional = not monitored / fail-closed, retired = archive reference.
  */
-export default function ServiceBlock({ service, group, onOpenService, onJumpHost, spoke, canLinkRuntime }: ServiceBlockProps) {
+export default function ServiceBlock({ service, kind, onOpenService, onJumpHost, spoke, canLinkRuntime }: ServiceBlockProps) {
   const { t } = useTranslation()
-  const Icon = GROUP_ICONS[group]
+  const Icon = KIND_ICONS[kind]
+  const lifecycle = serviceLifecycle(service)
   const displayName = service.displayName || service.name
   const docsUrl = service.docsUrl ? String(service.docsUrl) : ''
   const docsSafe = docsUrl.startsWith('https://') || docsUrl.startsWith('http://') || docsUrl.startsWith('/')
@@ -55,83 +56,86 @@ export default function ServiceBlock({ service, group, onOpenService, onJumpHost
     <article
       id={`service-row-${service.name}`}
       data-testid="service-block"
-      className="rounded-md border border-surface-border bg-surface-page p-3.5"
+      className="flex h-full flex-col rounded-md border border-surface-border bg-surface-page p-3.5"
     >
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-surface-border bg-surface-card text-status-info">
-            <Icon className="h-4 w-4" aria-hidden="true" />
-          </div>
-          <div className="min-w-0">
-            <h3 className="truncate text-sm font-medium text-surface-ink" title={displayName}>
-              <button
-                type="button"
-                onClick={() => onOpenService(service.name)}
-                aria-label={t('sc.registry.services.viewDetails', {
-                  name: displayName,
-                  defaultValue: 'View service details for {{name}}',
-                })}
-                className="truncate text-status-info hover:underline"
-              >
-                {displayName}
-              </button>
-            </h3>
-            <p className="truncate font-mono text-xs text-surface-muted" title={service.name}>
-              {service.name}
-            </p>
-          </div>
+      <div className="flex items-start gap-2">
+        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-surface-border bg-surface-card text-status-info">
+          <Icon className="h-4 w-4" aria-hidden="true" />
         </div>
-        <div className="flex shrink-0 flex-col items-start gap-0.5 sm:items-end">
-          {group === 'active' && (
-            <>
-              <HealthBadge status={service.health?.status} reason={service.health?.reason} />
-              {service.health?.responseTimeMs != null && (
-                <span className="text-xs tabular-nums text-surface-secondary">{Number(service.health.responseTimeMs)}ms</span>
-              )}
-            </>
-          )}
-          {group === 'embedded' && (
-            <Badge tone="info" size="sm">
-              <Layers className="h-3 w-3" aria-hidden="true" />
-              {t('sc.registry.embeddedFollowsHost', { defaultValue: 'Embedded · follows host' })}
-            </Badge>
-          )}
-          {group === 'conditional' && (
-            <Badge tone="default" size="sm">
-              <Clock className="h-3 w-3" aria-hidden="true" />
-              {t('sc.registry.conditionalNotMonitored', { defaultValue: 'Not monitored · fail-closed' })}
-            </Badge>
-          )}
-          {group === 'retired' && (
-            <Badge tone="default" size="sm">
-              <Archive className="h-3 w-3" aria-hidden="true" />
-              {t('sc.registry.health.retired', { defaultValue: 'RETIRED' })}
-            </Badge>
-          )}
+        <div className="min-w-0 flex-1">
+          <h3 className="truncate text-sm font-medium text-surface-ink" title={displayName}>
+            <button
+              type="button"
+              onClick={() => onOpenService(service.name)}
+              aria-label={t('sc.registry.services.viewDetails', {
+                name: displayName,
+                defaultValue: 'View service details for {{name}}',
+              })}
+              className="truncate text-status-info hover:underline"
+            >
+              {displayName}
+            </button>
+          </h3>
+          <p className="truncate font-mono text-xs text-surface-muted" title={service.name}>
+            {service.name}
+          </p>
         </div>
-        <span className="hidden shrink-0 font-mono text-xs text-surface-secondary md:block">
-          {service.kubernetes?.version || service.version || '—'}
-        </span>
-        <Button
-          size="sm"
-          variant="secondary"
-          className="shrink-0"
-          onClick={() => onOpenService(service.name)}
-          aria-label={t('sc.registry.services.viewDetails', {
-            name: displayName,
-            defaultValue: 'View service details for {{name}}',
-          })}
-        >
-          <Activity className="h-3.5 w-3.5" aria-hidden="true" />
-          {t('common.details', { defaultValue: 'Details' })}
-        </Button>
       </div>
+
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        {lifecycle === 'active' && (
+          <>
+            <HealthBadge status={service.health?.status} reason={service.health?.reason} />
+            {service.health?.responseTimeMs != null && (
+              <span className="text-xs tabular-nums text-surface-secondary">{Number(service.health.responseTimeMs)}ms</span>
+            )}
+            {deployment !== 'DEPLOYED' && <DeploymentStatusBadge status={service.deploymentStatus} />}
+          </>
+        )}
+        {lifecycle === 'embedded' && (
+          <Badge tone="info" size="sm">
+            <Layers className="h-3 w-3" aria-hidden="true" />
+            {t('sc.registry.embeddedFollowsHost', { defaultValue: 'Embedded · follows host' })}
+          </Badge>
+        )}
+        {lifecycle === 'conditional' && (
+          <Badge tone="default" size="sm">
+            <Clock className="h-3 w-3" aria-hidden="true" />
+            {t('sc.registry.conditionalNotMonitored', { defaultValue: 'Not monitored · fail-closed' })}
+          </Badge>
+        )}
+        {lifecycle === 'retired' && (
+          <Badge tone="default" size="sm">
+            <Archive className="h-3 w-3" aria-hidden="true" />
+            {t('sc.registry.health.retired', { defaultValue: 'RETIRED' })}
+          </Badge>
+        )}
         <CategoryBadge category={service.category} />
-        {group === 'active' && (
+        {lifecycle === 'conditional' && mode && (
+          <Badge tone={modeTone} size="sm">
+            {t(`integration.spokeModes.${mode}`, { defaultValue: mode })}
+          </Badge>
+        )}
+        {lifecycle === 'conditional' && spoke?.failClosed && (
+          <Badge tone="warning" size="sm">
+            {t('integration.spokeFailClosed', { defaultValue: 'Live not configured — fail-closed' })}
+          </Badge>
+        )}
+        {service.registryMissing && (
+          <Badge tone="warning" size="sm">
+            {t('sc.registry.services.registryMissing', { defaultValue: 'Unregistered workload' })}
+          </Badge>
+        )}
+      </div>
+
+      <p className="mt-1.5 line-clamp-2 flex-1 text-xs leading-relaxed text-surface-muted">
+        {service.description || t('sc.registry.services.noDescription', { defaultValue: 'No description' })}
+      </p>
+
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        {lifecycle === 'active' && (
           <>
             {service.discoverySource && <DiscoverySourceBadge source={service.discoverySource} />}
-            {deployment !== 'DEPLOYED' && <DeploymentStatusBadge status={service.deploymentStatus} />}
             {hasReplicas && (
               <span className="font-mono text-xs text-surface-secondary">
                 {t('sc.registry.services.replicasValue', {
@@ -141,9 +145,14 @@ export default function ServiceBlock({ service, group, onOpenService, onJumpHost
                 })}
               </span>
             )}
+            {service.health?.reason && (
+              <span className="min-w-0 truncate text-xs text-surface-muted" title={String(service.health.reason)}>
+                {String(service.health.reason)}
+              </span>
+            )}
           </>
         )}
-        {group === 'embedded' && service.embeddedIn && (
+        {lifecycle === 'embedded' && service.embeddedIn && (
           <button
             type="button"
             onClick={() => onJumpHost?.(String(service.embeddedIn))}
@@ -154,33 +163,14 @@ export default function ServiceBlock({ service, group, onOpenService, onJumpHost
             {t('sc.registry.hostRuntime', { defaultValue: 'Host' })}: {service.embeddedIn}
           </button>
         )}
-        {group === 'conditional' && (
-          <>
-            {mode && (
-              <Badge tone={modeTone} size="sm">
-                {t(`integration.spokeModes.${mode}`, { defaultValue: mode })}
-              </Badge>
-            )}
-            {spoke?.failClosed && (
-              <Badge tone="warning" size="sm">
-                {t('integration.spokeFailClosed', { defaultValue: 'Live not configured — fail-closed' })}
-              </Badge>
-            )}
-            {canLinkRuntime && (
-              <Link
-                to="/ic/landscape?tab=runtime"
-                className="inline-flex items-center gap-1 text-xs text-status-info hover:underline"
-              >
-                <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                {t('sc.registry.openReadiness', { defaultValue: 'Open readiness' })}
-              </Link>
-            )}
-          </>
-        )}
-        {service.registryMissing && (
-          <Badge tone="warning" size="sm">
-            {t('sc.registry.services.registryMissing', { defaultValue: 'Unregistered workload' })}
-          </Badge>
+        {lifecycle === 'conditional' && canLinkRuntime && (
+          <Link
+            to="/ic/landscape?tab=runtime"
+            className="inline-flex items-center gap-1 text-xs text-status-info hover:underline"
+          >
+            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+            {t('sc.registry.openReadiness', { defaultValue: 'Open readiness' })}
+          </Link>
         )}
         {!service.displayName && !service.registryMissing && (
           <span className="text-xs text-status-warning">
@@ -199,14 +189,25 @@ export default function ServiceBlock({ service, group, onOpenService, onJumpHost
           </a>
         )}
       </div>
-      {service.description && (
-        <p className="mt-1 line-clamp-1 text-xs leading-relaxed text-surface-muted">{service.description}</p>
-      )}
-      {group === 'active' && service.health?.reason && (
-        <p className="mt-1 truncate text-xs text-surface-muted" title={String(service.health.reason)}>
-          {String(service.health.reason)}
-        </p>
-      )}
+
+      <div className="mt-2 flex items-center justify-between gap-2 border-t border-surface-border/60 pt-2">
+        <span className="truncate font-mono text-xs text-surface-secondary">
+          {service.kubernetes?.version || service.version || '—'}
+        </span>
+        <Button
+          size="sm"
+          variant="secondary"
+          className="shrink-0"
+          onClick={() => onOpenService(service.name)}
+          aria-label={t('sc.registry.services.viewDetails', {
+            name: displayName,
+            defaultValue: 'View service details for {{name}}',
+          })}
+        >
+          <Activity className="h-3.5 w-3.5" aria-hidden="true" />
+          {t('common.details', { defaultValue: 'Details' })}
+        </Button>
+      </div>
     </article>
   )
 }

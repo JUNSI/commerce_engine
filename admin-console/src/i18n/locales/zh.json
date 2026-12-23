@@ -1705,7 +1705,8 @@
         "notDeployedNote": "活跃注册表中已登记，但 Kubernetes 中未找到对应 Deployment/Service。",
         "staticDiscoveryNote": "静态发现模式：健康状态来自已配置的 Actuator 端点，而非 Kubernetes 工作负载元数据。",
         "embeddedRuntimeStatus": "所属服务 {{status}}",
-        "includeLegacyLabel": "历史归档（{{count}}）"
+        "includeLegacyLabel": "历史归档（{{count}}）",
+        "noDescription": "暂无描述"
       },
       "topology": {
         "actionDetails": "打开服务详情",
@@ -1853,18 +1854,22 @@
       "groups": {
         "active": "运行服务",
         "activeHint": "可部署工作负载；健康来自实时探针。",
-        "embedded": "内嵌模块",
-        "embeddedHint": "无独立进程；健康随宿主 Runtime。",
-        "conditional": "条件接入",
-        "conditionalHint": "默认 fail-closed；启用并接线后才纳入监控。",
         "retired": "历史归档",
-        "retiredHint": "已退役服务，仅作历史参考。"
+        "retiredHint": "已退役服务，仅作历史参考。",
+        "business": "业务服务与模块",
+        "businessHint": "内嵌模块与条件业务能力；每张卡片自述健康语法。",
+        "adapters": "适配器与连接器",
+        "adaptersHint": "集成适配器与 spoke；内嵌者随宿主，条件者 fail-closed。"
       },
       "embeddedFollowsHost": "内嵌 · 随宿主",
       "conditionalNotMonitored": "未监控 · fail-closed",
       "hostRuntime": "宿主",
       "openReadiness": "打开接入就绪",
-      "healthFilterActiveOnly": "健康过滤（仅运行服务）"
+      "healthFilterActiveOnly": "健康过滤（仅运行服务）",
+      "lifecycleShort": {
+        "embedded": "内嵌",
+        "conditional": "条件"
+      }
     },
     "actionPlaceholder": "例如 UPDATE、APPROVE、EXPORT",
     "activeOnly": "仅启用",
