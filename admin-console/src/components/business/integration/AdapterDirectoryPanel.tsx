@@ -7,6 +7,7 @@ import NativeSelect from '@/components/ui/NativeSelect'
 import Button from '@/components/ui/Button'
 import Badge from '@/components/ui/Badge'
 import EmptyState from '@/components/EmptyState'
+import HintPopover from '@/components/ui/HintPopover'
 import ConnectorBlock from './ConnectorBlock'
 import {
   connectorTypeIcon,
@@ -86,32 +87,6 @@ export default function AdapterDirectoryPanel({
 
   return (
     <div className="space-y-4">
-      <div
-        role="note"
-        className="flex items-start gap-2 rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info"
-      >
-        <Lock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-        <div>
-          <p className="text-xs font-medium">
-            {t('integration.adaptersReadOnlyTitle', { defaultValue: 'Read-only adapter directory' })}
-          </p>
-          <p className="mt-0.5 leading-relaxed">
-            {t('integration.adaptersReadOnlyDesc', {
-              defaultValue:
-                'Connectors are sourced from Integration Runtime. Legacy adapter create/edit/enable/delete, field mapping and interface test write actions are retired here; Payment Runtime connectors are always read-only. Configuration changes use the feature-flagged declarative import path and are audited.',
-            })}
-          </p>
-          <p className="mt-1 flex flex-wrap items-center gap-2">
-            <Badge tone={probeEnabled ? 'success' : 'default'} size="sm">
-              <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-              {probeEnabled
-                ? t('integration.probeEnabled', { defaultValue: 'Live health probe enabled' })
-                : t('integration.probeDisabled', { defaultValue: 'Live health probe disabled by feature flag' })}
-            </Badge>
-          </p>
-        </div>
-      </div>
-
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-2">
           <NativeSelect
@@ -139,6 +114,22 @@ export default function AdapterDirectoryPanel({
               className="pl-9"
             />
           </div>
+          <HintPopover label={t('integration.adaptersReadOnlyTitle', { defaultValue: 'Read-only adapter directory' })}>
+            <span className="block">
+              {t('integration.adaptersReadOnlyDesc', {
+                defaultValue:
+                  'Connectors are sourced from Integration Runtime. Legacy adapter create/edit/enable/delete, field mapping and interface test write actions are retired here; Payment Runtime connectors are always read-only. Configuration changes use the feature-flagged declarative import path and are audited.',
+              })}
+            </span>
+            <span className="mt-1 flex flex-wrap items-center gap-2">
+              <Badge tone={probeEnabled ? 'success' : 'default'} size="sm">
+                <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                {probeEnabled
+                  ? t('integration.probeEnabled', { defaultValue: 'Live health probe enabled' })
+                  : t('integration.probeDisabled', { defaultValue: 'Live health probe disabled by feature flag' })}
+              </Badge>
+            </span>
+          </HintPopover>
         </div>
         <div className="flex flex-wrap gap-2">
           <Link

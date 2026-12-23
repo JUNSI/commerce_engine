@@ -108,3 +108,9 @@
 - **白底**：ConnectorBlock（row+card）与 ServiceBlock 块面 `bg-surface-page`→`bg-surface-card`（白），图标盒反转为 `bg-surface-page` 保持对比；目录卡/运行行/目录卡统一（暗色主题 token 自动跟随）。
 - **类型分组**：目录网格按连接器类型分区（h2+类型图标+标签+计数），序 oms→payment→channel→logistics→sap→crm→其余字母序；组由过滤后列表派生（搜索/类型过滤隐藏空组）；聚合"连接器配置"头退役（i18n 键删除）。运行保持扁平 triage 行+健康过滤芯片；服务目录保持角色分组。
 - 验证：tsc / i18n 4147 parity / hygiene 全绿；Playwright 234 passed；H2 smoke 12 步 PASS；browser 探针两页卡面 rgb(255,255,255)、六类型区（OMS 3/支付 2/渠道 1/物流 1/SAP 1/CRM 1）、零溢出；1440 zh 截图白卡+类型组头；无 console error。决策 D-138。
+
+## 14. 内联政策横幅收进提示弹层（2026-12-23）
+
+- 移除两处常驻横幅：页级「集团工作空间 — 集成只读视图」（全 tab）与目录「只读适配器目录」note（含探测芯片）。改由新共享 `HintPopover`（components/ui）承载：Info 小按钮（aria-label=政策标题、aria-expanded/controls/haspopup）→ 非模态白色弹层（role=dialog，标题+描述+探测徽标）；Escape/外部 mousedown 关闭并回焦触发器。集团提示置于作用域条身份旁（仅 isGroup）；目录提示置于工具栏搜索后（双工作空间）。默认零内联政策文本。
+- e2e 改为开合弹层断言+跨页面作用域切换的触发器存在/缺席断言。
+- 验证：tsc / i18n 4147 parity / hygiene 全绿；Playwright 234 passed；H2 smoke 12 步 PASS；browser 探针零内联 note/status 横幅、两触发器、弹层全文+芯片、Escape/外部点击关闭且 aria-expanded 翻转；1440 zh 开/合截图确认；无 console error。决策 D-139。

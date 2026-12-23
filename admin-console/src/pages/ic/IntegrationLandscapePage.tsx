@@ -11,10 +11,10 @@ import {
   Info,
   RefreshCw,
   Settings,
-  ShieldAlert,
   X,
 } from 'lucide-react'
 import PageHeader from '@/components/PageHeader'
+import HintPopover from '@/components/ui/HintPopover'
 import Badge from '@/components/ui/Badge'
 import Button from '@/components/ui/Button'
 import StatusInline from '@/components/ui/StatusInline'
@@ -554,6 +554,14 @@ export default function IntegrationLandscapePage() {
           {pageScope && (
             <Tag tone="gold">{t('integration.pageDataSourceOnly', { defaultValue: 'This page only' })}</Tag>
           )}
+          {isGroup && (
+            <HintPopover label={t('integration.groupReadOnlyTitle', { defaultValue: 'Group workspace — read-only integration view' })}>
+              {t('integration.groupReadOnlyDesc', {
+                defaultValue:
+                  'OMS binding switches require a Maison workspace. Connector data shown here is read-only. Use Page data source to view a Maison without switching the platform workspace.',
+              })}
+            </HintPopover>
+          )}
         </span>
         {(selectableMaisonWorkspaces.length > 0 || pageScope || isGroup) && (
           <span className="flex flex-wrap items-center gap-1.5">
@@ -691,25 +699,6 @@ export default function IntegrationLandscapePage() {
         </div>
       )}
 
-      {isGroup && (
-        <div
-          role="status"
-          className="flex items-start gap-2 rounded-md border border-status-info-border bg-status-info-bg p-4 text-status-info"
-        >
-          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <div className="min-w-0">
-            <p className="text-sm font-medium">
-              {t('integration.groupReadOnlyTitle', { defaultValue: 'Group workspace — read-only integration view' })}
-            </p>
-            <p className="mt-0.5 text-xs leading-relaxed">
-              {t('integration.groupReadOnlyDesc', {
-                defaultValue:
-                  'OMS binding switches require a Maison workspace. Connector data shown here is read-only. Use Page data source to view a Maison without switching the platform workspace.',
-              })}
-            </p>
-          </div>
-        </div>
-      )}
 
       {actionError && (
         <div

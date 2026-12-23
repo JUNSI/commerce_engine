@@ -69,7 +69,12 @@ test.describe('Integration Landscape', () => {
     await page.goto('/ic/landscape')
     await expect(page.getByRole('heading', { name: 'Runtime & Governance', level: 1 })).toBeVisible()
     await expect(page.locator('#integration-workspace-switch')).toBeVisible()
-    await expect(page.getByText('Group workspace — read-only integration view')).toBeVisible()
+    const groupHint = page.getByRole('button', { name: 'Group workspace — read-only integration view' })
+    await expect(groupHint).toBeVisible()
+    await groupHint.click()
+    await expect(page.getByRole('dialog', { name: 'Group workspace — read-only integration view' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog', { name: 'Group workspace — read-only integration view' })).toHaveCount(0)
     await expect(page.getByText('Maison-scoped').first()).toBeVisible()
     await expect(page.getByText('Unauthorized').first()).toHaveCount(0)
     await expect(page.locator('#workspace-switcher')).toHaveValue('group-richemont')
@@ -81,7 +86,7 @@ test.describe('Integration Landscape', () => {
       page.getByText('Showing Cartier Maison data on this page only. The platform workspace remains Richemont Group.'),
     ).toBeVisible()
     await expect(page.locator('span.font-medium.text-surface-ink').filter({ hasText: 'Cartier Maison' }).first()).toBeVisible()
-    await expect(page.getByText('Group workspace — read-only integration view')).toHaveCount(0)
+    await expect(groupHint).toHaveCount(0)
     await expect(
       page.getByTestId('connector-block').filter({ hasText: 'OMS-Baozun' }).first()
         .getByRole('button', { name: 'Switch Over' }),
@@ -92,7 +97,7 @@ test.describe('Integration Landscape', () => {
     expect(await page.evaluate(() => localStorage.getItem('access_token'))).toBe(platformToken)
 
     await page.locator('#integration-workspace-switch').selectOption('__platform__')
-    await expect(page.getByText('Group workspace — read-only integration view')).toBeVisible()
+    await expect(groupHint).toBeVisible()
     await expect(page.locator('#workspace-switcher')).toHaveValue('group-richemont')
 
     // Group runtime view is a concise governance summary: no Maison-only empty sections or probe actions.
@@ -110,7 +115,11 @@ test.describe('Integration Landscape', () => {
 
   test('adapter directory shows configuration metadata and runtime shows scoped timeline and projections', async ({ page }) => {
     await page.goto('/ic/landscape?tab=adapters')
-    await expect(page.getByText('Read-only adapter directory')).toBeVisible()
+    const dirHint = page.getByRole('button', { name: 'Read-only adapter directory' })
+    await expect(dirHint).toBeVisible()
+    await dirHint.click()
+    await expect(page.getByRole('dialog', { name: 'Read-only adapter directory' })).toBeVisible()
+    await page.keyboard.press('Escape')
     await expect(page.getByText('BAISON_V1').first()).toBeVisible()
     await expect(page.getByText('SYNTHETIC_SEED').first()).toBeVisible()
     const nav = page.locator('nav[aria-label="Navigation"]')
