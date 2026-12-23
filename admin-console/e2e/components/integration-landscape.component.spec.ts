@@ -1,6 +1,17 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import { installMockPlatform, loginAsMock } from '../support/mockApi'
 import { expectNoA11yIssues, expectNoHorizontalOverflow } from '../support/a11y'
+
+
+async function openNavSection(page: Page, name: string) {
+  const nav = page.locator('nav[aria-label="Navigation"]')
+  const trigger = nav.getByRole('button', { name, exact: true })
+  if (await trigger.count()) {
+    if ((await trigger.first().getAttribute('aria-expanded')) !== 'true') {
+      await trigger.first().click()
+    }
+  }
+}
 
 test.describe('Integration Landscape', () => {
   test.beforeEach(async ({ page }) => {
@@ -30,31 +41,42 @@ test.describe('Integration Landscape', () => {
     await expect(page.getByText(/OMS switched to OMS-Baozun/)).toBeVisible()
 
     const nav = page.locator('nav[aria-label="Navigation"]')
-    await nav.getByRole('link', { name: 'OMS Binding', exact: true }).click()
+    await openNavSection(page, 'Integration')
+    await nav.getByRole('link', { name: 'OMS Adapters & Binding', exact: true }).click()
     await expect(page).toHaveURL(/tab=oms/)
     await expect(page.locator('#availability-sku')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Query Availability' })).toHaveCount(0)
   })
 
-  test('integration navigation is split into three sidebar submenus that switch sections', async ({ page }) => {
+  test('integration sidebar has one submenu per adapter type, OMS merges adapters with binding, runtime sits under ops monitoring', async ({ page }) => {
     await page.goto('/ic/landscape')
     const nav = page.locator('nav[aria-label="Navigation"]')
-    for (const label of ['OMS Binding', 'Adapter Directory', 'Runtime & Governance']) {
-      await expect(nav.getByRole('link', { name: label, exact: true })).toBeVisible()
-    }
     await expect(nav.getByRole('link', { name: 'Integration Overview', exact: true })).toHaveCount(0)
     await expect(page.getByRole('tablist')).toHaveCount(0)
-    await expect(nav.getByRole('link', { name: 'Runtime & Governance', exact: true })).toHaveAttribute('aria-current', 'page')
 
-    await nav.getByRole('link', { name: 'OMS Binding', exact: true }).click()
+    await openNavSection(page, 'Integration')
+    for (const label of ['OMS Adapters & Binding', 'Payment Adapters', 'Channel Adapters', 'Logistics Adapters', 'SAP Adapters', 'CRM Adapters']) {
+      await expect(nav.getByRole('link', { name: label, exact: true })).toBeVisible()
+    }
+    await expect(nav.getByRole('link', { name: 'Adapter Directory', exact: true })).toHaveCount(0)
+
+    await nav.getByRole('link', { name: 'Payment Adapters', exact: true }).click()
+    await expect(page).toHaveURL(/tab=adapters&type=payment/)
+    await expect(nav.getByRole('link', { name: 'Payment Adapters', exact: true })).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('heading', { name: 'Payment Adapters', level: 1 })).toBeVisible()
+    await expect(page.getByText('Alipay (Payment Runtime)').first()).toBeVisible()
+    await expect(page.getByText('OMS-Baison')).toHaveCount(0)
+    await expect(page.locator('#adapter-type-filter')).toHaveCount(0)
+
+    await nav.getByRole('link', { name: 'OMS Adapters & Binding', exact: true }).click()
     await expect(page).toHaveURL(/tab=oms/)
-    await expect(nav.getByRole('link', { name: 'OMS Binding', exact: true })).toHaveAttribute('aria-current', 'page')
-    await expect(page.getByRole('heading', { name: 'OMS Binding', level: 1 })).toBeVisible()
+    await expect(nav.getByRole('link', { name: 'OMS Adapters & Binding', exact: true })).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('heading', { name: 'OMS Adapters & Binding', level: 1 })).toBeVisible()
+    await expect(page.getByText('OMS-Baison').first()).toBeVisible()
+    await expect(page.getByText('BAISON_V1').first()).toBeVisible()
+    await expect(page.locator('#adapter-type-filter')).toHaveCount(0)
 
-    await nav.getByRole('link', { name: 'Adapter Directory', exact: true }).click()
-    await expect(page).toHaveURL(/tab=adapters/)
-    await expect(nav.getByRole('link', { name: 'Adapter Directory', exact: true })).toHaveAttribute('aria-current', 'page')
-
+    await openNavSection(page, 'Operations & Monitoring')
     await nav.getByRole('link', { name: 'Runtime & Governance', exact: true }).click()
     await expect(page).toHaveURL(/tab=runtime/)
     await expect(nav.getByRole('link', { name: 'Runtime & Governance', exact: true })).toHaveAttribute('aria-current', 'page')
@@ -123,6 +145,7 @@ test.describe('Integration Landscape', () => {
     await expect(page.getByText('BAISON_V1').first()).toBeVisible()
     await expect(page.getByText('SYNTHETIC_SEED').first()).toBeVisible()
     const nav = page.locator('nav[aria-label="Navigation"]')
+    await openNavSection(page, 'Operations & Monitoring')
     await nav.getByRole('link', { name: 'Runtime & Governance', exact: true }).click()
     await expect(page).toHaveURL(/tab=runtime/)
     await expect(page.getByText('Runtime health summary')).toBeVisible()

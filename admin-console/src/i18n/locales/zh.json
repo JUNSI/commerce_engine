@@ -107,9 +107,13 @@
     "theme": "主题",
     "themeSystem": "跟随系统",
     "businessServices": "业务服务",
-    "integrationOms": "OMS 绑定",
-    "integrationAdapters": "适配器目录",
-    "integrationRuntime": "运行与治理"
+    "integrationOms": "OMS 适配器与绑定",
+    "integrationRuntime": "运行与治理",
+    "adapterPayment": "支付适配器",
+    "adapterChannel": "渠道适配器",
+    "adapterLogistics": "物流适配器",
+    "adapterSap": "SAP 适配器",
+    "adapterCrm": "CRM 适配器"
   },
   "dashboard": {
     "title": "Dashboard",
@@ -3064,7 +3068,7 @@
     "tabsLabel": "集成分区",
     "tabs": {
       "overview": "全景",
-      "oms": "OMS 绑定",
+      "oms": "OMS 适配器与绑定",
       "adapters": "适配器目录",
       "runtime": "运行与治理"
     },
@@ -3309,7 +3313,8 @@
     "legacyProbesNote": "已退役遗留适配器服务的探测记录。上方集成服务连接器健康为权威来源；本区仅作历史参考。",
     "legacyProbesLoadFailed": "加载遗留适配器探测失败",
     "legacyProbesEmpty": "暂无遗留适配器探测",
-    "openRuntimeGovernance": "打开运行与治理"
+    "openRuntimeGovernance": "打开运行与治理",
+    "adapterTypeTitle": "{{type}}适配器"
   },
   "policy": {
     "title": "政策模拟",

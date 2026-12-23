@@ -72,9 +72,21 @@ function devPortalChildren(): MenuChild[] {
 }
 
 function integrationChildren(): MenuChild[] {
+  // One submenu per adapter type; OMS adapter management is fused with OMS binding.
   return [
     { to: '/ic/landscape?tab=oms', labelKey: 'menu.integrationOms', permission: 'ic:adapter:view' },
-    { to: '/ic/landscape?tab=adapters', labelKey: 'menu.integrationAdapters', permission: 'ic:adapter:view' },
+    { to: '/ic/landscape?tab=adapters&type=payment', labelKey: 'menu.adapterPayment', permission: 'ic:adapter:view' },
+    { to: '/ic/landscape?tab=adapters&type=channel', labelKey: 'menu.adapterChannel', permission: 'ic:adapter:view' },
+    { to: '/ic/landscape?tab=adapters&type=logistics', labelKey: 'menu.adapterLogistics', permission: 'ic:adapter:view' },
+    { to: '/ic/landscape?tab=adapters&type=sap', labelKey: 'menu.adapterSap', permission: 'ic:adapter:view' },
+    { to: '/ic/landscape?tab=adapters&type=crm', labelKey: 'menu.adapterCrm', permission: 'ic:adapter:view' },
+  ]
+}
+
+function operationsChildren(): MenuChild[] {
+  return [
+    { to: '/dc/infra', labelKey: 'menu.infrastructure', permission: 'dc:infra:view' },
+    { to: '/dc/services', labelKey: 'menu.businessServices', permission: 'dc:infra:view' },
     { to: '/ic/landscape?tab=runtime', labelKey: 'menu.integrationRuntime', permission: 'ic:adapter:view' },
   ]
 }
@@ -94,11 +106,8 @@ const GROUP_MENU: MenuItem[] = [
     to: '/dc/infra',
     labelKey: 'menu.platformOperations',
     icon: Activity,
-    permission: 'dc:infra:view',
-    children: [
-      { to: '/dc/infra', labelKey: 'menu.infrastructure', permission: 'dc:infra:view' },
-      { to: '/dc/services', labelKey: 'menu.businessServices', permission: 'dc:infra:view' },
-    ],
+    permissions: ['dc:infra:view', 'ic:adapter:view'],
+    children: operationsChildren(),
   },
   {
     to: '/sc',
@@ -155,6 +164,13 @@ const MAISON_MENU: MenuItem[] = [
     children: integrationChildren(),
   },
   {
+    to: '/dc/infra',
+    labelKey: 'menu.platformOperations',
+    icon: Activity,
+    permissions: ['dc:infra:view', 'ic:adapter:view'],
+    children: operationsChildren(),
+  },
+  {
     to: '/trace',
     labelKey: 'menu.operations',
     icon: Activity,
@@ -209,12 +225,15 @@ function simpleActive(path: string, to: string): boolean {
 function childLinkActive(pathname: string, search: string, to: string): boolean {
   const [path, query] = to.split('?')
   if (path === '/ic/landscape') {
-    if (pathname !== '/ic/landscape') return false
     const linkParams = new URLSearchParams(query || '')
     const linkTab = linkParams.get('tab') || 'runtime'
+    const linkType = linkParams.get('type') || ''
+    if (linkTab === 'runtime' && /^\/ic\/connectors\/[^/]+\/?$/.test(pathname)) return true
+    if (pathname !== '/ic/landscape') return false
     const currentParams = new URLSearchParams(search)
     const currentTab = currentParams.get('tab') || 'runtime'
-    return currentTab === linkTab
+    const currentType = currentParams.get('type') || ''
+    return currentTab === linkTab && currentType === linkType
   }
   if (path === '/commerce') {
     const linkParams = new URLSearchParams(query || '')
@@ -237,7 +256,7 @@ function childLinkActive(pathname: string, search: string, to: string): boolean 
 function pathActive(path: string, to: string): boolean {
   if (to === '/dashboard') return path === '/dashboard' || path === '/'
   if (to === '/commerce') return path === '/commerce' || /^\/oc\/orders\/[^/]+\/?$/.test(path)
-  if (to === '/ic/landscape') return path.startsWith('/ic')
+  if (to === '/ic/landscape') return path === '/ic/landscape' || path === '/ic'
   if (to === '/trace') return path === '/trace' || path === '/av' || path.startsWith('/av/')
   if (to === '/sc') return path === '/sc' || path.startsWith('/sc/')
   return simpleActive(path, to)

@@ -116,7 +116,7 @@ export default function ConnectorMonitorPage() {
 
   const header = (
     <PageHeader
-      eyebrow={`${t('menu.integration')} / ${t('integration.tabs.runtime', { defaultValue: 'Runtime & Governance' })}`}
+      eyebrow={`${t('menu.platformOperations')} / ${t('integration.tabs.runtime', { defaultValue: 'Runtime & Governance' })}`}
       title={title}
       meta={(
         <Button size="sm" variant="ghost" onClick={() => navigate(listPath)}>

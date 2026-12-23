@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { Activity, Eye, FileCode2, Lock, Search, ShieldCheck } from 'lucide-react'
@@ -25,6 +25,8 @@ interface AdapterDirectoryPanelProps {
   onViewDetail: (connectorId: string) => void
   isGroup: boolean
   initialType?: string
+  /** Locks the directory to one connector type (per-type submenu / merged OMS view); hides the type selector. */
+  fixedType?: string
   probeEnabled?: boolean
 }
 
@@ -34,11 +36,17 @@ export default function AdapterDirectoryPanel({
   onViewDetail,
   isGroup,
   initialType,
+  fixedType,
   probeEnabled = false,
 }: AdapterDirectoryPanelProps) {
   const { t } = useTranslation()
-  const [typeFilter, setTypeFilter] = useState(initialType || 'all')
+  const [typeFilter, setTypeFilter] = useState(fixedType || initialType || 'all')
   const [search, setSearch] = useState('')
+
+  useEffect(() => {
+    if (fixedType) setTypeFilter(fixedType)
+    else setTypeFilter(initialType || 'all')
+  }, [initialType, fixedType])
 
   const types = useMemo(
     () => Array.from(new Set(integrations.map((item) => item.type).filter(Boolean))).sort(),
@@ -89,20 +97,22 @@ export default function AdapterDirectoryPanel({
     <div className="space-y-4">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-2">
-          <NativeSelect
-            id="adapter-type-filter"
-            aria-label={t('integration.typeFilter', { defaultValue: 'Filter by type' })}
-            value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value)}
-            className="min-w-[180px]"
-          >
-            <option value="all">{t('common.all')}</option>
-            {types.map((type) => (
-              <option key={type} value={type}>
-                {t(`integration.types.${type}`, { defaultValue: type.toUpperCase() })}
-              </option>
-            ))}
-          </NativeSelect>
+          {!fixedType && (
+            <NativeSelect
+              id="adapter-type-filter"
+              aria-label={t('integration.typeFilter', { defaultValue: 'Filter by type' })}
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value)}
+              className="min-w-[180px]"
+            >
+              <option value="all">{t('common.all')}</option>
+              {types.map((type) => (
+                <option key={type} value={type}>
+                  {t(`integration.types.${type}`, { defaultValue: type.toUpperCase() })}
+                </option>
+              ))}
+            </NativeSelect>
+          )}
           <div className="relative min-w-[220px] flex-1">
             <Search className="absolute left-2.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-surface-muted" aria-hidden="true" />
             <Input

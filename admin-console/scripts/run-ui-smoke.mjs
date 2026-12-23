@@ -29,6 +29,14 @@ const step = async (name, fn) => {
 const navLink = (name) =>
   page.locator('nav[aria-label="导航"]').getByRole('link', { name, exact: true })
 
+const openNavSection = async (name) => {
+  const trigger = page.locator('nav[aria-label="导航"] button', { hasText: name }).first()
+  if (await trigger.count()) {
+    const expanded = await trigger.getAttribute('aria-expanded')
+    if (expanded !== 'true') await trigger.click()
+  }
+}
+
 const selectReferenceOption = async (id, query, optionText) => {
   await page.locator(`#${id}`).click()
   const search = page.locator(`#${id}-search`)
@@ -104,11 +112,16 @@ await step('integration landscape real data + OMS switch', async () => {
   if (await otherOmsCard.getByRole('button', { name: '切换', exact: true }).count()) {
     throw new Error('cross-Maison/unauthorized OMS connector exposed a switch action')
   }
-  await navLink('OMS 绑定').click()
+  await openNavSection('集成')
+  await navLink('OMS 适配器与绑定').click()
   // The non-production availability query tool was retired from the console.
   if (await page.locator('#availability-sku').count()) throw new Error('retired availability query tool still rendered')
+  // OMS adapter cards are fused into the OMS binding submenu with a locked type view.
+  await page.locator('[data-testid="connector-block"]').first().waitFor({ timeout: 10000 })
+  if (await page.locator('#adapter-type-filter').count()) throw new Error('merged OMS view should lock the type filter')
 
   // Switch to the second authorized OMS for maison-a with explicit unprobed acknowledgement, then switch back.
+  await openNavSection('运维监控')
   await navLink('运行与治理').click()
   const switchTo = async (name, reason) => {
     const card = page.getByTestId('connector-block').filter({ hasText: name }).first()
@@ -122,11 +135,14 @@ await step('integration landscape real data + OMS switch', async () => {
     await page.getByText(new RegExp('OMS 已切换为 ' + name)).waitFor({ timeout: 15000 })
   }
   await switchTo('OMS-Baison Canary', 'Local H2 smoke switch to canary')
-  await navLink('OMS 绑定').click()
+  await openNavSection('集成')
+  await navLink('OMS 适配器与绑定').click()
   await page.getByText('OMS-Baison Canary').first().waitFor({ timeout: 10000 })
   await page.getByText('Local H2 smoke switch to canary').first().waitFor({ timeout: 10000 })
+  await openNavSection('运维监控')
   await navLink('运行与治理').click()
   await switchTo('OMS-Baison', 'Local H2 smoke switch back to primary')
+  await openNavSection('运维监控')
   await navLink('运行与治理').click()
   await page.getByRole('button', { name: '最近动态' }).click()
   await page.getByText('作用域操作时间线').waitFor({ timeout: 10000 })
@@ -135,8 +151,10 @@ await step('integration landscape real data + OMS switch', async () => {
   await page.getByText(/探测完成/).first().waitFor({ timeout: 15000 })
   const probeText = await page.getByText(/探测完成/).first().innerText()
   if (!/0 个健康/.test(probeText) || !/模拟跳过/.test(probeText)) throw new Error('simulated probes were not honestly skipped: ' + probeText)
-  await navLink('适配器目录').click()
-  await page.getByText('BAISON_V1').first().waitFor({ timeout: 10000 })
+  await openNavSection('集成')
+  await navLink('支付适配器').click()
+  await page.getByText('Alipay (Payment Runtime)').first().waitFor({ timeout: 10000 })
+  if (await page.locator('#adapter-type-filter').count()) throw new Error('per-type adapter submenu should lock the type filter')
 })
 
 await step('operations monitoring detail pages + back navigation', async () => {

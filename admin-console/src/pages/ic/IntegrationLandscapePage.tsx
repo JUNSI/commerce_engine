@@ -56,6 +56,7 @@ interface PageWorkspaceScope {
 const FOLLOW_PLATFORM_WORKSPACE = '__platform__'
 
 const TAB_KEYS: IntegrationTab[] = ['oms', 'adapters', 'runtime']
+const ADAPTER_TYPES = ['oms', 'payment', 'channel', 'logistics', 'sap', 'crm'] as const
 
 const TABS: {
   key: IntegrationTab
@@ -63,7 +64,7 @@ const TABS: {
   defaultLabel: string
   icon: React.ElementType
 }[] = [
-  { key: 'oms', labelKey: 'integration.tabs.oms', defaultLabel: 'OMS Binding', icon: ArrowRightLeft },
+  { key: 'oms', labelKey: 'integration.tabs.oms', defaultLabel: 'OMS Adapters & Binding', icon: ArrowRightLeft },
   { key: 'adapters', labelKey: 'integration.tabs.adapters', defaultLabel: 'Adapter Directory', icon: Settings },
   { key: 'runtime', labelKey: 'integration.tabs.runtime', defaultLabel: 'Runtime & Governance', icon: Activity },
 ]
@@ -98,7 +99,8 @@ export default function IntegrationLandscapePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rawTab, activeTab])
   const detailId = searchParams.get('detail')
-  const typeParam = searchParams.get('type') || undefined
+  const rawTypeParam = (searchParams.get('type') || '').toLowerCase()
+  const activeType = (ADAPTER_TYPES as readonly string[]).includes(rawTypeParam) ? rawTypeParam : undefined
 
   const [integrations, setIntegrations] = useState<IntegrationConnector[]>([])
   const [loading, setLoading] = useState(false)
@@ -335,6 +337,7 @@ export default function IntegrationLandscapePage() {
     const next = new URLSearchParams(searchParams)
     next.set('tab', nextTab)
     next.delete('detail')
+    next.delete('type')
     setSearchParams(next)
     setActionError(null)
     setActionMessage(null)
@@ -540,10 +543,19 @@ export default function IntegrationLandscapePage() {
     <div className="space-y-4">
       <PageHeader
         title={(() => {
+          if (activeTab === 'adapters' && activeType) {
+            const typeLabel = t(`integration.types.${activeType}`, { defaultValue: activeType.toUpperCase() })
+            return t('integration.adapterTypeTitle', {
+              type: typeLabel,
+              defaultValue: '{{type}} Adapters',
+            })
+          }
           const meta = TABS.find((tab) => tab.key === activeTab)
           return meta ? t(meta.labelKey, { defaultValue: meta.defaultLabel }) : t('integration.title')
         })()}
-        breadcrumb={platformIsGroup ? t('menu.integrationHub') : t('menu.integration')}
+        breadcrumb={activeTab === 'runtime'
+          ? t('menu.platformOperations')
+          : (platformIsGroup ? t('menu.integrationHub') : t('menu.integration'))}
       />
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-surface-border bg-surface-card px-4 py-3 text-xs text-surface-secondary">
@@ -830,6 +842,14 @@ export default function IntegrationLandscapePage() {
                     exporting: exportingHistory,
                   }}
                 />
+                <AdapterDirectoryPanel
+                  integrations={integrations}
+                  onViewDetail={openDetail}
+                  isGroup={isGroup}
+                  initialType="oms"
+                  fixedType="oms"
+                  probeEnabled={capabilities?.probeEnabled === true}
+                />
               </div>
             )}
 
@@ -838,7 +858,8 @@ export default function IntegrationLandscapePage() {
                 integrations={integrations}
                 onViewDetail={openDetail}
                 isGroup={isGroup}
-                initialType={typeParam}
+                initialType={activeType}
+                fixedType={activeType}
                 probeEnabled={capabilities?.probeEnabled === true}
               />
             )}

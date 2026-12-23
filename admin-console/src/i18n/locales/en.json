@@ -107,9 +107,13 @@
     "theme": "Theme",
     "themeSystem": "Follow system",
     "businessServices": "Business Services",
-    "integrationOms": "OMS Binding",
-    "integrationAdapters": "Adapter Directory",
-    "integrationRuntime": "Runtime & Governance"
+    "integrationOms": "OMS Adapters & Binding",
+    "integrationRuntime": "Runtime & Governance",
+    "adapterPayment": "Payment Adapters",
+    "adapterChannel": "Channel Adapters",
+    "adapterLogistics": "Logistics Adapters",
+    "adapterSap": "SAP Adapters",
+    "adapterCrm": "CRM Adapters"
   },
   "dashboard": {
     "title": "Dashboard",
@@ -3064,7 +3068,7 @@
     "tabsLabel": "Integration sections",
     "tabs": {
       "overview": "Overview",
-      "oms": "OMS Binding",
+      "oms": "OMS Adapters & Binding",
       "adapters": "Adapter Directory",
       "runtime": "Runtime & Governance"
     },
@@ -3309,7 +3313,8 @@
     "legacyProbesNote": "Probes of retired legacy adapter services. Integration Runtime connector health above is the authoritative source; this section is historical reference only.",
     "legacyProbesLoadFailed": "Failed to load legacy adapter probes",
     "legacyProbesEmpty": "No legacy adapter probes",
-    "openRuntimeGovernance": "Open Runtime & Governance"
+    "openRuntimeGovernance": "Open Runtime & Governance",
+    "adapterTypeTitle": "{{type}} Adapters"
   },
   "policy": {
     "title": "Policy Simulator",
