@@ -161,7 +161,7 @@ test.describe('Premium quiet-luxury UI grammar', () => {
     await expect(page.getByRole('navigation', { name: 'Operations sections' })).toHaveCount(0)
     await page.goto('/sc/services')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Service Catalog')
-    await expect(page.getByRole('table', { name: 'Service Catalog' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Running services', level: 2 })).toBeVisible()
     await expect(page.locator('[data-registry-tab]')).toHaveCount(0)
     await page.goto('/devportal/apis')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Developer Portal')

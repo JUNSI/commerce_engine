@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import { installMockPlatform, loginAsMock } from '../support/mockApi'
 
 test.describe('System management remediation', () => {
-  test('service registry uses server-side filters and cached summary', async ({ page }) => {
+  test('service catalog groups by lifecycle and filters client-side from one full fetch', async ({ page }) => {
     await installMockPlatform(page)
     await loginAsMock(page, 'sys_admin', 'group-richemont')
     const serviceRequests: string[] = []
@@ -12,13 +12,17 @@ test.describe('System management remediation', () => {
     await page.goto('/sc/services')
     await expect(page.getByRole('heading', { name: 'Service Catalog', level: 1 })).toBeVisible()
     await expect(page.getByText('2 total · 1 up · 1 down · 0 unknown')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Running services', level: 2 })).toBeVisible()
     await expect(page.getByText('Order Service').first()).toBeVisible()
     await expect(page.getByText('42ms').first()).toBeVisible()
+    await expect.poll(() => serviceRequests.some((url) => /[?&]includeLegacy=true/.test(url) && /[?&]size=200/.test(url))).toBe(true)
 
     const search = page.getByRole('searchbox', { name: 'Search' }).first()
     await search.fill('payment')
-    await expect.poll(() => serviceRequests.some((url) => /[?&]search=payment/.test(url))).toBe(true)
-    await expect.poll(() => serviceRequests.some((url) => /[?&]size=20/.test(url))).toBe(true)
+    await expect(page.getByText('Payment Service').first()).toBeVisible()
+    await expect(page.getByText('Order Service')).toHaveCount(0)
+    // Filtering is client-side over the single full fetch: no per-keystroke server query.
+    expect(serviceRequests.some((url) => /[?&]search=/.test(url))).toBe(false)
   })
 
   test('disabled optional module is hidden from navigation and renders a polished unavailable state', async ({ page }) => {
@@ -133,8 +137,11 @@ test.describe('System management remediation', () => {
     await page.goto('/sc/services')
     await expect(page.getByRole('heading', { name: 'Service Catalog', level: 1 })).toBeVisible()
     await expect(page.getByText('2/2 ready').first()).toBeVisible()
-    await expect(page.locator('tbody').getByText('DEGRADED', { exact: true }).first()).toBeVisible()
-    await expect(page.locator('tbody').getByText('Not deployed', { exact: true }).first()).toBeVisible()
+    await expect(page.locator('[data-testid="service-block"]').getByText('DEGRADED', { exact: true }).first()).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Conditional spokes', level: 2 })).toBeVisible()
+    await expect(page.locator('[data-testid="service-block"]').getByText('Not monitored · fail-closed', { exact: true }).first()).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Embedded modules', level: 2 })).toBeVisible()
+    await expect(page.getByRole('button', { name: /Host: commerce-runtime/ })).toBeVisible()
     await expect(page.getByText('commerce-engine-prod').first()).toBeVisible()
     await page.getByRole('button', { name: 'View service details for Commerce Runtime' }).first().click()
     const drawer = page.getByRole('dialog')
@@ -204,11 +211,13 @@ test.describe('System management remediation', () => {
     await expect(page.getByText('Commerce Runtime').first()).toBeVisible()
     await expect(page.getByText('Legacy Inventory')).toHaveCount(0)
     await expect(page.getByRole('tablist')).toHaveCount(0)
-    const toggle = page.getByRole('switch', { name: /Include legacy archive/ })
-    await expect(toggle).toHaveAttribute('aria-checked', 'false')
-    await toggle.click()
-    await expect(page.getByText('Legacy Inventory')).toBeVisible()
+    // Archive is a collapsed section: fetched once with includeLegacy=true, revealed explicitly.
     await expect.poll(() => serviceRequests.some((url) => /[?&]includeLegacy=true/.test(url))).toBe(true)
+    const toggle = page.getByRole('button', { name: /Retired archive/ })
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await expect(page.getByText('Legacy Inventory')).toBeVisible()
   })
 
   test('approval queue blocks self review in the UI and uses server pagination', async ({ page }) => {

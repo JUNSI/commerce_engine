@@ -301,7 +301,7 @@ await step('system administration real pages and dependency states', async () =>
   await page.goto(`${base}/sc/services`)
   await page.getByRole('heading', { name: '服务目录', level: 1 }).waitFor({ timeout: 10000 })
   await page.getByText(/共 \d+ 个/).first().waitFor({ timeout: 15000 })
-  await page.locator('tbody tr').first().waitFor({ timeout: 15000 })
+  await page.locator('[data-testid="service-block"]').first().waitFor({ timeout: 15000 })
   const serviceSearch = page.locator('input[type="search"]').first()
   await serviceSearch.fill('order')
   await page.getByText('订单服务').first().waitFor({ timeout: 15000 })

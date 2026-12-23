@@ -71,3 +71,9 @@
 - **全景（Overview）退役**：融合后全景成为连接器实体的第四份重复渲染（自有卡片/网格语法+5 过滤器）。其独有能力已吸收：OMS 切换移入运行与治理行（同 `isSwitchEligible` 门+确认对话框）；连接器事实源已在目录+运行。`/ic/landscape` 默认 `tab=runtime`，`?tab=overview`/缺省 tab 经 replace 导航规范化；侧边栏全景入口移除；`IntegrationLandscape.tsx` 删除；命名退役（integration.title / menu.integrationLandscape → Integration Connectors / 集成连接器）。集成区仅余三视图：OMS 与可售 / 适配器目录 / 运行与治理。
 - **浏览器复检优化**：标题层级修正（运行摘要/接入就绪/主数据/遗留探测头与新增目录列表头均为真 h2；目录列表新增"连接器配置 n/n"节头）；目录只读提示紧凑化；运行无匹配态改用共享 EmptyState；集团作用域下运行 OMS 行显示与目录一致的 Maison 专属徽标；共享 `data-testid="connector-block"` 取代旧 overview testid。两页基础排序一致；运行仅将"需要关注"置顶（过滤芯片明示）。
 - **验证**：tsc / i18n 4185 parity / hygiene 全绿；Playwright 234 passed；H2 smoke 12 步 PASS；in-app browser 探针确认 URL 规范化、标题随视图、零横向溢出、遗留探测默认折叠、无"全景"残留；真栈 zh 截图两入口行语法一致。决策 D-132。
+
+## 8. 服务目录按 lifecycle 分组改造（2026-12-23）
+
+- **问题**：旧 `/sc/services` 将四种实体（active 可部署 / embedded 内嵌 / conditional 条件 spoke / legacy-retired 归档）混排单表；健康列四种语义等权；lifecycle/deployment/health 三列重复同一事实；分页切断语义组。
+- **改造**：共享 `ServiceBlock` 块状行 + 四个 lifecycle 分区，每区一套状态语法：运行服务=真实探针（UP/DOWN/DEGRADED/UNKNOWN+延迟+replicas+discovery）；内嵌模块=中性"内嵌 · 随宿主"+宿主芯片（点击定位宿主行）；条件接入=中性"未监控 · fail-closed"+共享 `ic-spoke-readiness` 缓存的权威 mode chip+fail-closed 徽标+权限门控就绪链接；历史归档=默认折叠区（取代 includeLegacy 开关）。删除冗余 deployment 列；单次全量 fetch（size=200/includeLegacy=true）客户端分组过滤，取消分页；health 过滤仅作用于运行服务；组内 category→name 排序；组计数+运行健康 chips。
+- **验证**：tsc / i18n 4190 parity / hygiene 全绿；Playwright 234 passed；H2 smoke 12 步 PASS；browser 探针 5/8/11 行+归档 30 行折叠、宿主跳转定位、aria-expanded 翻转、零溢出；真栈 zh 截图每区语法正确、spoke mode chip 权威（模拟/禁用）、无 console error。决策 D-133。

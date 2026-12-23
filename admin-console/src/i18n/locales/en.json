@@ -1687,9 +1687,6 @@
         "replicasDetailed": "{{ready}}/{{desired}} ready · {{available}} available · {{updated}} updated",
         "summaryDegraded": "{{count}} degraded",
         "summaryNotDeployed": "{{count}} not deployed",
-        "summaryNotMonitored": "{{count}} not monitored",
-        "summaryEmbedded": "{{count}} embedded",
-        "summaryRetired": "{{count}} retired",
         "summaryUnregistered": "{{count}} unregistered",
         "discoveryFallback": "Kubernetes discovery is unavailable ({{reason}}). Showing static endpoint health evidence with source static-fallback.",
         "registryMissing": "Unregistered workload",
@@ -1708,7 +1705,6 @@
         "notDeployedNote": "Expected in the active registry but no Kubernetes Deployment/Service was found.",
         "staticDiscoveryNote": "Static discovery mode: health comes from configured actuator endpoints, not Kubernetes workload metadata.",
         "embeddedRuntimeStatus": "service {{status}}",
-        "includeLegacy": "Include legacy archive ({{count}})",
         "includeLegacyLabel": "Legacy archive ({{count}})"
       },
       "topology": {
@@ -1839,12 +1835,6 @@
       },
       "selfApprovalBlocked": "Independent approval required: you cannot approve your own proposal.",
       "updatedAt": "Updated {{time}}",
-      "lifecycle": {
-        "active": "Active service",
-        "embedded": "Embedded library",
-        "conditional": "Conditional dependency",
-        "legacy-retired": "Legacy / retired"
-      },
       "deploymentStatus": {
         "deployed": "Deployed",
         "static": "Static endpoint",
@@ -1859,7 +1849,22 @@
         "kubernetes": "Kubernetes",
         "static": "Static",
         "staticFallback": "Static fallback"
-      }
+      },
+      "groups": {
+        "active": "Running services",
+        "activeHint": "Deployable workloads; health comes from live probes.",
+        "embedded": "Embedded modules",
+        "embeddedHint": "No independent process; health follows the host runtime.",
+        "conditional": "Conditional spokes",
+        "conditionalHint": "Fail-closed until enabled and wired; not monitored by default.",
+        "retired": "Retired archive",
+        "retiredHint": "Retired services kept for historical reference only."
+      },
+      "embeddedFollowsHost": "Embedded · follows host",
+      "conditionalNotMonitored": "Not monitored · fail-closed",
+      "hostRuntime": "Host",
+      "openReadiness": "Open readiness",
+      "healthFilterActiveOnly": "Health filter (running services only)"
     },
     "actionPlaceholder": "e.g. UPDATE, APPROVE, EXPORT",
     "activeOnly": "Active only",

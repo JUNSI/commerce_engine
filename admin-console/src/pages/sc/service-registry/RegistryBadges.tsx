@@ -140,27 +140,3 @@ export function CategoryBadge({ category }: { category?: string }) {
     </Badge>
   )
 }
-
-const LIFECYCLE_TONES: Record<string, BadgeTone> = {
-  active: 'success',
-  embedded: 'info',
-  conditional: 'warning',
-  'legacy-retired': 'default',
-}
-
-export function LifecycleBadge({ lifecycle, embeddedIn }: { lifecycle?: string; embeddedIn?: string }) {
-  const { t } = useTranslation()
-  if (!lifecycle) return <span className="text-xs text-surface-muted">—</span>
-  const normalized = String(lifecycle).toLowerCase()
-  const tone = LIFECYCLE_TONES[normalized] || 'default'
-  return (
-    <span className="inline-flex flex-col items-start gap-0.5">
-      <Badge tone={tone} size="sm">
-        {t(`sc.registry.lifecycle.${normalized}`, { defaultValue: normalized })}
-      </Badge>
-      {embeddedIn && (
-        <span className="font-mono text-xs text-surface-muted break-all">{embeddedIn}</span>
-      )}
-    </span>
-  )
-}

@@ -1687,9 +1687,6 @@
         "replicasDetailed": "{{ready}}/{{desired}} 就绪 · {{available}} 可用 · {{updated}} 已更新",
         "summaryDegraded": "{{count}} 个部分可用",
         "summaryNotDeployed": "{{count}} 个未部署",
-        "summaryNotMonitored": "{{count}} 个未监控",
-        "summaryEmbedded": "{{count}} 个内嵌",
-        "summaryRetired": "{{count}} 个已退役",
         "summaryUnregistered": "{{count}} 个未登记工作负载",
         "discoveryFallback": "Kubernetes 发现不可用（{{reason}}）。当前展示静态端点健康证据，来源标记为静态回退。",
         "registryMissing": "未登记工作负载",
@@ -1708,7 +1705,6 @@
         "notDeployedNote": "活跃注册表中已登记，但 Kubernetes 中未找到对应 Deployment/Service。",
         "staticDiscoveryNote": "静态发现模式：健康状态来自已配置的 Actuator 端点，而非 Kubernetes 工作负载元数据。",
         "embeddedRuntimeStatus": "所属服务 {{status}}",
-        "includeLegacy": "包含历史归档（{{count}}）",
         "includeLegacyLabel": "历史归档（{{count}}）"
       },
       "topology": {
@@ -1839,12 +1835,6 @@
       },
       "selfApprovalBlocked": "需要独立审批：不能审批自己提交的提案。",
       "updatedAt": "更新于 {{time}}",
-      "lifecycle": {
-        "active": "当前运行服务",
-        "embedded": "内嵌复用库",
-        "conditional": "条件依赖",
-        "legacy-retired": "历史已退役"
-      },
       "deploymentStatus": {
         "deployed": "已部署",
         "static": "静态端点",
@@ -1859,7 +1849,22 @@
         "kubernetes": "Kubernetes",
         "static": "静态",
         "staticFallback": "静态回退"
-      }
+      },
+      "groups": {
+        "active": "运行服务",
+        "activeHint": "可部署工作负载；健康来自实时探针。",
+        "embedded": "内嵌模块",
+        "embeddedHint": "无独立进程；健康随宿主 Runtime。",
+        "conditional": "条件接入",
+        "conditionalHint": "默认 fail-closed；启用并接线后才纳入监控。",
+        "retired": "历史归档",
+        "retiredHint": "已退役服务，仅作历史参考。"
+      },
+      "embeddedFollowsHost": "内嵌 · 随宿主",
+      "conditionalNotMonitored": "未监控 · fail-closed",
+      "hostRuntime": "宿主",
+      "openReadiness": "打开接入就绪",
+      "healthFilterActiveOnly": "健康过滤（仅运行服务）"
     },
     "actionPlaceholder": "例如 UPDATE、APPROVE、EXPORT",
     "activeOnly": "仅启用",
