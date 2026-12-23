@@ -899,7 +899,6 @@
     "unknownMethod": "未指定",
     "attemptCount": "尝试次数",
     "sourceTag": "来源/模拟",
-    "paymentReadOnlyBanner": "支付监控为只读视图：展示 payment-intent 支付事实。旧“创建支付 / 标记已支付”入口已移除；退款由 交易退换货 编排、支付服务 执行，并在支付意图详情中展示。发起或查询支付请前往销售工作区。",
     "intentTotal": "支付意图总数",
     "intentProcessing": "处理中/已创建",
     "intentUnknown": "结果未知",
@@ -1124,7 +1123,8 @@
       "RESERVED": "已预留",
       "CONFIRMED": "已确认",
       "RELEASED": "已释放"
-    }
+    },
+    "checkoutViaSalesHint": "结账与支付由销售工作区发起、支付服务回调驱动；当前环境未启用 Saga 编排模块。"
   },
   "ic": {
     "title": "OMS 对接中心",

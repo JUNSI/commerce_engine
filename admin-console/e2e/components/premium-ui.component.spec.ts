@@ -122,7 +122,7 @@ test.describe('Premium quiet-luxury UI grammar', () => {
     await expect(page).toHaveURL(/\/commerce\?tab=payments$/)
     await expect(page.getByRole('heading', { name: 'Payment Management', level: 1 })).toBeVisible()
     await expect(page.getByRole('tab')).toHaveCount(0)
-    await expect(page.getByText('Payment monitoring is read-only').first()).toBeVisible()
+    await expect(page.getByText('Payment monitoring is read-only')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Refresh' })).toHaveCount(0)
     await page.goto('/policy')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Policy Simulator')

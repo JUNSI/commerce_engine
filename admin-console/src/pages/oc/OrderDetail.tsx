@@ -28,6 +28,7 @@ import {
 } from 'lucide-react'
 import { orderApi, sagaApi, commerceOrderApi, paymentIntentApi } from '@/services/api'
 import { usePermission } from '@/hooks/usePermission'
+import { useModuleAvailability } from '@/hooks/useModuleAvailability'
 import { apiErrorMessage } from '@/utils/errors'
 import { formatDateTime, formatMoney } from '@/utils/format'
 import { serviceDomainLabel } from '@/utils/serviceLabel'
@@ -456,6 +457,8 @@ export default function OrderDetail() {
   const qc = useQueryClient()
   const canHandle = usePermission('oc:order:handle')
   const canRiskHandle = usePermission('oc:risk:handle')
+  const { isModuleEnabled } = useModuleAvailability()
+  const sagaModuleEnabled = isModuleEnabled('saga')
 
   const idMatch = location.pathname.match(/\/oc\/orders\/([^/]+)/)
   const id = decodeURIComponent(idMatch?.[1] || '')
@@ -796,11 +799,19 @@ export default function OrderDetail() {
                     {t('oc.confirmOrder')}
                   </Button>
                 )}
-                {canHandle && status === 'CONFIRMED' && !saga && (
+                {canHandle && status === 'CONFIRMED' && !saga && sagaModuleEnabled && (
                   <Button size="sm" className="w-full" onClick={() => { setActionError(null); setActionState('startSaga') }} disabled={actionBusy}>
                     <Play className="w-4 h-4" aria-hidden="true" />
                     {t('oc.startCheckoutSaga')}
                   </Button>
+                )}
+                {status === 'CONFIRMED' && !saga && !sagaModuleEnabled && (
+                  <div className="rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info space-y-2">
+                    <p>{tx('oc.checkoutViaSalesHint')}</p>
+                    <Button size="sm" variant="secondary" className="w-full" onClick={() => setTab('payments')}>
+                      {tx('oc.viewPaymentIntents')}
+                    </Button>
+                  </div>
                 )}
                 {(status === 'PENDING_PAYMENT' || status === 'WAITING_CALLBACK') && (
                   <div className="rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info space-y-2">
@@ -1252,7 +1263,7 @@ export default function OrderDetail() {
                   title={tx('oc.noSagaRecords')}
                   description={tx('oc.noSagaRecordsDesc')}
                 />
-                {canHandle && status === 'CONFIRMED' && (
+                {canHandle && status === 'CONFIRMED' && sagaModuleEnabled && (
                   <div className="flex justify-center">
                     <Button size="sm" variant="secondary" onClick={() => { setActionError(null); setActionState('startSaga') }}>
                       <Play className="w-4 h-4" aria-hidden="true" />

@@ -1307,6 +1307,11 @@ public class AdminController {
     @RequirePermission("oc:order:handle")
     @PostMapping("/sagas/start/{orderId}")
     public Result<SagaInstanceDto> startSaga(@PathVariable Long orderId) {
+        if (!moduleSagaEnabled) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Saga orchestration module is disabled (ce.admin.modules.saga-enabled=false). Checkout is driven by the "
+                            + "Sales Workspace and payment-intent callbacks; enable the saga module only when the orchestrator is deployed.");
+        }
         com.deepcommerce.adminbff.domain.entity.SagaInstance saga = sagaService.startOrderSaga(orderId);
         businessMetrics.sagaStarted(saga.getSagaType());
         return Result.ok(toDto(saga), TraceContext.getOrCreate());

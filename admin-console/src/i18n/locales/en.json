@@ -899,7 +899,6 @@
     "unknownMethod": "Unspecified",
     "attemptCount": "Attempts",
     "sourceTag": "Source / simulated",
-    "paymentReadOnlyBanner": "Payment monitoring is read-only and shows payment-intent facts. Legacy \"create payment / mark paid\" actions are removed; refunds are executed by Payment Service via Commerce Returns and shown in the intent detail.",
     "intentTotal": "Total intents",
     "intentProcessing": "Processing / created",
     "intentUnknown": "Unknown",
@@ -1124,7 +1123,8 @@
       "RESERVED": "Reserved",
       "CONFIRMED": "Confirmed",
       "RELEASED": "Released"
-    }
+    },
+    "checkoutViaSalesHint": "Checkout and payment are initiated from the Sales Workspace and driven by payment-service callbacks; the Saga orchestration module is not enabled in this environment."
   },
   "ic": {
     "title": "OMS Integration Hub",

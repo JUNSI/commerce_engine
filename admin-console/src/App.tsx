@@ -177,6 +177,12 @@ function AppLayout() {
   const { warning, remainingMs, extend } = useSessionTimeout()
   const [degradedSources, setDegradedSources] = useState<Record<string, { traceId?: string }>>({})
 
+  // Degradation notices are page-scoped: a 503 on one page must not keep warning on
+  // unrelated pages after navigation. Current-page failures re-register via the interceptor.
+  useEffect(() => {
+    setDegradedSources({})
+  }, [location.pathname])
+
   useEffect(() => {
     const interceptor = api.interceptors.response.use(
       (response) => {

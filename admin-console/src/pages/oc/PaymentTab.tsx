@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { AlertTriangle, Eye, Info } from 'lucide-react'
+import { AlertTriangle, Eye } from 'lucide-react'
 import { paymentIntentApi } from '@/services/api'
 import { apiErrorMessage } from '@/utils/errors'
 import { formatDateTime, formatMoney } from '@/utils/format'
@@ -176,18 +176,6 @@ export default function PaymentTab() {
 
   return (
     <div className="space-y-4">
-      <div role="status" className="rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-        <div className="flex items-start gap-2">
-          <Info className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
-          <span>
-            {tx('oc.paymentReadOnlyBanner')}
-          </span>
-        </div>
-        <Button size="sm" variant="secondary" onClick={() => navigate('/commerce')} className="shrink-0">
-          {t('menu.salesWorkspace')}
-        </Button>
-      </div>
-
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
         <Card className="p-3"><div className="text-xl font-bold text-surface-ink">{stats.total}</div><div className="text-xs text-surface-muted">{tx('oc.intentTotal')}</div></Card>
         <Card className="p-3"><div className="text-xl font-bold text-status-success">{stats.succeeded}</div><div className="text-xs text-surface-muted">{t('oc.success')}</div></Card>
