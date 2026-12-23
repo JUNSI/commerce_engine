@@ -97,3 +97,8 @@
 - 删除「库存可售查询」非生产工具卡（AvailabilityPanel 623 行）：SKU/数量/渠道/节点/销售主体表单、模拟结果覆盖、查询按钮、集团只读横幅、依赖查询的缓存投影回读（无查询即不可达）。连带删除抽屉 Query Availability 动作、页面 canQueryPermission/handleAvailabilitySuccess/availabilityResetKey/refreshEpoch、barrel export。
 - OMS Tab 更名 OMS 绑定 / OMS Binding（tab+侧边栏）；仅余当前绑定摘要、授权与可切换矩阵（切换动作）、切换历史。集团横幅与未绑定空态改述为绑定治理。44 个废弃 i18n 键清理；e2e 改为断言工具缺席+保留切换/历史/过滤/导出；smoke 步骤更名并以缺席守卫替换可售断言（切换流保留）。
 - 验证：tsc / i18n 4148 parity / hygiene 全绿；Playwright 234 passed；H2 smoke 12 步 PASS（切换流 intact）；browser 探针无 #availability-sku/库存可售查询、OMS 页=绑定+矩阵+历史、标题匹配、零溢出；maison zh 截图确认；无 console error。决策 D-136。
+
+## 12. 适配器目录采用服务目录式网格卡片（2026-12-23）
+
+- 目录列表改响应式等高卡片网格（1/2/3 列 @ base/md/xl），与服务目录同语法。共享 `ConnectorBlock` 增 `variant`（row/card）与 `badges` 槽：卡=身份头（类型图标+名称/ID）→健康徽标+类型/来源/只读/Maison 专属徽标→描述→两列配置元数据（提供方/映射、实例/环境/版本、认证/凭证、配置来源/版本）→健康路径/详情→固定脚栏（最近探测+查看详情）。运行与治理保持行变体，D-131 单语法不变量跨布局成立。
+- 验证：tsc / i18n 4148 parity / hygiene 全绿；Playwright 234 passed（含跨页状态标签一致性）；H2 smoke 12 步 PASS；browser 探针 9 卡等高 330px、脚栏动作、md/390 零溢出；1440 zh 截图三列网格与目录语法一致；无 console error。决策 D-137。

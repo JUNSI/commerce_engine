@@ -155,6 +155,7 @@ export default function AdapterDirectoryPanel({
             </h2>
             <span className="text-xs tabular-nums text-surface-muted">{filtered.length}/{integrations.length}</span>
           </div>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
           {filtered.map((item) => {
             const kind = sourceKind(item)
             const readOnly = isConnectorReadOnly(item, { isGroup })
@@ -163,6 +164,24 @@ export default function AdapterDirectoryPanel({
               <ConnectorBlock
                 key={item.id}
                 connector={item}
+                variant="card"
+                badges={
+                  <>
+                    <Badge tone="default" size="sm">{typeLabel}</Badge>
+                    <Badge tone={sourceBadgeTone(kind)} size="sm">{sourceLabel(item, t)}</Badge>
+                    {readOnly && (
+                      <Badge tone="default" size="sm">
+                        <Lock className="h-3 w-3" aria-hidden="true" />
+                        {t('integration.readOnly', { defaultValue: 'Read-only' })}
+                      </Badge>
+                    )}
+                    {!isAuthorizationApplicable(item) && item.type === 'oms' && (
+                      <Badge tone="default" size="sm">
+                        {t('integration.maisonScoped', { defaultValue: 'Maison-scoped' })}
+                      </Badge>
+                    )}
+                  </>
+                }
                 actions={
                   <Button type="button" size="sm" variant="secondary" onClick={() => onViewDetail(item.id)}>
                     <Eye className="h-4 w-4" aria-hidden="true" />
@@ -170,27 +189,12 @@ export default function AdapterDirectoryPanel({
                   </Button>
                 }
               >
-                <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                  <Badge tone="default" size="sm">{typeLabel}</Badge>
-                  <Badge tone={sourceBadgeTone(kind)} size="sm">{sourceLabel(item, t)}</Badge>
-                  {readOnly && (
-                    <Badge tone="default" size="sm">
-                      <Lock className="h-3 w-3" aria-hidden="true" />
-                      {t('integration.readOnly', { defaultValue: 'Read-only' })}
-                    </Badge>
-                  )}
-                  {!isAuthorizationApplicable(item) && item.type === 'oms' && (
-                    <Badge tone="default" size="sm">
-                      {t('integration.maisonScoped', { defaultValue: 'Maison-scoped' })}
-                    </Badge>
-                  )}
-                </div>
                 {item.description && (
                   <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-surface-secondary">
                     {item.description}
                   </p>
                 )}
-                <dl className="mt-3 grid grid-cols-1 gap-x-4 gap-y-2 border-t border-surface-border/60 pt-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
+                <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-surface-border/60 pt-3 text-xs">
                   <div className="min-w-0">
                     <dt className="text-surface-muted">{t('integration.provider', { defaultValue: 'Provider' })}</dt>
                     <dd className="mt-0.5 font-medium text-surface-ink">{item.provider || '-'}</dd>
@@ -220,13 +224,14 @@ export default function AdapterDirectoryPanel({
                     <dd className="mt-0.5 break-all font-mono text-surface-muted">{item.configVersion || '-'}</dd>
                   </div>
                 </dl>
-                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-surface-muted">
+                <div className="mb-2 mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-surface-muted">
                   <span className="font-mono">{item.healthPath || '/health'}</span>
                   <span className="min-w-0 break-words">{healthDetailLabel(item, t)}</span>
                 </div>
               </ConnectorBlock>
             )
           })}
+          </div>
         </section>
       )}
     </div>

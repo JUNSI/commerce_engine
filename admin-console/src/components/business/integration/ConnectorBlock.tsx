@@ -10,14 +10,18 @@ interface ConnectorBlockProps {
   actions?: ReactNode
   /** Extra per-view content (e.g. configuration metadata grid in the directory). */
   children?: ReactNode
+  /** Badge slot rendered next to the health badge (directory type/source/read-only badges). */
+  badges?: ReactNode
+  /** 'row' = runtime horizontal row; 'card' = catalog-style equal-height grid card. */
+  variant?: 'row' | 'card'
 }
 
 /**
- * Single shared connector row grammar for every connector list (directory / runtime).
- * One entity, one status grammar (deriveHealth), one column baseline:
- * identity + health + source/type/env + last probe + actions.
+ * Single shared connector grammar for every connector list (directory / runtime).
+ * One entity, one status grammar (deriveHealth); two layouts: horizontal row for
+ * triage (runtime) and catalog-style grid card for configuration browsing (directory).
  */
-export default function ConnectorBlock({ connector, actions, children }: ConnectorBlockProps) {
+export default function ConnectorBlock({ connector, actions, children, badges, variant = 'row' }: ConnectorBlockProps) {
   const { t } = useTranslation()
   const health = deriveHealth(connector, t)
   const TypeIcon = connectorTypeIcon(connector.type)
@@ -30,21 +34,48 @@ export default function ConnectorBlock({ connector, actions, children }: Connect
       ? formatDateTime(connector.lastCheckedAt)
       : t('integration.neverProbed', { defaultValue: 'Never probed' })
 
+  const identity = (
+    <div className="min-w-0">
+      <h3 className="truncate text-sm font-medium text-surface-ink" title={connector.name}>
+        {connector.name}
+      </h3>
+      <p className="truncate font-mono text-xs text-surface-muted" title={connector.id}>
+        {connector.id}
+      </p>
+    </div>
+  )
+  const icon = (
+    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-surface-border bg-surface-card text-status-info">
+      <TypeIcon className="h-4 w-4" aria-hidden="true" />
+    </div>
+  )
+
+  if (variant === 'card') {
+    return (
+      <article data-testid="connector-block" className="flex h-full flex-col rounded-md border border-surface-border bg-surface-page p-3.5">
+        <div className="flex items-start gap-2">
+          {icon}
+          <div className="min-w-0 flex-1">{identity}</div>
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <StatusBadge tone={health.tone} label={health.label} icon={health.icon} size="sm" />
+          {badges}
+        </div>
+        {children}
+        <div className="mt-auto flex items-center justify-between gap-2 border-t border-surface-border/60 pt-2">
+          <span className="min-w-0 truncate text-xs text-surface-muted" title={lastProbe}>{lastProbe}</span>
+          {actions && <div className="flex shrink-0 flex-wrap items-center gap-1.5">{actions}</div>}
+        </div>
+      </article>
+    )
+  }
+
   return (
     <article data-testid="connector-block" className="rounded-md border border-surface-border bg-surface-page p-3.5">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-surface-border bg-surface-card text-status-info">
-            <TypeIcon className="h-4 w-4" aria-hidden="true" />
-          </div>
-          <div className="min-w-0">
-            <h3 className="truncate text-sm font-medium text-surface-ink" title={connector.name}>
-              {connector.name}
-            </h3>
-            <p className="truncate font-mono text-xs text-surface-muted" title={connector.id}>
-              {connector.id}
-            </p>
-          </div>
+          {icon}
+          {identity}
         </div>
         <StatusBadge tone={health.tone} label={health.label} icon={health.icon} size="sm" />
         <div className="hidden min-w-0 flex-1 truncate text-xs text-surface-secondary lg:block">
