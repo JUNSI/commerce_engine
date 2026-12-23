@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  Archive,
   ArrowRightLeft,
   Ban,
   CheckCircle2,
@@ -70,6 +71,12 @@ export interface IntegrationConnector {
   configSource?: string | null
   configVersion?: string | null
   lastOperation?: IntegrationOperation
+  enabled?: boolean
+  retired?: boolean
+  lifecycleChangedAt?: string | null
+  lifecycleChangedBy?: string | null
+  retiredAt?: string | null
+  retiredBy?: string | null
 }
 
 export type SourceKind = 'simulated' | 'live' | 'unverified'
@@ -128,6 +135,12 @@ export function parseIntegration(row: any): IntegrationConnector {
     healthGate: row?.healthGate != null ? String(row.healthGate) : null,
     requiresHealthAck: typeof row?.requiresHealthAck === 'boolean' ? row.requiresHealthAck : undefined,
     scopeRestricted: row?.scopeRestricted === true,
+    enabled: typeof row?.enabled === 'boolean' ? row.enabled : undefined,
+    retired: row?.retired === true,
+    lifecycleChangedAt: row?.lifecycleChangedAt != null ? String(row.lifecycleChangedAt) : null,
+    lifecycleChangedBy: row?.lifecycleChangedBy != null ? String(row.lifecycleChangedBy) : null,
+    retiredAt: row?.retiredAt != null ? String(row.retiredAt) : null,
+    retiredBy: row?.retiredBy != null ? String(row.retiredBy) : null,
     instanceId: row?.instanceId != null ? String(row.instanceId) : null,
     environment: row?.environment != null ? String(row.environment) : null,
     instanceConfigured: typeof row?.instanceConfigured === 'boolean' ? row.instanceConfigured : undefined,
@@ -182,7 +195,18 @@ export function deriveHealth(item: IntegrationConnector, t: TranslateFn): Health
   const probed = item.probed === true
   const healthSource = String(item.healthSource || (item.simulated === true ? 'SIMULATED_UNPROBED' : 'UNPROBED')).toUpperCase()
 
-  if (status === 'disabled' || stored === 'disabled') {
+  if (item.retired === true || status === 'retired') {
+    return {
+      tone: 'default',
+      label: t('integration.retired', { defaultValue: 'Retired' }),
+      icon: Archive,
+      probed,
+      healthSource,
+      isHealthy: false,
+    }
+  }
+
+  if (status === 'disabled' || stored === 'disabled' || item.enabled === false) {
     return {
       tone: 'default',
       label: t('integration.disabled'),
@@ -267,6 +291,7 @@ export function isSwitchEligible(
   if (isPaymentOwned(item)) return false
   if (item.type !== 'oms') return false
   if (item.readOnly === true) return false
+  if (isRetired(item) || item.enabled === false) return false
   if (item.authorized !== true) return false
   if (item.bound === true) return false
   const status = String(item.status || '').toLowerCase()
@@ -278,6 +303,14 @@ export function isSwitchEligible(
   // Older landscape payloads may not include switchable/readOnly; fall back to
   // the same authorization/ownership guards rather than enabling write actions.
   return true
+}
+
+export function isRetired(item: IntegrationConnector): boolean {
+  return item.retired === true || String(item.status || '').toLowerCase() === 'retired'
+}
+
+export function isLifecycleEnabled(item: IntegrationConnector): boolean {
+  return item.enabled !== false && !isRetired(item)
 }
 
 export function isAuthorizationApplicable(item: IntegrationConnector): boolean {
@@ -294,6 +327,8 @@ export function healthGateLabel(item: IntegrationConnector, t: TranslateFn): str
       return t('integration.healthGateUnhealthy', { defaultValue: 'Probe failed — switch blocked' })
     case 'DISABLED':
       return t('integration.disabled')
+    case 'RETIRED':
+      return t('integration.retired', { defaultValue: 'Retired' })
     case 'NO_INSTANCE':
       return t('integration.healthGateNoInstance', { defaultValue: 'No instance configured' })
     default:
@@ -304,7 +339,7 @@ export function healthGateLabel(item: IntegrationConnector, t: TranslateFn): str
 /** Declarative connector configuration applies to integration-owned connector types only (never Payment Runtime). */
 export function isConnectorConfigurable(item: IntegrationConnector): boolean {
   const type = String(item.type || '').toLowerCase()
-  if (type === 'payment' || isPaymentOwned(item)) return false
+  if (type === 'payment' || isPaymentOwned(item) || isRetired(item)) return false
   return ['oms', 'logistics', 'sap', 'crm', 'channel'].includes(type)
 }
 

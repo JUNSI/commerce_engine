@@ -31,6 +31,7 @@ import OmsBindingPanel, {
 } from '@/components/business/integration/OmsBindingPanel'
 import RuntimePanel from '@/components/business/integration/RuntimePanel'
 import ConnectorConfigEditor, { type ConnectorConfigTarget } from '@/components/business/integration/ConnectorConfigEditor'
+import ConnectorLifecycleDialog, { type LifecyclePrompt } from '@/components/business/integration/ConnectorLifecycleDialog'
 import {
   deriveHealth,
   healthGateLabel,
@@ -87,6 +88,7 @@ export default function IntegrationLandscapePage() {
   const canSwitchPermission = usePermission('ic:adapter:switch')
   const canProbePermission = usePermission('ic:adapter:probe')
   const canConfigPermission = usePermission('ic:adapter:config')
+  const canLifecyclePermission = usePermission('ic:adapter:lifecycle')
 
   const [searchParams, setSearchParams] = useSearchParams()
   const rawTab = searchParams.get('tab')
@@ -118,6 +120,8 @@ export default function IntegrationLandscapePage() {
   const [acknowledgeUnprobed, setAcknowledgeUnprobed] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [configTarget, setConfigTarget] = useState<ConnectorConfigTarget | null>(null)
+  const [lifecyclePrompt, setLifecyclePrompt] = useState<LifecyclePrompt | null>(null)
+  const [lifecycleSubmitting, setLifecycleSubmitting] = useState(false)
   const [actionMessage, setActionMessage] = useState<string | null>(null)
   const [lastSwitchResult, setLastSwitchResult] = useState<any | null>(null)
   const [probingKey, setProbingKey] = useState<string | null>(null)
@@ -357,6 +361,48 @@ export default function IntegrationLandscapePage() {
     const next = new URLSearchParams(searchParams)
     next.delete('detail')
     setSearchParams(next, { replace: true })
+  }
+
+  const submitLifecycle = async (reason: string, acknowledgeUnhealthy: boolean) => {
+    if (!lifecyclePrompt) return
+    setLifecycleSubmitting(true)
+    setActionError(null)
+    try {
+      if (lifecyclePrompt.connectorIds && lifecyclePrompt.connectorIds.length > 0) {
+        const result = await integrationApi.bulkConnectorLifecycle({
+          connectorIds: lifecyclePrompt.connectorIds,
+          action: lifecyclePrompt.action as 'enable' | 'disable',
+          reason,
+          acknowledgeUnhealthy,
+        }, requestScope)
+        setActionMessage(t('integration.lifecycleBulkResult', {
+          succeeded: result?.succeeded ?? 0,
+          failed: result?.failed ?? 0,
+          defaultValue: 'Bulk lifecycle: {{succeeded}} succeeded, {{failed}} failed',
+        }))
+      } else if (lifecyclePrompt.connector) {
+        const id = lifecyclePrompt.connector.id
+        if (lifecyclePrompt.action === 'retire') {
+          await integrationApi.retireConnector(id, reason, requestScope)
+        } else if (lifecyclePrompt.action === 'restore') {
+          await integrationApi.restoreConnector(id, reason, requestScope)
+        } else {
+          await integrationApi.setConnectorLifecycle(id, {
+            action: lifecyclePrompt.action,
+            reason,
+            acknowledgeUnhealthy,
+          }, requestScope)
+        }
+        setActionMessage(t('integration.lifecycleApplied', { defaultValue: 'Connector lifecycle updated and audited' }))
+      }
+      setLifecyclePrompt(null)
+      void loadLandscape()
+      void queryClient.invalidateQueries({ queryKey: ['ic-operations'] })
+    } catch (error) {
+      setActionError(apiErrorMessage(error, t, 'integration.lifecycleFailed'))
+    } finally {
+      setLifecycleSubmitting(false)
+    }
   }
 
   const openSwitch = (connector: IntegrationConnector) => {
@@ -856,6 +902,11 @@ export default function IntegrationLandscapePage() {
                   onCreate={() => setConfigTarget({ mode: 'create', type: 'oms' })}
                   canConfigure={canConfigPermission}
                   onConfigure={(connector) => setConfigTarget({ mode: 'edit', connectorId: connector.id, connectorName: connector.name })}
+                  canLifecycle={canLifecyclePermission}
+                  lifecycleEnabled={capabilities?.lifecycleEnabled === true}
+                  onLifecycle={(connector, action) => setLifecyclePrompt({ action, connector })}
+                  onRetire={(connector, retired) => setLifecyclePrompt({ action: retired ? 'retire' : 'restore', connector })}
+                  onBulk={(action, connectorIds) => setLifecyclePrompt({ action, connectorIds })}
                 />
               </div>
             )}
@@ -872,6 +923,11 @@ export default function IntegrationLandscapePage() {
                 onCreate={() => setConfigTarget({ mode: 'create', type: activeType })}
                 canConfigure={canConfigPermission}
                 onConfigure={(connector) => setConfigTarget({ mode: 'edit', connectorId: connector.id, connectorName: connector.name })}
+                canLifecycle={canLifecyclePermission}
+                lifecycleEnabled={capabilities?.lifecycleEnabled === true}
+                onLifecycle={(connector, action) => setLifecyclePrompt({ action, connector })}
+                onRetire={(connector, retired) => setLifecyclePrompt({ action: retired ? 'retire' : 'restore', connector })}
+                onBulk={(action, connectorIds) => setLifecyclePrompt({ action, connectorIds })}
               />
             )}
 
@@ -897,6 +953,9 @@ export default function IntegrationLandscapePage() {
                 canSwitch={!isGroup && canSwitchPermission}
                 canConfig={canConfigPermission}
                 onConfigure={(connector) => setConfigTarget({ mode: 'edit', connectorId: connector.id, connectorName: connector.name })}
+                canLifecycle={canLifecyclePermission}
+                lifecycleEnabled={capabilities?.lifecycleEnabled === true}
+                onLifecycle={(connector, action) => setLifecyclePrompt({ action, connector })}
                 onSwitchOver={openSwitch}
                 onProbe={(connector) => void handleProbe(connector)}
                 onProbeAll={() => void handleProbeAll()}
@@ -945,6 +1004,13 @@ export default function IntegrationLandscapePage() {
               setConfigTarget({ mode: 'edit', connectorId: target.id, connectorName: target.name })
             }
           : undefined}
+      />
+
+      <ConnectorLifecycleDialog
+        prompt={lifecyclePrompt}
+        submitting={lifecycleSubmitting}
+        onClose={() => setLifecyclePrompt(null)}
+        onSubmit={(reason, ack) => void submitLifecycle(reason, ack)}
       />
 
       {configTarget && (

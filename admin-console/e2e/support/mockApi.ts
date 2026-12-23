@@ -444,15 +444,22 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
     })
   })
   await page.route(/\/api\/v1\/integrations\/capabilities$/, async (route) => {
-    await fulfill(route, { probeEnabled: true, simulatorAllowed: true, configApplyEnabled: true, defaultEnvironment: 'non-prod' })
+    await fulfill(route, { probeEnabled: true, simulatorAllowed: true, configApplyEnabled: true, lifecycleEnabled: true, defaultEnvironment: 'non-prod' })
   })
   await page.route(/\/api\/v1\/integrations\/spokes$/, async (route) => {
     await fulfill(route, { spokes: SPOKES })
   })
+  const lifecycleEnabledState = new Map<string, boolean>()
+  const lifecycleRetiredState = new Map<string, boolean>()
+  const withLifecycle = (row: any) => ({
+    ...row,
+    enabled: lifecycleEnabledState.get(row.connectorId) ?? true,
+    retired: lifecycleRetiredState.get(row.connectorId) ?? false,
+  })
   await page.route(/\/api\/v1\/integrations\/landscape$/, async (route) => {
     const isGroup = route.request().headers()['x-ce-tenant-id'] === 'group'
     await fulfill(route, isGroup
-      ? INTEGRATIONS.map((row) => ({
+      ? INTEGRATIONS.map((row) => withLifecycle({
           ...row,
           bound: false,
           switchable: false,
@@ -469,7 +476,37 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
               }
             : {}),
         }))
-      : INTEGRATIONS)
+      : INTEGRATIONS.map(withLifecycle))
+  })
+  await page.route(/\/api\/v1\/integrations\/connectors\/[^/]+\/lifecycle$/, async (route) => {
+    const id = decodeURIComponent(route.request().url().split('/connectors/')[1].split('/lifecycle')[0])
+    const body = route.request().postDataJSON() || {}
+    const enabled = body.action === 'enable'
+    lifecycleEnabledState.set(id, enabled)
+    await fulfill(route, { connectorId: id, enabled, retired: lifecycleRetiredState.get(id) ?? false, idempotent: false, operatedBy: 'admin', operatedAt: '2026-12-23T10:00:00Z' })
+  })
+  await page.route(/\/api\/v1\/integrations\/connectors\/[^/]+\/retire$/, async (route) => {
+    const id = decodeURIComponent(route.request().url().split('/connectors/')[1].split('/retire')[0])
+    lifecycleRetiredState.set(id, true)
+    await fulfill(route, { connectorId: id, retired: true, idempotent: false })
+  })
+  await page.route(/\/api\/v1\/integrations\/connectors\/[^/]+\/restore$/, async (route) => {
+    const id = decodeURIComponent(route.request().url().split('/connectors/')[1].split('/restore')[0])
+    lifecycleRetiredState.set(id, false)
+    await fulfill(route, { connectorId: id, retired: false, idempotent: false })
+  })
+  await page.route(/\/api\/v1\/integrations\/connectors\/lifecycle\/bulk$/, async (route) => {
+    const body = route.request().postDataJSON() || {}
+    const ids = Array.isArray(body.connectorIds) ? body.connectorIds : []
+    const enabled = body.action === 'enable'
+    for (const id of ids) lifecycleEnabledState.set(id, enabled)
+    await fulfill(route, { action: body.action, total: ids.length, succeeded: ids.length, failed: 0, results: ids.map((id: string) => ({ connectorId: id, ok: true, enabled })) })
+  })
+  await page.route(/\/api\/v1\/integrations\/connectors\/[^/]+\/lifecycle\/history(\?.*)?$/, async (route) => {
+    await fulfill(route, [
+      { id: 1, connectorId: 'oms-baison', action: 'disable', success: true, message: 'maintenance window', actor: 'admin', traceId: 't-lc-1', operatedAt: '2026-12-23T09:00:00Z' },
+      { id: 2, connectorId: 'oms-baison', action: 'enable', success: true, message: 'back online', actor: 'admin', traceId: 't-lc-2', operatedAt: '2026-12-23T09:30:00Z' },
+    ])
   })
   await page.route(/\/api\/v1\/integrations\/oms\/switch$/, async (route) => {
     await fulfill(route, {

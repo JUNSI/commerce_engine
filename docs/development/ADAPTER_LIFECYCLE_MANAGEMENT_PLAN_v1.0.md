@@ -1,6 +1,6 @@
 # 适配器全生命周期管理规划 v1.0（上线 / 下线 / 编辑 / 切换 / 配置）
 
-- 状态：Proposed（待确认后按 Phase 1 落地）
+- 状态：Phase 1 + Phase 2 已落地（D-145）；Phase 3（Payment 域协同）仍另立项
 - 日期：2026-12-23
 - 关联决策：D-131/D-132（连接器单语法）、D-141（按类型子菜单）、D-142（声明式配置编辑器）、D-143（卡片级配置入口）
 - 范围：Integration Runtime 拥有的适配器类型 `oms / logistics / sap / crm / channel`。**支付（payment）连接器归 Payment Runtime 所有，本规划不改动其只读边界**（支付上下线/配置在交易管理·支付域治理）。
@@ -80,8 +80,8 @@
 
 ## 6. 分期落地
 
-- **Phase 1（本次建议落地）**：V10 迁移 + lifecycle 端点 + landscape enabled 字段 + 前端卡片/运行行 上线/下线 + 过滤器 + 确认/健康门/绑定保护 + 审计 + i18n + mock/e2e/smoke + 决策记录。
-- **Phase 2**：退役/归档（retired 只读）、启停历史页、批量启停（带逐条结果）、配置 apply 的 enabled 同步完善。
+- **Phase 1（已落地）**：V10 迁移 + lifecycle 端点 + landscape enabled 字段 + 前端卡片/运行行 上线/下线 + 过滤器 + 确认/健康门/绑定保护 + 审计 + i18n + mock/e2e/smoke + 决策记录。
+- **Phase 2（已落地）**：退役/归档（retired 只读）、启停历史（连接器监控页）、批量启停（带逐条结果）、配置 apply 的 enabled 同步与 retired 拒绝。
 - **Phase 3（跨域，另立项）**：Payment Runtime 连接器的上下线/配置协同（交易管理·支付域），不在本规划改动只读边界。
 
 ## 7. 验收与测试

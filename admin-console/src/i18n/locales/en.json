@@ -3359,7 +3359,37 @@
     "configApplied": "Connector configuration applied and audited",
     "configErrRequired": "{{field}} is required",
     "configErrTimeout": "Timeout must be an integer between 100 and 60000",
-    "configGroupReadOnlyHint": "Read-only in the group workspace — switch to a Maison workspace to configure connectors"
+    "configGroupReadOnlyHint": "Read-only in the group workspace — switch to a Maison workspace to configure connectors",
+    "enabled": "Enabled",
+    "retired": "Retired",
+    "lifecycleEnable": "Enable",
+    "lifecycleDisable": "Disable",
+    "lifecycleRetire": "Retire",
+    "lifecycleRestore": "Restore",
+    "lifecycleFilter": "Filter by lifecycle",
+    "lifecycleAll": "All lifecycle",
+    "lifecycleBulkEnable": "Enable filtered",
+    "lifecycleBulkDisable": "Disable filtered",
+    "lifecycleFlagOff": "Disabled by feature flag (CE_INTEGRATION_LIFECYCLE_ENABLED)",
+    "lifecycleEnableTitle": "Enable {{name}}",
+    "lifecycleDisableTitle": "Disable {{name}}",
+    "lifecycleRetireTitle": "Retire {{name}}",
+    "lifecycleRestoreTitle": "Restore {{name}}",
+    "lifecycleBulkEnableTitle": "Enable {{count}} connectors",
+    "lifecycleBulkDisableTitle": "Disable {{count}} connectors",
+    "lifecycleDesc": "Lifecycle changes are audited. Provide a reason; the change takes effect immediately.",
+    "lifecycleBulkCount": "Applies to {{count}} connectors in the current filter.",
+    "lifecycleAckUnhealthy": "I acknowledge the connector may not be probe-healthy and still want to enable it.",
+    "lifecycleDisableWarn": "Disabling skips probes/switches for this connector. An active OMS binding cannot be disabled — switch the binding first.",
+    "lifecycleRetireWarn": "Retiring makes the connector a read-only archive entry: it cannot be enabled, switched, probed or reconfigured until restored.",
+    "lifecycleReason": "Reason (required)",
+    "lifecycleConfirmEnable": "Enable",
+    "lifecycleConfirmDisable": "Disable",
+    "lifecycleConfirmRetire": "Retire",
+    "lifecycleConfirmRestore": "Restore",
+    "lifecycleApplied": "Connector lifecycle updated and audited",
+    "lifecycleBulkResult": "Bulk lifecycle: {{succeeded}} succeeded, {{failed}} failed",
+    "lifecycleFailed": "Lifecycle change failed"
   },
   "policy": {
     "title": "Policy Simulator",
@@ -4536,7 +4566,9 @@
       "probeFailure": "Probe",
       "probeHistory": "Live probe history",
       "probes": "Live probes",
-      "success": "Success"
+      "success": "Success",
+      "lifecycleHistory": "Lifecycle history",
+      "noLifecycle": "No lifecycle changes recorded yet."
     }
   }
 }

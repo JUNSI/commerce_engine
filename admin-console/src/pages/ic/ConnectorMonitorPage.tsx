@@ -69,11 +69,19 @@ export default function ConnectorMonitorPage() {
     staleTime: 10000,
   })
   const metricsQuery = useRuntimeMetrics()
+  const lifecycleHistoryQuery = useQuery({
+    queryKey: ['ic-monitor-lifecycle', id],
+    queryFn: () => integrationApi.connectorLifecycleHistory(id, 20),
+    enabled: Boolean(id),
+    retry: false,
+    refetchInterval: 30000,
+  })
 
   const connectors = Array.isArray(landscapeQuery.data) ? landscapeQuery.data : []
   const connector = connectors.find((item: any) => item.id === id || item.connectorId === id)
   const checks = Array.isArray(checksQuery.data) ? checksQuery.data : []
   const operations = Array.isArray(operationsQuery.data) ? operationsQuery.data : []
+  const lifecycleHistory = Array.isArray(lifecycleHistoryQuery.data) ? lifecycleHistoryQuery.data : []
 
   const failedChecks = useMemo(() => checks.filter(isCheckFailed), [checks])
   const failedOperations = useMemo(() => operations.filter(isOperationFailed), [operations])
@@ -409,6 +417,39 @@ export default function ConnectorMonitorPage() {
               </tbody>
             </table>
           </div>
+        )}
+      </section>
+
+      <section
+        aria-labelledby="connector-monitor-lifecycle"
+        className="space-y-3 rounded-md border border-surface-border bg-surface-card p-4 text-surface-ink sm:p-5"
+      >
+        <h2 id="connector-monitor-lifecycle" className="text-base font-semibold text-surface-ink">
+          {t('monitoring.connector.lifecycleHistory', { defaultValue: 'Lifecycle history' })}
+        </h2>
+        {lifecycleHistoryQuery.isLoading && !lifecycleHistoryQuery.data ? (
+          <PageState state="loading" compact />
+        ) : lifecycleHistory.length === 0 ? (
+          <p className="rounded-md border border-dashed border-surface-border bg-surface-page px-3 py-2 text-xs text-surface-muted">
+            {t('monitoring.connector.noLifecycle', { defaultValue: 'No lifecycle changes recorded yet.' })}
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {lifecycleHistory.map((event: any, index: number) => (
+              <li key={event.id ?? index} className="flex flex-wrap items-start justify-between gap-2 rounded-md border border-surface-border bg-surface-page p-3">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge tone={event.action === 'disable' || event.action === 'retire' ? 'warning' : 'success'} size="sm">
+                      {String(event.action || '').toUpperCase()}
+                    </Badge>
+                    <span className="text-xs text-surface-muted">{event.actor || '—'}</span>
+                  </div>
+                  {event.message && <p className="mt-1 break-words text-xs text-surface-secondary">{event.message}</p>}
+                </div>
+                <span className="text-xs text-surface-muted tabular-nums">{event.operatedAt ? formatDateTime(event.operatedAt) : '—'}</span>
+              </li>
+            ))}
+          </ul>
         )}
       </section>
 

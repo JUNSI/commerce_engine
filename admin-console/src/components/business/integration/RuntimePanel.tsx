@@ -12,6 +12,8 @@ import {
   Database,
   FlaskConical,
   Network,
+  Power,
+  PowerOff,
   Radar,
   RefreshCw,
   Server,
@@ -33,6 +35,7 @@ import {
   deriveHealth,
   isAuthorizationApplicable,
   isConnectorConfigurable,
+  isLifecycleEnabled,
   isSwitchEligible,
   operationActionLabel,
   type IntegrationConnector,
@@ -58,6 +61,9 @@ interface RuntimePanelProps {
   canProbe?: boolean
   canSwitch?: boolean
   canConfig?: boolean
+  canLifecycle?: boolean
+  lifecycleEnabled?: boolean
+  onLifecycle?: (connector: IntegrationConnector, action: 'enable' | 'disable') => void
   onSwitchOver?: (connector: IntegrationConnector) => void
   onConfigure?: (connector: IntegrationConnector) => void
   onProbe?: (connector: IntegrationConnector) => void
@@ -121,6 +127,9 @@ export default function RuntimePanel({
   canProbe = false,
   canSwitch = false,
   canConfig = false,
+  canLifecycle = false,
+  lifecycleEnabled = false,
+  onLifecycle,
   onSwitchOver,
   onConfigure,
   onProbe,
@@ -475,6 +484,19 @@ export default function RuntimePanel({
                         >
                           {probingKey !== item.id && <Radar className="h-3.5 w-3.5" aria-hidden="true" />}
                           {t('integration.probeNow', { defaultValue: 'Probe Health' })}
+                        </Button>
+                      )}
+                      {canLifecycle && lifecycleEnabled && !isGroup && onLifecycle && isConnectorConfigurable(item) && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => onLifecycle(item, isLifecycleEnabled(item) ? 'disable' : 'enable')}
+                        >
+                          {isLifecycleEnabled(item) ? <PowerOff className="h-3.5 w-3.5" aria-hidden="true" /> : <Power className="h-3.5 w-3.5" aria-hidden="true" />}
+                          {isLifecycleEnabled(item)
+                            ? t('integration.lifecycleDisable', { defaultValue: 'Disable' })
+                            : t('integration.lifecycleEnable', { defaultValue: 'Enable' })}
                         </Button>
                       )}
                       {canConfig && !isGroup && onConfigure && isConnectorConfigurable(item) && (

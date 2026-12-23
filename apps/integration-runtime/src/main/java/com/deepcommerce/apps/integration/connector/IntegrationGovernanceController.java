@@ -26,6 +26,7 @@ public class IntegrationGovernanceController {
     private final IntegrationGovernanceService governanceService;
     private final IntegrationConfigService configService;
     private final SpokeReadinessService spokeReadinessService;
+    private final IntegrationLifecycleService lifecycleService;
 
     @RequirePermission("ic:adapter:view")
     @GetMapping("/api/v1/integrations/landscape")
@@ -308,6 +309,93 @@ public class IntegrationGovernanceController {
         } catch (IllegalStateException e) {
             return scopeOrInternalError(e);
         }
+    }
+
+    @RequirePermission("ic:adapter:lifecycle")
+    @PostMapping("/api/v1/integrations/connectors/{connectorId}/lifecycle")
+    public ResponseEntity<?> connectorLifecycle(@PathVariable String connectorId, @RequestBody(required = false) Map<String, Object> body) {
+        try {
+            Map<String, Object> payload = body == null ? Map.of() : body;
+            return ResponseEntity.ok(Result.ok(lifecycleService.setLifecycle(
+                connectorId,
+                text(payload.get("instanceId")),
+                text(payload.get("environment")),
+                text(payload.get("action")),
+                text(payload.get("reason")),
+                Boolean.TRUE.equals(payload.get("acknowledgeUnhealthy"))), TraceContext.getOrCreate()));
+        } catch (DcException e) {
+            return errorResponse(e);
+        } catch (IllegalStateException e) {
+            return scopeOrInternalError(e);
+        }
+    }
+
+    @RequirePermission("ic:adapter:lifecycle")
+    @PostMapping("/api/v1/integrations/connectors/{connectorId}/retire")
+    public ResponseEntity<?> connectorRetire(@PathVariable String connectorId, @RequestBody(required = false) Map<String, Object> body) {
+        try {
+            Map<String, Object> payload = body == null ? Map.of() : body;
+            return ResponseEntity.ok(Result.ok(lifecycleService.setRetired(connectorId, true, text(payload.get("reason"))), TraceContext.getOrCreate()));
+        } catch (DcException e) {
+            return errorResponse(e);
+        } catch (IllegalStateException e) {
+            return scopeOrInternalError(e);
+        }
+    }
+
+    @RequirePermission("ic:adapter:lifecycle")
+    @PostMapping("/api/v1/integrations/connectors/{connectorId}/restore")
+    public ResponseEntity<?> connectorRestore(@PathVariable String connectorId, @RequestBody(required = false) Map<String, Object> body) {
+        try {
+            Map<String, Object> payload = body == null ? Map.of() : body;
+            return ResponseEntity.ok(Result.ok(lifecycleService.setRetired(connectorId, false, text(payload.get("reason"))), TraceContext.getOrCreate()));
+        } catch (DcException e) {
+            return errorResponse(e);
+        } catch (IllegalStateException e) {
+            return scopeOrInternalError(e);
+        }
+    }
+
+    @RequirePermission("ic:adapter:view")
+    @GetMapping("/api/v1/integrations/connectors/{connectorId}/lifecycle/history")
+    public ResponseEntity<?> connectorLifecycleHistory(@PathVariable String connectorId,
+                                                       @RequestParam(value = "limit", defaultValue = "20") int limit) {
+        try {
+            return ResponseEntity.ok(Result.ok(lifecycleService.history(connectorId, limit), TraceContext.getOrCreate()));
+        } catch (DcException e) {
+            return errorResponse(e);
+        } catch (IllegalStateException e) {
+            return scopeOrInternalError(e);
+        }
+    }
+
+    @RequirePermission("ic:adapter:lifecycle")
+    @PostMapping("/api/v1/integrations/connectors/lifecycle/bulk")
+    public ResponseEntity<?> connectorLifecycleBulk(@RequestBody(required = false) Map<String, Object> body) {
+        try {
+            Map<String, Object> payload = body == null ? Map.of() : body;
+            Object rawIds = payload.get("connectorIds");
+            java.util.List<String> ids = new java.util.ArrayList<>();
+            if (rawIds instanceof java.util.List<?> list) {
+                for (Object item : list) {
+                    if (item != null) ids.add(String.valueOf(item));
+                }
+            }
+            if (ids.isEmpty()) {
+                throw new DcException(com.deepcommerce.platform.error.DcErrorCode.INVALID_REQUEST, "connectorIds must be a non-empty array");
+            }
+            return ResponseEntity.ok(Result.ok(lifecycleService.bulk(
+                ids, text(payload.get("action")), text(payload.get("reason")),
+                Boolean.TRUE.equals(payload.get("acknowledgeUnhealthy"))), TraceContext.getOrCreate()));
+        } catch (DcException e) {
+            return errorResponse(e);
+        } catch (IllegalStateException e) {
+            return scopeOrInternalError(e);
+        }
+    }
+
+    private static String text(Object value) {
+        return value == null ? null : String.valueOf(value);
     }
 
     private static boolean parseBoolean(Object value) {

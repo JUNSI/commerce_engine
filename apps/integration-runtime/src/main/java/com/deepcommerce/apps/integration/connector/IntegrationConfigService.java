@@ -161,6 +161,10 @@ public class IntegrationConfigService {
             String description = text(def.get("description"));
 
             Connector existingConnector = connectorRepository.findById(id).orElse(null);
+            if (existingConnector != null && Boolean.TRUE.equals(existingConnector.getRetired())) {
+                errors.add(prefix + " is retired (read-only); restore it before applying configuration");
+                continue;
+            }
             if (existingConnector != null && existingConnector.getType() != null
                     && !existingConnector.getType().equalsIgnoreCase(type)) {
                 errors.add(prefix + ".type cannot change from " + existingConnector.getType() + " to " + type);
@@ -258,6 +262,11 @@ public class IntegrationConfigService {
                 entity.setTimeoutMs(timeoutMs);
                 entity.setConfigSource(firstNonBlank(text(inst.get("configSource")), "DECLARATIVE_API"));
                 entity.setConfigVersion(firstNonBlank(text(inst.get("configVersion")), "v1"));
+                if (inst.get("enabled") instanceof Boolean enabledFlag) {
+                    entity.setEnabled(enabledFlag);
+                    entity.setLifecycleChangedAt(java.time.LocalDateTime.now());
+                    entity.setLifecycleChangedBy(com.deepcommerce.apps.integration.connector.IntegrationRequestContext.getActor());
+                }
                 parsedInstances.add(entity);
                 if (apply) {
                     changes.add((existingInstance == null ? "CREATE " : "UPDATE ") + "instance " + iid);

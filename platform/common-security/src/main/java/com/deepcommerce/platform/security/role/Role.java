@@ -48,7 +48,7 @@ public enum Role {
     RISK_REV("risk_rev", "Risk Reviewer", union(
             List.of("oc:order:view", "oc:risk:handle", "oc:customer:view", "oc:customer:mask"))),
     INTEGRATOR("integrator", "Integrator", union(
-            List.of("oc:inventory:view", "ic:adapter:view", "ic:adapter:config", "ic:adapter:switch",
+            List.of("oc:inventory:view", "ic:adapter:view", "ic:adapter:config", "ic:adapter:lifecycle", "ic:adapter:switch",
                     "ic:adapter:probe", "ic:adapter:availability",
                     "ic:mapping:view", "ic:mapping:edit", "ic:dlq:view", "ic:dlq:retry",
                     "ic:cert:manage", "ic:webhook:manage", "ic:rec:handle", "ic:rec:view",

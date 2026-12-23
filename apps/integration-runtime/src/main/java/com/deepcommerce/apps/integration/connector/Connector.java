@@ -27,6 +27,15 @@ public class Connector {
 
     private Boolean simulated = true;
 
+    /** Retired connectors are read-only archive entries (cannot enable/switch/probe/config). */
+    private Boolean retired = false;
+
+    @Column(name = "retired_at")
+    private LocalDateTime retiredAt;
+
+    @Column(name = "retired_by", length = 128)
+    private String retiredBy;
+
     @Column(length = 64)
     private String owner = "INTEGRATION";
 

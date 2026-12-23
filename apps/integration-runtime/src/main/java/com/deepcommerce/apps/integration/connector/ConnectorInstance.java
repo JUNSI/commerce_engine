@@ -30,6 +30,15 @@ public class ConnectorInstance {
 
     private Boolean simulated = true;
 
+    /** Lifecycle enable/disable, independent of health status. */
+    private Boolean enabled = true;
+
+    @Column(name = "lifecycle_changed_at")
+    private LocalDateTime lifecycleChangedAt;
+
+    @Column(name = "lifecycle_changed_by", length = 128)
+    private String lifecycleChangedBy;
+
     @Column(length = 64)
     private String provider;
 

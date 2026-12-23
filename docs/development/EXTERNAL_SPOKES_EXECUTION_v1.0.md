@@ -138,3 +138,9 @@
 
 - 用户反馈看不到编辑能力：编辑器原只在详情抽屉内且集团工作空间完全隐藏。新增 `isConnectorConfigurable`（oms/logistics/sap/crm/channel，排除支付），在适配器目录卡片（OMS 融合视图与各类型子菜单）与运行与治理连接器行直接提供「配置」按钮；Maison 直接打开 `ConnectorConfigEditor`；集团工作空间显示**带提示的禁用态按钮**（tooltip 说明切换 Maison 后可配置）；详情抽屉保留；集团只读提示弹层文案补充连接器配置需 Maison；新 i18n 键 configGroupReadOnlyHint。
 - 验证：tsc / i18n 4310 parity / hygiene / verify 全绿；Playwright 254 passed（adapter-config spec：卡片按钮直开编辑器、集团禁用态+tooltip、auditor 不可见）；H2 smoke 13 步 PASS（含卡片级配置断言）；双空间 zh 截图确认；无 console error。决策 D-143。
+
+## 19. 适配器生命周期管理落地（上线/下线/退役/恢复/批量 + 历史）（2026-12-23）
+
+- **后端**：V13 幂等迁移（connector_instances.enabled/lifecycle_changed_*；connectors.retired/retired_*），生命周期与健康状态分离；IntegrationLifecycleService + 端点 lifecycle/retire/restore/bulk/history；权限 ic:adapter:lifecycle；开关 ce.integration.lifecycle.enabled 默认 false（Helm false，本地验证脚本 true）。安全门：reason 必填、启用健康门+ack、在用 OMS 绑定禁止下线、retired 只读、幂等、审计+操作事件。landscape 暴露 enabled/retired；config apply 同步 enabled 并拒绝 retired。
+- **前端**：parseIntegration 携带生命周期字段；deriveHealth/isSwitchEligible/isConnectorConfigurable 尊重 retired/enabled；目录卡片+运行行「上线/下线」「退役/恢复」（集团禁用+tooltip、开关关闭禁用、支付排除）；生命周期过滤；批量上线/下线（作用于过滤集）；ConnectorLifecycleDialog（原因+未健康 ack+警告）；连接器监控页生命周期历史。
+- **验证**：integration-runtime 91 tests 通过；i18n 4342 parity / hygiene / verify 全绿；Playwright 256 passed（含 6 例生命周期 spec）；H2 smoke 13 步 PASS（真栈下线→上线+审计横幅）；zh 截图确认徽标/操作/过滤/批量/确认弹窗；无 console error。决策 D-145；Phase 3（Payment 域）另立项。

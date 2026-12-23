@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
-import { Activity, Eye, FileCode2, Lock, Plus, Search, Settings, ShieldCheck } from 'lucide-react'
+import { Activity, Archive, Eye, FileCode2, Lock, Plus, Power, PowerOff, RotateCcw, Search, Settings, ShieldCheck } from 'lucide-react'
 import Input from '@/components/ui/Input'
 import NativeSelect from '@/components/ui/NativeSelect'
 import Button from '@/components/ui/Button'
@@ -15,6 +15,9 @@ import {
   isAuthorizationApplicable,
   isConnectorConfigurable,
   isConnectorReadOnly,
+  isLifecycleEnabled,
+  isPaymentOwned,
+  isRetired,
   sourceBadgeTone,
   sourceKind,
   sourceLabel,
@@ -35,6 +38,11 @@ interface AdapterDirectoryPanelProps {
   /** `ic:adapter:config` permission; group workspace renders a disabled Configure with hint. */
   canConfigure?: boolean
   onConfigure?: (connector: IntegrationConnector) => void
+  canLifecycle?: boolean
+  lifecycleEnabled?: boolean
+  onLifecycle?: (connector: IntegrationConnector, action: 'enable' | 'disable') => void
+  onRetire?: (connector: IntegrationConnector, retired: boolean) => void
+  onBulk?: (action: 'enable' | 'disable', connectorIds: string[]) => void
 }
 
 
@@ -49,10 +57,16 @@ export default function AdapterDirectoryPanel({
   onCreate,
   canConfigure = false,
   onConfigure,
+  canLifecycle = false,
+  lifecycleEnabled = false,
+  onLifecycle,
+  onRetire,
+  onBulk,
 }: AdapterDirectoryPanelProps) {
   const { t } = useTranslation()
   const [typeFilter, setTypeFilter] = useState(fixedType || initialType || 'all')
   const [search, setSearch] = useState('')
+  const [lifecycleFilter, setLifecycleFilter] = useState<'all' | 'enabled' | 'disabled' | 'retired'>('all')
 
   useEffect(() => {
     if (fixedType) setTypeFilter(fixedType)
@@ -68,6 +82,9 @@ export default function AdapterDirectoryPanel({
     const q = search.trim().toLowerCase()
     return integrations.filter((item) => {
       if (typeFilter !== 'all' && item.type !== typeFilter) return false
+      if (lifecycleFilter === 'enabled' && !isLifecycleEnabled(item)) return false
+      if (lifecycleFilter === 'disabled' && (isLifecycleEnabled(item) || isRetired(item))) return false
+      if (lifecycleFilter === 'retired' && !isRetired(item)) return false
       if (!q) return true
       return [
         item.name,
@@ -83,7 +100,7 @@ export default function AdapterDirectoryPanel({
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(q))
     })
-  }, [integrations, typeFilter, search])
+  }, [integrations, typeFilter, search, lifecycleFilter])
 
   const typeGroups = useMemo(() => {
     const order = ['oms', 'payment', 'channel', 'logistics', 'sap', 'crm']
@@ -124,6 +141,18 @@ export default function AdapterDirectoryPanel({
               ))}
             </NativeSelect>
           )}
+          <NativeSelect
+            id="adapter-lifecycle-filter"
+            aria-label={t('integration.lifecycleFilter', { defaultValue: 'Filter by lifecycle' })}
+            value={lifecycleFilter}
+            onChange={(e) => setLifecycleFilter(e.target.value as any)}
+            className="min-w-[150px]"
+          >
+            <option value="all">{t('integration.lifecycleAll', { defaultValue: 'All lifecycle' })}</option>
+            <option value="enabled">{t('integration.enabled', { defaultValue: 'Enabled' })}</option>
+            <option value="disabled">{t('integration.disabled', { defaultValue: 'Disabled' })}</option>
+            <option value="retired">{t('integration.retired', { defaultValue: 'Retired' })}</option>
+          </NativeSelect>
           <div className="relative min-w-[220px] flex-1">
             <Search className="absolute left-2.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-surface-muted" aria-hidden="true" />
             <Input
@@ -153,6 +182,18 @@ export default function AdapterDirectoryPanel({
           </HintPopover>
         </div>
         <div className="flex flex-wrap gap-2">
+          {canLifecycle && lifecycleEnabled && !isGroup && onBulk && (
+            <>
+              <Button type="button" size="sm" variant="secondary" onClick={() => onBulk('enable', filtered.map((item) => item.id))}>
+                <Power className="h-4 w-4" aria-hidden="true" />
+                {t('integration.lifecycleBulkEnable', { defaultValue: 'Enable filtered' })}
+              </Button>
+              <Button type="button" size="sm" variant="secondary" onClick={() => onBulk('disable', filtered.map((item) => item.id))}>
+                <PowerOff className="h-4 w-4" aria-hidden="true" />
+                {t('integration.lifecycleBulkDisable', { defaultValue: 'Disable filtered' })}
+              </Button>
+            </>
+          )}
           {canCreate && onCreate && (
             <Button type="button" size="sm" variant="primary" onClick={() => onCreate(fixedType)}>
               <Plus className="h-4 w-4" aria-hidden="true" />
@@ -214,6 +255,22 @@ export default function AdapterDirectoryPanel({
                   <>
                     <Badge tone="default" size="sm">{typeLabel}</Badge>
                     <Badge tone={sourceBadgeTone(kind)} size="sm">{sourceLabel(item, t)}</Badge>
+                    {isRetired(item) ? (
+                      <Badge tone="default" size="sm">
+                        <Archive className="h-3 w-3" aria-hidden="true" />
+                        {t('integration.retired', { defaultValue: 'Retired' })}
+                      </Badge>
+                    ) : isLifecycleEnabled(item) ? (
+                      <Badge tone="success" size="sm">
+                        <Power className="h-3 w-3" aria-hidden="true" />
+                        {t('integration.enabled', { defaultValue: 'Enabled' })}
+                      </Badge>
+                    ) : (
+                      <Badge tone="default" size="sm">
+                        <PowerOff className="h-3 w-3" aria-hidden="true" />
+                        {t('integration.disabled', { defaultValue: 'Disabled' })}
+                      </Badge>
+                    )}
                     {readOnly && (
                       <Badge tone="default" size="sm">
                         <Lock className="h-3 w-3" aria-hidden="true" />
@@ -229,6 +286,57 @@ export default function AdapterDirectoryPanel({
                 }
                 actions={
                   <>
+                    {canLifecycle && onLifecycle && isConnectorConfigurable(item) && (
+                      isGroup || !lifecycleEnabled ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          disabled
+                          title={isGroup
+                            ? t('integration.configGroupReadOnlyHint', { defaultValue: 'Read-only in the group workspace — switch to a Maison workspace to configure connectors' })
+                            : t('integration.lifecycleFlagOff', { defaultValue: 'Disabled by feature flag (CE_INTEGRATION_LIFECYCLE_ENABLED)' })}
+                        >
+                          {isLifecycleEnabled(item) ? <PowerOff className="h-4 w-4" aria-hidden="true" /> : <Power className="h-4 w-4" aria-hidden="true" />}
+                          {isLifecycleEnabled(item)
+                            ? t('integration.lifecycleDisable', { defaultValue: 'Disable' })
+                            : t('integration.lifecycleEnable', { defaultValue: 'Enable' })}
+                        </Button>
+                      ) : (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => onLifecycle(item, isLifecycleEnabled(item) ? 'disable' : 'enable')}
+                        >
+                          {isLifecycleEnabled(item) ? <PowerOff className="h-4 w-4" aria-hidden="true" /> : <Power className="h-4 w-4" aria-hidden="true" />}
+                          {isLifecycleEnabled(item)
+                            ? t('integration.lifecycleDisable', { defaultValue: 'Disable' })
+                            : t('integration.lifecycleEnable', { defaultValue: 'Enable' })}
+                        </Button>
+                      )
+                    )}
+                    {canLifecycle && onRetire && !isPaymentOwned(item) && ['oms', 'logistics', 'sap', 'crm', 'channel'].includes(String(item.type || '').toLowerCase()) && (
+                      isGroup || !lifecycleEnabled ? (
+                        <Button type="button" size="sm" variant="ghost" disabled
+                          title={isGroup
+                            ? t('integration.configGroupReadOnlyHint', { defaultValue: 'Read-only in the group workspace — switch to a Maison workspace to configure connectors' })
+                            : t('integration.lifecycleFlagOff', { defaultValue: 'Disabled by feature flag (CE_INTEGRATION_LIFECYCLE_ENABLED)' })}
+                        >
+                          {isRetired(item) ? <RotateCcw className="h-4 w-4" aria-hidden="true" /> : <Archive className="h-4 w-4" aria-hidden="true" />}
+                          {isRetired(item)
+                            ? t('integration.lifecycleRestore', { defaultValue: 'Restore' })
+                            : t('integration.lifecycleRetire', { defaultValue: 'Retire' })}
+                        </Button>
+                      ) : (
+                        <Button type="button" size="sm" variant="ghost" onClick={() => onRetire(item, !isRetired(item))}>
+                          {isRetired(item) ? <RotateCcw className="h-4 w-4" aria-hidden="true" /> : <Archive className="h-4 w-4" aria-hidden="true" />}
+                          {isRetired(item)
+                            ? t('integration.lifecycleRestore', { defaultValue: 'Restore' })
+                            : t('integration.lifecycleRetire', { defaultValue: 'Retire' })}
+                        </Button>
+                      )
+                    )}
                     {canConfigure && onConfigure && isConnectorConfigurable(item) && (
                       isGroup ? (
                         <Button

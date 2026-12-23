@@ -3359,7 +3359,37 @@
     "configApplied": "连接器配置已应用并写入审计",
     "configErrRequired": "{{field}} 为必填项",
     "configErrTimeout": "超时必须为 100–60000 的整数",
-    "configGroupReadOnlyHint": "集团工作空间只读 — 切换到品牌部（Maison）工作空间后可配置连接器"
+    "configGroupReadOnlyHint": "集团工作空间只读 — 切换到品牌部（Maison）工作空间后可配置连接器",
+    "enabled": "已启用",
+    "retired": "已退役",
+    "lifecycleEnable": "上线",
+    "lifecycleDisable": "下线",
+    "lifecycleRetire": "退役",
+    "lifecycleRestore": "恢复",
+    "lifecycleFilter": "按生命周期过滤",
+    "lifecycleAll": "全部生命周期",
+    "lifecycleBulkEnable": "批量上线",
+    "lifecycleBulkDisable": "批量下线",
+    "lifecycleFlagOff": "已被功能开关禁用（CE_INTEGRATION_LIFECYCLE_ENABLED）",
+    "lifecycleEnableTitle": "上线 {{name}}",
+    "lifecycleDisableTitle": "下线 {{name}}",
+    "lifecycleRetireTitle": "退役 {{name}}",
+    "lifecycleRestoreTitle": "恢复 {{name}}",
+    "lifecycleBulkEnableTitle": "批量上线 {{count}} 个连接器",
+    "lifecycleBulkDisableTitle": "批量下线 {{count}} 个连接器",
+    "lifecycleDesc": "生命周期变更会写入审计。请填写原因；变更立即生效。",
+    "lifecycleBulkCount": "作用于当前过滤结果中的 {{count}} 个连接器。",
+    "lifecycleAckUnhealthy": "我知晓该连接器可能未通过健康探测，仍要上线。",
+    "lifecycleDisableWarn": "下线后该连接器将跳过探测/切换。当前 OMS 绑定不可直接下线 — 请先切换绑定。",
+    "lifecycleRetireWarn": "退役后连接器成为只读归档：恢复前不可上线/切换/探测/重新配置。",
+    "lifecycleReason": "原因（必填）",
+    "lifecycleConfirmEnable": "确认上线",
+    "lifecycleConfirmDisable": "确认下线",
+    "lifecycleConfirmRetire": "确认退役",
+    "lifecycleConfirmRestore": "确认恢复",
+    "lifecycleApplied": "连接器生命周期已更新并写入审计",
+    "lifecycleBulkResult": "批量生命周期：{{succeeded}} 成功，{{failed}} 失败",
+    "lifecycleFailed": "生命周期变更失败"
   },
   "policy": {
     "title": "政策模拟",
@@ -4536,7 +4566,9 @@
       "probeFailure": "探测",
       "probeHistory": "实时探测历史",
       "probes": "实时探测数",
-      "success": "成功"
+      "success": "成功",
+      "lifecycleHistory": "生命周期历史",
+      "noLifecycle": "暂无生命周期变更记录。"
     }
   }
 }

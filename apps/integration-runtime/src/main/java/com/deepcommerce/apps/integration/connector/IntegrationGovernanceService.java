@@ -73,6 +73,9 @@ public class IntegrationGovernanceService {
     @Value("${ce.integration.config-apply.enabled:false}")
     private boolean configApplyEnabled;
 
+    @Value("${ce.integration.lifecycle.enabled:false}")
+    private boolean lifecycleEnabled;
+
     @Value("${ce.integration.default-environment:non-prod}")
     private String defaultEnvironment;
 
@@ -114,6 +117,7 @@ public class IntegrationGovernanceService {
         capabilities.put("probeEnabled", healthProbeEnabled);
         capabilities.put("simulatorAllowed", simulatorAllowed);
         capabilities.put("configApplyEnabled", configApplyEnabled);
+        capabilities.put("lifecycleEnabled", lifecycleEnabled);
         capabilities.put("defaultEnvironment", defaultEnvironment);
         return capabilities;
     }
@@ -205,7 +209,9 @@ public class IntegrationGovernanceService {
             String storedStatus = firstNonBlank(
                 instance == null ? null : instance.getStatus(),
                 connector.getStatus());
-            boolean disabled = "disabled".equalsIgnoreCase(storedStatus);
+            boolean enabled = instance == null || !Boolean.FALSE.equals(instance.getEnabled());
+            boolean retired = Boolean.TRUE.equals(connector.getRetired());
+            boolean disabled = retired || !enabled || "disabled".equalsIgnoreCase(storedStatus);
             ConnectorHealthCheck latest = instance != null
                 ? latestInstanceCheck.get(instance.getId())
                 : latestConnectorCheck.get(connector.getId());
@@ -218,10 +224,14 @@ public class IntegrationGovernanceService {
             String lastCheckedAt = null;
             Integer responseTimeMs = null;
             String probeReason = null;
-            if (disabled) {
+            if (retired) {
+                healthSource = sourceInfo.simulated() ? "SIMULATED_UNPROBED" : "UNPROBED";
+                effectiveStatus = "retired";
+                healthDetail = "Connector is retired (read-only archive)";
+            } else if (disabled) {
                 healthSource = sourceInfo.simulated() ? "SIMULATED_UNPROBED" : "UNPROBED";
                 effectiveStatus = "disabled";
-                healthDetail = "Connector is disabled in configuration";
+                healthDetail = !enabled ? "Connector is disabled (lifecycle)" : "Connector is disabled in configuration";
             } else if (probed) {
                 healthSource = "PROBE";
                 effectiveStatus = latest.getStatus() == null ? "unknown" : latest.getStatus();
@@ -235,18 +245,20 @@ public class IntegrationGovernanceService {
                 healthDetail = sourceInfo.simulated() ? HEALTH_PROBE_MISSING_SIMULATED : HEALTH_PROBE_MISSING;
             }
 
-            boolean readOnly = paymentOwned || groupWorkspace;
+            boolean readOnly = paymentOwned || groupWorkspace || retired;
             String readOnlyReason = paymentOwned
                 ? PAYMENT_READ_ONLY_REASON
-                : (groupWorkspace ? GROUP_READ_ONLY_REASON : null);
+                : (groupWorkspace ? GROUP_READ_ONLY_REASON : (retired ? "Connector is retired (read-only archive)" : null));
             String healthGate = resolveHealthGate(isOms, disabled, instanceConfigured, probed, effectiveStatus,
                 bindingInstanceMissing);
-            if (isOms && bound && !groupWorkspace) {
+            if (retired) {
+                healthGate = "RETIRED";
+            } else if (isOms && bound && !groupWorkspace) {
                 healthGate = "NOT_APPLICABLE";
             }
             boolean requiresHealthAck = "UNPROBED_ACK_REQUIRED".equals(healthGate);
             boolean switchable = isOms && !paymentOwned && !groupWorkspace && authorization.authorized()
-                && !bound && !disabled && instanceConfigured && !bindingInstanceMissing
+                && !bound && !disabled && !retired && enabled && instanceConfigured && !bindingInstanceMissing
                 && ("HEALTHY".equals(healthGate) || "UNPROBED_ACK_REQUIRED".equals(healthGate));
 
             Map<String, Object> view = new LinkedHashMap<>();
@@ -256,6 +268,12 @@ public class IntegrationGovernanceService {
             view.put("type", connector.getType());
             view.put("status", effectiveStatus);
             view.put("storedStatus", storedStatus);
+            view.put("enabled", enabled);
+            view.put("retired", retired);
+            view.put("lifecycleChangedAt", instance == null || instance.getLifecycleChangedAt() == null ? null : instance.getLifecycleChangedAt().toString());
+            view.put("lifecycleChangedBy", instance == null ? null : instance.getLifecycleChangedBy());
+            view.put("retiredAt", connector.getRetiredAt() == null ? null : connector.getRetiredAt().toString());
+            view.put("retiredBy", connector.getRetiredBy());
             view.put("probed", probed);
             view.put("healthSource", healthSource);
             view.put("lastCheckedAt", lastCheckedAt);
