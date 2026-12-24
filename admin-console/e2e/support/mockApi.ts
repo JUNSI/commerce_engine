@@ -536,6 +536,7 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
     const pushState = provider === 'BAISON' ? 'ACTIVE' : 'NOT_WIRED'
     const interfaces = [
       { id: 'availability', category: 'passthrough', direction: 'CE_TO_OMS', entry: 'POST /api/v1/inventory/availability', target: `POST ${target}`, protocol: 'HTTP/JSON', auth: 'NONE', state: runtimeState },
+      { id: 'fapiao-passthrough', category: 'passthrough', direction: 'CE_TO_OMS', entry: 'POST /api/v1/fapiao', target: 'OMS fapiao passthrough endpoint', protocol: 'HTTP/JSON', auth: 'NONE', state: 'NOT_WIRED' },
       { id: 'health-probe', category: 'active', direction: 'CE_TO_OMS', entry: 'POST /api/v1/integrations/connectors/{connectorId}/probe', target: 'GET /health', protocol: 'HTTP', auth: 'NONE', state: runtimeState },
       { id: 'order-handoff', category: 'active', direction: 'CE_TO_OMS', entry: 'POST /admin/api/v1/adapters/{vendor}/handoff', target: 'POST /orders/handoff', protocol: 'HTTP/JSON', auth: 'Legacy adapter auth', state: operable ? 'LEGACY_COMPAT' : 'INACTIVE' },
       { id: 'order-cancel', category: 'active', direction: 'CE_TO_OMS', entry: 'POST /admin/api/v1/adapters/{vendor}/cancel', target: 'POST /orders/cancel', protocol: 'HTTP/JSON', auth: 'Legacy adapter auth', state: operable ? 'LEGACY_COMPAT' : 'INACTIVE' },
@@ -544,6 +545,7 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
       { id: 'push-oms-allocated', category: 'push', direction: 'OMS_TO_CE', entry: 'oms.allocated', target: 'com.deepcommerce.oms.allocated', protocol: 'CloudEvents / RabbitMQ', auth: 'Event contract', state: 'CONTRACT_ONLY' },
       { id: 'push-oms-shipped', category: 'push', direction: 'OMS_TO_CE', entry: 'oms.shipped', target: 'com.deepcommerce.oms.shipped', protocol: 'CloudEvents / RabbitMQ', auth: 'Event contract', state: 'CONTRACT_ONLY' },
       { id: 'sellable-projection', category: 'local', direction: 'LOCAL', entry: 'GET /api/v1/inventory/sellable', target: 'inventory_sellable_projections', protocol: 'Local projection', auth: 'Session scope', state: operable ? 'LOCAL' : 'INACTIVE' },
+      { id: 'fapiao-query', category: 'local', direction: 'LOCAL', entry: 'GET /admin/api/v1/fapiao', target: 'fapiaos (platform read-only query page)', protocol: 'Local query', auth: 'Session scope', state: 'CONTRACT_ONLY' },
     ]
     return interfaces
   }

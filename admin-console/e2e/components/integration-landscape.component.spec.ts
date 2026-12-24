@@ -236,12 +236,16 @@ test.describe('Integration Landscape', () => {
     await expect(effective.locator('[data-testid="adapter-interface-push-baison-status"]')).toContainText('Wired')
     await expect(effective.locator('[data-testid="adapter-interface-push-handoff-accepted"]')).toContainText('Contract only')
     await expect(effective.locator('[data-testid="adapter-interface-sellable-projection"]')).toContainText('Local projection')
+    await expect(effective.locator('[data-testid="adapter-interface-fapiao-passthrough"]')).toContainText('Fapiao service passthrough to OMS')
+    await expect(effective.locator('[data-testid="adapter-interface-fapiao-passthrough"]')).toContainText('Not wired')
+    await expect(effective.locator('[data-testid="adapter-interface-fapiao-query"]')).toContainText('Platform invoice query (read-only)')
+    await expect(effective.locator('[data-testid="adapter-interface-fapiao-query"]')).toContainText('Contract only')
 
     await effective.getByRole('button', { name: /OMS push/ }).click()
     await expect(effective.locator('[data-category="push"]')).toHaveCount(4)
     await expect(effective.locator('[data-category="passthrough"]')).toHaveCount(0)
     await effective.getByRole('button', { name: /^All/ }).click()
-    await expect(effective.locator('[data-category="passthrough"]')).toHaveCount(1)
+    await expect(effective.locator('[data-category="passthrough"]')).toHaveCount(2)
 
     // Switch history is collapsed by default and expands on demand.
     const historyToggle = page.getByRole('button', { name: /OMS Switch History/ })

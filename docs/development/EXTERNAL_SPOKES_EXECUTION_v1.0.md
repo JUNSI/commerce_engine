@@ -239,3 +239,12 @@
 
 - 中文统一「适配器」，英文统一「Adapter/Adapters」：i18n 双语全部文案、前端 defaultValue/提示文案、后端用户可见消息（健康详情、生命周期/配置校验与错误、探测提示、合成描述）、admin-bff 只读提示、mock/e2e/smoke 断言，以及 `contracts/openapi/active/inventory.yaml` 摘要（重新生成 `runtimeContracts.ts`）。API 路径、权限键、数据库表/字段与事件字段名（`connectorId` 等）保持不变以确保契约兼容。
 - 验证：integration-runtime 94 tests 通过；admin-bff 105 tests 通过；`npm run verify` 全绿（i18n 4489 / hygiene / contracts / tsc / vitest 33 / build）；全量 Playwright 270 passed；真栈 H2 smoke 13 步 PASS；真栈 zh 页面巡检（OMS/运行与治理/开发者中心）已无「连接器」文案。决策 D-164。
+
+## 38. 补充功能点：发票服务经 OMS 透传 + 平台保留只读查询页面（2026-12-24）
+
+- **OMS 对接 API 清单**（`IntegrationGovernanceService.buildEffectiveOmsInterfaces`，并自动进入 `adapter-interfaces/catalog` 与开发者中心「集成适配器接口」分组）新增两项：
+  - `fapiao-passthrough`：分类「穿透」/ 方向 `CE_TO_OMS` / 平台入口 `POST /api/v1/fapiao` / 目标 `OMS fapiao passthrough endpoint` / 状态「未接线」（`NOT_WIRED`）；新增契约骨架 `contracts/integrations/fapiao-oms.yaml`（`CE_TO_OMS`、HTTP/JSON、幂等/超时/重试/失败假设，传输未接线）。
+  - `fapiao-query`：分类「本地投影」/ 方向 `LOCAL` / 平台入口 `GET /admin/api/v1/fapiao` / 目标 `fapiaos (platform read-only query page)` / 状态「仅契约」（`CONTRACT_ONLY`）；平台保留只读发票查询页面（按订单号/发票号查询本地 fapiao 记录，不触发 OMS 调用），页面与聚合接口尚未接线，不伪造发票数据。
+- **服务元数据**：`contracts/dependencies.yaml` 发票服务描述补充「经 OMS 透传，平台保留只读查询页面」；`contracts/openapi/legacy/fapiao.yaml` 描述同步。
+- **前端/i18n**：新增 `integration.omsEffective.items.fapiao-passthrough` / `fapiao-query` 中英名称与说明；OMS 清单现有 11 项（主动请求 3 / 穿透 2 / 推送 4 / 本地投影 2）；mock 与 Playwright 断言同步（`fapiao-passthrough` 显示「未接线」、`fapiao-query` 显示「仅契约」）。
+- **验证**：integration-runtime 94 tests 通过；`npm run verify` 全绿（i18n 4493 / hygiene / contracts / tsc / vitest 33 / build）；全量 Playwright 270 passed；真栈 H2 smoke 13 步 PASS；真栈 OMS 页 11 行清单含两项新接口，开发者中心 `?query=fapiao` 同时返回两项；`make harness-check` PASS（顺带修正过时的服务目录 `showArchive` 检查）。决策 D-165。

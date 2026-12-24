@@ -177,7 +177,7 @@ def check_service_catalog_assets():
     for retired in ("saveDependenciesYaml", "publishProposal", "restoreBackup"):
         require(retired not in api_ts, f"frontend serviceRegistryApi must not expose retired write method {retired}")
     services_tab = (ROOT / "admin-console/src/pages/sc/service-registry/ServicesTab.tsx").read_text(encoding="utf-8")
-    require("includeLegacy" in services_tab, "ServicesTab must default-hide legacy archive with explicit toggle")
+    require("showArchive" in services_tab, "ServicesTab must default-hide retired archive with explicit toggle")
     require("driftDiscovered" not in services_tab and "service-registry-drift" in services_tab,
             "ServicesTab should surface live Kubernetes drift status")
 

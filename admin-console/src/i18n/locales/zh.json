@@ -3159,6 +3159,10 @@
           "name": "实时可售查询",
           "desc": "CE 主动穿透当前 OMS 查询实时可售；标准映射后返回并刷新可售投影，不承诺独占库存。"
         },
+        "fapiao-passthrough": {
+          "name": "发票服务透传 OMS",
+          "desc": "发票服务的申请/查询/红冲请求经 OMS 透传，平台不直接对接开票供应商；当前仅契约骨架（contracts/integrations/fapiao-oms.yaml），OMS 传输未接线，不伪造开票成功。"
+        },
         "health-probe": {
           "name": "健康探测",
           "desc": "CE 主动探测当前适配器的健康路径；模拟来源会跳过并保持未探测，不伪造健康。"
@@ -3190,6 +3194,10 @@
         "sellable-projection": {
           "name": "可售投影读取",
           "desc": "读取最近一次可售查询的可售投影（仅缓存 AVAILABLE，带 TTL、过期与来源标记）；不触发 OMS 调用。"
+        },
+        "fapiao-query": {
+          "name": "平台发票查询（只读）",
+          "desc": "平台保留只读发票查询页面（按订单号/发票号查询本地 fapiao 记录，不触发 OMS 调用）；当前仅查询契约（GET /admin/api/v1/fapiao），页面与聚合接口尚未接线，不伪造发票数据。"
         },
         "payment-attempt": {
           "name": "支付尝试发起",

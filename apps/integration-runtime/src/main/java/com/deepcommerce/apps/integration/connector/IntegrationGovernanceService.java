@@ -722,6 +722,13 @@ public class IntegrationGovernanceService {
             "POST " + profile.inventoryPath(),
             "HTTP/JSON", auth, availabilityState));
 
+        // Fapiao (invoice) service is designed to pass through to OMS; the transport is not wired yet.
+        interfaces.add(interfaceRow(
+            "fapiao-passthrough", "passthrough", "CE_TO_OMS",
+            "POST /api/v1/fapiao",
+            "OMS fapiao passthrough endpoint",
+            "HTTP/JSON", auth, "NOT_WIRED"));
+
         String probeState;
         if (!operable) probeState = "INACTIVE";
         else if (!healthProbeEnabled) probeState = "FLAG_DISABLED";
@@ -795,6 +802,13 @@ public class IntegrationGovernanceService {
             "inventory_sellable_projections",
             "Local projection", "Session scope",
             operable ? "LOCAL" : "INACTIVE"));
+
+        // The platform keeps a read-only invoice query page over local fapiao records; it never calls OMS.
+        interfaces.add(interfaceRow(
+            "fapiao-query", "local", "LOCAL",
+            "GET /admin/api/v1/fapiao",
+            "fapiaos (platform read-only query page)",
+            "Local query", "Session scope", "CONTRACT_ONLY"));
         return interfaces;
     }
 

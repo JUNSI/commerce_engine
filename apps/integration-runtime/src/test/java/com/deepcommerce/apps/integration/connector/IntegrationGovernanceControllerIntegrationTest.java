@@ -306,11 +306,11 @@ class IntegrationGovernanceControllerIntegrationTest {
         assertThat(flags.get("callbackVerifyEnabled")).isEqualTo(true);
         assertThat(flags.get("callbackSecretConfigured")).isEqualTo(true);
         Map<String, Object> counts = (Map<String, Object>) effective.get("counts");
-        assertThat(counts.get("total")).isEqualTo(9);
+        assertThat(counts.get("total")).isEqualTo(11);
         assertThat(counts.get("active")).isEqualTo(3);
-        assertThat(counts.get("passthrough")).isEqualTo(1);
+        assertThat(counts.get("passthrough")).isEqualTo(2);
         assertThat(counts.get("push")).isEqualTo(4);
-        assertThat(counts.get("local")).isEqualTo(1);
+        assertThat(counts.get("local")).isEqualTo(2);
 
         List<Map<String, Object>> interfaces = (List<Map<String, Object>>) effective.get("interfaces");
         Map<String, Map<String, Object>> byId = new java.util.LinkedHashMap<>();
@@ -318,6 +318,12 @@ class IntegrationGovernanceControllerIntegrationTest {
         assertThat(byId.get("availability").get("category")).isEqualTo("passthrough");
         assertThat(byId.get("availability").get("state")).isEqualTo("SIMULATED");
         assertThat(byId.get("availability").get("target")).isEqualTo("POST /api/inventory/stock");
+        assertThat(byId.get("fapiao-passthrough").get("category")).isEqualTo("passthrough");
+        assertThat(byId.get("fapiao-passthrough").get("direction")).isEqualTo("CE_TO_OMS");
+        assertThat(byId.get("fapiao-passthrough").get("state")).isEqualTo("NOT_WIRED");
+        assertThat(byId.get("fapiao-query").get("category")).isEqualTo("local");
+        assertThat(byId.get("fapiao-query").get("direction")).isEqualTo("LOCAL");
+        assertThat(byId.get("fapiao-query").get("state")).isEqualTo("CONTRACT_ONLY");
         assertThat(byId.get("health-probe").get("category")).isEqualTo("active");
         assertThat(byId.get("health-probe").get("state")).isEqualTo("SIMULATED");
         assertThat(byId.get("order-handoff").get("state")).isEqualTo("LEGACY_COMPAT");
@@ -406,11 +412,11 @@ class IntegrationGovernanceControllerIntegrationTest {
             .andReturn();
         Map<String, Object> body = objectMapper.readValue(result.getResponse().getContentAsString(), Map.class);
         List<Map<String, Object>> items = (List<Map<String, Object>>) body.get("data");
-        assertThat(items).hasSize(38);
+        assertThat(items).hasSize(40);
         Map<String, Long> byType = items.stream()
             .collect(java.util.stream.Collectors.groupingBy(
                 row -> String.valueOf(row.get("adapterType")), java.util.stream.Collectors.counting()));
-        assertThat(byType.get("oms")).isEqualTo(9L);
+        assertThat(byType.get("oms")).isEqualTo(11L);
         assertThat(byType.get("payment")).isEqualTo(4L);
         assertThat(byType.get("channel")).isEqualTo(7L);
         assertThat(byType.get("logistics")).isEqualTo(5L);

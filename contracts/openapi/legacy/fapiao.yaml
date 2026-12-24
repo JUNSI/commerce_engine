@@ -5,7 +5,7 @@ x-ce-contract-version: "0.1.0"
 info:
   title: Fapiao Service API
   version: 0.1.0
-  description: 发票域北向契约（电子发票开具、红冲、查询、适配 X-Force）
+  description: 发票域北向契约（电子发票开具、红冲、查询、适配 X-Force；发票服务经 OMS 透传，平台保留只读查询页面）
 paths:
   /api/v1/fapiao:
     post:

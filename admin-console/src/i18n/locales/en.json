@@ -3159,6 +3159,10 @@
           "name": "Real-time availability query",
           "desc": "CE actively penetrates the current OMS for real-time sellable inventory; results are standard-mapped and refresh the sellable projection without promising exclusive stock."
         },
+        "fapiao-passthrough": {
+          "name": "Fapiao service passthrough to OMS",
+          "desc": "Fapiao apply/query/red-flush requests are passed through to OMS; the platform never calls the invoice provider directly. Only the contract skeleton exists (contracts/integrations/fapiao-oms.yaml) and OMS transport is not wired yet — issuance success is never fabricated."
+        },
         "health-probe": {
           "name": "Health probe",
           "desc": "CE actively probes the current adapter health path; simulated sources are skipped and remain unprobed — healthy is never fabricated."
@@ -3190,6 +3194,10 @@
         "sellable-projection": {
           "name": "Sellable projection read",
           "desc": "Reads the latest sellable projection (only AVAILABLE is cached, with TTL, expiry and source labels); does not call OMS."
+        },
+        "fapiao-query": {
+          "name": "Platform invoice query (read-only)",
+          "desc": "The platform retains a read-only invoice query page (query local fapiao records by order number or invoice number without calling OMS); currently only the query contract exists (GET /admin/api/v1/fapiao) and the page/aggregation endpoint are not wired — invoice data is never fabricated."
         },
         "payment-attempt": {
           "name": "Payment attempt",
