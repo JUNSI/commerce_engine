@@ -174,3 +174,8 @@
 
 - 卡片头部右上角纵向放置健康徽标 + `cornerBadges`（生命周期：已启用/已停用/已退役）；头部下方徽标行仅保留次要属性（来源、只读、Maison 专属）；移除与分区标题重复的每卡类型徽标（OMS）。右上角 max-w 55% 纵向堆叠，长名称（如 OMS-Baison Canary）完整显示。运行行不变。
 - 验证：tsc / i18n 4345 parity / hygiene / verify 全绿；Playwright 266 passed；H2 smoke 13 步 PASS；zh 截图确认右上角状态标签+下方属性行、名称不截断；无 console error。决策 D-152。
+
+## 26. 适配器卡片视觉优化（柔和状态/属性标签 + 紧凑幽灵操作 + 舒适留白）（2026-12-24）
+
+- 状态（健康+生命周期）改为右上角圆点状态（StatusInline），属性改为无边框柔和 MetaTag（模拟来源警示色、只读/Maison 专属中性）；操作按钮由描边 secondary 改为紧凑幽灵按钮（32px 高）单行排布；Button 接入 cn/twMerge 支持尺寸覆盖。按反馈加大留白：卡片 p-3.5、头部 gap-2.5、角标/徽标 gap-1.5、描述 mt-2、底栏 pt-3、网格 gap-4、展开面板 p-3。
+- 验证：tsc / i18n 4345 parity / hygiene / verify 全绿；Playwright 266 passed；H2 smoke 13 步 PASS；zh 截图（集团+Maison）确认留白舒适、状态点右上角、柔和属性标签、单行操作；无 console error。决策 D-153。

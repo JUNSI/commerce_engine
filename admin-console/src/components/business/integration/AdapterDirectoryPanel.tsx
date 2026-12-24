@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
-import { Activity, Archive, Eye, FileCode2, Lock, Plus, Power, PowerOff, RotateCcw, Search, Settings, ShieldCheck } from 'lucide-react'
+import { Activity, Archive, Eye, FileCode2, FlaskConical, Lock, Plus, Power, PowerOff, RotateCcw, Search, Settings, ShieldCheck } from 'lucide-react'
 import Input from '@/components/ui/Input'
 import NativeSelect from '@/components/ui/NativeSelect'
 import Button from '@/components/ui/Button'
 import Badge from '@/components/ui/Badge'
 import EmptyState from '@/components/EmptyState'
+import StatusInline from '@/components/ui/StatusInline'
 import HintPopover from '@/components/ui/HintPopover'
 import ConnectorBlock from './ConnectorBlock'
 import {
@@ -18,11 +19,23 @@ import {
   isLifecycleEnabled,
   isPaymentOwned,
   isRetired,
-  sourceBadgeTone,
   sourceKind,
   sourceLabel,
   type IntegrationConnector,
 } from './integrationUtils'
+
+function MetaTag({ tone = 'neutral', title, children }: { tone?: 'neutral' | 'warning' | 'info'; title?: string; children: ReactNode }) {
+  const toneClass = tone === 'warning'
+    ? 'bg-status-warning-bg text-status-warning'
+    : tone === 'info'
+      ? 'bg-status-info-bg text-status-info'
+      : 'bg-surface-page text-surface-secondary'
+  return (
+    <span title={title} className={`inline-flex items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-medium leading-none ${toneClass}`}>
+      {children}
+    </span>
+  )
+}
 
 interface AdapterDirectoryPanelProps {
   integrations: IntegrationConnector[]
@@ -241,7 +254,7 @@ export default function AdapterDirectoryPanel({
               </h2>
               <span className="text-xs tabular-nums text-surface-muted">{items.length}</span>
             </div>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             {items.map((item) => {
             const kind = sourceKind(item)
             const readOnly = isConnectorReadOnly(item, { isGroup })
@@ -252,35 +265,27 @@ export default function AdapterDirectoryPanel({
                 variant="card"
                 cornerBadges={
                   isRetired(item) ? (
-                    <Badge tone="default" size="sm">
-                      <Archive className="h-3 w-3" aria-hidden="true" />
-                      {t('integration.retired', { defaultValue: 'Retired' })}
-                    </Badge>
+                    <StatusInline tone="default" label={t('integration.retired', { defaultValue: 'Retired' })} className="text-xs" />
                   ) : isLifecycleEnabled(item) ? (
-                    <Badge tone="success" size="sm">
-                      <Power className="h-3 w-3" aria-hidden="true" />
-                      {t('integration.enabled', { defaultValue: 'Enabled' })}
-                    </Badge>
+                    <StatusInline tone="success" label={t('integration.enabled', { defaultValue: 'Enabled' })} className="text-xs" />
                   ) : (
-                    <Badge tone="default" size="sm">
-                      <PowerOff className="h-3 w-3" aria-hidden="true" />
-                      {t('integration.disabled', { defaultValue: 'Disabled' })}
-                    </Badge>
+                    <StatusInline tone="default" label={t('integration.disabled', { defaultValue: 'Disabled' })} className="text-xs" />
                   )
                 }
                 badges={
                   <>
-                    <Badge tone={sourceBadgeTone(kind)} size="sm">{sourceLabel(item, t)}</Badge>
+                    <MetaTag tone={kind === 'simulated' ? 'warning' : kind === 'live' ? 'info' : 'neutral'}>
+                      {kind === 'simulated' && <FlaskConical className="h-3 w-3" aria-hidden="true" />}
+                      {sourceLabel(item, t)}
+                    </MetaTag>
                     {readOnly && (
-                      <Badge tone="default" size="sm">
+                      <MetaTag>
                         <Lock className="h-3 w-3" aria-hidden="true" />
                         {t('integration.readOnly', { defaultValue: 'Read-only' })}
-                      </Badge>
+                      </MetaTag>
                     )}
                     {!isAuthorizationApplicable(item) && item.type === 'oms' && (
-                      <Badge tone="default" size="sm">
-                        {t('integration.maisonScoped', { defaultValue: 'Maison-scoped' })}
-                      </Badge>
+                      <MetaTag>{t('integration.maisonScoped', { defaultValue: 'Maison-scoped' })}</MetaTag>
                     )}
                   </>
                 }
@@ -291,13 +296,14 @@ export default function AdapterDirectoryPanel({
                         <Button
                           type="button"
                           size="sm"
-                          variant="secondary"
+                          variant="ghost"
                           disabled
+                          className="min-h-[32px] px-2 py-1.5 text-xs"
                           title={isGroup
                             ? t('integration.configGroupReadOnlyHint', { defaultValue: 'Read-only in the group workspace — switch to a Maison workspace to configure connectors' })
                             : t('integration.lifecycleFlagOff', { defaultValue: 'Disabled by feature flag (CE_INTEGRATION_LIFECYCLE_ENABLED)' })}
                         >
-                          {isLifecycleEnabled(item) ? <PowerOff className="h-4 w-4" aria-hidden="true" /> : <Power className="h-4 w-4" aria-hidden="true" />}
+                          {isLifecycleEnabled(item) ? <PowerOff className="h-3.5 w-3.5" aria-hidden="true" /> : <Power className="h-3.5 w-3.5" aria-hidden="true" />}
                           {isLifecycleEnabled(item)
                             ? t('integration.lifecycleDisable', { defaultValue: 'Disable' })
                             : t('integration.lifecycleEnable', { defaultValue: 'Enable' })}
@@ -306,10 +312,11 @@ export default function AdapterDirectoryPanel({
                         <Button
                           type="button"
                           size="sm"
-                          variant="secondary"
+                          variant="ghost"
+                          className="min-h-[32px] px-2 py-1.5 text-xs"
                           onClick={() => onLifecycle(item, isLifecycleEnabled(item) ? 'disable' : 'enable')}
                         >
-                          {isLifecycleEnabled(item) ? <PowerOff className="h-4 w-4" aria-hidden="true" /> : <Power className="h-4 w-4" aria-hidden="true" />}
+                          {isLifecycleEnabled(item) ? <PowerOff className="h-3.5 w-3.5" aria-hidden="true" /> : <Power className="h-3.5 w-3.5" aria-hidden="true" />}
                           {isLifecycleEnabled(item)
                             ? t('integration.lifecycleDisable', { defaultValue: 'Disable' })
                             : t('integration.lifecycleEnable', { defaultValue: 'Enable' })}
@@ -318,19 +325,30 @@ export default function AdapterDirectoryPanel({
                     )}
                     {canLifecycle && onRetire && !isPaymentOwned(item) && ['oms', 'logistics', 'sap', 'crm', 'channel'].includes(String(item.type || '').toLowerCase()) && (
                       isGroup || !lifecycleEnabled ? (
-                        <Button type="button" size="sm" variant="ghost" disabled
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          disabled
+                          className="min-h-[32px] px-2 py-1.5 text-xs"
                           title={isGroup
                             ? t('integration.configGroupReadOnlyHint', { defaultValue: 'Read-only in the group workspace — switch to a Maison workspace to configure connectors' })
                             : t('integration.lifecycleFlagOff', { defaultValue: 'Disabled by feature flag (CE_INTEGRATION_LIFECYCLE_ENABLED)' })}
                         >
-                          {isRetired(item) ? <RotateCcw className="h-4 w-4" aria-hidden="true" /> : <Archive className="h-4 w-4" aria-hidden="true" />}
+                          {isRetired(item) ? <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" /> : <Archive className="h-3.5 w-3.5" aria-hidden="true" />}
                           {isRetired(item)
                             ? t('integration.lifecycleRestore', { defaultValue: 'Restore' })
                             : t('integration.lifecycleRetire', { defaultValue: 'Retire' })}
                         </Button>
                       ) : (
-                        <Button type="button" size="sm" variant="ghost" onClick={() => onRetire(item, !isRetired(item))}>
-                          {isRetired(item) ? <RotateCcw className="h-4 w-4" aria-hidden="true" /> : <Archive className="h-4 w-4" aria-hidden="true" />}
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="min-h-[32px] px-2 py-1.5 text-xs"
+                          onClick={() => onRetire(item, !isRetired(item))}
+                        >
+                          {isRetired(item) ? <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" /> : <Archive className="h-3.5 w-3.5" aria-hidden="true" />}
                           {isRetired(item)
                             ? t('integration.lifecycleRestore', { defaultValue: 'Restore' })
                             : t('integration.lifecycleRetire', { defaultValue: 'Retire' })}
@@ -342,24 +360,37 @@ export default function AdapterDirectoryPanel({
                         <Button
                           type="button"
                           size="sm"
-                          variant="secondary"
+                          variant="ghost"
                           disabled
+                          className="min-h-[32px] px-2 py-1.5 text-xs"
                           title={t('integration.configGroupReadOnlyHint', {
                             defaultValue: 'Read-only in the group workspace — switch to a Maison workspace to configure connectors',
                           })}
                         >
-                          <Settings className="h-4 w-4" aria-hidden="true" />
+                          <Settings className="h-3.5 w-3.5" aria-hidden="true" />
                           {t('integration.configConfigure', { defaultValue: 'Configure' })}
                         </Button>
                       ) : (
-                        <Button type="button" size="sm" variant="secondary" onClick={() => onConfigure(item)}>
-                          <Settings className="h-4 w-4" aria-hidden="true" />
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="min-h-[32px] px-2 py-1.5 text-xs"
+                          onClick={() => onConfigure(item)}
+                        >
+                          <Settings className="h-3.5 w-3.5" aria-hidden="true" />
                           {t('integration.configConfigure', { defaultValue: 'Configure' })}
                         </Button>
                       )
                     )}
-                    <Button type="button" size="sm" variant="secondary" onClick={() => onViewDetail(item.id)}>
-                      <Eye className="h-4 w-4" aria-hidden="true" />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="min-h-[32px] px-2 py-1.5 text-xs"
+                      onClick={() => onViewDetail(item.id)}
+                    >
+                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                       {t('integration.viewDetails', { defaultValue: 'View Details' })}
                     </Button>
                   </>
@@ -404,7 +435,7 @@ export default function AdapterDirectoryPanel({
                 }
               >
                 {item.description && (
-                  <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-surface-secondary">
+                  <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-surface-secondary">
                     {item.description}
                   </p>
                 )}

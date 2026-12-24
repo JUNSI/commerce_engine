@@ -2,6 +2,7 @@ import { useId, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import StatusBadge from '@/components/ui/StatusBadge'
+import StatusInline from '@/components/ui/StatusInline'
 import { formatDateTime } from '@/utils/format'
 import { connectorTypeIcon, deriveHealth, sourceLabel, type IntegrationConnector } from './integrationUtils'
 
@@ -60,16 +61,16 @@ export default function ConnectorBlock({ connector, actions, children, badges, c
   if (variant === 'card') {
     return (
       <article data-testid="connector-block" className="flex h-full flex-col rounded-md border border-surface-border bg-surface-card p-3.5">
-        <div className="flex items-start gap-2">
+        <div className="flex items-start gap-2.5">
           {icon}
           <div className="min-w-0 flex-1">{identity}</div>
-          <div className="flex max-w-[55%] shrink-0 flex-col items-end gap-1">
-            <StatusBadge tone={health.tone} label={health.label} icon={health.icon} size="sm" />
+          <div className="flex max-w-[55%] shrink-0 flex-col items-end gap-1.5">
+            <StatusInline tone={health.tone} label={health.label} className="text-xs" />
             {cornerBadges}
           </div>
         </div>
         {badges && (
-          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
             {badges}
           </div>
         )}
@@ -77,7 +78,7 @@ export default function ConnectorBlock({ connector, actions, children, badges, c
         {details && expanded && (
           <div
             id={detailsId}
-            className="mt-2 space-y-2 rounded-md border border-surface-border/60 bg-surface-page p-2.5"
+            className="mt-2.5 space-y-2.5 rounded-md border border-surface-border/60 bg-surface-page p-3"
           >
             <div className="text-xs text-surface-muted" title={lastProbe}>
               {t('integration.lastProbeLabel', { defaultValue: 'Last probe' })}: {lastProbe}
@@ -85,14 +86,14 @@ export default function ConnectorBlock({ connector, actions, children, badges, c
             {details}
           </div>
         )}
-        <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-surface-border/60 pt-2">
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-surface-border/60 pt-3">
           {details ? (
             <button
               type="button"
               aria-expanded={expanded}
               aria-controls={detailsId}
               onClick={() => setExpanded((value) => !value)}
-              className="inline-flex min-h-[32px] items-center gap-1 text-xs text-status-info focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
+              className="inline-flex min-h-[32px] items-center gap-1 rounded px-1.5 text-xs text-surface-muted transition-colors hover:bg-surface-page hover:text-surface-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
             >
               {expanded ? <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" /> : <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />}
               {expanded
@@ -102,7 +103,7 @@ export default function ConnectorBlock({ connector, actions, children, badges, c
           ) : (
             <span className="min-w-0 truncate text-xs text-surface-muted" title={lastProbe}>{lastProbe}</span>
           )}
-          {actions && <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">{actions}</div>}
+          {actions && <div className="flex min-w-0 flex-wrap items-center justify-end gap-1">{actions}</div>}
         </div>
       </article>
     )
