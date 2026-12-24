@@ -991,6 +991,8 @@ export const integrationApi = {
     environment?: string
   }, scope?: ApiWorkspaceScope): Promise<any> =>
     api.post('/api/v1/integrations/oms/switch', payload, withWorkspaceScope(scope)),
+  omsEffective: (scope?: ApiWorkspaceScope): Promise<any> =>
+    api.get('/api/v1/integrations/oms/effective', withWorkspaceScope(scope)),
   omsHistory: (scope?: ApiWorkspaceScope): Promise<any[]> =>
     api.get('/api/v1/integrations/oms/history', withWorkspaceScope(scope)),
   omsHistoryPage: (params?: {

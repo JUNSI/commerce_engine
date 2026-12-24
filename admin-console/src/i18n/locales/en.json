@@ -3080,6 +3080,105 @@
     "noOmsBoundDesc": "An authorized OMS connector must be bound in a Maison workspace before binding operations can run.",
     "noOmsBoundShort": "No OMS bound in this workspace",
     "noOmsConnectors": "No OMS connectors configured",
+    "omsEffective": {
+      "title": "Current Effective OMS",
+      "subtitle": "Currently bound OMS connector instance, effective interface configuration and truthful integration patterns for this Maison.",
+      "currentBadge": "Current",
+      "groupReadOnly": "Group workspace is read-only and has no bound OMS. Switch to a Maison workspace to inspect the effective OMS and its interface configuration.",
+      "noBindingTitle": "No effective OMS bound for this Maison",
+      "noBindingDesc": "Use the Switch Over action on an authorized OMS card above to bind an effective OMS.",
+      "instanceLabel": "Instance / Environment",
+      "providerLabel": "Provider / Mapping",
+      "authorizationLabel": "Authorization / Bound",
+      "lastSwitchLabel": "Last switch",
+      "lastSwitchSummary": "{{from}} → {{to}} · {{operator}} · {{time}}",
+      "lastSwitchReason": "Reason: {{reason}}",
+      "noLastSwitch": "No switch history yet",
+      "spokeMode": "OMS spoke: {{mode}}",
+      "spokeModes": {
+        "simulated": "Simulated",
+        "live": "Live",
+        "disabled": "Disabled",
+        "unknown": "Unknown"
+      },
+      "failClosed": "Live config incomplete — fail-closed",
+      "simulatorAllowed": "Simulator allowed",
+      "simulatorDisabled": "Simulator disabled",
+      "healthProbeEnabled": "Live probe enabled",
+      "healthProbeDisabled": "Live probe disabled",
+      "callbackVerifyReady": "Callback verify ready",
+      "callbackSecretMissing": "Callback secret missing — fail-closed",
+      "callbackVerifyDisabled": "Callback verify disabled",
+      "interfaceInventoryTitle": "Integration API inventory",
+      "interfaceInventoryHint": "Interfaces grouped by real interaction pattern: active request (CE calls OMS), passthrough (real-time OMS query), OMS push (inbound callback/events), and local projection. Only defined or wired capabilities are listed.",
+      "interfaceCount": "{{count}} interfaces",
+      "interfaceFilterLabel": "Filter integration interfaces",
+      "entryLabel": "Platform entry",
+      "targetLabel": "Target",
+      "protocolLabel": "Protocol / Auth",
+      "noInterfaces": "No interfaces in this category.",
+      "categories": {
+        "all": "All",
+        "active": "Active request",
+        "passthrough": "Passthrough",
+        "push": "OMS push",
+        "local": "Local projection"
+      },
+      "directions": {
+        "CE_TO_OMS": "CE → OMS",
+        "OMS_TO_CE": "OMS → CE",
+        "LOCAL": "Local"
+      },
+      "states": {
+        "ACTIVE": "Wired",
+        "SIMULATED": "Simulated path",
+        "FLAG_DISABLED": "Flag disabled",
+        "FAIL_CLOSED": "Fail-closed",
+        "CONTRACT_ONLY": "Contract only",
+        "NOT_WIRED": "Not wired",
+        "LEGACY_COMPAT": "Legacy compat",
+        "LOCAL": "Local read",
+        "INACTIVE": "Inactive"
+      },
+      "items": {
+        "availability": {
+          "name": "Real-time availability query",
+          "desc": "CE actively penetrates the current OMS for real-time sellable inventory; results are standard-mapped and refresh the sellable projection without promising exclusive stock."
+        },
+        "health-probe": {
+          "name": "Health probe",
+          "desc": "CE actively probes the current connector health path; simulated sources are skipped and remain unprobed — healthy is never fabricated."
+        },
+        "order-handoff": {
+          "name": "Order handoff",
+          "desc": "Saga order placement calls the admin-bff compatibility hook; it still uses the legacy adapter table/interface contract instead of the current connector instance endpoint."
+        },
+        "order-cancel": {
+          "name": "Order cancel",
+          "desc": "Saga compensation calls the admin-bff compatibility hook to cancel an order in OMS; it still uses the legacy adapter table/interface contract."
+        },
+        "push-baison-status": {
+          "name": "Order status push (Baison webhook)",
+          "desc": "Baison pushes order status to the inbound webhook; after signature verification, tenant idempotency and message audit an outbox event oms.order.status.updated is written."
+        },
+        "push-handoff-accepted": {
+          "name": "Handoff accepted event",
+          "desc": "OMS handoff accepted event contract (oms.handoff.accepted, frozen-v0.1) waited on by Saga; external OMS transport is not wired yet."
+        },
+        "push-oms-allocated": {
+          "name": "Inventory allocated event",
+          "desc": "OMS allocation result event contract (oms.allocated) subscribed by order/inventory domains; external OMS transport is not wired yet."
+        },
+        "push-oms-shipped": {
+          "name": "Shipped event",
+          "desc": "OMS shipped event contract (oms.shipped) used by order/fulfillment domains; external OMS transport is not wired yet."
+        },
+        "sellable-projection": {
+          "name": "Sellable projection read",
+          "desc": "Reads the latest sellable projection (only AVAILABLE is cached, with TTL, expiry and source labels); does not call OMS."
+        }
+      }
+    },
     "groupReadOnlyTitle": "Group workspace — read-only integration view",
     "groupReadOnlyDesc": "OMS binding switches and connector configuration require a Maison workspace. Connector data shown here is read-only. Use Page data source to view a Maison without switching the platform workspace.",
     "groupReadOnlyShort": "Group workspace is read-only; switch to a Maison workspace to change bindings.",

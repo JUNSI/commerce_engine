@@ -1,6 +1,7 @@
 // FE-04: Integration Landscape components (unified Integration Runtime shell)
 export { default as IntegrationCard } from './IntegrationCard'
 export { default as IntegrationDetailDrawer } from './IntegrationDetailDrawer'
-export { default as OmsBindingPanel } from './OmsBindingPanel'
+export { default as OmsEffectivePanel } from './OmsEffectivePanel'
+export { default as OmsSwitchHistoryPanel } from './OmsSwitchHistoryPanel'
 export { default as RuntimePanel } from './RuntimePanel'
 export * from './integrationUtils'

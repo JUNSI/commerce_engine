@@ -54,6 +54,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
     "ce.integration.simulator.allowed=true",
     "ce.integration.health-probe.enabled=true",
     "ce.integration.config-apply.enabled=true",
+    "ce.integration.callback.secret=test-callback-secret",
     "ce.internal.service-token=test-internal-token",
     "ce.integration.auth.mode=jwt",
     "ce.integration.auth.hmac-secret=test-integration-hmac-secret-32-bytes!!",
@@ -180,6 +181,7 @@ class IntegrationGovernanceControllerIntegrationTest {
     @Test
     void controllerEndpointsDeclareRequirePermission() throws Exception {
         assertPermission("landscape", "ic:adapter:view");
+        assertPermission("effectiveOms", "ic:adapter:view");
         assertPermission("capabilities", "ic:adapter:view");
         assertPermission("probeConnector", "ic:adapter:probe");
         assertPermission("probeAll", "ic:adapter:probe");
@@ -281,6 +283,59 @@ class IntegrationGovernanceControllerIntegrationTest {
         Map<String, Object> payment = byId.get("payment-alipay");
         assertThat(payment.get("readOnly")).isEqualTo(true);
         assertThat(String.valueOf(payment.get("readOnlyReason"))).contains("Payment Runtime");
+    }
+
+    @Test
+    void effectiveOmsExposesBindingConfigurationAndTruthfulInterfaceCatalog() throws Exception {
+        MvcResult result = mockMvc.perform(get("/api/v1/integrations/oms/effective")
+                .header("Authorization", "Bearer " + integratorToken())
+                .header("X-CE-Tenant-Id", "maison-a")
+                .header("X-CE-Maison-Id", "maison-a"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.bound").value(true))
+            .andExpect(jsonPath("$.data.connector.connectorId").value("oms-baison"))
+            .andExpect(jsonPath("$.data.connector.endpoint").value("sim://oms-baison"))
+            .andReturn();
+        Map<String, Object> data = objectMapper.readValue(result.getResponse().getContentAsString(), Map.class);
+        Map<String, Object> effective = (Map<String, Object>) data.get("data");
+        assertThat(effective.get("groupReadOnly")).isEqualTo(false);
+        assertThat(effective.get("bindingUpdatedAt")).isNotNull();
+        Map<String, Object> flags = (Map<String, Object>) effective.get("flags");
+        assertThat(flags.get("callbackVerifyEnabled")).isEqualTo(true);
+        assertThat(flags.get("callbackSecretConfigured")).isEqualTo(true);
+        Map<String, Object> counts = (Map<String, Object>) effective.get("counts");
+        assertThat(counts.get("total")).isEqualTo(9);
+        assertThat(counts.get("active")).isEqualTo(3);
+        assertThat(counts.get("passthrough")).isEqualTo(1);
+        assertThat(counts.get("push")).isEqualTo(4);
+        assertThat(counts.get("local")).isEqualTo(1);
+
+        List<Map<String, Object>> interfaces = (List<Map<String, Object>>) effective.get("interfaces");
+        Map<String, Map<String, Object>> byId = new java.util.LinkedHashMap<>();
+        for (Map<String, Object> row : interfaces) byId.put(String.valueOf(row.get("id")), row);
+        assertThat(byId.get("availability").get("category")).isEqualTo("passthrough");
+        assertThat(byId.get("availability").get("state")).isEqualTo("SIMULATED");
+        assertThat(byId.get("availability").get("target")).isEqualTo("POST /api/inventory/stock");
+        assertThat(byId.get("health-probe").get("category")).isEqualTo("active");
+        assertThat(byId.get("health-probe").get("state")).isEqualTo("SIMULATED");
+        assertThat(byId.get("order-handoff").get("state")).isEqualTo("LEGACY_COMPAT");
+        assertThat(byId.get("push-baison-status").get("category")).isEqualTo("push");
+        assertThat(byId.get("push-baison-status").get("state")).isEqualTo("ACTIVE");
+        assertThat(byId.get("push-handoff-accepted").get("state")).isEqualTo("CONTRACT_ONLY");
+        assertThat(byId.get("sellable-projection").get("category")).isEqualTo("local");
+        assertThat(byId.get("sellable-projection").get("state")).isEqualTo("LOCAL");
+
+        MvcResult groupResult = mockMvc.perform(get("/api/v1/integrations/oms/effective")
+                .header("Authorization", "Bearer " + integratorToken())
+                .header("X-CE-Tenant-Id", "group"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.groupReadOnly").value(true))
+            .andExpect(jsonPath("$.data.bound").value(false))
+            .andExpect(jsonPath("$.data.interfaces.length()").value(0))
+            .andReturn();
+        Map<String, Object> groupBody = objectMapper.readValue(groupResult.getResponse().getContentAsString(), Map.class);
+        Map<String, Object> groupEffective = (Map<String, Object>) groupBody.get("data");
+        assertThat(groupEffective.get("connector")).isNull();
     }
 
     @Test

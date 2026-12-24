@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
-import { Activity, Archive, Eye, FileCode2, FlaskConical, Lock, Plus, Power, PowerOff, RotateCcw, Search, Settings, ShieldCheck } from 'lucide-react'
+import { Activity, Archive, ArrowRightLeft, Eye, FileCode2, FlaskConical, Link2, Lock, Plus, Power, PowerOff, RotateCcw, Search, Settings, ShieldCheck } from 'lucide-react'
 import Input from '@/components/ui/Input'
 import NativeSelect from '@/components/ui/NativeSelect'
 import Button from '@/components/ui/Button'
@@ -19,6 +19,7 @@ import {
   isLifecycleEnabled,
   isPaymentOwned,
   isRetired,
+  isSwitchEligible,
   sourceKind,
   sourceLabel,
   type IntegrationConnector,
@@ -56,6 +57,9 @@ interface AdapterDirectoryPanelProps {
   onLifecycle?: (connector: IntegrationConnector, action: 'enable' | 'disable') => void
   onRetire?: (connector: IntegrationConnector, retired: boolean) => void
   onBulk?: (action: 'enable' | 'disable', connectorIds: string[]) => void
+  /** OMS binding switch permission; switchable connectors render the switch action on their card. */
+  canSwitch?: boolean
+  onSwitchOver?: (connector: IntegrationConnector) => void
 }
 
 
@@ -75,6 +79,8 @@ export default function AdapterDirectoryPanel({
   onLifecycle,
   onRetire,
   onBulk,
+  canSwitch = false,
+  onSwitchOver,
 }: AdapterDirectoryPanelProps) {
   const { t } = useTranslation()
   const [typeFilter, setTypeFilter] = useState(fixedType || initialType || 'all')
@@ -274,6 +280,12 @@ export default function AdapterDirectoryPanel({
                 }
                 badges={
                   <>
+                    {item.type === 'oms' && item.bound === true && (
+                      <MetaTag tone="info">
+                        <Link2 className="h-3 w-3" aria-hidden="true" />
+                        {t('integration.omsEffective.currentBadge', { defaultValue: 'Current' })}
+                      </MetaTag>
+                    )}
                     <MetaTag tone={kind === 'simulated' ? 'warning' : kind === 'live' ? 'info' : 'neutral'}>
                       {kind === 'simulated' && <FlaskConical className="h-3 w-3" aria-hidden="true" />}
                       {sourceLabel(item, t)}
@@ -291,6 +303,18 @@ export default function AdapterDirectoryPanel({
                 }
                 actions={
                   <>
+                    {canSwitch && onSwitchOver && isSwitchEligible(item, { isGroup, canSwitchPermission: canSwitch }) && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="primary"
+                        className="min-h-[32px] px-2.5 py-1.5 text-xs"
+                        onClick={() => onSwitchOver(item)}
+                      >
+                        <ArrowRightLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                        {t('integration.switchOver', { defaultValue: 'Switch Over' })}
+                      </Button>
+                    )}
                     {canLifecycle && onLifecycle && !isGroup && lifecycleEnabled && isConnectorConfigurable(item) && (
                       <Button
                         type="button"

@@ -111,27 +111,34 @@ await step('integration landscape real data + OMS switch', async () => {
   }
   await openNavSection('集成')
   await navLink('OMS适配器').click()
-  const omsRow = (name) =>
-    page.locator('section[aria-labelledby="oms-binding-title"] tbody tr')
-      .filter({ has: page.getByText(name, { exact: true }) })
+  const omsCard = (name) =>
+    page.locator('[data-testid="connector-block"]')
+      .filter({ has: page.getByRole('heading', { name, exact: true }) })
       .first()
   // OMS-Baozun is bound to another Maison in the synthetic seed; cross-Maison switch must not be offered.
-  const otherOmsRow = omsRow('OMS-Baozun')
-  await otherOmsRow.waitFor({ timeout: 10000 })
-  if (await otherOmsRow.getByRole('button', { name: '切换', exact: true }).count()) {
+  const otherOmsCard = omsCard('OMS-Baozun')
+  await otherOmsCard.waitFor({ timeout: 10000 })
+  if (await otherOmsCard.getByRole('button', { name: '切换', exact: true }).count()) {
     throw new Error('cross-Maison/unauthorized OMS connector exposed a switch action')
   }
   // Normalize binding to primary so the switch loop is idempotent across interrupted runs.
-  const primaryRow = omsRow('OMS-Baison')
-  await primaryRow.waitFor({ timeout: 10000 })
-  if (await primaryRow.getByRole('button', { name: '切换', exact: true }).count()) {
-    await primaryRow.getByRole('button', { name: '切换', exact: true }).click()
+  const primaryCard = omsCard('OMS-Baison')
+  await primaryCard.waitFor({ timeout: 10000 })
+  if (await primaryCard.getByRole('button', { name: '切换', exact: true }).count()) {
+    await primaryCard.getByRole('button', { name: '切换', exact: true }).click()
     const normalizeDialog = page.getByRole('dialog')
     await normalizeDialog.waitFor({ timeout: 5000 })
     await normalizeDialog.locator('#oms-switch-ack').check()
     await normalizeDialog.locator('#oms-switch-reason').fill('normalize binding to primary')
     await normalizeDialog.getByRole('button', { name: '切换', exact: true }).click()
     await page.getByText(/OMS 已切换为 OMS-Baison/).waitFor({ timeout: 15000 })
+  }
+  const effectivePanel = page.getByTestId('oms-effective-panel')
+  await effectivePanel.getByRole('heading', { name: '当前生效 OMS', level: 2 }).waitFor({ timeout: 10000 })
+  await effectivePanel.getByRole('heading', { name: '对接 API 清单' }).waitFor({ timeout: 10000 })
+  const effectiveText = await effectivePanel.innerText()
+  if (!/接口端点/.test(effectiveText) || !/实时可售查询/.test(effectiveText) || !/OMS 推送/.test(effectiveText)) {
+    throw new Error('current effective OMS panel missing configuration or interface inventory: ' + effectiveText.replace(/\n+/g, ' | ').slice(0, 400))
   }
   // The non-production availability query tool was retired from the console.
   if (await page.locator('#availability-sku').count()) throw new Error('retired availability query tool still rendered')
@@ -163,9 +170,9 @@ await step('integration landscape real data + OMS switch', async () => {
   await page.getByRole('dialog').filter({ hasText: '应用连接器配置' }).getByRole('button', { name: '确认应用', exact: true }).click()
   await page.getByText('连接器配置已应用并写入审计').waitFor({ timeout: 15000 })
   const switchTo = async (name, reason) => {
-    const row = omsRow(name)
-    await row.waitFor({ timeout: 10000 })
-    await row.getByRole('button', { name: '切换', exact: true }).click()
+    const card = omsCard(name)
+    await card.waitFor({ timeout: 10000 })
+    await card.getByRole('button', { name: '切换', exact: true }).click()
     const dialog = page.getByRole('dialog')
     await dialog.waitFor({ timeout: 5000 })
     await dialog.locator('#oms-switch-ack').check()

@@ -454,16 +454,53 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
   })
   const lifecycleEnabledState = new Map<string, boolean>()
   const lifecycleRetiredState = new Map<string, boolean>()
+  let mockBoundOmsId = 'oms-baison'
+  let mockLastSwitch: any = null
   const withLifecycle = (row: any) => ({
     ...row,
     enabled: lifecycleEnabledState.get(row.connectorId) ?? true,
     retired: lifecycleRetiredState.get(row.connectorId) ?? false,
   })
+  const buildIntegrationRow = (row: any) => {
+    const withLc = withLifecycle(row)
+    const bound = row.connectorId === mockBoundOmsId
+    return {
+      ...withLc,
+      bound,
+      switchable: row.type === 'oms' && !bound && row.authorized === true
+        && withLc.enabled !== false && withLc.retired !== true,
+    }
+  }
+  const mockOmsInterfaces = (row: any) => {
+    const provider = String(row.provider || '').toUpperCase()
+    const operable = row.enabled !== false && row.retired !== true
+    const simulated = row.simulated === true
+    const runtimeState = !operable ? 'INACTIVE' : simulated ? 'SIMULATED' : 'ACTIVE'
+    const target = provider === 'BAOZUN' ? '/api/inventory/query' : '/api/inventory/stock'
+    const pushState = provider === 'BAISON' ? 'ACTIVE' : 'NOT_WIRED'
+    const interfaces = [
+      { id: 'availability', category: 'passthrough', direction: 'CE_TO_OMS', entry: 'POST /api/v1/inventory/availability', target: `POST ${target}`, protocol: 'HTTP/JSON', auth: 'NONE', state: runtimeState },
+      { id: 'health-probe', category: 'active', direction: 'CE_TO_OMS', entry: 'POST /api/v1/integrations/connectors/{connectorId}/probe', target: 'GET /health', protocol: 'HTTP', auth: 'NONE', state: runtimeState },
+      { id: 'order-handoff', category: 'active', direction: 'CE_TO_OMS', entry: 'POST /admin/api/v1/adapters/{vendor}/handoff', target: 'POST /orders/handoff', protocol: 'HTTP/JSON', auth: 'Legacy adapter auth', state: operable ? 'LEGACY_COMPAT' : 'INACTIVE' },
+      { id: 'order-cancel', category: 'active', direction: 'CE_TO_OMS', entry: 'POST /admin/api/v1/adapters/{vendor}/cancel', target: 'POST /orders/cancel', protocol: 'HTTP/JSON', auth: 'Legacy adapter auth', state: operable ? 'LEGACY_COMPAT' : 'INACTIVE' },
+      { id: 'push-baison-status', category: 'push', direction: 'OMS_TO_CE', entry: 'POST /callbacks/baison/status', target: 'Outbox -> integration.baison.oms.order.status.updated', protocol: 'HTTP webhook', auth: provider === 'BAISON' ? 'HMAC-SHA256 + tenant header' : 'Baison only', state: pushState },
+      { id: 'push-handoff-accepted', category: 'push', direction: 'OMS_TO_CE', entry: 'oms.handoff.accepted', target: 'com.deepcommerce.oms.handoff.accepted', protocol: 'CloudEvents / RabbitMQ', auth: 'Contract frozen-v0.1', state: 'CONTRACT_ONLY' },
+      { id: 'push-oms-allocated', category: 'push', direction: 'OMS_TO_CE', entry: 'oms.allocated', target: 'com.deepcommerce.oms.allocated', protocol: 'CloudEvents / RabbitMQ', auth: 'Event contract', state: 'CONTRACT_ONLY' },
+      { id: 'push-oms-shipped', category: 'push', direction: 'OMS_TO_CE', entry: 'oms.shipped', target: 'com.deepcommerce.oms.shipped', protocol: 'CloudEvents / RabbitMQ', auth: 'Event contract', state: 'CONTRACT_ONLY' },
+      { id: 'sellable-projection', category: 'local', direction: 'LOCAL', entry: 'GET /api/v1/inventory/sellable', target: 'inventory_sellable_projections', protocol: 'Local projection', auth: 'Session scope', state: operable ? 'LOCAL' : 'INACTIVE' },
+    ]
+    return interfaces
+  }
+  const countInterfaces = (interfaces: any[]) => {
+    const counts: Record<string, number> = { total: interfaces.length, active: 0, passthrough: 0, push: 0, local: 0 }
+    for (const item of interfaces) counts[item.category] = (counts[item.category] || 0) + 1
+    return counts
+  }
   await page.route(/\/api\/v1\/integrations\/landscape$/, async (route) => {
     const isGroup = route.request().headers()['x-ce-tenant-id'] === 'group'
     await fulfill(route, isGroup
-      ? INTEGRATIONS.map((row) => withLifecycle({
-          ...row,
+      ? INTEGRATIONS.map((row) => ({
+          ...buildIntegrationRow(row),
           bound: false,
           switchable: false,
           scopeRestricted: true,
@@ -479,7 +516,33 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
               }
             : {}),
         }))
-      : INTEGRATIONS.map(withLifecycle))
+      : INTEGRATIONS.map(buildIntegrationRow))
+  })
+  await page.route(/\/api\/v1\/integrations\/oms\/effective$/, async (route) => {
+    const isGroup = route.request().headers()['x-ce-tenant-id'] === 'group'
+    const flags = {
+      simulatorAllowed: true, healthProbeEnabled: true, configApplyEnabled: true, lifecycleEnabled: true,
+      callbackVerifyEnabled: true, callbackSecretConfigured: true, callbackTenantEnforce: true,
+    }
+    const spoke = {
+      mode: 'simulated', failClosed: false, endpointConfigured: true, credentialConfigured: true, transportWired: false,
+    }
+    if (isGroup) {
+      await fulfill(route, {
+        tenantId: 'group', maisonId: 'group', groupReadOnly: true, bound: false, connector: null,
+        bindingUpdatedAt: null, lastSwitch: null, flags, spoke, interfaces: [],
+        counts: { total: 0, active: 0, passthrough: 0, push: 0, local: 0 },
+      })
+      return
+    }
+    const bound = INTEGRATIONS.find((row) => row.connectorId === mockBoundOmsId) || INTEGRATIONS[0]
+    const connector = { ...buildIntegrationRow(bound), bound: true, switchable: false }
+    const interfaces = mockOmsInterfaces(connector)
+    await fulfill(route, {
+      tenantId: 'maison-a', maisonId: 'maison-a', groupReadOnly: false, bound: true, connector,
+      bindingUpdatedAt: '2026-12-19T10:00:00', lastSwitch: mockLastSwitch, flags, spoke,
+      interfaces, counts: countInterfaces(interfaces),
+    })
   })
   await page.route(/\/api\/v1\/integrations\/connectors\/[^/]+\/lifecycle$/, async (route) => {
     const id = decodeURIComponent(route.request().url().split('/connectors/')[1].split('/lifecycle')[0])
@@ -512,8 +575,17 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
     ])
   })
   await page.route(/\/api\/v1\/integrations\/oms\/switch$/, async (route) => {
+    const body = route.request().postDataJSON?.() || {}
+    const targetId = String(body.connectorId || 'oms-baozun')
+    const fromId = mockBoundOmsId
+    mockBoundOmsId = targetId
+    mockLastSwitch = {
+      id: 99, fromConnectorId: fromId, toConnectorId: targetId,
+      reason: body.reason || 'mock switch', operatedBy: 'admin', operatedAt: '2026-12-19T10:00:00',
+      traceId: 'trace-mock-switch', idempotent: false,
+    }
     await fulfill(route, {
-      connectorId: 'oms-baozun', authorized: true, fromConnectorId: 'oms-baison',
+      connectorId: targetId, authorized: true, fromConnectorId: fromId,
       operatedBy: 'admin', maisonId: 'maison-a', updatedAt: '2026-12-19T10:00:00', idempotent: false,
     })
   })

@@ -3080,6 +3080,105 @@
     "noOmsBoundDesc": "需先在 Maison 工作空间绑定授权 OMS 连接器，才能进行绑定治理操作。",
     "noOmsBoundShort": "当前工作空间未绑定 OMS",
     "noOmsConnectors": "暂无 OMS 连接器配置",
+    "omsEffective": {
+      "title": "当前生效 OMS",
+      "subtitle": "当前 Maison 绑定的 OMS 连接器实例、生效接口配置与真实对接方式。",
+      "currentBadge": "当前生效",
+      "groupReadOnly": "集团工作空间只读且不绑定具体 OMS；请切换到 Maison 工作空间查看当前生效 OMS 与接口配置。",
+      "noBindingTitle": "当前 Maison 尚未绑定生效 OMS",
+      "noBindingDesc": "请在上方 OMS 清单中对已授权且可切换的 OMS 卡片执行「切换」。",
+      "instanceLabel": "实例 / 环境",
+      "providerLabel": "提供方 / 映射",
+      "authorizationLabel": "授权 / 绑定时间",
+      "lastSwitchLabel": "最近切换",
+      "lastSwitchSummary": "{{from}} → {{to}} · {{operator}} · {{time}}",
+      "lastSwitchReason": "原因：{{reason}}",
+      "noLastSwitch": "暂无切换记录",
+      "spokeMode": "OMS 接入模式：{{mode}}",
+      "spokeModes": {
+        "simulated": "模拟",
+        "live": "真实",
+        "disabled": "禁用",
+        "unknown": "未知"
+      },
+      "failClosed": "live 配置未就绪 · fail-closed",
+      "simulatorAllowed": "模拟器已开启",
+      "simulatorDisabled": "模拟器已关闭",
+      "healthProbeEnabled": "健康探测已开启",
+      "healthProbeDisabled": "健康探测已关闭",
+      "callbackVerifyReady": "回调验签就绪",
+      "callbackSecretMissing": "回调密钥缺失 · fail-closed",
+      "callbackVerifyDisabled": "回调验签已关闭",
+      "interfaceInventoryTitle": "对接 API 清单",
+      "interfaceInventoryHint": "按实际交互方式展示已定义/已接线能力：主动请求（CE 调 OMS）、穿透（实时直连 OMS 查询）、OMS 推送（OMS 回调/事件入站）、本地投影。不推断未配置的端点。",
+      "interfaceCount": "{{count}} 个接口",
+      "interfaceFilterLabel": "筛选对接接口",
+      "entryLabel": "平台入口",
+      "targetLabel": "目标接口",
+      "protocolLabel": "协议 / 鉴权",
+      "noInterfaces": "该分类下暂无接口。",
+      "categories": {
+        "all": "全部",
+        "active": "主动请求",
+        "passthrough": "穿透",
+        "push": "OMS 推送",
+        "local": "本地投影"
+      },
+      "directions": {
+        "CE_TO_OMS": "CE → OMS",
+        "OMS_TO_CE": "OMS → CE",
+        "LOCAL": "本地"
+      },
+      "states": {
+        "ACTIVE": "已接线",
+        "SIMULATED": "模拟路径",
+        "FLAG_DISABLED": "开关关闭",
+        "FAIL_CLOSED": "失败关闭",
+        "CONTRACT_ONLY": "仅契约",
+        "NOT_WIRED": "未接线",
+        "LEGACY_COMPAT": "兼容钩子",
+        "LOCAL": "本地读取",
+        "INACTIVE": "不可用"
+      },
+      "items": {
+        "availability": {
+          "name": "实时可售查询",
+          "desc": "CE 主动穿透当前 OMS 查询实时可售；标准映射后返回并刷新可售投影，不承诺独占库存。"
+        },
+        "health-probe": {
+          "name": "健康探测",
+          "desc": "CE 主动探测当前连接器的健康路径；模拟来源会跳过并保持未探测，不伪造健康。"
+        },
+        "order-handoff": {
+          "name": "订单下发",
+          "desc": "Saga 下单步骤通过 admin-bff 兼容钩子推送订单；当前仍基于旧适配器表/接口契约，未复用当前连接器实例端点。"
+        },
+        "order-cancel": {
+          "name": "订单取消",
+          "desc": "Saga 补偿通过 admin-bff 兼容钩子请求 OMS 取消订单；当前仍基于旧适配器表/接口契约。"
+        },
+        "push-baison-status": {
+          "name": "订单状态推送（Baison Webhook）",
+          "desc": "Baison 推送订单状态到入站 Webhook；验签、租户幂等与消息审计后写入 Outbox 事件 oms.order.status.updated。"
+        },
+        "push-handoff-accepted": {
+          "name": "订单接管确认事件",
+          "desc": "OMS 接单确认事件契约（oms.handoff.accepted，frozen-v0.1），Saga 等待该事件；外部 OMS 传输尚未接线。"
+        },
+        "push-oms-allocated": {
+          "name": "库存分配事件",
+          "desc": "OMS 分配结果事件契约（oms.allocated），订单/库存域订阅；外部 OMS 传输尚未接线。"
+        },
+        "push-oms-shipped": {
+          "name": "发货事件",
+          "desc": "OMS 发货事件契约（oms.shipped），订单/履约域使用；外部 OMS 传输尚未接线。"
+        },
+        "sellable-projection": {
+          "name": "可售投影读取",
+          "desc": "读取最近一次可售查询的可售投影（仅缓存 AVAILABLE，带 TTL、过期与来源标记）；不触发 OMS 调用。"
+        }
+      }
+    },
     "groupReadOnlyTitle": "集团工作空间 — 集成只读视图",
     "groupReadOnlyDesc": "OMS 绑定切换与连接器配置需要在 Maison 工作空间操作。此处连接器数据只读。可用页面数据源查看 Maison 而不切换平台工作空间。",
     "groupReadOnlyShort": "集团工作空间只读；请切换到 Maison 工作空间以变更绑定。",

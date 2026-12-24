@@ -32,16 +32,23 @@ test.describe('Integration Landscape', () => {
 
   test('OMS switch uses confirmation dialog and retired availability tool stays absent', async ({ page }) => {
     await page.goto('/ic/landscape?tab=oms')
-    const bindingTable = page.locator('section[aria-labelledby="oms-binding-title"]')
-    const targetRow = bindingTable.locator('tbody tr').filter({ has: page.getByText('OMS-Baozun', { exact: true }) }).first()
-    await expect(targetRow).toBeVisible()
-    await targetRow.getByRole('button', { name: 'Switch Over' }).click()
+    const targetCard = page
+      .locator('[data-testid="connector-block"]')
+      .filter({ has: page.getByRole('heading', { name: 'OMS-Baozun', exact: true }) })
+      .first()
+    await expect(targetCard).toBeVisible()
+    await expect(targetCard.getByRole('button', { name: 'Switch Over' })).toBeVisible()
+    await targetCard.getByRole('button', { name: 'Switch Over' }).click()
     const dialog = page.getByRole('dialog')
     await expect(dialog).toBeVisible()
     await dialog.locator('#oms-switch-reason').fill('Planned OMS migration in mock test')
     await dialog.locator('#oms-switch-ack').check()
     await dialog.getByRole('button', { name: 'Switch Over' }).click()
     await expect(page.getByText(/OMS switched to OMS-Baozun/)).toBeVisible()
+    const effective = page.getByTestId('oms-effective-panel')
+    await expect(effective.getByText('OMS-Baozun').first()).toBeVisible()
+    await expect(effective.locator('[data-testid="oms-interface-availability"]')).toContainText('POST /api/inventory/query')
+    await expect(effective.locator('[data-testid="oms-interface-push-baison-status"]')).toContainText('Not wired')
 
     const nav = page.locator('nav[aria-label="Navigation"]')
     await openNavSection(page, 'Integration')
@@ -76,12 +83,12 @@ test.describe('Integration Landscape', () => {
     await expect(nav.getByRole('link', { name: 'OMS Adapters', exact: true })).toHaveAttribute('aria-current', 'page')
     await expect(page.getByRole('heading', { name: 'OMS Adapters', level: 1 })).toBeVisible()
     await expect(page.getByText('OMS-Baison').first()).toBeVisible()
-    // Card details are collapsed by default and expand on demand.
-    await expect(page.getByText('BAISON_V1')).toHaveCount(0)
     const omsCard = page
       .locator('[data-testid="connector-block"]')
       .filter({ has: page.getByRole('heading', { name: 'OMS-Baison', exact: true }) })
       .first()
+    // Card details are collapsed by default and expand on demand.
+    await expect(omsCard.getByText('BAISON_V1')).toHaveCount(0)
     const expandToggle = omsCard.locator('button[aria-expanded]').first()
     await expect(expandToggle).toHaveAttribute('aria-expanded', 'false')
     await expandToggle.click()
@@ -148,6 +155,10 @@ test.describe('Integration Landscape', () => {
     await expect(page.getByText('External Master Data Projections')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Probe All Live Connectors' })).toHaveCount(0)
     await expect(page.locator('#runtime-connector-health article')).toHaveCount(3)
+
+    await page.goto('/ic/landscape?tab=oms')
+    await expect(page.getByTestId('oms-effective-panel')).toContainText('Group workspace is read-only and has no bound OMS')
+    await expect(page.getByRole('button', { name: 'Switch Over' })).toHaveCount(0)
   })
 
   test('adapter directory shows configuration metadata and runtime shows scoped timeline and projections', async ({ page }) => {
@@ -194,13 +205,45 @@ test.describe('Integration Landscape', () => {
     await expect(drawer).toHaveCount(0)
   })
 
-  test('OMS binding history exposes filters and export; availability tool retired', async ({ page }) => {
+  test('current effective OMS panel, interface inventory and switch history surface real configuration', async ({ page }) => {
     await page.goto('/ic/landscape?tab=oms')
     await expect(page.locator('#availability-sku')).toHaveCount(0)
     await expect(page.getByText('Cached Sellable Projection')).toHaveCount(0)
-    // Adapter grid is the primary surface; binding/switching is a single compact table.
-    await expect(page.getByRole('heading', { name: 'OMS Binding & Switching', level: 2 })).toBeVisible()
-    await expect(page.locator('[data-testid="connector-block"]').first()).toBeVisible()
+    // Switch lives on the OMS cards; the old binding table is gone.
+    await expect(page.getByRole('heading', { name: 'OMS Binding & Switching', level: 2 })).toHaveCount(0)
+    const boundCard = page
+      .locator('[data-testid="connector-block"]')
+      .filter({ has: page.getByRole('heading', { name: 'OMS-Baison', exact: true }) })
+      .first()
+    await expect(boundCard.getByText('Current', { exact: true }).first()).toBeVisible()
+    await expect(boundCard.getByRole('button', { name: 'Switch Over' })).toHaveCount(0)
+    const targetCard = page
+      .locator('[data-testid="connector-block"]')
+      .filter({ has: page.getByRole('heading', { name: 'OMS-Baozun', exact: true }) })
+      .first()
+    await expect(targetCard.getByRole('button', { name: 'Switch Over' })).toBeVisible()
+
+    const effective = page.getByTestId('oms-effective-panel')
+    await expect(effective.getByRole('heading', { name: 'Current Effective OMS', level: 2 })).toBeVisible()
+    await expect(effective.getByText('OMS-Baison').first()).toBeVisible()
+    await expect(effective.getByText('sim://oms-baison').first()).toBeVisible()
+    await expect(effective.getByText('BAISON_V1').first()).toBeVisible()
+    await expect(effective.getByRole('heading', { name: 'Integration API inventory' })).toBeVisible()
+    await expect(effective.locator('[data-testid="oms-interface-availability"]')).toContainText('Passthrough')
+    await expect(effective.locator('[data-testid="oms-interface-availability"]')).toContainText('POST /api/inventory/stock')
+    await expect(effective.locator('[data-testid="oms-interface-health-probe"]')).toContainText('Active request')
+    await expect(effective.locator('[data-testid="oms-interface-order-handoff"]')).toContainText('Legacy compat')
+    await expect(effective.locator('[data-testid="oms-interface-push-baison-status"]')).toContainText('OMS push')
+    await expect(effective.locator('[data-testid="oms-interface-push-baison-status"]')).toContainText('Wired')
+    await expect(effective.locator('[data-testid="oms-interface-push-handoff-accepted"]')).toContainText('Contract only')
+    await expect(effective.locator('[data-testid="oms-interface-sellable-projection"]')).toContainText('Local projection')
+
+    await effective.getByRole('button', { name: /OMS push/ }).click()
+    await expect(effective.locator('[data-category="push"]')).toHaveCount(4)
+    await expect(effective.locator('[data-category="passthrough"]')).toHaveCount(0)
+    await effective.getByRole('button', { name: /^All/ }).click()
+    await expect(effective.locator('[data-category="passthrough"]')).toHaveCount(1)
+
     // Switch history is collapsed by default and expands on demand.
     const historyToggle = page.getByRole('button', { name: /OMS Switch History/ })
     await expect(historyToggle).toHaveAttribute('aria-expanded', 'false')

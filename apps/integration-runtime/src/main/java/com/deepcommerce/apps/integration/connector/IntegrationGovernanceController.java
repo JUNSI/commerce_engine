@@ -70,6 +70,20 @@ public class IntegrationGovernanceController {
     }
 
     @RequirePermission("ic:adapter:view")
+    @GetMapping("/api/v1/integrations/oms/effective")
+    public ResponseEntity<?> effectiveOms() {
+        try {
+            TransactionScopeContext.require();
+            return ResponseEntity.ok(Result.ok(
+                governanceService.effectiveOms(), TraceContext.getOrCreate()));
+        } catch (DcException e) {
+            return errorResponse(e);
+        } catch (IllegalStateException e) {
+            return scopeOrInternalError(e);
+        }
+    }
+
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/api/v1/integrations/capabilities")
     public ResponseEntity<?> capabilities() {
         try {

@@ -3,6 +3,7 @@ package com.deepcommerce.apps.integration.connector;
 import com.deepcommerce.adapterframework.audit.domain.entity.MessageAudit;
 import com.deepcommerce.adapterframework.audit.domain.repository.MessageAuditRepository;
 import com.deepcommerce.apps.integration.connector.spoke.SpokeGate;
+import com.deepcommerce.apps.integration.connector.spoke.SpokeReadinessService;
 import com.deepcommerce.common.web.audit.SiemAuditForwarder;
 import com.deepcommerce.platform.error.DcErrorCode;
 import com.deepcommerce.platform.error.DcException;
@@ -78,6 +79,18 @@ public class IntegrationGovernanceService {
 
     @Value("${ce.integration.default-environment:non-prod}")
     private String defaultEnvironment;
+
+    @Value("${ce.integration.callback.verify.enabled:true}")
+    private boolean callbackVerifyEnabled;
+
+    @Value("${ce.integration.callback.secret:${CE_INTEGRATION_CALLBACK_SECRET:}}")
+    private String callbackSecret;
+
+    @Value("${ce.integration.callback.tenant.enforce:true}")
+    private boolean callbackTenantEnforce;
+
+    @Autowired(required = false)
+    private SpokeReadinessService spokeReadinessService;
 
     @Autowired(required = false)
     private OmsSellableProjectionService sellableProjectionService;
@@ -361,6 +374,236 @@ public class IntegrationGovernanceService {
         result.put("size", safeSize);
         result.put("hasNext", to < all.size());
         return result;
+    }
+
+    /**
+     * Effective OMS view for the current Maison: the bound connector + instance configuration,
+     * runtime flags, latest switch and a truthful catalog of OMS interaction interfaces.
+     * Group workspaces and unbound Maisons return an explicit empty effective state.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Object> effectiveOms() {
+        TransactionScope scope = TransactionScopeContext.require();
+        String tenantId = scope.getTenantId();
+        String maisonId = firstNonBlank(scope.getMaisonId(), tenantId);
+        boolean groupWorkspace = isGroupScope(scope);
+        boolean callbackSecretConfigured = callbackSecret != null && !callbackSecret.isBlank();
+
+        Map<String, Object> flags = new LinkedHashMap<>();
+        flags.put("simulatorAllowed", simulatorAllowed);
+        flags.put("healthProbeEnabled", healthProbeEnabled);
+        flags.put("configApplyEnabled", configApplyEnabled);
+        flags.put("lifecycleEnabled", lifecycleEnabled);
+        flags.put("callbackVerifyEnabled", callbackVerifyEnabled);
+        flags.put("callbackSecretConfigured", callbackSecretConfigured);
+        flags.put("callbackTenantEnforce", callbackTenantEnforce);
+
+        SpokeReadinessService.SpokeSettings spokeSettings = null;
+        if (spokeReadinessService != null) {
+            spokeSettings = spokeReadinessService.settings("oms");
+        }
+        Map<String, Object> spoke = new LinkedHashMap<>();
+        spoke.put("mode", spokeSettings == null ? "unknown" : spokeSettings.mode());
+        spoke.put("failClosed", spokeSettings != null && spokeSettings.failClosed());
+        spoke.put("endpointConfigured", spokeSettings != null && spokeSettings.endpointConfigured());
+        spoke.put("credentialConfigured", spokeSettings != null && spokeSettings.credentialConfigured());
+        spoke.put("transportWired", spokeSettings != null && spokeSettings.transportWired());
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("tenantId", tenantId);
+        out.put("maisonId", maisonId);
+        out.put("groupReadOnly", groupWorkspace);
+        out.put("flags", flags);
+        out.put("spoke", spoke);
+        if (groupWorkspace) {
+            out.put("bound", false);
+            out.put("connector", null);
+            out.put("bindingUpdatedAt", null);
+            out.put("lastSwitch", null);
+            List<Map<String, Object>> noInterfaces = List.of();
+            out.put("interfaces", noInterfaces);
+            out.put("counts", interfaceCounts(noInterfaces));
+            return out;
+        }
+
+        MaisonConnectorBinding binding = bindingRepository
+            .findByTenantIdAndMaisonIdAndConnectorType(tenantId, maisonId, OMS_CONNECTOR_TYPE)
+            .orElse(null);
+        Map<String, Object> connectorView = null;
+        if (binding != null) {
+            for (Map<String, Object> row : landscape(null, Map.of())) {
+                if (OMS_CONNECTOR_TYPE.equalsIgnoreCase(String.valueOf(row.get("type")))
+                        && Boolean.TRUE.equals(row.get("bound"))
+                        && binding.getConnectorId() != null
+                        && binding.getConnectorId().equals(String.valueOf(row.get("connectorId")))) {
+                    connectorView = row;
+                    break;
+                }
+            }
+        }
+        Map<String, Object> lastSwitch = null;
+        if (switchHistoryRepository != null) {
+            List<OmsSwitchHistory> recent = switchHistoryRepository
+                .findTop20ByTenantIdAndMaisonIdOrderByOperatedAtDescIdDesc(tenantId, maisonId);
+            if (recent != null && !recent.isEmpty()) {
+                lastSwitch = historyRow(recent.get(0));
+            }
+        }
+        List<Map<String, Object>> interfaces = connectorView == null
+            ? List.of()
+            : buildEffectiveOmsInterfaces(connectorView, spokeSettings, callbackSecretConfigured);
+
+        out.put("bound", connectorView != null);
+        out.put("connector", connectorView);
+        out.put("bindingUpdatedAt", binding != null && binding.getUpdatedAt() != null
+            ? binding.getUpdatedAt().toString() : null);
+        out.put("lastSwitch", lastSwitch);
+        out.put("interfaces", interfaces);
+        out.put("counts", interfaceCounts(interfaces));
+        return out;
+    }
+
+    private List<Map<String, Object>> buildEffectiveOmsInterfaces(Map<String, Object> view,
+                                                                  SpokeReadinessService.SpokeSettings spoke,
+                                                                  boolean callbackSecretConfigured) {
+        String connectorId = valueOrNull(view.get("connectorId"));
+        String providerRaw = valueOrNull(view.get("provider"));
+        String mappingRaw = valueOrNull(view.get("mappingProfile"));
+        OmsProviderProfile profile = OmsProviderProfile.fromCode(providerRaw);
+        if (profile == null) profile = OmsProviderProfile.fromCode(mappingRaw);
+        if (profile == null) profile = OmsProviderProfile.resolveById(connectorId);
+
+        boolean simulated = Boolean.TRUE.equals(view.get("simulated"));
+        String status = String.valueOf(view.get("status") == null ? "" : view.get("status"));
+        boolean operable = !"disabled".equalsIgnoreCase(status)
+            && !"retired".equalsIgnoreCase(status)
+            && !Boolean.TRUE.equals(view.get("retired"))
+            && !Boolean.FALSE.equals(view.get("enabled"));
+        boolean failClosed = spoke != null && spoke.failClosed();
+        String authMode = firstNonBlank(valueOrNull(view.get("authMode")), "NONE");
+        boolean credentialMissing = !"NONE".equalsIgnoreCase(authMode)
+            && !Boolean.TRUE.equals(view.get("credentialConfigured"));
+        String auth = credentialMissing ? authMode + " (credential missing)" : authMode;
+        String healthPath = firstNonBlank(valueOrNull(view.get("healthPath")), "/health");
+
+        List<Map<String, Object>> interfaces = new ArrayList<>();
+        String availabilityState;
+        if (!operable) availabilityState = "INACTIVE";
+        else if (simulated) availabilityState = simulatorAllowed ? "SIMULATED" : "FLAG_DISABLED";
+        else if (failClosed) availabilityState = "FAIL_CLOSED";
+        else availabilityState = "ACTIVE";
+        interfaces.add(omsInterface(
+            "availability", "passthrough", "CE_TO_OMS",
+            "POST /api/v1/inventory/availability",
+            "POST " + profile.inventoryPath(),
+            "HTTP/JSON", auth, availabilityState));
+
+        String probeState;
+        if (!operable) probeState = "INACTIVE";
+        else if (!healthProbeEnabled) probeState = "FLAG_DISABLED";
+        else if (failClosed) probeState = "FAIL_CLOSED";
+        else if (simulated) probeState = "SIMULATED";
+        else probeState = "ACTIVE";
+        interfaces.add(omsInterface(
+            "health-probe", "active", "CE_TO_OMS",
+            "POST /api/v1/integrations/connectors/{connectorId}/probe",
+            "GET " + healthPath,
+            "HTTP", auth, probeState));
+
+        String legacyState = operable ? "LEGACY_COMPAT" : "INACTIVE";
+        interfaces.add(omsInterface(
+            "order-handoff", "active", "CE_TO_OMS",
+            "POST /admin/api/v1/adapters/{vendor}/handoff",
+            "POST /orders/handoff",
+            "HTTP/JSON", "Legacy adapter auth", legacyState));
+        interfaces.add(omsInterface(
+            "order-cancel", "active", "CE_TO_OMS",
+            "POST /admin/api/v1/adapters/{vendor}/cancel",
+            "POST /orders/cancel",
+            "HTTP/JSON", "Legacy adapter auth", legacyState));
+
+        boolean baisonProvider = profile == OmsProviderProfile.BAISON;
+        String callbackState;
+        if (!baisonProvider) {
+            callbackState = "NOT_WIRED";
+        } else if (callbackVerifyEnabled && !callbackSecretConfigured) {
+            callbackState = "FAIL_CLOSED";
+        } else {
+            callbackState = "ACTIVE";
+        }
+        String callbackAuth;
+        if (!baisonProvider) {
+            callbackAuth = "Baison only";
+        } else if (!callbackVerifyEnabled) {
+            callbackAuth = "Signature verification disabled";
+        } else if (!callbackSecretConfigured) {
+            callbackAuth = "HMAC-SHA256 missing secret";
+        } else {
+            callbackAuth = callbackTenantEnforce
+                ? "HMAC-SHA256 + tenant header"
+                : "HMAC-SHA256";
+        }
+        interfaces.add(omsInterface(
+            "push-baison-status", "push", "OMS_TO_CE",
+            "POST /callbacks/baison/status",
+            "Outbox -> integration.baison.oms.order.status.updated",
+            "HTTP webhook", callbackAuth, callbackState));
+
+        interfaces.add(omsInterface(
+            "push-handoff-accepted", "push", "OMS_TO_CE",
+            "oms.handoff.accepted",
+            "com.deepcommerce.oms.handoff.accepted",
+            "CloudEvents / RabbitMQ", "Contract frozen-v0.1", "CONTRACT_ONLY"));
+        interfaces.add(omsInterface(
+            "push-oms-allocated", "push", "OMS_TO_CE",
+            "oms.allocated",
+            "com.deepcommerce.oms.allocated",
+            "CloudEvents / RabbitMQ", "Event contract", "CONTRACT_ONLY"));
+        interfaces.add(omsInterface(
+            "push-oms-shipped", "push", "OMS_TO_CE",
+            "oms.shipped",
+            "com.deepcommerce.oms.shipped",
+            "CloudEvents / RabbitMQ", "Event contract", "CONTRACT_ONLY"));
+
+        interfaces.add(omsInterface(
+            "sellable-projection", "local", "LOCAL",
+            "GET /api/v1/inventory/sellable",
+            "inventory_sellable_projections",
+            "Local projection", "Session scope",
+            operable ? "LOCAL" : "INACTIVE"));
+        return interfaces;
+    }
+
+    private static Map<String, Object> omsInterface(String id, String category, String direction,
+                                                    String entry, String target, String protocol,
+                                                    String auth, String state) {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("id", id);
+        row.put("category", category);
+        row.put("direction", direction);
+        row.put("entry", entry);
+        row.put("target", target);
+        row.put("protocol", protocol);
+        row.put("auth", auth);
+        row.put("state", state);
+        return row;
+    }
+
+    private static Map<String, Object> interfaceCounts(List<Map<String, Object>> interfaces) {
+        Map<String, Object> counts = new LinkedHashMap<>();
+        counts.put("total", interfaces.size());
+        for (String category : List.of("active", "passthrough", "push", "local")) {
+            int count = 0;
+            for (Map<String, Object> row : interfaces) {
+                if (category.equals(row.get("category"))) count++;
+            }
+            counts.put(category, count);
+        }
+        return counts;
+    }
+
+    private static String valueOrNull(Object value) {
+        return value == null ? null : String.valueOf(value);
     }
 
     /**

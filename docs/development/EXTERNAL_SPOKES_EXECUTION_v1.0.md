@@ -200,3 +200,9 @@
 - **后端**：`IntegrationGovernanceService.landscape` 连接器视图新增所选实例的 `endpoint`、`timeoutMs`（只读、不暴露凭证引用，仅保留既有 `credentialConfigured`）；集成运行时 91 测试通过（landscape 断言返回 `sim://oms-baison` 且包含 `timeoutMs` 键）。
 - **前端**：`IntegrationConnector`/`parseIntegration` 透传 `endpoint`、`timeoutMs`；`AdapterDirectoryPanel` 展开元数据与 `IntegrationDetailDrawer` 连接详情新增「接口端点」「超时」；新增 `integration.endpoint` / `integration.timeoutMs` 双语键；mock landscape 补齐字段，Playwright 与真栈 smoke 断言展开 OMS 卡片可见接口端点。旧版按接口清单/字段映射的写入口仍保持退役，接口配置统一由连接器实例声明式配置承载。
 - **验证**：`npm run verify` 全绿（i18n 4345 / hygiene / contracts / tsc / vitest 33 / build）；全量 Playwright 266 passed；真栈 H2 smoke 13 步 PASS（仅故意 mock 的 landscape 403）；真实 H2 栈 OMS-Baison 卡片展开显示接口端点 `sim://oms-baison`，抽屉同步显示；决策 D-157。
+
+## 31. OMS 页面重构：切换并入卡片 + 当前生效 OMS 与对接 API 清单（2026-12-24）
+
+- **后端**：新增 `GET /api/v1/integrations/oms/effective`（`ic:adapter:view`），返回当前 Maison 绑定 OMS 的生效连接器/实例配置、绑定更新时间、最近切换、运行开关/spoke 就绪与 9 项真实对接接口清单：穿透（实时可售查询）、主动请求（健康探测、Saga→admin-bff 兼容下单/取消钩子）、OMS 推送（已接线 Baison Webhook + 仅契约的 handoff.accepted/allocated/shipped 事件）、本地投影（可售投影读取）；模拟/旧兼容/仅契约/未接线/fail-closed 均如实标注，不伪造。集成运行时 92 测试通过（新增 effective 端点配置与分组断言、Group 空态、权限注解）。
+- **前端**：移除「OMS 绑定与切换」表；符合条件的 OMS 卡片直接显示主按钮「切换」并保留绑定校验（已绑定卡片显示「当前生效」标记）；切换历史保留为折叠 `OmsSwitchHistoryPanel`。新增 `OmsEffectivePanel`：当前生效 OMS 配置网格（实例/环境、提供方/映射、接口端点、健康路径、认证、超时、配置来源、授权/绑定时间、最近切换）+ 运行态 chips（OMS 接入模式、模拟器、健康探测、回调验签）+「对接 API 清单」分类筛选与块状卡片（平台入口/目标接口/协议鉴权/状态）。Mock 路由动态维护绑定与 effective 数据；Playwright 覆盖卡片切换、effective 更新（BAOZUN inventory path/未接线 webhook）、分类筛选、Group 只读空态、历史展开；smoke 改为卡片切换并断言当前生效面板内容。
+- **验证**：`npm run verify` 全绿（i18n 4414 / hygiene / contracts / tsc / vitest 33 / build）；全量 Playwright 266 passed；真栈 H2 smoke 13 步 PASS（仅故意 mock 的 landscape 403）；真实 H2 栈截图确认布局清晰、接口分类计数（主动请求 3 / 穿透 1 / OMS 推送 4 / 本地投影 1）、1440 无横向溢出、无 console error。决策 D-158。

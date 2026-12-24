@@ -26,10 +26,11 @@ import Switch from '@/components/ui/Switch'
 import TextArea from '@/components/ui/TextArea'
 import AdapterDirectoryPanel from '@/components/business/integration/AdapterDirectoryPanel'
 import IntegrationDetailDrawer from '@/components/business/integration/IntegrationDetailDrawer'
-import OmsBindingPanel, {
+import OmsEffectivePanel from '@/components/business/integration/OmsEffectivePanel'
+import OmsSwitchHistoryPanel, {
   type OmsHistoryFilters,
   type OmsHistoryRow,
-} from '@/components/business/integration/OmsBindingPanel'
+} from '@/components/business/integration/OmsSwitchHistoryPanel'
 import RuntimePanel from '@/components/business/integration/RuntimePanel'
 import ConnectorConfigEditor, { type ConnectorConfigTarget } from '@/components/business/integration/ConnectorConfigEditor'
 import ConnectorLifecycleDialog, { type LifecyclePrompt } from '@/components/business/integration/ConnectorLifecycleDialog'
@@ -266,6 +267,14 @@ export default function IntegrationLandscapePage() {
   const selectedConnector = detailId ? integrations.find((item) => item.id === detailId) || null : null
   const detailNotFound = Boolean(detailId && hasLoaded && !error && !selectedConnector)
 
+  const effectiveEnabled = activeTab === 'oms' && !isGroup && Boolean(effectiveWorkspaceId)
+  const effectiveQuery = useQuery({
+    queryKey: ['ic-oms-effective', effectiveWorkspaceId, generation],
+    queryFn: () => integrationApi.omsEffective(requestScope),
+    enabled: effectiveEnabled,
+    retry: false,
+  })
+
   const historyEnabled = activeTab === 'oms' && !isGroup && Boolean(effectiveWorkspaceId)
   const historyQuery = useQuery({
     queryKey: ['ic-oms-history-page', effectiveWorkspaceId, generation, historyPage, historyFilters],
@@ -398,6 +407,7 @@ export default function IntegrationLandscapePage() {
       }
       setLifecyclePrompt(null)
       void loadLandscape()
+      void queryClient.invalidateQueries({ queryKey: ['ic-oms-effective'] })
       void queryClient.invalidateQueries({ queryKey: ['ic-operations'] })
     } catch (error) {
       setActionError(apiErrorMessage(error, t, 'integration.lifecycleFailed'))
@@ -474,6 +484,7 @@ export default function IntegrationLandscapePage() {
       setActionMessage(t('integration.switchSuccess', { name: target.name }))
       setLastSwitchResult(result && typeof result === 'object' ? result : null)
       await loadLandscape()
+      await queryClient.invalidateQueries({ queryKey: ['ic-oms-effective'] })
       await queryClient.invalidateQueries({ queryKey: ['ic-oms-history-page'] })
       await queryClient.invalidateQueries({ queryKey: ['ic-operations'] })
       await queryClient.invalidateQueries({ queryKey: ['ic-health-checks'] })
@@ -541,6 +552,7 @@ export default function IntegrationLandscapePage() {
       }, requestScope)
       setActionMessage(probeSummary(result, connector.name))
       await loadLandscape()
+      await queryClient.invalidateQueries({ queryKey: ['ic-oms-effective'] })
       await queryClient.invalidateQueries({ queryKey: ['ic-health-checks'] })
       await queryClient.invalidateQueries({ queryKey: ['ic-operations'] })
     } catch (err: any) {
@@ -568,6 +580,7 @@ export default function IntegrationLandscapePage() {
         }),
       )
       await loadLandscape()
+      await queryClient.invalidateQueries({ queryKey: ['ic-oms-effective'] })
       await queryClient.invalidateQueries({ queryKey: ['ic-health-checks'] })
       await queryClient.invalidateQueries({ queryKey: ['ic-operations'] })
     } catch (err: any) {
@@ -855,16 +868,21 @@ export default function IntegrationLandscapePage() {
                   onLifecycle={(connector, action) => setLifecyclePrompt({ action, connector })}
                   onRetire={(connector, retired) => setLifecyclePrompt({ action: retired ? 'retire' : 'restore', connector })}
                   onBulk={(action, connectorIds) => setLifecyclePrompt({ action, connectorIds })}
-                />
-                <OmsBindingPanel
-                  integrations={integrations}
-                  boundOms={boundOms}
-                  isGroup={isGroup}
                   canSwitch={!isGroup && canSwitchPermission}
-                  switchingId={switchingId}
-                  scopeLabel={scopeLabel}
                   onSwitchOver={openSwitch}
-                  onViewDetail={openDetail}
+                />
+                <OmsEffectivePanel
+                  isGroup={isGroup}
+                  effective={effectiveQuery.data || null}
+                  boundConnector={boundOms}
+                  connectors={integrations}
+                  loading={effectiveQuery.isLoading}
+                  error={effectiveQuery.isError ? queryErrorMessage(effectiveQuery, 'integration.omsEffective.loadFailed') : null}
+                  onRetry={() => void effectiveQuery.refetch()}
+                />
+                <OmsSwitchHistoryPanel
+                  connectors={integrations}
+                  isGroup={isGroup}
                   history={{
                     rows: historyRows,
                     loading: historyQuery.isLoading,
@@ -904,6 +922,8 @@ export default function IntegrationLandscapePage() {
                 onLifecycle={(connector, action) => setLifecyclePrompt({ action, connector })}
                 onRetire={(connector, retired) => setLifecyclePrompt({ action: retired ? 'retire' : 'restore', connector })}
                 onBulk={(action, connectorIds) => setLifecyclePrompt({ action, connectorIds })}
+                canSwitch={activeType === 'oms' && !isGroup && canSwitchPermission}
+                onSwitchOver={activeType === 'oms' ? openSwitch : undefined}
               />
             )}
 
@@ -990,6 +1010,7 @@ export default function IntegrationLandscapePage() {
             setActionError(null)
             setActionMessage(t('integration.configApplied', { defaultValue: 'Connector configuration applied and audited' }))
             void loadLandscape()
+            void queryClient.invalidateQueries({ queryKey: ['ic-oms-effective'] })
             void queryClient.invalidateQueries({ queryKey: ['ic-operations'] })
           }}
         />
