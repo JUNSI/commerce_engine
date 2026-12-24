@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import PageHeader from '@/components/PageHeader'
 import HintPopover from '@/components/ui/HintPopover'
+import NativeSelect from '@/components/ui/NativeSelect'
 import Badge from '@/components/ui/Badge'
 import Button from '@/components/ui/Button'
 import Tag from '@/components/ui/Tag'
@@ -614,14 +615,14 @@ export default function IntegrationLandscapePage() {
               {t('integration.pageDataSource', { defaultValue: 'Page data source' })}
             </label>
             {selectableMaisonWorkspaces.length > 0 || pageScope ? (
-              <select
+              <NativeSelect
                 id="integration-workspace-switch"
                 value={pageScope?.workspace.id || FOLLOW_PLATFORM_WORKSPACE}
                 onChange={(event) => void selectPageScope(event.target.value)}
                 disabled={scopeLoading}
                 aria-busy={scopeLoading || undefined}
                 aria-label={t('integration.pageDataSource', { defaultValue: 'Page data source' })}
-                className="min-h-[32px] w-[236px] max-w-full rounded-md border border-surface-border bg-surface-card px-2 py-1 text-xs font-medium text-surface-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 disabled:opacity-60"
+                className="w-[280px] max-w-full"
               >
                 <option value={FOLLOW_PLATFORM_WORKSPACE}>
                   {t('integration.pageDataSourceFollow', {
@@ -635,7 +636,7 @@ export default function IntegrationLandscapePage() {
                     {item.maisonId ? ` · ${item.maisonId}` : ''}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             ) : (
               <span className="text-surface-muted">
                 {t('integration.noMaisonWorkspace', { defaultValue: 'No Maison workspace is authorized for this user.' })}

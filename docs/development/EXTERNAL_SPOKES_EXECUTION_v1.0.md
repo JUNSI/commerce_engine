@@ -164,3 +164,8 @@
 
 - 移除独立「作用域」段（与平台工作空间切换器及下拉显示重复）；移除 OMS 页内联「当前 OMS」芯片（绑定表头已有当前绑定徽标，OMS 面板已解释集团只读）。保留：本页数据源下拉（236px 完整显示）+ 仅本页 Tag + 集团提示按钮、环境徽标、右侧时间/自动刷新/刷新。条=本页数据源 [select] (i) | 环境 dev ... 时间 | 自动刷新 | ↻。
 - 验证：tsc / i18n 4345 parity / hygiene / verify 全绿；Playwright 266 passed（集团用例改断言下拉值）；H2 smoke 13 步 PASS；zh 截图确认集团/Maison 单行极简；无 console error。决策 D-150。
+
+## 24. 本页数据源下拉统一为共享 Select 组件（2026-12-24）
+
+- 作用域条原始 <select> 替换为共享 `NativeSelect`（SelectBase：40px 描边触发器、统一悬停/聚焦环、旋转箭头、选项列表带选中对勾与键盘导航；隐藏原生 select 代理保留 #integration-workspace-switch 与 selectOption 语义）；宽度 280px 完整显示选项文案。
+- 验证：tsc / i18n 4345 parity / hygiene / verify 全绿；Playwright 266 passed；H2 smoke 13 步 PASS；zh 截图确认触发器与展开面板风格统一；无 console error。决策 D-151。
