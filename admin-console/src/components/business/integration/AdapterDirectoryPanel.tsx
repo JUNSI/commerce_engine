@@ -60,6 +60,8 @@ interface AdapterDirectoryPanelProps {
   /** OMS binding switch permission; switchable connectors render the switch action on their card. */
   canSwitch?: boolean
   onSwitchOver?: (connector: IntegrationConnector) => void
+  /** Effective/active connector ids highlighted by background color on the card grid. */
+  highlightedIds?: string[]
 }
 
 
@@ -81,6 +83,7 @@ export default function AdapterDirectoryPanel({
   onBulk,
   canSwitch = false,
   onSwitchOver,
+  highlightedIds,
 }: AdapterDirectoryPanelProps) {
   const { t } = useTranslation()
   const [typeFilter, setTypeFilter] = useState(fixedType || initialType || 'all')
@@ -269,7 +272,9 @@ export default function AdapterDirectoryPanel({
                 key={item.id}
                 connector={item}
                 variant="card"
-                highlight={item.type === 'oms' && item.bound === true}
+                highlight={highlightedIds
+                  ? highlightedIds.includes(item.id)
+                  : (item.type === 'oms' && item.bound === true)}
                 cornerBadges={
                   isRetired(item) ? (
                     <StatusInline tone="default" label={t('integration.retired', { defaultValue: 'Retired' })} className="text-xs" />

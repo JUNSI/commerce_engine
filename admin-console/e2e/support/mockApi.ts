@@ -10,6 +10,8 @@ export interface MockPlatformOptions {
    * { channelsExtended: true } to exercise the enabled scenario.
    */
   moduleOverrides?: Record<string, boolean>
+  /** Include channel/logistics/SAP/CRM fixtures for adapter-type page tests. */
+  includeAllAdapterTypes?: boolean
 }
 
 const GROUP_WORKSPACE = {
@@ -204,6 +206,57 @@ const INTEGRATIONS = [
     provider: 'GENERIC', mappingProfile: 'GENERIC_V1', authMode: 'NONE', credentialConfigured: true,
     healthPath: '/health', endpoint: 'sim://payment-alipay', timeoutMs: 1500,
     configSource: 'SYNTHETIC_SEED', configVersion: 'seed-v1',
+  },
+]
+
+const EXTRA_INTEGRATIONS = [
+  {
+    connectorId: 'channel-tmall', name: 'Tmall', type: 'channel', status: 'unknown', storedStatus: 'healthy',
+    probed: false, healthSource: 'SIMULATED_UNPROBED',
+    healthDetail: 'Simulated connector status has not been verified by a live health probe',
+    version: '2.0.0', simulated: true, source: 'SIMULATOR:channel-tmall', owner: 'INTEGRATION',
+    authorized: true, authorizationSource: 'NOT_REQUIRED', authorizationApplicable: false, bound: false,
+    readOnly: false, switchable: false, healthGate: 'NOT_APPLICABLE', requiresHealthAck: false,
+    scopeRestricted: false, instanceId: 'channel-tmall-nonprod', environment: 'non-prod',
+    instanceConfigured: true, instanceVersion: '2.0.0', provider: 'GENERIC', mappingProfile: 'GENERIC_V1',
+    authMode: 'NONE', credentialConfigured: true, healthPath: '/health', endpoint: 'sim://channel-tmall',
+    timeoutMs: 1500, configSource: 'SYNTHETIC_SEED', configVersion: 'seed-v1',
+  },
+  {
+    connectorId: 'logi-sf', name: 'SF Express', type: 'logistics', status: 'unknown', storedStatus: 'healthy',
+    probed: false, healthSource: 'SIMULATED_UNPROBED',
+    healthDetail: 'Simulated connector status has not been verified by a live health probe',
+    version: '1.2.0', simulated: true, source: 'SIMULATOR:logi-sf', owner: 'INTEGRATION',
+    authorized: true, authorizationSource: 'NOT_REQUIRED', authorizationApplicable: false, bound: false,
+    readOnly: false, switchable: false, healthGate: 'NOT_APPLICABLE', requiresHealthAck: false,
+    scopeRestricted: false, instanceId: 'logi-sf-nonprod', environment: 'non-prod',
+    instanceConfigured: true, instanceVersion: '1.2.0', provider: 'GENERIC', mappingProfile: 'GENERIC_V1',
+    authMode: 'NONE', credentialConfigured: true, healthPath: '/health', endpoint: 'sim://logi-sf',
+    timeoutMs: 1500, configSource: 'SYNTHETIC_SEED', configVersion: 'seed-v1',
+  },
+  {
+    connectorId: 'sap-po', name: 'SAP-PO', type: 'sap', status: 'unknown', storedStatus: 'healthy',
+    probed: false, healthSource: 'SIMULATED_UNPROBED',
+    healthDetail: 'Simulated connector status has not been verified by a live health probe',
+    version: '4.0.0', simulated: true, source: 'SIMULATOR:sap-po', owner: 'INTEGRATION',
+    authorized: true, authorizationSource: 'NOT_REQUIRED', authorizationApplicable: false, bound: false,
+    readOnly: false, switchable: false, healthGate: 'NOT_APPLICABLE', requiresHealthAck: false,
+    scopeRestricted: false, instanceId: 'sap-po-nonprod', environment: 'non-prod',
+    instanceConfigured: true, instanceVersion: '4.0.0', provider: 'GENERIC', mappingProfile: 'GENERIC_V1',
+    authMode: 'NONE', credentialConfigured: true, healthPath: '/health', endpoint: 'sim://sap-po',
+    timeoutMs: 1500, configSource: 'SYNTHETIC_SEED', configVersion: 'seed-v1',
+  },
+  {
+    connectorId: 'crm-webpower', name: 'Webpower', type: 'crm', status: 'disabled', storedStatus: 'disabled',
+    probed: false, healthSource: 'SIMULATED_UNPROBED',
+    healthDetail: 'Connector is disabled in configuration',
+    version: '1.0.0', simulated: true, source: 'SIMULATOR:crm-webpower', owner: 'INTEGRATION',
+    authorized: true, authorizationSource: 'NOT_REQUIRED', authorizationApplicable: false, bound: false,
+    readOnly: false, switchable: false, healthGate: 'NOT_APPLICABLE', requiresHealthAck: false,
+    scopeRestricted: false, instanceId: 'crm-webpower-nonprod', environment: 'non-prod',
+    instanceConfigured: true, instanceVersion: '1.0.0', provider: 'GENERIC', mappingProfile: 'GENERIC_V1',
+    authMode: 'NONE', credentialConfigured: true, healthPath: '/health', endpoint: 'sim://crm-webpower',
+    timeoutMs: 1500, configSource: 'SYNTHETIC_SEED', configVersion: 'seed-v1',
   },
 ]
 
@@ -452,6 +505,9 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
   await page.route(/\/api\/v1\/integrations\/spokes$/, async (route) => {
     await fulfill(route, { spokes: SPOKES })
   })
+  const allIntegrations = options.includeAllAdapterTypes
+    ? INTEGRATIONS.concat(EXTRA_INTEGRATIONS)
+    : INTEGRATIONS
   const lifecycleEnabledState = new Map<string, boolean>()
   const lifecycleRetiredState = new Map<string, boolean>()
   let mockBoundOmsId = 'oms-baison'
@@ -496,10 +552,64 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
     for (const item of interfaces) counts[item.category] = (counts[item.category] || 0) + 1
     return counts
   }
+  const mockTypeInterfaces = (type: string, operable: boolean) => {
+    const capState = operable ? 'CAPABILITY_ONLY' : 'INACTIVE'
+    if (type === 'payment') {
+      return [
+        { id: 'payment-attempt', category: 'active', direction: 'CE_TO_EXTERNAL', entry: 'POST /api/v1/payment-intents/{intentNo}/attempts', target: 'Payment Runtime -> PSP payment attempt', protocol: 'HTTP/JSON', auth: 'Payment Runtime (PSP credentials)', state: 'EXTERNAL_OWNED' },
+        { id: 'payment-query', category: 'active', direction: 'CE_TO_EXTERNAL', entry: 'POST /api/v1/payment-intents/{intentNo}/query', target: 'Payment Runtime -> PSP result query', protocol: 'HTTP/JSON', auth: 'Payment Runtime (PSP credentials)', state: 'EXTERNAL_OWNED' },
+        { id: 'payment-refund-query', category: 'active', direction: 'CE_TO_EXTERNAL', entry: 'POST /api/v1/refunds/{refundNo}/query', target: 'Payment Runtime -> PSP refund query', protocol: 'HTTP/JSON', auth: 'Payment Runtime (PSP credentials)', state: 'EXTERNAL_OWNED' },
+        { id: 'psp-callback', category: 'push', direction: 'EXTERNAL_TO_CE', entry: 'POST /api/v1/payments/{provider}/callback', target: 'callback receipt + payment state transition', protocol: 'HTTP callback', auth: 'WeChat Pay v3 / Alipay RSA2 signature', state: 'EXTERNAL_OWNED' },
+      ]
+    }
+    if (type === 'channel') {
+      return [
+        { id: 'channel-order-handoff', category: 'active', direction: 'CE_TO_EXTERNAL', entry: 'OmsAdapter.handoff (TmallAdapter)', target: 'POST /router/rest', protocol: 'HTTP/JSON', auth: 'Adapter auth', state: capState },
+        { id: 'channel-order-cancel', category: 'active', direction: 'CE_TO_EXTERNAL', entry: 'OmsAdapter.cancel (TmallAdapter)', target: 'POST /router/rest (taobao.trade.close)', protocol: 'HTTP/JSON', auth: 'Adapter auth', state: capState },
+        { id: 'channel-order-status', category: 'active', direction: 'CE_TO_EXTERNAL', entry: 'OmsAdapter.queryStatus (TmallAdapter)', target: 'GET /router/rest (taobao.trade.fullinfo.get)', protocol: 'HTTP/JSON', auth: 'Adapter auth', state: capState },
+        { id: 'channel-allocate', category: 'active', direction: 'CE_TO_EXTERNAL', entry: 'OmsAdapter.allocate (TmallAdapter)', target: 'POST /router/rest (taobao.wlb.order.consign)', protocol: 'HTTP/JSON', auth: 'Adapter auth', state: capState },
+        { id: 'channel-ship', category: 'active', direction: 'CE_TO_EXTERNAL', entry: 'OmsAdapter.ship (TmallAdapter)', target: 'POST /router/rest (taobao.logistics.online.send)', protocol: 'HTTP/JSON', auth: 'Adapter auth', state: capState },
+        { id: 'channel-refund-query', category: 'active', direction: 'CE_TO_EXTERNAL', entry: 'OmsAdapter.returnOrder (TmallAdapter)', target: 'POST /router/rest (taobao.refund.get)', protocol: 'HTTP/JSON', auth: 'Adapter auth', state: capState },
+        { id: 'channel-bqhub-contract', category: 'push', direction: 'EXTERNAL_TO_CE', entry: 'contracts/integrations/tmall-bqhub.yaml', target: 'Tmall BQ Hub order/inventory/refund sync', protocol: 'Contract skeleton', auth: 'TBD', state: 'CONTRACT_ONLY' },
+      ]
+    }
+    if (type === 'logistics') {
+      return [
+        { id: 'logi-waybill-create', category: 'active', direction: 'CE_TO_EXTERNAL', entry: 'POST /api/v1/adapters/logi/{provider}/waybill', target: 'POST /api/waybill/create', protocol: 'HTTP/JSON', auth: 'Adapter auth', state: capState },
+        { id: 'logi-tracking-query', category: 'active', direction: 'CE_TO_EXTERNAL', entry: 'LogiAdapter.queryTracking', target: 'GET /api/waybill/query', protocol: 'HTTP/JSON', auth: 'Adapter auth', state: capState },
+        { id: 'logi-waybill-cancel', category: 'active', direction: 'CE_TO_EXTERNAL', entry: 'LogiAdapter.cancelWaybill', target: 'POST /api/waybill/cancel', protocol: 'HTTP/JSON', auth: 'Adapter auth', state: capState },
+        { id: 'logi-route-callback', category: 'push', direction: 'EXTERNAL_TO_CE', entry: 'POST /callbacks/sf/route', target: 'message_audit (IN)', protocol: 'HTTP webhook', auth: 'X-SF-Sign (verify TODO)', state: 'NOT_WIRED' },
+        { id: 'logi-delivered-event', category: 'push', direction: 'EXTERNAL_TO_CE', entry: 'logistics.delivered', target: 'com.deepcommerce.logistics.delivered', protocol: 'CloudEvents / RabbitMQ', auth: 'Event contract', state: 'CONTRACT_ONLY' },
+      ]
+    }
+    if (type === 'sap') {
+      return [
+        { id: 'sap-master-sales-context', category: 'local', direction: 'LOCAL', entry: 'GET /api/v1/integrations/master-data/sales-context', target: 'master_data_projections', protocol: 'Local projection', auth: 'Session scope', state: 'LOCAL' },
+        { id: 'sap-master-domain', category: 'local', direction: 'LOCAL', entry: 'GET /api/v1/integrations/master-data/{domain}', target: 'master_data_projections', protocol: 'Local projection', auth: 'Session scope', state: 'LOCAL' },
+        { id: 'sap-master-status', category: 'local', direction: 'LOCAL', entry: 'GET /api/v1/integrations/master-data/status', target: 'master_data_projections', protocol: 'Local projection', auth: 'Session scope', state: 'LOCAL' },
+        { id: 'sap-po-create', category: 'active', direction: 'CE_TO_EXTERNAL', entry: 'SapPoAdapter.createPo', target: 'POST /api/po/create', protocol: 'HTTP/JSON', auth: 'Adapter auth', state: capState },
+        { id: 'sap-po-query', category: 'active', direction: 'CE_TO_EXTERNAL', entry: 'SapPoAdapter.queryPo', target: 'GET /api/po/query', protocol: 'HTTP/JSON', auth: 'Adapter auth', state: capState },
+        { id: 'sap-master-sync-event', category: 'push', direction: 'EXTERNAL_TO_CE', entry: 'store.updated', target: 'com.deepcommerce.store.updated', protocol: 'CloudEvents / RabbitMQ', auth: 'Event contract', state: 'CONTRACT_ONLY' },
+      ]
+    }
+    if (type === 'crm') {
+      const state = operable ? 'LEGACY_COMPAT' : 'INACTIVE'
+      return [
+        { id: 'crm-contact-sync', category: 'active', direction: 'CE_TO_EXTERNAL', entry: 'POST /admin/api/v1/crm/{vendor}/sync-contact', target: 'POST /rest/contacts/{customerId}', protocol: 'HTTP/JSON', auth: 'ic:adapter:config', state },
+        { id: 'crm-tags-add', category: 'active', direction: 'CE_TO_EXTERNAL', entry: 'POST /admin/api/v1/crm/{vendor}/contacts/{customerId}/tags', target: 'POST /rest/contacts/{customerId}/tags', protocol: 'HTTP/JSON', auth: 'ic:adapter:config', state },
+        { id: 'crm-tags-query', category: 'active', direction: 'CE_TO_EXTERNAL', entry: 'GET /admin/api/v1/crm/{vendor}/contacts/{customerId}/tags', target: 'GET /rest/contacts/{customerId}/tags', protocol: 'HTTP/JSON', auth: 'ic:adapter:view', state },
+        { id: 'crm-campaign-send', category: 'active', direction: 'CE_TO_EXTERNAL', entry: 'POST /admin/api/v1/crm/{vendor}/campaigns/{campaignId}/send', target: 'POST /rest/campaigns/{campaignId}/send', protocol: 'HTTP/JSON', auth: 'ic:adapter:config', state },
+        { id: 'crm-track-event', category: 'active', direction: 'CE_TO_EXTERNAL', entry: 'POST /admin/api/v1/crm/{vendor}/track-event', target: 'POST /rest/events', protocol: 'HTTP/JSON', auth: 'ic:adapter:config', state },
+        { id: 'crm-webhook', category: 'push', direction: 'EXTERNAL_TO_CE', entry: 'POST /admin/api/v1/crm/webhook/{vendor}', target: 'crm_sync_records (CRM_TO_CE)', protocol: 'HTTP webhook', auth: 'ic:adapter:config (no signature verification)', state },
+        { id: 'crm-sync-records', category: 'local', direction: 'LOCAL', entry: 'GET /admin/api/v1/crm/{vendor}/sync-records', target: 'crm_sync_records', protocol: 'Local projection', auth: 'ic:adapter:view', state: 'LOCAL' },
+      ]
+    }
+    return []
+  }
   await page.route(/\/api\/v1\/integrations\/landscape$/, async (route) => {
     const isGroup = route.request().headers()['x-ce-tenant-id'] === 'group'
     await fulfill(route, isGroup
-      ? INTEGRATIONS.map((row) => ({
+      ? allIntegrations.map((row) => ({
           ...buildIntegrationRow(row),
           bound: false,
           switchable: false,
@@ -516,9 +626,9 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
               }
             : {}),
         }))
-      : INTEGRATIONS.map(buildIntegrationRow))
+      : allIntegrations.map(buildIntegrationRow))
   })
-  await page.route(/\/api\/v1\/integrations\/oms\/effective$/, async (route) => {
+  const handleEffective = async (route: Route, type: string) => {
     const isGroup = route.request().headers()['x-ce-tenant-id'] === 'group'
     const flags = {
       simulatorAllowed: true, healthProbeEnabled: true, configApplyEnabled: true, lifecycleEnabled: true,
@@ -529,20 +639,45 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
     }
     if (isGroup) {
       await fulfill(route, {
-        tenantId: 'group', maisonId: 'group', groupReadOnly: true, bound: false, connector: null,
-        bindingUpdatedAt: null, lastSwitch: null, flags, spoke, interfaces: [],
+        type, tenantId: 'group', maisonId: 'group', groupReadOnly: true, bound: false, connector: null,
+        highlightedConnectorIds: [], bindingUpdatedAt: null, lastSwitch: null, flags, spoke, interfaces: [],
         counts: { total: 0, active: 0, passthrough: 0, push: 0, local: 0 },
       })
       return
     }
-    const bound = INTEGRATIONS.find((row) => row.connectorId === mockBoundOmsId) || INTEGRATIONS[0]
-    const connector = { ...buildIntegrationRow(bound), bound: true, switchable: false }
-    const interfaces = mockOmsInterfaces(connector)
+    if (type === 'oms') {
+      const bound = allIntegrations.find((row) => row.connectorId === mockBoundOmsId) || allIntegrations[0]
+      const connector = { ...buildIntegrationRow(bound), bound: true, switchable: false }
+      const interfaces = mockOmsInterfaces(connector)
+      await fulfill(route, {
+        type: 'oms', tenantId: 'maison-a', maisonId: 'maison-a', groupReadOnly: false, bound: true, connector,
+        highlightedConnectorIds: [bound.connectorId],
+        bindingUpdatedAt: '2026-12-19T10:00:00', lastSwitch: mockLastSwitch, flags, spoke,
+        interfaces, counts: countInterfaces(interfaces),
+      })
+      return
+    }
+    const rows = allIntegrations
+      .filter((row) => row.type === type)
+      .map((row) => buildIntegrationRow(row))
+    const highlighted = rows
+      .filter((row) => row.enabled !== false && row.retired !== true
+        && String(row.status || '').toLowerCase() !== 'disabled'
+        && String(row.storedStatus || '').toLowerCase() !== 'disabled')
+      .map((row) => String(row.connectorId))
+    const interfaces = mockTypeInterfaces(type, highlighted.length > 0)
     await fulfill(route, {
-      tenantId: 'maison-a', maisonId: 'maison-a', groupReadOnly: false, bound: true, connector,
-      bindingUpdatedAt: '2026-12-19T10:00:00', lastSwitch: mockLastSwitch, flags, spoke,
+      type, tenantId: 'maison-a', maisonId: 'maison-a', groupReadOnly: false, bound: false, connector: null,
+      highlightedConnectorIds: highlighted, bindingUpdatedAt: null, lastSwitch: null, flags, spoke,
       interfaces, counts: countInterfaces(interfaces),
     })
+  }
+  await page.route(/\/api\/v1\/integrations\/oms\/effective$/, async (route) => {
+    await handleEffective(route, 'oms')
+  })
+  await page.route(/\/api\/v1\/integrations\/adapters\/([^/]+)\/effective$/, async (route) => {
+    const type = decodeURIComponent(route.request().url().split('/adapters/')[1].split('/effective')[0])
+    await handleEffective(route, type)
   })
   await page.route(/\/api\/v1\/integrations\/connectors\/[^/]+\/lifecycle$/, async (route) => {
     const id = decodeURIComponent(route.request().url().split('/connectors/')[1].split('/lifecycle')[0])

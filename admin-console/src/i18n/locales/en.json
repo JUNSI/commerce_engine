@@ -3084,7 +3084,7 @@
       "title": "Current Effective OMS",
       "subtitle": "Currently bound OMS connector instance, effective interface configuration and truthful integration patterns for this Maison.",
       "currentBadge": "Current",
-      "groupReadOnly": "Group workspace is read-only and has no bound OMS. Switch to a Maison workspace to inspect the effective OMS and its interface configuration.",
+      "groupReadOnly": "Group workspace is read-only. Switch to a Maison workspace to inspect the effective adapter and its interface configuration.",
       "noBindingTitle": "No effective OMS bound for this Maison",
       "noBindingDesc": "Use the Switch Over action on an authorized OMS card above to bind an effective OMS.",
       "instanceLabel": "Instance / Environment",
@@ -3110,10 +3110,10 @@
       "callbackSecretMissing": "Callback secret missing — fail-closed",
       "callbackVerifyDisabled": "Callback verify disabled",
       "interfaceInventoryTitle": "Integration API inventory",
-      "interfaceInventoryHint": "Interfaces grouped by real interaction pattern: active request (CE calls OMS), passthrough (real-time OMS query), OMS push (inbound callback/events), and local projection. Only defined or wired capabilities are listed.",
+      "interfaceInventoryHint": "Interfaces grouped by real interaction pattern: active request (CE calls external system), passthrough (real-time external query), push (inbound callback/events), and local projection. Only defined or wired capabilities are listed.",
       "interfaceCount": "{{count}} interfaces",
       "interfaceFilterLabel": "Filter integration interfaces",
-      "interfaceInventoryContext": "Based on the current effective OMS: {{name}} · {{provider}} / {{mapping}}",
+      "interfaceInventoryContext": "Based on the current effective {{type}}: {{targets}}",
       "loadFailed": "Failed to load the effective OMS interface inventory",
       "entryLabel": "Platform entry",
       "targetLabel": "Target",
@@ -3126,13 +3126,16 @@
         "all": "All",
         "active": "Active request",
         "passthrough": "Passthrough",
-        "push": "OMS push",
-        "local": "Local projection"
+        "push": "Push",
+        "local": "Local projection",
+        "pushOms": "OMS push"
       },
       "directions": {
         "CE_TO_OMS": "CE → OMS",
         "OMS_TO_CE": "OMS → CE",
-        "LOCAL": "Local"
+        "LOCAL": "Local",
+        "CE_TO_EXTERNAL": "CE → External",
+        "EXTERNAL_TO_CE": "External → CE"
       },
       "states": {
         "ACTIVE": "Wired",
@@ -3143,7 +3146,9 @@
         "NOT_WIRED": "Not wired",
         "LEGACY_COMPAT": "Legacy compat",
         "LOCAL": "Local read",
-        "INACTIVE": "Inactive"
+        "INACTIVE": "Inactive",
+        "EXTERNAL_OWNED": "External service owned (read-only)",
+        "CAPABILITY_ONLY": "Capability only (not wired)"
       },
       "items": {
         "availability": {
@@ -3181,8 +3186,125 @@
         "sellable-projection": {
           "name": "Sellable projection read",
           "desc": "Reads the latest sellable projection (only AVAILABLE is cached, with TTL, expiry and source labels); does not call OMS."
+        },
+        "payment-attempt": {
+          "name": "Payment attempt",
+          "desc": "Payment Runtime initiates a payment attempt with the PSP; read-only in Integration, payment lifecycle and credentials are owned by Payment Runtime."
+        },
+        "payment-query": {
+          "name": "Payment result query",
+          "desc": "Payment Runtime actively queries the PSP for payment results (timeout/unknown handling); read-only in Integration."
+        },
+        "payment-refund-query": {
+          "name": "Refund result query",
+          "desc": "Payment Runtime queries the PSP for refund results; read-only in Integration."
+        },
+        "psp-callback": {
+          "name": "PSP callback notification",
+          "desc": "PSP pushes payment/refund results to Payment Runtime; signature verification (WeChat Pay v3 / Alipay RSA2) and idempotent receipt storage advance payment state."
+        },
+        "channel-order-handoff": {
+          "name": "Channel order handoff",
+          "desc": "TmallAdapter.handoff definition: push channel orders to /router/rest; capability definition only, not assembled in Integration Runtime."
+        },
+        "channel-order-cancel": {
+          "name": "Channel order cancel",
+          "desc": "TmallAdapter.cancel definition: call taobao.trade.close on /router/rest; capability definition only."
+        },
+        "channel-order-status": {
+          "name": "Channel order status query",
+          "desc": "TmallAdapter.queryStatus definition: call taobao.trade.fullinfo.get; capability definition only."
+        },
+        "channel-allocate": {
+          "name": "Channel order allocate",
+          "desc": "TmallAdapter.allocate definition: call taobao.wlb.order.consign; capability definition only."
+        },
+        "channel-ship": {
+          "name": "Channel shipment push",
+          "desc": "TmallAdapter.ship definition: call taobao.logistics.online.send with tracking number; capability definition only."
+        },
+        "channel-refund-query": {
+          "name": "Channel refund query",
+          "desc": "TmallAdapter.returnOrder definition: call taobao.refund.get; capability definition only."
+        },
+        "channel-bqhub-contract": {
+          "name": "Tmall BQ Hub sync contract",
+          "desc": "contracts/integrations/tmall-bqhub.yaml is still a skeleton (order/inventory/refund sync); external transport is not wired."
+        },
+        "logi-waybill-create": {
+          "name": "Create waybill",
+          "desc": "LogiAdapter.createWaybill / SF adapter calls POST /api/waybill/create; capability definition only, logistics adapters are not assembled in Integration Runtime."
+        },
+        "logi-tracking-query": {
+          "name": "Tracking query",
+          "desc": "LogiAdapter.queryTracking definition: GET /api/waybill/query; capability definition only."
+        },
+        "logi-waybill-cancel": {
+          "name": "Cancel waybill",
+          "desc": "LogiAdapter.cancelWaybill definition: POST /api/waybill/cancel; capability definition only."
+        },
+        "logi-route-callback": {
+          "name": "Tracking push (SF webhook)",
+          "desc": "Legacy SF callback stub POST /callbacks/sf/route is not assembled in the current Integration Runtime and signature verification is still TODO; not treated as a wired push."
+        },
+        "logi-delivered-event": {
+          "name": "Delivered event",
+          "desc": "Logistics delivered event contract (logistics.delivered) consumed by order domain; external logistics transport is not wired yet."
+        },
+        "sap-master-sales-context": {
+          "name": "Sales context master-data read",
+          "desc": "Assembles sales context (products/stores/channels) from the read-only external master-data projection; local read, no SAP call."
+        },
+        "sap-master-domain": {
+          "name": "Master-data domain projection read",
+          "desc": "Reads a read-only external master-data projection by domain (product/store etc.) with search/paging; no SAP call."
+        },
+        "sap-master-status": {
+          "name": "Master-data projection status",
+          "desc": "Shows external master-data projection source, sync status and domain stats (local/synthetic sources are labeled honestly)."
+        },
+        "sap-po-create": {
+          "name": "Create purchase order",
+          "desc": "SapPoAdapter.createPo definition: POST /api/po/create; capability definition only, no Integration Runtime governance route wired."
+        },
+        "sap-po-query": {
+          "name": "Query purchase order",
+          "desc": "SapPoAdapter.queryPo definition: GET /api/po/query; capability definition only."
+        },
+        "sap-master-sync-event": {
+          "name": "Master-data update event",
+          "desc": "Master-data update event contract (store.updated etc.); external SAP transport is not wired yet."
+        },
+        "crm-contact-sync": {
+          "name": "Contact sync",
+          "desc": "Syncs contacts to CRM via the admin-bff compatibility proxy (POST /rest/contacts/{customerId}); still uses the legacy adapter table configuration."
+        },
+        "crm-tags-add": {
+          "name": "Add contact tags",
+          "desc": "Adds tags to CRM contacts via the admin-bff compatibility proxy (POST /rest/contacts/{customerId}/tags)."
+        },
+        "crm-tags-query": {
+          "name": "Query contact tags",
+          "desc": "Queries CRM contact tags via the admin-bff compatibility proxy (GET /rest/contacts/{customerId}/tags)."
+        },
+        "crm-campaign-send": {
+          "name": "Send campaign",
+          "desc": "Triggers CRM campaign delivery via the admin-bff compatibility proxy (POST /rest/campaigns/{campaignId}/send)."
+        },
+        "crm-track-event": {
+          "name": "Track behavior event",
+          "desc": "Reports customer behavior events to CRM via the admin-bff compatibility proxy (POST /rest/events)."
+        },
+        "crm-webhook": {
+          "name": "CRM webhook receiver",
+          "desc": "admin-bff receives CRM push events and records them in crm_sync_records (CRM_TO_CE); currently no signature verification, only admin permission protection."
+        },
+        "crm-sync-records": {
+          "name": "CRM sync records read",
+          "desc": "Reads CRM sync records from the local sync-record table; does not call CRM."
         }
-      }
+      },
+      "noEffectiveConnector": "No enabled connector"
     },
     "groupReadOnlyTitle": "Group workspace — read-only integration view",
     "groupReadOnlyDesc": "OMS binding switches and connector configuration require a Maison workspace. Connector data shown here is read-only. Use Page data source to view a Maison without switching the platform workspace.",

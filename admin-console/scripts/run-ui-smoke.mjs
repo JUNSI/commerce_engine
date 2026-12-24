@@ -133,8 +133,9 @@ await step('integration landscape real data + OMS switch', async () => {
     await normalizeDialog.getByRole('button', { name: '切换', exact: true }).click()
     await page.getByText(/OMS 已切换为 OMS-Baison/).waitFor({ timeout: 15000 })
   }
-  const effectivePanel = page.getByTestId('oms-effective-panel')
+  const effectivePanel = page.getByTestId('adapter-inventory-panel')
   await effectivePanel.getByRole('heading', { name: '对接 API 清单', level: 2 }).waitFor({ timeout: 10000 })
+  await effectivePanel.getByText('实时可售查询').first().waitFor({ timeout: 10000 })
   const effectiveText = await effectivePanel.innerText()
   if (!/基于当前生效 OMS：OMS-Baison/.test(effectiveText) || !/实时可售查询/.test(effectiveText) || !/OMS 推送/.test(effectiveText)) {
     throw new Error('interface inventory missing effective context or grouped interfaces: ' + effectiveText.replace(/\n+/g, ' | ').slice(0, 400))
@@ -201,6 +202,16 @@ await step('integration landscape real data + OMS switch', async () => {
   await navLink('支付适配器').click()
   await page.getByText('Alipay (Payment Runtime)').first().waitFor({ timeout: 10000 })
   if (await page.locator('#adapter-type-filter').count()) throw new Error('per-type adapter submenu should lock the type filter')
+  const paymentPanel = page.getByTestId('adapter-inventory-panel')
+  await paymentPanel.getByRole('heading', { name: '对接 API 清单', level: 2 }).waitFor({ timeout: 10000 })
+  await paymentPanel.getByText('PSP 回调通知').first().waitFor({ timeout: 10000 })
+  const paymentText = await paymentPanel.innerText()
+  if (!/基于当前生效 支付：.*Alipay \(Payment Runtime\)/.test(paymentText) || !/PSP 回调通知/.test(paymentText)) {
+    throw new Error('payment adapter page missing effective context or interface inventory: ' + paymentText.replace(/\n+/g, ' | ').slice(0, 400))
+  }
+  if ((await page.locator('[data-testid="connector-block"][aria-current="true"]').count()) < 1) {
+    throw new Error('payment effective adapter cards are not highlighted')
+  }
 })
 
 await step('operations monitoring detail pages + back navigation', async () => {

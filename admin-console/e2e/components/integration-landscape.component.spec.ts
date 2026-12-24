@@ -45,10 +45,10 @@ test.describe('Integration Landscape', () => {
     await dialog.locator('#oms-switch-ack').check()
     await dialog.getByRole('button', { name: 'Switch Over' }).click()
     await expect(page.getByText(/OMS switched to OMS-Baozun/)).toBeVisible()
-    const effective = page.getByTestId('oms-effective-panel')
+    const effective = page.getByTestId('adapter-inventory-panel')
     await expect(effective.getByText('OMS-Baozun').first()).toBeVisible()
-    await expect(effective.locator('[data-testid="oms-interface-availability"]')).toContainText('POST /api/inventory/query')
-    await expect(effective.locator('[data-testid="oms-interface-push-baison-status"]')).toContainText('Not wired')
+    await expect(effective.locator('[data-testid="adapter-interface-availability"]')).toContainText('POST /api/inventory/query')
+    await expect(effective.locator('[data-testid="adapter-interface-push-baison-status"]')).toContainText('Not wired')
 
     const nav = page.locator('nav[aria-label="Navigation"]')
     await openNavSection(page, 'Integration')
@@ -157,7 +157,7 @@ test.describe('Integration Landscape', () => {
     await expect(page.locator('#runtime-connector-health article')).toHaveCount(3)
 
     await page.goto('/ic/landscape?tab=oms')
-    await expect(page.getByTestId('oms-effective-panel')).toContainText('Group workspace is read-only and has no bound OMS')
+    await expect(page.getByTestId('adapter-inventory-panel')).toContainText('Group workspace is read-only')
     await expect(page.getByRole('button', { name: 'Switch Over' })).toHaveCount(0)
   })
 
@@ -224,18 +224,18 @@ test.describe('Integration Landscape', () => {
       .first()
     await expect(targetCard.getByRole('button', { name: 'Switch Over' })).toBeVisible()
 
-    const effective = page.getByTestId('oms-effective-panel')
+    const effective = page.getByTestId('adapter-inventory-panel')
     await expect(page.getByRole('heading', { name: 'Current Effective OMS' })).toHaveCount(0)
     await expect(effective.getByRole('heading', { name: 'Integration API inventory', level: 2 })).toBeVisible()
     await expect(effective).toContainText('Based on the current effective OMS: OMS-Baison · BAISON / BAISON_V1')
-    await expect(effective.locator('[data-testid="oms-interface-availability"]')).toContainText('Passthrough')
-    await expect(effective.locator('[data-testid="oms-interface-availability"]')).toContainText('POST /api/inventory/stock')
-    await expect(effective.locator('[data-testid="oms-interface-health-probe"]')).toContainText('Active request')
-    await expect(effective.locator('[data-testid="oms-interface-order-handoff"]')).toContainText('Legacy compat')
-    await expect(effective.locator('[data-testid="oms-interface-push-baison-status"]')).toContainText('OMS push')
-    await expect(effective.locator('[data-testid="oms-interface-push-baison-status"]')).toContainText('Wired')
-    await expect(effective.locator('[data-testid="oms-interface-push-handoff-accepted"]')).toContainText('Contract only')
-    await expect(effective.locator('[data-testid="oms-interface-sellable-projection"]')).toContainText('Local projection')
+    await expect(effective.locator('[data-testid="adapter-interface-availability"]')).toContainText('Passthrough')
+    await expect(effective.locator('[data-testid="adapter-interface-availability"]')).toContainText('POST /api/inventory/stock')
+    await expect(effective.locator('[data-testid="adapter-interface-health-probe"]')).toContainText('Active request')
+    await expect(effective.locator('[data-testid="adapter-interface-order-handoff"]')).toContainText('Legacy compat')
+    await expect(effective.locator('[data-testid="adapter-interface-push-baison-status"]')).toContainText('OMS push')
+    await expect(effective.locator('[data-testid="adapter-interface-push-baison-status"]')).toContainText('Wired')
+    await expect(effective.locator('[data-testid="adapter-interface-push-handoff-accepted"]')).toContainText('Contract only')
+    await expect(effective.locator('[data-testid="adapter-interface-sellable-projection"]')).toContainText('Local projection')
 
     await effective.getByRole('button', { name: /OMS push/ }).click()
     await expect(effective.locator('[data-category="push"]')).toHaveCount(4)
@@ -251,6 +251,46 @@ test.describe('Integration Landscape', () => {
     await expect(page.getByText('Planned failover').first()).toBeVisible()
     await expect(page.locator('#oms-history-operator')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Export' })).toBeVisible()
+  })
+
+  test('other adapter type pages expose effective highlighting and truthful interface inventories', async ({ page }) => {
+    await installMockPlatform(page, { includeAllAdapterTypes: true })
+    await loginAsMock(page, 'sys_admin', 'maison-cartier')
+
+    const cases: Array<{
+      type: string
+      heading: string
+      highlighted: boolean
+      count: number
+      context: string
+      rowId: string
+      rowText: string
+    }> = [
+      { type: 'payment', heading: 'Alipay (Payment Runtime)', highlighted: true, count: 4, context: 'Based on the current effective Payment: Alipay (Payment Runtime)', rowId: 'payment-attempt', rowText: 'CE → External' },
+      { type: 'channel', heading: 'Tmall', highlighted: true, count: 7, context: 'Based on the current effective Channel: Tmall', rowId: 'channel-order-handoff', rowText: 'Capability only (not wired)' },
+      { type: 'logistics', heading: 'SF Express', highlighted: true, count: 5, context: 'Based on the current effective Logistics: SF Express', rowId: 'logi-route-callback', rowText: 'Not wired' },
+      { type: 'sap', heading: 'SAP-PO', highlighted: true, count: 6, context: 'Based on the current effective SAP: SAP-PO', rowId: 'sap-master-sales-context', rowText: 'Local projection' },
+      { type: 'crm', heading: 'Webpower', highlighted: false, count: 7, context: 'Based on the current effective CRM: No enabled connector', rowId: 'crm-contact-sync', rowText: 'Inactive' },
+    ]
+    for (const item of cases) {
+      await page.goto(`/ic/landscape?tab=adapters&type=${item.type}`)
+      const card = page
+        .locator('[data-testid="connector-block"]')
+        .filter({ has: page.getByRole('heading', { name: item.heading, exact: true }) })
+        .first()
+      await expect(card).toBeVisible()
+      if (item.highlighted) {
+        await expect(card).toHaveAttribute('aria-current', 'true')
+        await expect(card).toHaveClass(/bg-status-info-bg/)
+      } else {
+        await expect(card).not.toHaveAttribute('aria-current', 'true')
+      }
+      const panel = page.getByTestId('adapter-inventory-panel')
+      await expect(panel.getByRole('heading', { name: 'Integration API inventory', level: 2 })).toBeVisible()
+      await expect(panel).toContainText(item.context)
+      await expect(panel.locator('tbody tr')).toHaveCount(item.count)
+      await expect(panel.locator(`[data-testid="adapter-interface-${item.rowId}"]`)).toContainText(item.rowText)
+    }
   })
 
   test('simulated probe is honest and reports unprobed', async ({ page }) => {

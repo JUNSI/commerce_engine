@@ -222,3 +222,9 @@
 - 移除 `OmsEffectivePanel` 中原「当前生效 OMS」配置概览块（连接器/配置网格、运行态 chips、最近切换），仅保留「对接 API 清单」行级表格，并在标题下用一行上下文标明当前生效 OMS：`基于当前生效 OMS：{{name}} · {{provider}} / {{mapping}}`。
 - 当前生效 OMS 卡片改为 `bg-status-info-bg` 背景色 + `border-status-info-border` 边框高亮（`aria-current="true"` + sr-only 当前生效），移除可见「当前生效」标签；移除未用 `connectors` prop；新增 `interfaceInventoryContext`/`loadFailed` 双语键。
 - 验证：`npm run verify` 全绿（i18n 4419 / hygiene / contracts / tsc / vitest 33 / build）；全量 Playwright 266 passed；真栈 H2 smoke 13 步 PASS（含卡片高亮唯一性与清单上下文断言）；真栈 zh 截图确认当前生效卡片背景高亮、无概览块、9 行网格表格清晰、无页面横向溢出、无 console error。决策 D-161。
+
+## 35. 其余适配器页面统一生效高亮与对接 API 清单（2026-12-24）
+
+- **后端**：`GET /api/v1/integrations/adapters/{type}/effective`（`ic:adapter:view`；旧 `/oms/effective` 保留兼容）返回 `highlightedConnectorIds` 与按类型的真实接口清单：OMS 9 项不变；支付 4 项（Payment Runtime/PSP 只读，`EXTERNAL_OWNED`）；渠道 7 项（TmallAdapter 能力/契约，`CAPABILITY_ONLY`/`CONTRACT_ONLY`）；物流 5 项（LogiAdapter 能力、SF 回调未接线、签收事件契约）；SAP 6 项（3 项本地主数据投影 + PO 适配器能力 + 事件契约）；CRM 7 项（admin-bff 兼容代理接口、Webhook、同步记录，启用时 `LEGACY_COMPAT`，禁用时 `INACTIVE`）。
+- **前端**：`OmsEffectivePanel` 重命名泛化为 `AdapterInterfaceInventoryPanel`，所有类型适配器页（支付/渠道/物流/SAP/CRM）复用同一上下文行 + 分类筛选 + 网格表格；`AdapterDirectoryPanel` 通过 `highlightedIds` 用背景色高亮生效/启用连接器（OMS 为当前绑定；其他类型为启用且未退役/禁用连接器；CRM 无启用连接器时不高亮并显示暂无启用连接器）；新增 `CE_TO_EXTERNAL`/`EXTERNAL_TO_CE` 方向与 `EXTERNAL_OWNED`/`CAPABILITY_ONLY` 状态，通用推送分类为非 OMS 显示「推送 / Push」，OMS 保持「OMS 推送」。
+- **验证**：integration-runtime 93 tests 通过；`npm run verify` 全绿（i18n 4483 / hygiene / contracts / tsc / vitest 33 / build）；全量 Playwright 268 passed（新增全类型页面用例：支付/渠道/物流/SAP/CRM 清单行数、上下文、状态与卡片高亮）；真栈 H2 smoke 13 步 PASS（OMS + 支付页清单断言）；真栈逐页核对行数/高亮数：支付 4/2、渠道 7/1、物流 5/1、SAP 6/1、CRM 7/0，无 console error。决策 D-162。

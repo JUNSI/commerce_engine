@@ -84,6 +84,20 @@ public class IntegrationGovernanceController {
     }
 
     @RequirePermission("ic:adapter:view")
+    @GetMapping("/api/v1/integrations/adapters/{type}/effective")
+    public ResponseEntity<?> effectiveAdapter(@PathVariable String type) {
+        try {
+            TransactionScopeContext.require();
+            return ResponseEntity.ok(Result.ok(
+                governanceService.effectiveAdapter(type), TraceContext.getOrCreate()));
+        } catch (DcException e) {
+            return errorResponse(e);
+        } catch (IllegalStateException e) {
+            return scopeOrInternalError(e);
+        }
+    }
+
+    @RequirePermission("ic:adapter:view")
     @GetMapping("/api/v1/integrations/capabilities")
     public ResponseEntity<?> capabilities() {
         try {

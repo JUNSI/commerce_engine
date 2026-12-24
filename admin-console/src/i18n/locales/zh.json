@@ -3084,7 +3084,7 @@
       "title": "当前生效 OMS",
       "subtitle": "当前 Maison 绑定的 OMS 连接器实例、生效接口配置与真实对接方式。",
       "currentBadge": "当前生效",
-      "groupReadOnly": "集团工作空间只读且不绑定具体 OMS；请切换到 Maison 工作空间查看当前生效 OMS 与接口配置。",
+      "groupReadOnly": "集团工作空间只读；请切换到 Maison 工作空间查看当前生效适配器与接口配置。",
       "noBindingTitle": "当前 Maison 尚未绑定生效 OMS",
       "noBindingDesc": "请在上方 OMS 清单中对已授权且可切换的 OMS 卡片执行「切换」。",
       "instanceLabel": "实例 / 环境",
@@ -3110,10 +3110,10 @@
       "callbackSecretMissing": "回调密钥缺失 · fail-closed",
       "callbackVerifyDisabled": "回调验签已关闭",
       "interfaceInventoryTitle": "对接 API 清单",
-      "interfaceInventoryHint": "按实际交互方式展示已定义/已接线能力：主动请求（CE 调 OMS）、穿透（实时直连 OMS 查询）、OMS 推送（OMS 回调/事件入站）、本地投影。不推断未配置的端点。",
+      "interfaceInventoryHint": "按实际交互方式展示已定义/已接线能力：主动请求（CE 调用外部系统）、穿透（实时直连外部查询）、推送（外部回调/事件入站）、本地投影。不推断未配置的端点。",
       "interfaceCount": "{{count}} 个接口",
       "interfaceFilterLabel": "筛选对接接口",
-      "interfaceInventoryContext": "基于当前生效 OMS：{{name}} · {{provider}} / {{mapping}}",
+      "interfaceInventoryContext": "基于当前生效 {{type}}：{{targets}}",
       "loadFailed": "加载当前生效 OMS 接口清单失败",
       "entryLabel": "平台入口",
       "targetLabel": "目标接口",
@@ -3126,13 +3126,16 @@
         "all": "全部",
         "active": "主动请求",
         "passthrough": "穿透",
-        "push": "OMS 推送",
-        "local": "本地投影"
+        "push": "推送",
+        "local": "本地投影",
+        "pushOms": "OMS 推送"
       },
       "directions": {
         "CE_TO_OMS": "CE → OMS",
         "OMS_TO_CE": "OMS → CE",
-        "LOCAL": "本地"
+        "LOCAL": "本地",
+        "CE_TO_EXTERNAL": "CE → 外部系统",
+        "EXTERNAL_TO_CE": "外部系统 → CE"
       },
       "states": {
         "ACTIVE": "已接线",
@@ -3143,7 +3146,9 @@
         "NOT_WIRED": "未接线",
         "LEGACY_COMPAT": "兼容钩子",
         "LOCAL": "本地读取",
-        "INACTIVE": "不可用"
+        "INACTIVE": "不可用",
+        "EXTERNAL_OWNED": "外部服务托管（只读）",
+        "CAPABILITY_ONLY": "仅能力定义（未装配）"
       },
       "items": {
         "availability": {
@@ -3181,8 +3186,125 @@
         "sellable-projection": {
           "name": "可售投影读取",
           "desc": "读取最近一次可售查询的可售投影（仅缓存 AVAILABLE，带 TTL、过期与来源标记）；不触发 OMS 调用。"
+        },
+        "payment-attempt": {
+          "name": "支付尝试发起",
+          "desc": "支付运行时向 PSP 发起支付尝试；集成侧只读，支付生命周期与凭证由支付服务托管。"
+        },
+        "payment-query": {
+          "name": "支付结果查询",
+          "desc": "支付运行时主动向 PSP 查询支付结果（处理超时/未知状态）；集成侧只读。"
+        },
+        "payment-refund-query": {
+          "name": "退款结果查询",
+          "desc": "支付运行时向 PSP 查询退款结果；集成侧只读。"
+        },
+        "psp-callback": {
+          "name": "PSP 回调通知",
+          "desc": "PSP 推送支付/退款结果到支付运行时；验签（微信支付 v3 / 支付宝 RSA2）并幂等落回调收据后推进支付状态。"
+        },
+        "channel-order-handoff": {
+          "name": "渠道订单下发",
+          "desc": "TmallAdapter.handoff 定义：向 /router/rest 推送渠道订单；当前仅适配器能力定义，未纳入集成运行时装配。"
+        },
+        "channel-order-cancel": {
+          "name": "渠道订单取消",
+          "desc": "TmallAdapter.cancel 定义：调用 /router/rest 的 taobao.trade.close；当前仅适配器能力定义。"
+        },
+        "channel-order-status": {
+          "name": "渠道订单状态查询",
+          "desc": "TmallAdapter.queryStatus 定义：调用 taobao.trade.fullinfo.get；当前仅适配器能力定义。"
+        },
+        "channel-allocate": {
+          "name": "渠道订单分配/配货",
+          "desc": "TmallAdapter.allocate 定义：调用 taobao.wlb.order.consign；当前仅适配器能力定义。"
+        },
+        "channel-ship": {
+          "name": "渠道发货回传",
+          "desc": "TmallAdapter.ship 定义：调用 taobao.logistics.online.send 回传运单；当前仅适配器能力定义。"
+        },
+        "channel-refund-query": {
+          "name": "渠道退款查询",
+          "desc": "TmallAdapter.returnOrder 定义：调用 taobao.refund.get 查询退款；当前仅适配器能力定义。"
+        },
+        "channel-bqhub-contract": {
+          "name": "Tmall BQ Hub 同步契约",
+          "desc": "contracts/integrations/tmall-bqhub.yaml 仍为骨架（订单/库存/退款同步）；外部传输未接线。"
+        },
+        "logi-waybill-create": {
+          "name": "创建运单",
+          "desc": "LogiAdapter.createWaybill / SF 适配器调用 POST /api/waybill/create；当前仅能力定义，集成运行时未装配物流适配器。"
+        },
+        "logi-tracking-query": {
+          "name": "物流轨迹查询",
+          "desc": "LogiAdapter.queryTracking 定义：GET /api/waybill/query；当前仅适配器能力定义。"
+        },
+        "logi-waybill-cancel": {
+          "name": "取消运单",
+          "desc": "LogiAdapter.cancelWaybill 定义：POST /api/waybill/cancel；当前仅适配器能力定义。"
+        },
+        "logi-route-callback": {
+          "name": "物流轨迹推送（SF Webhook）",
+          "desc": "历史 SF 回调桩 POST /callbacks/sf/route 未纳入当前集成运行时，且验签仍为 TODO；不视为已接线推送。"
+        },
+        "logi-delivered-event": {
+          "name": "签收事件",
+          "desc": "物流签收事件契约（logistics.delivered），订单域订阅；外部物流传输尚未接线。"
+        },
+        "sap-master-sales-context": {
+          "name": "销售上下文主数据读取",
+          "desc": "从外部主数据只读投影拼装销售上下文（商品/门店/渠道等）；本地读取，不触发 SAP 调用。"
+        },
+        "sap-master-domain": {
+          "name": "主数据域投影读取",
+          "desc": "按域读取外部主数据只读投影（product/store 等），支持搜索/分页；不触发 SAP 调用。"
+        },
+        "sap-master-status": {
+          "name": "主数据投影状态",
+          "desc": "查看外部主数据投影来源、同步状态与域统计（本地/合成来源均如实标注）。"
+        },
+        "sap-po-create": {
+          "name": "创建采购订单",
+          "desc": "SapPoAdapter.createPo 定义：POST /api/po/create；当前仅适配器能力定义，未接入集成运行时治理入口。"
+        },
+        "sap-po-query": {
+          "name": "查询采购订单",
+          "desc": "SapPoAdapter.queryPo 定义：GET /api/po/query；当前仅适配器能力定义。"
+        },
+        "sap-master-sync-event": {
+          "name": "主数据更新事件",
+          "desc": "主数据更新事件契约（store.updated 等），外部 SAP 传输尚未接线。"
+        },
+        "crm-contact-sync": {
+          "name": "联系人同步",
+          "desc": "经 admin-bff 兼容代理同步联系人到 CRM（POST /rest/contacts/{customerId}）；仍使用旧适配器表配置。"
+        },
+        "crm-tags-add": {
+          "name": "联系人添加标签",
+          "desc": "经 admin-bff 兼容代理为 CRM 联系人添加标签（POST /rest/contacts/{customerId}/tags）。"
+        },
+        "crm-tags-query": {
+          "name": "联系人标签查询",
+          "desc": "经 admin-bff 兼容代理查询 CRM 联系人标签（GET /rest/contacts/{customerId}/tags）。"
+        },
+        "crm-campaign-send": {
+          "name": "营销活动发送",
+          "desc": "经 admin-bff 兼容代理触发 CRM 营销活动发送（POST /rest/campaigns/{campaignId}/send）。"
+        },
+        "crm-track-event": {
+          "name": "行为事件上报",
+          "desc": "经 admin-bff 兼容代理向 CRM 上报客户行为事件（POST /rest/events）。"
+        },
+        "crm-webhook": {
+          "name": "CRM Webhook 接收",
+          "desc": "admin-bff 接收 CRM 推送事件并写入 crm_sync_records（CRM_TO_CE）；当前无验签，仅管理员权限保护。"
+        },
+        "crm-sync-records": {
+          "name": "CRM 同步记录读取",
+          "desc": "读取 CRM 同步记录（本地同步记录表）；不触发 CRM 调用。"
         }
-      }
+      },
+      "noEffectiveConnector": "暂无启用连接器"
     },
     "groupReadOnlyTitle": "集团工作空间 — 集成只读视图",
     "groupReadOnlyDesc": "OMS 绑定切换与连接器配置需要在 Maison 工作空间操作。此处连接器数据只读。可用页面数据源查看 Maison 而不切换平台工作空间。",

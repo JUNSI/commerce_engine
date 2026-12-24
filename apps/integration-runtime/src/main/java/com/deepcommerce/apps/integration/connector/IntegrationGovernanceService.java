@@ -377,17 +377,30 @@ public class IntegrationGovernanceService {
     }
 
     /**
-     * Effective OMS view for the current Maison: the bound connector + instance configuration,
-     * runtime flags, latest switch and a truthful catalog of OMS interaction interfaces.
-     * Group workspaces and unbound Maisons return an explicit empty effective state.
+     * Backward-compatible OMS effective view; delegates to the generic adapter effective view.
      */
     @Transactional(readOnly = true)
     public Map<String, Object> effectiveOms() {
+        return effectiveAdapter(OMS_CONNECTOR_TYPE);
+    }
+
+    /**
+     * Effective adapter view for the current Maison. OMS returns the bound connector and its
+     * interface catalog; other adapter types return active/enabled connectors plus their
+     * truthful interface catalog. Group workspaces return an explicit empty effective state.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Object> effectiveAdapter(String rawType) {
+        String type = rawType == null ? "" : rawType.trim().toLowerCase(Locale.ROOT);
+        if (!CONNECTOR_TYPES.contains(type)) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "Unsupported adapter type: " + rawType);
+        }
         TransactionScope scope = TransactionScopeContext.require();
         String tenantId = scope.getTenantId();
         String maisonId = firstNonBlank(scope.getMaisonId(), tenantId);
         boolean groupWorkspace = isGroupScope(scope);
         boolean callbackSecretConfigured = callbackSecret != null && !callbackSecret.isBlank();
+        boolean isOms = OMS_CONNECTOR_TYPE.equals(type);
 
         Map<String, Object> flags = new LinkedHashMap<>();
         flags.put("simulatorAllowed", simulatorAllowed);
@@ -399,7 +412,7 @@ public class IntegrationGovernanceService {
         flags.put("callbackTenantEnforce", callbackTenantEnforce);
 
         SpokeReadinessService.SpokeSettings spokeSettings = null;
-        if (spokeReadinessService != null) {
+        if (spokeReadinessService != null && isOms) {
             spokeSettings = spokeReadinessService.settings("oms");
         }
         Map<String, Object> spoke = new LinkedHashMap<>();
@@ -410,6 +423,7 @@ public class IntegrationGovernanceService {
         spoke.put("transportWired", spokeSettings != null && spokeSettings.transportWired());
 
         Map<String, Object> out = new LinkedHashMap<>();
+        out.put("type", type);
         out.put("tenantId", tenantId);
         out.put("maisonId", maisonId);
         out.put("groupReadOnly", groupWorkspace);
@@ -418,6 +432,7 @@ public class IntegrationGovernanceService {
         if (groupWorkspace) {
             out.put("bound", false);
             out.put("connector", null);
+            out.put("highlightedConnectorIds", List.of());
             out.put("bindingUpdatedAt", null);
             out.put("lastSwitch", null);
             List<Map<String, Object>> noInterfaces = List.of();
@@ -426,41 +441,212 @@ public class IntegrationGovernanceService {
             return out;
         }
 
+        List<Map<String, Object>> rows = landscape(null, Map.of());
         MaisonConnectorBinding binding = bindingRepository
-            .findByTenantIdAndMaisonIdAndConnectorType(tenantId, maisonId, OMS_CONNECTOR_TYPE)
+            .findByTenantIdAndMaisonIdAndConnectorType(tenantId, maisonId, type)
             .orElse(null);
         Map<String, Object> connectorView = null;
+        List<String> highlightedConnectorIds = new ArrayList<>();
         if (binding != null) {
-            for (Map<String, Object> row : landscape(null, Map.of())) {
-                if (OMS_CONNECTOR_TYPE.equalsIgnoreCase(String.valueOf(row.get("type")))
+            for (Map<String, Object> row : rows) {
+                if (type.equalsIgnoreCase(String.valueOf(row.get("type")))
                         && Boolean.TRUE.equals(row.get("bound"))
                         && binding.getConnectorId() != null
                         && binding.getConnectorId().equals(String.valueOf(row.get("connectorId")))) {
                     connectorView = row;
+                    highlightedConnectorIds.add(String.valueOf(row.get("connectorId")));
                     break;
+                }
+            }
+            if (connectorView == null && !isOms) {
+                for (Map<String, Object> row : rows) {
+                    if (type.equalsIgnoreCase(String.valueOf(row.get("type")))
+                            && binding.getConnectorId() != null
+                            && binding.getConnectorId().equals(String.valueOf(row.get("connectorId")))) {
+                        connectorView = row;
+                        highlightedConnectorIds.add(String.valueOf(row.get("connectorId")));
+                        break;
+                    }
+                }
+            }
+        }
+        if (!isOms && highlightedConnectorIds.isEmpty()) {
+            for (Map<String, Object> row : rows) {
+                if (type.equalsIgnoreCase(String.valueOf(row.get("type")))
+                        && isActiveConnectorRow(row)) {
+                    highlightedConnectorIds.add(String.valueOf(row.get("connectorId")));
                 }
             }
         }
         Map<String, Object> lastSwitch = null;
-        if (switchHistoryRepository != null) {
+        if (isOms && switchHistoryRepository != null) {
             List<OmsSwitchHistory> recent = switchHistoryRepository
                 .findTop20ByTenantIdAndMaisonIdOrderByOperatedAtDescIdDesc(tenantId, maisonId);
             if (recent != null && !recent.isEmpty()) {
                 lastSwitch = historyRow(recent.get(0));
             }
         }
-        List<Map<String, Object>> interfaces = connectorView == null
-            ? List.of()
-            : buildEffectiveOmsInterfaces(connectorView, spokeSettings, callbackSecretConfigured);
+        List<Map<String, Object>> interfaces;
+        if (isOms) {
+            interfaces = connectorView == null
+                ? List.of()
+                : buildEffectiveOmsInterfaces(connectorView, spokeSettings, callbackSecretConfigured);
+        } else {
+            boolean operable = !highlightedConnectorIds.isEmpty();
+            interfaces = switch (type) {
+                case "payment" -> buildPaymentInterfaces();
+                case "channel" -> buildChannelInterfaces(operable);
+                case "logistics" -> buildLogisticsInterfaces(operable);
+                case "sap" -> buildSapInterfaces(operable);
+                case "crm" -> buildCrmInterfaces(operable);
+                default -> List.of();
+            };
+        }
 
         out.put("bound", connectorView != null);
         out.put("connector", connectorView);
+        out.put("highlightedConnectorIds", highlightedConnectorIds);
         out.put("bindingUpdatedAt", binding != null && binding.getUpdatedAt() != null
             ? binding.getUpdatedAt().toString() : null);
         out.put("lastSwitch", lastSwitch);
         out.put("interfaces", interfaces);
         out.put("counts", interfaceCounts(interfaces));
         return out;
+    }
+
+    private static boolean isActiveConnectorRow(Map<String, Object> row) {
+        String status = String.valueOf(row.get("status") == null ? "" : row.get("status"));
+        return !"disabled".equalsIgnoreCase(status)
+            && !"retired".equalsIgnoreCase(status)
+            && !Boolean.TRUE.equals(row.get("retired"))
+            && !Boolean.FALSE.equals(row.get("enabled"));
+    }
+
+    private List<Map<String, Object>> buildPaymentInterfaces() {
+        List<Map<String, Object>> interfaces = new ArrayList<>();
+        interfaces.add(interfaceRow("payment-attempt", "active", "CE_TO_EXTERNAL",
+            "POST /api/v1/payment-intents/{intentNo}/attempts",
+            "Payment Runtime -> PSP payment attempt",
+            "HTTP/JSON", "Payment Runtime (PSP credentials)", "EXTERNAL_OWNED"));
+        interfaces.add(interfaceRow("payment-query", "active", "CE_TO_EXTERNAL",
+            "POST /api/v1/payment-intents/{intentNo}/query",
+            "Payment Runtime -> PSP result query",
+            "HTTP/JSON", "Payment Runtime (PSP credentials)", "EXTERNAL_OWNED"));
+        interfaces.add(interfaceRow("payment-refund-query", "active", "CE_TO_EXTERNAL",
+            "POST /api/v1/refunds/{refundNo}/query",
+            "Payment Runtime -> PSP refund query",
+            "HTTP/JSON", "Payment Runtime (PSP credentials)", "EXTERNAL_OWNED"));
+        interfaces.add(interfaceRow("psp-callback", "push", "EXTERNAL_TO_CE",
+            "POST /api/v1/payments/{provider}/callback",
+            "callback receipt + payment state transition",
+            "HTTP callback", "WeChat Pay v3 / Alipay RSA2 signature", "EXTERNAL_OWNED"));
+        return interfaces;
+    }
+
+    private List<Map<String, Object>> buildChannelInterfaces(boolean operable) {
+        String state = operable ? "CAPABILITY_ONLY" : "INACTIVE";
+        List<Map<String, Object>> interfaces = new ArrayList<>();
+        interfaces.add(interfaceRow("channel-order-handoff", "active", "CE_TO_EXTERNAL",
+            "OmsAdapter.handoff (TmallAdapter)", "POST /router/rest",
+            "HTTP/JSON", "Adapter auth", state));
+        interfaces.add(interfaceRow("channel-order-cancel", "active", "CE_TO_EXTERNAL",
+            "OmsAdapter.cancel (TmallAdapter)", "POST /router/rest (taobao.trade.close)",
+            "HTTP/JSON", "Adapter auth", state));
+        interfaces.add(interfaceRow("channel-order-status", "active", "CE_TO_EXTERNAL",
+            "OmsAdapter.queryStatus (TmallAdapter)", "GET /router/rest (taobao.trade.fullinfo.get)",
+            "HTTP/JSON", "Adapter auth", state));
+        interfaces.add(interfaceRow("channel-allocate", "active", "CE_TO_EXTERNAL",
+            "OmsAdapter.allocate (TmallAdapter)", "POST /router/rest (taobao.wlb.order.consign)",
+            "HTTP/JSON", "Adapter auth", state));
+        interfaces.add(interfaceRow("channel-ship", "active", "CE_TO_EXTERNAL",
+            "OmsAdapter.ship (TmallAdapter)", "POST /router/rest (taobao.logistics.online.send)",
+            "HTTP/JSON", "Adapter auth", state));
+        interfaces.add(interfaceRow("channel-refund-query", "active", "CE_TO_EXTERNAL",
+            "OmsAdapter.returnOrder (TmallAdapter)", "POST /router/rest (taobao.refund.get)",
+            "HTTP/JSON", "Adapter auth", state));
+        interfaces.add(interfaceRow("channel-bqhub-contract", "push", "EXTERNAL_TO_CE",
+            "contracts/integrations/tmall-bqhub.yaml", "Tmall BQ Hub order/inventory/refund sync",
+            "Contract skeleton", "TBD", "CONTRACT_ONLY"));
+        return interfaces;
+    }
+
+    private List<Map<String, Object>> buildLogisticsInterfaces(boolean operable) {
+        String state = operable ? "CAPABILITY_ONLY" : "INACTIVE";
+        List<Map<String, Object>> interfaces = new ArrayList<>();
+        interfaces.add(interfaceRow("logi-waybill-create", "active", "CE_TO_EXTERNAL",
+            "POST /api/v1/adapters/logi/{provider}/waybill", "POST /api/waybill/create",
+            "HTTP/JSON", "Adapter auth", state));
+        interfaces.add(interfaceRow("logi-tracking-query", "active", "CE_TO_EXTERNAL",
+            "LogiAdapter.queryTracking", "GET /api/waybill/query",
+            "HTTP/JSON", "Adapter auth", state));
+        interfaces.add(interfaceRow("logi-waybill-cancel", "active", "CE_TO_EXTERNAL",
+            "LogiAdapter.cancelWaybill", "POST /api/waybill/cancel",
+            "HTTP/JSON", "Adapter auth", state));
+        interfaces.add(interfaceRow("logi-route-callback", "push", "EXTERNAL_TO_CE",
+            "POST /callbacks/sf/route", "message_audit (IN)",
+            "HTTP webhook", "X-SF-Sign (verify TODO)", "NOT_WIRED"));
+        interfaces.add(interfaceRow("logi-delivered-event", "push", "EXTERNAL_TO_CE",
+            "logistics.delivered", "com.deepcommerce.logistics.delivered",
+            "CloudEvents / RabbitMQ", "Event contract", "CONTRACT_ONLY"));
+        return interfaces;
+    }
+
+    private List<Map<String, Object>> buildSapInterfaces(boolean operable) {
+        String state = operable ? "CAPABILITY_ONLY" : "INACTIVE";
+        List<Map<String, Object>> interfaces = new ArrayList<>();
+        interfaces.add(interfaceRow("sap-master-sales-context", "local", "LOCAL",
+            "GET /api/v1/integrations/master-data/sales-context", "master_data_projections",
+            "Local projection", "Session scope", "LOCAL"));
+        interfaces.add(interfaceRow("sap-master-domain", "local", "LOCAL",
+            "GET /api/v1/integrations/master-data/{domain}", "master_data_projections",
+            "Local projection", "Session scope", "LOCAL"));
+        interfaces.add(interfaceRow("sap-master-status", "local", "LOCAL",
+            "GET /api/v1/integrations/master-data/status", "master_data_projections",
+            "Local projection", "Session scope", "LOCAL"));
+        interfaces.add(interfaceRow("sap-po-create", "active", "CE_TO_EXTERNAL",
+            "SapPoAdapter.createPo", "POST /api/po/create",
+            "HTTP/JSON", "Adapter auth", state));
+        interfaces.add(interfaceRow("sap-po-query", "active", "CE_TO_EXTERNAL",
+            "SapPoAdapter.queryPo", "GET /api/po/query",
+            "HTTP/JSON", "Adapter auth", state));
+        interfaces.add(interfaceRow("sap-master-sync-event", "push", "EXTERNAL_TO_CE",
+            "store.updated", "com.deepcommerce.store.updated",
+            "CloudEvents / RabbitMQ", "Event contract", "CONTRACT_ONLY"));
+        return interfaces;
+    }
+
+    private List<Map<String, Object>> buildCrmInterfaces(boolean operable) {
+        String state = operable ? "LEGACY_COMPAT" : "INACTIVE";
+        List<Map<String, Object>> interfaces = new ArrayList<>();
+        interfaces.add(interfaceRow("crm-contact-sync", "active", "CE_TO_EXTERNAL",
+            "POST /admin/api/v1/crm/{vendor}/sync-contact",
+            "POST /rest/contacts/{customerId}",
+            "HTTP/JSON", "ic:adapter:config", state));
+        interfaces.add(interfaceRow("crm-tags-add", "active", "CE_TO_EXTERNAL",
+            "POST /admin/api/v1/crm/{vendor}/contacts/{customerId}/tags",
+            "POST /rest/contacts/{customerId}/tags",
+            "HTTP/JSON", "ic:adapter:config", state));
+        interfaces.add(interfaceRow("crm-tags-query", "active", "CE_TO_EXTERNAL",
+            "GET /admin/api/v1/crm/{vendor}/contacts/{customerId}/tags",
+            "GET /rest/contacts/{customerId}/tags",
+            "HTTP/JSON", "ic:adapter:view", state));
+        interfaces.add(interfaceRow("crm-campaign-send", "active", "CE_TO_EXTERNAL",
+            "POST /admin/api/v1/crm/{vendor}/campaigns/{campaignId}/send",
+            "POST /rest/campaigns/{campaignId}/send",
+            "HTTP/JSON", "ic:adapter:config", state));
+        interfaces.add(interfaceRow("crm-track-event", "active", "CE_TO_EXTERNAL",
+            "POST /admin/api/v1/crm/{vendor}/track-event",
+            "POST /rest/events",
+            "HTTP/JSON", "ic:adapter:config", state));
+        interfaces.add(interfaceRow("crm-webhook", "push", "EXTERNAL_TO_CE",
+            "POST /admin/api/v1/crm/webhook/{vendor}",
+            "crm_sync_records (CRM_TO_CE)",
+            "HTTP webhook", "ic:adapter:config (no signature verification)", state));
+        interfaces.add(interfaceRow("crm-sync-records", "local", "LOCAL",
+            "GET /admin/api/v1/crm/{vendor}/sync-records",
+            "crm_sync_records",
+            "Local projection", "ic:adapter:view", "LOCAL"));
+        return interfaces;
     }
 
     private List<Map<String, Object>> buildEffectiveOmsInterfaces(Map<String, Object> view,
@@ -492,7 +678,7 @@ public class IntegrationGovernanceService {
         else if (simulated) availabilityState = simulatorAllowed ? "SIMULATED" : "FLAG_DISABLED";
         else if (failClosed) availabilityState = "FAIL_CLOSED";
         else availabilityState = "ACTIVE";
-        interfaces.add(omsInterface(
+        interfaces.add(interfaceRow(
             "availability", "passthrough", "CE_TO_OMS",
             "POST /api/v1/inventory/availability",
             "POST " + profile.inventoryPath(),
@@ -504,19 +690,19 @@ public class IntegrationGovernanceService {
         else if (failClosed) probeState = "FAIL_CLOSED";
         else if (simulated) probeState = "SIMULATED";
         else probeState = "ACTIVE";
-        interfaces.add(omsInterface(
+        interfaces.add(interfaceRow(
             "health-probe", "active", "CE_TO_OMS",
             "POST /api/v1/integrations/connectors/{connectorId}/probe",
             "GET " + healthPath,
             "HTTP", auth, probeState));
 
         String legacyState = operable ? "LEGACY_COMPAT" : "INACTIVE";
-        interfaces.add(omsInterface(
+        interfaces.add(interfaceRow(
             "order-handoff", "active", "CE_TO_OMS",
             "POST /admin/api/v1/adapters/{vendor}/handoff",
             "POST /orders/handoff",
             "HTTP/JSON", "Legacy adapter auth", legacyState));
-        interfaces.add(omsInterface(
+        interfaces.add(interfaceRow(
             "order-cancel", "active", "CE_TO_OMS",
             "POST /admin/api/v1/adapters/{vendor}/cancel",
             "POST /orders/cancel",
@@ -543,29 +729,29 @@ public class IntegrationGovernanceService {
                 ? "HMAC-SHA256 + tenant header"
                 : "HMAC-SHA256";
         }
-        interfaces.add(omsInterface(
+        interfaces.add(interfaceRow(
             "push-baison-status", "push", "OMS_TO_CE",
             "POST /callbacks/baison/status",
             "Outbox -> integration.baison.oms.order.status.updated",
             "HTTP webhook", callbackAuth, callbackState));
 
-        interfaces.add(omsInterface(
+        interfaces.add(interfaceRow(
             "push-handoff-accepted", "push", "OMS_TO_CE",
             "oms.handoff.accepted",
             "com.deepcommerce.oms.handoff.accepted",
             "CloudEvents / RabbitMQ", "Contract frozen-v0.1", "CONTRACT_ONLY"));
-        interfaces.add(omsInterface(
+        interfaces.add(interfaceRow(
             "push-oms-allocated", "push", "OMS_TO_CE",
             "oms.allocated",
             "com.deepcommerce.oms.allocated",
             "CloudEvents / RabbitMQ", "Event contract", "CONTRACT_ONLY"));
-        interfaces.add(omsInterface(
+        interfaces.add(interfaceRow(
             "push-oms-shipped", "push", "OMS_TO_CE",
             "oms.shipped",
             "com.deepcommerce.oms.shipped",
             "CloudEvents / RabbitMQ", "Event contract", "CONTRACT_ONLY"));
 
-        interfaces.add(omsInterface(
+        interfaces.add(interfaceRow(
             "sellable-projection", "local", "LOCAL",
             "GET /api/v1/inventory/sellable",
             "inventory_sellable_projections",
@@ -574,7 +760,7 @@ public class IntegrationGovernanceService {
         return interfaces;
     }
 
-    private static Map<String, Object> omsInterface(String id, String category, String direction,
+    private static Map<String, Object> interfaceRow(String id, String category, String direction,
                                                     String entry, String target, String protocol,
                                                     String auth, String state) {
         Map<String, Object> row = new LinkedHashMap<>();

@@ -31,40 +31,62 @@ const STATE_TONE: Record<string, BadgeTone> = {
   CONTRACT_ONLY: 'default',
   NOT_WIRED: 'default',
   LEGACY_COMPAT: 'warning',
+  CAPABILITY_ONLY: 'default',
+  EXTERNAL_OWNED: 'info',
   LOCAL: 'info',
   INACTIVE: 'default',
 }
 
-interface OmsEffectivePanelProps {
+interface AdapterInterfaceInventoryPanelProps {
+  adapterType: string
   isGroup: boolean
   effective: any | null
   boundConnector: IntegrationConnector | null
+  connectors: IntegrationConnector[]
   loading?: boolean
   error?: string | null
   onRetry?: () => void
 }
 
 /**
- * Integration API inventory for the current effective OMS. The effective OMS itself is
- * highlighted by background color on its card above; this section keeps the truthful
- * interface catalog grouped by interaction pattern (active request / passthrough / OMS push /
- * local projection).
+ * Integration API inventory for the current adapter type. The effective/active connector cards
+ * are highlighted by background color above; this section shows the truthful interface catalog
+ * grouped by interaction pattern (active request / passthrough / push / local projection).
  */
-export default function OmsEffectivePanel({
+export default function AdapterInterfaceInventoryPanel({
+  adapterType,
   isGroup,
   effective,
   boundConnector,
+  connectors,
   loading = false,
   error = null,
   onRetry,
-}: OmsEffectivePanelProps) {
+}: AdapterInterfaceInventoryPanelProps) {
   const { t } = useTranslation()
   const [filter, setFilter] = useState<InterfaceFilter>('all')
 
+  const isOms = adapterType === 'oms'
   const connector = effective?.connector
     ? parseIntegration(effective.connector)
     : (effective?.bound === false ? null : boundConnector)
   const interfaces: any[] = Array.isArray(effective?.interfaces) ? effective.interfaces : []
+  const highlightedIds: string[] = Array.isArray(effective?.highlightedConnectorIds)
+    ? effective.highlightedConnectorIds
+    : []
+  const highlightedConnectors = connectors.filter((item) => highlightedIds.includes(item.id))
+  const typeLabel = t(`integration.types.${adapterType}`, { defaultValue: adapterType.toUpperCase() })
+  const targets = isOms && connector
+    ? `${connector.name} · ${connector.provider || '—'} / ${connector.mappingProfile || '—'}`
+    : highlightedConnectors.length > 0
+      ? highlightedConnectors.map((item) => item.name).join(' / ')
+      : t('integration.omsEffective.noEffectiveConnector', { defaultValue: 'No enabled connector' })
+
+  const categoryLabel = (category: string) => (
+    category === 'push' && isOms
+      ? t('integration.omsEffective.categories.pushOms', { defaultValue: 'OMS push' })
+      : t(`integration.omsEffective.categories.${category}`, { defaultValue: category })
+  )
 
   const counts = useMemo(() => {
     const result: Record<string, number> = { all: interfaces.length }
@@ -81,7 +103,7 @@ export default function OmsEffectivePanel({
   )
 
   const heading = (
-    <h2 id="oms-interface-inventory-title" className="flex items-center gap-2 text-base font-semibold text-surface-ink">
+    <h2 id="adapter-inventory-title" className="flex items-center gap-2 text-base font-semibold text-surface-ink">
       <Activity className="h-4 w-4 text-status-info" aria-hidden="true" />
       {t('integration.omsEffective.interfaceInventoryTitle', { defaultValue: 'Integration API inventory' })}
     </h2>
@@ -90,8 +112,8 @@ export default function OmsEffectivePanel({
   if (isGroup) {
     return (
       <section
-        aria-labelledby="oms-interface-inventory-title"
-        data-testid="oms-effective-panel"
+        aria-labelledby="adapter-inventory-title"
+        data-testid="adapter-inventory-panel"
         className="space-y-3 rounded-md border border-surface-border bg-surface-card p-4 text-surface-ink sm:p-5"
       >
         {heading}
@@ -108,8 +130,8 @@ export default function OmsEffectivePanel({
   if (loading && !effective) {
     return (
       <section
-        aria-labelledby="oms-interface-inventory-title"
-        data-testid="oms-effective-panel"
+        aria-labelledby="adapter-inventory-title"
+        data-testid="adapter-inventory-panel"
         className="space-y-3 rounded-md border border-surface-border bg-surface-card p-4 text-surface-ink sm:p-5"
       >
         {heading}
@@ -121,8 +143,8 @@ export default function OmsEffectivePanel({
   if (error && !effective) {
     return (
       <section
-        aria-labelledby="oms-interface-inventory-title"
-        data-testid="oms-effective-panel"
+        aria-labelledby="adapter-inventory-title"
+        data-testid="adapter-inventory-panel"
         className="space-y-3 rounded-md border border-surface-border bg-surface-card p-4 text-surface-ink sm:p-5"
       >
         {heading}
@@ -136,11 +158,11 @@ export default function OmsEffectivePanel({
     )
   }
 
-  if (!connector || effective?.bound === false) {
+  if (isOms && (!connector || effective?.bound === false)) {
     return (
       <section
-        aria-labelledby="oms-interface-inventory-title"
-        data-testid="oms-effective-panel"
+        aria-labelledby="adapter-inventory-title"
+        data-testid="adapter-inventory-panel"
         className="space-y-3 rounded-md border border-surface-border bg-surface-card p-4 text-surface-ink sm:p-5"
       >
         {heading}
@@ -158,8 +180,8 @@ export default function OmsEffectivePanel({
 
   return (
     <section
-      aria-labelledby="oms-interface-inventory-title"
-      data-testid="oms-effective-panel"
+      aria-labelledby="adapter-inventory-title"
+      data-testid="adapter-inventory-panel"
       className="space-y-3 rounded-md border border-surface-border bg-surface-card p-4 text-surface-ink sm:p-5"
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -172,10 +194,9 @@ export default function OmsEffectivePanel({
           </p>
           <p className="mt-1 text-xs text-surface-secondary">
             {t('integration.omsEffective.interfaceInventoryContext', {
-              name: connector.name,
-              provider: connector.provider || '—',
-              mapping: connector.mappingProfile || '—',
-              defaultValue: 'Based on the current effective OMS: {{name}} · {{provider}} / {{mapping}}',
+              type: typeLabel,
+              targets,
+              defaultValue: 'Based on the current effective {{type}}: {{targets}}',
             })}
           </p>
         </div>
@@ -208,7 +229,7 @@ export default function OmsEffectivePanel({
                   : 'border-surface-border bg-surface-card text-surface-secondary hover:bg-surface-subtle hover:text-surface-ink'
               }`}
             >
-              {t(`integration.omsEffective.categories.${option}`, { defaultValue: option })}
+              {categoryLabel(option)}
               {' '}
               <span className="tabular-nums text-surface-muted">{count}</span>
             </button>
@@ -252,7 +273,7 @@ export default function OmsEffectivePanel({
               {filteredInterfaces.map((item: any) => (
                 <tr
                   key={item.id}
-                  data-testid={`oms-interface-${item.id}`}
+                  data-testid={`adapter-interface-${item.id}`}
                   data-category={item.category}
                   className="align-top odd:bg-surface-card even:bg-surface-page hover:bg-surface-subtle/50"
                 >
@@ -267,7 +288,7 @@ export default function OmsEffectivePanel({
                   <td className="whitespace-nowrap border-b border-l border-surface-border/70 px-3 py-2.5">
                     <div className="flex flex-col items-start gap-1">
                       <Badge tone={CATEGORY_TONE[item.category] || 'default'} size="sm">
-                        {t(`integration.omsEffective.categories.${item.category}`, { defaultValue: item.category })}
+                        {categoryLabel(item.category)}
                       </Badge>
                       <span className="text-xs text-surface-muted">
                         {t(`integration.omsEffective.directions.${item.direction}`, { defaultValue: item.direction })}

@@ -26,7 +26,7 @@ import Switch from '@/components/ui/Switch'
 import TextArea from '@/components/ui/TextArea'
 import AdapterDirectoryPanel from '@/components/business/integration/AdapterDirectoryPanel'
 import IntegrationDetailDrawer from '@/components/business/integration/IntegrationDetailDrawer'
-import OmsEffectivePanel from '@/components/business/integration/OmsEffectivePanel'
+import AdapterInterfaceInventoryPanel from '@/components/business/integration/AdapterInterfaceInventoryPanel'
 import OmsSwitchHistoryPanel, {
   type OmsHistoryFilters,
   type OmsHistoryRow,
@@ -267,13 +267,35 @@ export default function IntegrationLandscapePage() {
   const selectedConnector = detailId ? integrations.find((item) => item.id === detailId) || null : null
   const detailNotFound = Boolean(detailId && hasLoaded && !error && !selectedConnector)
 
-  const effectiveEnabled = activeTab === 'oms' && !isGroup && Boolean(effectiveWorkspaceId)
+  const effectiveAdapterType = activeTab === 'oms'
+    ? 'oms'
+    : (activeTab === 'adapters' && activeType ? activeType : null)
+  const effectiveEnabled = Boolean(effectiveAdapterType) && !isGroup && Boolean(effectiveWorkspaceId)
   const effectiveQuery = useQuery({
-    queryKey: ['ic-oms-effective', effectiveWorkspaceId, generation],
-    queryFn: () => integrationApi.omsEffective(requestScope),
+    queryKey: ['ic-adapter-effective', effectiveAdapterType, effectiveWorkspaceId, generation],
+    queryFn: () => integrationApi.adapterEffective(effectiveAdapterType as string, requestScope),
     enabled: effectiveEnabled,
     retry: false,
   })
+
+  const highlightedConnectorIds = useMemo(() => {
+    if (!effectiveAdapterType) return []
+    const fromApi = Array.isArray(effectiveQuery.data?.highlightedConnectorIds)
+      ? effectiveQuery.data.highlightedConnectorIds
+      : null
+    if (fromApi && fromApi.length > 0) return fromApi as string[]
+    if (activeTab === 'oms') {
+      return integrations
+        .filter((item) => item.type === 'oms' && item.bound === true)
+        .map((item) => item.id)
+    }
+    return integrations
+      .filter((item) => item.type === effectiveAdapterType
+        && item.enabled !== false
+        && item.retired !== true
+        && String(item.status || '').toLowerCase() !== 'disabled')
+      .map((item) => item.id)
+  }, [activeTab, effectiveAdapterType, effectiveQuery.data, integrations])
 
   const historyEnabled = activeTab === 'oms' && !isGroup && Boolean(effectiveWorkspaceId)
   const historyQuery = useQuery({
@@ -407,7 +429,7 @@ export default function IntegrationLandscapePage() {
       }
       setLifecyclePrompt(null)
       void loadLandscape()
-      void queryClient.invalidateQueries({ queryKey: ['ic-oms-effective'] })
+      void queryClient.invalidateQueries({ queryKey: ['ic-adapter-effective'] })
       void queryClient.invalidateQueries({ queryKey: ['ic-operations'] })
     } catch (error) {
       setActionError(apiErrorMessage(error, t, 'integration.lifecycleFailed'))
@@ -484,7 +506,7 @@ export default function IntegrationLandscapePage() {
       setActionMessage(t('integration.switchSuccess', { name: target.name }))
       setLastSwitchResult(result && typeof result === 'object' ? result : null)
       await loadLandscape()
-      await queryClient.invalidateQueries({ queryKey: ['ic-oms-effective'] })
+      await queryClient.invalidateQueries({ queryKey: ['ic-adapter-effective'] })
       await queryClient.invalidateQueries({ queryKey: ['ic-oms-history-page'] })
       await queryClient.invalidateQueries({ queryKey: ['ic-operations'] })
       await queryClient.invalidateQueries({ queryKey: ['ic-health-checks'] })
@@ -552,7 +574,7 @@ export default function IntegrationLandscapePage() {
       }, requestScope)
       setActionMessage(probeSummary(result, connector.name))
       await loadLandscape()
-      await queryClient.invalidateQueries({ queryKey: ['ic-oms-effective'] })
+      await queryClient.invalidateQueries({ queryKey: ['ic-adapter-effective'] })
       await queryClient.invalidateQueries({ queryKey: ['ic-health-checks'] })
       await queryClient.invalidateQueries({ queryKey: ['ic-operations'] })
     } catch (err: any) {
@@ -580,7 +602,7 @@ export default function IntegrationLandscapePage() {
         }),
       )
       await loadLandscape()
-      await queryClient.invalidateQueries({ queryKey: ['ic-oms-effective'] })
+      await queryClient.invalidateQueries({ queryKey: ['ic-adapter-effective'] })
       await queryClient.invalidateQueries({ queryKey: ['ic-health-checks'] })
       await queryClient.invalidateQueries({ queryKey: ['ic-operations'] })
     } catch (err: any) {
@@ -870,11 +892,15 @@ export default function IntegrationLandscapePage() {
                   onBulk={(action, connectorIds) => setLifecyclePrompt({ action, connectorIds })}
                   canSwitch={!isGroup && canSwitchPermission}
                   onSwitchOver={openSwitch}
+                  highlightedIds={highlightedConnectorIds}
                 />
-                <OmsEffectivePanel
+                <AdapterInterfaceInventoryPanel
+                  key="oms"
+                  adapterType="oms"
                   isGroup={isGroup}
                   effective={effectiveQuery.data || null}
                   boundConnector={boundOms}
+                  connectors={integrations}
                   loading={effectiveQuery.isLoading}
                   error={effectiveQuery.isError ? queryErrorMessage(effectiveQuery, 'integration.omsEffective.loadFailed') : null}
                   onRetry={() => void effectiveQuery.refetch()}
@@ -905,25 +931,41 @@ export default function IntegrationLandscapePage() {
             )}
 
             {activeTab === 'adapters' && (
-              <AdapterDirectoryPanel
-                integrations={integrations}
-                onViewDetail={openDetail}
-                isGroup={isGroup}
-                initialType={activeType}
-                fixedType={activeType}
-                probeEnabled={capabilities?.probeEnabled === true}
-                canCreate={canConfigPermission && !isGroup && capabilities?.configApplyEnabled === true && activeType !== 'payment'}
-                onCreate={() => setConfigTarget({ mode: 'create', type: activeType })}
-                canConfigure={canConfigPermission}
-                onConfigure={(connector) => setConfigTarget({ mode: 'edit', connectorId: connector.id, connectorName: connector.name })}
-                canLifecycle={canLifecyclePermission}
-                lifecycleEnabled={capabilities?.lifecycleEnabled === true}
-                onLifecycle={(connector, action) => setLifecyclePrompt({ action, connector })}
-                onRetire={(connector, retired) => setLifecyclePrompt({ action: retired ? 'retire' : 'restore', connector })}
-                onBulk={(action, connectorIds) => setLifecyclePrompt({ action, connectorIds })}
-                canSwitch={activeType === 'oms' && !isGroup && canSwitchPermission}
-                onSwitchOver={activeType === 'oms' ? openSwitch : undefined}
-              />
+              <div className="space-y-5">
+                <AdapterDirectoryPanel
+                  integrations={integrations}
+                  onViewDetail={openDetail}
+                  isGroup={isGroup}
+                  initialType={activeType}
+                  fixedType={activeType}
+                  probeEnabled={capabilities?.probeEnabled === true}
+                  canCreate={canConfigPermission && !isGroup && capabilities?.configApplyEnabled === true && activeType !== 'payment'}
+                  onCreate={() => setConfigTarget({ mode: 'create', type: activeType })}
+                  canConfigure={canConfigPermission}
+                  onConfigure={(connector) => setConfigTarget({ mode: 'edit', connectorId: connector.id, connectorName: connector.name })}
+                  canLifecycle={canLifecyclePermission}
+                  lifecycleEnabled={capabilities?.lifecycleEnabled === true}
+                  onLifecycle={(connector, action) => setLifecyclePrompt({ action, connector })}
+                  onRetire={(connector, retired) => setLifecyclePrompt({ action: retired ? 'retire' : 'restore', connector })}
+                  onBulk={(action, connectorIds) => setLifecyclePrompt({ action, connectorIds })}
+                  canSwitch={activeType === 'oms' && !isGroup && canSwitchPermission}
+                  onSwitchOver={activeType === 'oms' ? openSwitch : undefined}
+                  highlightedIds={highlightedConnectorIds}
+                />
+                {effectiveAdapterType && (
+                  <AdapterInterfaceInventoryPanel
+                    key={effectiveAdapterType}
+                    adapterType={effectiveAdapterType}
+                    isGroup={isGroup}
+                    effective={effectiveQuery.data || null}
+                    boundConnector={effectiveAdapterType === 'oms' ? boundOms : null}
+                    connectors={integrations}
+                    loading={effectiveQuery.isLoading}
+                    error={effectiveQuery.isError ? queryErrorMessage(effectiveQuery, 'integration.omsEffective.loadFailed') : null}
+                    onRetry={() => void effectiveQuery.refetch()}
+                  />
+                )}
+              </div>
             )}
 
             {activeTab === 'runtime' && (
@@ -1009,7 +1051,7 @@ export default function IntegrationLandscapePage() {
             setActionError(null)
             setActionMessage(t('integration.configApplied', { defaultValue: 'Connector configuration applied and audited' }))
             void loadLandscape()
-            void queryClient.invalidateQueries({ queryKey: ['ic-oms-effective'] })
+            void queryClient.invalidateQueries({ queryKey: ['ic-adapter-effective'] })
             void queryClient.invalidateQueries({ queryKey: ['ic-operations'] })
           }}
         />

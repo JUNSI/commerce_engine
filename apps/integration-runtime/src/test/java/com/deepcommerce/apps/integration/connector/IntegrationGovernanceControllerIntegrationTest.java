@@ -182,6 +182,7 @@ class IntegrationGovernanceControllerIntegrationTest {
     void controllerEndpointsDeclareRequirePermission() throws Exception {
         assertPermission("landscape", "ic:adapter:view");
         assertPermission("effectiveOms", "ic:adapter:view");
+        assertPermission("effectiveAdapter", "ic:adapter:view");
         assertPermission("capabilities", "ic:adapter:view");
         assertPermission("probeConnector", "ic:adapter:probe");
         assertPermission("probeAll", "ic:adapter:probe");
@@ -336,6 +337,62 @@ class IntegrationGovernanceControllerIntegrationTest {
         Map<String, Object> groupBody = objectMapper.readValue(groupResult.getResponse().getContentAsString(), Map.class);
         Map<String, Object> groupEffective = (Map<String, Object>) groupBody.get("data");
         assertThat(groupEffective.get("connector")).isNull();
+    }
+
+    @Test
+    void effectiveAdapterExposesCatalogsAndHighlightsActiveConnectorsForEveryType() throws Exception {
+        seedConnector("channel-tmall", "Tmall", "channel", "2.0.0", "healthy", true, "INTEGRATION");
+        seedConnector("logi-sf", "SF Express", "logistics", "1.2.0", "healthy", true, "INTEGRATION");
+        seedConnector("sap-po", "SAP-PO", "sap", "4.0.0", "healthy", true, "INTEGRATION");
+        seedConnector("crm-webpower", "Webpower", "crm", "1.0.0", "disabled", true, "INTEGRATION");
+
+        Map<String, String> expectedHighlight = Map.of(
+            "payment", "payment-alipay",
+            "channel", "channel-tmall",
+            "logistics", "logi-sf",
+            "sap", "sap-po");
+        Map<String, Integer> expectedInterfaces = Map.of(
+            "payment", 4, "channel", 7, "logistics", 5, "sap", 6, "crm", 7);
+        for (String type : List.of("payment", "channel", "logistics", "sap", "crm")) {
+            MvcResult result = mockMvc.perform(get("/api/v1/integrations/adapters/" + type + "/effective")
+                    .header("Authorization", "Bearer " + integratorToken())
+                    .header("X-CE-Tenant-Id", "maison-a")
+                    .header("X-CE-Maison-Id", "maison-a"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.type").value(type))
+                .andReturn();
+            Map<String, Object> body = objectMapper.readValue(result.getResponse().getContentAsString(), Map.class);
+            Map<String, Object> data = (Map<String, Object>) body.get("data");
+            List<String> highlighted = (List<String>) data.get("highlightedConnectorIds");
+            if (expectedHighlight.containsKey(type)) {
+                assertThat(highlighted).contains(expectedHighlight.get(type));
+            } else {
+                assertThat(highlighted).isEmpty();
+            }
+            List<Map<String, Object>> interfaces = (List<Map<String, Object>>) data.get("interfaces");
+            assertThat(interfaces).hasSize(expectedInterfaces.get(type));
+            Map<String, Object> counts = (Map<String, Object>) data.get("counts");
+            assertThat(counts.get("total")).isEqualTo(expectedInterfaces.get(type));
+            if ("payment".equals(type)) {
+                assertThat(interfaces.get(0).get("direction")).isEqualTo("CE_TO_EXTERNAL");
+                assertThat(interfaces.get(0).get("state")).isEqualTo("EXTERNAL_OWNED");
+            } else if ("channel".equals(type)) {
+                assertThat(interfaces.get(0).get("state")).isEqualTo("CAPABILITY_ONLY");
+            } else if ("logistics".equals(type)) {
+                assertThat(interfaces).anyMatch(row -> "logi-route-callback".equals(row.get("id"))
+                    && "NOT_WIRED".equals(row.get("state")));
+            } else if ("sap".equals(type)) {
+                assertThat(interfaces).anyMatch(row -> "sap-master-sales-context".equals(row.get("id"))
+                    && "LOCAL".equals(row.get("state")));
+            } else if ("crm".equals(type)) {
+                assertThat(interfaces.get(0).get("state")).isEqualTo("INACTIVE");
+            }
+        }
+        mockMvc.perform(get("/api/v1/integrations/adapters/unknown/effective")
+                .header("Authorization", "Bearer " + integratorToken())
+                .header("X-CE-Tenant-Id", "maison-a")
+                .header("X-CE-Maison-Id", "maison-a"))
+            .andExpect(status().isBadRequest());
     }
 
     @Test
