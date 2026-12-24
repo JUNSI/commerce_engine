@@ -117,7 +117,7 @@ test.describe('Integration Landscape', () => {
     await expect(
       page.getByText('Showing Cartier Maison data on this page only. The platform workspace remains Richemont Group.'),
     ).toBeVisible()
-    await expect(page.locator('span.font-medium.text-surface-ink').filter({ hasText: 'Cartier Maison' }).first()).toBeVisible()
+    await expect(page.locator('#integration-workspace-switch')).toHaveValue('maison-cartier')
     await expect(groupHint).toHaveCount(0)
     await expect(
       page.getByTestId('connector-block').filter({ hasText: 'OMS-Baozun' }).first()

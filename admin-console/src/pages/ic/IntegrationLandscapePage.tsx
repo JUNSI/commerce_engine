@@ -6,7 +6,6 @@ import {
   Activity,
   AlertTriangle,
   ArrowRightLeft,
-  Building2,
   CheckCircle2,
   Clock,
   FlaskConical,
@@ -19,7 +18,6 @@ import PageHeader from '@/components/PageHeader'
 import HintPopover from '@/components/ui/HintPopover'
 import Badge from '@/components/ui/Badge'
 import Button from '@/components/ui/Button'
-import StatusInline from '@/components/ui/StatusInline'
 import Tag from '@/components/ui/Tag'
 import Dialog from '@/components/ui/Dialog'
 import StatusBadge from '@/components/ui/StatusBadge'
@@ -610,26 +608,6 @@ export default function IntegrationLandscapePage() {
       />
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-surface-border bg-surface-card px-3 py-2 text-xs text-surface-secondary">
-        <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5">
-          <Building2 className="h-3.5 w-3.5 shrink-0 text-surface-muted" aria-hidden="true" />
-          <span className="text-surface-muted">{t('integration.scope', { defaultValue: 'Scope' })}</span>
-          <span className="truncate font-medium text-surface-ink">{effectiveWorkspace?.name || '-'}</span>
-          {scopeId && (
-            <span className="rounded bg-surface-page px-1.5 py-0.5 font-mono text-xs text-surface-muted">{scopeId}</span>
-          )}
-          {pageScope && (
-            <Tag tone="gold">{t('integration.pageDataSourceOnly', { defaultValue: 'This page only' })}</Tag>
-          )}
-          {isGroup && (
-            <HintPopover label={t('integration.groupReadOnlyTitle', { defaultValue: 'Group workspace — read-only integration view' })}>
-              {t('integration.groupReadOnlyDesc', {
-                defaultValue:
-                  'OMS binding switches require a Maison workspace. Connector data shown here is read-only. Use Page data source to view a Maison without switching the platform workspace.',
-              })}
-            </HintPopover>
-          )}
-        </span>
-        <span className="hidden h-4 w-px shrink-0 bg-surface-border sm:block" aria-hidden="true" />
         {(selectableMaisonWorkspaces.length > 0 || pageScope || isGroup) && (
           <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5">
             <label htmlFor="integration-workspace-switch" className="text-surface-muted">
@@ -643,7 +621,7 @@ export default function IntegrationLandscapePage() {
                 disabled={scopeLoading}
                 aria-busy={scopeLoading || undefined}
                 aria-label={t('integration.pageDataSource', { defaultValue: 'Page data source' })}
-                className="min-h-[32px] w-[200px] max-w-full rounded-md border border-surface-border bg-surface-card px-2 py-1 text-xs font-medium text-surface-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 disabled:opacity-60"
+                className="min-h-[32px] w-[236px] max-w-full rounded-md border border-surface-border bg-surface-card px-2 py-1 text-xs font-medium text-surface-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 disabled:opacity-60"
               >
                 <option value={FOLLOW_PLATFORM_WORKSPACE}>
                   {t('integration.pageDataSourceFollow', {
@@ -663,35 +641,27 @@ export default function IntegrationLandscapePage() {
                 {t('integration.noMaisonWorkspace', { defaultValue: 'No Maison workspace is authorized for this user.' })}
               </span>
             )}
+            {pageScope && (
+              <Tag tone="gold">{t('integration.pageDataSourceOnly', { defaultValue: 'This page only' })}</Tag>
+            )}
+            {isGroup && (
+              <HintPopover label={t('integration.groupReadOnlyTitle', { defaultValue: 'Group workspace — read-only integration view' })}>
+                {t('integration.groupReadOnlyDesc', {
+                  defaultValue:
+                    'OMS binding switches require a Maison workspace. Connector data shown here is read-only. Use Page data source to view a Maison without switching the platform workspace.',
+                })}
+              </HintPopover>
+            )}
             {scopeLoading && (
               <span role="status" className="text-surface-muted">{t('common.loading')}</span>
             )}
           </span>
         )}
         <span className="hidden h-4 w-px shrink-0 bg-surface-border sm:block" aria-hidden="true" />
-        <span className="inline-flex items-center gap-1.5">
+        <span className="inline-flex items-center gap-1.5" title={t('integration.environment')}>
           <span className="text-surface-muted">{t('integration.environment')}</span>
           <span className="rounded bg-surface-page px-1.5 py-0.5 font-mono text-xs text-surface-ink">{state.environment}</span>
         </span>
-        {activeTab === 'oms' && (boundOms && boundHealth ? (
-          <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5">
-            <span className="text-surface-muted">
-              {t('integration.currentOmsLabel', { defaultValue: 'Current OMS' })}
-            </span>
-            <span className="break-words font-medium text-surface-ink">
-              {boundOms.name}
-              <span className="ml-1 font-normal text-surface-muted">v{boundOms.version}</span>
-            </span>
-            <StatusInline tone={boundHealth.tone} label={boundHealth.label} />
-            <Tag tone={boundKind === 'simulated' ? 'gold' : 'neutral'}>
-              {sourceLabel(boundOms, t)}
-            </Tag>
-          </span>
-        ) : !isGroup ? (
-          <span className="text-surface-muted">
-            {t('integration.noOmsBoundShort', { defaultValue: 'No OMS bound in this workspace' })}
-          </span>
-        ) : null)}
         <span className="ml-auto inline-flex shrink-0 flex-wrap items-center gap-2">
           <span
             className="inline-flex items-center gap-1 tabular-nums text-surface-muted"

@@ -159,3 +159,8 @@
 
 - 单行工具栏+细分隔线：作用域（图标+名称+mono 徽标+仅本页 Tag+集团提示按钮）/ 本页数据源（200px 紧凑下拉）/ 环境 mono 徽标 / OMS 页当前绑定精简芯片（_group 冗长说明移除，提示弹层与 OMS 面板已覆盖） / 右侧：时钟图标+时间（label 收进 title）、短文案「自动刷新」开关、图标刷新按钮（aria-label/title）。新增 i18n autoRefreshShort。
 - 验证：tsc / i18n 4345 parity / hygiene / verify 全绿；Playwright 266 passed；H2 smoke 13 步 PASS；zh 截图（集团+Maison）确认 1440 单行不换行；无 console error。决策 D-149。
+
+## 23. 作用域条二次精简（移除重复作用域与 OMS 芯片）（2026-12-24）
+
+- 移除独立「作用域」段（与平台工作空间切换器及下拉显示重复）；移除 OMS 页内联「当前 OMS」芯片（绑定表头已有当前绑定徽标，OMS 面板已解释集团只读）。保留：本页数据源下拉（236px 完整显示）+ 仅本页 Tag + 集团提示按钮、环境徽标、右侧时间/自动刷新/刷新。条=本页数据源 [select] (i) | 环境 dev ... 时间 | 自动刷新 | ↻。
+- 验证：tsc / i18n 4345 parity / hygiene / verify 全绿；Playwright 266 passed（集团用例改断言下拉值）；H2 smoke 13 步 PASS；zh 截图确认集团/Maison 单行极简；无 console error。决策 D-150。
