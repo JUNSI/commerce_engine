@@ -6,7 +6,9 @@ import {
   Activity,
   AlertTriangle,
   ArrowRightLeft,
+  Building2,
   CheckCircle2,
+  Clock,
   FlaskConical,
   Info,
   RefreshCw,
@@ -607,11 +609,14 @@ export default function IntegrationLandscapePage() {
           : (platformIsGroup ? t('menu.integrationHub') : t('menu.integration'))}
       />
 
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-surface-border bg-surface-card px-4 py-3 text-xs text-surface-secondary">
-        <span className="flex flex-wrap items-center gap-1.5">
-          <span className="text-surface-muted">{t('integration.scope', { defaultValue: 'Scope' })}:</span>
-          <span className="font-medium text-surface-ink">{effectiveWorkspace?.name || '-'}</span>
-          {scopeId && <span className="font-mono text-xs text-surface-muted">{scopeId}</span>}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-surface-border bg-surface-card px-3 py-2 text-xs text-surface-secondary">
+        <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5">
+          <Building2 className="h-3.5 w-3.5 shrink-0 text-surface-muted" aria-hidden="true" />
+          <span className="text-surface-muted">{t('integration.scope', { defaultValue: 'Scope' })}</span>
+          <span className="truncate font-medium text-surface-ink">{effectiveWorkspace?.name || '-'}</span>
+          {scopeId && (
+            <span className="rounded bg-surface-page px-1.5 py-0.5 font-mono text-xs text-surface-muted">{scopeId}</span>
+          )}
           {pageScope && (
             <Tag tone="gold">{t('integration.pageDataSourceOnly', { defaultValue: 'This page only' })}</Tag>
           )}
@@ -624,10 +629,11 @@ export default function IntegrationLandscapePage() {
             </HintPopover>
           )}
         </span>
+        <span className="hidden h-4 w-px shrink-0 bg-surface-border sm:block" aria-hidden="true" />
         {(selectableMaisonWorkspaces.length > 0 || pageScope || isGroup) && (
-          <span className="flex flex-wrap items-center gap-1.5">
+          <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5">
             <label htmlFor="integration-workspace-switch" className="text-surface-muted">
-              {t('integration.pageDataSource', { defaultValue: 'Page data source' })}:
+              {t('integration.pageDataSource', { defaultValue: 'Page data source' })}
             </label>
             {selectableMaisonWorkspaces.length > 0 || pageScope ? (
               <select
@@ -637,7 +643,7 @@ export default function IntegrationLandscapePage() {
                 disabled={scopeLoading}
                 aria-busy={scopeLoading || undefined}
                 aria-label={t('integration.pageDataSource', { defaultValue: 'Page data source' })}
-                className="min-h-[36px] min-w-[200px] max-w-full rounded-md border border-surface-border bg-surface-card px-2.5 py-1.5 text-xs font-medium text-surface-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 disabled:opacity-60"
+                className="min-h-[32px] w-[200px] max-w-full rounded-md border border-surface-border bg-surface-card px-2 py-1 text-xs font-medium text-surface-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50 disabled:opacity-60"
               >
                 <option value={FOLLOW_PLATFORM_WORKSPACE}>
                   {t('integration.pageDataSourceFollow', {
@@ -662,46 +668,44 @@ export default function IntegrationLandscapePage() {
             )}
           </span>
         )}
-        <span className="flex flex-wrap items-center gap-1.5">
-          <span className="text-surface-muted">{t('integration.environment')}:</span>
-          <span className="font-mono text-surface-ink">{state.environment}</span>
+        <span className="hidden h-4 w-px shrink-0 bg-surface-border sm:block" aria-hidden="true" />
+        <span className="inline-flex items-center gap-1.5">
+          <span className="text-surface-muted">{t('integration.environment')}</span>
+          <span className="rounded bg-surface-page px-1.5 py-0.5 font-mono text-xs text-surface-ink">{state.environment}</span>
         </span>
         {activeTab === 'oms' && (boundOms && boundHealth ? (
-          <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5">
             <span className="text-surface-muted">
-              {t('integration.currentOmsLabel', { defaultValue: 'Current OMS' })}:
+              {t('integration.currentOmsLabel', { defaultValue: 'Current OMS' })}
             </span>
             <span className="break-words font-medium text-surface-ink">
-              {boundOms.name} v{boundOms.version}
+              {boundOms.name}
+              <span className="ml-1 font-normal text-surface-muted">v{boundOms.version}</span>
             </span>
             <StatusInline tone={boundHealth.tone} label={boundHealth.label} />
             <Tag tone={boundKind === 'simulated' ? 'gold' : 'neutral'}>
-              {boundKind === 'simulated' && <FlaskConical className="h-3 w-3" aria-hidden="true" />}
               {sourceLabel(boundOms, t)}
             </Tag>
-            {boundOms.lastCheckedAt && (
-              <span className="tabular-nums text-surface-muted">
-                {formatDateTime(boundOms.lastCheckedAt)}
-              </span>
-            )}
           </span>
-        ) : (
+        ) : !isGroup ? (
           <span className="text-surface-muted">
-            {isGroup
-              ? t('integration.groupNoBoundScope', { defaultValue: 'Group view · OMS bindings are Maison-scoped' })
-              : t('integration.noOmsBoundShort', { defaultValue: 'No OMS bound in this workspace' })}
+            {t('integration.noOmsBoundShort', { defaultValue: 'No OMS bound in this workspace' })}
           </span>
-        ))}
-        <span className="flex flex-wrap items-center gap-3 sm:ml-auto">
-          <span className="tabular-nums text-surface-muted">
-            {t('integration.lastUpdated', { defaultValue: 'Last updated' })}:{' '}
+        ) : null)}
+        <span className="ml-auto inline-flex shrink-0 flex-wrap items-center gap-2">
+          <span
+            className="inline-flex items-center gap-1 tabular-nums text-surface-muted"
+            title={t('integration.lastUpdated', { defaultValue: 'Last updated' })}
+          >
+            <Clock className="h-3.5 w-3.5" aria-hidden="true" />
             {lastUpdated ? formatDateTime(lastUpdated) : '-'}
           </span>
+          <span className="hidden h-4 w-px shrink-0 bg-surface-border sm:block" aria-hidden="true" />
           <Switch
             id="ic-auto-refresh"
             checked={autoRefresh}
             onChange={setAutoRefresh}
-            label={t('integration.autoRefresh', { defaultValue: 'Auto refresh (30s)' })}
+            label={t('integration.autoRefreshShort', { defaultValue: 'Auto refresh' })}
           />
           <Button
             type="button"
@@ -709,9 +713,10 @@ export default function IntegrationLandscapePage() {
             variant="secondary"
             loading={loading}
             onClick={() => void loadLandscape()}
+            aria-label={t('common.refresh', { defaultValue: 'Refresh' })}
+            title={t('common.refresh', { defaultValue: 'Refresh' })}
           >
             {!loading && <RefreshCw className="h-4 w-4" aria-hidden="true" />}
-            {t('common.refresh', { defaultValue: 'Refresh' })}
           </Button>
         </span>
       </div>

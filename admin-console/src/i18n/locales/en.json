@@ -3391,7 +3391,8 @@
     "lifecycleBulkResult": "Bulk lifecycle: {{succeeded}} succeeded, {{failed}} failed",
     "lifecycleFailed": "Lifecycle change failed",
     "omsBindingSwitchTitle": "OMS Binding & Switching",
-    "lastProbeLabel": "Last probe"
+    "lastProbeLabel": "Last probe",
+    "autoRefreshShort": "Auto refresh"
   },
   "policy": {
     "title": "Policy Simulator",

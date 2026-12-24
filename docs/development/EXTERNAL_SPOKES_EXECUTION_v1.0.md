@@ -154,3 +154,8 @@
 
 - 适配器网格卡片默认仅展示摘要（图标+名称/ID、健康+类型/来源/生命周期/只读徽标、1–2 行描述）；配置元数据（最近探测、提供方/映射、实例/环境/版本、认证方式、配置来源/版本、健康路径+详情）收进每卡「展开/收起」折叠区（aria-expanded + aria-controls）。脚栏=展开切换+操作按钮。运行行变体不变。新增 i18n lastProbeLabel。
 - 验证：tsc / i18n 4344 parity / hygiene / verify 全绿；Playwright 266 passed（目录/OMS 测试改为断言默认折叠、展开后可见）；H2 smoke 13 步 PASS；zh 截图确认紧凑卡片与展开面板（OMS 页主区高度 923 vs 展开 1133）；无 console error。决策 D-148。
+
+## 22. 集成页作用域条精简美化（2026-12-24）
+
+- 单行工具栏+细分隔线：作用域（图标+名称+mono 徽标+仅本页 Tag+集团提示按钮）/ 本页数据源（200px 紧凑下拉）/ 环境 mono 徽标 / OMS 页当前绑定精简芯片（_group 冗长说明移除，提示弹层与 OMS 面板已覆盖） / 右侧：时钟图标+时间（label 收进 title）、短文案「自动刷新」开关、图标刷新按钮（aria-label/title）。新增 i18n autoRefreshShort。
+- 验证：tsc / i18n 4345 parity / hygiene / verify 全绿；Playwright 266 passed；H2 smoke 13 步 PASS；zh 截图（集团+Maison）确认 1440 单行不换行；无 console error。决策 D-149。

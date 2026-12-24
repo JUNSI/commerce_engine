@@ -3391,7 +3391,8 @@
     "lifecycleBulkResult": "批量生命周期：{{succeeded}} 成功，{{failed}} 失败",
     "lifecycleFailed": "生命周期变更失败",
     "omsBindingSwitchTitle": "OMS 绑定与切换",
-    "lastProbeLabel": "最近探测"
+    "lastProbeLabel": "最近探测",
+    "autoRefreshShort": "自动刷新"
   },
   "policy": {
     "title": "政策模拟",
