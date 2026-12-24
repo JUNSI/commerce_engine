@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import {
   AlertTriangle,
@@ -243,10 +244,16 @@ export default function ApiCatalog({ onTryItOut }: { onTryItOut?: (group: ApiGro
     loadDynamic,
     useStatic,
   } = useApiCatalog()
+  const [searchParams] = useSearchParams()
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set())
   const [selected, setSelected] = useState<{ groupId: string; method: string; path: string } | null>(null)
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useState(() => searchParams.get('query') || searchParams.get('q') || '')
   const [mobileDetail, setMobileDetail] = useState(false)
+
+  useEffect(() => {
+    const queryParam = searchParams.get('query') || searchParams.get('q')
+    if (queryParam !== null) setSearch(queryParam)
+  }, [searchParams])
 
   useEffect(() => {
     if (groups.length === 0) return
@@ -663,9 +670,11 @@ export default function ApiCatalog({ onTryItOut }: { onTryItOut?: (group: ApiGro
                   <div className="min-w-0">
                     <span className="text-surface-muted">{t('devportal.sourceLabel', { defaultValue: '数据来源' })}：</span>
                     <span className="text-surface-ink">
-                      {mode === 'dynamic' || selectedEndpoint.group.source === 'dynamic'
-                        ? t('devportal.sourceDynamicOpenApi', { defaultValue: 'OpenAPI 动态发现' })
-                        : t('devportal.sourceStaticSnapshot', { defaultValue: '静态参考快照' })}
+                      {selectedEndpoint.group.id === 'integration-adapter-apis'
+                        ? t('devportal.sourceAdapterCatalog', { defaultValue: '适配器接口目录（Integration Runtime）' })
+                        : mode === 'dynamic' || selectedEndpoint.group.source === 'dynamic'
+                          ? t('devportal.sourceDynamicOpenApi', { defaultValue: 'OpenAPI 动态发现' })
+                          : t('devportal.sourceStaticSnapshot', { defaultValue: '静态参考快照' })}
                     </span>
                   </div>
                   <div className="min-w-0">

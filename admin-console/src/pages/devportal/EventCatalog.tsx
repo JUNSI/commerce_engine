@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { Zap, ArrowLeft, X } from 'lucide-react'
@@ -43,9 +44,15 @@ function resolveEventFields(event: EventSchema): { fields: ApiSchemaField[]; inf
 
 export default function EventCatalog() {
   const { t } = useTranslation()
+  const [searchParams] = useSearchParams()
   const [selectedName, setSelectedName] = useState<string | null>(null)
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useState(() => searchParams.get('query') || searchParams.get('q') || '')
   const [mobileDetail, setMobileDetail] = useState(false)
+
+  useEffect(() => {
+    const queryParam = searchParams.get('query') || searchParams.get('q')
+    if (queryParam !== null) setSearch(queryParam)
+  }, [searchParams])
 
   const {
     data: rawData,

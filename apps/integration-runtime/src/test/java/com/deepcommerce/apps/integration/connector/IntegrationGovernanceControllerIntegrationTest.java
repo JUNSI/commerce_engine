@@ -183,6 +183,7 @@ class IntegrationGovernanceControllerIntegrationTest {
         assertPermission("landscape", "ic:adapter:view");
         assertPermission("effectiveOms", "ic:adapter:view");
         assertPermission("effectiveAdapter", "ic:adapter:view");
+        assertPermission("adapterInterfaceCatalog", "ic:adapter:view|dp:api:view");
         assertPermission("capabilities", "ic:adapter:view");
         assertPermission("probeConnector", "ic:adapter:probe");
         assertPermission("probeAll", "ic:adapter:probe");
@@ -393,6 +394,29 @@ class IntegrationGovernanceControllerIntegrationTest {
                 .header("X-CE-Tenant-Id", "maison-a")
                 .header("X-CE-Maison-Id", "maison-a"))
             .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void adapterInterfaceCatalogExposesAllTypesForDeveloperCenter() throws Exception {
+        MvcResult result = mockMvc.perform(get("/api/v1/integrations/adapter-interfaces/catalog")
+                .header("Authorization", "Bearer " + integratorToken())
+                .header("X-CE-Tenant-Id", "maison-a")
+                .header("X-CE-Maison-Id", "maison-a"))
+            .andExpect(status().isOk())
+            .andReturn();
+        Map<String, Object> body = objectMapper.readValue(result.getResponse().getContentAsString(), Map.class);
+        List<Map<String, Object>> items = (List<Map<String, Object>>) body.get("data");
+        assertThat(items).hasSize(38);
+        Map<String, Long> byType = items.stream()
+            .collect(java.util.stream.Collectors.groupingBy(
+                row -> String.valueOf(row.get("adapterType")), java.util.stream.Collectors.counting()));
+        assertThat(byType.get("oms")).isEqualTo(9L);
+        assertThat(byType.get("payment")).isEqualTo(4L);
+        assertThat(byType.get("channel")).isEqualTo(7L);
+        assertThat(byType.get("logistics")).isEqualTo(5L);
+        assertThat(byType.get("sap")).isEqualTo(6L);
+        assertThat(byType.get("crm")).isEqualTo(7L);
+        assertThat(items).allMatch(row -> row.get("id") != null && row.get("entry") != null);
     }
 
     @Test

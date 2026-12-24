@@ -97,6 +97,19 @@ public class IntegrationGovernanceController {
         }
     }
 
+    @RequirePermission("ic:adapter:view|dp:api:view")
+    @GetMapping("/api/v1/integrations/adapter-interfaces/catalog")
+    public ResponseEntity<?> adapterInterfaceCatalog() {
+        try {
+            return ResponseEntity.ok(Result.ok(
+                governanceService.adapterInterfaceCatalog(), TraceContext.getOrCreate()));
+        } catch (DcException e) {
+            return errorResponse(e);
+        } catch (IllegalStateException e) {
+            return scopeOrInternalError(e);
+        }
+    }
+
     @RequirePermission("ic:adapter:view")
     @GetMapping("/api/v1/integrations/capabilities")
     public ResponseEntity<?> capabilities() {

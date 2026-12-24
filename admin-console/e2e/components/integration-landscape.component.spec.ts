@@ -253,6 +253,30 @@ test.describe('Integration Landscape', () => {
     await expect(page.getByRole('button', { name: 'Export' })).toBeVisible()
   })
 
+  test('adapter interface rows link to Developer Center API and Event catalogs with deep search', async ({ page }) => {
+    await page.goto('/ic/landscape?tab=oms')
+    const panel = page.getByTestId('adapter-inventory-panel')
+    await expect(panel.getByRole('heading', { name: 'Integration API inventory', level: 2 })).toBeVisible()
+    const apiRow = panel.locator('[data-testid="adapter-interface-availability"]')
+    const apiLink = apiRow.getByRole('link', { name: /Open Real-time availability query in Developer Center/ })
+    await expect(apiLink).toHaveAttribute('href', /\/devportal\/apis\?query=%2Fapi%2Fv1%2Finventory%2Favailability/)
+    const eventRow = panel.locator('[data-testid="adapter-interface-push-handoff-accepted"]')
+    const eventLink = eventRow.getByRole('link', { name: /Open Handoff accepted event in Developer Center/ })
+    await expect(eventLink).toHaveAttribute('href', /\/devportal\/events\?query=oms\.handoff\.accepted/)
+
+    await apiLink.click()
+    await expect(page).toHaveURL(/\/devportal\/apis\?query=%2Fapi%2Fv1%2Finventory%2Favailability/)
+    await expect(page.getByText('Integration Adapter APIs').first()).toBeVisible()
+    await expect(page.getByText('Real-time availability query · OMS').first()).toBeVisible()
+
+    await page.goto('/ic/landscape?tab=oms')
+    const returns = page.getByTestId('adapter-inventory-panel')
+    await returns.locator('[data-testid="adapter-interface-push-handoff-accepted"]')
+      .getByRole('link', { name: /Open Handoff accepted event in Developer Center/ }).click()
+    await expect(page).toHaveURL(/\/devportal\/events\?query=oms\.handoff\.accepted/)
+    await expect(page.getByText('oms.handoff.accepted').first()).toBeVisible()
+  })
+
   test('other adapter type pages expose effective highlighting and truthful interface inventories', async ({ page }) => {
     await installMockPlatform(page, { includeAllAdapterTypes: true })
     await loginAsMock(page, 'sys_admin', 'maison-cartier')

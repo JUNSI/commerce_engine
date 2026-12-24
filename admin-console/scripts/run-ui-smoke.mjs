@@ -143,6 +143,13 @@ await step('integration landscape real data + OMS switch', async () => {
   if ((await page.locator('[data-testid="connector-block"][aria-current="true"]').count()) !== 1) {
     throw new Error('current effective OMS card is not highlighted exactly once')
   }
+  const devCenterHref = await effectivePanel
+    .locator('[data-testid="adapter-interface-availability"] a')
+    .first()
+    .getAttribute('href')
+  if (!devCenterHref || !devCenterHref.startsWith('/devportal/apis?query=')) {
+    throw new Error('adapter interface row is not linked to Developer Center: ' + devCenterHref)
+  }
   // The non-production availability query tool was retired from the console.
   if (await page.locator('#availability-sku').count()) throw new Error('retired availability query tool still rendered')
   // OMS adapter cards are fused into the OMS binding submenu with a locked type view.

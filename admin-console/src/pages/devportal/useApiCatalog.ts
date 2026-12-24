@@ -1,9 +1,58 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { ApiGroup } from '@/data/apiData'
+import type { ApiEndpoint, ApiGroup } from '@/data/apiData'
 import { apiGroups as staticApiGroups, STATIC_REFERENCE_SNAPSHOT } from '@/data/apiData'
-import { discoveryApi } from '@/services/api'
+import { discoveryApi, integrationApi } from '@/services/api'
 import { convertOpenApiToGroup } from './devportalUtils'
+
+function buildAdapterApiGroup(items: any[], t: any): ApiGroup | null {
+  if (!Array.isArray(items) || items.length === 0) return null
+  const endpoints: ApiEndpoint[] = items.map((item) => {
+    const entry = String(item.entry || '')
+    const target = String(item.target || '')
+    const httpMatch = entry.match(/^(GET|POST|PUT|DELETE|PATCH)\s+(.+)$/i)
+    const targetMatch = target.match(/^(GET|POST|PUT|DELETE|PATCH)\s+(.+)$/i)
+    const method = String(httpMatch?.[1] || targetMatch?.[1] || 'POST').toUpperCase() as ApiEndpoint['method']
+    const path = String(httpMatch?.[2] || entry || item.id || '').trim()
+    const name = t(`integration.omsEffective.items.${item.id}.name`, { defaultValue: item.id })
+    const desc = t(`integration.omsEffective.items.${item.id}.desc`, { defaultValue: '' })
+    const catKey = item.category === 'push' && item.direction === 'OMS_TO_CE' ? 'pushOms' : item.category
+    const category = t(`integration.omsEffective.categories.${catKey}`, { defaultValue: item.category })
+    const state = t(`integration.omsEffective.states.${item.state}`, { defaultValue: item.state })
+    const typeLabel = t(`integration.types.${item.adapterType}`, { defaultValue: item.adapterType })
+    const details = [
+      `[${category}]`,
+      item.target ? `${t('integration.omsEffective.targetLabel', { defaultValue: 'Target' })}: ${item.target}` : '',
+      item.protocol ? `${t('integration.omsEffective.protocolLabel', { defaultValue: 'Protocol / Auth' })}: ${item.protocol}${item.auth ? ` · ${item.auth}` : ''}` : '',
+      state ? `${t('integration.omsEffective.colState', { defaultValue: 'State' })}: ${state}` : '',
+    ].filter(Boolean).join(' · ')
+    return {
+      method,
+      path,
+      summary: `${name} · ${typeLabel}`,
+      description: `${desc} ${details}`.trim(),
+      responses: [{
+        code: '—',
+        description: t('devportal.adapterInterfaceDefinitionOnly', {
+          defaultValue: 'Adapter interface definition; runtime state is tracked in Integration Adapter Inventory.',
+        }),
+      }],
+      source: 'dynamic' as const,
+    }
+  })
+  return {
+    id: 'integration-adapter-apis',
+    name: t('devportal.adapterApiGroupName', { defaultValue: 'Integration Adapter APIs' }),
+    description: t('devportal.adapterApiGroupDesc', {
+      defaultValue: 'OMS / payment / channel / logistics / SAP / CRM adapter interface catalog (active requests, passthrough, push, local projections).',
+    }),
+    version: 'v1',
+    status: 'beta',
+    serviceUrl: '',
+    endpoints,
+    source: 'dynamic',
+  }
+}
 
 export type ApiCatalogMode = 'dynamic' | 'static'
 
@@ -85,6 +134,7 @@ export function useApiCatalog(options: UseApiCatalogOptions = {}): UseApiCatalog
     prefetchStatic ? STATIC_REFERENCE_SNAPSHOT.updatedAt : null,
   )
   const [hasLoadedDynamic, setHasLoadedDynamic] = useState(false)
+  const [adapterItems, setAdapterItems] = useState<any[] | null>(null)
 
   const mountedRef = useRef(true)
   const requestSeqRef = useRef(0)
@@ -210,8 +260,29 @@ export function useApiCatalog(options: UseApiCatalogOptions = {}): UseApiCatalog
     }
   }, [])
 
+  useEffect(() => {
+    let active = true
+    integrationApi.adapterInterfaceCatalog()
+      .then((items) => {
+        if (active && Array.isArray(items)) setAdapterItems(items)
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const adapterGroup = useMemo(
+    () => (adapterItems ? buildAdapterApiGroup(adapterItems, t) : null),
+    [adapterItems, t],
+  )
+  const mergedGroups = useMemo(
+    () => (adapterGroup ? [...groups, adapterGroup] : groups),
+    [groups, adapterGroup],
+  )
+
   return {
-    groups,
+    groups: mergedGroups,
     mode,
     loading,
     error,

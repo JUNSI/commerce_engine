@@ -514,6 +514,44 @@ public class IntegrationGovernanceService {
         return out;
     }
 
+    /**
+     * Canonical adapter interface catalog for Developer Center documentation. Independent of
+     * the current Maison binding; includes every defined adapter interface grouped by adapterType.
+     */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> adapterInterfaceCatalog() {
+        List<Map<String, Object>> all = new ArrayList<>();
+        Map<String, Object> omsView = new LinkedHashMap<>();
+        omsView.put("connectorId", "oms-baison");
+        omsView.put("provider", "BAISON");
+        omsView.put("mappingProfile", "BAISON_V1");
+        omsView.put("simulated", true);
+        omsView.put("status", "unknown");
+        omsView.put("retired", false);
+        omsView.put("enabled", true);
+        omsView.put("authMode", "NONE");
+        omsView.put("credentialConfigured", true);
+        omsView.put("healthPath", "/health");
+        boolean callbackSecretConfigured = callbackSecret != null && !callbackSecret.isBlank();
+        appendAdapterCatalog(all, "oms",
+            buildEffectiveOmsInterfaces(omsView, null, callbackSecretConfigured));
+        appendAdapterCatalog(all, "payment", buildPaymentInterfaces());
+        appendAdapterCatalog(all, "channel", buildChannelInterfaces(true));
+        appendAdapterCatalog(all, "logistics", buildLogisticsInterfaces(true));
+        appendAdapterCatalog(all, "sap", buildSapInterfaces(true));
+        appendAdapterCatalog(all, "crm", buildCrmInterfaces(true));
+        return all;
+    }
+
+    private static void appendAdapterCatalog(List<Map<String, Object>> out, String adapterType,
+                                             List<Map<String, Object>> interfaces) {
+        for (Map<String, Object> row : interfaces) {
+            Map<String, Object> copy = new LinkedHashMap<>(row);
+            copy.put("adapterType", adapterType);
+            out.add(copy);
+        }
+    }
+
     private static boolean isActiveConnectorRow(Map<String, Object> row) {
         String status = String.valueOf(row.get("status") == null ? "" : row.get("status"));
         return !"disabled".equalsIgnoreCase(status)

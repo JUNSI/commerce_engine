@@ -1,16 +1,30 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
 import {
   Activity,
+  ExternalLink,
   Lock,
 } from 'lucide-react'
 import Badge, { type BadgeTone } from '@/components/ui/Badge'
 import EmptyState from '@/components/EmptyState'
 import PageState from '@/components/PageState'
+import { usePermission } from '@/hooks/usePermission'
 import {
   parseIntegration,
   type IntegrationConnector,
 } from './integrationUtils'
+
+function devPortalTarget(item: any): string {
+  const entry = String(item.entry || '')
+  const isHttp = /^(GET|POST|PUT|DELETE|PATCH)\s+/i.test(entry)
+  const isEvent = item.category === 'push' && !isHttp && /^[a-z0-9]+(\.[a-z0-9]+)+$/i.test(entry)
+  if (isEvent) {
+    return `/devportal/events?query=${encodeURIComponent(entry)}`
+  }
+  const query = isHttp ? entry.replace(/^(GET|POST|PUT|DELETE|PATCH)\s+/i, '').trim() : entry
+  return `/devportal/apis?query=${encodeURIComponent(query)}`
+}
 
 type InterfaceFilter = 'all' | 'active' | 'passthrough' | 'push' | 'local'
 
@@ -64,6 +78,7 @@ export default function AdapterInterfaceInventoryPanel({
   onRetry,
 }: AdapterInterfaceInventoryPanelProps) {
   const { t } = useTranslation()
+  const canViewDevPortal = usePermission('dp:api:view')
   const [filter, setFilter] = useState<InterfaceFilter>('all')
 
   const isOms = adapterType === 'oms'
@@ -284,6 +299,19 @@ export default function AdapterInterfaceInventoryPanel({
                     <p className="mt-0.5 max-w-[280px] break-words text-xs leading-relaxed text-surface-secondary">
                       {t(`integration.omsEffective.items.${item.id}.desc`, { defaultValue: '' })}
                     </p>
+                    {canViewDevPortal && (
+                      <Link
+                        to={devPortalTarget(item)}
+                        aria-label={t('integration.omsEffective.openInDevPortalAria', {
+                          name: t(`integration.omsEffective.items.${item.id}.name`, { defaultValue: item.id }),
+                          defaultValue: 'Open {{name}} in Developer Center',
+                        })}
+                        className="mt-1.5 inline-flex items-center gap-1 rounded text-xs font-medium text-status-info hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-status-info/50"
+                      >
+                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        {t('integration.omsEffective.openInDevPortal', { defaultValue: 'Developer Center' })}
+                      </Link>
+                    )}
                   </td>
                   <td className="whitespace-nowrap border-b border-l border-surface-border/70 px-3 py-2.5">
                     <div className="flex flex-col items-start gap-1">

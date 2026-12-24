@@ -995,6 +995,8 @@ export const integrationApi = {
     api.get('/api/v1/integrations/oms/effective', withWorkspaceScope(scope)),
   adapterEffective: (type: string, scope?: ApiWorkspaceScope): Promise<any> =>
     api.get(`/api/v1/integrations/adapters/${encodeURIComponent(type)}/effective`, withWorkspaceScope(scope)),
+  adapterInterfaceCatalog: (): Promise<any[]> =>
+    api.get('/api/v1/integrations/adapter-interfaces/catalog'),
   omsHistory: (scope?: ApiWorkspaceScope): Promise<any[]> =>
     api.get('/api/v1/integrations/oms/history', withWorkspaceScope(scope)),
   omsHistoryPage: (params?: {

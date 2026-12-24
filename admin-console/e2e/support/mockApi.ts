@@ -679,6 +679,22 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
     const type = decodeURIComponent(route.request().url().split('/adapters/')[1].split('/effective')[0])
     await handleEffective(route, type)
   })
+  await page.route(/\/api\/v1\/integrations\/adapter-interfaces\/catalog$/, async (route) => {
+    const oms = mockOmsInterfaces({ provider: 'BAISON', simulated: true, enabled: true, retired: false })
+      .map((item) => ({ ...item, adapterType: 'oms' }))
+    const rest = ['payment', 'channel', 'logistics', 'sap', 'crm'].flatMap((type) =>
+      mockTypeInterfaces(type, true).map((item) => ({ ...item, adapterType: type })))
+    await fulfill(route, [...oms, ...rest])
+  })
+  await page.route(/\/admin\/api\/v1\/event-schemas$/, async (route) => {
+    await fulfill(route, [
+      { name: 'oms.handoff.accepted', ceType: 'com.deepcommerce.oms.handoff.accepted', status: 'frozen-v0.1', description: 'OMS handoff accepted', example: '{"orderId":"ord-001"}' },
+      { name: 'oms.allocated', ceType: 'com.deepcommerce.oms.allocated', status: 'frozen-v0.1', description: 'OMS allocated', example: '{"orderId":"ord-001"}' },
+      { name: 'oms.shipped', ceType: 'com.deepcommerce.oms.shipped', status: 'skeleton', description: 'OMS shipped', example: '{"shipmentId":"SF001"}' },
+      { name: 'store.updated', ceType: 'com.deepcommerce.store.updated', status: 'skeleton', description: 'Store updated', example: '{"storeId":"store-001"}' },
+      { name: 'logistics.delivered', ceType: 'com.deepcommerce.logistics.delivered', status: 'frozen-v0.1', description: 'Logistics delivered', example: '{"shipmentId":"SF001"}' },
+    ])
+  })
   await page.route(/\/api\/v1\/integrations\/connectors\/[^/]+\/lifecycle$/, async (route) => {
     const id = decodeURIComponent(route.request().url().split('/connectors/')[1].split('/lifecycle')[0])
     const body = route.request().postDataJSON() || {}

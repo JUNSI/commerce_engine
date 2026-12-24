@@ -2823,7 +2823,11 @@
     "selectMessageForProto": "Select a message card or RPC request/response type to view and copy the Proto definition.",
     "shellTitle": "Developer Portal",
     "eventsTitle": "Event Catalog",
-    "grpcTitle": "gRPC Services"
+    "grpcTitle": "gRPC Services",
+    "adapterApiGroupName": "Integration Adapter APIs",
+    "adapterApiGroupDesc": "OMS / payment / channel / logistics / SAP / CRM adapter interface catalog (active requests, passthrough, push, local projections).",
+    "adapterInterfaceDefinitionOnly": "Adapter interface definition; runtime state is tracked in Integration Adapter Inventory.",
+    "sourceAdapterCatalog": "Adapter interface catalog (Integration Runtime)"
   },
   "sm": {
     "title": "Saga Orchestration Management",
@@ -3304,7 +3308,9 @@
           "desc": "Reads CRM sync records from the local sync-record table; does not call CRM."
         }
       },
-      "noEffectiveConnector": "No enabled connector"
+      "noEffectiveConnector": "No enabled connector",
+      "openInDevPortal": "Developer Center",
+      "openInDevPortalAria": "Open {{name}} in Developer Center"
     },
     "groupReadOnlyTitle": "Group workspace — read-only integration view",
     "groupReadOnlyDesc": "OMS binding switches and connector configuration require a Maison workspace. Connector data shown here is read-only. Use Page data source to view a Maison without switching the platform workspace.",

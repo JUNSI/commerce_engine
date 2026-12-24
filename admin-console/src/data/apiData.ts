@@ -910,6 +910,27 @@ export const eventSchemas: EventSchema[] = [
     example: JSON.stringify({ specversion: '1.0', type: 'com.deepcommerce.oms.allocated', source: 'oms-adapter', id: 'uuid', time: '2024-11-20T10:30:00Z', subject: 'ord-001', channel: 'WEB', traceid: 'trace-xxx', bizkey: 'ord-001', data: { orderId: 'ord-001', omsId: 'oms-001', warehouseCode: 'WH01' } }, null, 2),
   },
   {
+    name: 'oms.handoff.accepted',
+    ceType: 'com.deepcommerce.oms.handoff.accepted',
+    status: 'frozen-v0.1',
+    description: 'OMS 接单确认（Saga 交接等待事件）',
+    example: JSON.stringify({ specversion: '1.0', type: 'com.deepcommerce.oms.handoff.accepted', source: 'order-service', id: 'uuid', time: '2024-11-20T10:32:00Z', subject: 'ord-001', channel: 'WEB', traceid: 'trace-xxx', bizkey: 'ord-001', data: { handoffId: 'handoff-001', orderId: 'ord-001', vendor: 'baison', adapterVersion: '2.1.0', acceptedAt: '2024-11-20T10:32:00Z' } }, null, 2),
+  },
+  {
+    name: 'oms.shipped',
+    ceType: 'com.deepcommerce.oms.shipped',
+    status: 'skeleton',
+    description: 'OMS 发货事件（运单号/OMS 单据）',
+    example: JSON.stringify({ specversion: '1.0', type: 'com.deepcommerce.oms.shipped', source: 'order-service', id: 'uuid', time: '2024-11-20T13:30:00Z', subject: 'ord-001', channel: 'WEB', traceid: 'trace-xxx', bizkey: 'ord-001', data: { omsId: 'OMS-001', orderId: 'ord-001', shipmentId: 'SF1234567890' } }, null, 2),
+  },
+  {
+    name: 'store.updated',
+    ceType: 'com.deepcommerce.store.updated',
+    status: 'skeleton',
+    description: '门店主数据更新事件',
+    example: JSON.stringify({ specversion: '1.0', type: 'com.deepcommerce.store.updated', source: 'store-service', id: 'uuid', time: '2024-11-20T08:00:00Z', subject: 'store-001', channel: 'SYSTEM', traceid: 'trace-xxx', bizkey: 'store-001', data: { storeId: 'store-001', status: 'ACTIVE', updatedAt: '2024-11-20T08:00:00Z' } }, null, 2),
+  },
+  {
     name: 'logistics.delivered',
     ceType: 'com.deepcommerce.logistics.delivered',
     status: 'frozen-v0.1',
