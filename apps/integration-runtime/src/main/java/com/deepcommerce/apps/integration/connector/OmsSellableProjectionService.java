@@ -136,7 +136,7 @@ public class OmsSellableProjectionService {
             case "auth_error", "authentication_error" -> mapped = new MappedResult("AUTH_ERROR", false, 0,
                 nodeCode, "n/a", "OMS authentication/authorization failed", "NONE", false, false);
             case "config_error", "configuration_error" -> mapped = new MappedResult("CONFIG_ERROR", false, 0,
-                nodeCode, "n/a", "OMS connector configuration is invalid", "NONE", false, false);
+                nodeCode, "n/a", "OMS adapter configuration is invalid", "NONE", false, false);
             case "unknown" -> mapped = new MappedResult("UNKNOWN", false, 0, nodeCode, "n/a",
                 "OMS response could not be determined", "NONE", false, false);
             case "missing_field", "missing_fields" -> mapped = new MappedResult("CONFIG_ERROR", false, 0,

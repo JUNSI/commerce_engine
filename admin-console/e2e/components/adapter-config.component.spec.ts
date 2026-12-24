@@ -25,8 +25,8 @@ test.describe('Adapter connector configuration editor', () => {
     await card.getByRole('button', { name: 'Configure' }).click()
 
     await expect(page.getByText('Configure OMS-Baison')).toBeVisible()
-    await expect(page.getByLabel('Connector ID')).toHaveValue('oms-baison')
-    await expect(page.getByLabel('Connector ID')).toBeDisabled()
+    await expect(page.getByLabel('Adapter ID')).toHaveValue('oms-baison')
+    await expect(page.getByLabel('Adapter ID')).toBeDisabled()
     await expect(page.getByLabel('Endpoint')).toHaveValue('sim://oms-baison')
     await expect(page.getByLabel('Instance ID')).toBeDisabled()
 
@@ -44,9 +44,9 @@ test.describe('Adapter connector configuration editor', () => {
     await expect(applyButton).toBeEnabled()
     await applyButton.click()
 
-    await expect(page.getByText('Apply connector configuration?')).toBeVisible()
+    await expect(page.getByText('Apply adapter configuration?')).toBeVisible()
     await page.getByRole('button', { name: 'Apply configuration' }).click()
-    await expect(page.getByText('Connector configuration applied and audited')).toBeVisible()
+    await expect(page.getByText('Adapter configuration applied and audited')).toBeVisible()
 
     expect(validateBodies.length).toBeGreaterThanOrEqual(2)
     expect(applyBodies).toHaveLength(1)
@@ -73,7 +73,7 @@ test.describe('Adapter connector configuration editor', () => {
     await loginAsMock(page, 'sys_admin', 'maison-cartier')
 
     await page.goto('/ic/landscape?tab=adapters&type=oms')
-    await expect(page.getByRole('button', { name: 'New connector' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'New adapter' })).toHaveCount(0)
     const card = page
       .locator('[data-testid="connector-block"]')
       .filter({ has: page.getByRole('heading', { name: 'OMS-Baison', exact: true }) })
@@ -87,7 +87,7 @@ test.describe('Adapter connector configuration editor', () => {
     await page.getByRole('button', { name: 'Cancel' }).click()
 
     await page.goto('/ic/landscape?tab=adapters&type=payment')
-    await expect(page.getByRole('button', { name: 'New connector' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'New adapter' })).toHaveCount(0)
     const paymentCard = page
       .locator('[data-testid="connector-block"]')
       .filter({ hasText: 'Alipay (Payment Runtime)' })
@@ -102,12 +102,12 @@ test.describe('Adapter connector configuration editor', () => {
     await installMockPlatform(page)
     await loginAsMock(page, 'sys_admin', 'maison-cartier')
     await page.goto('/ic/landscape?tab=oms')
-    await page.getByRole('button', { name: 'New connector' }).click()
-    await expect(page.getByText('New connector configuration')).toBeVisible()
+    await page.getByRole('button', { name: 'New adapter' }).click()
+    await expect(page.getByText('New adapter configuration')).toBeVisible()
     await expect(page.getByLabel('Type', { exact: true })).toHaveValue('oms')
     await expect(page.getByLabel('Type', { exact: true })).toBeDisabled()
 
-    await page.getByLabel('Connector ID').fill('oms-live')
+    await page.getByLabel('Adapter ID').fill('oms-live')
     await page.getByLabel('Name', { exact: true }).fill('OMS Live')
     await page.getByLabel('Instance ID').fill('oms-live-nonprod')
     await page.getByLabel('Endpoint').fill('https://oms.example.test')
@@ -116,7 +116,7 @@ test.describe('Adapter connector configuration editor', () => {
     await expect(editor.getByText(/Validation passed/)).toBeVisible()
     await editor.getByRole('button', { name: 'Apply', exact: true }).click()
     await page.getByRole('button', { name: 'Apply configuration' }).click()
-    await expect(page.getByText('Connector configuration applied and audited')).toBeVisible()
+    await expect(page.getByText('Adapter configuration applied and audited')).toBeVisible()
   })
 
   test('configure and create actions are hidden without config permission and in the read-only group workspace', async ({ page }) => {
@@ -124,7 +124,7 @@ test.describe('Adapter connector configuration editor', () => {
     await loginAsMock(page, 'auditor', 'maison-cartier')
     await page.goto('/ic/landscape?tab=adapters&type=oms')
     await expect(page.locator('[data-testid="connector-block"]').first()).toBeVisible()
-    await expect(page.getByRole('button', { name: 'New connector' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'New adapter' })).toHaveCount(0)
     const card = page
       .locator('[data-testid="connector-block"]')
       .filter({ has: page.getByRole('heading', { name: 'OMS-Baison', exact: true }) })
@@ -140,7 +140,7 @@ test.describe('Adapter connector configuration editor', () => {
     await loginAsMock(page, 'sys_admin', 'group-richemont')
     await page.goto('/ic/landscape?tab=adapters&type=oms')
     await expect(page.locator('[data-testid="connector-block"]').first()).toBeVisible()
-    await expect(page.getByRole('button', { name: 'New connector' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'New adapter' })).toHaveCount(0)
     // Non-operable actions are hidden entirely in the read-only group workspace.
     await expect(page.getByRole('button', { name: 'Configure' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Disable', exact: true })).toHaveCount(0)

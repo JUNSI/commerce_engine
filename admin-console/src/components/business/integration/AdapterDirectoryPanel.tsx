@@ -190,7 +190,7 @@ export default function AdapterDirectoryPanel({
             <span className="block">
               {t('integration.adaptersReadOnlyDesc', {
                 defaultValue:
-                  'Connectors are sourced from Integration Runtime. Legacy adapter create/edit/enable/delete, field mapping and interface test write actions are retired here; Payment Runtime connectors are always read-only. Configuration changes use the feature-flagged declarative import path and are audited.',
+                  'Adapters are sourced from Integration Runtime. Legacy adapter create/edit/enable/delete, field mapping and interface test write actions are retired here; Payment Runtime adapters are always read-only. Configuration changes use the feature-flagged declarative import path and are audited.',
               })}
             </span>
             <span className="mt-1 flex flex-wrap items-center gap-2">
@@ -219,7 +219,7 @@ export default function AdapterDirectoryPanel({
           {canCreate && onCreate && (
             <Button type="button" size="sm" variant="primary" onClick={() => onCreate(fixedType)}>
               <Plus className="h-4 w-4" aria-hidden="true" />
-              {t('integration.configNew', { defaultValue: 'New connector' })}
+              {t('integration.configNew', { defaultValue: 'New adapter' })}
             </Button>
           )}
           <Link
@@ -245,7 +245,7 @@ export default function AdapterDirectoryPanel({
         <EmptyState
           variant="empty"
           compact
-          title={t('integration.noMatchingConnectors', { defaultValue: 'No matching connectors' })}
+          title={t('integration.noMatchingConnectors', { defaultValue: 'No matching adapters' })}
         />
       ) : (
         typeGroups.map(([type, items]) => {

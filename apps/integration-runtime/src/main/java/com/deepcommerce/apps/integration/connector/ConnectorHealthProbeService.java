@@ -60,7 +60,7 @@ public class ConnectorHealthProbeService {
 
     public Map<String, Object> probe(Connector connector, ConnectorInstance instance) {
         if (connector == null) {
-            throw new IllegalArgumentException("Connector is required for probe");
+            throw new IllegalArgumentException("Adapter is required for probe");
         }
         String endpoint = instance == null ? null : instance.getEndpoint();
         boolean httpEndpoint = endpoint != null
@@ -79,7 +79,7 @@ public class ConnectorHealthProbeService {
             result.put("status", "unknown");
             result.put("probed", false);
             result.put("healthSource", "SIMULATED_UNPROBED");
-            result.put("healthDetail", "Simulated connector status has not been verified by a live health probe");
+            result.put("healthDetail", "Simulated adapter status has not been verified by a live health probe");
             result.put("reason", "SIMULATED_UNPROBED");
             result.put("lastCheckedAt", null);
             result.put("latencyMs", null);

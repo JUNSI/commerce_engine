@@ -108,7 +108,7 @@ test.describe('Operations monitoring: list + service detail pages', () => {
     await expect(page.getByRole('heading', { name: 'OMS-Baison', level: 1 })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Failures', level: 2 })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Live probe history', level: 2 })).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Connector operation history', level: 2 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Adapter operation history', level: 2 })).toBeVisible()
     await expect(page.getByRole('heading', { name: /Host runtime/ })).toBeVisible()
     await expect(page.getByText('TIMEOUT', { exact: true }).first()).toBeVisible()
     await expect(page.getByText('Probe failed: connection refused', { exact: true }).first()).toBeVisible()

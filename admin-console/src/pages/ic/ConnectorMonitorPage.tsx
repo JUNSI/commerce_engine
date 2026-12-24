@@ -173,10 +173,10 @@ export default function ConnectorMonitorPage() {
         <div className="space-y-3">
           <EmptyState
             variant="empty"
-            title={t('monitoring.connector.notFound', { defaultValue: 'Connector not found' })}
+            title={t('monitoring.connector.notFound', { defaultValue: 'Adapter not found' })}
             description={t('monitoring.connector.notFoundDesc', {
               id,
-              defaultValue: 'No connector with id "{{id}}" was found in the current scope.',
+              defaultValue: 'No adapter with id "{{id}}" was found in the current scope.',
             })}
           />
           <Button size="sm" variant="secondary" onClick={() => navigate(listPath)}>
@@ -220,7 +220,7 @@ export default function ConnectorMonitorPage() {
         className="space-y-3 rounded-md border border-surface-border bg-surface-card p-4 text-surface-ink sm:p-5"
       >
         <h2 id="connector-monitor-overview" className="text-base font-semibold text-surface-ink">
-          {t('monitoring.connector.overview', { defaultValue: 'Connector health & activity' })}
+          {t('monitoring.connector.overview', { defaultValue: 'Adapter health & activity' })}
         </h2>
         <div className="flex flex-wrap items-center gap-2">
           {health && <StatusBadge tone={health.tone} label={health.label} icon={health.icon} size="sm" />}
@@ -283,7 +283,7 @@ export default function ConnectorMonitorPage() {
           </h2>
           <p className="mt-1 text-xs leading-relaxed text-surface-muted">
             {t('monitoring.connector.failuresHint', {
-              defaultValue: 'Failed live probes and failed connector operations recorded for this connector (latest first).',
+              defaultValue: 'Failed live probes and failed adapter operations recorded for this adapter (latest first).',
             })}
           </p>
         </div>
@@ -376,7 +376,7 @@ export default function ConnectorMonitorPage() {
         className="space-y-3 rounded-md border border-surface-border bg-surface-card p-4 text-surface-ink sm:p-5"
       >
         <h2 id="connector-monitor-operations" className="text-base font-semibold text-surface-ink">
-          {t('monitoring.connector.operationHistory', { defaultValue: 'Connector operation history' })}
+          {t('monitoring.connector.operationHistory', { defaultValue: 'Adapter operation history' })}
         </h2>
         {operationsQuery.isLoading && !operationsQuery.data ? (
           <PageState state="loading" compact />
@@ -389,7 +389,7 @@ export default function ConnectorMonitorPage() {
         ) : (
           <div className="overflow-x-auto max-w-full">
             <table className="w-full min-w-[640px] text-sm">
-              <caption className="sr-only">{t('monitoring.connector.operationHistory', { defaultValue: 'Connector operation history' })}</caption>
+              <caption className="sr-only">{t('monitoring.connector.operationHistory', { defaultValue: 'Adapter operation history' })}</caption>
               <thead className="bg-surface-subtle/60 text-xs font-semibold tracking-[0.04em] text-surface-muted">
                 <tr>
                   <th scope="col" className="px-3 py-2 text-left font-medium">{t('monitoring.connector.colTime', { defaultValue: 'Time' })}</th>
@@ -460,7 +460,7 @@ export default function ConnectorMonitorPage() {
           </h2>
           <p className="mt-1 text-xs leading-relaxed text-surface-muted">
             {t('monitoring.connector.hostRuntimeHint', {
-              defaultValue: 'Live actuator metrics of the runtime hosting this connector.',
+              defaultValue: 'Live actuator metrics of the runtime hosting this adapter.',
             })}
           </p>
         </div>

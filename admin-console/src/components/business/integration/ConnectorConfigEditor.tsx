@@ -279,7 +279,7 @@ export default function ConnectorConfigEditor({
         name: target.connectorName || target.connectorId || '',
         defaultValue: 'Configure {{name}}',
       })
-    : t('integration.configCreateTitle', { defaultValue: 'New connector configuration' })
+    : t('integration.configCreateTitle', { defaultValue: 'New adapter configuration' })
 
   const typeLabel = (value: string) => t(`integration.types.${value}`, { defaultValue: value.toUpperCase() })
   const typeLocked = isEdit || Boolean(target.type && (CONFIG_TYPES as readonly string[]).includes(target.type))
@@ -294,7 +294,7 @@ export default function ConnectorConfigEditor({
         title={title}
         description={t('integration.configDesc', {
           defaultValue:
-            'Declarative connector configuration: validate first, then apply. Applied changes are audited; credentials accept non-secret references only (env:/config:/secret:).',
+            'Declarative adapter configuration: validate first, then apply. Applied changes are audited; credentials accept non-secret references only (env:/config:/secret:).',
         })}
         size="3xl"
         busy={validating || applying}
@@ -359,7 +359,7 @@ export default function ConnectorConfigEditor({
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Input
                   id="connector-config-id"
-                  label={t('integration.configFieldId', { defaultValue: 'Connector ID' })}
+                  label={t('integration.configFieldId', { defaultValue: 'Adapter ID' })}
                   value={form.id}
                   disabled={isEdit}
                   onChange={(event) => updateForm((prev) => ({ ...prev, id: event.target.value }))}
@@ -411,7 +411,7 @@ export default function ConnectorConfigEditor({
                   <Switch
                     checked={form.simulated}
                     onChange={(checked) => updateForm((prev) => ({ ...prev, simulated: checked }))}
-                    label={t('integration.configFieldSimulated', { defaultValue: 'Simulated connector' })}
+                    label={t('integration.configFieldSimulated', { defaultValue: 'Simulated adapter' })}
                   />
                 </div>
               </div>
@@ -616,9 +616,9 @@ export default function ConnectorConfigEditor({
       <Dialog
         open={confirmOpen}
         onClose={() => setConfirmOpen(false)}
-        title={t('integration.configConfirmTitle', { defaultValue: 'Apply connector configuration?' })}
+        title={t('integration.configConfirmTitle', { defaultValue: 'Apply adapter configuration?' })}
         description={t('integration.configConfirmDesc', {
-          defaultValue: 'This writes the declarative connector definition and instances; the change is audited immediately.',
+          defaultValue: 'This writes the declarative adapter definition and instances; the change is audited immediately.',
         })}
         size="md"
         footer={(

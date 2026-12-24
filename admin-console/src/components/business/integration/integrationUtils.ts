@@ -430,7 +430,7 @@ export function availabilityPresentation(statusRaw: unknown): AvailabilityPresen
         icon: XCircle,
         statusKey: 'integration.availabilityStatus.CONFIG_ERROR',
         meaningKey: 'integration.availabilityMeaning.configError',
-        meaningDefault: 'Undetermined — OMS connector configuration is invalid; check mapping/fields',
+        meaningDefault: 'Undetermined — OMS adapter configuration is invalid; check mapping/fields',
       }
     default:
       return {
@@ -451,12 +451,12 @@ export function healthDetailLabel(item: IntegrationConnector, t: TranslateFn): s
   const detail = item.healthDetail ? String(item.healthDetail).trim() : ''
   if (detail && /simulated|not been verified/i.test(detail)) {
     return t('integration.healthDetailSample', {
-      defaultValue: 'Simulated connector status has not been verified by a live health probe.',
+      defaultValue: 'Simulated adapter status has not been verified by a live health probe.',
     })
   }
   if (detail && /no health probe recorded/i.test(detail)) {
     return t('integration.healthDetailMissing', {
-      defaultValue: 'No live health probe has been recorded for this connector.',
+      defaultValue: 'No live health probe has been recorded for this adapter.',
     })
   }
   if (item.probed === true) return detail || '-'
@@ -466,10 +466,10 @@ export function healthDetailLabel(item: IntegrationConnector, t: TranslateFn): s
     ).toUpperCase()
     return source === 'SEED' || source === 'SIMULATED_UNPROBED'
       ? t('integration.healthDetailSample', {
-          defaultValue: 'Simulated connector status has not been verified by a live health probe.',
+          defaultValue: 'Simulated adapter status has not been verified by a live health probe.',
         })
       : t('integration.healthDetailMissing', {
-          defaultValue: 'No live health probe has been recorded for this connector.',
+          defaultValue: 'No live health probe has been recorded for this adapter.',
         })
   }
   return detail

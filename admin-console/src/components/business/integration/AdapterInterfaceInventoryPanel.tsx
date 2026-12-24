@@ -95,7 +95,7 @@ export default function AdapterInterfaceInventoryPanel({
     ? `${connector.name} · ${connector.provider || '—'} / ${connector.mappingProfile || '—'}`
     : highlightedConnectors.length > 0
       ? highlightedConnectors.map((item) => item.name).join(' / ')
-      : t('integration.omsEffective.noEffectiveConnector', { defaultValue: 'No enabled connector' })
+      : t('integration.omsEffective.noEffectiveConnector', { defaultValue: 'No enabled adapter' })
 
   const categoryLabel = (category: string) => (
     category === 'push' && isOms

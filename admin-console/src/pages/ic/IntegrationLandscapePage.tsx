@@ -425,7 +425,7 @@ export default function IntegrationLandscapePage() {
             acknowledgeUnhealthy,
           }, requestScope)
         }
-        setActionMessage(t('integration.lifecycleApplied', { defaultValue: 'Connector lifecycle updated and audited' }))
+        setActionMessage(t('integration.lifecycleApplied', { defaultValue: 'Adapter lifecycle updated and audited' }))
       }
       setLifecyclePrompt(null)
       void loadLandscape()
@@ -545,7 +545,7 @@ export default function IntegrationLandscapePage() {
     if (result?.skipped || result?.probed === false) {
       return t('integration.probeSkipped', {
         name,
-        defaultValue: '{{name}}: simulated connector — live health was not verified (SIMULATED_UNPROBED).',
+        defaultValue: '{{name}}: simulated adapter — live health was not verified (SIMULATED_UNPROBED).',
       })
     }
     if (String(result?.status || '').toLowerCase() === 'healthy') {
@@ -684,7 +684,7 @@ export default function IntegrationLandscapePage() {
               <HintPopover label={t('integration.groupReadOnlyTitle', { defaultValue: 'Group workspace — read-only integration view' })}>
                 {t('integration.groupReadOnlyDesc', {
                   defaultValue:
-                    'OMS binding switches require a Maison workspace. Connector data shown here is read-only. Use Page data source to view a Maison without switching the platform workspace.',
+                    'OMS binding switches require a Maison workspace. Adapter data shown here is read-only. Use Page data source to view a Maison without switching the platform workspace.',
                 })}
               </HintPopover>
             )}
@@ -836,7 +836,7 @@ export default function IntegrationLandscapePage() {
         >
           <span>
             {t('integration.detailNotFound', {
-              defaultValue: 'Connector "{{id}}" was not found in this workspace.',
+              defaultValue: 'Adapter "{{id}}" was not found in this workspace.',
               id: detailId,
             })}
           </span>
@@ -1049,7 +1049,7 @@ export default function IntegrationLandscapePage() {
           onApplied={() => {
             setConfigTarget(null)
             setActionError(null)
-            setActionMessage(t('integration.configApplied', { defaultValue: 'Connector configuration applied and audited' }))
+            setActionMessage(t('integration.configApplied', { defaultValue: 'Adapter configuration applied and audited' }))
             void loadLandscape()
             void queryClient.invalidateQueries({ queryKey: ['ic-adapter-effective'] })
             void queryClient.invalidateQueries({ queryKey: ['ic-operations'] })

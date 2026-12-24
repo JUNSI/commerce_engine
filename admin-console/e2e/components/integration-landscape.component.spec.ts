@@ -153,7 +153,7 @@ test.describe('Integration Landscape', () => {
     await expect(page.getByText('Scoped Operation Timeline')).toHaveCount(0)
     await expect(page.getByText('Recent Live Probe Results')).toHaveCount(0)
     await expect(page.getByText('External Master Data Projections')).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Probe All Live Connectors' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Probe All Live Adapters' })).toHaveCount(0)
     await expect(page.locator('#runtime-connector-health article')).toHaveCount(3)
 
     await page.goto('/ic/landscape?tab=oms')
@@ -179,7 +179,7 @@ test.describe('Integration Landscape', () => {
     await nav.getByRole('link', { name: 'Runtime & Governance', exact: true }).click()
     await expect(page).toHaveURL(/tab=runtime/)
     await expect(page.getByText('Runtime health summary')).toBeVisible()
-    await expect(page.getByText('Connector health')).toBeVisible()
+    await expect(page.getByText('Adapter health')).toBeVisible()
     await expect(page.locator('#runtime-connector-health article')).toHaveCount(3)
     await expect(page.locator('#runtime-connector-health article').filter({ hasText: 'OMS-Baison' }).first()).toBeVisible()
     await expect(page.locator('#runtime-connector-health article').filter({ hasText: 'Alipay (Payment Runtime)' }).first()).toBeVisible()
@@ -294,7 +294,7 @@ test.describe('Integration Landscape', () => {
       { type: 'channel', heading: 'Tmall', highlighted: true, count: 7, context: 'Based on the current effective Channel: Tmall', rowId: 'channel-order-handoff', rowText: 'Capability only (not wired)' },
       { type: 'logistics', heading: 'SF Express', highlighted: true, count: 5, context: 'Based on the current effective Logistics: SF Express', rowId: 'logi-route-callback', rowText: 'Not wired' },
       { type: 'sap', heading: 'SAP-PO', highlighted: true, count: 6, context: 'Based on the current effective SAP: SAP-PO', rowId: 'sap-master-sales-context', rowText: 'Local projection' },
-      { type: 'crm', heading: 'Webpower', highlighted: false, count: 7, context: 'Based on the current effective CRM: No enabled connector', rowId: 'crm-contact-sync', rowText: 'Inactive' },
+      { type: 'crm', heading: 'Webpower', highlighted: false, count: 7, context: 'Based on the current effective CRM: No enabled adapter', rowId: 'crm-contact-sync', rowText: 'Inactive' },
     ]
     for (const item of cases) {
       await page.goto(`/ic/landscape?tab=adapters&type=${item.type}`)
@@ -321,8 +321,8 @@ test.describe('Integration Landscape', () => {
     await page.goto('/ic/landscape?tab=runtime')
     await page.getByRole('button', { name: /Recent activity/ }).click()
     await expect(page.getByText('Scoped Operation Timeline')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Probe All Live Connectors' })).toBeVisible()
-    await page.getByRole('button', { name: 'Probe All Live Connectors' }).click()
+    await expect(page.getByRole('button', { name: 'Probe All Live Adapters' })).toBeVisible()
+    await page.getByRole('button', { name: 'Probe All Live Adapters' }).click()
     await expect(page.getByText('Probe complete: 0 healthy, 0 failed, 0 simulated skipped.')).toBeVisible()
   })
 

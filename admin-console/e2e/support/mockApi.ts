@@ -249,7 +249,7 @@ const EXTRA_INTEGRATIONS = [
   {
     connectorId: 'crm-webpower', name: 'Webpower', type: 'crm', status: 'disabled', storedStatus: 'disabled',
     probed: false, healthSource: 'SIMULATED_UNPROBED',
-    healthDetail: 'Connector is disabled in configuration',
+    healthDetail: 'Adapter is disabled in configuration',
     version: '1.0.0', simulated: true, source: 'SIMULATOR:crm-webpower', owner: 'INTEGRATION',
     authorized: true, authorizationSource: 'NOT_REQUIRED', authorizationApplicable: false, bound: false,
     readOnly: false, switchable: false, healthGate: 'NOT_APPLICABLE', requiresHealthAck: false,
@@ -795,12 +795,12 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
       if (!c || typeof c !== 'object') continue
       if (!c.id || !/^[a-z0-9][a-z0-9._-]{1,63}$/.test(String(c.id))) errors.push(`connector[${c.id || ''}].id must match ^[a-z0-9][a-z0-9._-]{1,63}$`)
       if (!c.name) errors.push(`connector[${c.id || ''}].name is required`)
-      if (c.type === 'payment') errors.push(`connector[${c.id || ''}].type must be one of [oms, logistics, sap, crm, channel] (Payment connectors are owned by Payment Runtime)`)
+      if (c.type === 'payment') errors.push(`adapter[${c.id || ''}].type must be one of [oms, logistics, sap, crm, channel] (Payment adapters are owned by Payment Runtime)`)
       for (const i of (c.instances || [])) {
-        if (!/^(https?:\/\/|sim:\/\/)/.test(String(i.endpoint || ''))) errors.push(`connector[${c.id}].instance[${i.id}].endpoint must be http(s):// or sim://`)
-        if (i.authMode && i.authMode !== 'NONE' && !/^(env:|config:|secret:)/.test(String(i.credentialRef || ''))) errors.push(`connector[${c.id}].instance[${i.id}].credentialRef must be a non-secret reference (env:/config:/secret:)`)
+        if (!/^(https?:\/\/|sim:\/\/)/.test(String(i.endpoint || ''))) errors.push(`adapter[${c.id}].instance[${i.id}].endpoint must be http(s):// or sim://`)
+        if (i.authMode && i.authMode !== 'NONE' && !/^(env:|config:|secret:)/.test(String(i.credentialRef || ''))) errors.push(`adapter[${c.id}].instance[${i.id}].credentialRef must be a non-secret reference (env:/config:/secret:)`)
       }
-      if (!errors.length) changes.push(`UPDATE connector ${c.id}`)
+      if (!errors.length) changes.push(`UPDATE adapter ${c.id}`)
     }
     await fulfill(route, errors.length
       ? { valid: false, dryRun: true, errors }
@@ -813,7 +813,7 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
       valid: true, dryRun: false, applied: true,
       connectorCount: connectors.length,
       instanceCount: connectors.reduce((n: number, c: any) => n + ((c.instances || []).length), 0),
-      changes: connectors.map((c: any) => `UPDATE connector ${c.id}`),
+      changes: connectors.map((c: any) => `UPDATE adapter ${c.id}`),
     })
   })
   await page.route(/\/api\/v1\/integrations\/master-data\/status/, async (route) => {

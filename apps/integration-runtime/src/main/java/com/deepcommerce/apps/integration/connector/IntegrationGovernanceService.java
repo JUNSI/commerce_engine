@@ -45,8 +45,8 @@ public class IntegrationGovernanceService {
     private static final ObjectMapper AUDIT_MAPPER = new ObjectMapper();
     private static final String OMS_CONNECTOR_TYPE = "oms";
     private static final String HEALTH_PROBE_MISSING_SIMULATED =
-        "Simulated connector status has not been verified by a live health probe";
-    private static final String HEALTH_PROBE_MISSING = "No health probe recorded for this connector";
+        "Simulated adapter status has not been verified by a live health probe";
+    private static final String HEALTH_PROBE_MISSING = "No health probe recorded for this adapter";
     private static final String PAYMENT_READ_ONLY_REASON =
         "Managed by Payment Runtime; read-only in Integration landscape";
     private static final String GROUP_READ_ONLY_REASON =
@@ -240,11 +240,11 @@ public class IntegrationGovernanceService {
             if (retired) {
                 healthSource = sourceInfo.simulated() ? "SIMULATED_UNPROBED" : "UNPROBED";
                 effectiveStatus = "retired";
-                healthDetail = "Connector is retired (read-only archive)";
+                healthDetail = "Adapter is retired (read-only archive)";
             } else if (disabled) {
                 healthSource = sourceInfo.simulated() ? "SIMULATED_UNPROBED" : "UNPROBED";
                 effectiveStatus = "disabled";
-                healthDetail = !enabled ? "Connector is disabled (lifecycle)" : "Connector is disabled in configuration";
+                healthDetail = !enabled ? "Adapter is disabled (lifecycle)" : "Adapter is disabled in configuration";
             } else if (probed) {
                 healthSource = "PROBE";
                 effectiveStatus = latest.getStatus() == null ? "unknown" : latest.getStatus();
@@ -261,7 +261,7 @@ public class IntegrationGovernanceService {
             boolean readOnly = paymentOwned || groupWorkspace || retired;
             String readOnlyReason = paymentOwned
                 ? PAYMENT_READ_ONLY_REASON
-                : (groupWorkspace ? GROUP_READ_ONLY_REASON : (retired ? "Connector is retired (read-only archive)" : null));
+                : (groupWorkspace ? GROUP_READ_ONLY_REASON : (retired ? "Adapter is retired (read-only archive)" : null));
             String healthGate = resolveHealthGate(isOms, disabled, instanceConfigured, probed, effectiveStatus,
                 bindingInstanceMissing);
             if (retired) {
@@ -850,11 +850,11 @@ public class IntegrationGovernanceService {
             throw new DcException(DcErrorCode.INVALID_REQUEST, "connectorId is required");
         }
         Connector connector = connectorRepository.findById(connectorId.trim())
-            .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND, "Connector not found: " + connectorId));
+            .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND, "Adapter not found: " + connectorId));
         ConnectorInstance instance = resolveProbeInstance(connector.getId(), instanceId, environment);
         if (instance == null) {
             throw new DcException(DcErrorCode.INVALID_REQUEST,
-                "No connector instance configured for connector " + connector.getId()
+                "No adapter instance configured for adapter " + connector.getId()
                     + (environment == null || environment.isBlank() ? "" : " in environment " + environment));
         }
         Map<String, Object> result = healthProbeService.probe(connector, instance);
@@ -951,27 +951,27 @@ public class IntegrationGovernanceService {
         String targetConnectorId = connectorId.trim();
         Connector connector = connectorRepository.findById(targetConnectorId)
             .orElseThrow(() -> rejectSwitch(scope, targetConnectorId, trimmedReason, effectiveActor,
-                "Connector not found: " + targetConnectorId, DcErrorCode.NOT_FOUND));
+                "Adapter not found: " + targetConnectorId, DcErrorCode.NOT_FOUND));
         if (isPaymentConnector(connector)) {
             throw rejectSwitch(scope, targetConnectorId, trimmedReason, effectiveActor,
                 PAYMENT_READ_ONLY_REASON, DcErrorCode.FORBIDDEN);
         }
         if (!OMS_CONNECTOR_TYPE.equalsIgnoreCase(connector.getType())) {
             throw rejectSwitch(scope, targetConnectorId, trimmedReason, effectiveActor,
-                "Only OMS connector binding can be switched here", DcErrorCode.INVALID_REQUEST);
+                "Only OMS adapter binding can be switched here", DcErrorCode.INVALID_REQUEST);
         }
         if ("disabled".equalsIgnoreCase(connector.getStatus())) {
             throw rejectSwitch(scope, targetConnectorId, trimmedReason, effectiveActor,
-                "Connector is disabled: " + connector.getStatus(), DcErrorCode.INVALID_REQUEST);
+                "Adapter is disabled: " + connector.getStatus(), DcErrorCode.INVALID_REQUEST);
         }
         ConnectorInstance targetInstance = resolveTargetInstance(targetConnectorId, instanceId, environment);
         if (targetInstance == null) {
             throw rejectSwitch(scope, targetConnectorId, trimmedReason, effectiveActor,
-                "No target instance configured for connector " + targetConnectorId, DcErrorCode.INVALID_REQUEST);
+                "No target instance configured for adapter " + targetConnectorId, DcErrorCode.INVALID_REQUEST);
         }
         if ("disabled".equalsIgnoreCase(targetInstance.getStatus())) {
             throw rejectSwitch(scope, targetConnectorId, trimmedReason, effectiveActor,
-                "Connector instance is disabled: " + targetInstance.getStatus(), DcErrorCode.INVALID_REQUEST);
+                "Adapter instance is disabled: " + targetInstance.getStatus(), DcErrorCode.INVALID_REQUEST);
         }
 
         // A target OMS binding must never steal a connector actively bound to another Maison.
@@ -983,7 +983,7 @@ public class IntegrationGovernanceService {
                 boolean sameScope = tenantId.equals(existing.getTenantId()) && maisonId.equals(existing.getMaisonId());
                 if (!sameScope) {
                     throw rejectSwitch(scope, targetConnectorId, trimmedReason, effectiveActor,
-                        "Target OMS connector is already bound to another Maison", DcErrorCode.FORBIDDEN);
+                        "Target OMS adapter is already bound to another Maison", DcErrorCode.FORBIDDEN);
                 }
             }
         }
@@ -998,7 +998,7 @@ public class IntegrationGovernanceService {
         if (current != null && targetConnectorId.equals(current.getConnectorId())) {
             if (!Boolean.TRUE.equals(current.getAuthorized())) {
                 throw rejectSwitch(scope, targetConnectorId, trimmedReason, effectiveActor,
-                    "Bound OMS connector is not authorized for this Maison", DcErrorCode.FORBIDDEN);
+                    "Bound OMS adapter is not authorized for this Maison", DcErrorCode.FORBIDDEN);
             }
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("tenantId", tenantId);
@@ -1021,7 +1021,7 @@ public class IntegrationGovernanceService {
         AuthorizationDecision targetAuthorization = resolveAuthorization(tenantId, maisonId, targetConnectorId, current);
         if (!targetAuthorization.authorized()) {
             throw rejectSwitch(scope, targetConnectorId, trimmedReason, effectiveActor,
-                "Target OMS connector is not authorized for this Maison", DcErrorCode.FORBIDDEN);
+                "Target OMS adapter is not authorized for this Maison", DcErrorCode.FORBIDDEN);
         }
 
         // Health gate: only a LIVE healthy probe passes without explicit acknowledgement.
@@ -1033,14 +1033,14 @@ public class IntegrationGovernanceService {
             String healthMessage;
             if (latest != null && "LIVE".equalsIgnoreCase(latest.getSource()) && !simulated
                     && !"healthy".equalsIgnoreCase(latest.getStatus())) {
-                healthMessage = "Target OMS connector health probe is unhealthy: "
+                healthMessage = "Target OMS adapter health probe is unhealthy: "
                     + firstNonBlank(latest.getReason(), latest.getDetail(), latest.getStatus());
                 throw rejectSwitch(scope, targetConnectorId, trimmedReason, effectiveActor,
                     healthMessage, DcErrorCode.INVALID_REQUEST);
             }
             if (!acknowledgeUnprobed) {
                 throw rejectSwitch(scope, targetConnectorId, trimmedReason, effectiveActor,
-                    "Target OMS connector health has not been verified by a live probe; "
+                    "Target OMS adapter health has not been verified by a live probe; "
                         + "explicit acknowledgeUnprobed is required", DcErrorCode.INVALID_REQUEST);
             }
         }
@@ -1240,14 +1240,14 @@ public class IntegrationGovernanceService {
         }
         MaisonConnectorBinding binding = bindingRepository
             .findByTenantIdAndMaisonIdAndConnectorType(tenantId, maisonId, OMS_CONNECTOR_TYPE)
-            .orElseThrow(() -> new DcException(DcErrorCode.INVALID_REQUEST, "No OMS connector bound for tenant/maison"));
+            .orElseThrow(() -> new DcException(DcErrorCode.INVALID_REQUEST, "No OMS adapter bound for tenant/maison"));
         if (!Boolean.TRUE.equals(binding.getAuthorized())) {
-            throw new DcException(DcErrorCode.FORBIDDEN, "Bound OMS connector is not authorized");
+            throw new DcException(DcErrorCode.FORBIDDEN, "Bound OMS adapter is not authorized");
         }
         Connector connector = connectorRepository.findById(binding.getConnectorId())
-            .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND, "Bound OMS connector not found"));
+            .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND, "Bound OMS adapter not found"));
         if (!OMS_CONNECTOR_TYPE.equalsIgnoreCase(connector.getType()) || isPaymentConnector(connector)) {
-            throw new DcException(DcErrorCode.FORBIDDEN, "Bound connector is not an authorized OMS connector");
+            throw new DcException(DcErrorCode.FORBIDDEN, "Bound adapter is not an authorized OMS adapter");
         }
         ConnectorInstance instance = binding.getInstanceId() == null ? null
             : instanceRepository.findById(binding.getInstanceId()).orElse(null);
@@ -1317,12 +1317,12 @@ public class IntegrationGovernanceService {
             ConnectorInstance instance = instanceRepository.findById(instanceId.trim()).orElse(null);
             if (instance == null || !connectorId.equals(instance.getConnectorId())) {
                 throw new DcException(DcErrorCode.INVALID_REQUEST,
-                    "Connector instance not found for connector " + connectorId + ": " + instanceId);
+                    "Adapter instance not found for adapter " + connectorId + ": " + instanceId);
             }
             if (environment != null && !environment.isBlank()
                     && !environment.trim().equalsIgnoreCase(instance.getEnvironment())) {
                 throw new DcException(DcErrorCode.INVALID_REQUEST,
-                    "Connector instance environment does not match requested environment: "
+                    "Adapter instance environment does not match requested environment: "
                         + instance.getEnvironment() + " vs " + environment);
             }
             return instance;
@@ -1342,7 +1342,7 @@ public class IntegrationGovernanceService {
                 if (requested.equalsIgnoreCase(instance.getEnvironment())) return instance;
             }
             throw new DcException(DcErrorCode.INVALID_REQUEST,
-                "No connector instance configured for environment: " + environment);
+                "No adapter instance configured for environment: " + environment);
         }
         String fallback = normalizeEnvironment(defaultEnvironment);
         if (fallback != null) {
@@ -1745,17 +1745,17 @@ public class IntegrationGovernanceService {
         }
         try {
             seedConnector("oms-baison", "OMS-Baison", "oms", "2.1.0", "healthy", true, "INTEGRATION",
-                "Synthetic OMS A connector for non-production simulation", "BAISON", "BAISON_V1");
+                "Synthetic OMS A adapter for non-production simulation", "BAISON", "BAISON_V1");
             seedConnector("oms-baison-canary", "OMS-Baison Canary", "oms", "2.2.0", "healthy", true, "INTEGRATION",
-                "Synthetic OMS A canary connector for switch verification", "BAISON", "BAISON_V1");
+                "Synthetic OMS A canary adapter for switch verification", "BAISON", "BAISON_V1");
             seedConnector("oms-baozun", "OMS-Baozun", "oms", "1.8.3", "healthy", true, "INTEGRATION",
-                "Synthetic OMS B connector for non-production simulation", "BAOZUN", "BAOZUN_V1");
+                "Synthetic OMS B adapter for non-production simulation", "BAOZUN", "BAOZUN_V1");
             seedConnector("sap-po", "SAP-PO", "sap", "4.0.0", "healthy", true, "INTEGRATION",
-                "Read-only enterprise master data reference connector", "GENERIC", null);
+                "Read-only enterprise master data reference adapter", "GENERIC", null);
             seedConnector("crm-webpower", "Webpower", "crm", "1.0.0", "disabled", true, "INTEGRATION",
-                "CRM connector disabled in local synthetic environment", "GENERIC", null);
+                "CRM adapter disabled in local synthetic environment", "GENERIC", null);
             seedConnector("logi-sf", "SF Express", "logistics", "1.2.0", "healthy", true, "INTEGRATION",
-                "Logistics connector (synthetic)", "GENERIC", null);
+                "Logistics adapter (synthetic)", "GENERIC", null);
             seedConnector("channel-tmall", "Tmall", "channel", "2.0.0", "healthy", true, "INTEGRATION",
                 "Channel adapter (synthetic)", "GENERIC", null);
             seedConnector("payment-alipay", "Alipay (Payment Runtime)", "payment", "3.0.1", "healthy", true, "PAYMENT",
@@ -1767,7 +1767,7 @@ public class IntegrationGovernanceService {
             seedAuthorization("maison-a", "maison-a", "oms-baison", "SEED");
             seedAuthorization("maison-a", "maison-a", "oms-baison-canary", "SEED");
             seedAuthorization("maison-b", "maison-b", "oms-baozun", "SEED");
-            log.info("[Synthetic] Integration connector landscape seed ready");
+            log.info("[Synthetic] Integration adapter landscape seed ready");
         } catch (Exception e) {
             log.warn("[Synthetic] Integration seed failed: {}", e.getMessage());
         }

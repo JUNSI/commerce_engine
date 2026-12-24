@@ -80,7 +80,7 @@ public class IntegrationLifecycleService {
             boolean healthy = latest != null && "healthy".equalsIgnoreCase(latest.getStatus());
             if (!simulated && !healthy && !acknowledgeUnhealthy) {
                 throw new DcException(DcErrorCode.CONFLICT,
-                    "HEALTH_ACK_REQUIRED: connector is not probe-healthy; acknowledge to enable anyway");
+                    "HEALTH_ACK_REQUIRED: adapter is not probe-healthy; acknowledge to enable anyway");
             }
         } else {
             MaisonConnectorBinding binding = bindingRepository
@@ -200,7 +200,7 @@ public class IntegrationLifecycleService {
     private void requireFlag() {
         if (!lifecycleEnabled) {
             throw new DcException(DcErrorCode.FORBIDDEN,
-                "Connector lifecycle management is disabled in this environment (ce.integration.lifecycle.enabled=false)");
+                "Adapter lifecycle management is disabled in this environment (ce.integration.lifecycle.enabled=false)");
         }
     }
 
@@ -226,7 +226,7 @@ public class IntegrationLifecycleService {
     private Connector requireConfigurableConnector(String connectorId) {
         String id = connectorId == null ? "" : connectorId.trim();
         Connector connector = connectorRepository.findById(id)
-            .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND, "Connector not found: " + id));
+            .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND, "Adapter not found: " + id));
         String type = connector.getType() == null ? "" : connector.getType().toLowerCase();
         if ("payment".equals(type) || !LIFECYCLE_TYPES.contains(type)) {
             throw new DcException(DcErrorCode.FORBIDDEN, "Lifecycle management applies to integration-owned connectors only");
@@ -237,9 +237,9 @@ public class IntegrationLifecycleService {
     private ConnectorInstance resolveInstance(Connector connector, String instanceId, String environment) {
         if (instanceId != null && !instanceId.isBlank()) {
             ConnectorInstance instance = instanceRepository.findById(instanceId.trim())
-                .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND, "Connector instance not found: " + instanceId));
+                .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND, "Adapter instance not found: " + instanceId));
             if (!connector.getId().equals(instance.getConnectorId())) {
-                throw new DcException(DcErrorCode.INVALID_REQUEST, "Instance does not belong to connector " + connector.getId());
+                throw new DcException(DcErrorCode.INVALID_REQUEST, "Instance does not belong to adapter " + connector.getId());
             }
             return instance;
         }
@@ -252,11 +252,11 @@ public class IntegrationLifecycleService {
             }
         }
         if (instances.isEmpty()) {
-            throw new DcException(DcErrorCode.NOT_FOUND, "No connector instance configured for connector " + connector.getId());
+            throw new DcException(DcErrorCode.NOT_FOUND, "No adapter instance configured for adapter " + connector.getId());
         }
         if (instances.size() > 1) {
             throw new DcException(DcErrorCode.INVALID_REQUEST,
-                "environment or instanceId is required for connector with multiple instances: " + connector.getId());
+                "environment or instanceId is required for adapter with multiple instances: " + connector.getId());
         }
         return instances.get(0);
     }

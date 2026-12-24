@@ -2079,7 +2079,7 @@ export const RUNTIME_OPERATIONS = [
     "path": "/api/v1/integrations/connectors/config/apply",
     "contract": "active/inventory.yaml",
     "ownerRuntime": "integration-runtime",
-    "summary": "应用声明式连接器/实例配置（需 ic:adapter:config；feature flag 默认关闭）",
+    "summary": "应用声明式适配器/实例配置（需 ic:adapter:config；feature flag 默认关闭）",
     "tags": [
       "Integration Governance"
     ],
@@ -2094,7 +2094,7 @@ export const RUNTIME_OPERATIONS = [
     "path": "/api/v1/integrations/connectors/config/validate",
     "contract": "active/inventory.yaml",
     "ownerRuntime": "integration-runtime",
-    "summary": "校验收敛式连接器/实例配置（需 ic:adapter:config；dry-run 不写入）",
+    "summary": "校验收敛式适配器/实例配置（需 ic:adapter:config；dry-run 不写入）",
     "tags": [
       "Integration Governance"
     ],
@@ -2109,7 +2109,7 @@ export const RUNTIME_OPERATIONS = [
     "path": "/api/v1/integrations/connectors/probe",
     "contract": "active/inventory.yaml",
     "ownerRuntime": "integration-runtime",
-    "summary": "批量探测实时连接器（需 ic:adapter:probe；仅 Maison）",
+    "summary": "批量探测实时适配器（需 ic:adapter:probe；仅 Maison）",
     "tags": [
       "Integration Governance"
     ],
@@ -2214,7 +2214,7 @@ export const RUNTIME_OPERATIONS = [
     "path": "/api/v1/integrations/landscape",
     "contract": "active/inventory.yaml",
     "ownerRuntime": "integration-runtime",
-    "summary": "连接器全景（Integration Runtime 唯一权威；需 ic:adapter:view）",
+    "summary": "适配器全景（Integration Runtime 唯一权威；需 ic:adapter:view）",
     "tags": [
       "Integration Governance"
     ],
@@ -2420,7 +2420,7 @@ export const RUNTIME_OPERATIONS = [
     "path": "/api/v1/integrations/operations",
     "contract": "active/inventory.yaml",
     "ownerRuntime": "integration-runtime",
-    "summary": "当前 Maison 连接器操作时间线（需 ic:adapter:view）",
+    "summary": "当前 Maison 适配器操作时间线（需 ic:adapter:view）",
     "tags": [
       "Integration Governance"
     ],

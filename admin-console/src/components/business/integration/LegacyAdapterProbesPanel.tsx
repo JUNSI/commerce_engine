@@ -81,7 +81,7 @@ export default function LegacyAdapterProbesPanel() {
         <div id="legacy-adapter-probes-panel" className="space-y-3 border-t border-surface-border px-4 py-4 sm:px-5">
           <p className="text-xs leading-relaxed text-surface-muted">
             {t('integration.legacyProbesNote', {
-              defaultValue: 'Probes of retired legacy adapter services. Integration Runtime connector health above is the authoritative source; this section is historical reference only.',
+              defaultValue: 'Probes of retired legacy adapter services. Integration Runtime adapter health above is the authoritative source; this section is historical reference only.',
             })}
           </p>
           {query.isLoading && (

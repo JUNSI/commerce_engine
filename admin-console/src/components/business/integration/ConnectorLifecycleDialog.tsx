@@ -93,7 +93,7 @@ export default function ConnectorLifecycleDialog({ prompt, submitting = false, o
       <div className="space-y-3">
         {bulk && (
           <p className="text-sm text-surface-secondary">
-            {t('integration.lifecycleBulkCount', { count, defaultValue: 'Applies to {{count}} connectors in the current filter.' })}
+            {t('integration.lifecycleBulkCount', { count, defaultValue: 'Applies to {{count}} adapters in the current filter.' })}
           </p>
         )}
         {isEnable && (
@@ -108,7 +108,7 @@ export default function ConnectorLifecycleDialog({ prompt, submitting = false, o
               />
               <span className="min-w-0 break-words">
                 {t('integration.lifecycleAckUnhealthy', {
-                  defaultValue: 'I acknowledge the connector may not be probe-healthy and still want to enable it.',
+                  defaultValue: 'I acknowledge the adapter may not be probe-healthy and still want to enable it.',
                 })}
               </span>
             </label>
@@ -117,14 +117,14 @@ export default function ConnectorLifecycleDialog({ prompt, submitting = false, o
         {isDisable && (
           <p className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
             {t('integration.lifecycleDisableWarn', {
-              defaultValue: 'Disabling skips probes/switches for this connector. An active OMS binding cannot be disabled — switch the binding first.',
+              defaultValue: 'Disabling skips probes/switches for this adapter. An active OMS binding cannot be disabled — switch the binding first.',
             })}
           </p>
         )}
         {isRetire && (
           <p className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
             {t('integration.lifecycleRetireWarn', {
-              defaultValue: 'Retiring makes the connector a read-only archive entry: it cannot be enabled, switched, probed or reconfigured until restored.',
+              defaultValue: 'Retiring makes the adapter a read-only archive entry: it cannot be enabled, switched, probed or reconfigured until restored.',
             })}
           </p>
         )}

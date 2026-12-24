@@ -185,6 +185,6 @@ class SpokeGateTest {
         DcException error = assertThrows(DcException.class,
             () -> service.queryAvailability(Map.of("sku", "SKU-1")));
         assertEquals(DcErrorCode.INVALID_REQUEST, error.getErrorCode());
-        assertTrue(error.getMessage().contains("No OMS connector bound"));
+        assertTrue(error.getMessage().contains("No OMS adapter bound"));
     }
 }

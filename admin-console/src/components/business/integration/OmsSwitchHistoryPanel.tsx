@@ -162,12 +162,12 @@ export default function OmsSwitchHistoryPanel({
             >
               <NativeSelect
                 id="oms-history-connector"
-                aria-label={t('integration.connector', { defaultValue: 'Connector' })}
+                aria-label={t('integration.connector', { defaultValue: 'Adapter' })}
                 value={draftFilters.connectorId || ''}
                 onChange={(e) => setDraftFilters({ ...draftFilters, connectorId: e.target.value || undefined })}
                 className="w-full"
               >
-                <option value="">{t('integration.filterAllConnectors', { defaultValue: 'All connectors' })}</option>
+                <option value="">{t('integration.filterAllConnectors', { defaultValue: 'All adapters' })}</option>
                 {omsConnectors.map((item) => (
                   <option key={item.id} value={item.id}>{item.name}</option>
                 ))}

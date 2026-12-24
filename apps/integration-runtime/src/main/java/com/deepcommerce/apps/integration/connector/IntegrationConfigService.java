@@ -57,7 +57,7 @@ public class IntegrationConfigService {
             throw new DcException(DcErrorCode.INVALID_REQUEST, "connectorId is required");
         }
         Connector connector = connectorRepository.findById(id)
-            .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND, "Connector not found: " + id));
+            .orElseThrow(() -> new DcException(DcErrorCode.NOT_FOUND, "Adapter not found: " + id));
         if ("payment".equalsIgnoreCase(connector.getType())) {
             throw new DcException(DcErrorCode.FORBIDDEN, "Payment connectors are owned by Payment Runtime");
         }
@@ -109,7 +109,7 @@ public class IntegrationConfigService {
     public Map<String, Object> applyConfig(Map<String, Object> body) {
         if (!configApplyEnabled) {
             throw new DcException(DcErrorCode.FORBIDDEN,
-                "Declarative connector configuration apply is disabled in this environment");
+                "Declarative adapter configuration apply is disabled in this environment");
         }
         return process(body, true);
     }
@@ -123,7 +123,7 @@ public class IntegrationConfigService {
         List<Map<String, Object>> definitions = new ArrayList<>();
         for (Object raw : rawConnectors) {
             if (!(raw instanceof Map<?, ?> map)) {
-                throw new DcException(DcErrorCode.INVALID_REQUEST, "Each connector definition must be an object");
+                throw new DcException(DcErrorCode.INVALID_REQUEST, "Each adapter definition must be an object");
             }
             definitions.add((Map<String, Object>) map);
         }
@@ -135,7 +135,7 @@ public class IntegrationConfigService {
         Set<String> seenInstances = new java.util.HashSet<>();
 
         for (Map<String, Object> def : definitions) {
-            String prefix = "connector[" + text(def.get("id")) + "]";
+            String prefix = "adapter[" + text(def.get("id")) + "]";
             String id = text(def.get("id"));
             if (id == null || !ID_PATTERN.matcher(id).matches()) {
                 errors.add(prefix + ".id must match " + ID_PATTERN.pattern());
@@ -243,7 +243,7 @@ public class IntegrationConfigService {
                 ConnectorInstance existingInstance = instanceRepository.findById(iid).orElse(null);
                 if (existingInstance != null && existingInstance.getConnectorId() != null
                         && !existingInstance.getConnectorId().equals(id)) {
-                    errors.add(iprefix + " belongs to connector " + existingInstance.getConnectorId());
+                    errors.add(iprefix + " belongs to adapter " + existingInstance.getConnectorId());
                     continue;
                 }
                 ConnectorInstance entity = existingInstance == null ? new ConnectorInstance() : existingInstance;
@@ -285,7 +285,7 @@ public class IntegrationConfigService {
                 connectorsToSave.add(connector);
                 instancesToSave.addAll(parsedInstances);
                 if (apply) {
-                    changes.add((existingConnector == null ? "CREATE " : "UPDATE ") + "connector " + id);
+                    changes.add((existingConnector == null ? "CREATE " : "UPDATE ") + "adapter " + id);
                 }
             }
         }

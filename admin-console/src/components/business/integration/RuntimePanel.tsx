@@ -207,14 +207,14 @@ export default function RuntimePanel({
       : t('integration.runtimeSummaryProbed', {
           probed,
           total,
-          defaultValue: '{{probed}} of {{total}} connectors have live probe results',
+          defaultValue: '{{probed}} of {{total}} adapters have live probe results',
         })
 
   const summaryCounts = t('integration.runtimeSummaryCountsSimple', {
     total,
     simulated,
     disabled,
-    defaultValue: '{{total}} connectors · {{simulated}} simulated · {{disabled}} disabled',
+    defaultValue: '{{total}} adapters · {{simulated}} simulated · {{disabled}} disabled',
   })
 
   const attentionChips: Array<{ key: string; label: string; filter: ConnectorFilter }> = []
@@ -314,9 +314,9 @@ export default function RuntimePanel({
   const probeButtonLabel = liveProbeable > 0
     ? t('integration.runtimeProbeLiveCount', {
         count: liveProbeable,
-        defaultValue: 'Probe {{count}} live connectors',
+        defaultValue: 'Probe {{count}} live adapters',
       })
-    : t('integration.probeAll', { defaultValue: 'Probe All Live Connectors' })
+    : t('integration.probeAll', { defaultValue: 'Probe All Live Adapters' })
 
   return (
     <div className="space-y-4">
@@ -357,7 +357,7 @@ export default function RuntimePanel({
             {!isGroup && canRunProbe && liveProbeable === 0 && (
               <p className="mt-2 text-xs text-surface-muted">
                 {t('integration.runtimeNoLiveProbeable', {
-                  defaultValue: 'All connectors are simulated; live probes will be skipped.',
+                  defaultValue: 'All adapters are simulated; live probes will be skipped.',
                 })}
               </p>
             )}
@@ -399,7 +399,7 @@ export default function RuntimePanel({
           <div className="flex flex-wrap items-center gap-2">
             <Activity className="h-4 w-4 text-status-info" aria-hidden="true" />
             <h2 id="runtime-snapshot-title" className="text-base font-semibold text-surface-ink">
-              {t('integration.runtimeConnectorHealth', { defaultValue: 'Connector health' })}
+              {t('integration.runtimeConnectorHealth', { defaultValue: 'Adapter health' })}
             </h2>
             <span className="text-xs tabular-nums text-surface-muted">
               {filteredIntegrations.length}/{total}
@@ -408,7 +408,7 @@ export default function RuntimePanel({
           {filterOptions.length > 1 && (
             <div
               role="group"
-              aria-label={t('integration.runtimeFilterLabel', { defaultValue: 'Filter connector health' })}
+              aria-label={t('integration.runtimeFilterLabel', { defaultValue: 'Filter adapter health' })}
               className="flex flex-wrap gap-1.5"
             >
               {filterOptions.map((option) => {
@@ -440,7 +440,7 @@ export default function RuntimePanel({
             {t('integration.noIntegrations')}
           </p>
         ) : filteredIntegrations.length === 0 ? (
-          <EmptyState variant="empty" compact title={t('integration.noMatchingConnectors', { defaultValue: 'No matching connectors' })} />
+          <EmptyState variant="empty" compact title={t('integration.noMatchingConnectors', { defaultValue: 'No matching adapters' })} />
         ) : (
           <div className="space-y-2">
             {filteredIntegrations.map((item) => {
@@ -765,7 +765,7 @@ export default function RuntimePanel({
                       role="status"
                       className="rounded-md border border-dashed border-surface-border bg-surface-page px-3 py-3 text-xs text-surface-muted"
                     >
-                      {t('integration.runtimeNoOperations', { defaultValue: 'No connector operations recorded yet' })}
+                      {t('integration.runtimeNoOperations', { defaultValue: 'No adapter operations recorded yet' })}
                     </p>
                   ) : (
                     <>
@@ -783,7 +783,7 @@ export default function RuntimePanel({
                           const rawMessage = String(op.message || '')
                           const message = skipped && /simulated|not been verified/i.test(rawMessage)
                             ? t('integration.healthDetailSample', {
-                                defaultValue: 'Simulated connector status has not been verified by a live health probe.',
+                                defaultValue: 'Simulated adapter status has not been verified by a live health probe.',
                               })
                             : rawMessage
                           return (
@@ -897,7 +897,7 @@ export default function RuntimePanel({
                       <p className="mt-0.5">
                         {t('integration.runtimeNoProbesDesc', {
                           defaultValue:
-                            'Simulated connectors are never persisted as live health results; run an explicit probe for HTTP(s) connectors when enabled.',
+                            'Simulated adapters are never persisted as live health results; run an explicit probe for HTTP(s) adapters when enabled.',
                         })}
                       </p>
                     </div>

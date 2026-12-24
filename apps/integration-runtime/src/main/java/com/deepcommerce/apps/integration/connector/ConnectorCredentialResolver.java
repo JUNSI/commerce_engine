@@ -34,7 +34,7 @@ public class ConnectorCredentialResolver {
             return new ResolvedAuth(Map.of(), null, null);
         }
         if (!"BEARER".equals(mode) && !"API_KEY".equals(mode)) {
-            return new ResolvedAuth(Map.of(), "CONFIG_ERROR", "Unsupported connector auth mode: " + mode);
+            return new ResolvedAuth(Map.of(), "CONFIG_ERROR", "Unsupported adapter auth mode: " + mode);
         }
         String ref = instance.getCredentialRef();
         if (ref == null || ref.isBlank()) {

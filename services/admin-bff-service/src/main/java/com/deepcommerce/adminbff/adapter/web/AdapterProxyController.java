@@ -1448,7 +1448,7 @@ public class AdapterProxyController {
     private static void assertNotPaymentAdapter(Adapter adapter) {
         if (isPaymentAdapter(adapter)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "READ_ONLY: Payment Runtime connector '" + adapter.getVendor()
+                    "READ_ONLY: Payment Runtime adapter '" + adapter.getVendor()
                             + "' is read-only in admin-bff; manage payment channels in Payment Runtime");
         }
     }

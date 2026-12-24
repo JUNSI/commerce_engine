@@ -411,21 +411,21 @@ paths:
     get:
       operationId: getIntegrationLandscape
       tags: [Integration Governance]
-      summary: 连接器全景（Integration Runtime 唯一权威；需 ic:adapter:view）
+      summary: 适配器全景（Integration Runtime 唯一权威；需 ic:adapter:view）
       description: |
-        返回所有连接器对当前工作空间的真实视图。OMS 仅对当前 Maison 显式绑定/授权（或
+        返回所有适配器对当前工作空间的真实视图。OMS 仅对当前 Maison 显式绑定/授权（或
         已维护的 oms_connector_authorizations 记录）返回 authorized=true，未绑定/未授权/他品牌
         目标为 authorized=false。健康状态未经过探测时 `probed=false`、`healthSource=SEED|UNPROBED`、
-        `status=unknown`（已禁用连接器为 disabled）、`lastCheckedAt=null`，不得伪造健康。
+        `status=unknown`（已禁用适配器为 disabled）、`lastCheckedAt=null`，不得伪造健康。
         `source` 按实际执行路径返回 `OMS_SIMULATOR:<id>`/`OMS_HTTP:<id>`（非 OMS 为 SIMULATOR/HTTP）。
-        Payment Runtime 连接器恒为 `readOnly=true`；Group 工作空间可只读查看但 OMS 全部
+        Payment Runtime 适配器恒为 `readOnly=true`；Group 工作空间可只读查看但 OMS 全部
         `authorized=false`、`readOnly=true`、`switchable=false`。
       parameters:
         - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
         - {name: X-CE-Maison-Id, in: header, required: false, schema: {type: string}, description: Maison 工作空间作用域；Group 会话不传或为 group}
       responses:
         '200':
-          description: 连接器全景
+          description: 适配器全景
           content:
             application/json:
               schema:
@@ -447,12 +447,12 @@ paths:
                         probed: false
                         healthSource: SEED
                         lastCheckedAt: null
-                        healthDetail: Simulated connector status has not been verified by a live health probe
+                        healthDetail: Simulated adapter status has not been verified by a live health probe
                         version: "2.1.0"
                         simulated: true
                         source: "OMS_SIMULATOR:oms-baison"
                         owner: INTEGRATION
-                        description: Synthetic OMS A connector for non-production simulation
+                        description: Synthetic OMS A adapter for non-production simulation
                         authorized: true
                         authorizationSource: BINDING
                         bound: true
@@ -470,8 +470,8 @@ paths:
       summary: 切换当前 Maison 的 OMS 绑定（需 ic:adapter:switch；仅 Maison 可写）
       description: |
         仅允许 Maison 工作空间；Group 工作空间、缺少 Maison 作用域、未授权目标、他 Maison 已绑定
-        目标（冲突）或 Payment Runtime 连接器一律 403。必须提供 reason（1-512 字符）。
-        目标需健康；同一事务内写入绑定、连接器/实例最近操作、不可变 oms_switch_history 与
+        目标（冲突）或 Payment Runtime 适配器一律 403。必须提供 reason（1-512 字符）。
+        目标需健康；同一事务内写入绑定、适配器/实例最近操作、不可变 oms_switch_history 与
         message_audits/SIEM 审计。对已绑定的同一目标重试是幂等的（idempotent=true，不重复写
         历史/审计）。失败的校验不改变绑定、不写历史/审计。
       parameters:
@@ -583,8 +583,8 @@ paths:
     post:
       operationId: probeAllIntegrationConnectors
       tags: [Integration Governance]
-      summary: 批量探测实时连接器（需 ic:adapter:probe；仅 Maison）
-      description: 逐个探测配置实例，模拟/非 HTTP 连接器计入 skipped，不伪造健康。
+      summary: 批量探测实时适配器（需 ic:adapter:probe；仅 Maison）
+      description: 逐个探测配置实例，模拟/非 HTTP 适配器计入 skipped，不伪造健康。
       parameters:
         - {name: environment, in: query, required: false, schema: {type: string}}
         - {name: X-CE-Tenant-Id, in: header, required: true, schema: {type: string}}
@@ -610,7 +610,7 @@ paths:
     get:
       operationId: listIntegrationOperations
       tags: [Integration Governance]
-      summary: 当前 Maison 连接器操作时间线（需 ic:adapter:view）
+      summary: 当前 Maison 适配器操作时间线（需 ic:adapter:view）
       description: 仅返回当前 tenant/Maison 的 connector_operation_events；Group 返回空列表；支持 connectorId/action/limit 过滤。
       parameters:
         - {name: connectorId, in: query, required: false, schema: {type: string}}
@@ -660,7 +660,7 @@ paths:
     post:
       operationId: validateDeclarativeConnectorConfig
       tags: [Integration Governance]
-      summary: 校验收敛式连接器/实例配置（需 ic:adapter:config；dry-run 不写入）
+      summary: 校验收敛式适配器/实例配置（需 ic:adapter:config；dry-run 不写入）
       description: |
         声明式接入路径（替代种子数据/旧适配器写接口）：仅允许非 Payment 类型，凭据只接受
         env:/config:/secret: 引用（禁止明文），校验 provider/mappingProfile/authMode/healthPath/timeoutMs。
@@ -675,7 +675,7 @@ paths:
     post:
       operationId: applyDeclarativeConnectorConfig
       tags: [Integration Governance]
-      summary: 应用声明式连接器/实例配置（需 ic:adapter:config；feature flag 默认关闭）
+      summary: 应用声明式适配器/实例配置（需 ic:adapter:config；feature flag 默认关闭）
       description: ce.integration.config-apply.enabled=false 时返回 403；应用时 upsert connector/instance 配置元数据并写入审计。
       requestBody:
         required: true
@@ -810,7 +810,7 @@ components:
           type: string
           enum: [healthy, degraded, unhealthy, disabled, unknown]
           description: 有效健康状态；未探测时非 disabled 一律 unknown，不伪装 healthy
-        storedStatus: {type: string, description: 连接器/实例配置或种子中的原始状态}
+        storedStatus: {type: string, description: 适配器/实例配置或种子中的原始状态}
         probed: {type: boolean, description: 是否经过真实健康探测；当前无探测记录时为 false}
         healthSource: {type: string, enum: [PROBE, SIMULATED_UNPROBED, SEED, UNPROBED]}
         lastCheckedAt: {type: string, format: date-time, nullable: true}
@@ -832,7 +832,7 @@ components:
         bound: {type: boolean}
         readOnly: {type: boolean}
         readOnlyReason: {type: string, nullable: true}
-        scopeRestricted: {type: boolean, description: Group 工作空间为 true，全部连接器只读}
+        scopeRestricted: {type: boolean, description: Group 工作空间为 true，全部适配器只读}
         switchable: {type: boolean, description: 后端判定可切换（OMS、非只读、非 Group、已授权、未绑定、非 disabled、有实例、健康门槛通过）}
         healthGate: {type: string, enum: [HEALTHY, UNPROBED_ACK_REQUIRED, UNHEALTHY, DISABLED, NO_INSTANCE, NOT_APPLICABLE]}
         requiresHealthAck: {type: boolean}
@@ -875,7 +875,7 @@ components:
       properties:
         connectorId: {type: string, example: oms-baison-canary}
         reason: {type: string, minLength: 1, maxLength: 512, example: canary rollout}
-        instanceId: {type: string, nullable: true, description: 目标连接器实例 ID；绑定写入该实例并校验环境一致性}
+        instanceId: {type: string, nullable: true, description: 目标适配器实例 ID；绑定写入该实例并校验环境一致性}
         environment: {type: string, nullable: true, description: 目标实例环境；提供时必须与实例环境一致}
         acknowledgeUnprobed: {type: boolean, default: false, description: 目标 OMS 无实时健康探测结果时必须显式确认；live unhealthy 永远拒绝}
     OmsSwitchBinding:

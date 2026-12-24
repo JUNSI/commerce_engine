@@ -170,7 +170,7 @@ export default function IntegrationDetailDrawer({
             <DetailRow label={t('integration.type')}>{typeLabel}</DetailRow>
             <DetailRow label={t('integration.version')}>{integration.version}</DetailRow>
             <DetailRow label={t('integration.owner')}>{integration.owner || '-'}</DetailRow>
-            <DetailRow label={t('integration.connectorId', { defaultValue: 'Connector ID' })}>
+            <DetailRow label={t('integration.connectorId', { defaultValue: 'Adapter ID' })}>
               <span className="font-mono text-xs">{integration.id || '-'}</span>
             </DetailRow>
             <DetailRow label={t('integration.source')}>

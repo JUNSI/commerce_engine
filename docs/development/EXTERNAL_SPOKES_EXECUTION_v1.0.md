@@ -234,3 +234,8 @@
 - **后端**：新增 `GET /api/v1/integrations/adapter-interfaces/catalog`（`ic:adapter:view|dp:api:view`），返回 OMS/支付/渠道/物流/SAP/CRM 六类共 38 项规范化接口目录（含 `adapterType`）；补全开发者中心事件 schema：`oms.handoff.accepted`、`oms.shipped`、`store.updated`（DevPortalController + 前端静态回退事件目录）。
 - **前端**：`AdapterInterfaceInventoryPanel` 每行在 `dp:api:view` 权限下提供「开发者中心」链接：推送事件打开 `/devportal/events?query=<event>`，其他接口打开 `/devportal/apis?query=<path/entry>`；`ApiCatalog` / `EventCatalog` 支持 `?query=` 深链搜索。`useApiCatalog` 拉取适配器接口目录并追加「集成适配器接口 / Integration Adapter APIs」分组（含接口名称/类型/模式/目标/协议鉴权/状态说明，详情来源标注「适配器接口目录（Integration Runtime）」）。
 - **验证**：integration-runtime 94 tests 通过；admin-bff 105 tests 通过；`npm run verify` 全绿（i18n 4489 / hygiene / contracts / tsc / vitest 33 / build）；全量 Playwright 270 passed（新增 API/Event 深链与目录分组用例）；真栈 H2 smoke 13 步 PASS；真栈点击链路验证 OMS 实时可售 → 开发者中心 API 目录显示「集成适配器接口」与端点，订单接管确认 → 事件目录显示事件；无 console error。决策 D-163。
+
+## 37. 平台术语统一为「适配器 / Adapter」（2026-12-24）
+
+- 中文统一「适配器」，英文统一「Adapter/Adapters」：i18n 双语全部文案、前端 defaultValue/提示文案、后端用户可见消息（健康详情、生命周期/配置校验与错误、探测提示、合成描述）、admin-bff 只读提示、mock/e2e/smoke 断言，以及 `contracts/openapi/active/inventory.yaml` 摘要（重新生成 `runtimeContracts.ts`）。API 路径、权限键、数据库表/字段与事件字段名（`connectorId` 等）保持不变以确保契约兼容。
+- 验证：integration-runtime 94 tests 通过；admin-bff 105 tests 通过；`npm run verify` 全绿（i18n 4489 / hygiene / contracts / tsc / vitest 33 / build）；全量 Playwright 270 passed；真栈 H2 smoke 13 步 PASS；真栈 zh 页面巡检（OMS/运行与治理/开发者中心）已无「连接器」文案。决策 D-164。
