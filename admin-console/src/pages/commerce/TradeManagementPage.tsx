@@ -10,10 +10,11 @@ import RiskReviewTab from '@/pages/oc/RiskReviewTab'
 import AfterSalesTab from '@/pages/oc/AfterSalesTab'
 import ReturnRefundTab from '@/pages/oc/ReturnRefundTab'
 import PendingRequestsTab from '@/pages/oc/PendingRequestsTab'
+import FapiaoTab from '@/pages/oc/FapiaoTab'
 
-type TradeTab = 'sales' | 'orders' | 'payments' | 'aftersales' | 'risk-review' | 'continuity'
+type TradeTab = 'sales' | 'orders' | 'payments' | 'fapiao' | 'aftersales' | 'risk-review' | 'continuity'
 
-const VALID_TABS: TradeTab[] = ['sales', 'orders', 'payments', 'aftersales', 'risk-review', 'continuity']
+const VALID_TABS: TradeTab[] = ['sales', 'orders', 'payments', 'fapiao', 'aftersales', 'risk-review', 'continuity']
 
 function AfterSalesPanel() {
   const [searchParams] = useSearchParams()
@@ -34,6 +35,7 @@ export default function TradeManagementPage() {
     sales: { title: t('menu.tradeSales'), permission: 'oc:order:view' },
     orders: { title: t('menu.tradeOrders'), permission: 'oc:order:view' },
     payments: { title: t('menu.paymentMgmt'), permission: 'oc:payment:view' },
+    fapiao: { title: t('menu.fapiaoQuery'), permission: 'oc:order:view' },
     aftersales: { title: t('menu.afterSalesMgmt'), permission: 'oc:care:view' },
     'risk-review': { title: t('menu.riskReview'), permission: 'oc:order:view' },
     continuity: { title: t('menu.pendingRequests'), permission: 'oc:order:view' },
@@ -57,6 +59,7 @@ export default function TradeManagementPage() {
           {activeTab === 'sales' && <SalesWorkspacePage embedded />}
           {activeTab === 'orders' && <OrderTab />}
           {activeTab === 'payments' && <PaymentTab />}
+          {activeTab === 'fapiao' && <FapiaoTab />}
           {activeTab === 'aftersales' && <AfterSalesPanel />}
           {activeTab === 'risk-review' && <RiskReviewTab />}
           {activeTab === 'continuity' && <PendingRequestsTab />}

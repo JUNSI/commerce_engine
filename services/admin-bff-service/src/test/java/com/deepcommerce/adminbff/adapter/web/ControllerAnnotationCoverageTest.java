@@ -22,7 +22,7 @@ class ControllerAnnotationCoverageTest {
     private static final List<Class<?>> CONTROLLERS = List.of(
             AdapterProxyController.class, AdminController.class, ApiDiscoveryController.class,
             ApiProxyController.class, AvController.class, CrmProxyController.class,
-            DevPortalController.class, ImportExportController.class, InitCheckController.class,
+            DevPortalController.class, FapiaoQueryController.class, ImportExportController.class, InitCheckController.class,
             PendingEventController.class, PermissionController.class, ReturnRefundController.class,
             ReviewModeController.class
     );

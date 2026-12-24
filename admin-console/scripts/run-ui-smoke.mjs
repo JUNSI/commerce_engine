@@ -247,6 +247,11 @@ await step('operations monitoring detail pages + back navigation', async () => {
   await page.locator('#workspace-switcher').selectOption('maison-cartier')
   await page.waitForFunction(() => localStorage.getItem('current_workspace_id') === 'maison-cartier', null, { timeout: 10000 })
   await page.getByText('交易管理').first().waitFor({ timeout: 10000 })
+  await openNavSection('交易管理')
+  await navLink('发票查询').click()
+  await page.getByRole('heading', { name: '发票查询', level: 1 }).waitFor({ timeout: 10000 })
+  await page.getByText(/平台仅保留只读查询/).first().waitFor({ timeout: 10000 })
+  await page.getByText('查询发票').first().waitFor({ timeout: 10000 })
 })
 
 let orderNo = ''

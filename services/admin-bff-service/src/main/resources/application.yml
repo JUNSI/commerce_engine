@@ -51,6 +51,8 @@ service:
     url: http://customer-service:8086
   saga-orchestrator:
     url: http://localhost:8102
+  fapiao:
+    url: ${SERVICE_FAPIAO_URL:http://fapiao-service:8092}
   integration:
     url: ${SERVICE_INTEGRATION_URL:http://integration-runtime:8080}
   management:

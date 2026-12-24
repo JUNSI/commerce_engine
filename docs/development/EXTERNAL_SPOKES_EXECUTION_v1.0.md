@@ -248,3 +248,10 @@
 - **服务元数据**：`contracts/dependencies.yaml` 发票服务描述补充「经 OMS 透传，平台保留只读查询页面」；`contracts/openapi/legacy/fapiao.yaml` 描述同步。
 - **前端/i18n**：新增 `integration.omsEffective.items.fapiao-passthrough` / `fapiao-query` 中英名称与说明；OMS 清单现有 11 项（主动请求 3 / 穿透 2 / 推送 4 / 本地投影 2）；mock 与 Playwright 断言同步（`fapiao-passthrough` 显示「未接线」、`fapiao-query` 显示「仅契约」）。
 - **验证**：integration-runtime 94 tests 通过；`npm run verify` 全绿（i18n 4493 / hygiene / contracts / tsc / vitest 33 / build）；全量 Playwright 270 passed；真栈 H2 smoke 13 步 PASS；真栈 OMS 页 11 行清单含两项新接口，开发者中心 `?query=fapiao` 同时返回两项；`make harness-check` PASS（顺带修正过时的服务目录 `showArchive` 检查）。决策 D-165。
+
+## 39. 发票查询菜单与只读页面落地（2026-12-25）
+
+- **菜单入口**：Maison 侧边栏「交易管理」下新增「发票查询」（`/commerce?tab=fapiao`，权限 `oc:order:view`）；集团/SA 导航不变。
+- **页面**：`FapiaoTab` 只读页（说明「发票申请/开具/红冲经 OMS 透传，平台仅保留只读查询」），支持按订单号或发票号查询本地发票记录（发票号/订单号跳转/类型/抬头/金额/状态/开票时间/外部流水号/PDF）；显式初始空态、必填校验、无结果、503 失败关闭与重置；不触发 OMS 调用、不修改发票状态、不伪造数据。
+- **后端**：admin-bff `GET /admin/api/v1/fapiao?orderNo=|fapiaoNo=`（`oc:order:view`，3s 超时，只读）代理到 fapiao-service 新增只读 `GET /admin/api/v1/fapiao`（`FapiaoAdminQueryController`，仅查本地记录）；fapiao 服务不可用返回 503 `Fapiao service unavailable`（真栈已验证），无本地伪造回退。`service.fapiao.url` / `SERVICE_FAPIAO_URL` 接入 admin-bff 配置、compose、local H2 脚本；`contracts/dependencies.yaml` 与 `contracts/admin-api/oc.yaml` 同步。顺手修复 `UfapiaoApplication` 的 `@EntityScan`/`@EnableJpaRepositories` 使 fapiao-service 上下文测试可启动。
+- **验证**：fapiao-service 5 tests、admin-bff 110 tests 通过；`npm run verify` 全绿（i18n 4528 / hygiene / contracts / tsc / vitest 33 / build）；全量 Playwright 274 passed（新增 fapiao-query 2 例）；真栈 H2 smoke 13 步 PASS（含交易管理 → 发票查询页面）；`make harness-check` PASS；真栈 503 fail-closed 实测；`./mvnw clean compile -Dmaven.test.skip=true` PASS。决策 D-166。

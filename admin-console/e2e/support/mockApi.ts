@@ -62,6 +62,26 @@ const SPOKES = [
   { key: 'marketplace2', mode: 'live', enabled: true, endpointConfigured: true, credentialConfigured: true, failClosed: false },
 ]
 
+const FAPIAO_RECORDS = [
+  {
+    id: 1, fapiaoNo: 'FAP-20261224-001', orderNo: 'ORD-20261224-001', type: 'company',
+    title: 'Cartier Shanghai Co., Ltd.', amount: 30000, status: 'ISSUED',
+    issuedAt: '2026-12-24T10:15:00', externalSerialNo: 'XF-20261224-0001',
+    externalPdfUrl: 'https://fapiao.example.test/FP-20261224-001.pdf', provider: 'XFORCE',
+  },
+  {
+    id: 2, fapiaoNo: 'FAP-20261224-002', orderNo: 'ORD-20261224-002', type: 'personal',
+    title: 'Li Wei', amount: 12800, status: 'PENDING',
+    issuedAt: null, externalSerialNo: null, externalPdfUrl: null, provider: 'XFORCE',
+  },
+  {
+    id: 3, fapiaoNo: 'FAP-20261224-003', orderNo: 'ORD-20261224-003', type: 'company',
+    title: 'Richemont Retail', amount: 5600, status: 'RED_FLUSHED',
+    issuedAt: '2026-12-20T09:00:00', externalSerialNo: 'XF-20261220-0003',
+    externalPdfUrl: null, provider: 'XFORCE',
+  },
+]
+
 const BRANDS = [
   {
     id: 'cartier',
@@ -1007,6 +1027,23 @@ export async function installMockPlatform(page: Page, options: MockPlatformOptio
       await fulfill(route, { data: [], total: 0, page: 0, size: 10, hasNext: false })
     })
   }
+  await page.route(/\/admin\/api\/v1\/fapiao(?:\?.*)?$/, async (route) => {
+    const url = new URL(route.request().url())
+    const fapiaoNo = url.searchParams.get('fapiaoNo')
+    const orderNo = url.searchParams.get('orderNo')
+    if (!fapiaoNo && !orderNo) {
+      await route.fulfill({
+        status: 400,
+        contentType: 'application/json',
+        body: JSON.stringify({ code: 'INVALID_REQUEST', message: 'orderNo or fapiaoNo is required', traceId: 'test-trace' }),
+      })
+      return
+    }
+    const rows = fapiaoNo
+      ? FAPIAO_RECORDS.filter((row) => row.fapiaoNo.toLowerCase() === fapiaoNo.toLowerCase())
+      : FAPIAO_RECORDS.filter((row) => row.orderNo === orderNo)
+    await fulfill(route, rows)
+  })
   await page.route(/\/admin\/api\/v1\/health\/infrastructure$/, async (route) => {
     await fulfill(route, {
       'admin-bff-service': { status: 'UP', reason: 'ACTUATOR_UP', detail: 'Actuator reported UP', responseTimeMs: 2, latencyMs: 2, source: 'http-actuator', checkedAt: '2026-12-23T10:00:00Z' },

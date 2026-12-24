@@ -136,6 +136,7 @@ const MAISON_MENU: MenuItem[] = [
       { to: '/commerce?tab=sales', labelKey: 'menu.tradeSales', permission: 'oc:order:view' },
       { to: '/commerce?tab=orders', labelKey: 'menu.tradeOrders', permission: 'oc:order:view' },
       { to: '/commerce?tab=payments', labelKey: 'menu.paymentMgmt', permission: 'oc:payment:view' },
+      { to: '/commerce?tab=fapiao', labelKey: 'menu.fapiaoQuery', permission: 'oc:order:view' },
       { to: '/commerce?tab=aftersales', labelKey: 'menu.afterSalesMgmt', permission: 'oc:care:view' },
       { to: '/commerce?tab=aftersales&sub=returns', labelKey: 'menu.returnRefund', permission: 'oc:care:view' },
       { to: '/commerce?tab=risk-review', labelKey: 'menu.riskReview', permission: 'oc:order:view' },

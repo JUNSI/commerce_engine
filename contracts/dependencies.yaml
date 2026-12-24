@@ -147,7 +147,7 @@ dependencies:
   - {caller: admin-bff, callee: care, interface: "GET/POST /admin/api/v1/tickets, /returns, /refunds", timeout: 500ms, type: sync-query}
   - {caller: admin-bff, callee: campaign, interface: "GET/POST /admin/api/v1/campaigns*", timeout: 500ms, type: sync-query}
   - {caller: admin-bff, callee: notification, interface: "GET/POST /admin/api/v1/notifications*", timeout: 500ms, type: sync-query}
-  - {caller: admin-bff, callee: fapiao, interface: "GET/POST /admin/api/v1/fapiao*", timeout: 500ms, type: sync-query}
+  - {caller: admin-bff, callee: fapiao, interface: "GET /admin/api/v1/fapiao?orderNo|fapiaoNo", timeout: 3s, type: sync-query, notes: "只读平台发票查询；发票开具经 OMS 透传"}
   - {caller: admin-bff, callee: subscription, interface: "GET/POST /admin/api/v1/subscriptions*", timeout: 500ms, type: sync-query}
   - {caller: admin-bff, callee: store, interface: "GET/POST /admin/api/v1/stores*", timeout: 500ms, type: sync-query}
   - {caller: admin-bff, callee: configuration, interface: "GET/POST /admin/api/v1/config/*", timeout: 500ms, type: sync-query}

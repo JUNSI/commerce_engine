@@ -265,6 +265,12 @@ export const paymentApi = {
     api.post(`/admin/api/v1/payments/${id}/callback`, { thirdPartyTxId: `mock-tx-${id}`, result: 'SUCCESS' }),
 }
 
+export const fapiaoApi = {
+  /** Read-only platform invoice query over local fapiao records (no OMS call). */
+  query: (params: { orderNo?: string; fapiaoNo?: string }): Promise<any[]> =>
+    api.get('/admin/api/v1/fapiao', { params: cleanParams(params) }),
+}
+
 export const inventoryApi = {
   list: (params?: { page?: number; size?: number }): Promise<PageResult<any>> =>
     api.get('/admin/api/v1/inventory', { params: cleanParams(params) }),
