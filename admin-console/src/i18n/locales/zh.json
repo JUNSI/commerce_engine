@@ -3112,7 +3112,6 @@
     "noMatchingConnectorsDesc": "请调整类型筛选或搜索关键词以查看可用连接器。",
     "clearFilters": "清除筛选",
     "viewDetails": "查看详情",
-    "openAdapters": "打开适配器",
     "detailNotFound": "当前工作空间中未找到连接器 \"{{id}}\"。",
     "switchDialogTitle": "切换 OMS 绑定",
     "switchDialogDesc": "将当前 OMS 绑定从 {{from}} 切换为 {{to}}。",

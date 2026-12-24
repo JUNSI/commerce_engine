@@ -184,3 +184,8 @@
 
 - 卡片操作（上线/下线、退役/恢复、配置）在不可操作场景（集团只读、lifecycle 开关关闭、无权限、支付归属）不再渲染禁用态，直接隐藏；只读说明保留于集团提示弹层与 OMS 面板注记；展开/查看详情保留。清理废弃 i18n 键 configGroupReadOnlyHint；e2e 更新为断言按钮缺席+提示/详情存在。
 - 验证：tsc / i18n 4344 parity / hygiene / verify 全绿；Playwright 266 passed；H2 smoke 13 步 PASS；zh 截图确认集团卡片仅 展开+查看详情；无 console error。决策 D-154。
+
+## 28. 连接器抽屉优化：移除「打开适配器」+ 分区横线（2026-12-24）
+
+- 移除抽屉脚栏「打开适配器」按钮及 onOpenAdapters 接线（Drawer/RuntimePanel/Page），删除废弃 i18n 键 integration.openAdapters；抽屉内容区块（连接详情/健康状态/授权与绑定/最近操作）统一用横线分隔（border-t + pt-4）。
+- 验证：tsc / i18n 4343 parity / hygiene / verify 全绿；Playwright 266 passed；H2 smoke 13 步 PASS；zh 截图确认脚栏仅「关闭」、各分区横线清晰；无 console error。决策 D-155。

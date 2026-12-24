@@ -3112,7 +3112,6 @@
     "noMatchingConnectorsDesc": "Adjust the type filter or search keyword to see available connectors.",
     "clearFilters": "Clear Filters",
     "viewDetails": "View Details",
-    "openAdapters": "Open Adapters",
     "detailNotFound": "Connector \"{{id}}\" was not found in this workspace.",
     "switchDialogTitle": "Switch OMS Binding",
     "switchDialogDesc": "Change the active OMS binding from {{from}} to {{to}}.",

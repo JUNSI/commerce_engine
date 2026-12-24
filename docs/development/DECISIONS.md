@@ -997,3 +997,10 @@
 - **Decision**: Adapter card actions for lifecycle (上线/下线), retire/restore and configure are now omitted entirely when not operable (group workspace read-only, lifecycle flag off, or missing permission/payment-owned) instead of rendering disabled buttons with tooltips. Read-only explanation remains via the group hint popover and OMS panel note; View Details and Expand stay available. Removed obsolete i18n key integration.configGroupReadOnlyHint. e2e updated: group and lifecycle-flag-off tests assert absence of Disable/Retire/Configure buttons and presence of hint + View Details.
 - **Rationale**: User: non-operable buttons should simply not be shown. Removing them declutters the read-only group view and avoids dead controls.
 - **Rollback**: revert commit; frontend-only. Verified: tsc / i18n parity 4344 keys / hygiene / verify build green; full Playwright 266 passed; H2 smoke 13 steps passed; zh screenshot confirms group cards show only 展开 + 查看详情, zero console errors.
+
+## D-155: Connector Drawer — Remove Open Adapters Action, Partition Sections with Horizontal Rules
+- **Status**: Confirmed
+- **Date**: 2026-12-24
+- **Decision**: Removed the footer "Open Adapters / 打开适配器" button (and its onOpenAdapters prop wiring in IntegrationDetailDrawer, RuntimePanel and IntegrationLandscapePage; obsolete i18n key integration.openAdapters deleted). Drawer content sections (连接详情 / 健康状态 / 授权与绑定 / 最近操作) are now separated by horizontal divider lines (border-t border-surface-border pt-4) so each information group is visually partitioned.
+- **Rationale**: User requested removing the Open Adapters button and partitioning drawer content by section type with horizontal lines.
+- **Rollback**: revert commit; frontend-only. Verified: tsc / i18n parity 4343 keys / hygiene / verify build green; full Playwright 266 passed; H2 smoke 13 steps passed; zh screenshot confirms footer only 关闭, divider lines between sections, zero console errors.

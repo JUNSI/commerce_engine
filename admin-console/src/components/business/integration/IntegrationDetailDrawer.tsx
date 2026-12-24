@@ -37,7 +37,6 @@ interface IntegrationDetailDrawerProps {
   canSwitch?: boolean
   isGroup?: boolean
   onSwitchOver?: () => void
-  onOpenAdapters?: () => void
   canProbe?: boolean
   probeEnabled?: boolean
   probing?: boolean
@@ -62,7 +61,6 @@ export default function IntegrationDetailDrawer({
   canSwitch = false,
   isGroup = false,
   onSwitchOver,
-  onOpenAdapters,
   canProbe = false,
   probeEnabled = false,
   probing = false,
@@ -87,12 +85,6 @@ export default function IntegrationDetailDrawer({
 
   const footer = (
     <>
-      {onOpenAdapters && (
-        <Button type="button" size="md" variant="ghost" onClick={onOpenAdapters}>
-          <Settings className="h-4 w-4" aria-hidden="true" />
-          {t('integration.openAdapters', { defaultValue: 'Open Adapters' })}
-        </Button>
-      )}
       {showConfig && (
         <Button type="button" size="md" variant="secondary" onClick={onConfigure}>
           <Settings className="h-4 w-4" aria-hidden="true" />
@@ -126,7 +118,7 @@ export default function IntegrationDetailDrawer({
       width={560}
       footer={footer}
     >
-      <div className="space-y-5">
+      <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge tone={health.tone} label={health.label} icon={health.icon} />
           <Badge tone={sourceBadgeTone(kind)}>
@@ -170,7 +162,7 @@ export default function IntegrationDetailDrawer({
           </div>
         )}
 
-        <section>
+        <section className="border-t border-surface-border pt-4">
           <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-surface-muted">
             {t('integration.detail')}
           </h4>
@@ -226,7 +218,7 @@ export default function IntegrationDetailDrawer({
           )}
         </section>
 
-        <section>
+        <section className="border-t border-surface-border pt-4">
           <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-surface-muted">
             {t('integration.healthStatus')}
           </h4>
@@ -258,7 +250,7 @@ export default function IntegrationDetailDrawer({
           </div>
         </section>
 
-        <section>
+        <section className="border-t border-surface-border pt-4">
           <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-surface-muted">
             {t('integration.authorizationTitle', { defaultValue: 'Authorization & Binding' })}
           </h4>
@@ -295,7 +287,7 @@ export default function IntegrationDetailDrawer({
         </section>
 
         {integration.lastOperation && (
-          <section>
+          <section className="border-t border-surface-border pt-4">
             <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-surface-muted">
               {t('integration.operationLogs')}
             </h4>

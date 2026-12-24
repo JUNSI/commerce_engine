@@ -962,13 +962,6 @@ export default function IntegrationLandscapePage() {
               }
             : undefined
         }
-        onOpenAdapters={
-          activeTab === 'adapters'
-            ? undefined
-            : () => {
-                setTab('adapters')
-              }
-        }
         canConfig={canConfigPermission}
         onConfigure={selectedConnector
           ? () => {

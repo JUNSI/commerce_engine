@@ -1100,7 +1100,6 @@ export default function RuntimePanel({
           setSelectedConnectorId(null)
           onConfigure(target)
         } : undefined}
-        onOpenAdapters={() => onOpenTab('adapters')}
       />
     </div>
   )
