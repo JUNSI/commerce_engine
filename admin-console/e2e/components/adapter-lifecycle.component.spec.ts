@@ -69,7 +69,7 @@ test.describe('Adapter lifecycle management (enable/disable/retire/restore/bulk)
     await expect(page.getByText('Bulk lifecycle: 2 succeeded, 0 failed')).toBeVisible()
   })
 
-  test('lifecycle actions are disabled by flag, in group workspace, and absent for payment', async ({ page }) => {
+  test('lifecycle actions are hidden when flag is off and absent for payment', async ({ page }) => {
     await installMockPlatform(page)
     await page.route(/\/api\/v1\/integrations\/capabilities$/, async (route) => {
       await route.fulfill({
@@ -88,7 +88,8 @@ test.describe('Adapter lifecycle management (enable/disable/retire/restore/bulk)
       .locator('[data-testid="connector-block"]')
       .filter({ has: page.getByRole('heading', { name: 'OMS-Baison', exact: true }) })
       .first()
-    await expect(card.getByRole('button', { name: 'Disable', exact: true })).toBeDisabled()
+    await expect(card.getByRole('button', { name: 'Disable', exact: true })).toHaveCount(0)
+    await expect(card.getByRole('button', { name: 'Retire', exact: true })).toHaveCount(0)
 
     await page.goto('/ic/landscape?tab=adapters&type=payment')
     const paymentCard = page.locator('[data-testid="connector-block"]').filter({ hasText: 'Alipay (Payment Runtime)' }).first()
@@ -96,13 +97,17 @@ test.describe('Adapter lifecycle management (enable/disable/retire/restore/bulk)
     await expect(paymentCard.getByRole('button', { name: 'Enable', exact: true })).toHaveCount(0)
   })
 
-  test('group workspace shows disabled lifecycle affordance', async ({ page }) => {
+  test('group workspace hides lifecycle actions entirely', async ({ page }) => {
     await installMockPlatform(page)
     await loginAsMock(page, 'sys_admin', 'group-richemont')
     await page.goto('/ic/landscape?tab=adapters&type=oms')
     const card = page.locator('[data-testid="connector-block"]').filter({ hasText: 'OMS-Baison' }).first()
-    await expect(card.getByRole('button', { name: 'Disable', exact: true })).toBeDisabled()
+    await expect(card.getByRole('button', { name: 'Disable', exact: true })).toHaveCount(0)
+    await expect(card.getByRole('button', { name: 'Retire', exact: true })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Disable filtered' })).toHaveCount(0)
+    // Read-only explanation remains reachable via the hint popover; View Details stays available.
+    await expect(page.getByRole('button', { name: 'Group workspace — read-only integration view' })).toBeVisible()
+    await expect(card.getByRole('button', { name: 'View Details', exact: true })).toBeVisible()
   })
 
   test('connector monitor page shows lifecycle history', async ({ page }) => {

@@ -141,10 +141,10 @@ test.describe('Adapter connector configuration editor', () => {
     await page.goto('/ic/landscape?tab=adapters&type=oms')
     await expect(page.locator('[data-testid="connector-block"]').first()).toBeVisible()
     await expect(page.getByRole('button', { name: 'New connector' })).toHaveCount(0)
-    // Card-level Configure is visible but disabled with an explanatory hint in the read-only group workspace.
-    const configureButton = page.getByRole('button', { name: 'Configure' }).first()
-    await expect(configureButton).toBeDisabled()
-    await expect(configureButton).toHaveAttribute('title', /switch to a Maison workspace/)
+    // Non-operable actions are hidden entirely in the read-only group workspace.
+    await expect(page.getByRole('button', { name: 'Configure' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Disable', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Retire', exact: true })).toHaveCount(0)
     const card = page
       .locator('[data-testid="connector-block"]')
       .filter({ hasText: 'OMS-Baison' })

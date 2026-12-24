@@ -3359,7 +3359,6 @@
     "configApplied": "连接器配置已应用并写入审计",
     "configErrRequired": "{{field}} 为必填项",
     "configErrTimeout": "超时必须为 100–60000 的整数",
-    "configGroupReadOnlyHint": "集团工作空间只读 — 切换到品牌部（Maison）工作空间后可配置连接器",
     "enabled": "已启用",
     "retired": "已退役",
     "lifecycleEnable": "上线",

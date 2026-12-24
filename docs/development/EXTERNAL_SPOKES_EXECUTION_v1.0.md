@@ -179,3 +179,8 @@
 
 - 状态（健康+生命周期）改为右上角圆点状态（StatusInline），属性改为无边框柔和 MetaTag（模拟来源警示色、只读/Maison 专属中性）；操作按钮由描边 secondary 改为紧凑幽灵按钮（32px 高）单行排布；Button 接入 cn/twMerge 支持尺寸覆盖。按反馈加大留白：卡片 p-3.5、头部 gap-2.5、角标/徽标 gap-1.5、描述 mt-2、底栏 pt-3、网格 gap-4、展开面板 p-3。
 - 验证：tsc / i18n 4345 parity / hygiene / verify 全绿；Playwright 266 passed；H2 smoke 13 步 PASS；zh 截图（集团+Maison）确认留白舒适、状态点右上角、柔和属性标签、单行操作；无 console error。决策 D-153。
+
+## 27. 不可操作按钮直接隐藏（2026-12-24）
+
+- 卡片操作（上线/下线、退役/恢复、配置）在不可操作场景（集团只读、lifecycle 开关关闭、无权限、支付归属）不再渲染禁用态，直接隐藏；只读说明保留于集团提示弹层与 OMS 面板注记；展开/查看详情保留。清理废弃 i18n 键 configGroupReadOnlyHint；e2e 更新为断言按钮缺席+提示/详情存在。
+- 验证：tsc / i18n 4344 parity / hygiene / verify 全绿；Playwright 266 passed；H2 smoke 13 步 PASS；zh 截图确认集团卡片仅 展开+查看详情；无 console error。决策 D-154。

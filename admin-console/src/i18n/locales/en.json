@@ -3359,7 +3359,6 @@
     "configApplied": "Connector configuration applied and audited",
     "configErrRequired": "{{field}} is required",
     "configErrTimeout": "Timeout must be an integer between 100 and 60000",
-    "configGroupReadOnlyHint": "Read-only in the group workspace — switch to a Maison workspace to configure connectors",
     "enabled": "Enabled",
     "retired": "Retired",
     "lifecycleEnable": "Enable",

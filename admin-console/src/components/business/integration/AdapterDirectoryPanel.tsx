@@ -291,97 +291,46 @@ export default function AdapterDirectoryPanel({
                 }
                 actions={
                   <>
-                    {canLifecycle && onLifecycle && isConnectorConfigurable(item) && (
-                      isGroup || !lifecycleEnabled ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          disabled
-                          className="min-h-[32px] px-2 py-1.5 text-xs"
-                          title={isGroup
-                            ? t('integration.configGroupReadOnlyHint', { defaultValue: 'Read-only in the group workspace — switch to a Maison workspace to configure connectors' })
-                            : t('integration.lifecycleFlagOff', { defaultValue: 'Disabled by feature flag (CE_INTEGRATION_LIFECYCLE_ENABLED)' })}
-                        >
-                          {isLifecycleEnabled(item) ? <PowerOff className="h-3.5 w-3.5" aria-hidden="true" /> : <Power className="h-3.5 w-3.5" aria-hidden="true" />}
-                          {isLifecycleEnabled(item)
-                            ? t('integration.lifecycleDisable', { defaultValue: 'Disable' })
-                            : t('integration.lifecycleEnable', { defaultValue: 'Enable' })}
-                        </Button>
-                      ) : (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          className="min-h-[32px] px-2 py-1.5 text-xs"
-                          onClick={() => onLifecycle(item, isLifecycleEnabled(item) ? 'disable' : 'enable')}
-                        >
-                          {isLifecycleEnabled(item) ? <PowerOff className="h-3.5 w-3.5" aria-hidden="true" /> : <Power className="h-3.5 w-3.5" aria-hidden="true" />}
-                          {isLifecycleEnabled(item)
-                            ? t('integration.lifecycleDisable', { defaultValue: 'Disable' })
-                            : t('integration.lifecycleEnable', { defaultValue: 'Enable' })}
-                        </Button>
-                      )
+                    {canLifecycle && onLifecycle && !isGroup && lifecycleEnabled && isConnectorConfigurable(item) && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="min-h-[32px] px-2 py-1.5 text-xs"
+                        onClick={() => onLifecycle(item, isLifecycleEnabled(item) ? 'disable' : 'enable')}
+                      >
+                        {isLifecycleEnabled(item) ? <PowerOff className="h-3.5 w-3.5" aria-hidden="true" /> : <Power className="h-3.5 w-3.5" aria-hidden="true" />}
+                        {isLifecycleEnabled(item)
+                          ? t('integration.lifecycleDisable', { defaultValue: 'Disable' })
+                          : t('integration.lifecycleEnable', { defaultValue: 'Enable' })}
+                      </Button>
                     )}
-                    {canLifecycle && onRetire && !isPaymentOwned(item) && ['oms', 'logistics', 'sap', 'crm', 'channel'].includes(String(item.type || '').toLowerCase()) && (
-                      isGroup || !lifecycleEnabled ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          disabled
-                          className="min-h-[32px] px-2 py-1.5 text-xs"
-                          title={isGroup
-                            ? t('integration.configGroupReadOnlyHint', { defaultValue: 'Read-only in the group workspace — switch to a Maison workspace to configure connectors' })
-                            : t('integration.lifecycleFlagOff', { defaultValue: 'Disabled by feature flag (CE_INTEGRATION_LIFECYCLE_ENABLED)' })}
-                        >
-                          {isRetired(item) ? <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" /> : <Archive className="h-3.5 w-3.5" aria-hidden="true" />}
-                          {isRetired(item)
-                            ? t('integration.lifecycleRestore', { defaultValue: 'Restore' })
-                            : t('integration.lifecycleRetire', { defaultValue: 'Retire' })}
-                        </Button>
-                      ) : (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          className="min-h-[32px] px-2 py-1.5 text-xs"
-                          onClick={() => onRetire(item, !isRetired(item))}
-                        >
-                          {isRetired(item) ? <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" /> : <Archive className="h-3.5 w-3.5" aria-hidden="true" />}
-                          {isRetired(item)
-                            ? t('integration.lifecycleRestore', { defaultValue: 'Restore' })
-                            : t('integration.lifecycleRetire', { defaultValue: 'Retire' })}
-                        </Button>
-                      )
+                    {canLifecycle && onRetire && !isGroup && lifecycleEnabled && !isPaymentOwned(item)
+                      && ['oms', 'logistics', 'sap', 'crm', 'channel'].includes(String(item.type || '').toLowerCase()) && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="min-h-[32px] px-2 py-1.5 text-xs"
+                        onClick={() => onRetire(item, !isRetired(item))}
+                      >
+                        {isRetired(item) ? <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" /> : <Archive className="h-3.5 w-3.5" aria-hidden="true" />}
+                        {isRetired(item)
+                          ? t('integration.lifecycleRestore', { defaultValue: 'Restore' })
+                          : t('integration.lifecycleRetire', { defaultValue: 'Retire' })}
+                      </Button>
                     )}
-                    {canConfigure && onConfigure && isConnectorConfigurable(item) && (
-                      isGroup ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          disabled
-                          className="min-h-[32px] px-2 py-1.5 text-xs"
-                          title={t('integration.configGroupReadOnlyHint', {
-                            defaultValue: 'Read-only in the group workspace — switch to a Maison workspace to configure connectors',
-                          })}
-                        >
-                          <Settings className="h-3.5 w-3.5" aria-hidden="true" />
-                          {t('integration.configConfigure', { defaultValue: 'Configure' })}
-                        </Button>
-                      ) : (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          className="min-h-[32px] px-2 py-1.5 text-xs"
-                          onClick={() => onConfigure(item)}
-                        >
-                          <Settings className="h-3.5 w-3.5" aria-hidden="true" />
-                          {t('integration.configConfigure', { defaultValue: 'Configure' })}
-                        </Button>
-                      )
+                    {canConfigure && onConfigure && !isGroup && isConnectorConfigurable(item) && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="min-h-[32px] px-2 py-1.5 text-xs"
+                        onClick={() => onConfigure(item)}
+                      >
+                        <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+                        {t('integration.configConfigure', { defaultValue: 'Configure' })}
+                      </Button>
                     )}
                     <Button
                       type="button"
