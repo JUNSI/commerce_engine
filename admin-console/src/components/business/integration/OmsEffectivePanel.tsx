@@ -389,29 +389,29 @@ export default function OmsEffectivePanel({
             {t('integration.omsEffective.noInterfaces', { defaultValue: 'No interfaces in this category.' })}
           </p>
         ) : (
-          <div className="overflow-x-auto max-w-full rounded-md border border-surface-border bg-surface-page">
-            <table className="w-full min-w-[920px] text-left text-sm">
+          <div className="overflow-x-auto max-w-full rounded-md border border-surface-border bg-surface-card">
+            <table className="w-full min-w-[960px] border-collapse text-left text-sm">
               <caption className="sr-only">
                 {t('integration.omsEffective.interfaceInventoryTitle', { defaultValue: 'Integration API inventory' })}
               </caption>
-              <thead className="bg-surface-subtle/60 text-xs font-semibold tracking-[0.04em] text-surface-muted">
+              <thead className="bg-surface-subtle text-xs font-semibold tracking-[0.04em] text-surface-secondary">
                 <tr>
-                  <th scope="col" className="px-3 py-2.5 text-left font-medium">
+                  <th scope="col" className="border-b border-surface-border px-3 py-2.5 text-left font-semibold">
                     {t('integration.omsEffective.colInterface', { defaultValue: 'Interface' })}
                   </th>
-                  <th scope="col" className="px-3 py-2.5 text-left font-medium">
+                  <th scope="col" className="border-b border-l border-surface-border px-3 py-2.5 text-left font-semibold">
                     {t('integration.omsEffective.colPattern', { defaultValue: 'Pattern' })}
                   </th>
-                  <th scope="col" className="px-3 py-2.5 text-left font-medium">
+                  <th scope="col" className="border-b border-l border-surface-border px-3 py-2.5 text-left font-semibold">
                     {t('integration.omsEffective.entryLabel', { defaultValue: 'Platform entry' })}
                   </th>
-                  <th scope="col" className="px-3 py-2.5 text-left font-medium">
+                  <th scope="col" className="border-b border-l border-surface-border px-3 py-2.5 text-left font-semibold">
                     {t('integration.omsEffective.targetLabel', { defaultValue: 'Target' })}
                   </th>
-                  <th scope="col" className="px-3 py-2.5 text-left font-medium">
+                  <th scope="col" className="border-b border-l border-surface-border px-3 py-2.5 text-left font-semibold">
                     {t('integration.omsEffective.protocolLabel', { defaultValue: 'Protocol / Auth' })}
                   </th>
-                  <th scope="col" className="px-3 py-2.5 text-right font-medium">
+                  <th scope="col" className="border-b border-l border-surface-border px-3 py-2.5 text-right font-semibold">
                     {t('integration.omsEffective.colState', { defaultValue: 'State' })}
                   </th>
                 </tr>
@@ -422,9 +422,9 @@ export default function OmsEffectivePanel({
                     key={item.id}
                     data-testid={`oms-interface-${item.id}`}
                     data-category={item.category}
-                    className="border-t border-surface-border/60 align-top first:border-t-0"
+                    className="align-top odd:bg-surface-card even:bg-surface-page hover:bg-surface-subtle/50"
                   >
-                    <td className="px-3 py-2.5">
+                    <td className="border-b border-surface-border/70 px-3 py-2.5">
                       <div className="text-sm font-medium text-surface-ink">
                         {t(`integration.omsEffective.items.${item.id}.name`, { defaultValue: item.id })}
                       </div>
@@ -432,7 +432,7 @@ export default function OmsEffectivePanel({
                         {t(`integration.omsEffective.items.${item.id}.desc`, { defaultValue: '' })}
                       </p>
                     </td>
-                    <td className="whitespace-nowrap px-3 py-2.5">
+                    <td className="whitespace-nowrap border-b border-l border-surface-border/70 px-3 py-2.5">
                       <div className="flex flex-col items-start gap-1">
                         <Badge tone={CATEGORY_TONE[item.category] || 'default'} size="sm">
                           {t(`integration.omsEffective.categories.${item.category}`, { defaultValue: item.category })}
@@ -442,19 +442,19 @@ export default function OmsEffectivePanel({
                         </span>
                       </div>
                     </td>
-                    <td className="px-3 py-2.5">
+                    <td className="border-b border-l border-surface-border/70 px-3 py-2.5">
                       <span className="break-all font-mono text-xs text-surface-ink">{item.entry || '—'}</span>
                     </td>
-                    <td className="px-3 py-2.5">
+                    <td className="border-b border-l border-surface-border/70 px-3 py-2.5">
                       <span className="break-all font-mono text-xs text-surface-ink">{item.target || '—'}</span>
                     </td>
-                    <td className="px-3 py-2.5">
+                    <td className="border-b border-l border-surface-border/70 px-3 py-2.5">
                       <span className="break-words text-xs text-surface-secondary">
                         {item.protocol || '—'}
                         {item.auth ? ` · ${item.auth}` : ''}
                       </span>
                     </td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-right">
+                    <td className="whitespace-nowrap border-b border-l border-surface-border/70 px-3 py-2.5 text-right">
                       <Badge tone={STATE_TONE[item.state] || 'default'} size="sm">
                         {t(`integration.omsEffective.states.${item.state}`, { defaultValue: item.state })}
                       </Badge>

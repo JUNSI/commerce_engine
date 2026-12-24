@@ -1032,3 +1032,10 @@
 - **Decision**: Changed `OmsEffectivePanel` interface inventory from a two-column card grid to a row-level table (one row per interface) with columns: 接口 / 用途 (name + description), 交互方式 (pattern badge + direction), 平台入口, 目标接口, 协议 / 鉴权, 状态. Added scoped `integration.omsEffective.colInterface/colPattern/colState` en/zh keys (i18n parity 4417 keys); horizontal overflow stays contained inside the table wrapper.
 - **Rationale**: User asked for the API inventory to be a row-level list; the table keeps all nine interfaces scannable and column-aligned instead of tall cards.
 - **Rollback**: revert commit; frontend-only layout/i18n change. Verified: `npm run verify` green (i18n parity 4417 / hygiene / contracts / tsc / vitest 33 / build); full Playwright 266 passed; real-stack H2 smoke 13 steps PASS; real H2 zh screenshot confirms 9 row table, aligned columns, no page overflow, zero console errors.
+
+## D-160: Grid-Styled Table for OMS Interface Inventory
+- **Status**: Confirmed
+- **Date**: 2026-12-24
+- **Decision**: Styled the OMS interface inventory as a conventional bordered grid table: header row uses `bg-surface-subtle` with explicit bottom/left `border-surface-border` dividers, body cells use visible horizontal + vertical `border-surface-border/70` grid lines, rows alternate `odd:bg-surface-card even:bg-surface-page` with hover highlight, and the wrapper keeps rounded borders with contained horizontal scrolling.
+- **Rationale**: User asked for a real table style (“要用表格样式”); previous row list lacked visible cell grid/header definition.
+- **Rollback**: revert commit; frontend-only CSS class change. Verified: `npm run verify` green (i18n parity 4417 / hygiene / contracts / tsc / vitest 33 / build); full Playwright 266 passed; real-stack H2 smoke 13 steps PASS; real H2 zh screenshot confirms bordered striped table, aligned columns, no page overflow, zero console errors.

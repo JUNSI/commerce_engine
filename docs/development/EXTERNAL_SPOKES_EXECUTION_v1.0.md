@@ -211,3 +211,8 @@
 
 - `OmsEffectivePanel` 的「对接 API 清单」由双列卡片改为行级表格（每接口一行）：接口/用途（名称+说明）、交互方式（分类徽标+方向）、平台入口、目标接口、协议/鉴权、状态；保留分类筛选与计数，表格外包裹 `overflow-x-auto max-w-full` 避免页面横向溢出。新增 `colInterface`/`colPattern`/`colState` 双语键。
 - 验证：`npm run verify` 全绿（i18n 4417 / hygiene / contracts / tsc / vitest 33 / build）；全量 Playwright 266 passed；真栈 H2 smoke 13 步 PASS；真栈 zh 截图确认 9 行表格对齐、无横向溢出、无 console error。决策 D-159。
+
+## 33. 对接 API 清单表格样式强化（2026-12-24）
+
+- 行级清单升级为标准网格表格样式：表头 `bg-surface-subtle` + 明确底/左分隔线；单元格使用可见横纵边框（`border-surface-border/70`）；表体奇偶行轻量底色 + hover 高亮；外层圆角边框容器 + 内部横向滚动。列保持：接口/用途、交互方式、平台入口、目标接口、协议/鉴权、状态。
+- 验证：`npm run verify` 全绿（i18n 4417 / hygiene / contracts / tsc / vitest 33 / build）；全量 Playwright 266 passed；真栈 H2 smoke 13 步 PASS；真栈 zh 截图确认网格表格样式、列对齐、无页面横向溢出、无 console error。决策 D-160。
