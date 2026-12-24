@@ -245,32 +245,32 @@ export default function AdapterDirectoryPanel({
             {items.map((item) => {
             const kind = sourceKind(item)
             const readOnly = isConnectorReadOnly(item, { isGroup })
-            const typeLabel = t(`integration.types.${item.type}`, { defaultValue: item.type.toUpperCase() })
             return (
               <ConnectorBlock
                 key={item.id}
                 connector={item}
                 variant="card"
+                cornerBadges={
+                  isRetired(item) ? (
+                    <Badge tone="default" size="sm">
+                      <Archive className="h-3 w-3" aria-hidden="true" />
+                      {t('integration.retired', { defaultValue: 'Retired' })}
+                    </Badge>
+                  ) : isLifecycleEnabled(item) ? (
+                    <Badge tone="success" size="sm">
+                      <Power className="h-3 w-3" aria-hidden="true" />
+                      {t('integration.enabled', { defaultValue: 'Enabled' })}
+                    </Badge>
+                  ) : (
+                    <Badge tone="default" size="sm">
+                      <PowerOff className="h-3 w-3" aria-hidden="true" />
+                      {t('integration.disabled', { defaultValue: 'Disabled' })}
+                    </Badge>
+                  )
+                }
                 badges={
                   <>
-                    <Badge tone="default" size="sm">{typeLabel}</Badge>
                     <Badge tone={sourceBadgeTone(kind)} size="sm">{sourceLabel(item, t)}</Badge>
-                    {isRetired(item) ? (
-                      <Badge tone="default" size="sm">
-                        <Archive className="h-3 w-3" aria-hidden="true" />
-                        {t('integration.retired', { defaultValue: 'Retired' })}
-                      </Badge>
-                    ) : isLifecycleEnabled(item) ? (
-                      <Badge tone="success" size="sm">
-                        <Power className="h-3 w-3" aria-hidden="true" />
-                        {t('integration.enabled', { defaultValue: 'Enabled' })}
-                      </Badge>
-                    ) : (
-                      <Badge tone="default" size="sm">
-                        <PowerOff className="h-3 w-3" aria-hidden="true" />
-                        {t('integration.disabled', { defaultValue: 'Disabled' })}
-                      </Badge>
-                    )}
                     {readOnly && (
                       <Badge tone="default" size="sm">
                         <Lock className="h-3 w-3" aria-hidden="true" />

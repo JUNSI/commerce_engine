@@ -169,3 +169,8 @@
 
 - 作用域条原始 <select> 替换为共享 `NativeSelect`（SelectBase：40px 描边触发器、统一悬停/聚焦环、旋转箭头、选项列表带选中对勾与键盘导航；隐藏原生 select 代理保留 #integration-workspace-switch 与 selectOption 语义）；宽度 280px 完整显示选项文案。
 - 验证：tsc / i18n 4345 parity / hygiene / verify 全绿；Playwright 266 passed；H2 smoke 13 步 PASS；zh 截图确认触发器与展开面板风格统一；无 console error。决策 D-151。
+
+## 25. 适配器卡片标签分布优化（状态右上角 + 属性下置 + 去重复类型标签）（2026-12-24）
+
+- 卡片头部右上角纵向放置健康徽标 + `cornerBadges`（生命周期：已启用/已停用/已退役）；头部下方徽标行仅保留次要属性（来源、只读、Maison 专属）；移除与分区标题重复的每卡类型徽标（OMS）。右上角 max-w 55% 纵向堆叠，长名称（如 OMS-Baison Canary）完整显示。运行行不变。
+- 验证：tsc / i18n 4345 parity / hygiene / verify 全绿；Playwright 266 passed；H2 smoke 13 步 PASS；zh 截图确认右上角状态标签+下方属性行、名称不截断；无 console error。决策 D-152。

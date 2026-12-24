@@ -13,8 +13,10 @@ interface ConnectorBlockProps {
   children?: ReactNode
   /** Collapsible detail panel for the card variant (metadata grid, health path, …). Collapsed by default. */
   details?: ReactNode
-  /** Badge slot rendered next to the health badge (directory type/source/read-only badges). */
+  /** Secondary badge slot under the card header (source/read-only/scope badges). */
   badges?: ReactNode
+  /** Badges pinned to the card's top-right corner next to the health badge (e.g. lifecycle). */
+  cornerBadges?: ReactNode
   /** 'row' = runtime horizontal row; 'card' = catalog-style equal-height grid card. */
   variant?: 'row' | 'card'
 }
@@ -24,7 +26,7 @@ interface ConnectorBlockProps {
  * One entity, one status grammar (deriveHealth); two layouts: horizontal row for
  * triage (runtime) and catalog-style grid card for configuration browsing (directory).
  */
-export default function ConnectorBlock({ connector, actions, children, badges, details, variant = 'row' }: ConnectorBlockProps) {
+export default function ConnectorBlock({ connector, actions, children, badges, cornerBadges, details, variant = 'row' }: ConnectorBlockProps) {
   const { t } = useTranslation()
   const [expanded, setExpanded] = useState(false)
   const detailsId = useId()
@@ -61,11 +63,16 @@ export default function ConnectorBlock({ connector, actions, children, badges, d
         <div className="flex items-start gap-2">
           {icon}
           <div className="min-w-0 flex-1">{identity}</div>
+          <div className="flex max-w-[55%] shrink-0 flex-col items-end gap-1">
+            <StatusBadge tone={health.tone} label={health.label} icon={health.icon} size="sm" />
+            {cornerBadges}
+          </div>
         </div>
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          <StatusBadge tone={health.tone} label={health.label} icon={health.icon} size="sm" />
-          {badges}
-        </div>
+        {badges && (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            {badges}
+          </div>
+        )}
         {children}
         {details && expanded && (
           <div
