@@ -3116,6 +3116,9 @@
       "entryLabel": "平台入口",
       "targetLabel": "目标接口",
       "protocolLabel": "协议 / 鉴权",
+      "colInterface": "接口 / 用途",
+      "colPattern": "交互方式",
+      "colState": "状态",
       "noInterfaces": "该分类下暂无接口。",
       "categories": {
         "all": "全部",

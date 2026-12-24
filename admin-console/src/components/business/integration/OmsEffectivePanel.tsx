@@ -389,58 +389,80 @@ export default function OmsEffectivePanel({
             {t('integration.omsEffective.noInterfaces', { defaultValue: 'No interfaces in this category.' })}
           </p>
         ) : (
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-            {filteredInterfaces.map((item: any) => (
-              <article
-                key={item.id}
-                data-testid={`oms-interface-${item.id}`}
-                data-category={item.category}
-                className="flex h-full flex-col rounded-md border border-surface-border bg-surface-page p-3"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                    <Badge tone={CATEGORY_TONE[item.category] || 'default'} size="sm">
-                      {t(`integration.omsEffective.categories.${item.category}`, { defaultValue: item.category })}
-                    </Badge>
-                    <Badge tone="default" size="sm">
-                      {t(`integration.omsEffective.directions.${item.direction}`, { defaultValue: item.direction })}
-                    </Badge>
-                    <span className="text-sm font-medium text-surface-ink">
-                      {t(`integration.omsEffective.items.${item.id}.name`, { defaultValue: item.id })}
-                    </span>
-                  </div>
-                  <Badge tone={STATE_TONE[item.state] || 'default'} size="sm">
-                    {t(`integration.omsEffective.states.${item.state}`, { defaultValue: item.state })}
-                  </Badge>
-                </div>
-                <p className="mt-1.5 break-words text-xs leading-relaxed text-surface-secondary">
-                  {t(`integration.omsEffective.items.${item.id}.desc`, { defaultValue: '' })}
-                </p>
-                <dl className="mt-2.5 space-y-1.5 text-xs">
-                  <div className="grid grid-cols-[76px_minmax(0,1fr)] gap-2">
-                    <dt className="text-surface-muted">
-                      {t('integration.omsEffective.entryLabel', { defaultValue: 'Platform entry' })}
-                    </dt>
-                    <dd className="break-all font-mono text-surface-ink">{item.entry || '—'}</dd>
-                  </div>
-                  <div className="grid grid-cols-[76px_minmax(0,1fr)] gap-2">
-                    <dt className="text-surface-muted">
-                      {t('integration.omsEffective.targetLabel', { defaultValue: 'Target' })}
-                    </dt>
-                    <dd className="break-all font-mono text-surface-ink">{item.target || '—'}</dd>
-                  </div>
-                  <div className="grid grid-cols-[76px_minmax(0,1fr)] gap-2">
-                    <dt className="text-surface-muted">
-                      {t('integration.omsEffective.protocolLabel', { defaultValue: 'Protocol / Auth' })}
-                    </dt>
-                    <dd className="break-words text-surface-secondary">
-                      {item.protocol || '—'}
-                      {item.auth ? ` · ${item.auth}` : ''}
-                    </dd>
-                  </div>
-                </dl>
-              </article>
-            ))}
+          <div className="overflow-x-auto max-w-full rounded-md border border-surface-border bg-surface-page">
+            <table className="w-full min-w-[920px] text-left text-sm">
+              <caption className="sr-only">
+                {t('integration.omsEffective.interfaceInventoryTitle', { defaultValue: 'Integration API inventory' })}
+              </caption>
+              <thead className="bg-surface-subtle/60 text-xs font-semibold tracking-[0.04em] text-surface-muted">
+                <tr>
+                  <th scope="col" className="px-3 py-2.5 text-left font-medium">
+                    {t('integration.omsEffective.colInterface', { defaultValue: 'Interface' })}
+                  </th>
+                  <th scope="col" className="px-3 py-2.5 text-left font-medium">
+                    {t('integration.omsEffective.colPattern', { defaultValue: 'Pattern' })}
+                  </th>
+                  <th scope="col" className="px-3 py-2.5 text-left font-medium">
+                    {t('integration.omsEffective.entryLabel', { defaultValue: 'Platform entry' })}
+                  </th>
+                  <th scope="col" className="px-3 py-2.5 text-left font-medium">
+                    {t('integration.omsEffective.targetLabel', { defaultValue: 'Target' })}
+                  </th>
+                  <th scope="col" className="px-3 py-2.5 text-left font-medium">
+                    {t('integration.omsEffective.protocolLabel', { defaultValue: 'Protocol / Auth' })}
+                  </th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-medium">
+                    {t('integration.omsEffective.colState', { defaultValue: 'State' })}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredInterfaces.map((item: any) => (
+                  <tr
+                    key={item.id}
+                    data-testid={`oms-interface-${item.id}`}
+                    data-category={item.category}
+                    className="border-t border-surface-border/60 align-top first:border-t-0"
+                  >
+                    <td className="px-3 py-2.5">
+                      <div className="text-sm font-medium text-surface-ink">
+                        {t(`integration.omsEffective.items.${item.id}.name`, { defaultValue: item.id })}
+                      </div>
+                      <p className="mt-0.5 max-w-[280px] break-words text-xs leading-relaxed text-surface-secondary">
+                        {t(`integration.omsEffective.items.${item.id}.desc`, { defaultValue: '' })}
+                      </p>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5">
+                      <div className="flex flex-col items-start gap-1">
+                        <Badge tone={CATEGORY_TONE[item.category] || 'default'} size="sm">
+                          {t(`integration.omsEffective.categories.${item.category}`, { defaultValue: item.category })}
+                        </Badge>
+                        <span className="text-xs text-surface-muted">
+                          {t(`integration.omsEffective.directions.${item.direction}`, { defaultValue: item.direction })}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <span className="break-all font-mono text-xs text-surface-ink">{item.entry || '—'}</span>
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <span className="break-all font-mono text-xs text-surface-ink">{item.target || '—'}</span>
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <span className="break-words text-xs text-surface-secondary">
+                        {item.protocol || '—'}
+                        {item.auth ? ` · ${item.auth}` : ''}
+                      </span>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-right">
+                      <Badge tone={STATE_TONE[item.state] || 'default'} size="sm">
+                        {t(`integration.omsEffective.states.${item.state}`, { defaultValue: item.state })}
+                      </Badge>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
       </div>

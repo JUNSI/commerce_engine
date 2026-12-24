@@ -206,3 +206,8 @@
 - **后端**：新增 `GET /api/v1/integrations/oms/effective`（`ic:adapter:view`），返回当前 Maison 绑定 OMS 的生效连接器/实例配置、绑定更新时间、最近切换、运行开关/spoke 就绪与 9 项真实对接接口清单：穿透（实时可售查询）、主动请求（健康探测、Saga→admin-bff 兼容下单/取消钩子）、OMS 推送（已接线 Baison Webhook + 仅契约的 handoff.accepted/allocated/shipped 事件）、本地投影（可售投影读取）；模拟/旧兼容/仅契约/未接线/fail-closed 均如实标注，不伪造。集成运行时 92 测试通过（新增 effective 端点配置与分组断言、Group 空态、权限注解）。
 - **前端**：移除「OMS 绑定与切换」表；符合条件的 OMS 卡片直接显示主按钮「切换」并保留绑定校验（已绑定卡片显示「当前生效」标记）；切换历史保留为折叠 `OmsSwitchHistoryPanel`。新增 `OmsEffectivePanel`：当前生效 OMS 配置网格（实例/环境、提供方/映射、接口端点、健康路径、认证、超时、配置来源、授权/绑定时间、最近切换）+ 运行态 chips（OMS 接入模式、模拟器、健康探测、回调验签）+「对接 API 清单」分类筛选与块状卡片（平台入口/目标接口/协议鉴权/状态）。Mock 路由动态维护绑定与 effective 数据；Playwright 覆盖卡片切换、effective 更新（BAOZUN inventory path/未接线 webhook）、分类筛选、Group 只读空态、历史展开；smoke 改为卡片切换并断言当前生效面板内容。
 - **验证**：`npm run verify` 全绿（i18n 4414 / hygiene / contracts / tsc / vitest 33 / build）；全量 Playwright 266 passed；真栈 H2 smoke 13 步 PASS（仅故意 mock 的 landscape 403）；真实 H2 栈截图确认布局清晰、接口分类计数（主动请求 3 / 穿透 1 / OMS 推送 4 / 本地投影 1）、1440 无横向溢出、无 console error。决策 D-158。
+
+## 32. 对接 API 清单改为行级表格（2026-12-24）
+
+- `OmsEffectivePanel` 的「对接 API 清单」由双列卡片改为行级表格（每接口一行）：接口/用途（名称+说明）、交互方式（分类徽标+方向）、平台入口、目标接口、协议/鉴权、状态；保留分类筛选与计数，表格外包裹 `overflow-x-auto max-w-full` 避免页面横向溢出。新增 `colInterface`/`colPattern`/`colState` 双语键。
+- 验证：`npm run verify` 全绿（i18n 4417 / hygiene / contracts / tsc / vitest 33 / build）；全量 Playwright 266 passed；真栈 H2 smoke 13 步 PASS；真栈 zh 截图确认 9 行表格对齐、无横向溢出、无 console error。决策 D-159。

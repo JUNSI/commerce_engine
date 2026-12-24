@@ -3116,6 +3116,9 @@
       "entryLabel": "Platform entry",
       "targetLabel": "Target",
       "protocolLabel": "Protocol / Auth",
+      "colInterface": "Interface / Purpose",
+      "colPattern": "Pattern",
+      "colState": "State",
       "noInterfaces": "No interfaces in this category.",
       "categories": {
         "all": "All",
