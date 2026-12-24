@@ -262,6 +262,9 @@ class IntegrationGovernanceControllerIntegrationTest {
         assertThat(bound.get("lastCheckedAt")).isNull();
         assertThat(bound.get("source")).isEqualTo("OMS_SIMULATOR:oms-baison");
         assertThat(bound.get("simulated")).isEqualTo(true);
+        assertThat(bound.get("endpoint")).isEqualTo("sim://oms-baison");
+        assertThat(bound.containsKey("timeoutMs")).isTrue();
+        assertThat(bound.get("timeoutMs")).isNull();
 
         Map<String, Object> other = byId.get("oms-baozun");
         assertThat(other.get("authorized")).isEqualTo(false);

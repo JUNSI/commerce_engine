@@ -310,6 +310,8 @@ public class IntegrationGovernanceService {
                     || (instance.getCredentialRef() != null && !instance.getCredentialRef().isBlank())));
             view.put("healthPath", instance != null && instance.getHealthPath() != null
                 ? instance.getHealthPath() : "/health");
+            view.put("endpoint", instance == null ? null : instance.getEndpoint());
+            view.put("timeoutMs", instance == null ? null : instance.getTimeoutMs());
             view.put("configSource", instance != null ? instance.getConfigSource() : null);
             view.put("configVersion", instance != null ? instance.getConfigVersion() : null);
 

@@ -204,6 +204,12 @@ export default function IntegrationDetailDrawer({
               {integration.configSource || '-'}
               {integration.configVersion ? ` · ${integration.configVersion}` : ''}
             </DetailRow>
+            <DetailRow label={t('integration.endpoint', { defaultValue: 'Endpoint' })}>
+              <span className="break-all font-mono text-xs">{integration.endpoint || '-'}</span>
+            </DetailRow>
+            <DetailRow label={t('integration.timeoutMs', { defaultValue: 'Timeout' })}>
+              {typeof integration.timeoutMs === 'number' ? `${integration.timeoutMs} ms` : '-'}
+            </DetailRow>
             <DetailRow label={t('integration.healthPath', { defaultValue: 'Health Path' })}>
               <span className="font-mono text-xs">{integration.healthPath || '/health'}</span>
             </DetailRow>

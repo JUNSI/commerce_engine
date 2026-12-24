@@ -194,3 +194,9 @@
 
 - 移除 `RuntimePanel` 连接器卡片的「切换」操作及 `canSwitch/onSwitchOver` 属性接线（`IntegrationLandscapePage` 同步移除）；OMS 切换仅保留在「OMS适配器」的 OMS 绑定与切换表（`OmsBindingPanel`）中。e2e 用例改为在 OMS 绑定表切换并断言监测页无 Switch Over；smoke 流程同步改为在 OMS适配器页完成切换、监测页仅校验无切换按钮与时间线记录。
 - 验证：`npm run verify` 全绿（i18n 4343 / hygiene / contracts / tsc / vitest 33 / build）；全量 Playwright 266 passed；真栈 H2 smoke 13 步 PASS（403 仅故意 mock 的 landscape）；无未预期 console error。决策 D-156。
+
+## 30. 适配器接口配置展示补齐（接口端点 + 超时）（2026-12-24）
+
+- **后端**：`IntegrationGovernanceService.landscape` 连接器视图新增所选实例的 `endpoint`、`timeoutMs`（只读、不暴露凭证引用，仅保留既有 `credentialConfigured`）；集成运行时 91 测试通过（landscape 断言返回 `sim://oms-baison` 且包含 `timeoutMs` 键）。
+- **前端**：`IntegrationConnector`/`parseIntegration` 透传 `endpoint`、`timeoutMs`；`AdapterDirectoryPanel` 展开元数据与 `IntegrationDetailDrawer` 连接详情新增「接口端点」「超时」；新增 `integration.endpoint` / `integration.timeoutMs` 双语键；mock landscape 补齐字段，Playwright 与真栈 smoke 断言展开 OMS 卡片可见接口端点。旧版按接口清单/字段映射的写入口仍保持退役，接口配置统一由连接器实例声明式配置承载。
+- **验证**：`npm run verify` 全绿（i18n 4345 / hygiene / contracts / tsc / vitest 33 / build）；全量 Playwright 266 passed；真栈 H2 smoke 13 步 PASS（仅故意 mock 的 landscape 403）；真实 H2 栈 OMS-Baison 卡片展开显示接口端点 `sim://oms-baison`，抽屉同步显示；决策 D-157。

@@ -360,6 +360,16 @@ export default function AdapterDirectoryPanel({
                         </dd>
                       </div>
                       <div className="min-w-0">
+                        <dt className="text-surface-muted">{t('integration.endpoint', { defaultValue: 'Endpoint' })}</dt>
+                        <dd className="mt-0.5 break-all font-mono text-surface-ink">{item.endpoint || '-'}</dd>
+                      </div>
+                      <div className="min-w-0">
+                        <dt className="text-surface-muted">{t('integration.timeoutMs', { defaultValue: 'Timeout' })}</dt>
+                        <dd className="mt-0.5 tabular-nums text-surface-ink">
+                          {typeof item.timeoutMs === 'number' ? `${item.timeoutMs} ms` : '-'}
+                        </dd>
+                      </div>
+                      <div className="min-w-0">
                         <dt className="text-surface-muted">{t('integration.authMode', { defaultValue: 'Auth Mode' })}</dt>
                         <dd className="mt-0.5 font-medium text-surface-ink">{item.authMode || 'NONE'}</dd>
                         {item.authMode && item.authMode.toUpperCase() !== 'NONE' && (

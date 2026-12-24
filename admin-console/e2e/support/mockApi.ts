@@ -175,7 +175,8 @@ const INTEGRATIONS = [
     readOnly: false, switchable: false, healthGate: 'HEALTHY', requiresHealthAck: false,
     scopeRestricted: false, instanceId: 'oms-baison-nonprod', environment: 'non-prod',
     instanceConfigured: true, instanceVersion: '2.1.0', provider: 'BAISON', mappingProfile: 'BAISON_V1',
-    authMode: 'NONE', credentialConfigured: true, healthPath: '/health', configSource: 'SYNTHETIC_SEED',
+    authMode: 'NONE', credentialConfigured: true, healthPath: '/health', endpoint: 'sim://oms-baison',
+    timeoutMs: 1500, configSource: 'SYNTHETIC_SEED',
     configVersion: 'seed-v1',
     lastOperation: { action: 'binding', timestamp: '2026-12-19T10:00:00', success: true, operationStatus: 'COMPLETED' },
   },
@@ -188,7 +189,8 @@ const INTEGRATIONS = [
     readOnly: false, switchable: true, healthGate: 'UNPROBED_ACK_REQUIRED', requiresHealthAck: true,
     scopeRestricted: false, instanceId: 'oms-baozun-nonprod', environment: 'non-prod',
     instanceConfigured: true, instanceVersion: '1.8.3', provider: 'BAOZUN', mappingProfile: 'BAOZUN_V1',
-    authMode: 'NONE', credentialConfigured: true, healthPath: '/health', configSource: 'SYNTHETIC_SEED',
+    authMode: 'NONE', credentialConfigured: true, healthPath: '/health', endpoint: 'sim://oms-baozun',
+    timeoutMs: 1500, configSource: 'SYNTHETIC_SEED',
     configVersion: 'seed-v1',
   },
   {
@@ -200,7 +202,8 @@ const INTEGRATIONS = [
     readOnly: true, readOnlyReason: 'Managed by Payment Runtime; read-only in Integration landscape',
     switchable: false, healthGate: 'NOT_APPLICABLE', requiresHealthAck: false, scopeRestricted: false,
     provider: 'GENERIC', mappingProfile: 'GENERIC_V1', authMode: 'NONE', credentialConfigured: true,
-    healthPath: '/health', configSource: 'SYNTHETIC_SEED', configVersion: 'seed-v1',
+    healthPath: '/health', endpoint: 'sim://payment-alipay', timeoutMs: 1500,
+    configSource: 'SYNTHETIC_SEED', configVersion: 'seed-v1',
   },
 ]
 

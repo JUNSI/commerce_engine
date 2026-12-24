@@ -3203,6 +3203,8 @@
     "healthGateUnhealthy": "探测失败 — 禁止切换",
     "healthGateUnprobed": "未探测 — 需显式确认",
     "healthPath": "健康检查路径",
+    "endpoint": "接口端点",
+    "timeoutMs": "超时",
     "historyExportFailed": "导出 OMS 切换历史失败",
     "historyFiltersLabel": "OMS 切换历史筛选",
     "historyFrom": "开始日期",

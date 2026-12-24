@@ -68,6 +68,8 @@ export interface IntegrationConnector {
   authMode?: string | null
   credentialConfigured?: boolean
   healthPath?: string | null
+  endpoint?: string | null
+  timeoutMs?: number | null
   configSource?: string | null
   configVersion?: string | null
   lastOperation?: IntegrationOperation
@@ -150,6 +152,8 @@ export function parseIntegration(row: any): IntegrationConnector {
     authMode: row?.authMode != null ? String(row.authMode) : null,
     credentialConfigured: typeof row?.credentialConfigured === 'boolean' ? row.credentialConfigured : undefined,
     healthPath: row?.healthPath != null ? String(row.healthPath) : null,
+    endpoint: row?.endpoint != null ? String(row.endpoint) : null,
+    timeoutMs: typeof row?.timeoutMs === 'number' ? row.timeoutMs : null,
     configSource: row?.configSource != null ? String(row.configSource) : null,
     configVersion: row?.configVersion != null ? String(row.configVersion) : null,
     lastOperation,

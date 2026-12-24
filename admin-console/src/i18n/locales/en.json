@@ -3203,6 +3203,8 @@
     "healthGateUnhealthy": "Probe failed — switch blocked",
     "healthGateUnprobed": "Unprobed — explicit acknowledgement required",
     "healthPath": "Health Path",
+    "endpoint": "Endpoint",
+    "timeoutMs": "Timeout",
     "historyExportFailed": "Failed to export OMS switch history",
     "historyFiltersLabel": "OMS switch history filters",
     "historyFrom": "From date",

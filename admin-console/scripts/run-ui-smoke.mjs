@@ -136,8 +136,16 @@ await step('integration landscape real data + OMS switch', async () => {
   // The non-production availability query tool was retired from the console.
   if (await page.locator('#availability-sku').count()) throw new Error('retired availability query tool still rendered')
   // OMS adapter cards are fused into the OMS binding submenu with a locked type view.
-  await page.locator('[data-testid="connector-block"]').first().waitFor({ timeout: 10000 })
+  const firstOmsCard = page.locator('[data-testid="connector-block"]').first()
+  await firstOmsCard.waitFor({ timeout: 10000 })
   if (await page.locator('#adapter-type-filter').count()) throw new Error('merged OMS view should lock the type filter')
+  // Expanded connector metadata exposes interface configuration sourced from Integration Runtime.
+  const omsExpandToggle = firstOmsCard.locator('button[aria-expanded]').first()
+  if ((await omsExpandToggle.getAttribute('aria-expanded')) !== 'true') await omsExpandToggle.click()
+  const omsCardText = await firstOmsCard.innerText()
+  if (!/接口端点/.test(omsCardText) || !/sim:\/\//.test(omsCardText)) {
+    throw new Error('OMS adapter card did not expose interface endpoint configuration: ' + omsCardText.replace(/\n+/g, ' | '))
+  }
   // Declarative connector configuration: the local stack enables apply, so validate → apply works end to end.
   if (!(await page.getByRole('button', { name: '新建连接器' }).count())) throw new Error('new connector action missing while config apply flag is on')
   if (!(await page.locator('[data-testid="connector-block"]').first().getByRole('button', { name: '配置', exact: true }).count())) throw new Error('card-level configure action missing')
