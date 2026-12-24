@@ -216,3 +216,9 @@
 
 - 行级清单升级为标准网格表格样式：表头 `bg-surface-subtle` + 明确底/左分隔线；单元格使用可见横纵边框（`border-surface-border/70`）；表体奇偶行轻量底色 + hover 高亮；外层圆角边框容器 + 内部横向滚动。列保持：接口/用途、交互方式、平台入口、目标接口、协议/鉴权、状态。
 - 验证：`npm run verify` 全绿（i18n 4417 / hygiene / contracts / tsc / vitest 33 / build）；全量 Playwright 266 passed；真栈 H2 smoke 13 步 PASS；真栈 zh 截图确认网格表格样式、列对齐、无页面横向溢出、无 console error。决策 D-160。
+
+## 34. 当前生效 OMS 改为卡片背景高亮，移除当前生效概览块（2026-12-24）
+
+- 移除 `OmsEffectivePanel` 中原「当前生效 OMS」配置概览块（连接器/配置网格、运行态 chips、最近切换），仅保留「对接 API 清单」行级表格，并在标题下用一行上下文标明当前生效 OMS：`基于当前生效 OMS：{{name}} · {{provider}} / {{mapping}}`。
+- 当前生效 OMS 卡片改为 `bg-status-info-bg` 背景色 + `border-status-info-border` 边框高亮（`aria-current="true"` + sr-only 当前生效），移除可见「当前生效」标签；移除未用 `connectors` prop；新增 `interfaceInventoryContext`/`loadFailed` 双语键。
+- 验证：`npm run verify` 全绿（i18n 4419 / hygiene / contracts / tsc / vitest 33 / build）；全量 Playwright 266 passed；真栈 H2 smoke 13 步 PASS（含卡片高亮唯一性与清单上下文断言）；真栈 zh 截图确认当前生效卡片背景高亮、无概览块、9 行网格表格清晰、无页面横向溢出、无 console error。决策 D-161。

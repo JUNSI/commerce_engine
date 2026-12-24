@@ -134,11 +134,13 @@ await step('integration landscape real data + OMS switch', async () => {
     await page.getByText(/OMS 已切换为 OMS-Baison/).waitFor({ timeout: 15000 })
   }
   const effectivePanel = page.getByTestId('oms-effective-panel')
-  await effectivePanel.getByRole('heading', { name: '当前生效 OMS', level: 2 }).waitFor({ timeout: 10000 })
-  await effectivePanel.getByRole('heading', { name: '对接 API 清单' }).waitFor({ timeout: 10000 })
+  await effectivePanel.getByRole('heading', { name: '对接 API 清单', level: 2 }).waitFor({ timeout: 10000 })
   const effectiveText = await effectivePanel.innerText()
-  if (!/接口端点/.test(effectiveText) || !/实时可售查询/.test(effectiveText) || !/OMS 推送/.test(effectiveText)) {
-    throw new Error('current effective OMS panel missing configuration or interface inventory: ' + effectiveText.replace(/\n+/g, ' | ').slice(0, 400))
+  if (!/基于当前生效 OMS：OMS-Baison/.test(effectiveText) || !/实时可售查询/.test(effectiveText) || !/OMS 推送/.test(effectiveText)) {
+    throw new Error('interface inventory missing effective context or grouped interfaces: ' + effectiveText.replace(/\n+/g, ' | ').slice(0, 400))
+  }
+  if ((await page.locator('[data-testid="connector-block"][aria-current="true"]').count()) !== 1) {
+    throw new Error('current effective OMS card is not highlighted exactly once')
   }
   // The non-production availability query tool was retired from the console.
   if (await page.locator('#availability-sku').count()) throw new Error('retired availability query tool still rendered')

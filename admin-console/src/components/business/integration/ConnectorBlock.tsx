@@ -20,6 +20,8 @@ interface ConnectorBlockProps {
   cornerBadges?: ReactNode
   /** 'row' = runtime horizontal row; 'card' = catalog-style equal-height grid card. */
   variant?: 'row' | 'card'
+  /** Card variant: highlight the current effective connector with a tinted background. */
+  highlight?: boolean
 }
 
 /**
@@ -27,7 +29,7 @@ interface ConnectorBlockProps {
  * One entity, one status grammar (deriveHealth); two layouts: horizontal row for
  * triage (runtime) and catalog-style grid card for configuration browsing (directory).
  */
-export default function ConnectorBlock({ connector, actions, children, badges, cornerBadges, details, variant = 'row' }: ConnectorBlockProps) {
+export default function ConnectorBlock({ connector, actions, children, badges, cornerBadges, details, variant = 'row', highlight = false }: ConnectorBlockProps) {
   const { t } = useTranslation()
   const [expanded, setExpanded] = useState(false)
   const detailsId = useId()
@@ -60,10 +62,23 @@ export default function ConnectorBlock({ connector, actions, children, badges, c
 
   if (variant === 'card') {
     return (
-      <article data-testid="connector-block" className="flex h-full flex-col rounded-md border border-surface-border bg-surface-card p-3.5">
+      <article
+        data-testid="connector-block"
+        aria-current={highlight ? 'true' : undefined}
+        className={`flex h-full flex-col rounded-md border p-3.5 ${
+          highlight ? 'border-status-info-border bg-status-info-bg' : 'border-surface-border bg-surface-card'
+        }`}
+      >
         <div className="flex items-start gap-2.5">
           {icon}
-          <div className="min-w-0 flex-1">{identity}</div>
+          <div className="min-w-0 flex-1">
+            {identity}
+            {highlight && (
+              <span className="sr-only">
+                {t('integration.omsEffective.currentBadge', { defaultValue: 'Current' })}
+              </span>
+            )}
+          </div>
           <div className="flex max-w-[55%] shrink-0 flex-col items-end gap-1.5">
             <StatusInline tone={health.tone} label={health.label} className="text-xs" />
             {cornerBadges}

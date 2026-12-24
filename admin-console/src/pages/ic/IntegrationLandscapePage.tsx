@@ -875,7 +875,6 @@ export default function IntegrationLandscapePage() {
                   isGroup={isGroup}
                   effective={effectiveQuery.data || null}
                   boundConnector={boundOms}
-                  connectors={integrations}
                   loading={effectiveQuery.isLoading}
                   error={effectiveQuery.isError ? queryErrorMessage(effectiveQuery, 'integration.omsEffective.loadFailed') : null}
                   onRetry={() => void effectiveQuery.refetch()}

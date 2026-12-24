@@ -3113,6 +3113,8 @@
       "interfaceInventoryHint": "Interfaces grouped by real interaction pattern: active request (CE calls OMS), passthrough (real-time OMS query), OMS push (inbound callback/events), and local projection. Only defined or wired capabilities are listed.",
       "interfaceCount": "{{count}} interfaces",
       "interfaceFilterLabel": "Filter integration interfaces",
+      "interfaceInventoryContext": "Based on the current effective OMS: {{name}} · {{provider}} / {{mapping}}",
+      "loadFailed": "Failed to load the effective OMS interface inventory",
       "entryLabel": "Platform entry",
       "targetLabel": "Target",
       "protocolLabel": "Protocol / Auth",

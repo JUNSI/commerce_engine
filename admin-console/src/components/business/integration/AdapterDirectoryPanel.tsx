@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
-import { Activity, Archive, ArrowRightLeft, Eye, FileCode2, FlaskConical, Link2, Lock, Plus, Power, PowerOff, RotateCcw, Search, Settings, ShieldCheck } from 'lucide-react'
+import { Activity, Archive, ArrowRightLeft, Eye, FileCode2, FlaskConical, Lock, Plus, Power, PowerOff, RotateCcw, Search, Settings, ShieldCheck } from 'lucide-react'
 import Input from '@/components/ui/Input'
 import NativeSelect from '@/components/ui/NativeSelect'
 import Button from '@/components/ui/Button'
@@ -269,6 +269,7 @@ export default function AdapterDirectoryPanel({
                 key={item.id}
                 connector={item}
                 variant="card"
+                highlight={item.type === 'oms' && item.bound === true}
                 cornerBadges={
                   isRetired(item) ? (
                     <StatusInline tone="default" label={t('integration.retired', { defaultValue: 'Retired' })} className="text-xs" />
@@ -280,12 +281,6 @@ export default function AdapterDirectoryPanel({
                 }
                 badges={
                   <>
-                    {item.type === 'oms' && item.bound === true && (
-                      <MetaTag tone="info">
-                        <Link2 className="h-3 w-3" aria-hidden="true" />
-                        {t('integration.omsEffective.currentBadge', { defaultValue: 'Current' })}
-                      </MetaTag>
-                    )}
                     <MetaTag tone={kind === 'simulated' ? 'warning' : kind === 'live' ? 'info' : 'neutral'}>
                       {kind === 'simulated' && <FlaskConical className="h-3 w-3" aria-hidden="true" />}
                       {sourceLabel(item, t)}

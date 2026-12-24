@@ -3113,6 +3113,8 @@
       "interfaceInventoryHint": "按实际交互方式展示已定义/已接线能力：主动请求（CE 调 OMS）、穿透（实时直连 OMS 查询）、OMS 推送（OMS 回调/事件入站）、本地投影。不推断未配置的端点。",
       "interfaceCount": "{{count}} 个接口",
       "interfaceFilterLabel": "筛选对接接口",
+      "interfaceInventoryContext": "基于当前生效 OMS：{{name}} · {{provider}} / {{mapping}}",
+      "loadFailed": "加载当前生效 OMS 接口清单失败",
       "entryLabel": "平台入口",
       "targetLabel": "目标接口",
       "protocolLabel": "协议 / 鉴权",
