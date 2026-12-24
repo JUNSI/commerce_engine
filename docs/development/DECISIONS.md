@@ -1004,3 +1004,10 @@
 - **Decision**: Removed the footer "Open Adapters / 打开适配器" button (and its onOpenAdapters prop wiring in IntegrationDetailDrawer, RuntimePanel and IntegrationLandscapePage; obsolete i18n key integration.openAdapters deleted). Drawer content sections (连接详情 / 健康状态 / 授权与绑定 / 最近操作) are now separated by horizontal divider lines (border-t border-surface-border pt-4) so each information group is visually partitioned.
 - **Rationale**: User requested removing the Open Adapters button and partitioning drawer content by section type with horizontal lines.
 - **Rollback**: revert commit; frontend-only. Verified: tsc / i18n parity 4343 keys / hygiene / verify build green; full Playwright 266 passed; H2 smoke 13 steps passed; zh screenshot confirms footer only 关闭, divider lines between sections, zero console errors.
+
+## D-156: Monitoring Page (Runtime & Governance) Removes OMS Switch Action
+- **Status**: Confirmed
+- **Date**: 2026-12-24
+- **Decision**: Removed the per-card "Switch Over / 切换" action from the Runtime & Governance (运维监控) page: dropped `canSwitch` / `onSwitchOver` props from `RuntimePanel` and the wiring in `IntegrationLandscapePage`; OMS switching remains only in the OMS Adapters binding table (`OmsBindingPanel`). Updated Playwright specs and real-stack smoke to switch from the OMS Adapters binding table and assert the monitoring page exposes no Switch Over action.
+- **Rationale**: User reported the monitoring page should not have this button; switching is a binding governance action that belongs to OMS Adapters, not read-only runtime monitoring.
+- **Rollback**: revert commit; frontend-only. Verified: `npm run verify` green (i18n parity 4343 keys / hygiene / contracts / tsc / vitest 33 / build); full Playwright 266 passed; real-stack H2 smoke 13 steps PASS (403 only intentionally mocked landscape); no unintended console errors.

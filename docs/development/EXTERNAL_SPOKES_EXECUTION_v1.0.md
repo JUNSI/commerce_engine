@@ -189,3 +189,8 @@
 
 - 移除抽屉脚栏「打开适配器」按钮及 onOpenAdapters 接线（Drawer/RuntimePanel/Page），删除废弃 i18n 键 integration.openAdapters；抽屉内容区块（连接详情/健康状态/授权与绑定/最近操作）统一用横线分隔（border-t + pt-4）。
 - 验证：tsc / i18n 4343 parity / hygiene / verify 全绿；Playwright 266 passed；H2 smoke 13 步 PASS；zh 截图确认脚栏仅「关闭」、各分区横线清晰；无 console error。决策 D-155。
+
+## 29. 运行与治理（监测）页移除切换按钮（2026-12-24）
+
+- 移除 `RuntimePanel` 连接器卡片的「切换」操作及 `canSwitch/onSwitchOver` 属性接线（`IntegrationLandscapePage` 同步移除）；OMS 切换仅保留在「OMS适配器」的 OMS 绑定与切换表（`OmsBindingPanel`）中。e2e 用例改为在 OMS 绑定表切换并断言监测页无 Switch Over；smoke 流程同步改为在 OMS适配器页完成切换、监测页仅校验无切换按钮与时间线记录。
+- 验证：`npm run verify` 全绿（i18n 4343 / hygiene / contracts / tsc / vitest 33 / build）；全量 Playwright 266 passed；真栈 H2 smoke 13 步 PASS（403 仅故意 mock 的 landscape）；无未预期 console error。决策 D-156。

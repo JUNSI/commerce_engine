@@ -926,10 +926,8 @@ export default function IntegrationLandscapePage() {
                 masterDataError={queryErrorMessage(masterDataQuery, 'integration.masterDataLoadFailed')}
                 onRetryMasterData={() => void masterDataQuery.refetch()}
                 canProbe={canProbePermission}
-                canSwitch={!isGroup && canSwitchPermission}
                 canConfig={canConfigPermission}
                 onConfigure={(connector) => setConfigTarget({ mode: 'edit', connectorId: connector.id, connectorName: connector.name })}
-                onSwitchOver={openSwitch}
                 onProbe={(connector) => void handleProbe(connector)}
                 onProbeAll={() => void handleProbeAll()}
                 probingKey={probingKey}

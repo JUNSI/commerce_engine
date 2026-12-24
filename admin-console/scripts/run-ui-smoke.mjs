@@ -106,16 +106,26 @@ await step('policy simulator real evaluate + draft create + self-approval blocke
 await step('integration landscape real data + OMS switch', async () => {
   await page.goto(`${base}/ic/landscape`)
   await page.getByText('OMS-Baison').first().waitFor({ timeout: 10000 })
+  if (await page.getByTestId('connector-block').getByRole('button', { name: '切换', exact: true }).count()) {
+    throw new Error('monitoring page (runtime & governance) exposed an OMS switch action')
+  }
+  await openNavSection('集成')
+  await navLink('OMS适配器').click()
+  const omsRow = (name) =>
+    page.locator('section[aria-labelledby="oms-binding-title"] tbody tr')
+      .filter({ has: page.getByText(name, { exact: true }) })
+      .first()
   // OMS-Baozun is bound to another Maison in the synthetic seed; cross-Maison switch must not be offered.
-  const otherOmsCard = page.getByTestId('connector-block').filter({ hasText: 'OMS-Baozun' }).first()
-  await otherOmsCard.waitFor({ timeout: 10000 })
-  if (await otherOmsCard.getByRole('button', { name: '切换', exact: true }).count()) {
+  const otherOmsRow = omsRow('OMS-Baozun')
+  await otherOmsRow.waitFor({ timeout: 10000 })
+  if (await otherOmsRow.getByRole('button', { name: '切换', exact: true }).count()) {
     throw new Error('cross-Maison/unauthorized OMS connector exposed a switch action')
   }
   // Normalize binding to primary so the switch loop is idempotent across interrupted runs.
-  const primaryCard = page.locator('[data-testid="connector-block"]').filter({ has: page.getByRole('heading', { name: 'OMS-Baison', exact: true }) }).first()
-  if (await primaryCard.getByRole('button', { name: '切换', exact: true }).count()) {
-    await primaryCard.getByRole('button', { name: '切换', exact: true }).click()
+  const primaryRow = omsRow('OMS-Baison')
+  await primaryRow.waitFor({ timeout: 10000 })
+  if (await primaryRow.getByRole('button', { name: '切换', exact: true }).count()) {
+    await primaryRow.getByRole('button', { name: '切换', exact: true }).click()
     const normalizeDialog = page.getByRole('dialog')
     await normalizeDialog.waitFor({ timeout: 5000 })
     await normalizeDialog.locator('#oms-switch-ack').check()
@@ -123,8 +133,6 @@ await step('integration landscape real data + OMS switch', async () => {
     await normalizeDialog.getByRole('button', { name: '切换', exact: true }).click()
     await page.getByText(/OMS 已切换为 OMS-Baison/).waitFor({ timeout: 15000 })
   }
-  await openNavSection('集成')
-  await navLink('OMS适配器').click()
   // The non-production availability query tool was retired from the console.
   if (await page.locator('#availability-sku').count()) throw new Error('retired availability query tool still rendered')
   // OMS adapter cards are fused into the OMS binding submenu with a locked type view.
@@ -146,11 +154,10 @@ await step('integration landscape real data + OMS switch', async () => {
   await applyConfigBtn.click()
   await page.getByRole('dialog').filter({ hasText: '应用连接器配置' }).getByRole('button', { name: '确认应用', exact: true }).click()
   await page.getByText('连接器配置已应用并写入审计').waitFor({ timeout: 15000 })
-  await navLink('运行与治理').click()
   const switchTo = async (name, reason) => {
-    const card = page.getByTestId('connector-block').filter({ hasText: name }).first()
-    await card.waitFor({ timeout: 10000 })
-    await card.getByRole('button', { name: '切换', exact: true }).click()
+    const row = omsRow(name)
+    await row.waitFor({ timeout: 10000 })
+    await row.getByRole('button', { name: '切换', exact: true }).click()
     const dialog = page.getByRole('dialog')
     await dialog.waitFor({ timeout: 5000 })
     await dialog.locator('#oms-switch-ack').check()
@@ -159,14 +166,10 @@ await step('integration landscape real data + OMS switch', async () => {
     await page.getByText(new RegExp('OMS 已切换为 ' + name)).waitFor({ timeout: 15000 })
   }
   await switchTo('OMS-Baison Canary', 'Local H2 smoke switch to canary')
-  await openNavSection('集成')
-  await navLink('OMS适配器').click()
   await page.getByText('OMS-Baison Canary').first().waitFor({ timeout: 10000 })
   const omsHistoryToggle = page.getByRole('button', { name: /OMS 切换历史/ })
   if ((await omsHistoryToggle.getAttribute('aria-expanded')) !== 'true') await omsHistoryToggle.click()
   await page.getByText('Local H2 smoke switch to canary').first().waitFor({ timeout: 10000 })
-  await openNavSection('运维监控')
-  await navLink('运行与治理').click()
   await switchTo('OMS-Baison', 'Local H2 smoke switch back to primary')
   await openNavSection('运维监控')
   await navLink('运行与治理').click()

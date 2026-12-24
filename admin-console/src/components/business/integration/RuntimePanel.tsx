@@ -5,7 +5,6 @@ import { useQuery } from '@tanstack/react-query'
 import {
   Activity,
   AlertTriangle,
-  ArrowRightLeft,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -32,7 +31,6 @@ import LegacyAdapterProbesPanel from './LegacyAdapterProbesPanel'
 import {
   deriveHealth,
   isAuthorizationApplicable,
-  isSwitchEligible,
   operationActionLabel,
   type IntegrationConnector,
 } from './integrationUtils'
@@ -55,9 +53,7 @@ interface RuntimePanelProps {
   masterDataError?: string | null
   onRetryMasterData?: () => void
   canProbe?: boolean
-  canSwitch?: boolean
   canConfig?: boolean
-  onSwitchOver?: (connector: IntegrationConnector) => void
   onConfigure?: (connector: IntegrationConnector) => void
   onProbe?: (connector: IntegrationConnector) => void
   onProbeAll?: () => void
@@ -118,9 +114,7 @@ export default function RuntimePanel({
   masterDataError = null,
   onRetryMasterData,
   canProbe = false,
-  canSwitch = false,
   canConfig = false,
-  onSwitchOver,
   onConfigure,
   onProbe,
   onProbeAll,
@@ -457,12 +451,6 @@ export default function RuntimePanel({
                   connector={item}
                   actions={
                     <>
-                      {canSwitch && onSwitchOver && isSwitchEligible(item, { isGroup, canSwitchPermission: canSwitch }) && (
-                        <Button type="button" size="sm" variant="secondary" onClick={() => onSwitchOver(item)}>
-                          <ArrowRightLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                          {t('integration.switchOver', { defaultValue: 'Switch Over' })}
-                        </Button>
-                      )}
                       {showProbe && (
                         <Button
                           type="button"

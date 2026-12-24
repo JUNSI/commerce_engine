@@ -26,13 +26,16 @@ test.describe('Integration Landscape', () => {
     await expect(page.getByText('OMS-Baison').first()).toBeVisible()
     await expect(page.getByText('Alipay (Payment Runtime)').first()).toBeVisible()
     await expect(page.getByText('Simulated').first()).toBeVisible()
+    // Monitoring page is read-only for OMS switching; switching lives in OMS Adapters.
+    await expect(page.getByRole('button', { name: 'Switch Over' })).toHaveCount(0)
   })
 
   test('OMS switch uses confirmation dialog and retired availability tool stays absent', async ({ page }) => {
-    await page.goto('/ic/landscape')
-    await expect(page.getByText('OMS-Baozun').first()).toBeVisible()
-    const targetCard = page.locator('#runtime-connector-health article').filter({ hasText: 'OMS-Baozun' }).first()
-    await targetCard.getByRole('button', { name: 'Switch Over' }).click()
+    await page.goto('/ic/landscape?tab=oms')
+    const bindingTable = page.locator('section[aria-labelledby="oms-binding-title"]')
+    const targetRow = bindingTable.locator('tbody tr').filter({ has: page.getByText('OMS-Baozun', { exact: true }) }).first()
+    await expect(targetRow).toBeVisible()
+    await targetRow.getByRole('button', { name: 'Switch Over' }).click()
     const dialog = page.getByRole('dialog')
     await expect(dialog).toBeVisible()
     await dialog.locator('#oms-switch-reason').fill('Planned OMS migration in mock test')
@@ -120,9 +123,9 @@ test.describe('Integration Landscape', () => {
     await expect(page.locator('#integration-workspace-switch')).toHaveValue('maison-cartier')
     await expect(groupHint).toHaveCount(0)
     await expect(
-      page.getByTestId('connector-block').filter({ hasText: 'OMS-Baozun' }).first()
-        .getByRole('button', { name: 'Switch Over' }),
+      page.getByTestId('connector-block').filter({ hasText: 'OMS-Baozun' }).first(),
     ).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Switch Over' })).toHaveCount(0)
     // Page-local data source must not switch the platform workspace session.
     await expect(page.locator('#workspace-switcher')).toHaveValue('group-richemont')
     expect(await page.evaluate(() => localStorage.getItem('current_workspace_id'))).toBe('group-richemont')
