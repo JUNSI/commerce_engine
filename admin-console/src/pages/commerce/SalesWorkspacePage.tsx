@@ -1387,28 +1387,29 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
   const exceptionVisible = Boolean(hasOrderContext && (paymentNeedsException || (simulatorEnabled && continuityOpen)))
   const basketCollapsed = Boolean(intent) && !basketExpanded && !basketError
   const quoteCollapsed = Boolean(intent) && !quoteExpanded && !quoteError && !orderError
-  const flowSteps = [
-    { key: 'basket', label: t('commerce.stepBasket'), done: Boolean(master), current: !master, detail: compactId(master?.cartNo) },
-    { key: 'checkout', label: t('commerce.stepCheckout'), done: Boolean(checkout), current: Boolean(master) && !checkout, detail: compactId(checkout?.cartNo) },
-    { key: 'quote', label: t('commerce.stepQuote'), done: Boolean(quote && !quoteStale), current: Boolean(checkout) && (!quote || quoteStale), detail: quote ? `${compactId(quote.quoteNo)}${quoteStale ? ` · ${t('commerce.quoteStale')}` : ''}` : '' },
-    { key: 'order', label: t('commerce.stepOrder'), done: Boolean(order), current: Boolean(quote && quote.status === 'ACTIVE' && !order), detail: compactId(order?.orderNo || savedOrderNo) },
-    { key: 'payment', label: t('commerce.stepPayment'), done: Boolean(intent), current: Boolean(order || quote) && !intent, detail: intent ? `${compactId(intent.intentNo)}${intent.status ? ` · ${statusLabel(intent.status, 'commerce.intentStatuses')}` : ''}` : '' },
-  ]
-  const nextGuidance = !master
-    ? t('commerce.nextBasket')
+  const guidanceStepKey = !master
+    ? 'basket'
     : !checkout
-      ? t('commerce.nextCheckout')
+      ? 'checkout'
       : (!quote || quoteStale)
-        ? t('commerce.nextQuote')
+        ? 'quote'
         : !order
-          ? t('commerce.nextOrder')
-          : !intent
-            ? t('commerce.nextPayment')
-            : paymentNeedsException
-              ? t('commerce.nextContinuity')
-              : ['CREATED', 'PROCESSING'].includes(intentStatus)
-                ? t('commerce.nextPaymentPending')
-                : t('commerce.nextAllDone')
+          ? 'order'
+          : 'payment'
+  const paymentHint = !intent
+    ? t('commerce.nextPayment')
+    : paymentNeedsException
+      ? t('commerce.nextContinuity')
+      : ['CREATED', 'PROCESSING'].includes(intentStatus)
+        ? t('commerce.nextPaymentPending')
+        : t('commerce.nextAllDone')
+  const flowSteps = [
+    { key: 'basket', label: t('commerce.stepBasket'), done: Boolean(master), current: !master, detail: compactId(master?.cartNo), hint: t('commerce.nextBasket') },
+    { key: 'checkout', label: t('commerce.stepCheckout'), done: Boolean(checkout), current: Boolean(master) && !checkout, detail: compactId(checkout?.cartNo), hint: t('commerce.nextCheckout') },
+    { key: 'quote', label: t('commerce.stepQuote'), done: Boolean(quote && !quoteStale), current: Boolean(checkout) && (!quote || quoteStale), detail: quote ? `${compactId(quote.quoteNo)}${quoteStale ? ` · ${t('commerce.quoteStale')}` : ''}` : '', hint: t('commerce.nextQuote') },
+    { key: 'order', label: t('commerce.stepOrder'), done: Boolean(order), current: Boolean(quote && quote.status === 'ACTIVE' && !order), detail: compactId(order?.orderNo || savedOrderNo), hint: t('commerce.nextOrder') },
+    { key: 'payment', label: t('commerce.stepPayment'), done: Boolean(intent), current: Boolean(order || quote) && !intent, detail: intent ? `${compactId(intent.intentNo)}${intent.status ? ` · ${statusLabel(intent.status, 'commerce.intentStatuses')}` : ''}` : '', hint: paymentHint },
+  ].map((step) => ({ ...step, hintActive: step.key === guidanceStepKey }))
   const activeFlowSection = !master || !checkout ? 'basket' : ((!quote || quoteStale) || !order) ? 'quote' : !intent ? 'payment' : 'completed'
 
   return (
@@ -1449,10 +1450,6 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
             <p className="mt-1 text-xs leading-relaxed text-surface-muted">{t('commerce.progressHint')}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-surface-border bg-surface-subtle px-3 py-1.5 text-xs text-surface-secondary">
-              <ArrowRight className="h-3.5 w-3.5 shrink-0 text-gold-700" aria-hidden="true" />
-              <span className="truncate"><span className="font-semibold text-surface-ink">{t('commerce.nextStepLabel')}:</span> {nextGuidance}</span>
-            </div>
             <Button
               id="sales-new-order"
               size="sm"
@@ -1497,6 +1494,13 @@ export default function SalesWorkspacePage({ embedded = false }: { embedded?: bo
               {step.detail ? (
                 <div className="mt-1.5 truncate pl-8 font-mono text-xs text-surface-muted" title={String(step.detail)}>{step.detail}</div>
               ) : null}
+              <div className={`mt-1.5 flex items-start gap-1.5 pl-8 text-xs leading-snug ${step.hintActive ? 'text-surface-secondary' : 'text-surface-muted'}`}>
+                <ArrowRight className={`mt-0.5 h-3 w-3 shrink-0 ${step.hintActive ? 'text-gold-700' : 'text-surface-muted'}`} aria-hidden="true" />
+                <span>
+                  {step.hintActive ? `${t('commerce.nextStepLabel')}: ` : ''}
+                  {step.hint}
+                </span>
+              </div>
             </li>
           ))}
         </ol>

@@ -268,3 +268,8 @@
 - **确认文案与动作**：「确认草稿 / Confirm draft」统一改为「确认订单 / Confirm Order」（按钮、确认弹窗、批量确认、OpenAPI/API 目录摘要）；仅未支付、风控通过且 DTC 渠道的草稿订单可确认；已支付（含遗留 DRAFT+PAID）订单不展示确认/取消按钮、不可批量选择。
 - **渠道设计（参考目标架构图）**：DTC touchpoints（web/mini_program/crc/retail/popup/family）由 Commerce Engine 自有；Marketplace（tmall/taobao/marketplace/marketplace2/jd/douyin/pdd 及 TMALL/MARKETPLACE sourceSystem）为外部体系，订单仅同步只读展示。commerce runtime 对 marketplace 订单拒绝 confirm/cancel/payment-succeeded（403）；前端新增 `oc.orderChannels`（官网/微信小程序/天猫（外部同步）等）、「外部同步 · 只读」徽标、详情只读提示，且只保留「详情」动作（无复选框/确认/取消/风控/Saga）。e2e mock 订单补齐官网、微信小程序、已支付、遗留 DRAFT+已支付与天猫同步只读样本。
 - **验证**：commerce-runtime 65 tests 通过；payment-service 65 tests 通过（排除需 Docker 的 PaymentIntegrationTest）；admin-bff 110 tests 通过；`npm run verify` 全绿（i18n 4546 / hygiene / contracts / tsc / vitest 33 / build）；全量 Playwright 276 passed；真栈 H2 smoke 13 步 PASS；真栈支付成功后订单显示已支付且无确认订单按钮（日志确认 `POST /api/v1/orders/{orderNo}/payment-succeeded` 200）；`make harness-check` PASS；`./mvnw clean compile -Dmaven.test.skip=true` PASS。决策 D-169。
+
+## 42. 销售工作区「下一步」提示移入各步骤卡片（2026-12-25）
+
+- 移除「当前交易进度」标题行右侧独立的「下一步：…」胶囊提示，仅保留标题/说明与「新建订单」按钮；五个步骤卡片（购物篮/部分结账/报价/订单/支付意图）各自内置带箭头的指引文案，当前待执行步骤以「下一步：…」+ 金色箭头强调，其余步骤弱化展示；支付完成后的连续性/待支付/完成提示仍归入支付步骤卡片。
+- 验证：`npm run verify` 全绿（i18n 4546 / hygiene / contracts / tsc / vitest 33 / build）；全量 Playwright 276 passed；真栈 H2 smoke 13 步 PASS；真栈 zh 页面核对步骤卡片内指引文案完整、头部无独立提示。决策 D-170。
