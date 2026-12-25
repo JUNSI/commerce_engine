@@ -213,6 +213,10 @@ public class CommerceLegacyOrderController {
         try {
             TransactionScope scope = authorize(authorization);
             Order order = requireScopedOrder(scope, id);
+            if (OrderChannelPolicy.isMarketplace(order.getChannel(), order.getSourceSystem())) {
+                throw new DcException(DcErrorCode.FORBIDDEN,
+                    "Marketplace orders are synced read-only and cannot be confirmed in Commerce Engine");
+            }
             if (!"DRAFT".equals(order.getStatus())) {
                 throw new DcException(DcErrorCode.INVALID_STATE_TRANSITION,
                     "Only DRAFT orders can be confirmed; current status " + order.getStatus());
@@ -254,6 +258,10 @@ public class CommerceLegacyOrderController {
     }
 
     private void cancelInternal(TransactionScope scope, Order order, String reason) {
+        if (OrderChannelPolicy.isMarketplace(order.getChannel(), order.getSourceSystem())) {
+            throw new DcException(DcErrorCode.FORBIDDEN,
+                "Marketplace orders are synced read-only and must be cancelled in the marketplace");
+        }
         if (isTerminal(order.getStatus())) {
             throw new DcException(DcErrorCode.INVALID_STATE_TRANSITION,
                 "Order is already in terminal status " + order.getStatus());

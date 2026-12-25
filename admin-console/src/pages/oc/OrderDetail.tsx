@@ -42,6 +42,7 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import TextArea from '@/components/ui/TextArea'
 import Tabs from '@/components/ui/Tabs'
 import { StatusPill, canCancelOrder, isRiskActionable, statusMeta, useStatusLabel, useTx } from './tradeState'
+import { isMarketplaceOrder, isPaidOrder } from './orderSource'
 import RiskDecisionDialog from './RiskDecisionDialog'
 
 const FLOW_KEYS = ['DRAFT', 'CONFIRMED', 'PENDING_PAYMENT', 'PAID', 'ALLOCATED', 'SHIPPED', 'DELIVERED', 'COMPLETED']
@@ -594,7 +595,27 @@ export default function OrderDetail() {
   const status = String(orderData?.status || '')
   const riskDecision = orderData?.riskDecision || runtime?.riskDecision
   const riskReason = orderData?.riskReason || runtime?.riskReason
-  const cancelInfo = useMemo(() => canCancelOrder({ status, omsId: orderData?.omsId }), [status, orderData?.omsId])
+  const readOnlyOrder = isMarketplaceOrder(orderData)
+  const paidOrder = isPaidOrder({ ...orderData, payments: legacyPayments })
+  const channelLabel = (value?: string) => {
+    if (!value) return '—'
+    const normalized = String(value).trim().toLowerCase()
+    const orderChannel = t(`oc.orderChannels.${normalized}`, { defaultValue: '' })
+    if (orderChannel) return orderChannel
+    const policyKey = `policy.channels.${normalized}`
+    const translated = t(policyKey, { defaultValue: '' })
+    return translated || value
+  }
+  const cancelInfo = useMemo(() => canCancelOrder({
+    status,
+    omsId: orderData?.omsId,
+    channel: orderData?.channel,
+    sourceSystem: orderData?.sourceSystem,
+    channelGroup: orderData?.channelGroup,
+    readOnly: orderData?.readOnly,
+    paymentStatus: orderData?.paymentStatus,
+    payments: legacyPayments,
+  }), [status, orderData, legacyPayments])
 
   const tabParam = searchParams.get('tab')
   const validTabs: OrderTabKey[] = ['overview', 'items', 'payments', 'risk', 'tracking']
@@ -725,9 +746,23 @@ export default function OrderDetail() {
                 {tx('oc.omsAssigned')}
               </Badge>
             )}
+            {readOnlyOrder && (
+              <Badge tone="default" size="sm" title={t('oc.marketplaceReadOnlyDetail', { channel: channelLabel(orderData.channel) })}>
+                {t('oc.marketplaceSynced')}
+              </Badge>
+            )}
           </>
         }
       />
+
+      {readOnlyOrder && (
+        <div
+          role="status"
+          className="rounded-md border border-status-info-border bg-status-info-bg px-4 py-3 text-xs leading-relaxed text-status-info"
+        >
+          {t('oc.marketplaceReadOnlyDetail', { channel: channelLabel(orderData.channel) })}
+        </div>
+      )}
 
       <Tabs
         items={tabs}
@@ -793,19 +828,22 @@ export default function OrderDetail() {
                     {tx('oc.orderReadOnlyHint')}
                   </div>
                 )}
-                {canHandle && status === 'DRAFT' && (
+                {readOnlyOrder && (
+                  <p className="text-xs text-surface-muted">{t('oc.marketplaceReadOnlyDetail', { channel: channelLabel(orderData.channel) })}</p>
+                )}
+                {canHandle && status === 'DRAFT' && !readOnlyOrder && !paidOrder && (
                   <Button size="sm" className="w-full" onClick={() => { setActionError(null); setActionState('confirm') }} disabled={actionBusy}>
                     <CheckCircle className="w-4 h-4" aria-hidden="true" />
                     {t('oc.confirmOrder')}
                   </Button>
                 )}
-                {canHandle && status === 'CONFIRMED' && !saga && sagaModuleEnabled && (
+                {canHandle && status === 'CONFIRMED' && !readOnlyOrder && !saga && sagaModuleEnabled && (
                   <Button size="sm" className="w-full" onClick={() => { setActionError(null); setActionState('startSaga') }} disabled={actionBusy}>
                     <Play className="w-4 h-4" aria-hidden="true" />
                     {t('oc.startCheckoutSaga')}
                   </Button>
                 )}
-                {status === 'CONFIRMED' && !saga && !sagaModuleEnabled && (
+                {status === 'CONFIRMED' && !readOnlyOrder && !saga && !sagaModuleEnabled && (
                   <div className="rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info space-y-2">
                     <p>{tx('oc.checkoutViaSalesHint')}</p>
                     <Button size="sm" variant="secondary" className="w-full" onClick={() => setTab('payments')}>
@@ -813,7 +851,7 @@ export default function OrderDetail() {
                     </Button>
                   </div>
                 )}
-                {(status === 'PENDING_PAYMENT' || status === 'WAITING_CALLBACK') && (
+                {!readOnlyOrder && (status === 'PENDING_PAYMENT' || status === 'WAITING_CALLBACK') && (
                   <div className="rounded-md border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info space-y-2">
                     <p>
                       {tx('oc.paymentDrivenByRuntime')}
@@ -823,7 +861,7 @@ export default function OrderDetail() {
                     </Button>
                   </div>
                 )}
-                {riskActionable && (
+                {riskActionable && !readOnlyOrder && (
                   <Button
                     size="sm"
                     variant="secondary"
@@ -839,7 +877,7 @@ export default function OrderDetail() {
                       : tx('oc.openRiskWorkbench')}
                   </Button>
                 )}
-                {riskActionable && (
+                {riskActionable && !readOnlyOrder && (
                   <Button
                     size="sm"
                     variant="ghost"
@@ -850,7 +888,7 @@ export default function OrderDetail() {
                   </Button>
                 )}
 
-                {canHandle && !['CANCELLED', 'DELIVERED', 'COMPLETED', 'FULFILLED', 'RETURNED', 'REJECTED'].includes(status) && (
+                {canHandle && !readOnlyOrder && !paidOrder && !['CANCELLED', 'DELIVERED', 'COMPLETED', 'FULFILLED', 'RETURNED', 'REJECTED'].includes(status) && (
                   cancelInfo.allowed ? (
                     <Button
                       size="sm"
@@ -886,7 +924,13 @@ export default function OrderDetail() {
               <div className="space-y-2 text-sm">
                 <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.orderNo')}</span><span className="font-mono text-xs text-surface-ink break-all text-right">{orderData.orderNo}</span></div>
                 {orderData.externalOrderNumber && <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.externalOrderNo')}</span><span className="text-surface-ink break-all text-right">{orderData.externalOrderNumber}</span></div>}
-                <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.channel')}</span><span className="text-surface-ink">{orderData.channel || '—'}</span></div>
+                <div className="flex justify-between items-center gap-3">
+                  <span className="text-surface-muted">{t('oc.channel')}</span>
+                  <span className="flex items-center gap-1.5 text-surface-ink">
+                    {channelLabel(orderData.channel)}
+                    {readOnlyOrder && <Badge tone="default" size="sm">{t('oc.marketplaceSynced')}</Badge>}
+                  </span>
+                </div>
                 <div className="flex justify-between items-center gap-3"><span className="text-surface-muted">{t('oc.status')}</span><StatusPill category="order" status={status} size="sm" /></div>
                 {orderData.paymentStatus && <div className="flex justify-between items-center gap-3"><span className="text-surface-muted">{tx('oc.legacyPaymentStatus')}</span><StatusPill category="payment" status={orderData.paymentStatus} size="sm" /></div>}
                 <div className="flex justify-between gap-3"><span className="text-surface-muted">{t('oc.sourceSystem')}</span><span className="text-surface-ink" title={orderData.sourceSystem || undefined}>{serviceDomainLabel(orderData.sourceSystem, t)}</span></div>

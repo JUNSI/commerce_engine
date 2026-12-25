@@ -150,6 +150,9 @@ export interface Order {
   salesRepLegacyId?: string
   sourceSystem?: string
   itemCount?: number
+  paymentStatus?: string
+  readOnly?: boolean
+  channelGroup?: 'DTC' | 'MARKETPLACE' | string
   cancelReason?: string
   riskReason?: string
   riskReviewer?: string
@@ -174,7 +177,6 @@ export interface Order {
   depositDueAt?: string
   finalDueAt?: string
   appliedCampaignNo?: string
-  paymentStatus?: string
   payments?: Payment[]
   riskReviews?: RiskReview[]
 }

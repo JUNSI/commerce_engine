@@ -28,7 +28,7 @@ async function installSalesOrders(page: Page) {
       orderNo: 'ORD-CONF-72',
       status: 'CONFIRMED',
       riskDecision: 'PASS',
-      paymentStatus: 'PAID',
+      paymentStatus: 'UNPAID',
       channel: 'web',
       storeCode: 'WEB-CARTIER',
       totalAmount: 52000,
@@ -41,8 +41,8 @@ async function installSalesOrders(page: Page) {
       status: 'DRAFT',
       riskDecision: 'PASS',
       paymentStatus: 'UNPAID',
-      channel: 'retail',
-      storeCode: 'SH001',
+      channel: 'mini_program',
+      storeCode: 'MP-CARTIER',
       totalAmount: 88000,
       currency: 'CNY',
       createdAt: '2026-12-19T08:00:00Z',
@@ -58,6 +58,49 @@ async function installSalesOrders(page: Page) {
       totalAmount: 66000,
       currency: 'CNY',
       createdAt: '2026-12-18T08:00:00Z',
+    },
+    {
+      id: 75,
+      orderNo: 'ORD-PAID-75',
+      status: 'PAID',
+      riskDecision: 'PASS',
+      paymentStatus: 'PAID',
+      channel: 'web',
+      storeCode: 'WEB-CARTIER',
+      totalAmount: 77000,
+      currency: 'CNY',
+      createdAt: '2026-12-17T08:00:00Z',
+      readOnly: false,
+      channelGroup: 'DTC',
+    },
+    {
+      id: 76,
+      orderNo: 'ORD-TMALL-76',
+      status: 'SHIPPED',
+      riskDecision: 'PASS',
+      paymentStatus: 'PAID',
+      channel: 'tmall',
+      sourceSystem: 'TMALL_BQHUB',
+      storeCode: 'TMALL-FLAGSHIP',
+      totalAmount: 99000,
+      currency: 'CNY',
+      createdAt: '2026-12-16T08:00:00Z',
+      readOnly: true,
+      channelGroup: 'MARKETPLACE',
+    },
+    {
+      id: 77,
+      orderNo: 'ORD-LEGACY-PAID-77',
+      status: 'DRAFT',
+      riskDecision: 'PASS',
+      paymentStatus: 'PAID',
+      channel: 'web',
+      storeCode: 'WEB-CARTIER',
+      totalAmount: 77000,
+      currency: 'CNY',
+      createdAt: '2026-12-15T08:00:00Z',
+      readOnly: false,
+      channelGroup: 'DTC',
     },
   ]
   const orderPage = (url: string) => {
@@ -79,6 +122,7 @@ async function installSalesOrders(page: Page) {
   await page.route(/\/admin\/api\/v1\/orders\/batch-confirm$/, async (route) => {
     const ids = (route.request().postDataJSON() as number[]).map(Number)
     orders = orders.map((o) => ids.includes(o.id) && o.status === 'DRAFT' && o.riskDecision === 'PASS'
+      && o.paymentStatus !== 'PAID' && !o.readOnly
       ? { ...o, status: 'CONFIRMED' }
       : o)
     await fulfillResult(route, orders.filter((o) => ids.includes(o.id)))
@@ -88,6 +132,7 @@ async function installSalesOrders(page: Page) {
     const ids = (body.ids || []).map(Number)
     const cancellable = ['DRAFT', 'PENDING_PAYMENT', 'CONFIRMED', 'RISK_REVIEW']
     orders = orders.map((o) => ids.includes(o.id) && cancellable.includes(o.status)
+      && o.paymentStatus !== 'PAID' && !o.readOnly
       ? { ...o, status: 'CANCELLED' }
       : o)
     await fulfillResult(route, orders.filter((o) => ids.includes(o.id)))
@@ -129,9 +174,9 @@ test.describe('Sales Workspace orders and drafts', () => {
     await expect(page.getByRole('tab')).toHaveCount(0)
     const ordersTabRow = page.locator('tr', { hasText: 'ORD-DRAFT-71' })
     await expect(ordersTabRow).toBeVisible()
-    await ordersTabRow.getByRole('button', { name: 'Confirm draft' }).click()
+    await ordersTabRow.getByRole('button', { name: 'Confirm Order' }).click()
     const dialog = page.getByRole('dialog')
-    await expect(dialog).toContainText('Confirm draft order ORD-DRAFT-71?')
+    await expect(dialog).toContainText('Confirm order ORD-DRAFT-71?')
     await dialog.getByRole('button', { name: 'Confirm' }).click()
     await expect(page.locator('tr', { hasText: 'ORD-DRAFT-71' })).toContainText('Confirmed')
   })
@@ -184,6 +229,39 @@ test.describe('Sales Workspace orders and drafts', () => {
     expect(stored.lastOrder).toBeNull()
   })
 
+  test('paid orders and marketplace-synced Tmall orders stay read-only with no confirm/cancel actions', async ({ page }) => {
+    await installMockPlatform(page)
+    await installSalesOrders(page)
+    await loginAsMock(page, 'sys_admin', 'maison-cartier')
+    await page.waitForURL(/\/dashboard/, { timeout: 10000 })
+    await page.goto('/commerce?tab=orders')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Order Management')
+
+    // Paid order (even legacy DRAFT + PAID data) never exposes confirm/cancel actions.
+    for (const orderNo of ['ORD-PAID-75', 'ORD-LEGACY-PAID-77']) {
+      const row = page.locator('tr', { hasText: orderNo })
+      await expect(row).toBeVisible()
+      await expect(row.getByRole('button', { name: 'Confirm Order' })).toHaveCount(0)
+      await expect(row.getByRole('button', { name: 'Cancel Order' })).toHaveCount(0)
+      await expect(row.getByRole('button', { name: `Details ${orderNo}` })).toBeVisible()
+      await expect(row.getByRole('checkbox')).toBeDisabled()
+    }
+
+    // DTC mini-program order is native to Commerce Engine and shows its channel.
+    const miniProgramRow = page.locator('tr', { hasText: 'ORD-DRAFT-73' })
+    await expect(miniProgramRow).toContainText('WeChat Mini Program')
+    await expect(miniProgramRow.getByRole('button', { name: 'Confirm Order' })).toBeVisible()
+
+    // Tmall belongs to an external marketplace system: synced read-only for display only.
+    const tmallRow = page.locator('tr', { hasText: 'ORD-TMALL-76' })
+    await expect(tmallRow).toContainText('Tmall (synced)')
+    await expect(tmallRow).toContainText('Synced · Read-only')
+    await expect(tmallRow.getByRole('button', { name: 'Confirm Order' })).toHaveCount(0)
+    await expect(tmallRow.getByRole('button', { name: 'Cancel Order' })).toHaveCount(0)
+    await expect(tmallRow.getByRole('button', { name: 'Details ORD-TMALL-76' })).toBeVisible()
+    await expect(tmallRow.getByRole('checkbox')).toBeDisabled()
+  })
+
   test('order list supports bulk confirm and bulk cancel with actionable-row selection', async ({ page }) => {
     await installMockPlatform(page)
     await installSalesOrders(page)
@@ -208,7 +286,7 @@ test.describe('Sales Workspace orders and drafts', () => {
     await expect(batchConfirm).toContainText('(2)')
     await batchConfirm.click()
     let dialog = page.getByRole('dialog')
-    await expect(dialog).toContainText('Confirm 2 draft orders?')
+    await expect(dialog).toContainText('Confirm 2 orders?')
     await dialog.getByRole('button', { name: 'Batch confirm' }).click()
     await expect(page.locator('tr', { hasText: 'ORD-DRAFT-71' })).toContainText('Confirmed')
     await expect(page.locator('tr', { hasText: 'ORD-DRAFT-73' })).toContainText('Confirmed')

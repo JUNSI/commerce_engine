@@ -276,6 +276,26 @@ class TrustedQuoteOrderFlowTest {
     }
 
     @Test
+    void paymentSuccessMarksOrderPaidIdempotently() {
+        Cart checkout = createCheckoutCartWithLine(1);
+        String quoteNo = (String) createBoundQuote(checkout).get("quoteNo");
+        Order order = acceptanceService.accept(caller, orderInput(quoteNo, new BigDecimal("128000.00")), "order-key-paid");
+        assertThat(order.getStatus()).isEqualTo("DRAFT");
+
+        Map<String, Object> paid = acceptanceService.markOrderPaid(scope, order.getOrderNo(), "PAY-001", "INT-001");
+        assertThat(paid.get("status")).isEqualTo("PAID");
+        Order reloaded = orderRepository.findByOrderNo(order.getOrderNo()).orElseThrow();
+        assertThat(reloaded.getStatus()).isEqualTo("PAID");
+        assertThat(reloaded.getDraftOrder()).isFalse();
+        assertThat(outboxEventRepository.findAll())
+            .anyMatch(event -> "order.paid.v1".equals(event.getEventType()));
+
+        // Idempotent replay keeps PAID and does not duplicate state changes.
+        Map<String, Object> replay = acceptanceService.markOrderPaid(scope, order.getOrderNo(), "PAY-001", "INT-001");
+        assertThat(replay.get("status")).isEqualTo("PAID");
+    }
+
+    @Test
     void rejectsTamperedTotalAndExpiredQuoteWhileKeepingCart() {
         Cart checkout = createCheckoutCartWithLine(1);
         String quoteNo = (String) createBoundQuote(checkout).get("quoteNo");

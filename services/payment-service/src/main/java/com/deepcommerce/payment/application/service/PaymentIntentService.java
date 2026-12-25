@@ -473,7 +473,10 @@ public class PaymentIntentService {
         intentRepository.save(intent);
 
         switch (simulateResult) {
-            case "success" -> applySuccess(intent, attempt, payment, providerReference);
+            case "success" -> {
+                boolean newlyPaid = applySuccess(intent, attempt, payment, providerReference);
+                if (newlyPaid) notifyOrderPaymentSucceededAfterCommit(intent, scope, authorization);
+            }
             case "declined" -> applyFailure(intent, attempt, payment, "DECLINED",
                 "Payment was declined by the controlled PSP simulator");
             case "unknown" -> applyUnknown(intent, attempt, "UNKNOWN",
@@ -526,7 +529,10 @@ public class PaymentIntentService {
         }
         Payment payment = requireLinkedPayment(intent);
         switch (queryResult) {
-            case "success" -> applySuccess(intent, attempt, payment, attempt.getProviderReference());
+            case "success" -> {
+                boolean newlyPaid = applySuccess(intent, attempt, payment, attempt.getProviderReference());
+                if (newlyPaid) notifyOrderPaymentSucceededAfterCommit(intent, scope, authorization);
+            }
             case "declined" -> applyFailure(intent, attempt, payment, "DECLINED_AFTER_QUERY",
                 "Original PSP reference resolved as declined");
             default -> applyUnknown(intent, attempt, attempt.getStatus(),
@@ -634,7 +640,7 @@ public class PaymentIntentService {
         return summary;
     }
 
-    private void applySuccess(PaymentIntent intent, PaymentAttempt attempt, Payment payment, String providerRef) {
+    private boolean applySuccess(PaymentIntent intent, PaymentAttempt attempt, Payment payment, String providerRef) {
         attempt.setStatus("SUCCESS");
         attempt.setResponseCode("0000");
         attempt.setResponseMessage("Payment succeeded (controlled PSP simulator)");
@@ -655,6 +661,52 @@ public class PaymentIntentService {
                 intent.getQuoteNo(), intent.getOrderNo(), payment.getAmount(), payment.getCurrency(),
                 intent.getMerchantId(), intent.getTenantId(), providerRef,
                 intent.getPolicyReleaseId(), intent.getPolicyVersion());
+        }
+        return newlyPaid;
+    }
+
+    private void notifyOrderPaymentSucceededAfterCommit(PaymentIntent intent, TransactionScope scope,
+                                                        String authorization) {
+        if (intent == null || intent.getOrderNo() == null || intent.getOrderNo().isBlank()) {
+            return;
+        }
+        Runnable notify = () -> notifyOrderPaymentSucceeded(intent, scope, authorization);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    notify.run();
+                }
+            });
+        } else {
+            notify.run();
+        }
+    }
+
+    private void notifyOrderPaymentSucceeded(PaymentIntent intent, TransactionScope scope, String authorization) {
+        if (commerceUrl == null || commerceUrl.isBlank()) {
+            return;
+        }
+        try {
+            String base = commerceUrl.replaceAll("/+$", "");
+            Map<String, String> headers = new LinkedHashMap<>();
+            if (authorization != null && !authorization.isBlank()) headers.put("Authorization", authorization);
+            headers.put("X-CE-Tenant-Id", scope.getTenantId());
+            if (scope.getMaisonId() != null) headers.put("X-CE-Maison-Id", scope.getMaisonId());
+            if (scope.getMarketId() != null) headers.put("X-CE-Market-Id", scope.getMarketId());
+            if (scope.getSellingEntityId() != null) headers.put("X-CE-Selling-Entity-Id", scope.getSellingEntityId());
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("paymentNo", intent.getPaymentNo());
+            body.put("intentNo", intent.getIntentNo());
+            InternalHttpClient.Response response = InternalHttpClient.postJson(
+                base + "/api/v1/orders/" + intent.getOrderNo().trim() + "/payment-succeeded",
+                objectMapper.writeValueAsString(body), headers, Duration.ofSeconds(3));
+            if (response.status() < 200 || response.status() >= 300) {
+                log.warn("Commerce order payment-succeeded sync returned HTTP {} for order {}: {}",
+                    response.status(), intent.getOrderNo(), response.body());
+            }
+        } catch (Exception e) {
+            log.warn("Failed to sync paid status to commerce order {}: {}", intent.getOrderNo(), e.getMessage());
         }
     }
 

@@ -15,7 +15,9 @@ import FilterBar from '@/components/ui/FilterBar'
 import Input from '@/components/ui/Input'
 import Select from '@/components/ui/Select'
 import EmptyState from '@/components/EmptyState'
+import Badge from '@/components/ui/Badge'
 import { ORDER_STATUS_META, StatusPill, isRiskActionable, useStatusLabel, useTx } from './tradeState'
+import { isMarketplaceOrder, isPaidOrder } from './orderSource'
 
 interface HeaderCheckboxProps {
   checked: boolean
@@ -113,13 +115,20 @@ export default function OrderTab() {
     setSelectedIds(new Set())
   }, [page, statusFilter, search])
 
-  const canConfirm = (row: any) => row?.status === 'DRAFT' && row?.riskDecision === 'PASS'
-  const canCancel = (status?: string) => !!status && ['DRAFT', 'PENDING_PAYMENT', 'CONFIRMED', 'RISK_REVIEW'].includes(status)
-  const canBulkSelect = (row: any) => canHandle && (canConfirm(row) || canCancel(row?.status))
+  const canConfirm = (row: any) => row?.status === 'DRAFT'
+    && row?.riskDecision === 'PASS'
+    && !isPaidOrder(row)
+    && !isMarketplaceOrder(row)
+  const canCancel = (row: any) => {
+    if (!row?.status) return false
+    if (isMarketplaceOrder(row) || isPaidOrder(row)) return false
+    return ['DRAFT', 'PENDING_PAYMENT', 'CONFIRMED', 'RISK_REVIEW'].includes(row.status)
+  }
+  const canBulkSelect = (row: any) => canHandle && (canConfirm(row) || canCancel(row))
   const selectableOrders = orders.filter((row: any) => canBulkSelect(row))
   const selectedRows = orders.filter((row: any) => selectedIds.has(Number(row.id)))
   const confirmableSelected = selectedRows.filter((row: any) => canConfirm(row))
-  const cancellableSelected = selectedRows.filter((row: any) => canCancel(row.status))
+  const cancellableSelected = selectedRows.filter((row: any) => canCancel(row))
   const allSelectableSelected = selectableOrders.length > 0 && selectableOrders.every((row: any) => selectedIds.has(Number(row.id)))
   const someSelected = selectableOrders.some((row: any) => selectedIds.has(Number(row.id))) && !allSelectableSelected
 
@@ -155,9 +164,12 @@ export default function OrderTab() {
 
   const channelLabel = (value?: string) => {
     if (!value) return '—'
-    const key = `policy.channels.${value}`
-    const translated = t(key)
-    return translated === key ? value : translated
+    const normalized = String(value).trim().toLowerCase()
+    const orderChannel = t(`oc.orderChannels.${normalized}`, { defaultValue: '' })
+    if (orderChannel) return orderChannel
+    const policyKey = `policy.channels.${normalized}`
+    const translated = t(policyKey, { defaultValue: '' })
+    return translated || value
   }
 
   const openDetail = (row: any) => {
@@ -243,7 +255,21 @@ export default function OrderTab() {
     { title: t('oc.status'), key: 'status', dataIndex: 'status', render: (v: string) => <StatusPill category="order" status={v} size="sm" /> },
     { title: t('oc.riskDecision'), key: 'riskDecision', dataIndex: 'riskDecision', render: (v?: string) => <StatusPill category="risk" status={v} size="sm" /> },
     { title: tx('oc.legacyPaymentStatus'), key: 'paymentStatus', dataIndex: 'paymentStatus', render: (v?: string) => <StatusPill category="payment" status={v} size="sm" /> },
-    { title: t('oc.channel'), key: 'channel', dataIndex: 'channel', render: (v?: string) => <span className="whitespace-nowrap text-[13px] text-surface-secondary">{channelLabel(v)}</span> },
+    {
+      title: t('oc.channel'),
+      key: 'channel',
+      dataIndex: 'channel',
+      render: (v: string, r: any) => (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="whitespace-nowrap text-[13px] text-surface-secondary">{channelLabel(v)}</span>
+          {isMarketplaceOrder(r) && (
+            <Badge tone="default" size="sm" title={t('oc.marketplaceReadOnlyDetail', { channel: channelLabel(v) })}>
+              {t('oc.marketplaceSynced')}
+            </Badge>
+          )}
+        </div>
+      ),
+    },
     {
       title: t('oc.customerId'),
       key: 'customer',
@@ -277,12 +303,12 @@ export default function OrderTab() {
               {t('commerce.confirmDraft')}
             </Button>
           )}
-          {canHandle && canCancel(r.status) && (
+          {canHandle && canCancel(r) && (
             <Button size="sm" variant="secondary" onClick={() => { setActionError(null); setPendingAction({ type: 'cancel', row: r }) }}>
               {t('commerce.cancelOrder')}
             </Button>
           )}
-          {isRiskActionable(r.status) && (
+          {isRiskActionable(r.status) && !isMarketplaceOrder(r) && (
             <Button
               size="sm"
               variant="secondary"
@@ -318,7 +344,11 @@ export default function OrderTab() {
           aria-label={`${t('oc.selectOrder')} ${r.orderNo}`}
           checked={selectedIds.has(id)}
           disabled={!selectable}
-          title={!selectable ? t('oc.orderNotBulkActionable') : undefined}
+          title={!selectable
+            ? (isMarketplaceOrder(r)
+                ? t('oc.marketplaceReadOnly')
+                : isPaidOrder(r) ? t('oc.paidOrderActionUnavailable') : t('oc.orderNotBulkActionable'))
+            : undefined}
           onChange={() => toggleSelect(id)}
           onClick={(event) => event.stopPropagation()}
           className="h-4 w-4 rounded border-surface-border-strong disabled:cursor-not-allowed disabled:opacity-40"

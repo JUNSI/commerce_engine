@@ -84,6 +84,45 @@ public class CheckoutOrderEndpoint {
         }
     }
 
+    @RequirePermission("oc:payment:handle|oc:order:handle")
+    @PostMapping("/{orderNo}/payment-succeeded")
+    public ResponseEntity<?> paymentSucceeded(@PathVariable String orderNo,
+                                              @RequestHeader("Authorization") String authorization,
+                                              @RequestBody(required = false) Map<String, Object> body) {
+        CommerceIdentityVerifier.Caller caller;
+        try {
+            caller = identities.authenticate(authorization).orElseThrow(() -> new IllegalArgumentException("Authentication required"));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(Map.of("code", "UNAUTHORIZED", "message", e.getMessage()));
+        }
+        try {
+            TransactionScope scope = TransactionScopeContext.require();
+            if (!scope.getTenantId().equals(caller.tenant())) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("code", "TENANT_MISMATCH", "message", "Tenant scope does not match authenticated caller"));
+            }
+            String paymentNo = body == null || body.get("paymentNo") == null ? null : String.valueOf(body.get("paymentNo"));
+            String intentNo = body == null || body.get("intentNo") == null ? null : String.valueOf(body.get("intentNo"));
+            Map<String, Object> result = acceptanceService.markOrderPaid(scope, orderNo, paymentNo, intentNo);
+            return ResponseEntity.ok(Result.ok(result, TraceContext.getOrCreate()));
+        } catch (DcException e) {
+            HttpStatus status = switch (e.getErrorCode()) {
+                case FORBIDDEN -> HttpStatus.FORBIDDEN;
+                case UNAUTHORIZED -> HttpStatus.UNAUTHORIZED;
+                case NOT_FOUND, ORDER_NOT_FOUND -> HttpStatus.NOT_FOUND;
+                case INVALID_REQUEST -> HttpStatus.BAD_REQUEST;
+                case CONFLICT, INVALID_STATE_TRANSITION, CONCURRENT_UPDATE -> HttpStatus.CONFLICT;
+                case DEPENDENCY_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
+                default -> HttpStatus.INTERNAL_SERVER_ERROR;
+            };
+            return ResponseEntity.status(status).body(Map.of("code", e.getErrorCode().name(), "message", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(Map.of("code", "TENANT_SCOPE_REQUIRED", "message", e.getMessage()));
+        }
+    }
+
     @RequirePermission("oc:order:view")
     @GetMapping("/{orderNo}")
     public ResponseEntity<?> getByOrderNo(@PathVariable String orderNo,

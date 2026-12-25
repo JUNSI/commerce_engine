@@ -448,8 +448,9 @@ commerce-runtime:
     allow:
     - GET /api/v1/quotes/{*}
     - GET /api/v1/orders/{*}
+    - POST /api/v1/orders/{*}/payment-succeeded
     - POST /api/v1/traces/events
-    interface: GET /api/v1/quotes/{quoteNo}, GET /api/v1/orders/{orderNo}, POST /api/v1/traces/events
+    interface: GET /api/v1/quotes/{quoteNo}, GET /api/v1/orders/{orderNo}, POST /api/v1/orders/{orderNo}/payment-succeeded, POST /api/v1/traces/events
 management-runtime:
   commerce-runtime:
     allow:

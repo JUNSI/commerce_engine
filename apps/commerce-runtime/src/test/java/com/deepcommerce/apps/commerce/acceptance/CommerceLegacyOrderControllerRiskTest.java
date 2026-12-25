@@ -103,6 +103,24 @@ class CommerceLegacyOrderControllerRiskTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void marketplaceSyncedOrderCannotBeConfirmedOrCancelledHere() {
+        order.setStatus("DRAFT");
+        order.setRiskDecision("PASS");
+        order.setChannel("tmall");
+        order.setSourceSystem("TMALL_BQHUB");
+
+        ResponseEntity<?> confirm = controller.confirm(10L, "Bearer token");
+        assertEquals(403, confirm.getStatusCode().value());
+        assertEquals("FORBIDDEN", ((Map<String, Object>) confirm.getBody()).get("code"));
+
+        ResponseEntity<?> cancel = controller.cancel(10L, Map.of("reason", "test"), "Bearer token");
+        assertEquals(403, cancel.getStatusCode().value());
+        assertEquals("FORBIDDEN", ((Map<String, Object>) cancel.getBody()).get("code"));
+        verify(orderRepository, never()).save(any(Order.class));
+    }
+
+    @Test
     void manualAcceptNormalizesToPassReleasesOrderAndConsumesQuote() throws Exception {
         ResponseEntity<?> response = controller.riskDecision(10L,
                 Map.of("decision", "MANUALACCEPT", "reason", "manual review verified"), "Bearer token");

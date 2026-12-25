@@ -261,3 +261,10 @@
 - **横排控件高度统一**：盘点并修复全站筛选/表单横排中 40px 输入框/选择器与 36px `Button size="sm"` 混排问题：发票查询查询/重置、售后筛选/新增/发送评论、支付筛选、待确认申请刷新、退换货新建/查单、活动筛选新增、对账导出、审计/审批/权限工具栏、服务目录清空/刷新、适配器目录批量/新建、集成页作用域条刷新；`HintPopover` 增加 `size` 并在 40px 工具栏使用 `md`（40px）。动态遍历 40 个 Maison/Group 路由的横排控件 DOM 审计零高度不一致；发票查询页 e2e 断言输入框/按钮均为 40px。
 - **报价文案去「可信」**：销售工作区分区标题改为「报价和下单」（英文 Quote & Order），生成按钮改为「生成报价」，步骤/提示/空态/追踪事件本地化/导航描述等全部去除「可信」（英文去除 trusted）；同步更新 smoke 与 trace Playwright 断言。
 - **验证**：`npm run verify` 全绿（i18n 4528 / hygiene / contracts / tsc / vitest 33 / build）；全量 Playwright 274 passed；真栈 H2 smoke 13 步 PASS；`make harness-check` PASS；真栈页面核对显示「报价和下单 / 生成报价」且无「可信」，发票查询页控件高度 [40,40,40,40]。决策 D-167、D-168。
+
+## 41. 已支付订单状态闭环 + 订单确认文案/渠道只读设计（2026-12-25）
+
+- **已支付生命周期**：payment runtime 在支付成功后（事务提交后回调）调用 commerce runtime `POST /api/v1/orders/{orderNo}/payment-succeeded`，commerce runtime 将 `DRAFT/CONFIRMED/PENDING_PAYMENT/WAITING_CALLBACK` 推进为 `PAID`（`draftOrder=false`、写 `order.paid.v1` Outbox 与追踪；幂等；外部市场订单拒绝 403）；admin-bff 对历史遗留 `DRAFT+已支付` 数据按真实支付结果归一展示为 `PAID`，订单列表/详情透出 `paymentStatus`、`readOnly`、`channelGroup`。依赖/网格/策略补充 payment-runtime → commerce-runtime 新内部端点。
+- **确认文案与动作**：「确认草稿 / Confirm draft」统一改为「确认订单 / Confirm Order」（按钮、确认弹窗、批量确认、OpenAPI/API 目录摘要）；仅未支付、风控通过且 DTC 渠道的草稿订单可确认；已支付（含遗留 DRAFT+PAID）订单不展示确认/取消按钮、不可批量选择。
+- **渠道设计（参考目标架构图）**：DTC touchpoints（web/mini_program/crc/retail/popup/family）由 Commerce Engine 自有；Marketplace（tmall/taobao/marketplace/marketplace2/jd/douyin/pdd 及 TMALL/MARKETPLACE sourceSystem）为外部体系，订单仅同步只读展示。commerce runtime 对 marketplace 订单拒绝 confirm/cancel/payment-succeeded（403）；前端新增 `oc.orderChannels`（官网/微信小程序/天猫（外部同步）等）、「外部同步 · 只读」徽标、详情只读提示，且只保留「详情」动作（无复选框/确认/取消/风控/Saga）。e2e mock 订单补齐官网、微信小程序、已支付、遗留 DRAFT+已支付与天猫同步只读样本。
+- **验证**：commerce-runtime 65 tests 通过；payment-service 65 tests 通过（排除需 Docker 的 PaymentIntegrationTest）；admin-bff 110 tests 通过；`npm run verify` 全绿（i18n 4546 / hygiene / contracts / tsc / vitest 33 / build）；全量 Playwright 276 passed；真栈 H2 smoke 13 步 PASS；真栈支付成功后订单显示已支付且无确认订单按钮（日志确认 `POST /api/v1/orders/{orderNo}/payment-succeeded` 200）；`make harness-check` PASS；`./mvnw clean compile -Dmaven.test.skip=true` PASS。决策 D-169。

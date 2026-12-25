@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import StatusInline from '@/components/ui/StatusInline'
 import type { BadgeTone } from '@/components/ui/Badge'
+import { isMarketplaceOrder, isPaidOrder } from './orderSource'
 
 export type StatusCategory =
   | 'order'
@@ -193,11 +194,26 @@ export function isRiskActionable(status?: string | null): boolean {
   return !!status && (RISK_QUEUE_STATUSES as readonly string[]).includes(status)
 }
 
-export function canCancelOrder(order: { status?: string; omsId?: string | null } | null | undefined): {
+export function canCancelOrder(order: {
+  status?: string
+  omsId?: string | null
+  channel?: string | null
+  sourceSystem?: string | null
+  channelGroup?: string | null
+  readOnly?: boolean | null
+  paymentStatus?: string | null
+  payments?: Array<{ status?: string | null }> | null
+} | null | undefined): {
   allowed: boolean
   reasonKey?: string
 } {
   if (!order) return { allowed: false }
+  if (isMarketplaceOrder(order)) {
+    return { allowed: false, reasonKey: 'oc.cancelReasons.synced' }
+  }
+  if (isPaidOrder(order)) {
+    return { allowed: false, reasonKey: 'oc.cancelReasons.paid' }
+  }
   const terminal = ['CANCELLED', 'DELIVERED', 'COMPLETED', 'FULFILLED', 'RETURNED', 'REJECTED']
   if (terminal.includes(order.status || '')) {
     return { allowed: false, reasonKey: 'oc.cancelReasons.terminal' }

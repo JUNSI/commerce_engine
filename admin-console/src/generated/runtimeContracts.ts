@@ -2766,7 +2766,7 @@ export const RUNTIME_OPERATIONS = [
     "path": "/api/v1/orders/{id}/confirm",
     "contract": "active/order.yaml",
     "ownerRuntime": "commerce-runtime",
-    "summary": "ECOM 确认草稿（DRAFT→CONFIRMED）",
+    "summary": "确认订单（DRAFT→CONFIRMED）",
     "tags": [],
     "pathParams": [
       "id"

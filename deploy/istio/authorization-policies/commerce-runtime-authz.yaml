@@ -86,4 +86,14 @@ spec:
         methods:
         - POST
         paths:
+        - /api/v1/orders/{*}/payment-succeeded
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/default/sa/payment-runtime
+    to:
+    - operation:
+        methods:
+        - POST
+        paths:
         - /api/v1/traces/events

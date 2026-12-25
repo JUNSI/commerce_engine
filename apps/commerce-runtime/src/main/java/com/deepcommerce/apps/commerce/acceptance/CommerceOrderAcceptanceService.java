@@ -332,6 +332,68 @@ public class CommerceOrderAcceptanceService {
         return riskDecisionRepository.findFirstByTenantIdAndOrderNoOrderByIdDesc(tenantId, orderNo);
     }
 
+    /**
+     * Marks a DTC order as PAID after the payment runtime has converged a payment.
+     * Idempotent for orders already paid or beyond; marketplace synced orders are read-only.
+     */
+    @Transactional
+    public Map<String, Object> markOrderPaid(TransactionScope scope, String orderNo, String paymentNo, String intentNo) {
+        if (scope == null || scope.getTenantId() == null || scope.getTenantId().isBlank()) {
+            throw new IllegalStateException("Tenant scope is required");
+        }
+        if ("group".equalsIgnoreCase(scope.getTenantId())) {
+            throw new DcException(DcErrorCode.FORBIDDEN, "Group workspace cannot mutate commercial orders");
+        }
+        if (orderNo == null || orderNo.isBlank()) {
+            throw new DcException(DcErrorCode.INVALID_REQUEST, "orderNo is required");
+        }
+        Order order = orderRepository.findByOrderNo(orderNo.trim())
+            .orElseThrow(() -> new DcException(DcErrorCode.ORDER_NOT_FOUND, "Order not found: " + orderNo));
+        OrderOwnership ownership = ownershipOperations.findOrderByNumber(order.getOrderNo())
+            .orElseThrow(() -> new DcException(DcErrorCode.ORDER_NOT_FOUND, "Order not found in current tenant scope: " + orderNo));
+        if (!scope.getTenantId().equals(ownership.getTenantId())
+            || !scopeMatches(scope.getMaisonId(), ownership.getMaisonId())
+            || !scopeMatches(scope.getMarketId(), ownership.getMarketId())
+            || !scopeMatches(scope.getSellingEntityId(), ownership.getSellingEntityId())) {
+            throw new DcException(DcErrorCode.ORDER_NOT_FOUND, "Order not found in current scope: " + orderNo);
+        }
+        if (OrderChannelPolicy.isMarketplace(order.getChannel(), order.getSourceSystem())) {
+            throw new DcException(DcErrorCode.FORBIDDEN,
+                "Marketplace orders are synced read-only; payment state is owned by the marketplace");
+        }
+        String currentStatus = order.getStatus() == null ? "" : order.getStatus().toUpperCase(java.util.Locale.ROOT);
+        if (List.of("PAID", "ALLOCATED", "HANDOFF", "SHIPPED", "PARTIAL_SHIPPED", "DELIVERED",
+            "COMPLETED", "FULFILLED", "RETURNING", "RETURNED").contains(currentStatus)) {
+            return readOrder(scope, orderNo.trim());
+        }
+        if (!List.of("DRAFT", "CONFIRMED", "PENDING_PAYMENT", "WAITING_CALLBACK").contains(currentStatus)) {
+            throw new DcException(DcErrorCode.INVALID_STATE_TRANSITION,
+                "Order cannot be marked PAID in status " + order.getStatus());
+        }
+        order.setStatus("PAID");
+        order.setDraftOrder(false);
+        Order saved = orderRepository.save(order);
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("orderNo", saved.getOrderNo());
+        payload.put("status", saved.getStatus());
+        payload.put("tenantId", scope.getTenantId());
+        payload.put("paymentNo", paymentNo);
+        payload.put("intentNo", intentNo);
+        try {
+            outboxWriter.enqueue("order", saved.getOrderNo(), "order.paid.v1",
+                objectMapper.writeValueAsString(payload), "order.events");
+        } catch (Exception e) {
+            throw new IllegalStateException("Failed to serialize order paid event", e);
+        }
+        try {
+            traceService.record(scope.getTenantId(), saved.getOrderNo(), "commerce-runtime", "Order",
+                "order-paid", "success", "Order marked PAID via payment runtime", payload);
+        } catch (Exception e) {
+            log.warn("Failed to record order paid trace for {}: {}", saved.getOrderNo(), e.getMessage());
+        }
+        return readOrder(scope, orderNo.trim());
+    }
+
     @Transactional(readOnly = true)
     public Map<String, Object> readOrder(TransactionScope scope, String orderNo) {
         if ("group".equalsIgnoreCase(scope.getTenantId())) {
@@ -373,6 +435,9 @@ public class CommerceOrderAcceptanceService {
         view.put("tenantId", scope.getTenantId());
         view.put("status", order.getStatus());
         view.put("channel", order.getChannel());
+        view.put("channelGroup", OrderChannelPolicy.channelGroup(order.getChannel(), order.getSourceSystem()));
+        view.put("readOnly", OrderChannelPolicy.isMarketplace(order.getChannel(), order.getSourceSystem()));
+        view.put("sourceSystem", order.getSourceSystem());
         view.put("storeCode", order.getStoreCode());
         view.put("currency", order.getCurrency());
         view.put("totalAmount", order.getTotalAmount());

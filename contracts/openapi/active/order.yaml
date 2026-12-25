@@ -46,7 +46,7 @@ paths:
   /api/v1/orders/{id}/confirm:
     post:
       operationId: confirmOrder
-      summary: ECOM 确认草稿（DRAFT→CONFIRMED）
+      summary: 确认订单（DRAFT→CONFIRMED）
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {$ref: '../_common.yaml#/components/parameters/IdempotencyKey'}

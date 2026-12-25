@@ -71,6 +71,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -793,10 +794,12 @@ public class AdminController {
         dtos = dtos.stream().map(d -> {
             List<Map<String, Object>> payments = paymentMap.getOrDefault(d.orderNo(), List.of());
             String paymentStatus = derivePaymentStatus(payments);
-            return new OrderDto(d.id(), d.orderNo(), d.status(), d.customerId(),
+            String effectiveStatus = effectiveOrderStatus(d.status(), paymentStatus);
+            return new OrderDto(d.id(), d.orderNo(), effectiveStatus, d.customerId(),
                     d.totalAmount(), d.currency(), d.channel(), d.createdAt(),
                     d.riskDecision(), d.boutiqueCode(), d.storeCode(),
-                    d.customerExternalId(), d.sourceSystem(), d.itemCount(), paymentStatus);
+                    d.customerExternalId(), d.sourceSystem(), d.itemCount(), paymentStatus,
+                    d.readOnly(), d.channelGroup());
         }).toList();
         dtos = dataPermissionService.filterByChannel(dtos, OrderDto::channel);
         return Result.ok(new PageResult<>(dtos, totalElements, page, size, (long)(page + 1) * size < totalElements), TraceContext.getOrCreate());
@@ -849,7 +852,12 @@ public class AdminController {
             riskReviewDtos.add(new RiskReviewDto(null, orderNo, str(data, "status"),
                     totalAmount, str(data, "currency"), riskDecision, str(data, "riskReviewAt")));
         }
-        return Result.ok(mapToOrderDetailDto(data, items, history, paymentDtos, riskReviewDtos), TraceContext.getOrCreate());
+        String paymentStatus = derivePaymentStatusFromDtos(paymentDtos);
+        String effectiveStatus = effectiveOrderStatus(str(data, "status"), paymentStatus);
+        boolean readOnly = isExternalSyncedOrder(str(data, "channel"), str(data, "sourceSystem"));
+        String channelGroup = channelGroup(str(data, "channel"), str(data, "sourceSystem"));
+        return Result.ok(mapToOrderDetailDto(data, items, history, paymentDtos, riskReviewDtos,
+                effectiveStatus, paymentStatus, readOnly, channelGroup), TraceContext.getOrCreate());
     }
 
     @RequirePermission("oc:order:handle")
@@ -3263,14 +3271,16 @@ public class AdminController {
         return new OrderDto(o.getId(), o.getOrderNo(), o.getStatus(), o.getCustomerId(),
                 o.getTotalAmount() != null && !o.getTotalAmount().isEmpty() ? new BigDecimal(o.getTotalAmount()) : BigDecimal.ZERO,
                 o.getCurrency(), o.getChannel(), o.getCreatedAt(),
-                o.getRiskDecision(), null, null, null, null, null, null);
+                o.getRiskDecision(), null, null, null, null, null, null,
+                isExternalSyncedOrder(o.getChannel(), null), channelGroup(o.getChannel(), null));
     }
 
     private OrderDto toDto(OrderAdminDetail o) {
         return new OrderDto(o.getId(), o.getOrderNo(), o.getStatus(), o.getCustomerId(),
                 o.getTotalAmount() != null && !o.getTotalAmount().isEmpty() ? new BigDecimal(o.getTotalAmount()) : BigDecimal.ZERO,
                 o.getCurrency(), o.getChannel(), o.getCreatedAt(),
-                o.getRiskDecision(), null, null, null, null, null, null);
+                o.getRiskDecision(), null, null, null, null, null, null,
+                isExternalSyncedOrder(o.getChannel(), null), channelGroup(o.getChannel(), null));
     }
 
     @SuppressWarnings("unchecked")
@@ -3278,15 +3288,19 @@ public class AdminController {
         Long id = m.get("id") instanceof Number n ? n.longValue() : null;
         BigDecimal totalAmount = m.get("totalAmount") instanceof Number n ? new BigDecimal(n.toString()) : BigDecimal.ZERO;
         Integer itemCount = m.get("itemCount") instanceof Number n ? n.intValue() : null;
+        String channel = str(m, "channel");
+        String sourceSystem = str(m, "sourceSystem");
         return new OrderDto(id, str(m, "orderNo"), str(m, "status"), longVal(m, "customerId"),
-                totalAmount, str(m, "currency"), str(m, "channel"), str(m, "createdAt"),
+                totalAmount, str(m, "currency"), channel, str(m, "createdAt"),
                 str(m, "riskDecision"), str(m, "boutiqueCode"), str(m, "storeCode"),
-                str(m, "customerExternalId"), str(m, "sourceSystem"), itemCount, null);
+                str(m, "customerExternalId"), sourceSystem, itemCount, null,
+                isExternalSyncedOrder(channel, sourceSystem), channelGroup(channel, sourceSystem));
     }
 
     @SuppressWarnings("unchecked")
     private OrderDetailDto mapToOrderDetailDto(Map<String, Object> m, List<OrderItemDto> items,
-            List<OrderStatusHistoryDto> history, List<PaymentDto> payments, List<RiskReviewDto> riskReviews) {
+            List<OrderStatusHistoryDto> history, List<PaymentDto> payments, List<RiskReviewDto> riskReviews,
+            String effectiveStatus, String paymentStatus, boolean readOnly, String channelGroup) {
         Long id = m.get("id") instanceof Number n ? n.longValue() : null;
         BigDecimal totalAmount = m.get("totalAmount") instanceof Number n ? new BigDecimal(n.toString()) : BigDecimal.ZERO;
         Boolean blockPicking = m.get("blockPicking") instanceof Boolean b ? b : null;
@@ -3294,7 +3308,7 @@ public class AdminController {
         BigDecimal finalAmount = m.get("finalAmount") instanceof Number n ? new BigDecimal(n.toString()) : null;
         Boolean depositPaid = m.get("depositPaid") instanceof Boolean b ? b : null;
         Boolean finalPaid = m.get("finalPaid") instanceof Boolean b ? b : null;
-        return new OrderDetailDto(id, str(m, "orderNo"), str(m, "status"), longVal(m, "customerId"),
+        return new OrderDetailDto(id, str(m, "orderNo"), effectiveStatus, longVal(m, "customerId"),
                 totalAmount, str(m, "currency"), str(m, "channel"), str(m, "createdAt"),
                 str(m, "cancelReason"), str(m, "riskDecision"), str(m, "riskReason"),
                 items, history,
@@ -3308,7 +3322,53 @@ public class AdminController {
                 str(m, "orderType"), depositAmount, depositPaid,
                 finalAmount, finalPaid,
                 str(m, "depositDueAt"), str(m, "finalDueAt"), str(m, "appliedCampaignNo"),
-                payments, riskReviews);
+                payments, riskReviews, paymentStatus, readOnly, channelGroup);
+    }
+
+    private static final Set<String> MARKETPLACE_CHANNELS = Set.of(
+        "tmall", "taobao", "marketplace", "marketplace2", "jd", "douyin", "pdd");
+
+    private boolean isExternalSyncedOrder(String channel, String sourceSystem) {
+        String normalizedChannel = channel == null ? "" : channel.trim().toLowerCase(Locale.ROOT);
+        if (MARKETPLACE_CHANNELS.contains(normalizedChannel)) {
+            return true;
+        }
+        String source = sourceSystem == null ? "" : sourceSystem.trim().toUpperCase(Locale.ROOT);
+        return source.startsWith("TMALL")
+            || source.startsWith("MARKETPLACE")
+            || source.contains("MARKETPLACE_SYNC")
+            || source.startsWith("EXTERNAL_MARKET");
+    }
+
+    private String channelGroup(String channel, String sourceSystem) {
+        return isExternalSyncedOrder(channel, sourceSystem) ? "MARKETPLACE" : "DTC";
+    }
+
+    private String effectiveOrderStatus(String status, String paymentStatus) {
+        if (status == null) return null;
+        if (!"PAID".equalsIgnoreCase(paymentStatus)) return status;
+        String normalized = status.trim().toUpperCase(Locale.ROOT);
+        if (List.of("DRAFT", "CONFIRMED", "PENDING_PAYMENT", "WAITING_CALLBACK").contains(normalized)) {
+            return "PAID";
+        }
+        return status;
+    }
+
+    private String derivePaymentStatusFromDtos(List<PaymentDto> payments) {
+        if (payments == null || payments.isEmpty()) return "UNPAID";
+        boolean allPaid = payments.stream().allMatch(p -> {
+            String status = p.status();
+            return "PAID".equals(status) || "SUCCESS".equals(status);
+        });
+        boolean anyFailed = payments.stream().anyMatch(p -> "FAILED".equals(p.status()));
+        boolean anyPending = payments.stream().anyMatch(p -> {
+            String status = p.status();
+            return "PENDING".equals(status) || "CREATED".equals(status) || "PAYING".equals(status);
+        });
+        if (allPaid) return "PAID";
+        if (anyFailed) return "FAILED";
+        if (anyPending) return "PENDING";
+        return "PROCESSING";
     }
 
     private String derivePaymentStatus(List<Map<String, Object>> payments) {
@@ -3549,7 +3609,8 @@ public class AdminController {
 
     public record OrderDto(Long id, String orderNo, String status, Long customerId, BigDecimal totalAmount, String currency, String channel, String createdAt,
                            String riskDecision, String boutiqueCode, String storeCode, String customerExternalId,
-                           String sourceSystem, Integer itemCount, String paymentStatus) {}
+                           String sourceSystem, Integer itemCount, String paymentStatus,
+                           boolean readOnly, String channelGroup) {}
     public record OrderItemDto(Long id, String sku, String name, Integer quantity, BigDecimal unitPrice, BigDecimal lineTotal, String currency) {}
     public record OrderStatusHistoryDto(Long id, String fromStatus, String toStatus, String changedBy, String reason, String createdAt) {}
     public record OrderDetailDto(Long id, String orderNo, String status, Long customerId, BigDecimal totalAmount, String currency, String channel, String createdAt,
@@ -3565,7 +3626,8 @@ public class AdminController {
                                   String orderType, BigDecimal depositAmount, Boolean depositPaid,
                                   BigDecimal finalAmount, Boolean finalPaid,
                                   String depositDueAt, String finalDueAt, String appliedCampaignNo,
-                                  List<PaymentDto> payments, List<RiskReviewDto> riskReviews) {}
+                                  List<PaymentDto> payments, List<RiskReviewDto> riskReviews,
+                                  String paymentStatus, boolean readOnly, String channelGroup) {}
     public record RiskReviewDto(Long id, String orderNo, String status, BigDecimal totalAmount, String currency, String riskDecision, String createdAt) {}
     public record PaymentDto(Long id, String paymentNo, String orderNo, BigDecimal amount, String currency, String status, String paymentMethod, String channel, String paidAt) {}
     public record PaymentTransactionDto(Long id, String txNo, String type, String status, BigDecimal amount, String currency, String gatewayResponse, String createdAt) {}

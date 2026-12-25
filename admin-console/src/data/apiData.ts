@@ -160,7 +160,7 @@ export const apiGroups: ApiGroup[] = [
         responses: [{ code: '200', description: 'Page<Order> 分页结果' }],
       },
       {
-        method: 'POST', path: '/api/v1/orders/{id}/confirm', summary: '确认草稿订单（DRAFT→CONFIRMED）',
+        method: 'POST', path: '/api/v1/orders/{id}/confirm', summary: '确认订单（DRAFT→CONFIRMED）',
         description: '【状态机驱动】订单确认的核心入口。流程：1) 加载订单聚合根 → 2) 调用风控服务（RiskCheckClient gRPC）进行实时风险评估 → 3) 若风控 REJECT，状态机流转至 CANCELLED，发布 order.cancelled 事件，抛出 422 → 4) 若风控通过，状态机校验 DRAFT→CONFIRMED 合法性后流转 → 5) 清除 draftOrder 标记 → 6) 同步 ES → 7) 发布 order.confirmed 领域事件。下游：库存服务监听确认事件将预留转扣减；OMS 适配器发起配货；通知服务发送确认短信。异常：风控服务超时降级（默认通过，标记 riskDecision=REVIEW）；终态订单不可确认（409）。补偿：风控拒绝自动取消，无需人工介入。',
         sagaType: 'ecom-approval',
         parameters: [{ name: 'id', in: 'path', required: true, type: 'integer', description: '订单 ID' }],
@@ -725,7 +725,7 @@ export const apiGroups: ApiGroup[] = [
       },
       {
         method: 'POST', path: '/admin/api/v1/orders/{id}/confirm', summary: '确认订单',
-        description: '【管理确认】运营人员确认草稿订单。流程：1) 权限校验（ops/ops_lead/sys_admin）→ 2) 调用 order-service confirmOrder → 3) 记录操作日志。下游：order-service。异常：权限不足 403；状态机校验失败 409。',
+        description: '【管理确认】运营人员确认订单。流程：1) 权限校验（ops/ops_lead/sys_admin）→ 2) 调用 order-service confirmOrder → 3) 记录操作日志。下游：order-service。异常：权限不足 403；状态机校验失败 409。',
         parameters: [{ name: 'id', in: 'path', required: true, type: 'number', description: '订单 ID' }], responses: [{ code: '200', description: 'OK' }, { code: '403', description: '权限不足' }, { code: '409', description: '状态机校验失败' }]
       },
       {
@@ -756,7 +756,7 @@ export const grpcServices: ProtoService[] = [
     name: 'OrderService',
     package: 'com.deepcommerce.proto.order',
     methods: [
-      { name: 'Confirm', request: 'ConfirmRequest', response: 'OrderResponse', description: '确认草稿订单' },
+      { name: 'Confirm', request: 'ConfirmRequest', response: 'OrderResponse', description: '确认订单' },
       { name: 'CancelDraft', request: 'CancelDraftRequest', response: 'OrderResponse', description: '取消草稿订单' },
       { name: 'SetRiskState', request: 'SetRiskStateRequest', response: 'OrderResponse', description: '设置风控状态' },
     ],
